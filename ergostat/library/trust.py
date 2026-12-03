@@ -62,6 +62,7 @@ LIB_DATA_FLAGS |= {"--seed", "--settle", "--evals", "--setpoint", "--deadband", 
 LIB_DATA_FLAGS |= {"--pairs", "--sigma", "--alpha", "--patience", "--informative", "--thresholds"}   # modelling_evolution_strategies
 LIB_DATA_FLAGS |= {"--samples", "--step", "--momentum", "--sign-z", "--patience", "--thresholds"}   # modelling_adaptive_gain
 LIB_DATA_FLAGS |= {"--process-noise", "--measurement-noise", "--gate", "--drift-after", "--settle"}  # modelling_kalman
+LIB_DATA_FLAGS |= {"--seed", "--confidence", "--doubt", "--error", "--eta", "--floor", "--residual", "--ridge", "--top"}   # modelling_naive_bayes, modelling_lda
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({
@@ -72,6 +73,7 @@ LIB_EXEC_FLAGS = frozenset({
 })
 LIB_EXEC_FLAGS |= {"--uncertainty", "--quarantine"}   # modelling_active
 LIB_EXEC_FLAGS |= {"--generations", "--seconds", "--population"}   # modelling_genetic
+LIB_EXEC_FLAGS |= {"--batch"}   # modelling_naive_bayes, modelling_lda
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
 LIB_DATA_FLAGS |= {"--seed", "--gain"}; LIB_EXEC_FLAGS |= {"--seconds", "--generations", "--events"}   # modelling_oneplusone

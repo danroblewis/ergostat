@@ -1,0 +1,539 @@
+template: modelling_naive_bayes
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 does, with a naive Bayes model of the events each kind of object produces learned by folding sums as events arrive - each new event scored before it is learned (the prequential error), implausible ones quarantined and readmitted, misfits reweighted, kinds with too much quarantined sent back to the key search, and the key search spent only on the families the model is unsure of. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  Naive Bayes (the difference from modelling2): every kind of object the key search drafted is a class with a
+  generative model of the events it produces - its words, the shapes of its values, the kinds of object whose ids
+  its events name, the time between its objects' events, each feature independent given the kind - held as sums
+  (each word's weight; per number Σw, Σw·x, Σw·x²) and learned by folding as events arrive, never by re-reading.
+  The teacher is ergostat's own expensive checks: the key search's drafts and the validator's verdicts label the
+  sample's events (a kind, or none). Each new event is scored before it is learned (arrival-error, the prequential
+  error), then learned (events-learned; misfit when guessed wrong now) if it is plausible under its kind (d2 under
+  limit), else quarantined (events-quarantined) - kept out until the model finds it plausible again (readmitted). A
+  label that changes takes the event back out (a negative fold) and learns it again. While model-good is missed the
+  reweighter learns misfits again, harder; while review-residual is over residual the reviewer sends the kinds with
+  the most quarantined back to the key search. The key finder is spent only on the families the model is unsure of
+  (keys-due: more than doubt of their events under confidence, misguessed or quarantined); the rest are spared
+  (searches-spared).
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside another modelling template (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_naive_bayes
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # seed: 1                     # the same seed and record give the same model
+        # confidence: 0.9             # the posterior a guess needs to be sure
+        # doubt: 0.1                  # the share of a family's events unsure before its key search is spent
+        # error: 5                    # model-good: at most this % of the learned events guessed wrong
+        # limit: 40                   # d2 past which an event is implausible under its kind (quarantined)
+        # eta: 1                      # the reweighting gain
+        # floor: 0.05                 # the variance floor
+        # residual: 5                 # quarantine-reviewed: at most this % of the labelled events quarantined
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling_naive_bayes drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  seed:
+    type: integer
+    default: 1
+    min: 0
+    max: 1000000
+    description: the seed of everything drawn (the evaluation's share of events, discriminant analysis's codes of words); the same seed and record give the same model
+  confidence:
+    type: number
+    default: 0.9
+    min: 0.5
+    max: 1
+    description: the posterior a guess needs before the model is sure of an event
+  doubt:
+    type: number
+    default: 0.1
+    min: 0
+    max: 1
+    description: 'the share of a family''s scored events the model may be unsure of (under confidence, guessed against their label, or quarantined) before the key search is spent on it; under it, the search is spared'
+  error:
+    type: number
+    default: 5
+    min: 0
+    max: 100
+    description: 'the goal model-good: the share (%) of the learned events the model guesses wrong now, at most'
+  batch:
+    type: integer
+    default: 2000
+    min: 100
+    max: 50000
+    description: new sampled events the learner scores a step at most
+  limit:
+    type: number
+    default: 40
+    min: 1
+    max: 100000
+    description: 'the squared distance (d2, the dense features'' Σ (x − mean)² / var) past which an event is implausible under its kind: quarantined, not learned'
+  eta:
+    type: number
+    default: 1
+    min: 0
+    max: 10
+    description: the reweighting gain - a misfit is learned again with weight eta × (1 − its kind's posterior) while model-good is missed
+  floor:
+    type: number
+    default: 0.05
+    min: 0.0001
+    max: 10
+    description: the variance floor added to every feature's variance (as var_smoothing)
+  residual:
+    type: number
+    default: 5
+    min: 0
+    max: 100
+    description: 'the goal quarantine-reviewed: the share (%) of the labelled events quarantined, at most; past it, the kinds with the most quarantined are sent back to the key search'
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_naive_bayes fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched, that the model is unsure of (the rest are spared)
+    sensor:
+      run: ${lib} modelling_naive_bayes keys-due --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_naive_bayes unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_naive_bayes violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  events-waiting:
+    unit: events
+    description: sampled events not yet scored by the model, and labelled events not yet learned
+    sensor:
+      run: ${lib} modelling_naive_bayes waiting --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: ${every}
+  events-learned:
+    unit: events
+    description: events in the model, guessed right now (the model's weight, its dataset)
+    sensor:
+      run: ${lib} modelling_naive_bayes learned --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+  events-misfit:
+    unit: events
+    description: events in the model, guessed wrong now
+    sensor:
+      run: ${lib} modelling_naive_bayes misfit --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+  searches-spared:
+    unit: families
+    cumulative: true
+    description: families due a key search the model explained, so the search was spared (a running total)
+    sensor:
+      run: ${lib} modelling_naive_bayes spared --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+  events-quarantined:
+    unit: events
+    description: labelled events implausible under their kind (d2 over limit), kept out of the model, waiting for it to find them plausible or for the key search to label them again
+    sensor:
+      run: ${lib} modelling_naive_bayes quarantined --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_naive_bayes coverage
+      every: 1m
+  arrival-error:
+    unit: "%"
+    description: 'the prequential error - the share of the newest verdicts whose guess, made before the event was learned, was wrong'
+    driven-by: [+stock.events-waiting]
+    sensor:
+      run: ${lib} modelling_naive_bayes arrival-error --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+  train-error:
+    unit: "%"
+    description: the share of the learned events the model guesses wrong now
+    driven-by: [+stock.events-misfit]
+    sensor:
+      run: ${lib} modelling_naive_bayes train-error --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+  review-residual:
+    unit: "%"
+    description: the share of the labelled events quarantined - what the model and the teacher disagree on, never ignored
+    driven-by: [+stock.events-quarantined]
+    sensor:
+      run: ${lib} modelling_naive_bayes residual --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+      every: 1m
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  events-arriving:
+    to: events-waiting
+    description: sampled events arriving for the model (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  events-scored:
+    from: events-waiting
+    function: learn
+    description: events scored before they are learned, then learned or quarantined (the stock's falls)
+    driven-by: +stock.events-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  events-learning:
+    to: events-learned
+    description: events learned into the model (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-forgotten:
+    from: events-learned
+    description: events out of the model - their objects left the sample, their label moved, or guessed wrong now (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: 1m}
+  misfits-found:
+    to: events-misfit
+    description: learned events the model guesses wrong now (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  families-spared:
+    to: searches-spared
+    function: learn
+    description: families due a key search the model explained (the running total's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-reweighted:
+    from: events-misfit
+    function: reweight
+    description: misfits learned again, harder, and guessed right after (the misfits' falls)
+    driven-by: +stock.events-misfit
+    sensor: {changes: falls, over: 10m, every: 1m}
+  events-quarantining:
+    to: events-quarantined
+    description: events found implausible under their kind (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-readmitted:
+    from: events-quarantined
+    function: review
+    description: quarantined events readmitted (plausible again) or labelled again by the key search (the stock's falls)
+    driven-by: +stock.events-quarantined
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  events-scored:
+    stock: events-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every sampled event scored before it is learned, every labelled one learned
+  model-good:
+    auxiliary: train-error
+    hold: "<= ${error}"
+    description: at most ${error}% of the learned events guessed wrong
+  quarantine-reviewed:
+    auxiliary: review-residual
+    hold: "<= ${residual}"
+    description: at most ${residual}% of the labelled events quarantined
+blocks:
+  reweighter:
+    type: program
+    function: reweight
+    description: while model-good is missed, each misfit learned again, harder (weight eta × (1 − its kind's posterior); the discriminative frequency estimate)
+    goal: model-good
+    run: ${lib} modelling_naive_bayes reweight --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.train-error
+    out: flow.events-reweighted
+  reviewer:
+    type: program
+    function: review
+    description: while too much is quarantined, the kinds with the most quarantined (grown by a quarter since last sent) sent back to the key search - the expensive check spent where the model and the teacher disagree
+    goal: quarantine-reviewed
+    run: ${lib} modelling_naive_bayes review --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+    every: 1m
+    timeout: 5m
+    in: +auxiliary.review-residual
+    out: flow.events-readmitted
+  learner:
+    type: program
+    function: learn
+    description: 'one bounded step: relabels when the teacher changed (the key search''s drafts, the validator''s verdicts), scores the new sampled events before learning them (the prequential error), learns the labelled (or quarantines the implausible, readmits the plausible again), refreshes the stalest verdicts; spares the due families the model explains'
+    goal: events-scored
+    run: ${lib} modelling_naive_bayes learn --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual}
+    every: ${every}
+    timeout: 5m
+    in: +stock.events-waiting
+    out: flow.events-scored
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_naive_bayes profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: the expensive check, spent only on the families the model is unsure of - runs the inference over the sample (classes, keys tested against chance and lifetime, projections), writes each class's key as ergostat.key, and drafts, validates and writes at once
+    goal: keys-searched
+    run: ${lib} modelling_naive_bayes keys --seed ${seed} --confidence ${confidence} --doubt ${doubt} --error ${error} --batch ${batch} --limit ${limit} --eta ${eta} --floor ${floor} --residual ${residual} --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_naive_bayes candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_naive_bayes validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_naive_bayes write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_naive_bayes drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}
