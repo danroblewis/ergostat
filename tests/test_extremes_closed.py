@@ -71,6 +71,12 @@ def test_a_stock_that_goes_negative_at_zero_inflow_is_caught(tmp_path):
     assert any(a == "flow.served" and "takes more than the stock holds" in m for a, m in got), got
     spec, _ = sp.read(write(tmp_path, QUEUE), extremes=False)
     assert not found(spec)                                               # first-order: it stops when empty
+    stalled = QUEUE.replace("equation: k * stock.queue", "equation: k * 5") + (   # with a goal, its stall: too: each
+        'goals:\n  short:\n    stock: queue\n    hold: "<= 3"\n    stall: {by: 1, within: 3}\n')   # simulated pass
+    spec, _ = sp.read(write(tmp_path, stalled), extremes=False)
+    got = []
+    status = ex.findings(spec, lambda c, msg, where, about: got.append((about, msg)))
+    assert "error" not in status and any(a == "stock.queue" and "falls below empty" in m for a, m in got), (status, got)
 
 
 def test_a_model_that_runs_away_at_ten_times_its_input_is_caught(tmp_path):

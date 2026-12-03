@@ -155,7 +155,8 @@ class Shadow:
     command_of = en.Engine.command_of
     stale_mode = en.Engine.stale_mode
     own = en.Engine.own
-    shard = None                                            # the whole model (SPEC §9.8)
+    _drift_watch = en.Engine._drift_watch                   # (every goal asks: a drift: goal's cusum block)
+    shard = None                                           # the whole model (SPEC §9.8)
 
     def __init__(self, spec: Spec, signals: dict, start: Start | None = None, setpoints: dict | None = None):
         from collections import deque
@@ -187,6 +188,10 @@ class Shadow:
 
     def say(self, _text: str) -> None:
         pass
+
+    def _stall(self, *_a) -> float:
+        """A goal's ``stall:`` judges runs of its blocks on the record: a simulated pass has none, so never stuck."""
+        return 0.0
 
     def step(self, now: float) -> None:
         """One pass, as ``Engine.evaluate`` makes it with everything worked out: the goals, the built-ins in their order,
