@@ -18,7 +18,9 @@ professional in its discipline would have drawn it, beyond being correct. ``chec
 - ``process-not-identified``: a goal whose ``process:`` has no ``identified:``, a claim nobody measured;
 - ``onoff-no-hysteresis``: an ``onoff`` block (written, or implied by a block's ``goal:``) with no ``until:``, on a goal
   with an inequality (``<=``, ``>=``): it releases exactly at the threshold, so the next small disturbance turns it on
-  again. ``until:`` past the threshold is the hysteresis band.
+  again. ``until:`` past the threshold is the hysteresis band; so is the goal's ``tolerance:`` (it turns on past the
+  setpoint by more than the tolerance, and off back within the setpoint), so a goal with one is not noted, nor a stock
+  held at ``<= 0`` (a queue held empty: it releases once empty, and there is nothing below 0 to release at).
 
 Parts a template made are left out: they are changed only through the instance's ``with:`` or the template."""
 
@@ -121,10 +123,12 @@ def notes(spec: Spec, say) -> None:
             f"instead (in: goal.{b.goal})", b.where, f"block.{n}")
     for n, b in spec.blocks.items():
         g = spec.goals.get(b.params.get("goal")) if b.type == "onoff" else None
-        if g is None or _made(b) or b.params.get("until") or g.hold.op not in ("<=", "<", ">=", ">"):
-            continue
+        if g is None or _made(b) or b.params.get("until") or g.hold.op not in ("<=", "<", ">=", ">") or g.tolerance > 0:
+            continue                                 # (a tolerance is a band already: on past it, off back at the setpoint)
         lo = g.hold.op.startswith("<")
         v = g.hold.value
+        if lo and v <= 0 and g.of.kind == "stock":
+            continue                                 # (a queue held empty: off once it is empty, nothing below 0 to release at)
         past = v - (abs(v) * 0.2 or 1) if lo else v + (abs(v) * 0.2 or 1)
         ex = f"until: \"{'<=' if lo else '>='} {past:g}\""
         who = [r.name for r in b.outputs.get("out", []) if r.kind == "block"] if b.implied else []
@@ -132,7 +136,7 @@ def notes(spec: Spec, say) -> None:
               else f"block {n}: an onoff on goal {g.name} that")
         say("onoff-no-hysteresis", f"{on} has no until:, so it turns off exactly at the threshold ({g.hold}) and the next "
             f"small disturbance turns it on again (chattering). Give it a release point past the threshold, the "
-            f"hysteresis band: {ex} on {who[0] if who else n}", b.where, f"block.{who[0] if who else n}")
+            f"hysteresis band: {ex} on {who[0] if who else n}, or a tolerance: on goal {g.name}", b.where, f"block.{who[0] if who else n}")
     for n, g in spec.goals.items():
         if _made(g):
             continue

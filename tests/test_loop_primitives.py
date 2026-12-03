@@ -97,3 +97,45 @@ def test_a_stall_in_time_does_not_count_a_suspended_host(tmp_path):
         assert stuck and "3h" in stuck[0]["data"]["why"], out
     finally:
         e.close()
+
+
+TOLERANT = """
+name: tolerant
+stocks:
+  score:
+    sensor: {run: "cat score.txt", every: 1h}
+flows:
+  corrected: {from: score}
+goals:
+  g:
+    stock: score
+    hold: "<= 4.2"
+    tolerance: 0.8
+blocks:
+  train:
+    type: program
+    run: "echo 1"
+    goal: g
+    out: flow.corrected
+"""
+
+
+def test_a_tolerance_is_hysteresis_for_the_gate_and_check_says_no_more(tmp_path):
+    e = Engine(project(tmp_path, TOLERANT), say=lambda s: None)
+    try:
+        for y, on in ((4.8, 0.0), (5.5, 1.0), (4.5, 1.0), (4.0, 0.0), (4.8, 0.0)):
+            step(e, "score", y)
+            assert e.signals["block.keep-g"] == on, (y, on)
+    finally:
+        e.close()
+    _, errs = problems(tmp_path, TOLERANT)
+    assert not errs
+    _, got = read(tmp_path / "ergostat.yaml")
+    assert not [p for p in got if p.code == "onoff-no-hysteresis"]
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(TOLERANT.replace("    tolerance: 0.8\n", "")))
+    _, got = read(tmp_path / "ergostat.yaml")
+    assert [p for p in got if p.code == "onoff-no-hysteresis"]
+    (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(TOLERANT.replace("    tolerance: 0.8\n", "")
+                                                            .replace('"<= 4.2"', '"<= 0"')))
+    _, got = read(tmp_path / "ergostat.yaml")
+    assert not [p for p in got if p.code == "onoff-no-hysteresis"]       # a queue held empty

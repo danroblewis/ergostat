@@ -87,8 +87,11 @@ The shorter form is the same loop: a machine block may name its goal and its rel
   (here: how many flowers one new batch can put wrong).
 - `min-on` and `min-off` keep the block on, or off, for at least that long once it switches: a minimum run time, so
   a loop that releases early still does a whole run's worth.
-- A goal's `tolerance:` is a different thing: hysteresis for the goal's *status* (met, missed), not for what acts.
-  It stops `loop.off` and `loop.holding` from flapping on the pages; it does not change when the block runs.
+- A goal's `tolerance:` is hysteresis for the goal's *status* (met, missed), and so for every gate on it that has no
+  `until:` of its own: the goal reads missed past the setpoint by more than the tolerance and met again only back
+  within the setpoint, and its gate turns on and off with it (a goal `<= 4.2` with `tolerance: 0.8` starts its block at
+  5.5, keeps it running at 4.5, and stops it at 4.0). It also stops `loop.off` and `loop.holding` from flapping on the
+  pages. An `until:` sets the release point instead; the turn-on point stays the tolerance's.
 
 ## Anti-windup and stall detection
 

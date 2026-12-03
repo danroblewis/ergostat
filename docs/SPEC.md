@@ -5116,7 +5116,7 @@ goals:
 |---|---|---|---|
 | `stock`, `flow`, `auxiliary` or `query` | name, or PromQL for `query` | required, exactly one | What it is about: a stock's level, a flow's rate, an auxiliary's value (`variable:`, its old name, is still read), or a query: PromQL read through `source:` (default the built-in `ergostat`, this project's own series) every `every:` (15s), or with `source: sql` SQL over this project's item views answering one number (section 6), every minute, with its `unit:`. The Query page's *Make a goal…* writes either (or, from a model query of one part, a goal on that part) as the owner's own. The query is the goal's process variable, made an auxiliary named for the goal, so it is drawn and read by blocks like any other; when another part reads it too, declare it as its own auxiliary and name it here |
 | `hold` | setpoint | required | The setpoint. On a time (a part whose unit is hours, or none) it may be a duration, `"<= 55s"`, read in hours as a parameter's duration is, and drawn as one (`≤ 55s`); a duration on a part in another unit is refused |
-| `tolerance` | number | 0 | Hysteresis for the status: off past the setpoint by more than this; holding again only back within the setpoint (for `==`, within half of it) |
+| `tolerance` | number | 0 | Hysteresis for the status, and so for every gate on the goal without an `until:`: off past the setpoint by more than this; holding again (and the gate shut) only back within the setpoint (for `==`, within half of it) |
 | `critical` | bool | false | It guards against a cascade or an accumulating failure: watched for decay |
 | `owner` | string | none | Who answers for it |
 | `process` | map | none | The loop's process, from what its controller moves (u) to what the goal holds (y), as control engineering writes it: `gain` (y per u), `time-constant` and `dead-time` (durations): P(s) = K e^(−θs)/(τs + 1); or `integrating: true`, `gain` per hour and `dead-time`: P(s) = k e^(−θs)/s. `identified:` says it was accepted from an identification (when, how, on how much record); without it, it is declared (section 12d) |
@@ -7638,7 +7638,9 @@ change only through the use's `with:`):
 - **process-not-identified**: a goal's `process:` with no `identified:`;
 - **onoff-no-hysteresis**: an `onoff` block, written or implied by a block's `goal:`, with no `until:` on a goal held
   by an inequality: it turns off exactly at the threshold, so the next small disturbance turns it on again. The note
-  suggests a release point past the threshold (`until: "<= 4"` for a goal `<= 5`), the hysteresis band. The band is
+  suggests a release point past the threshold (`until: "<= 4"` for a goal `<= 5`), the hysteresis band. A goal's
+  `tolerance:` is a band too (the gate turns on past the setpoint by more than it, and off back within the setpoint),
+  so a goal with one is not noted, nor a stock held at `<= 0` (a queue held empty releases once empty). The band is
   its author's choice, so no modelling request is raised for it (§12e).
 
 **The owner's stories** (notes, `ergostat/spec/stories.py`; `docs/stories`, `ergostat help stories`). A built story
