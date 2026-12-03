@@ -334,7 +334,7 @@ additive drift was repaired by a breaking change, and with no drift nothing was 
 
 ## Dynamics
 
-The datasets above have truth only for projections. `dyngen.py` adds three whose truth is also the **dynamics**: what
+The datasets above have truth only for projections. `dyngen.py` adds seven whose truth is also the **dynamics**: what
 the stocks are, the flows between them, the control loops and their cascades. Each is a minute-by-minute simulation of
 a system, emitting ordinary events (orders, items, instances, readings, a controller's decisions), so the same
 projection scorer reads it, and beside `events.jsonl`, `truth.jsonl` and `key.json` it writes `dynamics.json`.
@@ -344,10 +344,29 @@ projection scorer reads it, and beside `events.jsonl`, `truth.jsonl` and `key.js
 | `workqueue` | items arrive, wait, are served by agents, finish or are abandoned; a PI staffing controller reads the depth gauge every 15 min and calls agents in (on 10-20 min later) or sends idle ones off | waiting, in service; agents off, called, on (a pool: no clouds) | staffing: waiting -> agents, sign +, lag about 22 min | none (depth 1) | arrivals: a daily cycle and a 3-hour surge at 3x | dashboard views: follow the queue 30 min late, r 0.72 with it |
 | `autoscale` | batch jobs on instances of two slots; instances boot in 3-6 min, are drained when idle, and are sometimes lost (their jobs fail) | queued, running jobs; pending, running, draining instances | scaler: queued -> desired count (sign +); group: running -> launches and drains (sign -) | scaler sets the group's setpoint (depth 2) | a 4-hour load spike at 2.5x; instances lost | a published load forecast: the daily cycle without the spike |
 | `inventory` | one product: customer orders ship from stock or wait backordered; purchases arrive in 1-2 days | units on hand and on order (quantities the events carry, not object counts); orders placed and backordered; purchases open and in transit | reorder: on hand -> purchases, every 4 h (sign -); planning: backorders -> the reorder target, daily (sign +) | planning sets reorder's target (depth 2) | demand (a 2-day promotion at 2x); shrinkage | the dock's temperature: a daily cycle in phase with the orders |
+| `accounts` | **the wrong root.** The record is API requests (about 83% of its events, two each, a clean lifecycle and its own key): the obvious first projection. The system is customers, seen only through those requests: a customer's state changes when a lifecycle route is served (signup, invite, subscribe, trial-expired, cancel); its other requests are about it and leave its state | customers waitlisted, on trial, active; requests have none (served in a second: only the cloud) | onboarding: trials -> invitations from the waitlist every 2 h, to hold 10 (sign -) | none (depth 1) | signups (a campaign at 3x over 15% of the record) | the API's latency |
+| `fulfil` | **a dormant backlog.** Orders are picked, packed, and booked with the carrier by a dispatcher every 5 min; the carrier's link is down once (5 h, 30% in): every booking fails and the order is held, then released 15 a run once it is back | orders queued, packed, **held** (0 in about 96% of the bins: `dormant`, with its flows and its loop; the outage is in `failures`) | dispatch: packed -> bookings (sign +); retry: held -> releases (sign +, dormant) | none (depth 1) | orders | the conveyor's speed |
+| `farm` | **a pool held full.** 20 render slots filled from the backlog every 5 min; demand is above capacity most of the day, so the pool sits at its limit (18 +- 1.3 at a bin's end) while about 2 jobs a bin pass through; waiting jobs are cancelled at 1/4 h | the backlog; the jobs rendering (the pool) | dispatcher: rendering -> admissions, setpoint the limit (sign -) | none (depth 1) | submissions, and 80 jobs dropped at once halfway | the electricity price |
+| `lagged` | **sensor lag beyond a bin.** A scaler acts every 5 min on a queue-depth reading delivered 30 min late (six bins); workers are ready 3-5 min after a launch, so the pool runs out of phase with the queue | messages waiting, processing; workers stopped, starting, running | scaler: waiting (read 30 min late, `sensor_delay_s`) -> workers, sign +, lag about 36 min | none (depth 1) | messages (a 2-hour surge at 2.5x) | a disk's use, a daily sawtooth |
 
-Generic names only. Each case's days scale with `--size` (7, 4 and 21 days at `small`, about 5,000 events each). They
-are in neither `tuning` nor `heldout`, so those suites and their tables are unchanged: `dyn-tuning` (seed 101) and
-`dyn-heldout` (seed 202) name them.
+Generic names only. Each case's days scale with `--size` (7, 4, 21, 21, 5, 2 and 2 days at `small`, 3,500 to 6,300
+events each). They are in neither `tuning` nor `heldout`, so those suites and their tables are unchanged: `dyn-tuning`
+(seeds 101, 102, 103) and `dyn-heldout` (seeds 202, 203, 204) name them, every case at each seed.
+
+**The traps** are what the joint structure search (docs/proposals/joint-structure-search.md) must get past before its
+search stage:
+
+- `accounts`: a method that roots on the requests and only edits locally stays there: no edit of the request projection
+  makes a customer, whose state is a route on the requests' events. Its request stocks are spurious (in flight for a
+  second: nothing at the grid's step), its customer stocks missing. The customer projection is reached only by keying
+  the same events by `customer`.
+- `fulfil`: `held` earns nothing on held-out prediction (0 after the cut) and costs description, so a search scored on
+  fit alone would drop it. The scorer never penalises keeping it (it matches as any stock does, and a stock still after
+  the cut is outside the skill's average), and the `dormant` column says whether it was kept.
+- `farm`: the pool's level barely moves while its flows are large, so a stock found from level variance alone, or a law
+  of the flows on the pool's level, sees almost nothing; the loop is in the flows, not the level.
+- `lagged`: the scaler's action follows the queue as it was six bins ago, so a loop looked for at a lag of a bin or two
+  finds nothing, and its true lag (period's half + the reading's delay + boot) is what the `lag` column checks.
 
 **The truth** (`dynamics.json`, `dyngen.py`'s docstring has every field): each stock's level at the end of every bin of a
 grid (15 min, 5 min, 1 h); the *sinks* (the finished states objects pile up in: the cloud); each flow's ends (a stock or
@@ -370,10 +389,11 @@ matches by its ends; a loop by its sensor and what it acts on.
 | `sign`, `lag` | of the matched loops, the share with the right sign, and with the lag within a factor of 2 |
 | `cascade`, `depth` | true cascade pairs found / true; the longest chain of loops found / true |
 | `decoy` | inferred flows or loops built on a stock that matches a decoy |
+| `dormant` | the dormant stocks kept / true (`fulfil`'s held orders): keeping one costs nothing; leaving it out lowers stocks R |
 | `skill 1`, `skill h` | held out: `1 - SSE/SSE(persistence)` of `predict` one bin and `horizon` (6) bins ahead, from each bin after the time split's cut, on the method's own series of each matched stock, averaged over the true stocks that move (an unmatched one counts 0) |
 
 `compare.py` adds these columns once any run has them (a method with no dynamics shows `-`); `dynbench.py selfcheck`
-gives the answer key to the scorer (all 1.0, conservation 0, on all 12 runs); `dynbench.py baseline` prints three rows
+gives the answer key to the scorer (all 1.0, conservation 0, every dormant stock kept, on all 84 runs of each suite); `dynbench.py baseline` prints three rows
 that need no budget: `persistence` (the true stocks, nothing changes: skill 0), `stage2-true`
 (`dynbase.on_true_projections`: stage 2 given the answer key's projections) and `oracle`.
 
@@ -389,39 +409,69 @@ python3 dyngen.py inventory /tmp/inv --seed 7 --events 50000    # one dataset by
 
 `least_squares` is modelling_least_squares with its stage 2 (`methods_least_squares.py`, `DYNAMICS` from
 `dynbase.layered`: each validated projection's states as stocks, transitions as flows, `lsqdynamics` laws fitted on the
-training events); `compare.py`, in the container, budget 60 s, both suites, names and blind, both splits (24 runs, the
-four of each dataset averaged; names and blind score the same). modelling2 gives projections only, so `-`.
+training events); `compare.py`, in the container, budget 60 s, both suites, names and blind, both splits (168 runs, all
+ok, 1.4 to 3.1 s each; each row the 12 runs of a case's three seeds in a suite: names and blind score the same). `key`
+is the share of true projections keyed right.
 
-| method | dataset | stocks P | stocks R | flows P | flows R | clouds | conserv | loops R | cascade | depth | decoy | skill 1 | skill h |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| least_squares | workqueue-101 | 1.00 | 0.40 | 1.00 | 0.50 | 12/16 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | -0.22 | -0.09 |
-| least_squares | workqueue-202 | 1.00 | 0.40 | 1.00 | 0.50 | 12/16 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | -0.26 | -0.17 |
-| least_squares | autoscale-101 | 1.00 | 1.00 | 1.00 | 1.00 | 24/24 | 0.01 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.05 | 0.09 |
-| least_squares | autoscale-202 | 1.00 | 1.00 | 1.00 | 1.00 | 24/24 | 0.00 | 0.00 | 0/4 | 0.0/2.0 | 0 | 0.15 | 0.15 |
-| least_squares | inventory-101 | 1.00 | 0.50 | 1.00 | 0.45 | 14/32 | 0.09 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.15 | -0.04 |
-| least_squares | inventory-202 | 1.00 | 0.50 | 1.00 | 0.45 | 14/32 | 0.16 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.14 | 0.04 |
+| dataset | key | stocks P | stocks R | flows P | flows R | clouds | conserv | loops R | cascade | depth | decoy | dormant | skill 1 | skill h |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| workqueue tuning (101/102/103) | 0.62 | 0.94 | 0.47 | 0.93 | 0.52 | 38/48 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | -0.25 | 0.02 |
+| workqueue held-out (202/203/204) | 0.62 | 0.94 | 0.45 | 0.92 | 0.51 | 38/48 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | -0.22 | -0.06 |
+| autoscale tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 72/72 | 0.00 | 0.00 | 0/12 | 0.0/2.0 | 0 | 0/0 | 0.06 | 0.15 |
+| autoscale held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 72/72 | 0.00 | 0.00 | 0/12 | 0.0/2.0 | 0 | 0/0 | 0.11 | 0.08 |
+| inventory tuning | 1.00 | 1.00 | 0.56 | 1.00 | 0.52 | 48/96 | 0.00 | 0.00 | 0/12 | 0.0/2.0 | 0 | 0/0 | -0.17 | -0.08 |
+| inventory held-out | 1.00 | 1.00 | 0.50 | 1.00 | 0.45 | 42/96 | 0.00 | 0.00 | 0/12 | 0.0/2.0 | 0 | 0/0 | -0.08 | -0.01 |
+| accounts tuning | 0.50 | 0.33 | 0.22 | 0.00 | 0.00 | 16/48 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.00 | 0.19 |
+| accounts held-out | 0.50 | 0.33 | 0.22 | 0.00 | 0.00 | 16/48 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.00 | 0.20 |
+| fulfil tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 12/12 | -0.42 | -0.96 |
+| fulfil held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 12/12 | -0.20 | -0.84 |
+| farm tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.03 | -0.42 |
+| farm held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.02 | -0.26 |
+| lagged tuning | 0.83 | 0.89 | 0.55 | 0.77 | 0.46 | 30/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | -0.22 | 0.05 |
+| lagged held-out | 0.83 | 0.89 | 0.55 | 0.77 | 0.46 | 30/36 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | 0/0 | -0.27 | -0.08 |
 
-Stage 2 given the true projections (`dynbench.py baseline`, time split, names; blind the same):
+Seeds 101 and 202 of `workqueue`, `autoscale` and `inventory` score as they did before the new cases but where the
+scorer was fixed: it held several points at one instant by their largest value, not the last (ten orders booked at once
+read as none booked), which charged stage 2 a conservation residual it did not have (0.09 and 0.16 on `inventory`, 0.01
+on `autoscale-101`) and moved its skill on `inventory-202` (-0.14 / 0.04 before, -0.08 / -0.04 now) and on
+`autoscale-101` by 0.01. Held in the order given, every row conserves.
 
-| method | dataset | stocks R | flows R | clouds | conserv | loops R | skill 1 | skill h |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| stage2-true | workqueue-101 / 202 | 1.00 / 1.00 | 1.00 / 1.00 | 4/4 | 0.03 / 0.03 | 0 | -0.40 / -0.35 | -0.06 / -0.10 |
-| stage2-true | autoscale-101 / 202 | 1.00 / 1.00 | 1.00 / 1.00 | 6/6 | 0.01 / 0.00 | 0 | -0.03 / 0.18 | 0.11 / 0.23 |
-| stage2-true | inventory-101 / 202 | 0.67 / 0.67 | 0.64 / 0.64 | 5/8 | 0.17 / 0.31 | 0 | -0.31 / -0.31 | -0.20 / -0.03 |
+Stage 2 given the true projections (`dynbench.py baseline`, time split, names; blind the same), the range over the six
+seeds:
+
+| method | dataset | stocks P | stocks R | flows R | conserv | loops R | dormant | skill 1 | skill h |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| stage2-true | workqueue | 1.00 | 1.00 | 1.00 | 0.00 | 0 | | -0.28 to -0.15 | -0.10 to 0.13 |
+| stage2-true | autoscale | 1.00 | 1.00 | 1.00 | 0.00 | 0 | | -0.03 to 0.20 | -0.04 to 0.29 |
+| stage2-true | inventory | 1.00 | 0.67 | 0.64 | 0.00 | 0 | | -0.31 to -0.08 | -0.22 to -0.02 |
+| stage2-true | accounts | 0.75 | 1.00 | 1.00 | 0.00 | 0 | | -1.00 to -0.06 | -1.00 to -0.55 |
+| stage2-true | fulfil | 1.00 | 1.00 | 1.00 | 0.00 | 0 | 1/1 | -1.00 to -0.08 | -1.00 to -0.47 |
+| stage2-true | farm | 1.00 | 1.00 | 1.00 | 0.00 | 0 | | -0.16 to 0.02 | -0.90 to -0.27 |
+| stage2-true | lagged | 1.00 | 1.00 | 1.00 | 0.00 | 0 | | -0.26 to -0.15 | -0.29 to 0.15 |
 
 What it says:
 
-- **Stocks and flows of object states are found when the projection is.** Every stock stage 2 names is a true one
-  (precision 1.0), and its flows conserve (conservation 0.00 to 0.03). On `workqueue` modelling's projections miss the
-  agents (key 0.62 there), so recall is 0.40; given the true projections it is 1.0.
+- **Stocks and flows of object states are found when the projection is.** On the first three cases stage 2's stocks are
+  true ones (precision 0.94 to 1.0), and its flows conserve. On `workqueue` modelling's projections miss the agents (key 0.62), so
+  recall is about 0.45; given the true projections it is 1.0.
+- **The wrong root holds.** On `accounts` modelling keys the requests and not the customers (key 0.50): of the one or two
+  stocks it names, at most one is a customer stock (stocks R 0.22, no flow found). Even given the true projections, the
+  requests' in-flight stock is spurious (precision 0.75), and the laws predict the customers worse than persistence.
+- **The dormant backlog is kept, at no cost on the score**: stage 2 keeps every state of a projection it finds, so
+  `held` is kept on every run (12/12 a suite). Its skill on `fulfil` is the worst of any case (-0.84 and -0.96 at 6
+  bins): laws fitted on a record with one outage in it predict the stocks badly after it.
+- **The pool held full** is found (its state is a projection's), and one bin ahead stage 2 is level with persistence
+  (0.02, 0.03), but at 6 bins it is far worse (-0.26 and -0.42): its laws know nothing of the limit the dispatcher
+  holds.
+- **The late sensor** is invisible to stage 2 (it has no loops); about half of `lagged`'s stocks are found (recall
+  0.55: modelling's worker projection is right on some seeds only), and it predicts worse than persistence one bin
+  ahead.
 - **Quantities are never found.** `inventory`'s units on hand and on order are sums of `qty` fields, not counts of
-  objects in a state; stage 2 cannot name them, so the reorder loop's sensor and actuator are missing, and the units' flows with them: recall
-  0.67 at best (the time split, or the true projections). On the whole record modelling's purchases projection is not
-  validated and recall is 0.33.
-- **No loops, no cascades, depth 0.** Stage 2 has no notion of a controller.
-- **It does not predict better than persistence.** Each flow's law is a share of its own projection's source state, so
-  service as idle agents allow, launches as the scaler wants, purchases as the review decides, are all unexplained
-  across projections; and arrivals from outside are forecast at their mean rate. Skill one bin ahead is -0.40 to 0.18.
-  (`lsqdynamics`' own held-out skill on the same fits is 0.10 to 0.73: it simulates the whole held-out stretch against
-  a level held from its start, with the arrivals as measured: a far easier comparison than the bench's from every bin.)
+  objects in a state; stage 2 cannot name them, so the reorder loop's sensor and actuator are missing, and the units'
+  flows with them: recall 0.67 at best.
+- **No loops, no cascades, depth 0**, on every case. Stage 2 has no notion of a controller.
+- **It does not predict better than persistence**: one bin ahead -0.42 to 0.11 on modelling's projections. Each flow's
+  law is a share of its own projection's source state, so service as idle agents allow, launches as the scaler wants,
+  purchases as the review decides, admissions as slots free up, are all unexplained across projections; and arrivals
+  from outside are forecast at their mean rate.
 - **Decoys** were never used: stage 2 reads no readings.

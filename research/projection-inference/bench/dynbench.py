@@ -110,7 +110,8 @@ def main() -> None:
                                         ("stocks_P", "stocks_R", "flows_P", "flows_R", "loops_P", "loops_R", "sign_ok",
                                          "lag_ok", "skill_1", "skill_h"))
                or r["summary"]["conserv"] not in (0, 0.0) or r["summary"]["depth_found"] != r["summary"]["depth_true"]
-               or r["summary"]["cascades_found"] != r["summary"]["cascades_true"] or r["summary"]["decoy_used"]]
+               or r["summary"]["cascades_found"] != r["summary"]["cascades_true"] or r["summary"]["decoy_used"]
+               or r["summary"]["dormant_kept"] != r["summary"]["dormant_true"]]
         print(f"\noracle: {len(rs) - len(bad)} of {len(rs)} runs perfect"
               + (f"; not: {[(r['dataset'], r['condition'], r['split']) for r in bad]}" if bad else ""))
 

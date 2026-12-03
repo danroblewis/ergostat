@@ -43,8 +43,8 @@ SUITES = {"tuning": [("syn", c, 101) for c in CASES] + [("aws", "aws", 6)],
           # the dynamics datasets (dyngen.py): projections scored as above, and stocks, flows, loops and cascades by
           # dynscore.py (compare.py's dynamics columns, dynbench.py). In neither suite above, so their tables stay as
           # they were: asked for by name (--suite dyn-tuning)
-          "dyn-tuning": [("dyn", c, 101) for c in dyngen.CASES],
-          "dyn-heldout": [("dyn", c, 202) for c in dyngen.CASES]}
+          "dyn-tuning": [("dyn", c, seed) for seed in (101, 102, 103) for c in dyngen.CASES],
+          "dyn-heldout": [("dyn", c, seed) for seed in (202, 203, 204) for c in dyngen.CASES]}
 # the dev record is the owner's real record (~/.ergostat): in no suite, built or read only by its exact name, `--only
 # dev`, with the explicit flag `--allow-dev`
 DEV = ("dev", "dev", 0)

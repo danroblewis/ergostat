@@ -378,8 +378,9 @@ beside the existing projection suites, which must not get worse.
 | 3 | **the joint search**, one change at a time through the change pipeline, scored by the joint score | as stage 1, plus `decoy` 0 and conservation | stage 1 |
 | 4 | compound moves, shadow branches, challengers (`champion:`), population methods | as stage 3, plus the wide-valley cases | stage 3 |
 
-The bench needs more before stage 3: a case where the root choice is wrong at first (a wide valley); a dormant backlog
-that fills only when a valve fails; a limit (a pool held full); sensor lag beyond a bin; several seeds per case.
+The bench needed more before stage 3, and has it now (README *Dynamics*): a case where the root choice is wrong at first
+(`accounts`, a wide valley); a dormant backlog that fills only when a valve fails (`fulfil`, its `dormant` column); a
+limit (`farm`, a pool held full); sensor lag beyond a bin (`lagged`); three seeds a case in each suite.
 
 ## 13. Open questions for the owner
 

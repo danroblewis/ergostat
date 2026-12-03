@@ -38,6 +38,10 @@ end of each bin), so the scores are the same with the names and name-blind:
   [-1, 1], averaged over the *true* stocks that move after the cut (an unmatched one counts 0: no better than
   persistence).
 - **decoys** (``decoy used``): inferred loops or flows built on a stock that matches a decoy.
+- **dormant stocks** (``dormant``: kept / true): a true stock marked ``dormant`` sits at 0 almost always and fills only
+  when a valve fails (``failures``). Keeping one is never penalised: it matches as any stock does (a found stock, never
+  a spurious one), and it moves nowhere after the cut, so it is not among the stocks the skill is averaged over. Leaving
+  it out lowers stocks R as any missed stock does; ``dormant`` says which way a method went.
 """
 
 from __future__ import annotations
@@ -54,8 +58,10 @@ def grid_times(truth: dict) -> list[float]:
 
 
 def held(points, times: list[float]) -> list[float | None]:
-    """A series of ``[[t, v]]`` points held between them, at each of ``times`` (before the first: the first)."""
-    pts = sorted((float(p[0]), float(p[1])) for p in points or [] if p[1] is not None)
+    """A series of ``[[t, v]]`` points held between them, at each of ``times`` (before the first: the first). Points at
+    the same time keep the order given, so the last of them is the level after that instant (several events at one
+    moment: ten orders booked at once)."""
+    pts = sorted(((float(p[0]), float(p[1])) for p in points or [] if p[1] is not None), key=lambda p: p[0])
     out, k, v = [], 0, (pts[0][1] if pts else None)
     for t in times:
         while k < len(pts) and pts[k][0] < t:
@@ -272,6 +278,8 @@ def score(truth: dict, got: dict | None, cut_time: float | None = None) -> dict:
                 skh = round(sum(per[t][1] for t in movers if t in per) / len(movers), 4)
         except Exception as err:                         # noqa: BLE001  (a predictor that fails: no skill, said)
             per = {"error": str(err)[:200]}
+    dormant = [t for t, x in T.items() if x.get("dormant")]
+    kept = set(match.values())
     summary = {"stocks_true": len(T), "stocks_inferred": len(counted), "stocks_found": len(match),
                "stocks_P": sp, "stocks_R": sr,
                "flows_true": len(F), "flows_inferred": len(gf), "flows_found": len(fmatch), "flows_P": fp, "flows_R": fr,
@@ -282,7 +290,8 @@ def score(truth: dict, got: dict | None, cut_time: float | None = None) -> dict:
                "lag_ok": (sum(lag_ok) / len(lag_ok)) if lag_ok else None,
                "cascades_true": len(truth.get("cascades", [])), "cascades_found": len(found_pairs),
                "depth_true": truth.get("depth", 0), "depth_found": depth, "decoy_used": decoy_used,
-               "skill_1": sk1, "skill_h": skh, "horizon": h}
+               "skill_1": sk1, "skill_h": skh, "horizon": h,
+               "dormant_true": len(dormant), "dormant_kept": sum(1 for t in dormant if t in kept)}
     detail = {"stocks": match, "to_sink": to_sink, "to_decoy": to_decoy, "flows": fmatch, "flow_r": flow_r,
               "loops": lmatch, "cascades": found_pairs, "skill": per}
     return {"summary": summary, "detail": detail}
@@ -309,7 +318,7 @@ def oracle(truth: dict) -> dict:
 
 
 COLS = ("stocks P", "stocks R", "flows P", "flows R", "clouds", "conserv", "loops P", "loops R", "sign", "lag",
-        "cascade", "depth", "decoy", "skill 1", "skill h")
+        "cascade", "depth", "decoy", "dormant", "skill 1", "skill h")
 
 
 def cells(s: dict | None) -> list:
@@ -319,12 +328,12 @@ def cells(s: dict | None) -> list:
     return [s["stocks_P"], s["stocks_R"], s["flows_P"], s["flows_R"], f"{s['clouds_inferred']}/{s['clouds_true']}",
             s["conserv"], s["loops_P"], s["loops_R"], s["sign_ok"], s["lag_ok"],
             f"{s['cascades_found']}/{s['cascades_true']}", f"{s['depth_found']}/{s['depth_true']}", s["decoy_used"],
-            s["skill_1"], s["skill_h"]]
+            f"{s.get('dormant_kept', 0)}/{s.get('dormant_true', 0)}", s["skill_1"], s["skill_h"]]
 
 
 def mean_cells(summaries: list) -> list:
-    """The dynamics columns over several runs: P, R, conservation and skill their means; clouds, cascades, depth and
-    decoys summed (depth: the mean found over the true)."""
+    """The dynamics columns over several runs: P, R, conservation and skill their means; clouds, cascades, decoys and
+    dormant stocks kept summed (depth: the mean found over the true)."""
     xs = [s for s in summaries if s]
     if not xs:
         return [None] * len(COLS)
@@ -336,5 +345,6 @@ def mean_cells(summaries: list) -> list:
             f"{sum(s['clouds_inferred'] for s in xs)}/{sum(s['clouds_true'] for s in xs)}", m("conserv"),
             m("loops_P"), m("loops_R"), m("sign_ok"), m("lag_ok"),
             f"{sum(s['cascades_found'] for s in xs)}/{sum(s['cascades_true'] for s in xs)}",
-            f"{m('depth_found'):.1f}/{m('depth_true'):.1f}", sum(s["decoy_used"] for s in xs), m("skill_1"),
+            f"{m('depth_found'):.1f}/{m('depth_true'):.1f}", sum(s["decoy_used"] for s in xs),
+            f"{sum(s.get('dormant_kept', 0) for s in xs)}/{sum(s.get('dormant_true', 0) for s in xs)}", m("skill_1"),
             m("skill_h")]
