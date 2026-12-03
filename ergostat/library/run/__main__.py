@@ -21,6 +21,7 @@ def main(argv: list[str]) -> int:
     progs.update({"modelling_knn": modelling_knn.main, "modelling_lvq": modelling_lvq.main, "modelling_nearest_centroid": modelling_nearest_centroid.main})
     progs["modelling_oneplusone"] = lambda a: __import__(f"{__package__}.modelling_oneplusone", fromlist=["main"]).main(a)
     progs.update({n: (lambda n: lambda a: __import__(f"{__package__}.{n}", fromlist=["main"]).main(a))(n) for n in ("modelling_naive_bayes", "modelling_lda")})
+    progs["modelling3"] = lambda a: __import__(f"{__package__}.modelling3", fromlist=["main"]).main(a)
     from .relaxed import PROGRAMS as relaxed; progs.update(relaxed)    # modelling_gradient, modelling_spsa, modelling_kiefer_wolfowitz
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)

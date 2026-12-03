@@ -1,0 +1,219 @@
+"""modelling3 (docs/MODELLING3.md, SPEC §12e3a): modelling2's projections, then dyninfer's stocks, flows, loops and
+cascades drafted into the model through the judge. The template loads and never sits beside modelling2; inferred:
+on goals, blocks and agents is the model's, out of its version; a projection's stocks and flows are drafted (clouds,
+measured flows, a law only where it can be written); an observed loop waits for its stocks and flows, then is
+drafted as the existing parts (an external block on an agent of the rung its decisions show, a goal at its implied
+setpoint, its valves driven by what it senses), proposed and checked; a loop is judged on its decisions held out."""
+
+from __future__ import annotations
+
+import random
+import textwrap
+from pathlib import Path
+
+from ergostat import model as mdl
+from ergostat.numbers import dyndraft as dd
+from ergostat.numbers import loopjudge as lj
+from ergostat.spec import read
+from ergostat.store import Project
+
+MODEL = """\
+name: t
+uses:
+  modelling:
+    use: modelling3
+    with: {accept: all}
+"""
+
+JOBS = """\
+projections:
+  job:
+    query: source == 'farm' and type.startswith('job.')
+    key: [job]
+    fields:
+      job: text
+      state: {values: [submitted, started, finished]}
+    events:
+      submitted: {when: type == 'job.submitted', job: data.job, state: set('submitted')}
+      started: {when: type == 'job.started', job: data.job, state: set('started')}
+      finished: {when: type == 'job.finished', job: data.job, state: set('finished')}
+"""
+
+
+def project(tmp_path: Path, extra: str = "") -> Project:
+    (tmp_path / "ergostat.yaml").write_text(MODEL + textwrap.dedent(extra))
+    m = mdl.load(tmp_path)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    return Project(m)
+
+
+def farm(days: float = 2.0, seed: int = 1, t0: float = 1.7e9) -> list[dict]:
+    """A render farm: jobs submitted at random; a dispatcher every 5 minutes admits 20 less those rendering (oldest
+    first), each started a few seconds after its record; a render takes an hour on average."""
+    rng = random.Random(seed)
+    evs, waiting, rendering, n = [], [], {}, 0
+    t = t0
+    while t < t0 + days * 86400:
+        for _ in range(sum(1 for _ in range(4) if rng.random() < 0.3)):
+            n += 1
+            j = f"j{n:05d}"
+            evs.append({"id": f"s{n}", "time": t - 1 - rng.random() * 50, "source": "farm", "type": "job.submitted",
+                        "data": {"job": j}})
+            waiting.append(j)
+        for j, end in list(rendering.items()):
+            if end <= t:
+                del rendering[j]
+                evs.append({"id": f"f{j}", "time": end, "source": "farm", "type": "job.finished", "data": {"job": j}})
+        if int(t - t0) % 300 == 0:
+            admit = max(0, min(len(waiting), 20 - len(rendering)))
+            evs.append({"id": f"d{int(t)}", "time": t, "source": "farm", "type": "dispatch.decision",
+                        "data": {"admitted": admit}})
+            for k in range(admit):
+                j = waiting.pop(0)
+                rendering[j] = t + 3 + k + rng.expovariate(1 / 3600)
+                evs.append({"id": f"a{j}", "time": t + 2 + k * 0.1, "source": "farm", "type": "job.started",
+                            "data": {"job": j}})
+        t += 60
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_it_loads_brings_its_parts_and_never_sits_beside_modelling2(tmp_path):
+    spec, _ = read(project(tmp_path).model.path, extremes=False)
+    assert {"ergostat.candidate", "ergostat.structure", "ergostat.pipeline-change"} <= set(spec.items)
+    assert not [b for b in spec.blocks.values() if b.type == "ai"]
+    for n in ("profiler", "key-finder", "validator", "candidate-writer", "structure-finder", "structure-writer"):
+        assert spec.blocks[n].type == "program" and "modelling3" in str(spec.blocks[n].params.get("run")), n
+    assert {"dynamics-current", "structures-placed", "structures-decided", "events-covered"} <= set(spec.goals)
+    f = tmp_path / "two" / "ergostat.yaml"
+    f.parent.mkdir()
+    f.write_text("name: t\nuses:\n  a: {use: modelling2}\n  b: {use: modelling3}\n")
+    _, problems = read(f, extremes=False)
+    assert [x.code for x in problems if x.level == "error"] == ["two-modellings"]
+
+
+def test_inferred_on_goals_blocks_and_agents_is_out_of_the_version(tmp_path):
+    from ergostat.numbers import version as ver
+    body = """\
+    name: t
+    stocks:
+      q: {unit: jobs}
+    flows:
+      served: {from: q}
+    goals:
+      short:
+        stock: q
+        hold: "<= 5"
+        {G}
+    agents:
+      sched:
+        kind: program
+        external: true
+        {A}
+    blocks:
+      watch:
+        type: external
+        agent: sched
+        in: goal.short
+        out: flow.served
+        {B}
+    """
+    mark = "inferred: ergostat.model-change/abc123"
+    specs = []
+    for g, a, b in (("", "", ""), (mark, mark, mark)):
+        d = tmp_path / str(len(specs))
+        d.mkdir()
+        (d / "ergostat.yaml").write_text(textwrap.dedent(body).replace("{G}", g).replace("{A}", a).replace("{B}", b))
+        spec, problems = read(d / "ergostat.yaml", extremes=False)
+        assert not [str(x) for x in problems if x.level == "error"]
+        specs.append(spec)
+    plain, marked = specs
+    assert marked.goals["short"].inferred == marked.blocks["watch"].inferred == marked.agents["sched"].inferred == \
+        "ergostat.model-change/abc123"
+    assert plain.goals["short"].inferred is None
+    assert ver.control(plain) == ver.control(marked) and ver.version(plain) == ver.version(marked)
+    d = tmp_path / "bad"
+    d.mkdir()
+    (d / "ergostat.yaml").write_text(textwrap.dedent(body).replace("{G}", "inferred: yes please").replace("{A}", "")
+                                     .replace("{B}", ""))
+    _, problems = read(d / "ergostat.yaml", extremes=False)
+    assert "bad-inferred" in {x.code for x in problems if x.level == "error"}
+
+
+def test_a_proposal_marks_the_goals_blocks_and_agents_it_adds():
+    from ergostat.numbers import improve as im
+    from ergostat.spec.ir import Agent, Block, Goal, Spec
+    before, after = Spec("a", Path("."), []), Spec("a", Path("."), [])
+    after.goals["g"] = Goal("g", None, None)
+    after.blocks["b"] = Block("b", "external")
+    after.agents["a"] = Agent("a", "program", True)
+    assert set(im._new_named(before, after)) == {("goals", "g"), ("blocks", "b"), ("agents", "a")}
+
+
+def test_lsqdynamics_proposal_takes_clouds_sums_and_other_stocks():
+    from ergostat.numbers import lsqdynamics as ld
+    from ergostat.spec.ir import Spec
+    dyn = {"states": ["open"], "held_out": {"skill": None}, "flows": [
+        {"from": None, "to": "open", "per_hour": 0, "k_per_hour": {}, "measured": True, "sum": "qty"},
+        {"from": "open", "to": None, "into": "done", "per_hour": 1.5, "k_per_hour": {"stock.other-a": 0.25},
+         "measured": False, "measured_from": "open"}]}
+    assert ld.proposal("po", dyn, Spec("a", Path("."), []), "x") is None                       # gated: no skill, nothing
+    raw = ld.proposal("po", dyn, Spec("a", Path("."), []), "x", by="modelling3", gated=False, evidence="structure:x")
+    flows = {f["name"]: f["set"] for e in raw["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
+    out = flows["po-open-to-done"]
+    assert "to" not in out and out["sensor"] == {"projection": "po", "entering": "done", "over": "1h", "from": "open"}
+    assert out["equation"] == "1.5 + 0.25 * stock.other-a"
+    assert flows["po-new-to-open"]["sensor"]["sum"] == "qty" and "equation" not in flows["po-new-to-open"]
+    assert raw["reasons"][0]["evidence"] == "structure:x" and raw["dynamics"]["by"] == "modelling3"
+
+
+def test_a_farm_dispatcher_is_drafted_as_an_observed_loop_once_its_stocks_are_written(tmp_path):
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    evs = farm()
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=evs)
+    assert m is not None and m["loops"], m.get("controllers")
+    got = dd.drafts(m, p.model.spec)
+    stocks = next(d for d in got if d["what"] == "stocks")
+    assert set(stocks["stocks"]) == {"job-submitted", "job-started"} and stocks["raw"]["dynamics"]["by"] == "modelling3"
+    flows = {f["name"]: f["set"] for e in stocks["raw"]["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
+    assert "to" not in flows["job-started-to-finished"]                      # finished: a cloud
+    loop = next(d for d in got if d["what"] == "loop")
+    assert loop["raw"] is None and "stock.job-started" in loop["waits"]       # it waits for its stocks and valves
+    # the stocks and flows written (as the judge would): the loop is drafted, as the model's existing parts
+    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{projection: job, state: {s[4:]}}}}}"
+                           for s in stocks["stocks"]] + ["flows:"]
+    for n, f in flows.items():
+        lines.append(f"  {n}: {{" + ", ".join(f"{k}: {v}" for k, v in (("from", f.get("from")), ("to", f.get("to")))
+                                                if v) + "}")
+    p = project(tmp_path, JOBS + "\n".join(lines) + "\n")
+    got = dd.drafts(m, p.model.spec)
+    loop = next(d for d in got if d["what"] == "loop")
+    raw = loop["raw"]
+    assert raw is not None and raw["kind"] == "control" and loop["rung"] == "program"
+    assert loop["sensor"] == "job-started" and loop["valves"] == ["job-submitted-to-started"]
+    assert 15 <= loop["setpoint"] <= 25, loop["setpoint"]                     # the pool's 20, implied by its decisions
+    edits = {e.get("add") or e.get("part"): e for e in raw["edit"]}
+    assert edits["blocks"]["set"]["type"] == "external" and edits["blocks"]["set"]["in"] == f"goal.{loop['goal']}"
+    assert edits["agents"]["set"] == {**edits["agents"]["set"], "kind": "program", "external": True}
+    assert edits["goals"]["set"]["hold"].startswith(">=")                    # it fills the pool when under
+    assert edits["flow.job-submitted-to-started"]["set"] == {"driven-by": "-stock.job-started"}
+    # proposed through ergostat's check: it compiles, dry-runs, and marks what it adds inferred
+    m3.put(p, loop["key"], "found", {"what": "loop", "says": loop["says"]})
+    out = im.submit(p, "structure-writer", raw)
+    assert out["status"] == "proposed", out
+    from ergostat.numbers import proposals as pr
+    x = pr.stored(p)[out["id"]]
+    diff = x["edit"]["diff"]
+    assert diff.count(f"inferred: ergostat.model-change/{out['id']}") >= 3 and "type: external" in diff
+    assert x["kind"] == "control" and x["loop"]["fit"] and x["loop"]["valve_types"]
+
+
+def test_a_loop_is_judged_on_its_decisions_held_out():
+    assert lj.verdict({"n": 5, "skill": 0.9, "slope": -1.0}, -1.0)[0] is None            # too few yet
+    assert lj.verdict({"n": 20, "skill": 0.6, "slope": -0.9}, -1.0)[0] == "passed"
+    assert lj.verdict({"n": 20, "skill": 0.6, "slope": 0.9}, -1.0)[0] is None            # reversed: wait for more
+    assert lj.verdict({"n": 60, "skill": 0.6, "slope": 0.9}, -1.0)[0] == "failed"
+    assert lj.verdict({"n": 60, "skill": -0.2, "slope": -0.1}, -1.0)[0] == "failed"
+    assert lj.verdict({"n": 60, "skill": None}, -1.0)[0] == "inconclusive"

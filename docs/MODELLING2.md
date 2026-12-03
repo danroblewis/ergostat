@@ -8,6 +8,7 @@ Its inference with the settings searched by successive halving: [modelling_halvi
 Another strategy over the same parts, active learning by uncertainty sampling: [MODELLING_ACTIVE.md](MODELLING_ACTIVE.md).
 Another way of choosing among the same candidates, by a genetic algorithm: [MODELLING_GENETIC.md](MODELLING_GENETIC.md).
 A variant deciding each candidate with a Kalman filter: [MODELLING_KALMAN.md](MODELLING_KALMAN.md).
+modelling2 and then the record's stocks, flows, control loops and cascades, drafted into the model: [MODELLING3.md](MODELLING3.md).
 
 ## Switching
 

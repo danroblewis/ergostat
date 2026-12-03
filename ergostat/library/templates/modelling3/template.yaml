@@ -1,0 +1,648 @@
+template: modelling3
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: modelling2's projections inferred from the raw event record by programs alone (no AI, no money), then the record's dynamics on them - stocks of states and of quantities, the flows that conserve them, the control loops of the owner's world and their cascades - inferred by dyninfer and drafted into the model through ergostat's judge and the change pipeline as accept allows, each marked inferred. Use it instead of modelling2, not beside it.
+reading: |
+  Dynamics (modelling3, after modelling2's loops, all of them, unchanged): once the model has projections, the
+  structure finder infers the record's dynamics on them (numbers/dyninfer): the record's newest events (never
+  modelling2's sample, which keeps whole objects by a hash: a stock counted on it is a fraction) are folded through
+  the model's projections, and dyninfer finds the stocks (the states objects leave, quantities a field carries or a
+  gauge reads), the flows that conserve them (finished states clouds), the controllers in the record (families of
+  events their valves follow), the loops (a controller whose decisions follow a stock, out of sample both ways round)
+  and the cascades (a value one controller hands another). dynamics-due is 1 while the inference is due: never made,
+  the model's projections or structure changed since (a draft written), or the record grown by regrow since. Each
+  thing found is an object of ergostat.structure (numbers/dyndraft.py): found, with the change the model can express
+  (a projection's stocks and flows, a carried quantity's stock and its sum: flows, an observed loop as an external
+  block on an agent of the rung its decisions show, commanded by a goal at the setpoint they imply, acting through its
+  valves' flows, the valves driven-by the stock it senses, a cascade's outer block setting the inner goal); waiting
+  for the stocks and flows it stands on; or unexpressed, with why (a law that reads its time of day, a quantity read
+  off a gauge: docs/proposals/inferred-dynamics-forms.md). structures-found is drained by the structure writer, which
+  proposes each to the judge: stocks and flows replayed against persistence on the record after it, a loop judged on
+  its own claim held out (its decisions follow its stock, loopjudge), then through the change pipeline (verified,
+  reverted when it regresses) and written within churn as accept allows; the owner's declared parts are never
+  changed by policy. Everything written is marked inferred (invariant 11), and the residuals stay on the drafts as
+  evidence (invariant 7).
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones: the sensor of projection-shortfall re-scores each on the newest window of the sample every minute (fitness, its
+  fields still carried, events naming its objects it does not take, objects born mid-life) and reads how far the worst
+  of them is under its level; the goal projections-hold has a drift: section, a CUSUM stepped once a window
+  (ergostat.heal.scored), so it is reopened only on a sustained fall (goal.drifted), never on one window; while it is
+  off, or while any projection is still drifting (projections-mended), the drift checker marks each one fallen past the
+  slack drifting and proposes the cheapest repair that restores it through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by regrow (a quarter).
+  Control: balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program on
+  the program rung, each acting only while its goal is off and, but for the candidate finder (its share read once a
+  minute), only on a reading newer than its last run (fresh):
+  profile the waiting fields, search the due families' keys, draft candidates while too much is unexplained (stalled,
+  its gate closed, when 30 drafts leave the share where it was, until the share moves), validate the drafted (an
+  outer loop, candidates-checked's adapt:, steps the validator's batch validate-batch up while candidates wait, and
+  back to 6 once none does), propose the validated, heal the written (a drift: goal on the worst projection's
+  shortfall). The judge is the one valve onto the model's files, writing only what accept allows.
+  The change pipeline (SPEC 12e3) is a loop of its own around every change to the structure: one the judge passed
+  goes into shadow (changes-in-shadow: a change that modifies, splits, merges, re-keys or deletes a projection folds
+  the live events beside the projections as they are, window by window, each simulated; one window worse fails it),
+  through the dry run (the whole model compiled and checked with it: refused, never written) to changes-ready; the
+  judge writes a ready one only while churn, the day's cost of structural change, stays within the budget (goal
+  churn-bounded); each written one (changes-written) is verified later, and one that regressed is reverted by policy
+  under accept all when what it touched was inferred (changes-reverted), else its undoing waits in the Inbox.
+  It is used once a model, and never beside modelling (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling3
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+        # regrow: 1.25                # a decision is made again only once its evidence grew by this factor
+params:
+  dynamics-events:
+    type: integer
+    default: 50000
+    min: 1000
+    max: 500000
+    description: the newest events of the record the structure finder reads, at most (never the whole record)
+  churn:
+    type: number
+    default: 20
+    min: 0
+    max: 100000
+    description: 'the churn budget: the most cost of structural changes written in a day (each change by its class: an additive repair 1, a modification 2, a split, merge or re-key 3, a delete 5); over it, a change ready waits'
+  churn-costs:
+    type: any
+    default: {}
+    description: 'the cost of each class of change against the churn budget, in place of the defaults: {additive: 1, modify: 2, split: 3, merge: 3, rekey: 3, delete: 5}'
+  shadow-windows:
+    type: integer
+    default: 3
+    min: 0
+    max: 100
+    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a projection folds the live events in shadow, beside the projections as they are, each simulated, before it may be written
+  shadow-additive:
+    type: integer
+    default: 0
+    min: 0
+    max: 100
+    description: windows in shadow for an additive change (a new projection, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
+  verify-windows:
+    type: integer
+    default: 3
+    min: 1
+    max: 100
+    description: windows of record after a change was written before it is verified (replayed beside the model with it undone); a regressed one is reverted by policy under accept all when everything it touched was inferred, else its undoing waits in the Inbox
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling3 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  regrow:
+    type: number
+    default: 1.25
+    min: 1.05
+    max: 4
+    description: 'hysteresis on every decision: a field is profiled again, a family''s key searched again and a rejected candidate drafted again only once its evidence grew by this factor since it was last decided'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  dynamics-due:
+    unit: inferences
+    description: 1 while the record's dynamics are to be inferred again (never inferred, the projections or the structure changed, or the record grown by regrow), else 0
+    sensor:
+      run: ${lib} modelling3 dynamics-due --regrow ${regrow}
+      every: 1m
+  structures-found:
+    unit: drafts
+    description: structure inferred from the record (stocks and flows, quantities, observed loops) with a change ready, waiting to be proposed
+    sensor:
+      projection: ergostat.structure
+      state: found
+      every: ${every}
+  structures-proposed:
+    unit: drafts
+    description: structure drafts proposed to the judge, waiting for its verdict and the change pipeline
+    sensor:
+      projection: ergostat.structure
+      state: proposed
+      every: ${every}
+  structures-written:
+    unit: drafts
+    cumulative: true
+    description: structure drafts written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.structure
+      state: written
+      every: ${every}
+  changes-in-shadow:
+    unit: changes
+    description: changes to the structure the judge passed, folding live events beside the projections as they are, window by window, before they may be written
+    sensor:
+      projection: ergostat.pipeline-change
+      state: shadow
+      every: ${every}
+  changes-ready:
+    unit: changes
+    description: changes simulated in shadow and dry-run on the whole model, waiting to be written (the judge writes them within the churn budget)
+    sensor:
+      projection: ergostat.pipeline-change
+      state: [simulated, ready]
+      every: ${every}
+  changes-written:
+    unit: changes
+    cumulative: true
+    description: changes to the structure written through the pipeline (then verified), a running total
+    sensor:
+      projection: ergostat.pipeline-change
+      state: [written, verified]
+      every: ${every}
+  changes-reverted:
+    unit: changes
+    cumulative: true
+    description: written changes that regressed and were reverted by policy, a running total
+    sensor:
+      projection: ergostat.pipeline-change
+      state: reverted
+      every: ${every}
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling3 fold --backfill ${backfill} --regrow ${regrow}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling3 keys-due --regrow ${regrow}
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling3 unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling3 violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell past the slack once goal projections-hold drifted, waiting for a repair through the judge or to be back at their level
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+auxiliaries:
+  churn:
+    unit: cost
+    description: the cost of the structural changes written and undone in the last day (an additive repair cheap, a split, merge or re-key more, a delete most)
+    driven-by: [+flow.changes-landed, +flow.changes-undone]
+    sensor:
+      run: ${lib} modelling3 churn
+      every: 1m
+  projection-shortfall:
+    unit: "1"
+    description: 'how far the worst written projection''s score on its newest window of the sample is under its level (its score when written, following it slowly while it holds); 0 or less while every one holds'
+    driven-by: [{cause: -flow.projections-healed, instant: true}]   # a repair written brings its score back
+    sensor:
+      run: ${lib} modelling3 health
+      every: 1m
+      timeout: 5m
+      description: 'each written projection re-scored on the sample''s events since its last window (50 or more), its violations counted; ergostat.heal.scored once a window'
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling3 coverage
+      every: 1m
+flows:
+  record-grew:
+    to: dynamics-due
+    description: the record grown, or the projections changed, since the dynamics were last inferred (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  dynamics-inferred:
+    from: dynamics-due
+    function: infer
+    description: the dynamics inferred again (the stock's falls)
+    driven-by: +stock.dynamics-due
+    sensor: {changes: falls, over: 10m, every: 1m}
+  structures-drafted:
+    to: structures-found
+    description: structure the finder drafted with a change the model can express
+    sensor:
+      projection: ergostat.structure
+      entering: found
+      over: 1h
+  structures-sent:
+    from: structures-found
+    to: structures-proposed
+    function: propose
+    description: drafts proposed to the judge
+    sensor:
+      projection: ergostat.structure
+      entering: proposed
+      over: 1h
+  structures-landed:
+    from: structures-proposed
+    to: structures-written
+    function: write
+    description: drafts whose change the judge passed and the pipeline wrote
+    sensor:
+      projection: ergostat.structure
+      entering: written
+      over: 1h
+  structures-turned-down:
+    from: structures-proposed
+    description: drafts whose change was failed, refused, dismissed or reverted
+    sensor:
+      projection: ergostat.structure
+      entering: turned-down
+      over: 1h
+  changes-shadowed:
+    to: changes-in-shadow
+    description: changes the judge passed going into shadow
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: shadow
+      over: 10m
+  changes-simulated:
+    from: changes-in-shadow
+    to: changes-ready
+    function: simulate
+    description: changes through their windows in shadow, none failed, and through the dry run
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: ready
+      over: 10m
+  changes-turned-down:
+    from: changes-in-shadow
+    description: changes failed in shadow (a window simulated worse than the projections as they are)
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: failed
+      over: 10m
+  changes-landed:
+    from: changes-ready
+    to: changes-written
+    function: write
+    description: ready changes written by the judge within the churn budget
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: written
+      over: 10m
+  changes-undone:
+    from: changes-written
+    to: changes-reverted
+    function: check
+    description: written changes verified regressed and reverted by policy
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: reverted
+      over: 10m
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-drifted:
+    from: candidates-written
+    to: projections-drifting
+    description: written projections marked drifting by the drift checker
+    sensor:
+      projection: ergostat.candidate
+      entering: drifting
+      over: 1h
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  dynamics-current:
+    stock: dynamics-due
+    hold: "<= 0"
+    tolerance: 0
+    description: the dynamics inferred on the projections and the record as they are now
+  structures-placed:
+    stock: structures-found
+    hold: "<= 0"
+    tolerance: 0
+    description: every structure found with a change ready proposed to the judge
+  structures-decided:
+    stock: structures-proposed
+    hold: "<= 0"
+    tolerance: 0
+    stall: {by: 1, within: 30}       # 30 runs with none decided: stuck (the judge waits on record), until one is
+    description: every proposed structure written or turned down; stuck while the judge waits on record held out
+  changes-through:
+    stock: changes-in-shadow
+    hold: "<= 0"
+    tolerance: 0
+    description: every change in shadow simulated through its windows (or failed) and dry-run
+  churn-bounded:
+    auxiliary: churn
+    hold: "<= ${churn}"
+    description: at most ${churn} of structural change written a day, so the model does not churn
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    stall: {by: 0.005, within: 30}   # 30 drafts with the share not half a point better: stuck, until the share moves
+    description: at most ${coverage} of the events read left unexplained; stuck (the candidate finder still) once 30 drafts leave the share where it was, until new evidence moves it
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected; while some wait, the validator takes more of them a run (validate-batch, stepped up by the backlog, back to 6 once none waits)
+    adapt:
+      setting: validate-batch     # the candidates the validator takes a run: read from its input
+      unit: candidates
+      start: 6
+      scale: log
+      gain: -0.05                 # d ln batch = 0.05 x the candidates waiting, each reading
+      limits: [6, 60]
+      leak: 1                     # none waiting: straight back to 6 (a leak short of 1 steps for ever toward it)
+      base: 6
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    stall: {by: 1, within: 10}       # 10 runs of the drift checker without one violation fewer: stuck, until they change
+    description: the written projections hold on the newest events (no key, refusals, rare transitions, splits)
+  projections-hold:
+    auxiliary: projection-shortfall
+    hold: "<= 0"
+    tolerance: 0.05                  # a window's fall under this is noise (the CUSUM's slack)
+    description: every written projection scores at its level on the newest events; reopened only on a sustained fall
+    drift:
+      threshold: 0.15                # the falls past the slack summed over the windows: past 0.15, a drift
+      least: 1
+      each: ergostat.heal.scored     # one step a window scored, never one a reading of the clock
+  projections-mended:
+    stock: projections-drifting
+    hold: "<= 0"
+    tolerance: 0
+    description: every projection marked drifting repaired, or back at its level for two windows
+blocks:
+  structure-finder:
+    type: program
+    function: infer
+    description: infers the record's dynamics on the model's projections (dyninfer over the newest dynamics-events events) and drafts each stock, flow, quantity, observed loop and cascade as an object of ergostat.structure - found with the change the model can express, waiting for what it stands on, or unexpressed with why
+    goal: {name: dynamics-current, fresh: true}
+    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow}
+    every: 1m
+    timeout: 10m
+    in: +stock.dynamics-due
+    out: [flow.dynamics-inferred, flow.structures-drafted]
+  structure-writer:
+    type: program
+    function: propose
+    description: proposes each structure found to the judge (stocks and flows replayed against persistence, a loop judged on its decisions held out), and follows each to written or turned down
+    goal: {any: [structures-placed, structures-decided]}
+    run: ${lib} modelling3 propose
+    every: ${every}
+    timeout: 5m
+    in: {found: +stock.structures-found, proposed: +stock.structures-proposed}
+    out: [flow.structures-sent, flow.structures-landed, flow.structures-turned-down]
+  change-pipeline:
+    type: program
+    function: simulate
+    description: the change pipeline - each change the judge passed folded in shadow beside the projections as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
+    goal: changes-through
+    run: ${lib} modelling3 changes
+    every: 1m
+    timeout: 5m
+    in: +stock.changes-in-shadow
+    out: flow.changes-simulated
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: {name: fields-profiled, fresh: true}
+    run: ${lib} modelling3 profile --regrow ${regrow}
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: {name: keys-searched, fresh: true}
+    run: ${lib} modelling3 keys --fitness ${fitness} --regrow ${regrow}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered              # (not fresh: its share is read once a minute, its work is the key search's drafts)
+    run: ${lib} modelling3 candidates --regrow ${regrow}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample, validate-batch of them a run; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: {name: candidates-checked, fresh: true}
+    run: ${lib} modelling3 validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: {waiting: +stock.candidates-folded, batch: +stock.validate-batch}
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: {name: candidates-placed, fresh: true}
+    run: ${lib} modelling3 write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - while goal projections-hold has drifted (or a projection is still drifting, or violations wait), marks each written projection fallen past the slack on its newest window drifting, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it; back to written after two windows at its level; then cleans up, one change at a time through the judge - removes one that explains nothing against fixed bars, or idle, or superseded by its verified new version, while nothing reads it; merges one object written in two; relates two objects sharing an id
+    goal: {any: [projections-hold, projections-mended, no-drift]}
+    run: ${lib} modelling3 drift --fitness ${fitness} --by-goal
+    every: 1m
+    timeout: 5m
+    in: {shortfall: +auxiliary.projection-shortfall, violations: +stock.violations}
+    out: [flow.projections-drifted, flow.projections-healed, flow.drift-mended]
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}
+    in: +auxiliary.churn             # (the one valve onto the files: it writes a ready change only within the churn budget)
+    out: {accepted: flow.changes-landed}
