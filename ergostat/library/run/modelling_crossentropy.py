@@ -137,12 +137,8 @@ def open_(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
-    st = _store()
-    was, st.DIR = st.DIR, NAME          # (this template's own state, for this run only)
-    try:
+    with _store().folder(NAME):         # (this template's own state, for this run only)
         return _main(argv)
-    finally:
-        st.DIR = was
 
 
 def _main(argv: list[str]) -> int:

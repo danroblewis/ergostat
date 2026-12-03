@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
 from . import modelling2 as m2
 from .common import note, project
@@ -338,14 +337,7 @@ def main_for(name: str):
         if not argv or argv[0] not in own | delegated:
             print(f"usage: {name} {{{','.join(sorted(own | delegated))}}} ...", file=sys.stderr)
             return 2
-        before = st.path_of
-
-        def path_of(p, _name=name):
-            d = Path(p.dir) / _name
-            d.mkdir(parents=True, exist_ok=True)
-            return d / "infer.db"
-        st.path_of = path_of                          # (this template's own state, never modelling2's)
-        try:
+        with st.folder(name):                         # (this template's own state, never modelling2's)
             cmd, rest = argv[0], argv[1:]
             if cmd in delegated:
                 return m2.main(argv)
@@ -368,6 +360,4 @@ def main_for(name: str):
             else:
                 print(stat(p, cmd))
             return 0
-        finally:
-            st.path_of = before
     return main

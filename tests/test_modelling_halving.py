@@ -133,7 +133,7 @@ def test_a_stream_becomes_a_written_projection_in_its_own_state(tmp_path, monkey
     assert mh.main(["profile"]) == 0
     assert mh.main(["keys", "--trials", "3", "--slice", "50"]) == 0
     assert (Path(p.dir) / "modelling_halving" / "infer.db").exists() and not (Path(p.dir) / "modelling2").exists()
-    assert st.DIR == "modelling2"                                            # (put back for modelling2)
+    assert st.folder_of() == "modelling2"                                    # (put back for modelling2)
     keyed = [e["data"] for e in p.events.query(n=None, type="ergostat.key.keyed")]
     assert any(k["key"] == "data.order_id" for k in keyed), keyed
     text = (tmp_path / "ergostat.yaml").read_text()
@@ -142,12 +142,8 @@ def test_a_stream_becomes_a_written_projection_in_its_own_state(tmp_path, monkey
     assert mh.main(["challengers"]) == 0 and mh.main(["trials-open"]) == 0 and mh.main(["lead"]) == 0
     out = capsys.readouterr().out.split()
     assert int(out[0]) in (0, 3) and int(out[1]) == 0         # (none after the incumbent kept it: at rest; 3 if replaced)
-    st.DIR = "modelling_halving"
-    try:
-        with st.opened(p) as c:
-            s = st.meta(c, mh.STATE)
-    finally:
-        st.DIR = "modelling2"
+    with st.folder("modelling_halving"), st.opened(p) as c:
+        s = st.meta(c, mh.STATE)
     assert s["brackets"] == 1 and s["history"][0]["evaluations"] >= 2
 
 

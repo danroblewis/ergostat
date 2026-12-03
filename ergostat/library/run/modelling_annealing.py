@@ -35,7 +35,6 @@ NAME = "modelling_annealing"
 
 def _store():
     from ...numbers.projinfer import store
-    store.DIR = NAME                         # (this template's own state, beside modelling2's, never in it)
     return store
 
 
@@ -169,7 +168,6 @@ def drift(argv: list[str]) -> int:
     ap.add_argument("--reheat", type=float, default=0.1)
     a = ap.parse_args(argv)
     m2.drain()
-    _store()
     p = project()
     got = m2.drift_all(p, a.fitness)
     if got["drifting"]:
@@ -179,16 +177,11 @@ def drift(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
-    st = _store()
-    was = "modelling2"
-    try:
+    with _store().folder(NAME):                     # (this template's own state, beside modelling2's, for this run)
         return _main(argv)
-    finally:
-        st.DIR = was                                  # (a process that runs others after it: theirs again)
 
 
 def _main(argv: list[str]) -> int:
-    _store()
     cmds = {"fold": fold, "temperature": temperature, "energy": energy, "acceptance": acceptance, "anneal": anneal,
             "drift": drift, "profile": m2.profile, "candidates": m2.candidates, "validate": m2.validate,
             "write": m2.write, "unexplained": m2.unexplained, "coverage": m2.coverage, "violations": m2.violations}

@@ -293,22 +293,22 @@ def applied(cfg: dict):
     """The inference run under ``cfg``: its thresholds, switches, forced keys and joins set, restored after."""
     m = _modules()
     saved = []
-    for name, at, *_ in THRESHOLDS:
-        if at:
-            saved.append((m[at[0]], at[1], getattr(m[at[0]], at[1])))
-            setattr(m[at[0]], at[1], cfg["thresholds"].get(name, getattr(m[at[0]], at[1])))
-    for name, at in SWITCHES:
-        saved.append((m[at[0]], at[1], getattr(m[at[0]], at[1])))
-        setattr(m[at[0]], at[1], bool(cfg["switches"].get(name, getattr(m[at[0]], at[1]))))
     force, over = dict(m["infer"].FORCE), dict(m["joins"].OVERRIDE)
-    m["infer"].FORCE.clear()
-    m["infer"].FORCE.update(cfg.get("force") or {})
-    m["joins"].OVERRIDE.clear()
-    m["joins"].OVERRIDE.update({(a, b): bool(k) for a, b, k in cfg.get("override") or []})
-    try:
+    try:                                                # (set inside: a failure part way through is put back too)
+        for name, at, *_ in THRESHOLDS:
+            if at:
+                saved.append((m[at[0]], at[1], getattr(m[at[0]], at[1])))
+                setattr(m[at[0]], at[1], cfg["thresholds"].get(name, getattr(m[at[0]], at[1])))
+        for name, at in SWITCHES:
+            saved.append((m[at[0]], at[1], getattr(m[at[0]], at[1])))
+            setattr(m[at[0]], at[1], bool(cfg["switches"].get(name, getattr(m[at[0]], at[1]))))
+        m["infer"].FORCE.clear()
+        m["infer"].FORCE.update(cfg.get("force") or {})
+        m["joins"].OVERRIDE.clear()
+        m["joins"].OVERRIDE.update({(a, b): bool(k) for a, b, k in cfg.get("override") or []})
         yield
     finally:
-        for mod, attr, v in saved:
+        for mod, attr, v in reversed(saved):
             setattr(mod, attr, v)
         m["infer"].FORCE.clear()
         m["infer"].FORCE.update(force)

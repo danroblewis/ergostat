@@ -52,12 +52,8 @@ def path_of(p) -> Path:
 def own_store():
     """modelling2's steps run on this template's store, not modelling2's (the same parts, another state)."""
     st = m2._store()
-    was = st.path_of
-    st.path_of = path_of
-    try:
+    with st.folder(NAME):
         yield st
-    finally:
-        st.path_of = was
 
 
 # ---- the space, the state

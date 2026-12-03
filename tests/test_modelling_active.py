@@ -125,7 +125,7 @@ def test_a_stream_becomes_a_written_projection_under_accept_all_in_its_own_state
     assert ma.main(["fold"]) == 0
     assert (Path(p.dir) / "modelling_active" / "infer.db").exists()
     assert not (Path(p.dir) / "modelling2" / "infer.db").exists()     # its own state, never modelling2's
-    assert st.path_of.__module__.endswith("store")                     # (the store's own path given back)
+    assert st.folder_of() == "modelling2"                              # (the store's own folder given back)
     assert ma.main(["profile"]) == 0
     capsys.readouterr()
     assert ma.main(["families"]) == 0 and int(capsys.readouterr().out.split()[-1]) > 0

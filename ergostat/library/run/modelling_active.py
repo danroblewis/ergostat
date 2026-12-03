@@ -52,12 +52,8 @@ def path_of(p) -> Path:
 def own_state():
     """modelling2's steps run on this template's state: the store's path, for the length of one command."""
     from ...numbers.projinfer import store as st
-    was = st.path_of
-    st.path_of = path_of
-    try:
+    with st.folder(DIR):
         yield
-    finally:
-        st.path_of = was
 
 
 def _act():

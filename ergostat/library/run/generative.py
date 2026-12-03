@@ -99,7 +99,6 @@ READINGS = ("waiting", "learned", "misfit", "quarantined", "arrival-error", "tra
 
 
 def main(name: str, method: str, argv: list[str]) -> int:
-    ln = _ln()
     own = ["learn", "keys", "keys-due", *READINGS] + (["reweight", "review"] if method == "nb" else ["escalate"])
     theirs = {"fold": m2.fold, "profile": m2.profile, "candidates": m2.candidates, "validate": m2.validate,
               "write": m2.write, "drift": m2.drift, "unexplained": m2.unexplained, "coverage": m2.coverage,
@@ -108,41 +107,42 @@ def main(name: str, method: str, argv: list[str]) -> int:
         print(f"usage: {name} {{{','.join([*own, *theirs])}}} ...", file=sys.stderr)
         return 2
     st = _store()
-    was = st.DIR
-    st.DIR = name                                      # (this template's own state, beside modelling2's)
-    try:
-        if argv[0] in theirs:
-            return theirs[argv[0]](argv[1:])
-        cmd = argv[0]
-        s, a = settings(method, argv[1:])
-        if cmd not in READINGS and cmd != "keys-due":
-            m2.drain()
-        p = project()
-        if cmd in READINGS:
-            with st.opened(p) as c:
-                v = ln.reading(c, s, cmd)
-            print(int(v) if cmd in ("waiting", "learned", "misfit", "quarantined", "rung", "spared") else v)
-        elif cmd == "keys-due":
-            with st.opened(p) as c:
-                print(len(ln.gate(c, s, st.families_due(c))[0]))
-        elif cmd == "learn":
-            got = learn(p, s)
-            note("learn: " + ", ".join(f"{k} {v}" for k, v in got.items()))
-        elif cmd == "keys":
-            if keys(p, s, a.fitness) is None:
-                note("keys: the model explains every family due a search: none spent")
-        elif cmd == "reweight":
-            with st.opened(p) as c:
-                note(f"reweight: {ln.reweight(c, s)['reweighted']} misfits learned again, harder")
-        elif cmd == "review":
-            with st.opened(p) as c:
-                got = ln.review(c, s)
-            note(f"review: {len(got['sent'])} kinds sent back to the key search ({got['forced']} families)")
-        elif cmd == "escalate":
-            with st.opened(p) as c:
-                got = ln.evaluate(c, s)
-            note("escalate: nothing new to judge" if got is None else
-                 f"escalate: rung {got['rung']} judged on {got['judged']} events: {got['error']}% wrong, {got['result']}")
-        return 0
-    finally:
-        st.DIR = was
+    with st.folder(name):                              # (this template's own state, beside modelling2's)
+        return _main(st, name, method, argv, own, theirs)
+
+
+def _main(st, name: str, method: str, argv: list[str], own: list, theirs: dict) -> int:
+    ln = _ln()
+    if argv[0] in theirs:
+        return theirs[argv[0]](argv[1:])
+    cmd = argv[0]
+    s, a = settings(method, argv[1:])
+    if cmd not in READINGS and cmd != "keys-due":
+        m2.drain()
+    p = project()
+    if cmd in READINGS:
+        with st.opened(p) as c:
+            v = ln.reading(c, s, cmd)
+        print(int(v) if cmd in ("waiting", "learned", "misfit", "quarantined", "rung", "spared") else v)
+    elif cmd == "keys-due":
+        with st.opened(p) as c:
+            print(len(ln.gate(c, s, st.families_due(c))[0]))
+    elif cmd == "learn":
+        got = learn(p, s)
+        note("learn: " + ", ".join(f"{k} {v}" for k, v in got.items()))
+    elif cmd == "keys":
+        if keys(p, s, a.fitness) is None:
+            note("keys: the model explains every family due a search: none spent")
+    elif cmd == "reweight":
+        with st.opened(p) as c:
+            note(f"reweight: {ln.reweight(c, s)['reweighted']} misfits learned again, harder")
+    elif cmd == "review":
+        with st.opened(p) as c:
+            got = ln.review(c, s)
+        note(f"review: {len(got['sent'])} kinds sent back to the key search ({got['forced']} families)")
+    elif cmd == "escalate":
+        with st.opened(p) as c:
+            got = ln.evaluate(c, s)
+        note("escalate: nothing new to judge" if got is None else
+             f"escalate: rung {got['rung']} judged on {got['judged']} events: {got['error']}% wrong, {got['result']}")
+    return 0

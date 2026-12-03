@@ -45,10 +45,10 @@ def _path_of(p) -> Path:
     return d / "infer.db"
 
 
-def _own_state() -> None:
-    """modelling2's programs, on this template's state: the store's default file is ours in this process."""
+def _own_state():
+    """modelling2's programs, on this template's state, for the length of one command (scoped: put back after)."""
     from ...numbers.projinfer import store
-    store.path_of = _path_of
+    return store.folder(NAME)
 
 
 def _load(c, seed: int | None = None) -> dict:
@@ -206,7 +206,6 @@ CMDS = {"keys": keys, "evolve": evolve, "step-size": step_size,
 
 
 def main(argv: list[str]) -> int:
-    _own_state()
     theirs = {"fold": m2.fold, "profile": m2.profile, "keys-due": m2.keys_due, "candidates": m2.candidates,
               "validate": m2.validate, "write": m2.write, "drift": m2.drift, "unexplained": m2.unexplained,
               "coverage": m2.coverage, "violations": m2.violations}
@@ -214,4 +213,5 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] not in cmds:
         print(f"usage: {NAME} {{{','.join(cmds)}}} ...", file=sys.stderr)
         return 2
-    return cmds[argv[0]](argv[1:])
+    with _own_state():
+        return cmds[argv[0]](argv[1:])

@@ -122,7 +122,7 @@ def test_the_key_finder_writes_the_projection_with_its_own_state(tmp_path, monke
         p.events.add(e["type"], source=e["source"], at=e["time"], data=e["data"])
     monkeypatch.chdir(tmp_path)
     assert mx.main(["fold"]) == 0 and mx.main(["keys", "--seed", "3", "--generations", "4"]) == 0
-    assert st.DIR == "modelling2"                             # (its own folder for the run only)
+    assert st.folder_of() == "modelling2"                           # (its own folder for the run only)
     assert (Path(p.dir) / "modelling_crossentropy" / "infer.db").exists()
     assert not (Path(p.dir) / "modelling2").exists()
     capsys.readouterr()

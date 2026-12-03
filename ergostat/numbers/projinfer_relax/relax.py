@@ -90,7 +90,8 @@ def _current(mod, name: str) -> float:
     """A threshold's value now (``Q``: the default of the function reading it, ``bh`` or ``domains``)."""
     if name == "Q":
         fn = mod.bh if hasattr(mod, "bh") else mod.domains
-        return float(fn.__defaults__[-1])
+        v = fn.__defaults__[-1]
+        return float(mod.Q if v is None else v)        # (None: the module's ``Q`` as it is now, joins.bh's own)
     return float(getattr(mod, name))
 
 

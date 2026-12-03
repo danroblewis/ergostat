@@ -331,10 +331,5 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] not in {**own, **theirs}:
         print(f"usage: modelling_halving {{{','.join([*own, *theirs])}}} ...", file=sys.stderr)
         return 2
-    st = _store()
-    was = st.DIR
-    st.DIR = DIR                                       # (this template's own state, beside modelling2's)
-    try:
+    with _store().folder(DIR):                         # (this template's own state, beside modelling2's)
         return {**own, **theirs}[argv[0]](argv[1:])
-    finally:
-        st.DIR = was

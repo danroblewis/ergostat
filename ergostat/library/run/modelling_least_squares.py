@@ -58,19 +58,8 @@ def _lsq():
 @contextlib.contextmanager
 def own_state():
     """modelling2's steps on this template's own state file (``<state>/modelling_least_squares/infer.db``)."""
-    st = _store()
-    from pathlib import Path
-    was = st.path_of
-
-    def path_of(p):
-        d = Path(p.dir) / DIR
-        d.mkdir(parents=True, exist_ok=True)
-        return d / "infer.db"
-    st.path_of = path_of
-    try:
+    with _store().folder(DIR):
         yield
-    finally:
-        st.path_of = was
 
 
 def screen_of(p, path=None):

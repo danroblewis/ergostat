@@ -39,6 +39,7 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from . import flat
@@ -60,14 +61,27 @@ BACKFILL = 100_000        # the first fold starts this many events back from the
 GROW = 1.25               # evidence must grow by this factor before a decision is made again
 FIELD_MIN = 10            # events a field needs before it is profiled
 FAMILY_MIN = 30           # events a new family needs before its key is searched
-DIR = "modelling2"        # the folder under the state directory (another modelling template's programs set their own)
+DIR = "modelling2"        # the folder under the state directory, unless a template's run is in its own (``folder``)
+_FOLDER: ContextVar[str] = ContextVar("projinfer_folder", default=DIR)
 
 
-DIR = "modelling2"            # the folder under the state directory (another template's own: its run module sets it)
+@contextmanager
+def folder(name: str):
+    """The store's folder (under the state directory) is ``name`` for the block of code, then what it was: a modelling
+    template's own state, beside modelling2's. Scoped, never a module global another template's run could see."""
+    tok = _FOLDER.set(name)
+    try:
+        yield
+    finally:
+        _FOLDER.reset(tok)
+
+
+def folder_of() -> str:
+    return _FOLDER.get()
 
 
 def path_of(p) -> Path:
-    d = Path(p.dir) / DIR
+    d = Path(p.dir) / _FOLDER.get()
     d.mkdir(parents=True, exist_ok=True)
     return d / "infer.db"
 
