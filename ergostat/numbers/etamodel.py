@@ -56,6 +56,7 @@ class BlockIn:
     refusals: list[float] = field(default_factory=list)   # its takes refused (the gate closed): each one's put-off
     frozen: tuple[int, str] | None = None   # takes: {frozen: {first, urgent}} (SPEC §9.5; leases/frozen.py)
     held: list[str] = field(default_factory=list)          # its frozen window in force at ``at``
+    missing: str = "last"          # takes: {missing: first}: the items without an order field first
 
     def capacity(self, pools: dict | None = None) -> int:
         if self.lanes and self.name not in (pools or {}):
@@ -423,7 +424,8 @@ def _leases(p, spec, out: Inputs, since: float, ix=None) -> None:
         ws = ws if ws in spec.workspaces else None
         bi = BlockIn(b.name, b.takes.kind, list(b.takes.at), c["pool"], c["shared"],
                      bool(b.takes.unblocked), t["attempts"], float(t["ttl"]), ws, b.takes.order, offs.get(b.name, ""),
-                     pool_said=c["said"], lanes=c["lanes"], measured=c["source"] if c.get("measured") else "")
+                     pool_said=c["said"], lanes=c["lanes"], measured=c["source"] if c.get("measured") else "",
+                     missing=b.takes.missing)
         if b.takes.frozen:                              # (unreadable: the plain order, as the dispatcher takes it)
             bi.frozen = (b.takes.frozen.first, b.takes.frozen.urgent)
             try:

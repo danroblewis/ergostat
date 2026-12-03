@@ -1270,6 +1270,7 @@ class Takes:
     frozen: Frozen | None = None    # ``frozen: {first: N, urgent: F}``: its next N keep their order (leases/frozen.py)
     lanes: Lanes | None = None      # ``lanes: {apart: F, ...}``: items apart by F run at once (leases/lanes.py)
     areas: Areas | None = None      # ``areas: {touches: F, holding: [S], map: {...}}``: one stream an area (leases/areas.py)
+    missing: str = "last"           # ``missing: first``: the items without an ``order:`` field before those with it
 
 
 @dataclass(frozen=True)

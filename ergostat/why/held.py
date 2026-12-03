@@ -137,7 +137,7 @@ def _rank_of(ctx: Ctx, it) -> tuple:
     """Where an item stands: in the take order of the block that takes it from its state, else after, oldest first."""
     for b in ctx.spec.blocks.values():
         if b.takes and b.takes.kind == it.kind and it.state in b.takes.at:
-            return b.name, take_key(b.takes.order, b.takes.at, it.state, it.fields), -(ctx.now - (it.entered or ctx.now))
+            return b.name, take_key(b.takes.order, b.takes.at, it.state, it.fields, missing=b.takes.missing), -(ctx.now - (it.entered or ctx.now))
     return "~", ((), 0, 0.0), -(ctx.now - (it.entered or ctx.now))
 
 

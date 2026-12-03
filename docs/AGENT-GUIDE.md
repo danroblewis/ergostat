@@ -110,7 +110,7 @@ Work through these steps in order. Ask the person only what you cannot infer.
    **To prioritise any queue**, give the items a field that says their order (a `rank`, a `priority`), set by the
    events that groom them (`{"data": {"priority": 2}}`), and order the block that takes them by it: `takes: {projection:
    ticket, at: todo, unblocked: true, order: [-priority, rank]}` (lowest first; `-FIELD` highest first; the items
-   without it after those with it; the critical first among equals). The completion estimates and the Timeline
+   without it after those with it, or first with `missing: first`; the critical first among equals). The completion estimates and the Timeline
    run forward in the same order the block takes them in, so the Timeline is the queue's expected order. `ergostat check`
    notes an order field no item holds yet (`takes-order-unset`). **To keep the next few in their order** (work about
    to start not reshuffled by later arrivals or re-ranks), add `frozen: {first: 3, urgent: rush}` to `takes:`; an

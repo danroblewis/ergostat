@@ -49,7 +49,7 @@ def _taken_by(spec, kind: str) -> list[dict]:
         some = [f"whose {f} is {' or '.join(map(str, v)) if isinstance(v, list) else v}" for f, v in t.where.items()]
         some += ["unblocked"] if t.unblocked else []
         out.append({"block": b.name, "type": b.type, "agent": b.agent, "rung": lt["tier"], "at": list(t.at),
-                    "to": list(t.to), "where": dict(t.where), "unblocked": t.unblocked, "order": list(t.order),
+                    "to": list(t.to), "where": dict(t.where), "unblocked": t.unblocked, "order": list(t.order), "missing": t.missing,
                     "pool": b.pool, **({"pool_now": str(b.pool_now)} if b.pool_now else {}),
                     "attempts": lt["attempts"], "ttl": lt["ttl"], "goal": b.goal, "system": b.system,
                     "out": [str(r) for r in b.targets() if r.kind == "flow"],

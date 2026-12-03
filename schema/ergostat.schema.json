@@ -3471,6 +3471,10 @@
           "type": "boolean",
           "description": "Only items whose precedence relations name only finished items, the critical first (SPEC section 5a, Relations)"
         },
+        "missing": {
+          "enum": ["first", "last"],
+          "description": "Where the items with no value for an order: field go: last (the default) or first"
+        },
         "frozen": {
           "type": "object",
           "additionalProperties": false,

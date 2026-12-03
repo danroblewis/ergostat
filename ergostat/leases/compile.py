@@ -15,7 +15,7 @@ from .lanes import MOST as LANES_MOST
 
 TERMS_KEYS = {"ttl", "attempts"}
 POOL_KEYS = {"now", "most"}
-TAKES_KEYS = {"projection", "at", "to", "where", "unblocked", "order", "faults", "frozen", "lanes", "areas"}
+TAKES_KEYS = {"projection", "at", "to", "where", "unblocked", "order", "missing", "faults", "frozen", "lanes", "areas"}
 FROZEN_KEYS = {"first", "urgent"}
 LANES_KEYS = {"apart", "most", "within", "each", "ahead", "passed"}
 CPU_MOST, MEMORY_MOST = 1024, 1 << 50
@@ -93,11 +93,17 @@ def takes(c, m, what: str) -> Takes | None:
         c.err(f"{what}.takes.order: a field's name, or a list of them (lowest first; -FIELD: highest first; the items "
               f"without it after those with it)", raw.at("order"), "bad-takes")
         order = []
+    missing = raw.get("missing", "last")
+    if missing not in ("first", "last") or (missing == "first" and not order):
+        c.err(f"{what}.takes.missing: first or last (where the items with no value for the order: fields go; "
+              f"last by default), with an order:", raw.at("missing"), "bad-takes")
+        missing = "last"
     where = dict(where)
     if where:
         c.where_values(where, raw["where"], f"{what}.takes", what.replace(" ", ".", 1))
     return Takes(kind, list(states), list(to), where, unblocked, order, *faults.compile_faults(c, raw, what),
-                 frozen=frozen(c, raw, what), lanes=lanes(c, raw, what), areas=areas.compile_areas(c, raw, what))
+                 frozen=frozen(c, raw, what), lanes=lanes(c, raw, what), areas=areas.compile_areas(c, raw, what),
+                 missing=missing)
 
 
 def lanes(c, raw, what: str) -> Lanes | None:

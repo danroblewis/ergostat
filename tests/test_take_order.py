@@ -108,6 +108,22 @@ def test_order_fields_ascending_descending_and_missing_last(tmp_path):
         assert any("takes.order: a field's name" in x.message for x in problems if x.level == "error"), bad
 
 
+def test_missing_first_puts_the_items_without_the_field_first(tmp_path):
+    assert sorted([None, 3, 1], key=lambda v: order_key(v, True, "first")) == [None, 3, 1]
+    p = project(tmp_path, MODEL.replace("order: [-priority]", "order: [-priority], missing: first"))
+    assert p.model.spec.blocks["dev"].takes.missing == "first"
+    ev, t = p.events, time.time() - 1000
+    for n, (i, data) in enumerate([("low", {"priority": 1}), ("none", {}), ("high", {"priority": 3})]):
+        ev.add("ticket.opened", item=f"ticket/{i}", data=data, at=t + n)
+    want = ["ticket/none", "ticket/high", "ticket/low"]
+    assert dispatched(p) == want
+    assert projected(p) == want
+    for bad in ("order: [-priority], missing: middle", "missing: first"):
+        (tmp_path / "ergostat.yaml").write_text(textwrap.dedent(MODEL).replace("order: [-priority]", bad))
+        _, problems = read(tmp_path / "ergostat.yaml")
+        assert any("takes.missing: first or last" in x.message for x in problems if x.level == "error"), bad
+
+
 GATED = MODEL.replace("blocks:\n", """auxiliaries:
   dev-open:
     unit: switch

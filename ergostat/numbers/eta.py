@@ -133,7 +133,8 @@ class _Run:
             for b in bs:
                 bl = self.blocks[b]
                 self.seq += 1
-                key = (*take_key(bl.order, bl.at, state, x.fields if x else {}, -(x.level if x and bl.unblocked else 0)),
+                key = (*take_key(bl.order, bl.at, state, x.fields if x else {}, -(x.level if x and bl.unblocked else 0),
+                                       bl.missing),
                        t if queued is None else queued, self.seq)
                 heapq.heappush(self.queue[b], (key, i, it[4]))
             if not self.loading:                       # (at the start, taken once every item is queued: in order)
@@ -443,7 +444,7 @@ def reasons(inp: Inputs, pools: dict | None = None) -> dict[str, dict]:
     for b in inp.blocks:
         q = [x for x in inp.items.values() if x.kind == b.kind and x.state in b.at and not x.lease
              and not (b.unblocked and x.preds)]
-        q.sort(key=lambda x: (*take_key(b.order, b.at, x.state, x.fields, -(x.level if b.unblocked else 0)), x.queued,
+        q.sort(key=lambda x: (*take_key(b.order, b.at, x.state, x.fields, -(x.level if b.unblocked else 0), b.missing), x.queued,
                               x.id))
         ids = [x.id for x in q]
         if b.frozen:                                    # (its frozen window: the dispatcher's order, said why)
