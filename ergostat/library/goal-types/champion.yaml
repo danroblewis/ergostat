@@ -1,0 +1,44 @@
+goal-type: champion
+description: >-
+  holds the best candidate seen as the champion: one item of the projection NAME-champion, its winner replaced by a
+  challenger only when both were scored on the same data and the challenger scored better (replace-if-better). The
+  champion scored again on new data moves to that data. Without a measure of its own the goal holds the champion's
+  score.
+params:
+  scored: {type: event-kind, required: true, description: "the event type of a score (model.scored)"}
+  score:  {type: text, default: data.score, description: "the score, an expression of the event"}
+  of:     {type: text, default: data.id, description: "the candidate scored, an expression of the event"}
+  data:   {type: text, default: data.data, description: "the data it was scored on (a version, a hash), an expression of the event"}
+  better: {values: [lower, higher], default: lower, description: "which score is better"}
+let:
+  cmp: {if: "${better}", equals: higher, value: ">", else: "<"}
+  win: "item.winner == null or item.winner == str(${of}) or (item.scored_on == str(${data}) and (${score}) ${cmp} item.score)"
+adds:
+  goal:
+    query: "select cast(value as real) as value from item_fields where projection = '${goal}-champion' and field = 'score'"
+    source: sql
+  projections:
+    ${goal}-champion:
+      description: "goal ${goal}'s champion: the best candidate scored on ${scored}, replaced only by a better one scored on the same data"
+      query: type == '${scored}'
+      key: contest
+      fields:
+        contest: {type: text}
+        winner: {type: text}
+        score: {type: number}
+        scored_on: {type: text}
+        scores: {type: integer, fold: add}
+        replaced: {type: integer, fold: add}
+      events:
+        scored:
+          when: "true"
+          contest: "'${goal}'"
+          winner: "str(${of}) if (${win}) else item.winner"
+          score: "(${score}) if (${win}) else item.score"
+          scored_on: "str(${data}) if (${win}) else item.scored_on"
+          scores: 1
+          replaced: "1 if (item.winner != null and item.winner != str(${of}) and (${win})) else 0"
+reading: |
+  ${goal}-champion keeps one winner. A score (${scored}) of the winner itself, on any data, is its new score; a
+  challenger's replaces it only when it was scored on the same data as the winner's last score and is ${better}.
+  A challenger scored on other data is not compared, so a winner is never kept or lost on a luckier data set.

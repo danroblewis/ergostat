@@ -1,0 +1,36 @@
+goal-type: anneal
+description: >-
+  holds the goal by annealing: a temperature setting that cools by a factor once per `each` event (else once per reading
+  of the goal's measure) and is reheated by an amount once per event of the `reheat-on` kind (new data), kept within
+  `limits`. A block reads it as ${NAME} (a Metropolis acceptance, a step size).
+params:
+  setting: {type: name, required: true, description: "the temperature it owns: a stock, read by blocks as ${NAME}"}
+  start:   {type: number, default: 1, description: "where the temperature starts (and where a restart does not take it back to)"}
+  unit:    {type: text, default: "", description: the temperature's unit}
+  cool:    {type: number, required: true, description: "the factor it is multiplied by each step, more than 0 and at most 1 (0.95)"}
+  each:    {type: event-kind, description: "cools once per event of this type (default: once per reading of the goal's measure)"}
+  reheat:  {type: number, default: 0, description: "what is added to it on each reheat-on event"}
+  reheat-on: {type: event-kind, description: "the event type that reheats it (new data: data.changed)"}
+  limits:  {type: list, description: "[least, most] it is kept within"}
+needs: measure
+adds:
+  settings:
+    ${setting}:
+      unit: ${unit}
+      description: the temperature goal ${goal} anneals (its anneal:)
+  blocks:
+    ${goal}-anneal:
+      type: anneal
+      goal: ${goal}
+      cool: ${cool}
+      reheat: ${reheat}
+      reheat-on: ${reheat-on}
+      each: ${each}
+      start: ${start}
+      limits: ${limits}
+      out: flow.${setting}-steps
+      description: "goal ${goal}'s anneal: the temperature cooled by x${cool} each step, reheated by ${reheat} on ${reheat-on}"
+reading: |
+  The temperature ${setting} (a stock, stepped through its two-way flow ${setting}-steps) is cooled by ${goal}-anneal:
+  multiplied by ${cool} once per step, so the search it drives takes worse moves less and less often, and raised by
+  ${reheat} each time new data comes (${reheat-on}), so it explores again. A block reads it as ${${setting}}.

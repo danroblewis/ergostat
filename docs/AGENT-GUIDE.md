@@ -1766,6 +1766,17 @@ the goal; never declare them yourself (a clash is an error). `sets: goal.inner` 
 (a cascade); `leak:`/`base:` return the setting to its base while the goal holds. A pattern of the owner's own can be a
 goal type too: a file declared under `goal-types:`.
 
+Three more built-in goal types, each one section on the goal (CONTROL-PATTERNS.md has a whole model of each):
+
+- `anneal: {setting: temperature, start: 1, cool: 0.95, each: proposal.judged, reheat: 0.5, reheat-on: data.changed,
+  limits: [0.01, 2]}`: a temperature cooled per step and reheated on new data, read as `${temperature}`. Never a
+  program for a cooling schedule.
+- `champion: {scored: model.scored, of: data.model, data: data.version, score: data.error, better: lower}`: the best
+  candidate kept in the projection `GOAL-champion`, replaced only by a better score on the same data; a goal with no
+  measure of its own holds the winner's score. Never compare scores from different data in a fold of your own.
+- `drift: {threshold: 2, least: 3}`: a met goal (one that rests until new data) is reopened only when a CUSUM of its
+  measure past the setpoint passes the threshold over several readings (`goal.drifted`), never on one noisy reading.
+
 ### A block that only says an event: `emit:`, no program
 
 A program that only reads the item it took (or the event that started it, or a goal's miss) and prints one event made

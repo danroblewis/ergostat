@@ -508,13 +508,16 @@ class Sampled(Builtin):
         return sum(s) / len(s) if s else None
 
 
+SETTINGS = ("integral", "anneal")     # the built-ins whose output is a setting: a stock's level, each move an event
+
+
 def trigger_key(b: Block, spec: Spec) -> str | None:
     """The signal whose every change is one step of an ``integral`` block: its ``each:`` (``each.event.TYPE``, events
     of the type the engine counted since it started, or ``each.runs.BLOCK``, as the sampled built-ins'; or a signal),
     else ``<measure>.#readings`` (how many readings of its goal's measure it has seen). None for any other block."""
-    if b.type != "integral":
+    if b.type not in ("integral", "anneal", "cusum"):
         return None
-    if isinstance(b.params.get("each"), Ref):
+    if b.type != "cusum" and isinstance(b.params.get("each"), Ref):
         r = b.params["each"]
         return f"block.{r.name}" if r.kind == "block" else str(r)
     g = spec.goals.get(b.goal or "")
@@ -597,10 +600,100 @@ class Integral(Builtin):
         return v
 
 
+def _counted(get, r) -> float | None:
+    """A trigger's count now: an ``each.*`` count (0 before its first), a block's runs, or a signal."""
+    n = get(r)
+    return 0.0 if n is None and r.kind == "each" else n
+
+
+class Anneal(Integral):
+    """A temperature cooled and reheated (SPEC §9.2, ``anneal``; a goal's ``anneal:``): once per event of its ``each:``
+    kind (else per reading of its goal's measure) it is multiplied by ``cool`` (0 to 1), and once per event of its
+    ``reheat-on:`` kind ``reheat`` is added to it; kept within ``limits``. Its output holds between steps (a setting:
+    ``out:`` a two-way flow into its stock), and it starts at ``start`` or, after a restart, where it was."""
+
+    reheat_seen: float | None = None
+    cause: str | None = None
+
+    def start_value(self) -> float:
+        if self.p.get("start") is not None:
+            return float(self.p["start"])
+        lim = self.p.get("limits")
+        return float(lim[1]) if lim else 1.0
+
+    def _new(self, n, was) -> int:
+        if n is None or was is None or n == was:
+            return 0
+        return max(1, min(int(n - was), 100))
+
+    def compute(self, get, now):
+        if self.out is None:
+            self.out = float(self.restored) if self.restored is not None else self.start_value()
+        each, heat = self.p.get("each"), self.p.get("reheat-on")
+        if isinstance(each, Ref):
+            n = _counted(get, each)
+        else:
+            key = trigger_key(self.b, self.spec)
+            n = get(Ref(*key.split(".", 1))) if key else None
+        h = _counted(get, heat) if isinstance(heat, Ref) else None
+        cools, self.seen = self._new(n, self.seen), n if n is not None else self.seen
+        heats, self.reheat_seen = self._new(h, self.reheat_seen), h if h is not None else self.reheat_seen
+        if not cools and not heats:
+            return self.out
+        v = self.out * float(self.p.get("cool", 1.0)) ** cools + float(self.p.get("reheat") or 0.0) * heats
+        lim = self.p.get("limits")
+        if lim:
+            v = min(max(v, float(lim[0])), float(lim[1]))
+        self.cause = ("reheated" if heats and not cools else "cooled" if not heats else "cooled and reheated")
+        return v
+
+
+class Cusum(Builtin):
+    """A goal's drift detector (SPEC §9.2, ``cusum``; a goal's ``drift:``): Page's one-sided CUSUM of how far each new
+    reading of its goal's measure is past the setpoint, less a ``slack`` (default: the goal's tolerance), ``S =
+    max(0, S + d − slack)``, kept while the goal is met. Its output is 1 once S passes ``threshold`` with at least
+    ``least`` readings in a row past the setpoint by more than the slack (never on one noisy reading), else 0; it starts again at 0 while the
+    goal is missed. The engine holds a goal it watches met until it reads 1: the goal is reopened only on a sustained
+    shift (``goal.drifted``)."""
+
+    def __init__(self, block, spec):
+        super().__init__(block, spec)
+        self.s = 0.0                 # the sum
+        self.run = 0                 # readings in a row that added to it (past the setpoint by more than the slack)
+        self.seen: float | None = None
+        self.last: dict = {}
+
+    def keeps(self):
+        return True
+
+    def compute(self, get, now):
+        g = self.spec.goals.get(self.b.goal or "")
+        key = trigger_key(self.b, self.spec)
+        n = get(Ref(*key.split(".", 1))) if key else None
+        if g is None or n is None or n == self.seen:
+            return self.out if self.out is not None else 0.0
+        self.seen = n
+        y, r, off = get(g.of), get(Ref("goal", g.name)), get(Ref("goal", g.name, "off"))
+        r = g.hold.value if r is None else r
+        if y is None or off is None:
+            return self.out if self.out is not None else 0.0
+        if off:                                  # missed (or its reopening seen): nothing to watch, start again
+            self.s, self.run = 0.0, 0
+            return 0.0
+        op = g.hold.op
+        d = (y - r) if op in ("<=", "<") else (r - y) if op in (">=", ">") else abs(y - r)
+        k = self.p.get("slack")
+        k = float(k) if k is not None else float(g.tolerance or 0.0)
+        self.s = max(0.0, self.s + d - k)
+        self.run = self.run + 1 if d - k > 0 else 0      # readings in a row past the setpoint by more than the slack
+        self.last = {"cusum": self.s, "readings": self.run, "value": y, "setpoint": r}
+        return 1.0 if self.s > float(self.p["threshold"]) and self.run >= int(self.p.get("least") or 2) else 0.0
+
+
 TYPES = {"onoff": OnOff, "compare": Compare, "proportional": Proportional, "limit": Limit, "delay": Delay,
          "schedule": Schedule, "lookup": Lookup, "select": Select, "expr": Expr, "timer": Timer, "counter": Counter,
          "alarm": Alarm, "budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled,
-         "integral": Integral}
+         "integral": Integral, "anneal": Anneal, "cusum": Cusum}
 
 
 def make(block: Block, spec: Spec) -> Builtin:

@@ -10,7 +10,8 @@ from pathlib import Path
 from .load import Where
 
 BUILTIN = ("onoff", "compare", "proportional", "limit", "delay", "schedule", "lookup", "select", "expr", "timer",
-           "counter", "alarm", "budget", "filter", "difference", "sample", "judge", "integral")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
+           "counter", "alarm", "budget", "filter", "difference", "sample", "judge", "integral",
+           "anneal", "cusum")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
 MACHINE = ("program", "ai", "person", "external")
 FORMATS = ("image", "markdown", "code", "text", "json", "claude-session")   # how a file an item names is shown
 SETPOINT = re.compile(r"^\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)\s*$")

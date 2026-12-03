@@ -30,10 +30,10 @@ from pathlib import Path
 from .load import Map, Problem, Where
 
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "library" / "goal-types"
-TYPE_KEYS = {"goal-type", "description", "params", "one-of", "needs", "adds", "reading"}
+TYPE_KEYS = {"goal-type", "description", "params", "one-of", "needs", "let", "adds", "reading"}
 PARAM_KEYS = {"type", "values", "default", "required", "description", "kinds"}
 PARAM_TYPES = ("number", "name", "ref", "list", "event-kind", "text", "duration", "bool", "map")
-ADDS = ("settings", "stocks", "flows", "auxiliaries", "parameters", "blocks", "projections", "goals")
+ADDS = ("settings", "stocks", "flows", "auxiliaries", "parameters", "blocks", "projections", "goals", "goal")
 MEASURES = ("stock", "flow", "auxiliary", "variable", "query", "share", "mean", "variance")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 VAR = re.compile(r"\$\{([a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)?)\}")
@@ -99,6 +99,10 @@ def _read(path: Path, problems: list, name: str | None, builtin: bool, at: Where
     one_of = data.get("one-of") or []
     if not isinstance(one_of, list) or not all(isinstance(g, list) and all(x in params for x in g) for g in one_of):
         bad("one-of: a list of groups of its params ([[setting], [sets]]): exactly one group is given")
+        return None
+    let = data.get("let") or {}
+    if not isinstance(let, dict) or not all(NAME.match(str(k)) and k not in params for k in let):
+        bad("let: a map of names (none a param's) to values made from the params, ${...} and {if, equals, value, else}")
         return None
     adds = data.get("adds") or {}
     if not isinstance(adds, dict) or set(adds) - set(ADDS):
@@ -200,12 +204,14 @@ def _check(t: GoalType, given, goal: str, gm: Map, w) -> tuple[dict, list[str]]:
 def _fill(x, env: dict):
     """``x`` with each ``${NAME}`` its value: a whole value takes the value as it is (a number, a list; None drops the
     key), a part of a text its text. A map with ``if: ${X}`` is kept only when X is set; ``{if: C, value: V, else:
-    E}`` is V or E. A ``${...}`` naming nothing here is left as written (a block's ``${stock.x}``)."""
+    E}`` is V or E (with ``equals: X``, V when C is X). A ``${...}`` naming nothing here is left as written (a block's
+    ``${stock.x}``)."""
     if isinstance(x, dict):
         if "if" in x:
             cond = _fill(x["if"], env)
-            if set(x) <= {"if", "value", "else"} and "value" in x:
-                return _fill(x["value"], env) if cond not in FALSE else _fill(x.get("else"), env)
+            if set(x) <= {"if", "equals", "value", "else"} and "value" in x:
+                yes = cond == _fill(x["equals"], env) if "equals" in x else cond not in FALSE
+                return _fill(x["value"], env) if yes else _fill(x.get("else"), env)
             if cond in FALSE:
                 return None
             x = {k: v for k, v in x.items() if k != "if"}
@@ -273,7 +279,16 @@ def expand(doc, put) -> None:
             continue
         env = {**vals, "goal": goal, "dir": str(t.path.parent),
                **{f"goal.{k}": v for k, v in gm.items() if isinstance(k, str) and NAME.match(k)}}
+        for k, v in (t.body.get("let") or {}).items():         # values made from the params, in order
+            env[k] = _fill(v, env)
         adds = _fill(t.adds, env) or {}
+        has_measure = any(gm.get(k) is not None for k in MEASURES)
+        for k, v in (adds.get("goal") or {}).items():          # keys the goal takes when it gives none of its own
+            if gm.get(k) is not None or (has_measure and k in (*MEASURES, "source")):
+                continue
+            gm[k] = v
+            if hasattr(gm, "lines"):
+                gm.lines[k] = at
         w0 = gm.where or at
         w = MadeBy(w0.file, w0.line, goal, t.name) if w0 is not None else None
         defaults = dict(doc.defaults.get(("goals", goal)) or {})
@@ -286,7 +301,7 @@ def expand(doc, put) -> None:
             parts.append(("stocks", name, {k: v for k, v in s.items() if k in ("unit", "description", "limit")}))
             parts.append(("flows", f"{name}-steps", {"to": name, "two-way": True,
                                                      "description": f"the steps goal {goal}'s {t.name} makes to {name}"}))
-        for section in ADDS[1:]:
+        for section in ADDS[1:-1]:
             for name, entry in (adds.get(section) or {}).items():
                 parts.append((section, name, entry if isinstance(entry, dict) else {}))
         for section, name, entry in parts:

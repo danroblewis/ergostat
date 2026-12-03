@@ -5160,18 +5160,21 @@ blocks:
   mutate: {type: program, run: python3 mutate.py --sigma ${sigma}, ...}
 ```
 
-Built-in types are ergostat's (`ergostat/library/goal-types/`: `adapt` so far); an owner's own are declared once in
+Built-in types are ergostat's (`ergostat/library/goal-types/`: `adapt`, `anneal`, `champion`, `drift`); an owner's own are declared once in
 the main file and used by name like a built-in (`goal-types: {retry-budget: ./goal-types/retry-budget.yaml}`; one of
 the owner's own over a built-in of the same name). A type file has `goal-type:` (its name), `description:`,
 `params:` (the section's schema: each `{type: number|name|ref|list|map|event-kind|text|duration|bool, or values: [...];
 default, required, description}`, a `ref` with `kinds: [goal]` taking a bare name as `goal.NAME`), `one-of:` (groups
 of params of which exactly one is given), `needs:` (`measure`: the goal must have one of `stock`, `flow`, `auxiliary`,
-`query`, `share`, `mean`, `variance`; or `stock`, `flow`, `auxiliary`), `adds:` and `reading:`. `adds:` holds any model
-section (`stocks`, `flows`, `auxiliaries`, `parameters`, `blocks`, `projections`, `goals`) and `settings:` (each NAME:
-a stock and its two-way flow `NAME-steps`, the flow an `integral` block steps it through), written with `${goal}`, the
+`query`, `share`, `mean`, `variance`; or `stock`, `flow`, `auxiliary`), `let:` (names for values made from the params,
+filled in order and used as `${NAME}` like a param), `adds:` and `reading:`. `adds:` holds any model
+section (`stocks`, `flows`, `auxiliaries`, `parameters`, `blocks`, `projections`, `goals`), `settings:` (each NAME:
+a stock and its two-way flow `NAME-steps`, the flow an `integral` or `anneal` block steps it through) and `goal:` (keys
+the goal takes when it gives none of its own: a measure, `query:` and `source:`, only when it has no measure), written with `${goal}`, the
 goal's own keys as `${goal.KEY}`, the params as `${PARAM}` (a value that is wholly one takes it as it is; one not set
 drops its key), and `${dir}` (the type's folder); a map with `if: ${PARAM}` is kept only when the param is set, and
-`{if: C, value: V, else: E}` is V or E. Another `${...}` (a block's `${stock.x}`) is left as written.
+`{if: C, value: V, else: E}` is V or E (`{if: C, equals: X, value: V, else: E}`: V when C is X). Another `${...}` (a
+block's `${stock.x}`) is left as written.
 
 The sections are expanded when the model is read, after every file and `uses:`, so check, the engine and the diagrams
 see ordinary parts. Each part made is in the goal's system and is marked made by it (its `where` says `goal G: TYPE`;
@@ -5192,6 +5195,27 @@ loop moves the inner loop's target, a cascade. One type, many outer loops: the (
 log`), a genetic algorithm's mutation size against its diversity (`variance:`), a bold driver's learning rate, an AI
 block's batch size against `share: run.ok`, a poll interval against a queue's age. A block whose work moves the goal's
 measure through events says so with `affects: goal.G` (section 9), so the loop is seen closed.
+
+**`anneal`** (2026-12-02) holds the goal by annealing a temperature: it adds the setting (`setting: NAME`, `unit:`,
+`start:` 1 by default) and an `anneal` block `GOAL-anneal` (section 9.2) that multiplies it by `cool` (over 0, at most
+1) once per `each` event (else once per reading of the goal's measure) and adds `reheat` once per event of the
+`reheat-on` type (new data: explore again), kept within `limits`. A block reads it as `${NAME}`.
+
+**`champion`** (2026-12-02) keeps the best candidate seen, replacing it only on the same data: it adds the projection
+`GOAL-champion`, folded from events of the `scored:` type, with one item (named for the goal) whose fields are
+`winner`, `score`, `scored_on`, `scores` and `replaced`. `score:`, `of:` and `data:` are expressions of the event (by
+default `data.score`, `data.id`, `data.data`); `better:` `lower` (the default) or `higher`. A score of the winner itself
+is its new score, on whatever data (the winner moves to it); a challenger's replaces the winner only when it was scored
+on the data the winner's last score was (`scored_on`) and is better; a challenger scored on other data is not compared.
+A goal with no measure of its own holds the winner's score (`query:` over `item_fields`, `source: sql`).
+
+**`drift`** (2026-12-02) reopens a met goal only on a sustained shift in its measure, never on one noisy reading: it
+adds a `cusum` block `GOAL-drift` (section 9.2) with `threshold` (required), `slack` (the goal's tolerance unless
+given) and `least` (2). While the goal is met (`holding`), a reading past its setpoint does not make it missed; the
+CUSUM of how far each reading is past the setpoint, less the slack, does, once it passes `threshold` with at least
+`least` readings in a row past the setpoint by more than the slack: `goal.drifted` is recorded about the goal (`data`:
+`cusum`, `readings`, `value`, `setpoint`, `threshold`, `block`, `why`) and the goal turns missed (`loop.off`) in the
+same pass. A missed goal is judged as any goal (met again back within its setpoint), and the sum starts again from 0.
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
 
@@ -5931,6 +5955,8 @@ A first set, kept small:
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
 | `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
+| `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
+| `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least` |
 
 More (latches) can be added when a case needs them.
 
@@ -5962,6 +5988,21 @@ into a stock, whose level it is (the stock's sensor `set`, `sensor/STOCK.set`: a
 `setting.stepped` about the setting (`item` its name; `data`: `setting`, `value`, `was`, `step`, `error`, `goal`,
 `block`), so a setting's history is in the record. The Blocks view draws it as an integral controller of its setting,
 C(z) = gain·z/(z − 1), with its trigger.
+
+**An anneal block** (`type: anneal`, 2026-12-02; what a goal's `anneal:` adds) keeps a temperature: once per event of
+its `each:` type (or as an integral's `each:` is written; without it, once per reading of its `goal:`'s measure) it is
+multiplied by `cool` (over 0, at most 1), and once per event of its `reheat-on:` type `reheat` (0 or more) is added;
+`limits` clamps it. It starts at `start` (else its `limits`' most, else 1) and after a restart from where it was. Its
+`out:` is as an integral's (a two-way flow into its setting's stock, or a goal's setpoint), and each move records
+`setting.stepped` as an integral's does, with `why` (`cooled`, `reheated`, `cooled and reheated`). The Blocks view
+draws it as its schedule, `T ← cool·T`, not as a controller of an error.
+
+**A cusum block** (`type: cusum`, 2026-12-02; what a goal's `drift:` adds) is Page's one-sided CUSUM on its goal's
+measure, stepped once per new reading of it: `S ← max(0, S + d − slack)`, `d` how far the reading is past the setpoint
+(above it for `<=`, below it for `>=`, either way for `==`), `slack` its own or the goal's tolerance. Its output is 1
+once `S` passes `threshold` with at least `least` (2) readings in a row past the setpoint by more than the slack, else
+0; while its goal is missed it is 0 and `S` starts again. The engine holds the goal it watches met until it reads 1
+(section 8, *Goal types*, `drift`). It has no `out:`.
 
 **An alarm is an object** (`ergostat/alarms.py`). The engine, which evaluates an `alarm` block, records each raising
 on change only: `alarm.raised` when its output turns on (what it watched, the value, its threshold `above`/`below`

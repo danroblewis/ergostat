@@ -20,7 +20,12 @@ reference is docs/SPEC.md §8 *Measured from items* and *Goal types*, §9.2 *An 
 - **Items measured**: `share:`, `mean:`, `variance:` with `over: {last, within}`, made the goal's SQL `query:` over
   `item_fields`/`item_list`. `variance:` is of a number field, not of a list (the GA's `individual.weights` vector
   needs its own scalar diversity field).
-- Not built: `anneal`, `champion`, `drift`, `funnel`; rewriting `iris_one_plus_one` and `iris_genetic` on `adapt`
+- Built after (2026-12-02): `anneal` (an `anneal` block: a temperature cooled by `cool` per `each`, reheated by
+  `reheat` per `reheat-on` event), `champion` (a projection `GOAL-champion` folded from score events, its winner
+  replaced only by a better score on the same data; the goal holds its score when it has no measure), `drift` (a
+  `cusum` block: the met goal is held met until Page's CUSUM on its measure passes `threshold`, `goal.drifted`). Type
+  files may now say `let:` (values made from the params) and `adds: goal:` (keys the goal takes when it has none).
+- Not built: `funnel` (waits for the modelling comparison); rewriting `iris_one_plus_one` and `iris_genetic` on `adapt`
   (question 3).
 
 The proposal as written follows.

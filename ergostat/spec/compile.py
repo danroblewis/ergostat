@@ -145,10 +145,13 @@ TYPE_KEYS = {
     "difference": {"each", "lag"},
     "sample": {"each"},
     "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband"},
+    "anneal": {"goal", "cool", "reheat", "reheat-on", "each", "start", "limits"},
+    "cusum": {"goal", "slack", "threshold", "least"},
 }
 NEEDS = {"program": ["run"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
-         "timer": ["after"], "budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"]}
+         "timer": ["after"], "budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"],
+         "anneal": ["cool", "out"], "cusum": ["goal", "threshold"]}
 BUDGET_MOST, LEVELS_MOST = 1e6, 10                   # a budget's regressions allowed, and its levels, at most
 ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm", "filter", "difference", "sample")
 KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external"}, "narrow-ai": {"ai", "program", "external"},
@@ -303,6 +306,39 @@ class Compiler:
             self.err(f"{what}.each: an event type (child.settled), or {{event: TYPE}}, {{runs: BLOCK}} or {{rise: "
                      f"SIGNAL}}: it steps once per each", m.at("each"), "bad-each")
             params.pop("each", None)
+        if m.get("type") != "anneal":
+            return
+        heat = m.get("reheat-on")                    # an anneal: cooled per each, reheated per event of this type
+        if heat is not None:
+            if isinstance(heat, str) and re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$", heat):
+                params["reheat-on"] = Ref("each", "event", heat)
+            else:
+                self.err(f"{what}.reheat-on: an event type (data.changed): reheated by reheat: once per event of it",
+                         m.at("reheat-on"), "bad-each")
+                params.pop("reheat-on", None)
+        cool = self.number(m, "cool", what) if m.get("cool") is not None else None
+        if cool is not None and not 0 < cool <= 1:
+            self.err(f"{what}.cool: more than 0 and at most 1, the factor it is multiplied by each step (0.95)",
+                     m.at("cool"), "bad-number")
+        heat_by = self.number(m, "reheat", what) if m.get("reheat") is not None else None
+        if heat_by is not None and heat_by < 0:
+            self.err(f"{what}.reheat: 0 or more, what is added to it on each reheat-on event", m.at("reheat"), "bad-number")
+        if m.get("each") is None and not m.get("goal"):
+            self.err(f"{what}: an anneal block cools once per each: event, or per reading of its goal's measure: give "
+                     f"each: or goal:", m.where, "missing-key")
+
+    def cusum_block(self, m: Map, what: str) -> None:
+        """A cusum block's keys (SPEC §9.2, ``cusum``): ``threshold`` over 0, ``slack`` 0 or more, ``least`` a whole
+        number, 1 or more."""
+        v = self.number(m, "threshold", what) if m.get("threshold") is not None else None
+        if v is not None and v <= 0:
+            self.err(f"{what}.threshold: more than 0, what the sum must pass", m.at("threshold"), "bad-number")
+        v = self.number(m, "slack", what) if m.get("slack") is not None else None
+        if v is not None and v < 0:
+            self.err(f"{what}.slack: 0 or more, how far past the setpoint a reading is noise", m.at("slack"), "bad-number")
+        n = m.get("least")
+        if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n < 1):
+            self.err(f"{what}.least: a whole number of readings in a row, 1 or more", m.at("least"), "bad-number")
 
     def budget_block(self, m: Map, what: str, params: dict) -> None:
         """An error budget's keys (SPEC §9.2): ``budget`` over 0 and at most BUDGET_MOST, ``levels`` 2 to LEVELS_MOST
@@ -2096,7 +2132,7 @@ class Compiler:
                 if v is not None and "set" not in v.sensors:
                     v.sensors["set"] = Sensor("set", Ref("auxiliary", v.name), every=None,
                                               description=f"the value block {b.name} set it to", where=b.where)
-                f = spec.flows.get(t.name) if t.kind == "flow" and b.type == "integral" else None
+                f = spec.flows.get(t.name) if t.kind == "flow" and b.type in ("integral", "anneal") else None
                 if f is None:
                     continue
                 st = spec.stocks.get(f.target or "") or spec.stocks.get(f.source or "")
@@ -2407,9 +2443,11 @@ class Compiler:
                 self.number(m, k, what)
         if t in MACHINE and m.get("integral-time") is not None:
             params["integral-time"] = self.duration(m, "integral-time", what)
-        if t == "integral":
+        if t in ("integral", "anneal"):
             self.integral_block(m, what, params)
-        if t in MACHINE or t == "integral":
+        if t == "cusum":
+            self.cusum_block(m, what)
+        if t in MACHINE or t in ("integral", "anneal"):
             for k in ("deadband", "resolution"):
                 if m.get(k) is not None and k in TYPE_KEYS[t] | MACHINE_COMMON | LAW_KEYS:
                     v = self.number(m, k, what)
@@ -2525,10 +2563,10 @@ class Compiler:
                 if port not in JUDGE_PORTS or any(r.kind != "flow" for r in rs):
                     self.err(f"{what}.out.{port}: a judge reports what it moved on its ports, {', '.join(JUDGE_PORTS)}, each "
                              f"a flow (out: {{passed: flow.changes-passed}})", m.at("out"), "bad-ref")
-        elif t == "integral":
+        elif t in ("integral", "anneal"):
             targets = [r for rs in outs.values() for r in rs]
             if len(targets) != 1 or targets[0].kind not in ("flow", "goal"):
-                self.err(f"{what}.out: an integral block steps one setting: a two-way flow into the stock that keeps it "
+                self.err(f"{what}.out: an {t} block steps one setting: a two-way flow into the stock that keeps it "
                          f"(out: flow.sigma-steps), or another goal's setpoint (out: goal.inner, a cascade)", m.at("out"),
                          "bad-ref")
         elif t in BUILTIN and any(r.kind == "flow" for rs in outs.values() for r in rs):

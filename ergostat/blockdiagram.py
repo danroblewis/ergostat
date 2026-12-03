@@ -1111,9 +1111,10 @@ class _Diagram:
             self.setting_of.get(n) or n in ctl else "actuator"
         T = b.every
         when = f"every {_dur(T)}" if T else ("on a cron schedule" if b.cron else "when commanded" if b.machine else "on every reading")
-        if b.type == "integral":                           # stepped on its trigger (SPEC §9.2), on a log scale or not
-            when = (f"once per {b.params['each']} event" if b.params.get("each") else "once per reading of its goal") + \
-                (", on ln of the setting" if b.params.get("scale") == "log" else "")
+        if b.type in ("integral", "anneal", "cusum"):     # stepped on its trigger (SPEC §9.2), on a log scale or not
+            each = b.params.get("each") if b.type != "cusum" else None
+            when = (f"once per {each.port if getattr(each, 'kind', '') == 'each' else each} event" if each else
+                    "once per reading of its goal") + (", on ln of the setting" if b.params.get("scale") == "log" else "")
         kind = {"ai": "AI agent", "program": "program", "person": "person", "external": "external"}.get(b.type, b.type)
         agent = s.agents.get(b.agent) if b.agent else None
         rows = [["block", f"{n} ({b.type}{', on ' + b.agent if b.agent else ''})"], ["runs", when],
@@ -1131,7 +1132,7 @@ class _Diagram:
         # integral action only when its error is all it reads: a block that weighs several signals (a program reading
         # two errors and a measurement) is its own nonlinear map that happens to step a setting, not K_i T z/(z − 1)
         only_error = len(self.reads.get(n, [])) == 1
-        if knob and reads_error and only_error and b.type not in ("onoff", "compare"):
+        if knob and reads_error and only_error and b.type not in ("onoff", "compare", "anneal", "cusum"):
             g = b.params.get("gain")                                      # the step per unit of error: K_i T
             gain = row(["msub", mi("K"), mi("i")], mo("\u2062"), mn(T) if T else mi("T")) if g is None else mn(g)
             uk, uk1, ek = ["msub", mi("u"), mi("k")], ["msub", mi("u"), row(mi("k"), mo("−"), mn(1))], ["msub", mi("e"), mi("k")]
@@ -1233,6 +1234,22 @@ class _Diagram:
             return {"role": role, "fn": {"name": n, "sketch": "static", "kind": b.type, "linear": False},
                     "says": f"a sampled block: {what}, sampled at {on} (indexed by the count, not the clock).",
                     "math": [eq(mi("u"), mt(what)), mt(f"sampled at {on}: a discrete-time block")], "rows": rows}
+        if b.type == "anneal":                            # a temperature cooled per step, reheated on new data (§9.2)
+            c, h, heat = b.params.get("cool"), b.params.get("reheat"), b.params.get("reheat-on")
+            what = f"T ← {_num(c)} T {when}" + (f"; T ← T + {_num(h)} on each {heat.port} event" if heat and h else "")
+            return {"role": role, "fn": {"name": n, "sketch": "static", "kind": "anneal", "linear": False},
+                    "says": f"an annealing schedule: {what}" + (f", kept within [{_num(b.params['limits'][0])}, "
+                                                               f"{_num(b.params['limits'][1])}]" if b.params.get("limits") else "") + ".",
+                    "math": [eq(mi("T"), mt(what)), mt("a schedule with memory: no transfer function")], "rows": rows}
+        if b.type == "cusum":                             # Page's CUSUM on its goal's measure: a drift detector (§9.2)
+            g = s.goals.get(b.goal or "")
+            k = b.params.get("slack")
+            k = _num(k) if k is not None else (f"{_num(g.tolerance)} (its tolerance)" if g else "0")
+            what = f"S ← max(0, S + d − {k}), d how far a reading is past the setpoint; 1 once S > {_num(b.params.get('threshold'))}"
+            return {"role": role, "fn": {"name": n, "sketch": "relay", "kind": "cusum", "linear": False},
+                    "says": f"a drift detector (CUSUM, {when}): {what}, over at least {b.params.get('least') or 2} "
+                            "readings in a row; it reopens its met goal, never on one reading.",
+                    "math": [eq(mi("S"), mt(what)), mt("a sequential test: no transfer function")], "rows": rows}
         if b.type in ("expr", "lookup", "select", "schedule", "counter"):
             what = {"expr": str(b.params.get("expr", "")), "lookup": "a table, linear between its points",
                     "select": f"the {b.params.get('pick', 'first')} of its inputs", "schedule": "a value by the clock (a table of times)",

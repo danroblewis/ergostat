@@ -24,6 +24,9 @@ Blocks view is in [MODELLING-WELL.md](MODELLING-WELL.md) §2.
 | [Cascade loops](#cascade-loops) | one slow loop doing a fast loop's work | a block whose `out:` is another goal (its setpoint) |
 | [Gain scheduling](#gain-scheduling) | one step size for every distance from the setpoint | a parameter `table:` (a lookup) in an auxiliary's equation, read by the block |
 | [Adapt: an outer loop on a setting](#adapt-an-outer-loop-on-a-setting) | a hand-written program that steps a step size, a temperature or a batch size | a goal's `adapt:` section (an `integral` block and its setting, read as `${NAME}`), a goal on `share:`, `mean:` or `variance:` |
+| [Anneal](#anneal-a-temperature-cooled-per-step-reheated-on-new-data) | a hand-written cooling schedule; a search that never explores again when new data comes | a goal's `anneal:` section (an `anneal` block and its temperature, read as `${NAME}`) |
+| [Champion](#champion-replace-the-winner-only-on-the-same-data) | a winner kept or lost on a luckier data set | a goal's `champion:` section (a projection folded from the score events; the goal holds the winner's score) |
+| [Drift](#drift-reopen-a-met-goal-only-on-a-sustained-shift) | a met goal reopened, and a run started, on one noisy reading | a goal's `drift:` section (a `cusum` block: Page's test on its measure) |
 | [Combining goals with gates](#combining-goals-with-gates) | two loops fighting, or one acting when another says not to | an `expr` block over `goal.NAME.off` and `goal.NAME.error` |
 | [Stall supervision](#stall-supervision) | a loop that acts for ever against a setpoint it cannot reach (windup) | a goal's `stall: {by, within}`: it reads stuck and closes its gates until its data changes |
 | [Conditional goals and several gates](#conditional-goals-and-several-gates) | a goal judged when it does not matter; a block that must wait for two goals, or for one to be met | `while-missed:` on a goal; `goal: {all: [...]}`, `{any: [...]}`, `{name: G, when: met}` on a block |
@@ -368,6 +371,147 @@ blocks:
   with `variance:`); `over: {within: 5m}` takes only the items that moved within the time.
 - Each step is a `setting.stepped` event about the setting, so its history is in the record; the Blocks view draws
   the adapter as an integral controller of `sigma`, the outer loop.
+
+## Anneal: a temperature cooled per step, reheated on new data
+
+Simulated annealing takes a worse move with a chance that falls as its temperature falls, and the temperature cools by
+a factor each step. New data makes the old answer doubtful, so the search should explore again: reheat. A goal says it
+in one section, `anneal:` (SPEC §8, *Goal types*). It adds the setting `temperature` (a stock, and the two-way flow
+`temperature-steps`) and an `anneal` block, `model-good-anneal` (SPEC §9.2), that multiplies it by `cool` once per
+`each` event and adds `reheat` once per `reheat-on` event, kept within `limits`. A block reads it as `${temperature}`:
+
+```yaml
+name: anneal
+projections:
+  proposal:
+    query: type.startswith('proposal.')
+    key: n
+    fields:
+      n: {type: integer}
+      state:
+        values: [made, judged]
+    events:
+      made:
+        when: type == 'proposal.made'
+        n: data.n
+        state: "'made'"
+      judged:
+        when: type == 'proposal.judged'
+        n: data.n
+        state: "'judged'"
+stocks:
+  wrong:
+    unit: flowers
+    sensor: {run: python3 count_wrong.py, every: 1m}
+flows:
+  fixed: {from: wrong, unit: flowers}
+goals:
+  model-good:
+    stock: wrong
+    hold: "<= 5"
+    anneal:
+      setting: temperature       # the setting it owns, a stock: ${temperature}
+      start: 1
+      cool: 0.95                 # x0.95 per proposal judged
+      each: proposal.judged
+      reheat: 0.5                # +0.5 on new data: explore again
+      reheat-on: data.changed
+      limits: [0.01, 2]
+blocks:
+  propose:
+    type: program
+    goal: model-good
+    every: 1m
+    run: python3 propose.py --temperature ${temperature}
+    in: {temperature: +stock.temperature}
+    out: flow.fixed
+```
+
+- Without `each:` it cools once per reading of the goal's measure.
+- Each move is a `setting.stepped` event about the temperature (`why`: cooled, reheated), so its history is in the
+  record; a restart starts it from where it was.
+- The Blocks view draws `model-good-anneal` as the schedule it is, `T ← 0.95 T once per proposal.judged event; T ← T
+  + 0.5 on each data.changed event`, not as a controller of an error.
+
+## Champion: replace the winner only on the same data
+
+A hyperparameter search keeps the best model seen. Comparing a challenger's score on today's data with the winner's on
+last week's keeps or loses a winner on a luckier data set. `champion:` keeps one winner, an item of the projection
+`GOAL-champion` folded from the score events, and replaces it only by a challenger scored better **on the same data**
+as the winner's last score (replace-if-better). The winner scored again on new data moves to that data, so the next
+challengers are compared there. Without a measure of its own, the goal holds the winner's score:
+
+```yaml
+name: champion
+stocks:
+  candidates:
+    unit: models
+    sensor: {run: python3 count_candidates.py, every: 1m}
+flows:
+  scored: {from: candidates, unit: models}
+goals:
+  best-model:
+    hold: "<= 0.05"              # the winner's error, measured by the champion
+    champion:
+      scored: model.scored       # the event of a score
+      of: data.model             # what was scored (default data.id)
+      data: data.version         # the data it was scored on (default data.data)
+      score: data.error          # (default data.score)
+      better: lower              # or higher
+blocks:
+  search:
+    type: program
+    goal: best-model
+    every: 5m
+    run: python3 train_and_score.py
+    out: flow.scored
+    affects: goal.best-model     # its scores are what the champion keeps
+```
+
+- The item `best-model` of `best-model-champion` has `winner`, `score`, `scored_on`, `scores` (how many) and
+  `replaced` (how many times a challenger won). A challenger scored on other data is not compared; score it again
+  once the winner has been scored there.
+- With a measure of its own (`stock:`, `query:`), the goal keeps it, and the champion is only the projection.
+
+## Drift: reopen a met goal only on a sustained shift
+
+A model met its goal and rests. New data comes; one reading of its error is 6% against a setpoint of 5%. That is noise
+as often as it is drift, and restarting the training on it wastes a run. `drift:` holds a met goal met until its
+measure has shifted for good: a CUSUM (Page's test) sums how far each reading is past the setpoint, less a slack (the
+goal's tolerance unless given), and a good reading takes some back. Only when the sum passes `threshold`, with at least
+`least` readings in a row past the setpoint by more than the slack (2 unless given), is the goal reopened:
+`goal.drifted` is recorded and its blocks act again. While it is missed it is judged as any goal.
+
+```yaml
+name: drift
+stocks:
+  wrong:
+    unit: flowers
+    sensor: {run: python3 count_wrong.py, every: 1m}
+flows:
+  fixed: {from: wrong, unit: flowers}
+goals:
+  model-good:
+    stock: wrong
+    hold: "<= 5"
+    tolerance: 0.5               # the slack: within 0.5 of the setpoint is noise
+    drift:
+      threshold: 2               # reopened once the excess sums past 2 ...
+      least: 3                   # ... over 3 readings in a row past 5.5
+blocks:
+  train:
+    type: program
+    goal: model-good
+    every: 1m
+    run: python3 train.py
+    out: flow.fixed
+```
+
+- It adds one block, `model-good-drift` (a `cusum`, SPEC §9.2), stepped once per reading of the goal's measure; its
+  output is 1 while a drift is found, and the Blocks view draws it as the detector.
+- It only holds a met goal met. A goal already missed is judged as any goal, met again only back within its setpoint;
+  once reopened, it stays missed until then. Without `drift:`, one reading past the setpoint and the tolerance
+  reopens it.
 
 ## Combining goals with gates
 

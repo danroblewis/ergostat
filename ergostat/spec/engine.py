@@ -358,6 +358,15 @@ class Engine:
         self.measured = self.measured or only is None
         return changed
 
+    def _drift_watch(self) -> dict[str, str]:
+        """Each goal a ``cusum`` block watches (a goal's ``drift:``, SPEC §9.2), to that block: worked out once a model."""
+        kept = self.spec.lookups().kept
+        got = kept.get("engine.drift")
+        if got is None:
+            got = {b.goal: n for n, b in self.spec.blocks.items() if b.type == "cusum" and b.goal}
+            kept["engine.drift"] = got
+        return got
+
     def _counted(self) -> set:
         """The parts whose readings an integral block without ``each:`` steps on (``<part>.#readings``, SPEC §9.2):
         worked out once a model. (Its ``each:`` is counted as the sampled built-ins' are: sampling.py.)"""
@@ -413,6 +422,9 @@ class Engine:
             judged = not g.judged_while or any(self.status.get(w) == "off" for w in g.judged_while)
             if not judged:                                          # (while-missed: judged only while one is missed)
                 now_s, policy = "holding", "act"
+            watch = self._drift_watch().get(name)                   # drift: met stays met until a sustained shift
+            if watch and before == "holding" and now_s == "off" and not sig.get(f"block.{watch}"):
+                now_s = "holding"
             for k, v in ((f"goal.{name}.error", e), (f"goal.{name}.off", 1.0 if now_s == "off" or policy == "off" else 0.0)):
                 if sig.get(k, MISSING) != v:
                     sig[k] = v
@@ -645,7 +657,7 @@ class Engine:
                 continue
             if mode == "off":
                 get = self.seeing_off(blk.b)
-            if blk.b.type == "integral" and blk.out is None:
+            if blk.b.type in bl.SETTINGS and blk.out is None:
                 self._integral_first(blk)
             try:
                 v = blk.step(get, now)
@@ -671,14 +683,23 @@ class Engine:
                     if self.setpoint.get(t.name) != v:
                         set_goals.add(t.name)
                     self.setpoint[t.name] = v
-            if blk.b.type == "integral":                    # its setting: a stock's level, each step an event (§9.2)
+            if blk.b.type in bl.SETTINGS:                   # its setting: a stock's level, each step an event (§9.2)
                 changed |= self._integral_out(blk, before, v, now, rows, out)
+            if blk.b.type == "cusum" and before != v and blk.b.goal:   # a drift found, or its reopening seen (§9.2)
+                set_goals.add(blk.b.goal)
+                if v and not before:
+                    g = self.spec.goals.get(blk.b.goal)
+                    self._event(out, "goal.drifted", item=blk.b.goal, source=SOURCE,
+                                data={**blk.last, "threshold": blk.p.get("threshold"), "block": name,
+                                      "why": f"its measure stayed past its setpoint: the CUSUM {blk.last.get('cusum', 0):g} "
+                                             f"passed {blk.p.get('threshold')} over {blk.last.get('readings')} readings"
+                                             + (f" ({g.of})" if g else "")})
             if before != v:
                 rows.append((f"block/{name}", now, v))
                 changed.add(key)
                 self._downstream(key, i, heap, late)
                 said = getattr(blk, "why", None)          # (a block that says why it moved: an error budget's level)
-                if blk.b.type != "integral" and (bool(before) != bool(v) or said):
+                if blk.b.type not in (*bl.SETTINGS, "cusum") and (bool(before) != bool(v) or said):
                     self.decided(self.spec.blocks[name], v, now, crossed, out, said)
         return changed, set_goals, late
 
@@ -711,7 +732,8 @@ class Engine:
         if before is not None and v is not None and before != v and setting:
             self._event(out, "setting.stepped", item=setting.split(".")[1], source=blk.b.name,
                         data={"setting": setting, "value": v, "was": before, "step": v - before,
-                              "error": blk.last_error, "goal": blk.b.goal, "block": blk.b.name})
+                              "error": blk.last_error, "goal": blk.b.goal, "block": blk.b.name,
+                              **({"why": blk.cause} if getattr(blk, "cause", None) else {})})
         return changed
 
     def _alarm(self, blk, v, before: bool, now: float, crossed: dict, out: list) -> None:
@@ -756,6 +778,8 @@ class Engine:
                 keys.add(f"block.{each.name}" if each.kind == "block" else str(each))
             if (tk := bl.trigger_key(b, self.spec)) is not None:     # an integral: stepped on its trigger (SPEC §9.2)
                 keys.add(tk)
+            if isinstance(b.params.get("reheat-on"), Ref):            # an anneal: reheated on its own count too
+                keys.add(str(b.params["reheat-on"]))
             for k in keys:
                 readers.setdefault(k, []).append(n)
             if every_pass(b):
