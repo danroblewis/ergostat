@@ -155,6 +155,7 @@ class Shadow:
     command_of = en.Engine.command_of
     stale_mode = en.Engine.stale_mode
     own = en.Engine.own
+    _gates_on = en.Engine._gates_on                         # (a stall: judged while a gate on its goal is open)
     _drift_watch = en.Engine._drift_watch                   # (every goal asks: a drift: goal's cusum block)
     shard = None                                           # the whole model (SPEC §9.8)
 
@@ -189,7 +190,7 @@ class Shadow:
     def say(self, _text: str) -> None:
         pass
 
-    def _stall(self, *_a) -> float:
+    def _stall(self, *_a, **_k) -> float:
         """A goal's ``stall:`` judges runs of its blocks on the record: a simulated pass has none, so never stuck."""
         return 0.0
 
