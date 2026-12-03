@@ -7,6 +7,4 @@ for i in range(d["desired"] - d["live"]):
     key = f"{d['name']}@{d['version']}#{i}"
     subprocess.run(f'{os.environ["ERGOSTAT_CMD"]} act create-pod --arg deployment={d["name"]} --arg key={key} '
                    f'--key {key}', shell=True, check=True)
-print(json.dumps({"event": "replicaset.synced", "data": {"wanted": d["desired"], "live": d["live"],
-                                                         "asked": max(0, d["desired"] - d["live"])}}))
 print(json.dumps({"nack": {"why": "waiting for the pod", "after": "3m", "count": False, "news": True}}))

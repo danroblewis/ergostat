@@ -112,4 +112,4 @@ def test_the_handover_model_checks_clean_and_its_valve_asks_once_a_key(tmp_path)
                                        "--key", "mailer@41#0", "act", "create-pod", "--arg", "deployment=mailer",
                                        "--arg", "key=mailer@41#1", "--key", "mailer@41#1"]
     out = [json.loads(x) for x in got.stdout.splitlines()]
-    assert out[0]["data"]["asked"] == 2 and out[1]["nack"]["count"] is False
+    assert len(out) == 1 and out[0]["nack"]["count"] is False   # (its actions are its output: no event of its own)

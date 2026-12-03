@@ -337,7 +337,7 @@ valve: a few small parts that do what a ReplicaSet does.
   repeated command never makes two pods. `delete_pod` and `set_external` (the switch, while the world runs) are the
   others (world.py's docstring).
 
-**In ergostat** (`handover/`: `ergostat.yaml`, 81 lines without comments, and `replace_pods.py`, 12): the loop works on
+**In ergostat** (`handover/`: `ergostat.yaml`, 81 lines without comments, and `replace_pods.py`, 10): the loop works on
 the aggregate, never on one pod, so the same model serves any number of handed-over Deployments (three here):
 
 - *sensor*: the collector `k8s-feed` (the watch) and the projection `deployment`, one item per Deployment, its state
@@ -350,8 +350,6 @@ the aggregate, never on one pod, so the same model serves any number of handed-o
   `create-pod`, keyed `NAME@VERSION#i` by the Deployment's resourceVersion as seen: a run on the same sight asks for the
   same pods, which ergostat's action and the simulator's key each make once. It then gives the Deployment back until
   news of it (or 3 minutes). `create-pod` appends the command, granted with `gate: auto`: the one act on the world.
-  Each run also prints `replicaset.synced` (wanted, live, asked): a run whose only work is an action reads to ergostat
-  as one that produced nothing, and three of those in a row say the goal is stuck when it is not.
 
 ```sh
 cp -r examples/aws-sim /somewhere/ && cd /somewhere/aws-sim/handover

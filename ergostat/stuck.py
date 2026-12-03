@@ -4,8 +4,9 @@ that act for it and onward, and the first place it stops said in one line, with 
 Each block that acts for the goal (its ``goal:``; on a model without blocks, the agents of its valves), in turn:
 it has never run, or not for several of its runs; its last run failed (its note); it is capped by its day's spend
 (the modelling template's ``--daily``); its last runs produced nothing (no opening, command, decision, event or
-proposal, nor any change to the model it made), with what its last run said (the last line of its ``said``, on its
-end event: its run's object's, ``ergostat.run``; a run recorded before ``said`` was kept, its own run log's).
+proposal, nor any change to the model it made, nor a gated action it asked for that ran or is held), with what its
+last run said (the last line of its ``said``, on its end event: its run's object's, ``ergostat.run``; a run recorded
+before ``said`` was kept, its own run log's).
 A block that makes changes to the model (modelling's drafter, modeller, fixer, improver, redesigner) is followed
 through them, from the changes store (the item index's ``ergostat.model-change`` table, the day's), counted by what
 became of each: waiting for the owner, with the judge or the reviewer, written, sent back or rejected by the
@@ -14,8 +15,9 @@ valve opened), the stock: whether it moved toward its setpoint over the window.
 
 Said at once, as soon as the goal is off: these are the loop's steps as they stand, not a verdict that waits for
 record (the saturation suggestion, ``diagnosis_in``, does). Reads only what is kept: the snapshot's agents (each
-block's runs and its newest run, from the item index), its last three runs, the changes table, the spend ledger,
-the last run's ``said`` (or an older run's log's tail). Never a scan of the record."""
+block's runs and its newest run, from the item index), its last three runs, the changes table, the action events
+since the first of those runs, the spend ledger, the last run's ``said`` (or an older run's log's tail). Never a scan
+of the record."""
 
 from __future__ import annotations
 
@@ -262,9 +264,11 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     from .spec.projections import query
     runs = query(p, "agent.ran", item=name, n=RUNS, until=now)
     nothing = runs and not any(sum(int((r.get("data") or {}).get(k) or 0) for k in MADE) for r in runs)
+    start = runs[0]["time"] - float((runs[0].get("data") or {}).get("seconds") or 0) if runs else now
     if nothing and made_changes is not None:          # a maker of changes: what it made since the first of them
-        start = runs[0]["time"] - float((runs[0].get("data") or {}).get("seconds") or 0)
         nothing = not any(x.get("made_by") == name for x in changes_of(p, start - 1).values())
+    if nothing and b is not None and b.params.get("actions"):   # a run whose work is a gated action it asked for
+        nothing = not acted(p, name, runs, start - 1)
     if nothing:
         k = len(runs)
         said = said_by(p, runs[-1])
@@ -273,6 +277,29 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
                 "says": (f"the {name}'s last run {what}" if k == 1 else f"the {name}'s last {k} runs {what}")
                 + (f": {said}" if said else "")}
     return {**out, "stuck": False, "says": f"the {name} ran {ago} ago"}
+
+
+ACTED = ("requested", "approved", "ran")       # an action asked for that ran, runs, or is held: the run's output
+ASKS = ("requested", "reasked", "delivered")   # the action's events that name the run that asked for it
+
+
+def acted(p, name: str, runs: list[dict], since: float) -> bool:
+    """Whether any of ``runs`` (``agent.ran`` events) asked for a gated action (``$ERGOSTAT_CMD act``, SPEC §12k) that
+    ran, is running or is held: asked anew, a held one taken over, or one that had run asked for again (the same key)
+    and its result given back to the run. Read from the action events since ``since`` that name one of those runs, and
+    each action's state now. One denied or failed is not output."""
+    from .actions import record as rec
+    from .spec.ir import ACTION
+    ids = {r.get("causedby") for r in runs} - {None}
+    if not ids:
+        return False
+    asked: set[str] = set()
+    for e in p.events.query(n=None, since=since, type=",".join(f"{ACTION}.{t}" for t in ASKS)):
+        d = e.get("data") or {}
+        run = (d.get("deliveries") or {}).get("run") if e["type"].endswith(".delivered") else d.get("run") or e.get("causedby")
+        if run in ids and (e["type"].endswith(".delivered") or d.get("block", name) == name):
+            asked.add(e["item"])
+    return any((a := rec.get(p, aid)) is not None and a.get("state") in ACTED for aid in asked)
 
 
 def _makes_changes(spec, name: str) -> bool:

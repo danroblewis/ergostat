@@ -88,6 +88,60 @@ def test_a_goal_whose_block_runs_and_produces_nothing_says_what_it_said(tmp_path
     assert e["stuck"] == "the clearer's last 3 runs produced nothing: nothing older than a day to clear"
 
 
+ACTING = MODEL.replace("    out: flow.cleared\n", "    out: flow.cleared\n    actions: [clear]\n") + """\
+actions:
+  clear:
+    run: "true"
+    gate: auto
+"""
+
+
+def acting_runs(p: Project, state: str | None) -> None:
+    """Three runs of the clearer printing nothing but asking for its gated action (``$ERGOSTAT_CMD act clear``), the
+    last one's action ending in ``state`` (None: none asked for; ``again``: one that ran an hour ago, asked for again
+    with its key and its result given back to the run)."""
+    from ergostat.actions import gate
+    from ergostat.actions import record as rec
+    if state == "again":
+        old = rec.new_id("clear")
+        rec.step(p, old, "requested", {"action": "clear", "block": "clearer", "run": "an-old-run"}, by="clearer")
+        rec.step(p, old, "approved", {"approved_by": rec.GATE})
+        rec.step(p, old, "ran", {"exit": 0, "output": ""})
+    for i in range(3):
+        at = time.time() - 50 + i * 10
+        begun = p.events.add("agent.started", item="clearer", source="ergostat", at=at - 1)
+        if i == 2 and state == "again":
+            gate.delivered(p, old, "run", run=begun["id"], block="clearer")
+        elif i == 2 and state is not None:
+            aid = rec.new_id("clear")
+            rec.step(p, aid, "requested", {"action": "clear", "class": "clear", "gate": "auto", "args": {},
+                                           "block": "clearer", "run": begun["id"]}, by="clearer", causedby=begun["id"])
+            if state != "requested":
+                rec.step(p, aid, "approved", {"approved_by": rec.GATE, "note": "its gate is auto: run at once"})
+            if state in ("ran", "failed"):
+                rec.step(p, aid, state, {"exit": 0 if state == "ran" else 1, "output": ""})
+            if state == "denied":
+                rec.step(p, aid, "denied", {"denied_by": rec.GATE, "note": "its gate is deny"})
+        p.events.add("agent.ran", item="clearer", source="ergostat", at=at, causedby=begun["id"],
+                     data={"exit": 0, "seconds": 1, "openings": 0, "events": 0, "commands": 0})
+
+
+def test_a_run_whose_only_output_is_a_gated_action_that_ran_or_is_held_produced_something(tmp_path):
+    for st in ("ran", "requested", "again"):         # ran (gate: auto), held for the owner, or asked for again
+        (tmp_path / st).mkdir()
+        p = project(tmp_path / st, ACTING)
+        off(p)
+        acting_runs(p, st)
+        e = entry(p, "backlog-empty")
+        assert "produced nothing" not in str(e.get("stuck") or ""), (st, e)
+    for st in (None, "denied", "failed"):            # none asked for, or none that came to anything: nothing
+        (tmp_path / str(st)).mkdir()
+        p = project(tmp_path / str(st), ACTING)
+        off(p)
+        acting_runs(p, st)
+        assert entry(p, "backlog-empty")["stuck"] == "the clearer's last 3 runs produced nothing", st
+
+
 def drafted(tmp_path, monkeypatch, review: bool = True):
     """Modelling's events-explained off, the stand-in drafter's projection proposed and passed by the judge."""
     from ergostat.numbers import drafter as dr
