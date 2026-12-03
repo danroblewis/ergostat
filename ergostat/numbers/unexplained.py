@@ -127,7 +127,7 @@ def ignores(spec) -> list:
     """The modelling template's ``with: ignore-events:`` (each a type glob, ``SOURCE TYPE`` globs, or a map of
     ``source:`` and ``type:`` globs)."""
     for u in (getattr(spec, "uses", None) or {}).values():
-        if isinstance(u, dict) and u.get("template") in ("modelling", "modelling2", "modelling_crossentropy", "modelling_halving"):
+        if isinstance(u, dict) and u.get("template") in __import__("ergostat.library.uses", fromlist=["x"]).MODELLINGS:
             got = (u.get("values") or {}).get("ignore-events") or []
             return got if isinstance(got, list) else [got]
     return []

@@ -1,0 +1,340 @@
+template: modelling_active
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, with active learning deciding where the expensive checks go - every new event predicted by each candidate before it is learned (a live held-out error), statistics kept as folds, and the key search and validation spent on the most uncertain first, under a budget a step; implausible outliers quarantined; at rest when nothing is uncertain. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  System dynamics: what the record holds that the model does not yet read, as stocks of doubt, each drained by a
+  program on the program rung (no AI). Learning is a fold: each new event is read once (a cursor over the record; the
+  first fold starts backfill events from its end), predicted by every candidate whose families hold it (the object its
+  key names and that object's next kind of event, from its last), and only then learned (counts of kinds, of
+  transitions, the share of events keyed, each a decayed Beta posterior). An event whose shape its regular family has
+  never had is held in quarantined (an outlier must not skew the keys), released when its shape comes back.
+  families-uncertain counts the families whose key is unsearched or doubted (its keyed share moved, or none of its
+  candidates passing and its evidence grown by a quarter); the key finder spends the most expensive check, the key
+  search over the sample, only while it is over zero. candidates-uncertain counts the candidates whose posterior
+  probability of their decision being wrong is over uncertainty (never checked: certainly uncertain), with fresh
+  evidence; the verifier validates the budget most uncertain each step (modelling2's validator: the oracle is the
+  data, held out in time), and their answers become their decisions. unexplained-share is the residual: the share of
+  the events read no projection takes; while it is over coverage the candidate finder drafts and checks. The
+  validated are proposed through the judge and written as accept allows (marked inferred); the drift checker heals
+  the written ones as modelling2's does. prequential-error is the candidates' held-out error, measured, never
+  trained on.
+  Control: on-off controllers (ergostat's own for each goal) whose actuators are programs on the program rung, each
+  acting only while its goal is off; at rest when no family and no candidate is uncertain and the residual is
+  within coverage; new events wake it. Its knobs are its settings: budget (checks a step), uncertainty (the doubt
+  worth a check), quarantine (how improbable a shape is held back), seed (ties broken, deterministically). The judge
+  is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, never beside modelling or modelling2 (check says so).
+example: |
+  uses:
+    modelling:
+      use: modelling_active
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # budget: 4                   # the most uncertain candidates checked a step
+        # uncertainty: 0.2            # the doubt (chance a decision is wrong) worth a check
+        # quarantine: 0.01            # an unseen shape this improbable in its family is held back
+        # seed: 0                     # ties broken by it; the same seed and events, the same result
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox), auto (what modelling_active drafted), or all (every change the judge passes, written at once, by policy)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) to be validated
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (the residual): the goal events-covered holds unexplained-share at or under it'
+  budget:
+    type: integer
+    default: 4
+    min: 1
+    max: 50
+    description: the candidates the verifier checks a step at most, the most uncertain first
+  uncertainty:
+    type: number
+    default: 0.2
+    min: 0.01
+    max: 0.99
+    description: the posterior chance that a candidate's (or a family's key's) decision is wrong over which it is checked again
+  quarantine:
+    type: number
+    default: 0.01
+    min: 0
+    max: 0.5
+    description: an event of a shape its family never had is held back while the chance of a new shape there (Good-Turing) is under this; 0 holds nothing back
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000
+    description: the seed of the generator breaking ties among equally uncertain candidates; the same seed and events give the same result
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled
+    sensor:
+      run: ${lib} modelling_active fold --backfill ${backfill} --quarantine ${quarantine}
+      every: ${every}
+      description: the record's new events predicted by the candidates, then learned, then folded into the store (never a rescan)
+  quarantined:
+    unit: events
+    description: events held back as implausible outliers (a shape their regular family never had), released when their shape comes back
+    sensor:
+      run: ${lib} modelling_active quarantined
+      every: ${every}
+  families-uncertain:
+    unit: families
+    description: families whose key is unsearched, or doubted (its keyed share moved since it was decided, or none of its candidates passing and its evidence grown by a quarter)
+    sensor:
+      run: ${lib} modelling_active families --uncertainty ${uncertainty}
+      every: ${every}
+  candidates-uncertain:
+    unit: candidates
+    description: candidates whose chance of a wrong decision is over uncertainty (never checked, or their statistics moved), with fresh evidence
+    sensor:
+      run: ${lib} modelling_active uncertain --uncertainty ${uncertainty}
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: the residual - events read that no projection takes
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_active unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events
+    sensor:
+      run: ${lib} modelling_active violations
+      every: 1m
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_active coverage
+      every: 1m
+  prequential-error:
+    unit: "1"
+    description: the validated and written candidates' held-out error - the share of events whose kind their best guess got wrong, each predicted before it was learned (exponentially weighted)
+    driven-by: [+stock.candidates-validated, +stock.candidates-written]
+    sensor:
+      run: ${lib} modelling_active error
+      every: 1m
+flows:
+  events-held:
+    to: quarantined
+    description: events quarantined as outliers (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  events-released:
+    from: quarantined
+    description: quarantined events released as their shape came back, or left as residual (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  doubts-arrived:
+    to: families-uncertain
+    description: families new, or whose key is doubted (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-searched:
+    from: families-uncertain
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.families-uncertain
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  candidates-doubted:
+    to: candidates-uncertain
+    description: candidates drafted, or whose statistics moved (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  candidates-checked:
+    from: candidates-uncertain
+    function: validate
+    description: candidates checked by the verifier, the most uncertain first (the stock's falls)
+    driven-by: +stock.candidates-uncertain
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  candidates-passed:
+    to: candidates-validated
+    description: candidates the verifier validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are healed or drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  families-certain:
+    stock: families-uncertain
+    hold: "<= 0"
+    tolerance: 0
+    description: no family's key in doubt
+  candidates-certain:
+    stock: candidates-uncertain
+    hold: "<= 0"
+    tolerance: 0
+    description: no candidate's decision in doubt
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained (the residual)
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_active profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: the most expensive check, run only while a family is uncertain - the key search over the sample; its drafts made candidates and checked, most uncertain first
+    goal: families-certain
+    run: ${lib} modelling_active keys --fitness ${fitness} --budget ${budget} --uncertainty ${uncertainty} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +stock.families-uncertain
+    out: flow.keys-searched
+  verifier:
+    type: program
+    function: validate
+    description: uncertainty sampling - validates the budget most uncertain candidates on the sample (held out in time), each answer taken as its decision
+    goal: candidates-certain
+    run: ${lib} modelling_active verify --fitness ${fitness} --budget ${budget} --uncertainty ${uncertainty} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-uncertain
+    out: flow.candidates-checked
+  candidate-finder:
+    type: program
+    function: draft
+    description: while the residual is over coverage, makes the newest drafts candidates and checks them, most uncertain first
+    goal: events-covered
+    run: ${lib} modelling_active candidates --fitness ${fitness} --budget ${budget} --uncertainty ${uncertainty} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_active write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer (modelling2's) - holds the written projections against the newest sampled events and proposes the cheapest repair through the judge
+    goal: no-drift
+    run: ${lib} modelling_active drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge
+    function: test
+    every: ${every}
+    accept: ${accept}

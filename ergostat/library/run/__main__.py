@@ -6,9 +6,9 @@ import sys
 
 
 def main(argv: list[str]) -> int:
-    from . import collect, each, modelling, modelling2, modelling_crossentropy, modelling_halving, ping, report, standin, todo, upkeep
+    from . import collect, each, modelling, modelling2, modelling_active, modelling_crossentropy, modelling_halving, ping, report, standin, todo, upkeep
     progs = {"collect": collect.main, "each": each.main, "ping": ping.main, "due": report.due, "report": report.report,
-             "summary": report.summary, "modelling": modelling.main, "modelling2": modelling2.main, "modelling_crossentropy": modelling_crossentropy.main, "modelling_halving": modelling_halving.main, "upkeep": upkeep.main, "todo": todo.main,
+             "summary": report.summary, "modelling": modelling.main, "modelling2": modelling2.main, "modelling_active": modelling_active.main, "modelling_crossentropy": modelling_crossentropy.main, "modelling_halving": modelling_halving.main, "upkeep": upkeep.main, "todo": todo.main,
              "standin": None}
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
