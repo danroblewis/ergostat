@@ -116,17 +116,34 @@ def cmd_item(args) -> int:
         return _item_groups(args)
     if getattr(args, "risk_score", False) or getattr(args, "backtest", False):
         return _item_risk(args)
-    if args.name and args.json and not getattr(args, "at", None) and getattr(args, "history", None) is None:
+    from ..spec import readafter
+    after = getattr(args, "after", None)
+    if after is not None and getattr(args, "at", None):
+        print("ergostat item --after reads the record as it is now: leave out --at", file=sys.stderr)
+        return 2
+    after = after if after is not None else None if getattr(args, "at", None) else readafter.default()
+    wait = getattr(args, "wait", None)
+    reading = {**({"after": after} if after else {}), **({"wait": wait} if wait is not None else {})}
+    if args.json and not getattr(args, "at", None) and getattr(args, "history", None) is None and \
+            (args.name or search is None):
         from ..calls.client import Refused
         from . import fast
         try:                                             # the running engine reads it, when one listens (calls/)
-            got = fast.call(args, "item", id=args.name)
+            got = fast.call(args, "item", id=args.name, **({"projection": args.projection} if args.projection else {}),
+                            **reading) if args.name else \
+                fast.call(args, "items", **({"projection": args.projection} if args.projection else {}),
+                          **({"state": args.state} if args.state else {}), **reading)
         except Refused as e:
             print(str(e), file=sys.stderr)
-            return 2
+            return e.code
         if got is not None:
-            return out_json(got["item"])
+            return out_json(got["item"] if args.name else got)
     p = open_project(args)
+    try:
+        readafter.wait(p.events, after, wait)
+    except readafter.NotYet as e:
+        print(str(e), file=sys.stderr)
+        return 3
     spec = getattr(p.model, "spec", None)
     if not args.name:
         args.n = max(1, min(args.n, its.LISTED))

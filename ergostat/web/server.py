@@ -1052,6 +1052,15 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         refs = [r for r in (one("refs") or "").split(",") if r]
         return series.measured(p, at if at is not None else time.time(), _window(q), refs, int(one("points") or 48))
     snap = pinned if pinned is not None else live.snapshot(p, _window(q), at)
+    if head == "items" and one("after"):          # read your writes (spec/readafter.py): once the record holds it, as now
+        if one("at"):
+            raise BadSet("after: answers as the record is now; leave out at")
+        from ..spec import readafter
+        try:
+            readafter.wait(p.events, one("after"), float(one("wait")) if one("wait") else None)
+        except (readafter.NotYet, ValueError) as e:
+            raise BadSet(str(e)) from None
+        snap = {**snap, "at": max(snap["at"], time.time())}   # (the shared snapshot may be a moment old)
     if head == "status":
         from .. import rates
         from ..faults import rows as fault_rows

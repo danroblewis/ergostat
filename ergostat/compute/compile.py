@@ -25,7 +25,7 @@ SIZE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:([kmgt])i?)?b?\s*$", re.IGNORECASE)
 SECRET = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")             # an environment variable's name
 LABEL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 NODE = "{ssh: HOST} or {connect: [COMMAND, ARG, ...]}"
-CALLS = re.compile(r"ERGOSTAT_CMD|ERGOSTAT_SOCKET|\bergostat(?:\s|$)", re.MULTILINE)   # a call back to the engine
+CALLS = re.compile(r"ERGOSTAT_CMD|ERGOSTAT_READ|ERGOSTAT_SOCKET|\bergostat(?:\s|$)", re.MULTILINE)   # a call back to the engine
 MAX_SCRIPT = 8 << 20              # a script is read whole for calls; a larger one counts as calling
 
 

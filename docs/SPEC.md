@@ -4390,6 +4390,27 @@ answered, so a step's own code may speak it with no ergostat installed: `{"op": 
 `{"elsewhere": ...}`). An answer is the command's `--json` answer, or `{"error": WHY, "code": EXIT}`. An `act` that
 waits for an approval holds no thread: it is answered when the owner answers.
 
+**Reading items.** A program reads items through the socket, never by starting `ergostat item` for each read (a
+whole ergostat starts, about 0.1 s on a quiet machine and seconds under load). Every run, and every daemon, is
+given `ERGOSTAT_READ`, a command that reads them from the engine in milliseconds (`python -m ergostat.calls.client`;
+26 ms against `ergostat item`'s 104 ms on a quiet machine): `$ERGOSTAT_READ item ID [--projection K]` prints the
+item as `ergostat item ID --json` does; `$ERGOSTAT_READ items [--projection K] [--state S] [--offset N]` a page of
+the listing (`items`, `total`, `projections`), and `--all` every match, paged, as one JSON list. With no engine
+answering it prints the same from `ergostat item ... --json` (slower). Python run by `$ERGOSTAT_PYTHON` imports it:
+`from ergostat.calls import client; client.item(ID)`, `client.items(projection=K, state=S)`, `client.every(...)`.
+Any other language speaks the protocol above: `{"op": "item", "id": ID, "projection": K}` or `{"op": "items",
+"projection": K, "state": S, "offset": N}` to `$ERGOSTAT_SOCKET`. `ergostat item --json`, with an id or a listing
+without `--search` or `--at`, is answered by the socket too.
+
+**Read your writes.** A read may name an event it must include: `ergostat item ... --after EVENT`, `$ERGOSTAT_READ
+... --after EVENT`, `"after": EVENT` on the socket, or `?after=EVENT` on `GET /api/items` and `/api/items/ID`,
+where `EVENT` is an event's id (as `event --add --json` answers it, or the `id` a run gives a line it prints) or a
+`seq`. The read waits until the record holds that event (at most `--wait` seconds, default 10, at most 30), then
+answers from the record as it is then (the item index catches up on every read; the page's API answers from now,
+not from its shared snapshot); past the wait it fails, exit 3 (400 on the API). A run is given `ERGOSTAT_SEQ`, the
+record's last `seq` when it started, and its reads wait for it by default (one lookup, when it is there as it
+always is): a run reads every event recorded before it began.
+
 A run's call (`ERGOSTAT_SOCKET` set) survives the engine restarting: while no engine answers (no socket, a refused
 connection, or one closed before its answer), it asks again with backoff for `ERGOSTAT_CALL_RETRY` seconds (default
 120, at most 3600), then does what it does with no engine; a run kept by a keeper (section 9.1, `runs:
@@ -5849,11 +5870,13 @@ its projection's rules; or, in place of `data`, a JSON `patch` or the whole docu
 into `logs/<block>.log` when it ends: section 4b). Its environment carries `ERGOSTAT_BLOCK`, `ERGOSTAT_RUN` (the run's id), `ERGOSTAT_ITEM` and
 `ERGOSTAT_LEASE` (for a run holding a lease on an item: section 9.5), `ERGOSTAT_COMMAND` (the amount),
 `ERGOSTAT_STATE_DIR`, and `ERGOSTAT_CMD`, the command that runs this ergostat on this project
-(`$ERGOSTAT_CMD item --projection ticket --state open --json`, `$ERGOSTAT_CMD event --add ...`), for a
+(`$ERGOSTAT_CMD event --add ...`; items are read with `$ERGOSTAT_READ`, below), for a
 block, or the AI agent it starts, to read and record items while it works; and `ERGOSTAT_SOCKET`, the running
 engine's socket, which answers `event --add`, `act`, `lease --renew` / `--nack`, `item ID --json` and the listing
 `item --projection K --state S --json` (`{"op": "items", "offset": N}`: a page of 500 from `offset`, and `total`) without
-loading the model (section 5c). An `ai` block without `run` is given to `claude -p` (or `$ERGOSTAT_AI`),
+loading the model (section 5c); `ERGOSTAT_READ`, the command a program reads items with in milliseconds, and
+`ERGOSTAT_SEQ`, the record's last `seq` when the run started, which its reads include (section 5c, *Reading items*).
+An `ai` block without `run` is given to `claude -p` (or `$ERGOSTAT_AI`),
 with its prompt, the JSON above, and how to answer, in the model's folder unless it names its own (`workdir:`, or a `workspace:` per item), and gated
 when it names its `tools:` or `actions:` (section 12k). Any block, whatever its type, may also propose a change to
 the model, `{"propose": {...}}` (section 12e); `agent.ran` counts what it proposed and what was not taken. And any

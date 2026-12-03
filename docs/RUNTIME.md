@@ -159,6 +159,12 @@ commands do the work themselves. A run's call that finds no engine (one restarti
 a restart under a new name removes), and what it records is recorded once however often it is asked,
 by the engine or by the command falling back (the same key on each).
 
+A program reads items with **`$ERGOSTAT_READ`** (`$ERGOSTAT_READ item ID`, `$ERGOSTAT_READ items --projection K
+--state S [--all]`), or from Python with `from ergostat.calls import client; client.item(ID)`: answered by the
+engine in milliseconds, with no ergostat started. A read can name an event it must include (`--after EVENT`, an id
+or a seq): it waits, bounded, until the record holds it. A run's reads include every event recorded before the
+run started (`ERGOSTAT_SEQ`).
+
 From outside the machine, events are **pushed** rather than polled: `POST /api/events` on the page takes events in
 the same envelope a run prints, and `POST /api/hooks/NAME` takes a sender's own payload (Jira, GitHub, PagerDuty)
 and maps it to events. Each push is written to the record in one write, which wakes whatever waits for it.

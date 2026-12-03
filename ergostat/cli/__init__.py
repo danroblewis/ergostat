@@ -237,6 +237,11 @@ def build() -> argparse.ArgumentParser:
     i.add_argument("--near", nargs="?", const="1", metavar="N", help="with an item: the items within N hops (1-4, default 1)")
     i.add_argument("--path", dest="path_to", metavar="B", help="with an item: a shortest chain of relations to B, either way")
     i.add_argument("--about", dest="about_item", action="store_true", help="with an item: what relates to it or names its id")
+    i.add_argument("--after", metavar="EVENT", help="read your writes: once the record holds this event (its id, or a "
+                                                    "seq), waiting for it (in a run, by default: every event recorded "
+                                                    "before the run started)")
+    i.add_argument("--wait", type=float, metavar="S", help="with --after: wait at most this long (default 10, at most 30; "
+                                                          "exit 3 past it)")
     topic("why", cmd_why, "Why an item is not done: its state for how long, the cause followed to its root, who must "
                           "act and how, the evidence")
     topic("held-up", cmd_held_up, "What holds the work up: every unfinished item grouped by its root cause, the roots "

@@ -158,3 +158,97 @@ def once(op: str, path: str, timeout: float, args: dict) -> dict:
     if "error" in out:
         raise Refused(out["error"], int(out.get("code") or 2))
     return out
+
+
+# ---- reading items: THE way a program reads them (SPEC §9.5, *Reading items*)
+
+def _reading(after, wait) -> dict:
+    """A read's ``after`` (in a run, by default, the record as it was when the run started: ``ERGOSTAT_SEQ``) and
+    ``wait``."""
+    after = after if after is not None else os.environ.get("ERGOSTAT_SEQ") or None
+    return {**({"after": str(after)} if after not in (None, "") else {}), **({"wait": wait} if wait is not None else {})}
+
+
+def item(id: str, projection: str | None = None, after=None, wait: float | None = None, path: str | None = None) -> dict | None:
+    """One item, as ``ergostat item ID --json`` answers it; None when there is no such item. ``after`` (an event id
+    or a seq): answered once the record holds it (``wait`` s at most, default 10; Refused, code 3, past it)."""
+    try:
+        got = call("item", path=path, id=id, **({"projection": projection} if projection else {}), **_reading(after, wait))
+    except Refused as e:
+        if e.code == 2 and str(e).startswith("no item"):
+            return None
+        raise
+    return got["item"]
+
+
+def items(projection: str | None = None, state: str | None = None, offset: int = 0, after=None,
+          wait: float | None = None, path: str | None = None) -> dict:
+    """A page of items (500 at most, from ``offset``), as ``ergostat item --projection K --state S --json`` answers:
+    ``items``, ``total`` (how many match) and ``projections``. ``after`` and ``wait`` as for ``item``."""
+    return call("items", path=path, **({"projection": projection} if projection else {}),
+                **({"state": state} if state else {}), offset=offset, **_reading(after, wait))
+
+
+def every(projection: str | None = None, state: str | None = None, after=None, wait: float | None = None,
+          path: str | None = None) -> list[dict]:
+    """Every matching item, a page at a time (the first page waits for ``after``; the rest read on from it)."""
+    first = items(projection, state, 0, after, wait, path)
+    out = list(first["items"])
+    while len(out) < first["total"]:
+        more = items(projection, state, len(out), path=path)["items"]
+        if not more:
+            break
+        out += more
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m ergostat.calls.client item ID | items`` (``$ERGOSTAT_READ`` in a run): the item(s) as JSON, from
+    the running engine in milliseconds; with no engine listening, from ``ergostat item ... --json`` (the same answer,
+    slower)."""
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(prog="ergostat-read", description="Read items from the running engine (JSON).")
+    sub = ap.add_subparsers(dest="what", required=True)
+    one = sub.add_parser("item", help="one item, as `ergostat item ID --json`")
+    one.add_argument("id")
+    many = sub.add_parser("items", help="the items, as `ergostat item --projection K --state S --json`")
+    many.add_argument("--state")
+    many.add_argument("--offset", type=int, default=0)
+    many.add_argument("--all", action="store_true", help="every one, paged: a JSON list of the items")
+    for x in (one, many):
+        x.add_argument("--projection")
+        x.add_argument("--after", metavar="EVENT", help="once the record holds this event (an id, or a seq)")
+        x.add_argument("--wait", type=float, metavar="S", help="for --after, at most this long (default 10, at most 30)")
+    a = ap.parse_args(argv)
+    try:
+        if os.environ.get("ERGOSTAT_NO_SOCKET"):
+            raise Unavailable("ERGOSTAT_NO_SOCKET")
+        if a.what == "item":
+            got = item(a.id, a.projection, a.after, a.wait)
+            if got is None:
+                print(f"no item {a.id!r}", file=sys.stderr)
+                return 2
+        elif a.all:
+            got = every(a.projection, a.state, a.after, a.wait)
+        else:
+            got = items(a.projection, a.state, a.offset, a.after, a.wait)
+    except Refused as e:
+        print(str(e), file=sys.stderr)
+        return e.code
+    except Unavailable:
+        if a.what == "items" and (a.all or a.offset):
+            print("no engine answers here: --all and --offset need it (ergostat item --projection K --json lists 500)",
+                  file=sys.stderr)
+            return 1
+        from ..cli import main as full
+        return full(["item", *([a.id] if a.what == "item" else []), "--json",
+                     *(["--projection", a.projection] if a.projection else []),
+                     *(["--state", a.state] if a.what == "items" and a.state else []),
+                     *(["--after", a.after] if a.after else []), *(["--wait", f"{a.wait:g}"] if a.wait is not None else [])])
+    print(json.dumps(got, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

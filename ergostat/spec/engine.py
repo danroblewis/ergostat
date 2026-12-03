@@ -1131,7 +1131,9 @@ class Engine:
         env = {**os.environ, "ERGOSTAT_BLOCK": b.name, "ERGOSTAT_AGENT": b.name, "ERGOSTAT_RUN": begun["id"],
                "ERGOSTAT_PROJECT": spec.name, "ERGOSTAT_STATE_DIR": str(self.p.dir), "ERGOSTAT_MODEL_VERSION": version,
                "ERGOSTAT_CMD": f"{shlex.quote(sys.executable)} -m ergostat -C {shlex.quote(str(spec.root))}",
-               "ERGOSTAT_PYTHON": sys.executable}                # (a drafted rule or program's runner: ladder/draft)
+               "ERGOSTAT_PYTHON": sys.executable,                # (a drafted rule or program's runner: ladder/draft)
+               "ERGOSTAT_READ": f"{shlex.quote(sys.executable)} -m ergostat.calls.client",   # items in ms (calls/client)
+               "ERGOSTAT_SEQ": str(ev.last_seq())}               # its reads include all before it (spec/readafter)
         if self.socket:                                          # its calls answered by this engine (calls/)
             env["ERGOSTAT_SOCKET"] = self.socket
         else:
@@ -2803,7 +2805,9 @@ def callback_env(spec: Spec, state: os.PathLike | str, socket: str | None = None
     """How a sensor's command calls ergostat back, as a block's run is told: ``ERGOSTAT_CMD``, ``ERGOSTAT_PROJECT``,
     ``ERGOSTAT_STATE_DIR``, and ``ERGOSTAT_SOCKET`` when the engine answers calls (none inherited otherwise)."""
     env = {**os.environ, "ERGOSTAT_PROJECT": spec.name, "ERGOSTAT_STATE_DIR": str(state),
-           "ERGOSTAT_CMD": f"{shlex.quote(sys.executable)} -m ergostat -C {shlex.quote(str(spec.root))}"}
+           "ERGOSTAT_CMD": f"{shlex.quote(sys.executable)} -m ergostat -C {shlex.quote(str(spec.root))}",
+           "ERGOSTAT_READ": f"{shlex.quote(sys.executable)} -m ergostat.calls.client"}
+    env.pop("ERGOSTAT_SEQ", None)                   # (a run's own: never one inherited)
     if socket:
         env["ERGOSTAT_SOCKET"] = socket
     else:

@@ -1706,6 +1706,14 @@ and waiting in the Inbox like its other drafts.
   those whose fields' string values contain every word (1 to 8 words; a plain substring, case ignored, no ranking and
   no fuzzy match; only the first 65,536 characters of an item's text are read; as of now, never with `--at`).
   `--json` on each; `/api/items?search=WORDS` is the same list.
+- **Reading items from a program** (a block's `run:`, a daemon, a sensor's command): use `$ERGOSTAT_READ`, never
+  `$ERGOSTAT_CMD item` in a loop (that starts a whole ergostat each time). `$ERGOSTAT_READ item ID` and
+  `$ERGOSTAT_READ items --projection K [--state S] [--all]` print JSON from the running engine in milliseconds; in
+  Python run by `$ERGOSTAT_PYTHON`, `from ergostat.calls import client` then `client.item(ID)`,
+  `client.items(projection=K, state=S)` or `client.every(projection=K)`. A run's reads include every event recorded
+  before it started; to read an event you just recorded, pass its id: `--after EVENT_ID` (or `after=` in Python,
+  `?after=` on `/api/items`), which waits until the record holds it (10 s at most, `--wait S`; exit 3 past it).
+  SPEC §5c, *Reading items*.
 - **Why an item is not done**: `ergostat why ID [--json]` (MCP `why`, `/api/why?item=ID`) follows what it waits on to
   the root (a lease, a full pool, the budget, a gate and which of its inputs is 0, a parked or missing dependency, a
   cycle, nothing taking its state, ...), names who must act and the command, and links the evidence. Ask it before
