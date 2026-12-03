@@ -62,3 +62,4 @@ model as any projection does; remove one as you would any other. Its state (`<st
 where it is and read again if you switch back; delete that folder to start afresh.
 
 The cross-entropy method's variant, [MODELLING_CROSSENTROPY.md](MODELLING_CROSSENTROPY.md): the same steps with the structure chosen by the cross-entropy method (`use: modelling_crossentropy`).
+Another search over the same parts: [modelling_annealing](MODELLING_ANNEALING.md) (simulated annealing over the projections' structure).

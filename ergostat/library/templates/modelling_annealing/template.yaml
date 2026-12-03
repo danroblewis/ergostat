@@ -1,0 +1,375 @@
+template: modelling_annealing
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by simulated annealing over their structure (programs alone, no AI, no money) - one current structure of kinds, keys, joins and states, a random neighbour proposed each step and taken by the Metropolis rule at a temperature that is a stock, cooled each step and reheated by new data or drift; the best structure drafted, validated, written through ergostat's judge as accept allows, and re-checked for drift. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  System dynamics: the temperature of the search is a stock. Each step of the annealer cools it (the cooling flow,
+  a share of what is there: T times 1 - cooling); new data (families of events new, or grown by a quarter, as the fold
+  finds them) and drift (a written projection whose score fell, the healer's CUSUM) reheat it to at least reheat (the
+  reheating flow). While it is over t-min the annealer walks: from the structure it holds (kinds of object, each the
+  classes of events it takes and each one's key of one field or several, the classes it takes as the objects they name,
+  its state field), it proposes one random neighbour (another key, a field added to or dropped from a key, a class put
+  apart, two kinds merged, a class moved, another state field, a join added or dropped, a class dropped or taken) and
+  takes it by the Metropolis rule: always when its energy is no higher, else with probability exp(-dE/T). The energy
+  is the structure's description length, in bits an event of the sample: the events coded under it (score.code), the
+  kinds' priors, bits for each object breaking its constraints and for each event no kind takes. Hot, it explores;
+  cold, it is a greedy search; at t-min it rests. The best structure seen is kept apart and is the one drafted, never
+  a worse one the walk accepted. From there it is modelling2's pipeline: the drafts made candidates, validated on the
+  sample, proposed through the judge, written as accept allows, and healed.
+  Control: the annealer is an on-off controller whose actuator is a program on the program rung, acting while the
+  temperature is over t-min (goal annealed); the other loops are modelling2's (profile, draft, validate, write,
+  re-check). The judge is the one valve onto the model's files.
+  It is used once a model, and never beside modelling or modelling2 (check says so).
+example: |
+  uses:
+    modelling:
+      use: modelling_annealing
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # seed: 0                     # the walk's random seed: the same seed, the same walk
+        # t0: 0.2                     # the first temperature (bits an event)
+        # cooling: 0.98               # each step leaves this share of the temperature
+        # t-min: 0.002                # at or under it, the walk rests
+        # reheat: 0.1                 # new data or drift heats it to at least this
+        # steps: 100                  # steps a run of the annealer at most
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what was drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000000
+    description: the walk's random seed; the same seed and the same record give the same walk
+  t0:
+    type: number
+    default: 0.2
+    min: 0.001
+    max: 100
+    description: the temperature the first walk starts at, in bits an event (a move this much worse is taken about one time in three)
+  cooling:
+    type: number
+    default: 0.98
+    min: 0.5
+    max: 0.9999
+    description: the share of the temperature each step leaves (exponential cooling)
+  t-min:
+    type: number
+    default: 0.002
+    min: 0
+    max: 10
+    description: at or under this temperature the walk rests (goal annealed is met)
+  reheat:
+    type: number
+    default: 0.1
+    min: 0
+    max: 100
+    description: new data or drift heats the walk to at least this temperature
+  steps:
+    type: integer
+    default: 100
+    min: 1
+    max: 100000
+    description: steps one run of the annealer takes at most (it runs again every so often while the walk is hot)
+  unexplained-bits:
+    type: number
+    default: 2
+    min: 0
+    max: 100
+    description: bits an event no kind takes costs in the energy, over its raw code
+  violation-bits:
+    type: number
+    default: 8
+    min: 0
+    max: 1000
+    description: bits an object breaking its kind's constraints (born mid-life, born twice, moving after finished, an attribute changed) costs in the energy
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_annealing fold --backfill ${backfill} --reheat ${reheat}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan); new families reheat the walk
+  temperature:
+    unit: bits/event
+    description: the temperature of the search over the projections' structure (cooled each step, reheated by new data or drift)
+    sensor:
+      run: ${lib} modelling_annealing temperature
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_annealing unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_annealing violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_annealing coverage
+      every: 1m
+  energy:
+    unit: bits/event
+    description: the best structure's energy, the bits an event of the sample it costs (fewer is better)
+    driven-by: [-stock.temperature]
+    sensor:
+      run: ${lib} modelling_annealing energy
+      every: ${every}
+  acceptance:
+    unit: "1"
+    description: the share of the walk's last fifty steps taken (high while hot, falling as it cools)
+    driven-by: [+stock.temperature]
+    sensor:
+      run: ${lib} modelling_annealing acceptance
+      every: ${every}
+flows:
+  cooling:
+    from: temperature
+    function: anneal
+    description: the temperature each step of the walk takes away (T times 1 - cooling; the stock's falls)
+    driven-by: +stock.temperature
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  reheating:
+    to: temperature
+    description: the temperature new data and drift add (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted from the best structure
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  annealed:
+    stock: temperature
+    hold: "<= ${t-min}"
+    tolerance: 0
+    description: the search has cooled to rest (at or under ${t-min})
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_annealing profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  annealer:
+    type: program
+    function: anneal
+    description: 'simulated annealing over the projections'' structure: infer''s pass over the sample, then up to ${steps} Metropolis steps (one random structural move each, taken always when no worse, else with probability exp(-dE/T)), each cooling the temperature; the best structure seen drafted as candidates and passed on to be validated, proposed and judged'
+    goal: annealed
+    run: ${lib} modelling_annealing anneal --steps ${steps} --seed ${seed} --t0 ${t0} --cooling ${cooling} --t-min ${t-min} --reheat ${reheat} --unexplained ${unexplained-bits} --violation ${violation-bits} --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.temperature
+    out: flow.cooling
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each projection of the best structure as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_annealing candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_annealing validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_annealing write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events, re-scores each on the newest window, finds a change by a CUSUM, proposes the cheapest repair through the judge, and reheats the walk when one drifts
+    goal: no-drift
+    run: ${lib} modelling_annealing drift --fitness ${fitness} --reheat ${reheat}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

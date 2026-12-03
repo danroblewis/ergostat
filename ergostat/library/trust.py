@@ -55,6 +55,7 @@ LIB_DATA_FLAGS = frozenset({
     "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
     "--ridge", "--screen", "--audit",   # (modelling_least_squares)
 })
+LIB_DATA_FLAGS |= {"--seed", "--t0", "--cooling", "--t-min", "--reheat", "--unexplained", "--violation"}   # modelling_annealing
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({
@@ -66,6 +67,7 @@ LIB_EXEC_FLAGS = frozenset({
 LIB_EXEC_FLAGS |= {"--uncertainty", "--quarantine"}   # modelling_active
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
+LIB_EXEC_FLAGS |= {"--steps", "--seconds"}                 # modelling_annealing: how long a walk runs
 LIB_BOUNDS = {"--every": (UNTRUSTED_EVERY, 31_536_000), "--limit": (0, 100), "--stand-in": (0, 3600), "--window": (60, 604_800),
               "--answer-after": (0, 31_536_000), "--fail": (0, 1), "--rise": (0, 1), "--cut": (0, 1)}
 CLAIMS = ("inferred", "formerly")       # invariant 11: a library never claims ergostat inferred a part

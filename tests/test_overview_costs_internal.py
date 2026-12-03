@@ -47,7 +47,7 @@ def project(d: Path) -> Project:
 
 def test_ergostats_own_templates_are_marked_internal_in_their_yaml():
     got = [tp.read(f, True) for f in sorted(Path(tp.HERE).glob("*/template.yaml"))]
-    assert {t.name for t in got if t.internal} == {"modelling", "modelling2", "modelling_least_squares", "modelling_active", "modelling_crossentropy", "modelling_halving", "upkeep"}
+    assert {t.name for t in got if t.internal} == {"modelling", "modelling2", "modelling_annealing", "modelling_least_squares", "modelling_active", "modelling_crossentropy", "modelling_halving", "upkeep"}
     assert not tp.read(Path(tp.HERE) / "modelling" / "template.yaml", False).internal   # only ergostat's own may say so
 
 
