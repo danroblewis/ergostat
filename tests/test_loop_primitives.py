@@ -306,3 +306,49 @@ def test_an_adapt_resolution_rounds_its_setting_and_steps_only_on_a_real_change(
         e.close()
     _, errs = problems(tmp_path, text.replace("resolution: 1", "resolution: 0"))
     assert any("resolution" in x.message for x in errs), errs
+
+
+SEARCH = """
+template: search
+description: a search whose step size is a setting its goal steps
+params:
+  target: {type: number, default: 5}
+parameters:
+  size: {value: 0.1}
+stocks:
+  score:
+    sensor: {run: "cat score.txt", every: 1h}
+goals:
+  good:
+    stock: score
+    hold: "<= ${target}"
+    adapt: {setting: sigma, start: 1, gain: 0.1, limits: [0, 10]}
+blocks:
+  step:
+    type: program
+    run: "python3 step.py --sigma ${sigma} --size ${param.size} --score ${score} --env ${HOME} --at ${target}"
+    affects: [stock.score]
+"""
+
+
+def test_a_templates_run_reads_its_own_settings_and_parameters(tmp_path):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "search.yaml").write_text(SEARCH)
+    (tmp_path / "proj").mkdir()
+    path = tmp_path / "proj" / "ergostat.yaml"
+    path.write_text(textwrap.dedent("""
+        name: t
+        library: ../lib
+        uses:
+          s:
+            use: search
+            with: {target: 4}
+        """))
+    spec, got = read(path)
+    assert not [p for p in got if p.level == "error"], [str(p) for p in got if p.level == "error"]
+    run = spec.blocks["s-step"].params["run"]
+    assert run == "python3 step.py --sigma ${sigma} --size ${param.s-size} --score ${s-score} --env ${HOME} --at 4", run
+    (lib / "search.yaml").write_text(SEARCH.replace("${HOME}", "${nope}"))
+    _, got = read(path)
+    assert any("nope" in p.message for p in got if p.level == "error"), got     # a template's own place, still checked

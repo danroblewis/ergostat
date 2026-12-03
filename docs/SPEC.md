@@ -304,6 +304,11 @@ that contains it, drawn whole on its own Overview, and shown as its own line in 
 - `${name}` is the instance's name, `${lib}` the programs the built-in templates run (below), `${python}` the
   Python ergostat runs on, `${here}` the template's own folder (for the scripts a private template keeps beside
   it), quoted for the shell, and `${folder}` the same as it is (for a file's path);
+- in a block's `run:`, `prompt:` or `ask:` (and a sensor's `run:`), a `${...}` that is no parameter of the template's
+  is the model's number, filled as the run starts (section 7b): one of its goals' settings (`${sigma}`, an `adapt:`'s
+  or `anneal:`'s, named as written), its own stock (`${score}`, the instance's), or a name under `param.`, `stock.`,
+  `flow.`, `aux.` or `goal.` (`${param.size}`, the instance's parameter); a `${VAR}` the shell expands (capitals, or
+  `${X:-1}`) passes through; any other name is still an unknown parameter;
 - a key whose value comes out empty is left out; a map (or a section's entry) with `if: ${param}` is kept only
   when the parameter is set, `unless:` only when it is not, and either may compare (`if: ${rung} == person`);
 - a value written `{if: C, value: V, else: E}` (or `unless:`) is `V` when the condition holds, else `E`, or left out

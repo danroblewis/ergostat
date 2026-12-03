@@ -198,14 +198,40 @@ def apply(value, how: str | None, name: str = ""):
     raise ExpandError(f"${{...:{how}}}: known: hours, seconds, quote, json, arg")
 
 
-class Scope:
-    """The names ``${...}`` can say: each a value, and whether it came from a parameter (marked, never renamed)."""
+RUN_KEYS = ("run", "prompt", "ask")        # the texts whose ${...} the model may fill as the run starts (SPEC §7b)
+MODEL_ROOTS = {"param": "parameters", "parameter": "parameters", "stock": "stocks", "flow": "flows",
+               "aux": "auxiliaries", "auxiliary": "auxiliaries", "goal": "goals"}
 
-    def __init__(self, names: dict):
+
+class Scope:
+    """The names ``${...}`` can say: each a value, and whether it came from a parameter (marked, never renamed).
+    ``model``: the template's own parts a run's ``${...}`` may read as the model's numbers (section → {name in the
+    template: name made}, and ``settings``: its goals' settings, kept as written)."""
+
+    def __init__(self, names: dict, model: dict | None = None):
         self.names = names
+        self.model = model or {}
 
     def more(self, extra: dict) -> Scope:
-        return Scope({**self.names, **extra})
+        return Scope({**self.names, **extra}, self.model)
+
+    def model_ref(self, m) -> str | None:
+        """A ``${...}`` of a run, prompt or ask that is the model's number, not the template's (SPEC §7b): one of its
+        own settings (``${sigma}``), its own stock, or a name under param., stock., flow., aux. or goal. that is no
+        parameter of the template's; written for the instance (its parts' names made), filled as the run starts.
+        None: the template's own place."""
+        name, how, dflt = m.group(1), m.group(2), m.group(3)
+        head, _, field = name.partition(".")
+        if how or dflt is not None or head in self.names:
+            return None
+        made = self.model
+        if field and head in MODEL_ROOTS:
+            return "${" + f"{head}.{made.get(MODEL_ROOTS[head], {}).get(field, field)}" + "}"
+        if not field and name in made.get("settings", ()):
+            return m.group(0)
+        if not field and name in made.get("stocks", {}):
+            return "${" + made["stocks"][name] + "}"
+        return None
 
     def look(self, name: str):
         head, _, field = name.partition(".")
@@ -222,10 +248,14 @@ class Scope:
         return v, marked
 
     def sub(self, s: str, marks: bool = True, key=None):
-        if key == "run" and marks and any("." in m.group(1) for m in VAR.finditer(s)):
-            got = self.sub(s, marks)       # a field in a run: whose words it holds can't be told (SPEC §2a)
+        run = key in RUN_KEYS
+        if key == "run" and marks and any("." in m.group(1) and m.group(1).partition(".")[0] in self.names
+                                          for m in VAR.finditer(s)):
+            got = self.sub(s, marks, key="ask")   # a field in a run: whose words it holds can't be told (SPEC §2a)
             return F + got if isinstance(got, str) else got
         m = WHOLE.match(s)
+        if m and run and (own := self.model_ref(m)) is not None:
+            return own
         if m:
             v, meta = self.look(m.group(1))
             if v is None and m.group(3) is not None:
@@ -238,6 +268,8 @@ class Scope:
             return v
 
         def one(m):
+            if run and (own := self.model_ref(m)) is not None:
+                return own
             v, meta = self.look(m.group(1))
             if v is None and m.group(3) is not None:
                 return m.group(3)
@@ -505,6 +537,18 @@ def local_names(t: Template, body: dict, inst: str, scope: Scope) -> tuple[dict,
     return made, renames
 
 
+def settings_of(body: dict) -> set[str]:
+    """The settings the template's goals own (a goal type's ``setting:``, ``adapt:``'s or ``anneal:``'s): stocks made
+    when the model is read, named as written, which a run reads as ``${NAME}``."""
+    out = set()
+    for g in (body.get("goals") or {}).values():
+        for v in (g.values() if isinstance(g, dict) else ()):
+            name = v.get("setting") if isinstance(v, dict) else None
+            if isinstance(name, str) and "${" not in name:
+                out.add(name)
+    return out
+
+
 def rename(x, section: str, key: str | None, renames: dict):
     """References to the template's own names, made the instance's; what a parameter brought in is left alone."""
     if isinstance(x, Given):
@@ -545,6 +589,10 @@ def expand(t: Template, inst: str, given: dict, writers: dict | None = None) -> 
     scope = scope.more({k: (v, metas[k]) for k, v in values.items()})
     body = copy.deepcopy(t.body)
     rows, renames = local_names(t, body, inst, scope)
+    scope.model = {**renames, "settings": settings_of(body)}
+    for section, entries in rows.items():
+        for _name, _entry, sc in entries:
+            sc.model = scope.model
     sections: dict = {}
     marked: dict = {}
     for section, entries in rows.items():
