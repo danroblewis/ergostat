@@ -32,6 +32,13 @@ Remove the `with:` settings only `modelling` takes (`ai`, `ai-daily`, `model`, `
 | `backfill` | 100000 | the first read starts this many events back from the record's end; never the whole record |
 | `ignore-events` | [] | events left unexplained on purpose (`'debug.*'`, `'collector-x debug.*'`) |
 | `every` | 10s | how often new events are folded, and the least time between each step's runs |
+| `churn` | 20 | the churn budget: the most cost of structural changes written in a day (below) |
+| `churn-costs` | {} | each class's cost in place of the defaults (`{additive: 1, modify: 2, split: 3, merge: 3, rekey: 3, delete: 5}`) |
+| `shadow-windows` | 3 | windows a change that modifies, splits, merges, re-keys or deletes a projection spends in shadow |
+| `shadow-additive` | 0 | windows in shadow for an additive change (a new projection, a repair that only adds) |
+| `verify-windows` | 3 | windows of record after a change is written before it is verified (and reverted if it regressed) |
+
+These last five are the change pipeline's, and every `modelling_*` template takes them too.
 
 Then `ergostat check`, and restart (or let the engine reload).
 
@@ -93,7 +100,7 @@ verdict: "stock.x 2 -> 6"), always waits for you, unless `accept: all`.
 Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped
 `# inferred:`; the ones you declared are never touched). It looks again each time fifty more events are sampled (at most every five minutes), and
 proposes **one change at a time** (six a day at most). Each goes through the judge like any change (dry-run, then
-simulated on the events after it), so you see it in the Inbox with its reason. A removal or a merge waits for you
+simulated on the events after it) and then the change pipeline below (in shadow, within the churn budget), so you see it in the Inbox with its reason. A removal or a merge waits for you
 unless `accept: all`.
 
 - **A projection that explains nothing is removed.** Each written projection is held to fixed bars on the sampled
@@ -117,6 +124,42 @@ Every cleanup is checked again after it is written. If a merged or related proje
 looks, or an idle one's events come back, the change is undone through the judge. A projection whose cleanup the
 judge turned away is left alone for twenty looks, so nothing churns. The log says each cleanup found (`cleanup: ...`),
 and the events record each one (`ergostat.cleanup.found`, `ergostat.cleanup.verified`).
+
+## The change pipeline: tried, in shadow, dry-run, rate-limited, verified, reverted
+
+modelling2 (and every `modelling_*` template) may modify, split, merge, re-key and delete projections, not only add
+them; and stage 2 drafts stocks and flows. Each such change goes through one pipeline before and after it is written
+([SPEC §12e3](SPEC.md)):
+
+1. **tried**: the judge judges it, as above. A change it fails goes no further.
+2. **in shadow**: a change that can lose something (it modifies, splits, merges, re-keys or deletes a projection) runs
+   beside your projections as they are for `shadow-windows` windows (each the judge's hold-out, ten minutes by
+   default): the live events of each window are folded through both, and compared as the judge compares them. One
+   window worse (events no longer taken, fewer keyed, objects moved out of a finished state, a dependent reading
+   nothing) fails it, and it is never written. An additive change (a new projection, a repair that only adds) skips
+   the shadow unless `shadow-additive` asks for windows.
+3. **the dry run**: your whole model compiled and checked with the change, everything that reads a projection still
+   resolving. Refused, never written.
+4. **written, within the churn budget**: each class costs (an additive repair 1, a modification 2, a split, merge or
+   re-key 3, a delete 5); the costs of what was written in the last day stay at or under `churn`. Over it, a ready
+   change waits; the diagram says so.
+5. **verified or regressed**: `verify-windows` windows after it was written, your model is replayed beside the same
+   model without it on the record since. No worse: verified.
+6. **reverted**: a regressed change is undone at once, written as a change of its own (dry-run too), when you set
+   `accept: all` and everything it touched was inferred (a projection stamped `# inferred:`). If it touched a
+   projection you wrote yourself, it is never undone for you: the undoing waits in the **Inbox**.
+
+Where you see it:
+
+- **The modelling system's diagrams**: the stocks `changes-in-shadow`, `changes-ready`, `changes-written` and
+  `changes-reverted`, the auxiliary `churn` (the day's cost), the goals `changes-through` (nothing left in shadow)
+  and `churn-bounded` (`churn` at or under your budget, read by the judge), and the block `change-pipeline` (a
+  program, every minute).
+- **`/ergostat.pipeline-change`**: each change's way through: its class and cost, each shadow window's verdict, the
+  dry run, why it waits, and its model change; in states shadow, simulated, ready, written, verified, regressed,
+  reverted, held (its undoing waiting for you), failed or refused.
+- **The model change itself**: failed in shadow (`on: shadow`, the windows), refused by the dry run, or regressed
+  with the edit that undoes it.
 
 ## The score every strategy climbs
 

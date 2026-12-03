@@ -371,6 +371,12 @@ class Evidence:
             if got is None:
                 raise ProposeError(f"{ev}: no cleanup of modelling2's by that id")
             return got["says"]
+        if kind == "regressed":                          # the change pipeline (changepipe.py): a written change the
+            from . import proposals as pr_               # record since says is worse than without it
+            y = pr_.stored(self.p).get(what.strip().removeprefix(f"{pr_.MODEL_CHANGE}/"))
+            if y is None or y["state"] != "regressed":
+                raise ProposeError(f"{ev}: no change by that id regressed")
+            return f"{pr_.item_of(y['id'])} regressed: {y.get('why') or y.get('title')}"
         if kind == "dynamics":                           # modelling's stage 2 (lsqdynamics): a candidate's fitted
             got = self.dynamics(what)                    # stocks and flows, better than persistence on held-out time
             if got is None:
@@ -819,7 +825,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
+    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup", "reverts"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]

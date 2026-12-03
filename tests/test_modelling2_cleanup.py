@@ -29,9 +29,10 @@ name: t
 uses:
   modelling:
     use: modelling2
-    with: {accept: all}
+    with: {accept: all, shadow-windows: 0}
 projections:
 """
+# (no window in shadow: what is tested here is the cleanup; the change pipeline's shadow is test_changepipe.py's)
 
 BEAT = """\
   beat:
@@ -384,7 +385,7 @@ def test_a_projection_superseded_by_its_verified_new_version_is_removed(tmp_path
     """The key's format changed upstream and the healer wrote order-v2 beside order: once order-v2 holds at the bars
     for a few looks and nothing reads order, order's removal is proposed and written (the record keeps its events)."""
     from tests import test_modelling2 as tm
-    p = tm._written_orders(tmp_path, monkeypatch)
+    p = tm._written_orders(tmp_path, monkeypatch, "{accept: all, shadow-windows: 0}")
     p = tm._heal(p, "keyformat")
     assert "order-v2" in p.model.spec.items and "order" in p.model.spec.items
     t = time.time() - 3600

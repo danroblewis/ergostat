@@ -288,8 +288,9 @@ def test_a_lifecycle_longer_than_the_window_is_one_projection_named_for_its_obje
 def test_two_written_halves_are_widened_into_one(tmp_path, monkeypatch):
     """The owner's model already holds the flags split in two (written before the join was fixed): the search over the
     newest events proposes the one projection that takes all three, in place of the better-named half, and the other
-    half taken away, one change through the judge (written under accept: all)."""
-    p = project(tmp_path)
+    half taken away, one change through the judge (written under accept: all; a merge, with no window in shadow
+    asked for here: test_changepipe.py has the shadow)."""
+    p = project(tmp_path, "{accept: all, shadow-windows: 0}")
     flags(p)
     text = (tmp_path / "ergostat.yaml").read_text() + textwrap.dedent("""\
         projections:
@@ -1270,7 +1271,7 @@ def test_without_change_nothing_is_healed(tmp_path, monkeypatch):
 
 
 def test_a_key_format_change_with_nothing_reading_it_is_written_as_a_new_version_under_accept_all(tmp_path, monkeypatch):
-    p = _written_orders(tmp_path, monkeypatch)
+    p = _written_orders(tmp_path, monkeypatch, "{accept: all, shadow-windows: 0}")   # (a re-key: no window in shadow)
     p = _heal(p, "keyformat")
     assert "order-v2" in p.model.spec.items and "order" in p.model.spec.items      # beside the old, not over it
     k = p.model.spec.items["order-v2"]

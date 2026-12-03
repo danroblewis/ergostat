@@ -59,6 +59,34 @@ example: |
         # ignore-events: ['debug.*']  # events left unexplained on purpose
         # seed: 0                     # the learner's orders: the same seed, the same steps
 params:
+  churn:
+    type: number
+    default: 20
+    min: 0
+    max: 100000
+    description: 'the churn budget: the most cost of structural changes written in a day (each change by its class: an additive repair 1, a modification 2, a split, merge or re-key 3, a delete 5); over it, a change ready waits'
+  churn-costs:
+    type: any
+    default: {}
+    description: 'the cost of each class of change against the churn budget, in place of the defaults: {additive: 1, modify: 2, split: 3, merge: 3, rekey: 3, delete: 5}'
+  shadow-windows:
+    type: integer
+    default: 3
+    min: 0
+    max: 100
+    description: windows (each the judge's hold-out) a change that modifies, splits, merges, re-keys or deletes a projection folds the live events in shadow, beside the projections as they are, each simulated, before it may be written
+  shadow-additive:
+    type: integer
+    default: 0
+    min: 0
+    max: 100
+    description: windows in shadow for an additive change (a new projection, a repair that keeps all the old one read); none by default, as the judge judged it on the events it takes
+  verify-windows:
+    type: integer
+    default: 3
+    min: 1
+    max: 100
+    description: windows of record after a change was written before it is verified (replayed beside the model with it undone); a regressed one is reverted by policy under accept all when everything it touched was inferred, else its undoing waits in the Inbox
   accept:
     type: any
     description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
@@ -131,6 +159,36 @@ params:
     max: 1000000
     description: the seed of every order that matters (the learner's visits, its editing); the same seed, the same steps
 stocks:
+  changes-in-shadow:
+    unit: changes
+    description: changes to the structure the judge passed, folding live events beside the projections as they are, window by window, before they may be written
+    sensor:
+      projection: ergostat.pipeline-change
+      state: shadow
+      every: ${every}
+  changes-ready:
+    unit: changes
+    description: changes simulated in shadow and dry-run on the whole model, waiting to be written (the judge writes them within the churn budget)
+    sensor:
+      projection: ergostat.pipeline-change
+      state: [simulated, ready]
+      every: ${every}
+  changes-written:
+    unit: changes
+    cumulative: true
+    description: changes to the structure written through the pipeline (then verified), a running total
+    sensor:
+      projection: ergostat.pipeline-change
+      state: [written, verified]
+      every: ${every}
+  changes-reverted:
+    unit: changes
+    cumulative: true
+    description: written changes that regressed and were reverted by policy, a running total
+    sensor:
+      projection: ergostat.pipeline-change
+      state: reverted
+      every: ${every}
   fields-waiting:
     unit: fields
     description: fields with new evidence since they were last profiled (enough events, or a quarter more)
@@ -215,6 +273,13 @@ stocks:
       run: ${lib} modelling_lvq residual
       every: 1m
 auxiliaries:
+  churn:
+    unit: cost
+    description: the cost of the structural changes written and undone in the last day (an additive repair cheap, a split, merge or re-key more, a delete most)
+    driven-by: [+flow.changes-landed, +flow.changes-undone]
+    sensor:
+      run: ${lib} modelling_lvq churn
+      every: 1m
   unexplained-share:
     unit: "1"
     description: the share of the events read that no projection takes
@@ -230,6 +295,47 @@ auxiliaries:
       run: ${lib} modelling_lvq error
       every: ${every}
 flows:
+  changes-shadowed:
+    to: changes-in-shadow
+    description: changes the judge passed going into shadow
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: shadow
+      over: 10m
+  changes-simulated:
+    from: changes-in-shadow
+    to: changes-ready
+    function: simulate
+    description: changes through their windows in shadow, none failed, and through the dry run
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: ready
+      over: 10m
+  changes-turned-down:
+    from: changes-in-shadow
+    description: changes failed in shadow (a window simulated worse than the projections as they are)
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: failed
+      over: 10m
+  changes-landed:
+    from: changes-ready
+    to: changes-written
+    function: write
+    description: ready changes written by the judge within the churn budget
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: written
+      over: 10m
+  changes-undone:
+    from: changes-written
+    to: changes-reverted
+    function: check
+    description: written changes verified regressed and reverted by policy
+    sensor:
+      projection: ergostat.pipeline-change
+      entering: reverted
+      over: 10m
   candidates-drafted:
     to: candidates-folded
     description: candidate projections drafted by the candidate finder
@@ -349,6 +455,15 @@ flows:
     description: suspect events forgotten, the oldest past 500 a family (the stock's falls)
     sensor: {changes: falls, over: 10m, every: 1m}
 goals:
+  changes-through:
+    stock: changes-in-shadow
+    hold: "<= 0"
+    tolerance: 0
+    description: every change in shadow simulated through its windows (or failed) and dry-run
+  churn-bounded:
+    auxiliary: churn
+    hold: "<= ${churn}"
+    description: at most ${churn} of structural change written a day, so the model does not churn
   fields-profiled:
     stock: fields-waiting
     hold: "<= 0"
@@ -393,6 +508,16 @@ goals:
     tolerance: 0
     description: no labelled event stays wrong grow-after visits running
 blocks:
+  change-pipeline:
+    type: program
+    function: simulate
+    description: the change pipeline - each change the judge passed folded in shadow beside the projections as they are, window by window, simulated (one window worse fails it), then dry-run on the whole model (refused, never written) to ready; the judge writes a ready one within the churn budget; each written one verified later, a regressed one reverted by policy (accept all, inferred) or its undoing put in the Inbox
+    goal: changes-through
+    run: ${lib} modelling_lvq changes
+    every: 1m
+    timeout: 5m
+    in: +stock.changes-in-shadow
+    out: flow.changes-simulated
   profiler:
     type: program
     function: profile
@@ -458,6 +583,8 @@ blocks:
     function: test
     every: ${every}
     accept: ${accept}
+    in: +auxiliary.churn             # (the one valve onto the files: it writes a ready change only within the churn budget)
+    out: {accepted: flow.changes-landed}
   learner:
     type: program
     function: learn

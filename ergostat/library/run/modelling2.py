@@ -31,6 +31,13 @@ no AI, in many small, frequent steps, each a loop with a goal. Every step reads 
         the sensor of unexplained-share: the unexplained events' share of the events read
     modelling2 violations
         the sensor of violations: the violations the written candidates have on the newest sample
+    modelling2 changes
+        the change pipeline (numbers/changepipe.py, SPEC §12e3): each change the judge passed moved through shadow
+        (live events folded beside the projections as they are, window by window) and the dry run to ready; each
+        written one verified once its record is long enough, a regressed one reverted (or held for the owner);
+        prints the changes in shadow
+    modelling2 churn
+        the sensor of churn: the cost of the structural changes written (and undone) in the last day
 
 Each prints its reading (a sensor's) or nothing on standard output, and a line for the log on standard error. Nothing
 here spends money or starts an AI."""
@@ -1849,10 +1856,39 @@ def violations(argv: list[str]) -> int:
     return 0
 
 
+def changes(argv: list[str]) -> int:
+    """The change pipeline's block: one pass (``changepipe.run``); prints the changes in shadow."""
+    from ...numbers import changepipe as cp
+    drain()
+    p = project()
+    got = cp.run(p)
+    note("changes: " + ", ".join(f"{k} {v}" for k, v in got.items() if v))
+    print(sum(1 for _ in _in_shadow(p)))
+    return 0
+
+
+def _in_shadow(p):
+    from ...numbers import changepipe as cp
+    seen = set()
+    for e in reversed(p.events.query(n=cp.RECENT, type=f"{cp.PIPE}.shadow")):
+        pid = str(e.get("item") or "").rsplit("/", 1)[-1]
+        if pid not in seen:
+            seen.add(pid)
+            if cp.stage(p, pid)[0] == "shadow":
+                yield pid
+
+
+def churn(argv: list[str]) -> int:
+    """The sensor of churn: the day's cost of structural changes written and undone."""
+    from ...numbers import changepipe as cp
+    print(cp.churn(project()))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     cmds = {"fold": fold, "profile": profile, "keys-due": keys_due, "keys": keys, "candidates": candidates,
             "validate": validate, "write": write, "drift": drift, "unexplained": unexplained, "coverage": coverage,
-            "violations": violations}
+            "violations": violations, "changes": changes, "churn": churn}
     if not argv or argv[0] not in cmds:
         print(f"usage: modelling2 {{{','.join(cmds)}}} ...", file=sys.stderr)
         return 2

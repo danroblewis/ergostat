@@ -719,6 +719,13 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
             continue
         if x.get("kind") in WORDING and words >= WORDING_MOST:
             continue
+        from . import changepipe as cp                # modelling's change pipeline (§12e3): in shadow, the dry run,
+        piped = cp.applies(spec, x)                   # the churn budget; written only once it is ready
+        if piped:
+            wait = cp.gate(p, spec, x, now)
+            if wait is not None:
+                out.setdefault("piped", []).append({"id": x["id"], "why": wait})
+                continue
         snap = {"at": now, "window": ob.reference(p, now).until - ob.reference(p, now).since}
         try:
             if x.get("kind") == REDESIGN:
@@ -740,6 +747,8 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
             out["verdicts"].append({"id": x["id"], "verdict": "passed", "why": f"not written: {e}"})
             continue
         out["accepted"] += 1
+        if piped:
+            cp.written(p, x, now)
         if x.get("kind") in WORDING:                       # words are written as many a pass as there are: the rest's
             words += 1                                     # lines moved with them (proposals.rebase)
             spec = p.model.spec
@@ -883,8 +892,8 @@ def owners(x: dict, accept: dict | None = None, everything: bool = False) -> boo
     chains, stays the owner's; unless ``everything`` (``accept: all``): then nothing is the owner's alone. A breaking
     change modelling2's healer proposes (``heals``: a new version of a projection) while goals or pages read the old
     shape (or under a policy short of ``all``) is the owner's, whatever the policy."""
-    if (x.get("heals") or {}).get("owner"):
-        return True
+    if (x.get("heals") or {}).get("owner") or (x.get("reverts") or {}).get("owner"):
+        return True                                  # (an undoing of what the owner declared: the owner's, §12e3)
     if everything:
         return False
     if removes(x) or (x.get("kind") == REDESIGN and bool(x.get("control"))):

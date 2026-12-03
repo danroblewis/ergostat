@@ -25,6 +25,9 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2
+    from ..uses import MODELLINGS
+    if argv[0] in MODELLINGS[1:] and argv[1:2] in (["changes"], ["churn"]):   # the change pipeline, shared by every
+        return modelling2.main(argv[1:])                                    # modelling2-family template (§12e3)
     if argv[0] == "standin":
         subs = {"act": standin.act, "level": standin.level, "lower": standin.lower, "improver": standin.improver}
         named = {"load": standin.scaled, "replicas": standin.scaled, "signal": standin.alert, "firing": standin.alert}

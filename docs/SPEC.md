@@ -10098,7 +10098,7 @@ kind, why, the score before and with it), then `written` again. A breaking one i
 (`judge.owners`, `heals.owner`) while a stock, flow or auxiliary counts the old one's items, a goal holds such a part,
 or a dashboard or page names it (`modelling2.dependents`), and under any policy short of `accept: all`. Hysteresis:
 back at its level for two windows a drifting one is `written` again; one repaired is not repaired again for three
-windows; a repair is never undone. Drifting with no repair for two windows, it is drafted again from the newest
+windows; the healer never undoes a repair (the change pipeline reverts one that regressed, §12e3). Drifting with no repair for two windows, it is drafted again from the newest
 sample (in shadow, the validator's); a draft with another key is written as a new version beside the old, breaking,
 as above.
 
@@ -10141,6 +10141,63 @@ merge or relation whose projection goes under a bar for three looks, or an idle 
 revert proposed (`verify.revert`, through the judge); one that holds for three looks is `ergostat.cleanup.verified`.
 
 **Inheriting through `causedby`.** An event with no `item` takes its cause's item when its cause is in the sample.
+
+## 12e3. The change pipeline: modelling's changes tried, shadowed, rate-limited, verified and reverted
+
+The owner (2026-12-03): modelling may propose deleting and modifying projections (and stocks and flows), but safely:
+tried, simulated and dry-run before they are written, rate-limited, verified afterwards and reverted when they
+regress, so the model's YAML never becomes invalid and the model does not churn. Every modelling2-family template
+(`uses.MODELLINGS[1:]`: modelling2 and the 22 `modelling_*` that reuse its writer, judge and healer) carries it as a
+feedback loop of its own; `numbers/changepipe.py` is the whole of it.
+
+**What it carries.** Under such a use, every change of kind `structure` that a block or ergostat's finders made (not
+the owner's own, not an undoing of its own): what the writer, the healer, a widening, a strategy's search or a stage-2
+dynamics draft proposes.
+
+**Its stages**, each a state of the change's item of the built-in `ergostat.pipeline-change` (key: the change's id;
+`change` names its `ergostat.model-change`):
+
+1. **tried** by ergostat's judge, as any change (§12e): on the events it takes, simulated on the record after it was
+   made (`projsim`), or stocks and flows replayed against persistence. A change the judge fails never enters.
+2. **classed and costed** when the judge has passed it (`classify`): `additive` (a new projection; a repair or
+   rewrite that reads all the old one did, as it did, and more), `modify`, `split`, `merge`, `rekey` (a key or a
+   kind's key changed; a breaking new version beside the old) or `delete`; stocks and flows `additive` when they only
+   add, `delete` when they take a part away, else `modify`. Costs (`COSTS`, `churn-costs:`): 1, 2, 3, 3, 3, 5.
+3. **in shadow** (`shadow`): a non-additive change to the projections folds the live events beside the projections as
+   they are for `shadow-windows` windows (default 3), each window the judge's hold-out; every completed window is
+   simulated on the same events (`projsim.simulate` from the window's start to its end, `projsim.verdict`). One window
+   **failed** fails the change (its model change `failed`, `on: shadow`, the windows as evidence); all passed or
+   showing nothing, **simulated**. An additive change takes `shadow-additive` windows (default 0: it was judged on the
+   events it takes); stocks and flows none (the judge's replay is their simulation).
+4. **the dry run** (`dryrun.run` on the change's texts, §12e *The whole-model dry run*), the hard interlock: refused,
+   the change is `refused` with the reasons (its model change too) and never written; passed, **ready**.
+5. **written** by the judge, the one valve onto the files: in its writing pass it asks `changepipe.gate`, which moves
+   the change as far as it can go now and says why it waits (in shadow, refused, over the budget) or lets it write.
+   **The churn budget**: the costs of the changes written and undone in the last day (`churn`, the auxiliary of that
+   name) plus this one's must stay at or under `churn` (default 20; the goal churn-bounded); over it, the change stays
+   ready, saying so. An undoing is never held back by the budget, but counts in it.
+6. **verified** or **regressed**, once `verify-windows` windows (default 3) of record came after it was written: the
+   model as it is beside the same model with the change undone (`verify.revert`), on the record since it was written:
+   a projection's by the projection simulation (the change failing there is regressed), stocks and flows by the
+   forecast error (`verify.check_one`). Recorded as §12f records them (`ergostat.model-change.verified|regressed`),
+   so `ergostat verify` never scores it again. One that can no longer be undone (a later change rewrote its lines) is
+   said so and not judged.
+7. **reverted**: a regressed change is undone at once, by policy, when `accept: all` and every part the undoing would
+   put back was inferred (a projection carrying the `# inferred:` stamp as it was before the change, or one the change
+   added; a stock, flow or auxiliary with `inferred:`): the undoing is proposed as a change of its own (its evidence
+   `regressed:ID`), dry-run, passed by the verification (`on: verify`) and written, recorded as by policy. Otherwise
+   (a projection the owner declared, or a policy short of `all`) the undoing waits in the Inbox (`reverts.owner`:
+   `judge.owners`, never written by policy) and the change is **held**.
+
+**The template's parts** (each modelling2-family template): the stocks `changes-in-shadow` (shadow),
+`changes-ready` (simulated, ready), `changes-written` (written, verified; cumulative) and `changes-reverted`
+(cumulative); the auxiliary `churn` (`${lib} TEMPLATE churn`); the flows `changes-shadowed`, `changes-simulated`,
+`changes-turned-down`, `changes-landed` (the judge's `accepted` port) and `changes-undone`; the goals
+`changes-through` (nothing left in shadow) and `churn-bounded` (`churn <= ${churn}`, read by the judge); the block
+`change-pipeline` (a program, every minute: `${lib} TEMPLATE changes`, the windows simulated, the dry run, the
+verification and the revert). Settings: `churn`, `churn-costs`, `shadow-windows`, `shadow-additive`,
+`verify-windows`. A pass reads only the changes passed now and the newest 500 steps of the pipeline, one change's
+events at a time, a window's newest events (`projsim.EVENTS` at most) and the day's written ones: never the record.
 
 ## 12f. Verifying the improver
 

@@ -1915,6 +1915,8 @@ class Compiler:
             spec.items[FIELD] = field_kind()                  # built in, under use: modelling2: its fields, keys and
             spec.items[KEY] = key_kind()                      # candidate projections, inferred by programs (§12e2)
             spec.items[CANDIDATE] = candidate_kind()
+            from .ir import PIPELINE_CHANGE, pipeline_change_kind
+            spec.items[PIPELINE_CHANGE] = pipeline_change_kind()   # each change's way through the pipeline (§12e3)
             if "flow-finder" in self.doc.sections.get("blocks", {}):   # (modelling_kalman's stage 2: its findings)
                 from .ir import DISCOVERY, discovery_kind
                 spec.items[DISCOVERY] = discovery_kind()

@@ -516,6 +516,25 @@ def candidate_kind() -> ItemKind:
 
 
 
+PIPELINE_CHANGE = "ergostat.pipeline-change"   # the built-in under a modelling2-family use: each change's way
+PIPELINE_CHANGE_STATES = ["shadow", "simulated", "ready", "written", "verified", "regressed", "reverted", "held",
+                          "failed", "refused"]  # through modelling's change pipeline (numbers/changepipe.py, §12e3)
+
+
+def pipeline_change_kind() -> ItemKind:
+    """One change through modelling's change pipeline (SPEC §12e3): in shadow, simulated, dry-run (ready), written
+    within the churn budget, then verified or regressed, and reverted (or held for the owner); failed or refused on
+    the way."""
+    k = _inferred_kind(PIPELINE_CHANGE, PIPELINE_CHANGE_STATES, ["class", "cost", "windows", "change", "why"],
+                       "a change to the model's structure on its way through modelling's pipeline: its class "
+                       "(additive, modify, split, merge, rekey, delete) and cost against the churn budget, its windows "
+                       "in shadow (live events folded beside the projections as they are, each simulated), the dry "
+                       "run, written, then verified or regressed and reverted; its model change (change)",
+                       ["verified", "reverted", "failed", "refused"])
+    k.relations = {"change": Relation("change", [MODEL_CHANGE])}
+    return k
+
+
 PROTOTYPE = "ergostat.prototype"   # the built-in under use: modelling_knn, modelling_lvq, modelling_nearest_centroid
 PROTOTYPE_STATES = ["seeded", "stored", "absorbed", "edited", "suspect", "quarantined", "retired"]
 
