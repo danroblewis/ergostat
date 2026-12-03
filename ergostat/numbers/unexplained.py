@@ -646,13 +646,15 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
     from . import trial as tr
     after = tr.spec_after(p, tr.edits_of(x))
     t = targeted(p, spec, after, list(x.get("explains") or []))
-    ev: dict = {"targeted": t, "projections": {}, "findings": []}
+    ev: dict = {"targeted": t, "projections": {}, "findings": [], "blamed": [], "local": True}
     worse = []
+    blamed = ev["blamed"]           # the projections whose own review fails it: a change of several turned away for
     for n in changed_projections(spec, after):
         try:
             a = residual_counts(p, after.items[n])
         except Exception as e:                      # its residual cannot be worked out: no evidence for it
             worse.append(f"{n}: its review cannot be made ({type(e).__name__}: {e})"[:300])
+            blamed.append(n)
             continue
         b = None
         if n in (spec.items or {}):
@@ -665,6 +667,7 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
             was = int((b or {}).get(f) or 0)
             if a[f] > was:
                 worse.append(f"{n}: {a[f]} {f.replace('_', ' ')} (was {was})")
+                blamed.append(n)
         had = {(g["check"], g["says"].split(":")[0]) for g in (b or {}).get("findings") or []}
         for g in a.get("findings") or []:            # the mechanical findings it adds: the clear ones fail it, the
             if (g["check"], g["says"].split(":")[0]) in had:  # rest go with it to the reviewer and the owner
@@ -672,14 +675,18 @@ def judged(p, x: dict, spec) -> tuple[str, str, dict]:
             ev["findings"].append({"projection": n, **g})
             if g["level"] == "fail":
                 worse.append(f"{n}: {g['says']}"[:300])
+                blamed.append(n)
+    ev["blamed"] = sorted(set(blamed))
     new = (x.get("findings") or {}).get("new") or []
     if new:
+        ev["local"] = False                     # (check's findings are the model's: no one projection's)
         worse.append(f"{len(new)} new finding{'s' if len(new) > 1 else ''} of check's ({', '.join(new[:3])})")
     fell = t["before"] - t["after"]
     said = (f"of {t['read']} events it targets, {t['before']} unexplained before and {t['after']} with it")
     if worse:
         return "failed", f"{said}; but it adds " + "; ".join(worse[:4]), ev
     if fell <= 0 and not x.get("widens"):     # (a widening, modelling2: judged on what it keeps explained)
+        ev["local"] = False
         return "failed", f"{said}: it explains none of them", ev
     warns = [g for g in ev["findings"] if g["level"] == "warn"]
     return "passed", f"{said}: it explains {fell}, and adds no event with no key, no refusal, contradiction, split " \

@@ -1320,3 +1320,97 @@ def test_a_key_format_change_with_nothing_reading_it_is_written_as_a_new_version
     healed = [x["data"] for x in p.events.query(n=None, type="ergostat.candidate.healed")]
     assert healed and healed[0]["kind"] == "breaking" and healed[0]["version"] == "order-v2"
     assert p.events.query(n=1, type="ergostat.candidate.retired")
+
+
+# ---- keys the dots cannot say (a Kubernetes annotation's deployment.kubernetes.io/revision), and a change of several
+# turned away for one of them (the owner's aws-sim under modelling3, 2026-12-03)
+
+def test_a_key_with_dots_slashes_or_spaces_is_one_key_drafted_in_bracket_form():
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.spec import handlers as hd
+    e = {"type": "k8s.watch", "data": {"object": {"metadata": {
+        "annotations": {"deployment.kubernetes.io/revision": "3"},
+        "labels": {"app.kubernetes.io/name": "web", "team name": "core", "pod-template-hash": "7f9c"}}},
+        "items": [{"a.b": 1}, {"a.b": 2}], "sub": [{"m": {"x.y": 5}}]}}
+    row = flat.flatten(e)
+    ann = "data.object.metadata.annotations['deployment.kubernetes.io/revision']"
+    assert ann in row and row[ann] == "3"
+    assert flat.split(ann)[-1] == "['deployment.kubernetes.io/revision']" and flat.split(ann)[:4] == \
+        ["data", "object", "metadata", "annotations"]
+    assert "data.object.metadata.labels.pod-template-hash" in row            # (a hyphen is no dot: as it was)
+    want = {ann: "3", "data.object.metadata.labels['app.kubernetes.io/name']": "web",
+            "data.object.metadata.labels.team name": "core", "data.items[]['a.b']": [1, 2],
+            "data.sub[].m['x.y']": 5}
+    for path, value in want.items():
+        x = dr.expr_of(path)
+        assert x is not None, path
+        got = hd.evaluate(hd.compile_value(x, {"each": hd._each}), hd.env_of(e))
+        assert (list(got) if not isinstance(got, (str, int)) else got) == value, (path, x, got)
+    assert dr.expr_of(ann) == ann                                             # read back as it is written
+    assert dr.expr_of("data.object.metadata.labels.team name") == "data.object.metadata.labels['team name']"
+    taken: set = set()
+    assert dr.field_name(ann, taken) == "deployment_kubernetes_io_revision"
+    assert dr.field_name("data.object.metadata.labels['app.kubernetes.io/name']", taken) == "app_kubernetes_io_name"
+
+
+def test_a_k8s_annotation_is_drafted_as_a_field_that_fills(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    t = time.time() - 3600
+    rng = random.Random(1)
+    for i in range(40):
+        for k, rev in enumerate(["1", "2", "3"]):
+            p.events.add("k8s.watch", source="k8s", at=t + i * 30 + k * 7 + rng.random(),
+                         data={"type": ["ADDED", "MODIFIED", "MODIFIED"][k], "object": {"kind": "Deployment",
+                               "metadata": {"name": f"web-{i}", "uid": f"uid-{i:04d}a",
+                                            "annotations": {"deployment.kubernetes.io/revision": rev},
+                                            "labels": {"app.kubernetes.io/name": f"app{i % 5}"}},
+                               "status": {"replicas": 3 + k}}})
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    failed = [x for x in pr.stored(p).values() if x["state"] == "failed"]
+    assert not failed, [(x["verdict"] or {}).get("why") for x in failed]
+    text = (tmp_path / "ergostat.yaml").read_text()
+    assert "annotations['deployment.kubernetes.io/revision']" in text, text
+    assert "annotations.deployment" not in text
+    p = again(p)
+    k = next(k for n, k in p.model.spec.items.items() if not n.startswith("ergostat.") and "revision" in str(
+        {f: getattr(v, "text", v) for kn in k.kinds for f, v in kn.fields.items()}))
+    assert k is not None
+
+
+def test_a_change_of_several_turned_away_for_one_projection_is_made_again_without_it(tmp_path, monkeypatch):
+    """Three kinds of object drafted at once, one of them failing its own review: the other two are one change again
+    at once, judged and written; the one that failed it is tried alone and turned away."""
+    from ergostat.numbers import unexplained as ux
+    p = project(tmp_path)
+    orders(p, 40)
+    t = time.time() - 1800
+    for i in range(30):
+        for k, s in enumerate(["booked", "boarded", "landed"]):
+            p.events.add(f"flight.{s}", source="airline", at=t + i * 20 + k * 5,
+                         data={"flight": f"FL{300 + i}", "gate": f"g{i % 5}", "phase": s})
+        for k, s in enumerate(["packed", "sent", "delivered"]):
+            p.events.add(f"parcel.{s}", source="post", at=t + i * 20 + k * 6 + 2,
+                         data={"parcel": f"PX{900 + i}", "depot": f"d{i % 4}", "step": s})
+    real = ux.projection_findings
+
+    def findings(kind, evs, took, got):
+        out = real(kind, evs, took, got)
+        if any(str(e.get("type", "")).startswith("flight.") for e in evs if e["id"] in took):
+            out.append({"check": "fills", "level": "fail", "says": "gate is null on every one of 30 objects: "
+                        "data.gate.x reads a path none of the events that map it carries"})
+        return out
+    monkeypatch.setattr(ux, "projection_findings", findings)
+    monkeypatch.chdir(tmp_path)
+    assert m2.main(["fold"]) == 0 and m2.main(["keys"]) == 0
+    made = {x["id"]: x for x in pr.stored(p).values()}
+    titles = {x["title"]: x["state"] for x in made.values()}
+    first = [x for x in made.values() if x["title"].startswith("3 projections")]
+    assert first and first[0]["state"] == "failed", titles
+    assert first[0]["verdict"]["evidence"]["blamed"] == ["flight"], first[0]["verdict"]["evidence"]
+    again_ = [x for x in made.values() if x["title"].startswith("2 projections")]
+    assert again_ and again_[0]["state"] in ("accepted", "verified"), titles
+    assert "flight" not in again_[0]["title"]
+    assert any(x["title"].startswith("projection flight") and x["state"] == "failed" for x in made.values()), titles
+    p = again(p)
+    assert {"order", "parcel"} <= set(p.model.spec.items) and "flight" not in p.model.spec.items

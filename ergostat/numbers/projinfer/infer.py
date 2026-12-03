@@ -34,6 +34,7 @@ import re
 from collections import Counter, defaultdict
 
 from . import templates as tp
+from . import flat
 from .flat import values
 
 TIME_RE = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d")
@@ -163,7 +164,7 @@ def classes(rows: list[dict]) -> dict[str, list[int]]:
     out = {}
     for (src, typ), idx in top.items():
         for label, ss in split_classes(rows, idx):
-            name = f"{src}/{typ}" + "".join(f"[{p.split('.')[-1]}={v}]" for p, v in label)
+            name = f"{src}/{typ}" + "".join(f"[{flat.split(p)[-1]}={v}]" for p, v in label)
             out[name] = ss
             LABELS[name] = (f"{src}/{typ}", label)
             FAM_ST[f"{src}/{typ}"] = (src, typ)
@@ -219,7 +220,7 @@ def unsplit(rows, times, cls, subj, vc, envelope):
     for (fam, parent, path), cs in by.items():
         if len(cs) < 2:
             continue
-        name = fam + "".join(f"[{p.split('.')[-1]}={v}]" for p, v in parent) + f"[{path.split('.')[-1]}=*]"
+        name = fam + "".join(f"[{flat.split(p)[-1]}={v}]" for p, v in parent) + f"[{flat.split(path)[-1]}=*]"
         idx = sorted(i for c in cs for i in cls[c])
         for c in cs:
             del cls[c]
@@ -996,7 +997,7 @@ def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, lin
     for c in group_classes:
         fam, label = LABELS.get(c, (c, ()))
         keep = [(p, v) for p, v in label if p not in attrs]
-        COARSE[c] = fam + "".join(f"[{p.split('.')[-1]}={v}]" for p, v in keep)
+        COARSE[c] = fam + "".join(f"[{flat.split(p)[-1]}={v}]" for p, v in keep)
     # the state signal: the event class sequence, or a changing token field with few values; the one whose
     # transitions are the most regular (each state's commonest next state takes most of its exits), with a start
     # and a finished state, over the most of the lifecycle events

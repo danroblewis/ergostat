@@ -949,7 +949,13 @@ def write_all(p, path=None) -> dict:
                 x["change"] = nxt
         ch = changes.get(x["change"]) or {} if x.get("change") else {}
         if x.get("change") and ch.get("state") in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
-            x.update(change=None, alone=True, batch=None)      # a change of several that failed: each tried alone, now
+            # a change of several that failed: when the judge named the projections that failed it, the rest are made
+            # one change again at once, without them, and those tried alone; else each tried alone, now
+            blamed = _blamed(ch)
+            if blamed and x["name"] not in blamed:
+                x.update(change=None, alone=False, batch=None)
+            else:
+                x.update(change=None, alone=True, batch=None, blamed=bool(blamed))
         if x.get("change"):                                   # proposed: follow its change
             s = ch.get("state")
             if s in ("accepted", "verified"):
@@ -1018,6 +1024,9 @@ def write_all(p, path=None) -> dict:
                 and not x.get("breaking_of"):
             # drafted again in shadow after healing found no repair, with another key: breaking, a new version beside
             x["breaking_of"], x["name"] = x["name"], _version(spec, x["name"])
+        if not x.get("alone") and any(y is not x and y.get("blamed") and y.get("yaml") == x.get("yaml")
+                                      for y in cands.values()):
+            x["alone"] = True                             # drafted again as it was when it failed a change of several
         ready.append((x, mine))
     together = [r for r in ready if not r[0].get("alone")]
     groups = ([together] if len(together) > 1 else [[r] for r in together]) + [[r] for r in ready if r[0].get("alone")]
@@ -1058,6 +1067,17 @@ def write_all(p, path=None) -> dict:
             out["proposed"] += 1
     saved(p, path, cands, before)
     return out
+
+
+def _blamed(ch: dict) -> set | None:
+    """The projections a failed change of several was turned away for, when the judge's reasons are each one
+    projection's own (a field none of its events gives, keys it loses: unexplained.judged); None when they are not
+    (it explains none of what it targets, it adds a finding of check's) or it was not judged."""
+    v = ch.get("verdict") or {}
+    ev = v.get("evidence") or {} if isinstance(v, dict) else {}
+    if ch.get("state") != "failed" or not ev.get("local") or not ev.get("blamed"):
+        return None
+    return set(ev["blamed"])
 
 
 def alike(x: dict, cands) -> dict | None:

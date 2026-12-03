@@ -14,6 +14,7 @@ from collections import Counter
 
 import yaml
 
+from . import flat
 from . import infer as inf
 from . import templates as tp
 
@@ -46,15 +47,26 @@ def _numbers(rows: list[dict], c: str, path: str) -> bool:
     return NUMBERS[k]
 
 
+def _seg(x: str) -> str | None:
+    """One part of a flattened path as the expression's step: ``.x``, or ``['x']`` for a key a name cannot be (a
+    reserved word, a hyphen, a dot or a slash: a part already in bracket form, flat.key's, is kept as it is)."""
+    if not x:
+        return None
+    if flat.quoted(x) is not None:
+        return x
+    return f".{x}" if IDENT.match(x) and x not in RESERVED else f"[{x!r}]"
+
+
 def _path(parts: list[str]) -> str | None:
     head = TOP.get(parts[0])
     if head is None:
         return None
     out = head
     for x in parts[1:]:
-        if not x:
+        s = _seg(x)
+        if s is None:
             return None
-        out += f".{x}" if IDENT.match(x) and x not in RESERVED else f"[{x!r}]"
+        out += s
     return out
 
 
@@ -70,11 +82,12 @@ def expr_of(path: str) -> str | None:
         return None
     last = path.endswith("~last")
     base = path[:-5] if last else path
-    if base.count("[]") > 1 or base.count("[0]") > 1 or ("[]" in base and "[0]" in base):
+    if flat.plain(base).count("[]") > 1 or flat.plain(base).count("[0]") > 1 or \
+            ("[]" in flat.plain(base) and "[0]" in flat.plain(base)):
         return None
     if "[]" in base:
         before, after = base.split("[]", 1)
-        e = _path(before.split("."))
+        e = _path(flat.split(before))
         if e is None:
             return None
         rest = after.lstrip(".")
@@ -82,17 +95,19 @@ def expr_of(path: str) -> str | None:
             return f"each({e})"
         if not last and rest and "." not in rest and "[" not in rest:
             return f"each({e}, {rest!r})"
+        if not last and flat.quoted(rest) is not None:
+            return f"each({e}, {flat.quoted(rest)!r})"
         base = before + "[0]" + after              # deeper, or an id inside it: its first element's (most hold one)
     if "[0]" in base:
         before, after = base.split("[0]", 1)
-        e = _path(before.split("."))
+        e = _path(flat.split(before))
         if e is None:
             return None
         e += "[0]"
-        for x in [y for y in after.split(".") if y]:
-            e += f".{x}" if IDENT.match(x) and x not in RESERVED else f"[{x!r}]"
+        for x in [y for y in flat.split(after) if y]:
+            e += _seg(x)
     else:
-        e = _path(base.split("."))
+        e = _path(flat.split(base))
         if e is None:
             return None
     if last:
@@ -115,7 +130,7 @@ def slug(x: str, most: int = 40) -> str:
 
 
 def field_name(path: str, taken: set) -> str:
-    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in path.split(".")]
+    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in flat.split(path)]
     parts = [x for x in parts if x]
     leaf = parts[-1] if parts else "field"
     if tp.slot(path):
@@ -159,7 +174,7 @@ def kind_word(cls: list[str]) -> str | None:
 def name_of(p: dict, key_path: str, cls: list[str]) -> str:
     if tp.slot(key_path) and tp.words(key_path):
         return slug(tp.words(key_path)) or "object"
-    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in key_path.split(".")]
+    parts = [re.sub(r"\[\]|\[0\]|~last", "", x) for x in flat.split(key_path)]
     parts = [x for x in parts if x and x not in ("data", "detail", "object", "metadata")]
     leaf = parts[-1] if parts else "object"
     w = re.sub(r"(?i)[-_]?(id|name|key|uid|arn)$", "", leaf)
@@ -317,7 +332,8 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     attrs = []
     keypaths = {k for c in order for k in classes[c]["key"]}
     for path in [*p["attributes"], *p["changing"]]:
-        if path in keypaths or path == sf or path.split(".")[0] not in ("data",) or "[" in path or "~" in path:
+        if path in keypaths or path == sf or flat.split(path)[0] not in ("data",) or "[" in flat.plain(path) \
+                or "~" in flat.plain(path):
             continue
         e = expr_of(path)
         if e:

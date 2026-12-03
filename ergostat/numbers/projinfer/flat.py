@@ -2,7 +2,9 @@
 
 Every event becomes {path: value}: `type`, `source`, `item`, the event's own `id` and `causedby` (the id of the event
 that caused it) are fields like any other (`seq` and `time` are kept aside: `time` orders the record); nested objects become
-dotted paths (data.detail.instance-id); a list becomes PATH[] holding each scalar element (several values: a list of
+dotted paths (data.detail.instance-id), a key the dots cannot say (one with a dot, a bracket or a ~ in it: a
+Kubernetes annotation's deployment.kubernetes.io/revision) as one, in bracket form
+(data.metadata.annotations['deployment.kubernetes.io/revision']: ``key``, ``split``); a list becomes PATH[] holding each scalar element (several values: a list of
 ids is a list of mentions; its first also as PATH[0]), its objects flattened under PATH[].x. A string with / or : in it (an ARN, a URL, a provider
 id) also gives PATH~last, its last segment when that looks like an id: an id is found inside another field's value.
 Standard library only.
@@ -17,6 +19,46 @@ SEP = re.compile(r"[/:]")
 DATE = re.compile(r"^\d{4}-\d\d-\d\d")
 MAX_LIST = 20          # elements of one list looked at
 SKIP = {"seq", "time"}
+QUOTED = re.compile(r"\[('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\]")   # a key in bracket form: ['a.b/c']
+AWKWARD = re.compile(r"[.\[\]~'\"\\]")
+
+
+def key(path: str, k) -> str:
+    """The path of key ``k`` under ``path``: ``path.k``, or ``path['k']`` when ``k`` holds what a dotted path cannot
+    say as one key (a dot, a bracket, a ~, a quote: deployment.kubernetes.io/revision)."""
+    k = str(k)
+    if AWKWARD.search(k) or not k:
+        return f"{path}[{k!r}]"
+    return f"{path}.{k}" if path else k
+
+
+def split(path: str) -> list[str]:
+    """A flattened path's parts, split at its dots but never inside a key in bracket form, which is a part of its own
+    (``['a.b/c']``, any ``[]``, ``[0]`` or ``~last`` after it kept with it): ``data.labels['app.kubernetes.io/name']``
+    is ``data``, ``labels``, ``['app.kubernetes.io/name']``."""
+    lits: list[str] = []
+
+    def hold(m):
+        lits.append(m.group(0))
+        return f".\x00{len(lits) - 1}\x00"
+    parts = QUOTED.sub(hold, path).split(".")
+    if parts and parts[0] == "" and path.startswith("["):
+        parts = parts[1:]
+    return [re.sub(r"\x00(\d+)\x00", lambda m: lits[int(m.group(1))], x) for x in parts]
+
+
+def quoted(part: str) -> str | None:
+    """The key a part in bracket form (``['a.b/c']``) names; None for any other part."""
+    if QUOTED.fullmatch(part):
+        import ast
+        return ast.literal_eval(part[1:-1])
+    return None
+
+
+def plain(path: str) -> str:
+    """The path with its keys in bracket form left out: what is left says whether it is a list's (``[]``, ``[0]``)
+    or an id inside a value (``~``)."""
+    return QUOTED.sub("", path)
 
 
 def flatten(e: dict, drop_item: bool = False) -> dict:
@@ -33,7 +75,7 @@ def flatten(e: dict, drop_item: bool = False) -> dict:
     def walk(path, v, inlist):
         if isinstance(v, dict):
             for k, x in v.items():
-                walk(f"{path}.{k}" if path else k, x, inlist)
+                walk(key(path, k), x, inlist)
         elif isinstance(v, list):
             for x in v[:MAX_LIST]:
                 walk(path + "[]", x, True)
