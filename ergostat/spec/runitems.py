@@ -167,14 +167,15 @@ def lease_end(e: dict, block: str) -> dict | None:
 
 def lease_ends(events, evs) -> list[dict]:
     """The lease ends among ``evs`` read as their runs' own: each run's block from its start (one lookup by id a lease's
-    end, as it is folded; a lease no run of a block held is passed over)."""
+    end, as it is folded, all of them at once and each a whole id; a lease no run of a block held is passed over). By
+    whole ids: ``get`` reads an id it does not find whole as a prefix, every segment's ids for each (0.2 s a lease's
+    end on the factory-size record, minutes for a record's leases where a lease's run is no event's id)."""
+    ends = [(e, d.get("run") or e.get("causedby")) for e in evs if e.get("type") == LEASE_ENDED
+            for d in [e.get("data") if isinstance(e.get("data"), dict) else {}]]
+    starts = events.get_many([r for _, r in ends if isinstance(r, str) and r]) if ends else {}
     out = []
-    for e in evs:
-        if e.get("type") != LEASE_ENDED:
-            continue
-        d = e.get("data") if isinstance(e.get("data"), dict) else {}
-        run = d.get("run") or e.get("causedby")
-        start = events.get(run) if isinstance(run, str) and run else None
+    for e, run in ends:
+        start = starts.get(run) if isinstance(run, str) and run else None
         if start and start.get("type") == "agent.started" and (x := lease_end(e, str(start.get("item") or ""))):
             out.append(x)
     return out

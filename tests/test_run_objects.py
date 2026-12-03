@@ -188,3 +188,24 @@ def test_block_now_says_what_its_run_said_and_names_its_run(tmp_path, capsys):
     (end,) = p.events.query(n=None, type="agent.ran")
     assert "said: nothing to draft: 0 requests open" in out
     assert f"its run: ergostat.run/drafter/{end['causedby']}" in out
+
+
+def test_a_records_lease_ends_find_their_runs_by_whole_ids_at_once(tmp_path, monkeypatch):
+    """Each lease's end read as its run's own: the runs' starts read at once by whole id, never ``get`` one by one (a
+    run no event is, ``run-0000123``, was read as a prefix of every segment's ids: 0.2 s a lease's end on the
+    factory-size record, the status's first catch-up minutes long)."""
+    p = project(tmp_path)
+    p.events.add("agent.started", item="drafter", source="ergostat")
+    start = p.events.query(type="agent.started")[-1]
+    p.events.add_many([{"type": runitems.LEASE_ENDED, "item": "ticket/1", "source": "ergostat", "causedby": start["id"],
+                        "data": {"run": start["id"], "how": "nack", "why": "no slot"}},
+                       {"type": runitems.LEASE_ENDED, "item": "ticket/2", "source": "ergostat",
+                        "data": {"run": "run-0000123", "how": "ack"}}])
+    ends = p.events.query(type=runitems.LEASE_ENDED)
+
+    def get(self, id):
+        raise AssertionError(f"get({id!r}): one by one")
+    monkeypatch.setattr(type(p.events), "get", get)
+    [x] = runitems.lease_ends(p.events, ends)
+    assert x["item"] == runitems.id_of("drafter", start["id"])
+    assert x["data"] == {"lease_end": "nack", "given_back": "no slot"}
