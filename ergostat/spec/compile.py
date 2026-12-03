@@ -1658,7 +1658,7 @@ class Compiler:
                 from .ir import ASK, VISIT, ask_kind, visit_kind
                 spec.items[VISIT] = visit_kind()              # built in, with record-use: true: the owner's use of the page
                 spec.items[ASK] = ask_kind()                  # (understanding.py), never recorded without it
-        if any(u.get("template") == "modelling2" for u in d.uses.values()):
+        if any(u.get("template") in ("modelling2", "modelling_halving") for u in d.uses.values()):
             from .ir import (CANDIDATE, FIELD, KEY, UNEXPLAINED, candidate_kind, field_kind, key_kind,
                              unexplained_kind)
             spec.items[UNEXPLAINED] = unexplained_kind()      # built in, under use: modelling2 too: the same groups

@@ -307,7 +307,7 @@ def test_no_built_in_templates_description_names_a_spec_section():
 def test_with_every_default_each_runs_on_stand_ins(tmp_path):
     needs = {"keep-under": {"limit": 10}, "steps": {"steps": ["a", "b"]}}
     body = "name: t\nuses:\n" + "".join(f"  u-{n}:\n    use: {n}\n    with: {json.dumps(needs.get(n, {}))}\n"
-                                         for n in sorted(tp.find_all()[0]) if n != "modelling2")   # (one modelling a model)
+                                         for n in sorted(tp.find_all()[0]) if n not in ("modelling2", "modelling_halving"))   # (one modelling a model)
     (tmp_path / "ergostat.yaml").write_text(body)
     spec, ps = read(tmp_path / "ergostat.yaml")
     assert not [p for p in ps if p.level == "error"], [str(p) for p in ps if p.level == "error"]

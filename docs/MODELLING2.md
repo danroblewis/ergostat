@@ -4,6 +4,7 @@
 infer the projections it holds, with programs only (no AI, no money), in many small, frequent steps, and keep
 improving them. It is used **instead of** `modelling`, never beside it (`check` refuses both: `two-modellings`).
 The design and its parts: [SPEC §12e2](SPEC.md); the method: [docs/research/projection-inference.md](research/projection-inference.md).
+Its inference with the settings searched by successive halving: [modelling_halving](MODELLING_HALVING.md).
 
 ## Switching
 

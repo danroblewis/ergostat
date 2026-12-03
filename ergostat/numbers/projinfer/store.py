@@ -60,10 +60,11 @@ BACKFILL = 100_000        # the first fold starts this many events back from the
 GROW = 1.25               # evidence must grow by this factor before a decision is made again
 FIELD_MIN = 10            # events a field needs before it is profiled
 FAMILY_MIN = 30           # events a new family needs before its key is searched
+DIR = "modelling2"        # the folder under the state directory (another modelling template's programs set their own)
 
 
 def path_of(p) -> Path:
-    d = Path(p.dir) / "modelling2"
+    d = Path(p.dir) / DIR
     d.mkdir(parents=True, exist_ok=True)
     return d / "infer.db"
 

@@ -198,7 +198,7 @@ PAGES_LEFT = ("pages: ask drafts a page only when you ask; pages: auto (or all) 
 
 def modelling2(spec) -> bool:
     """Whether the model uses modelling2 (SPEC §12e2), whose judge writes inferred projections and nothing else."""
-    return any(isinstance(u, dict) and u.get("template") == "modelling2" for u in (getattr(spec, "uses", None) or {}).values())
+    return any(isinstance(u, dict) and u.get("template") in ("modelling2", "modelling_halving") for u in (getattr(spec, "uses", None) or {}).values())
 
 
 def accept_line(spec) -> str | None:
