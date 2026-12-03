@@ -483,8 +483,7 @@ goals:
     stock: structures-proposed
     hold: "<= 0"
     tolerance: 0
-    stall: {by: 1, within: 30}       # 30 runs with none decided: stuck (the judge waits on record), until one is
-    description: every proposed structure written or turned down; stuck while the judge waits on record held out
+    description: every proposed structure written or turned down (the judge holds each out on the record after it, a loop until 12 of its decisions came; waiting on record is not stuck)
   changes-through:
     stock: changes-in-shadow
     hold: "<= 0"

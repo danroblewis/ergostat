@@ -10311,7 +10311,7 @@ whose decisions stopped following its stock regresses, and is reverted by policy
 **The template's parts** (beside modelling2's): the stocks `dynamics-due`, `structures-found`, `structures-proposed`
 and `structures-written` (cumulative); the flows `record-grew`, `dynamics-inferred`, `structures-drafted`,
 `structures-sent`, `structures-landed` and `structures-turned-down`; the goals `dynamics-current`,
-`structures-placed` and `structures-decided` (stalled after 30 runs with none decided: the judge waits on record);
+`structures-placed` and `structures-decided` (no stall: the judge waiting on record held out is not stuck);
 the blocks `structure-finder` (`${lib} modelling3 dynamics`, every minute while due) and `structure-writer`
 (`${lib} modelling3 propose`: each found draft through `improve.submit`, then followed to written or turned down; a
 change superseded by another written first is drafted again on the model as it is). A draft turned down is found

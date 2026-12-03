@@ -259,6 +259,32 @@ blocks:
 - Keep the inner loop several times faster than the outer (its sensor's `every:` and its block's runs), or the two
   fight. A cascade drawn across systems (a block outside setting a goal inside) is SPEC §4a.
 
+### A cascade observed, not run
+
+modelling3 (docs/MODELLING3.md) drafts a cascade it finds in the record with the same parts, each controller an
+`external` block (ergostat observes it, never runs it), on an agent whose `kind:` is the rung its decisions show:
+
+```yaml
+goals:
+  job-submitted-held: {stock: job-submitted, hold: "<= 4", tolerance: 1}      # the outer: the constant its records carry
+  instance-running-held: {stock: instance-running, hold: ">= 3", tolerance: 1} # the inner: the median it was handed
+blocks:
+  observed-scaler-desired:                 # the scaler: reads the queue, sets the desired count
+    type: external
+    agent: scaler-desired-controller
+    in: goal.job-submitted-held
+    out: goal.instance-running-held        # the cascade: it sets the inner goal's setpoint
+  observed-group-reconcile:                # the group controller: launches or drains toward it
+    type: external
+    agent: group-reconcile-controller
+    in: goal.instance-running-held
+    out: [flow.instance-new-to-requested, flow.instance-running-to-draining]
+    identify: {input: stock.instance-running, output: flow.instance-new-to-requested}
+```
+
+Each part it adds says `inferred:` (left out above). The inner loop is judged on its decisions held out
+(`numbers/loopjudge.py`); the outer waits for the owner.
+
 ## Gain scheduling
 
 One gain is wrong at every distance from the setpoint: too timid far away, too jumpy close in. A parameter with a
