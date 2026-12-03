@@ -1,0 +1,445 @@
+template: modelling_adaboost
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: modelling2's inference (projections inferred from the raw event record by programs alone, no AI, no money) with each class's key voted on by AdaBoost - rounds of decision stumps on the key candidates' value-only features, fitted to reweighted examples, each with its vote alpha, taught by ergostat's own object-ness evidence where the ensemble is unsure, stopping at its goal, its round budget or stuck. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  The ensemble (numbers/ensemble.py): each key search's candidate fields of a class are examples, each a row of
+  value-only features (how many values, how often they recur, how well their groups agree on the class's other fields
+  against chance, how long the values live, at what cadence they recur), never a name. The teacher is ergostat's own
+  expensive check, the Bayesian object-ness evidence (lives bounded, attributes determined, the same in each window,
+  each against the events shuffled): it labels a candidate objects or not. examples-unsure counts the candidates the
+  ensemble's vote is within margin of zero on and the teacher has not labelled; the teacher drains it, at most teach a
+  run. The booster fits AdaBoost (SAMME, two classes) to the labelled examples: each round the stump (one feature, one
+  cut) of least boosting weight on its mistakes, its vote alpha = rate x ln((1 - err) / err); an example's log weight is
+  a fold over the stumps (the alpha of each it got wrong), never stored. It boosts while training-error is over target
+  (the goal ensemble-fit), and stops spent (rounds rounds since the labels last changed: new labels reset it) or stuck
+  (no stump better than chance). The key finder runs modelling2's key search with the ensemble's vote: modelling2's
+  choice of key is kept unless the vote (or the teacher's label) says it is not objects by margin or more and another
+  passing field says it is by as much. When a fit would change a class's key, its family is made due a key search
+  again (keys-due), and the change flows on through candidates, the validator and the judge as modelling2's does.
+  Control: eight balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written, label the unsure key candidates, fit the
+  ensemble. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling or modelling2 (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_adaboost
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+        # seed: 0                     # the ensemble's random draws
+        # margin: 0.3                 # the vote either way a key candidate needs before it is trusted without the teacher
+        # teach: 6                    # key candidates the teacher labels at most a run
+        # rounds: 40                  # the round budget since the labels last changed
+        # target: 0.05                # the training error the booster stops at
+        # rate: 1                     # the learning rate (each stump's alpha times it)
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000
+    description: the seed of every random draw the ensemble makes; the same seed and record give the same ensemble
+  margin:
+    type: number
+    default: 0.3
+    min: 0
+    max: 1
+    description: the ensemble's vote (from -1, not objects, to 1, objects) a key candidate needs either way before it is trusted without the teacher, and before modelling2's choice of key is traded for another
+  teach:
+    type: integer
+    default: 6
+    min: 0
+    max: 100
+    description: the key candidates the teacher (ergostat's own object-ness evidence, the expensive check) labels at most a run, the unsure first
+  rounds:
+    type: integer
+    default: 40
+    min: 1
+    max: 1000
+    description: the round budget - stumps fitted at most since the labelled examples last changed (new labels reset it); spent, the booster stops
+  target:
+    type: number
+    default: 0.05
+    min: 0
+    max: 0.5
+    description: the training error the booster stops at (the goal ensemble-fit) - the share of the teacher's labels the ensemble's vote gets wrong
+  rate:
+    type: number
+    default: 1
+    min: 0.01
+    max: 1
+    description: the learning rate - each stump's vote alpha = rate x ln((1 - err) / err); under 1, smaller steps and more rounds
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_adaboost fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_adaboost keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_adaboost unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_adaboost violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  examples-unsure:
+    unit: candidates
+    description: key candidates the ensemble's vote is unsure of (within margin of zero) that the teacher has not labelled
+    sensor:
+      run: ${lib} modelling_adaboost unsure --margin ${margin}
+      every: ${every}
+  stumps:
+    unit: stumps
+    cumulative: true
+    description: the stumps in the ensemble (its rounds; never removed)
+    sensor:
+      run: ${lib} modelling_adaboost size
+      every: ${every}
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_adaboost coverage
+      every: 1m
+  training-error:
+    unit: "1"
+    description: the share of the teacher's labels the ensemble's vote gets wrong
+    driven-by: [-stock.stumps]
+    sensor:
+      run: ${lib} modelling_adaboost error
+      every: ${every}
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  candidates-labelled:
+    from: examples-unsure
+    function: label
+    description: unsure key candidates labelled by the teacher (the stock's falls)
+    driven-by: +stock.examples-unsure
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  rounds-boosted:
+    to: stumps
+    function: boost
+    description: stumps fitted to the reweighted examples (the stock's rises)
+    driven-by: +auxiliary.training-error
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  examples-labelled:
+    stock: examples-unsure
+    hold: "<= 0"
+    tolerance: 0
+    description: every key candidate the ensemble is unsure of labelled by the teacher
+  ensemble-fit:
+    auxiliary: training-error
+    hold: "<= ${target}"
+    description: the ensemble's vote agrees with the teacher on all but ${target} of its labels
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_adaboost profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_adaboost keys --fitness ${fitness} --margin ${margin} --teach ${teach} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_adaboost candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_adaboost validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_adaboost write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_adaboost drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  teacher:
+    type: program
+    function: label
+    description: ergostat's own expensive check (the Bayesian object-ness evidence) on the key candidates the ensemble is unsure of, the least sure first, at most teach a run
+    goal: examples-labelled
+    run: ${lib} modelling_adaboost teach --margin ${margin} --most ${teach} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +stock.examples-unsure
+    out: flow.candidates-labelled
+  booster:
+    type: program
+    function: boost
+    description: AdaBoost's rounds, at most five a run - the stump of least boosting weight on its mistakes, its vote alpha - until the training error is at its target, the round budget is spent, or no stump beats chance; a class whose key the ensemble would now choose otherwise made due a key search
+    goal: ensemble-fit
+    run: ${lib} modelling_adaboost fit --rounds ${rounds} --target ${target} --rate ${rate} --margin ${margin} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.training-error
+    out: flow.rounds-boosted
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

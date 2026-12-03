@@ -10,6 +10,8 @@ def main(argv: list[str]) -> int:
     progs = {"collect": collect.main, "each": each.main, "ping": ping.main, "due": report.due, "report": report.report,
              "summary": report.summary, "modelling": modelling.main, "modelling2": modelling2.main, "modelling_annealing": modelling_annealing.main, "modelling_least_squares": modelling_least_squares.main, "modelling_active": modelling_active.main, "modelling_crossentropy": modelling_crossentropy.main, "modelling_halving": modelling_halving.main, "modelling_genetic": modelling_genetic.main, "upkeep": upkeep.main, "todo": todo.main,
              "standin": None}
+    from . import modelling_adaboost, modelling_random_forest
+    progs.update({"modelling_adaboost": modelling_adaboost.main, "modelling_random_forest": modelling_random_forest.main})
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2

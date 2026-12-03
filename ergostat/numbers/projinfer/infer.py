@@ -191,6 +191,8 @@ KEY_EVIDENCE = None        # bits of object-ness evidence (score.objectness) a p
                            # name-blind lost a kind (overlap's vehicle merged into its courier) and 3 states: off
 KEY_CHANCE = 1.0           # ... only when the chosen one's own evidence is this many bits or fewer (no better than a
                            # random field's)
+KEY_VOTE = None            # a learned vote on the key among the fields that passed, (rows, times, idx, pool, chosen) ->
+                           # chosen (numbers/ensemble.py: modelling_adaboost, modelling_random_forest); None: modelling2's
 STATUS_OBJECT = True       # a periodic class whose objects report a status (reports_status) is no reading
 RUN = 2                    # events a status's value holds for in a row, on average, at least (status_stats)
 SAME_NAMES = True          # a coarse key traded for an equivalent name of the object that is not coarse (subject())
@@ -475,6 +477,8 @@ def pick(rows, times, idx, pool, tokens, prefer) -> dict:
             break
     if KEY_EVIDENCE is not None:
         s = by_evidence(rows, times, idx, pool, s)
+    if KEY_VOTE is not None:
+        s = KEY_VOTE(rows, times, idx, pool, s)
     # the lifetime test (the spike's improvement 2, its error 5): a coarser candidate whose values live as long as the
     # record, which the chosen one's values (that come and go) each fall in, is the object; the chosen, its versions
     if s["lifetime"] is not None and s["lifetime"] < 0.5 and n >= 3 * max(1, s["card"]):   # (versions: many events each)

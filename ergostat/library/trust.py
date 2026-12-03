@@ -55,6 +55,7 @@ LIB_DATA_FLAGS = frozenset({
     "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
     "--ridge", "--screen", "--audit",   # (modelling_least_squares)
 })
+LIB_DATA_FLAGS |= {"--teach", "--rate", "--plateau", "--trees", "--depth"}   # (ensembles.py's: modelling_adaboost, modelling_random_forest)
 LIB_DATA_FLAGS |= {"--seed", "--t0", "--cooling", "--t-min", "--reheat", "--unexplained", "--violation"}   # modelling_annealing
 LIB_DATA_FLAGS |= {"--seed", "--settle", "--evals", "--setpoint", "--deadband", "--gain"}   # modelling_genetic
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
