@@ -11,7 +11,7 @@ from . import trust
 from .expand import LIBRARY, MAX_DEPTH, USE_KEYS, ExpandError, Via, author, expand
 from .untrusted import FILE, LABEL, mark
 
-MODELLINGS = ("modelling", "modelling2", "modelling_halving")      # the built-in ways of modelling a model: one a model
+MODELLINGS = ("modelling", "modelling2", "modelling_crossentropy", "modelling_halving")      # the built-in ways of modelling a model: one a model
 
 
 def as_map(x, where: Where):

@@ -204,7 +204,8 @@ def onward(p, fitness: float, path=None) -> dict:
     return said
 
 
-def search(p, path=None) -> dict:
+def search(p, path=None, infer_=None) -> dict:
+    """The key search over the sample; ``infer_``: the inference in place of ``infer.infer`` (a template's own search)."""
     from ...numbers.projinfer import draft as dr
     from ...numbers.projinfer import flat
     from ...numbers.projinfer import infer as inf
@@ -225,7 +226,7 @@ def search(p, path=None) -> dict:
     tp.ACTIVE.update(msgs)                          # (the ids inside messages: derived fields, as the fold made them)
     rows = [tp.derive(flat.flatten(e), msgs) for e in evs]
     times = [float(e.get("time") or 0.0) for e in evs]
-    res = inf.infer(times, rows, vc, profs or None, window)
+    res = (infer_ or inf.infer)(times, rows, vc, profs or None, window)
     vc = res["vc"]
     wrote = 0
     now_keys = {}

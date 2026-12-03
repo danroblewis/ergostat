@@ -59,3 +59,5 @@ with 30 events, or grown by a quarter), and as written once the judge passes it.
 Change `use: modelling2` back to `use: modelling` (and its settings). The projections modelling2 wrote stay in your
 model as any projection does; remove one as you would any other. Its state (`<state>/modelling2/infer.db`) is left
 where it is and read again if you switch back; delete that folder to start afresh.
+
+The cross-entropy method's variant, [MODELLING_CROSSENTROPY.md](MODELLING_CROSSENTROPY.md): the same steps with the structure chosen by the cross-entropy method (`use: modelling_crossentropy`).

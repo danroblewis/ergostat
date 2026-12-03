@@ -51,13 +51,17 @@ LIB_DATA_FLAGS = frozenset({
     "--every", "--limit", "--stand-in", "--answer-after", "--window", "--id-field", "--event", "--event-field",
     "--cursor-field", "--path", "--field", "--changes", "--title", "--cron", "--fail", "--say", "--rise", "--cut",
     "--no-coherence", "--no-extremes", "--mirror", "--position", "--batch-projection", "--states", "--met", "--target", "--min",
-    "--threshold", "--side", "--json", "--system", "--investigate", "--fitness", "--eta", "--seed", "--margin"})
+    "--threshold", "--side", "--json", "--system", "--investigate", "--fitness", "--eta", "--seed", "--margin",
+    "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
+})
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({
     "--run", "--render", "--command", "--url", "--header", "--folder", "--keep", "--timeout", "--max", "--tries",
     "--most", "--daily", "--budget", "--rounds", "--model", "--review", "--when", "--redesign-daily", "--part-model",
-    "--review-default", "--rung", "--points", "--free", "--search", "--ai", "--programs", "--backfill", "--chunk", "--trials", "--slice"})
+    "--review-default", "--rung", "--points", "--free", "--search", "--ai", "--programs", "--backfill", "--chunk", "--trials", "--slice",
+    "--population", "--generations",   # (modelling_crossentropy)
+})
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
 LIB_BOUNDS = {"--every": (UNTRUSTED_EVERY, 31_536_000), "--limit": (0, 100), "--stand-in": (0, 3600), "--window": (60, 604_800),

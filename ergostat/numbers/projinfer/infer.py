@@ -1163,12 +1163,15 @@ def reset() -> None:
     draft.NUMBERS.clear()
 
 
-def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None) -> dict:
+def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=None, choose=None) -> dict:
     """The projections the rows hold. ``vc``: how many events of the whole record hold each value (the store's index,
     numbers by field: ``vkey(p, x, {})``); else counted over the rows. ``profiles``: each field's value profile over
     the whole record read (the store's, ``profile.py``); else made from the rows. The fields' domains are found from
     the profiles first (``domains.py``), and numbers are indexed by their domain. ``window``: the record read's first
-    and last times (the store's span; else the rows'): an object's life cut by either is censored there."""
+    and last times (the store's span; else the rows'): an object's life cut by either is censored there.
+    ``choose`` (None: every choice this module's own): a search's structure put in place of the choices made here:
+    ``{keys: {class: key}, groups: [[class, ...], ...]}``, each class's key (``key_option``) and which keyed classes
+    are one kind of object (``chosen_groups``)."""
     import time as _t
     tm = {}
     reset()
@@ -1243,8 +1246,12 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
     # other kinds of event give their objects: a courier's shifts)
     tm["subjects"] = _t.perf_counter() - t0
 
+    if choose is not None:
+        chosen_keys(subj, choose.get("keys") or {})
     t0 = _t.perf_counter()
     groups, core, joined = join(rows, times, cls, subj, universe)
+    if choose is not None and choose.get("groups") is not None:
+        groups, joined = chosen_groups(subj, groups, joined, choose["groups"])
     tm["join"] = _t.perf_counter() - t0
 
     t0 = _t.perf_counter()
@@ -1346,4 +1353,58 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
     unexplained = [c for c in cls if c not in subj]
     return {"classes": {c: len(ix) for c, ix in cls.items()}, "subjects": subj, "projections": projections,
             "unkeyed": unexplained, "timing": tm, "joins": joined["tests"], "relations": joined["relations"],
-            "references": refs["tests"], "domains": kept, "vc": vc}
+            "references": refs["tests"], "domains": kept, "vc": vc,
+            "groups": {g: list(cs) for g, cs in groups.items()}}
+
+
+def key_option(s: dict, opt: str) -> dict | None:
+    """A class's subject with the key ``opt`` (its fields joined by ``+``; ``""``: none) in place of the one chosen:
+    one of the fields, or keys of several fields, ``subject`` tried."""
+    if opt == "":
+        return None
+    if opt == "+".join(s["key"]):
+        return s
+    for c in s.get("tried") or []:
+        if c["path"] != opt:
+            continue
+        fields = list(c.get("fields") or [c["path"]])
+        composite = len(fields) > 1
+        return {"key": fields, "equivalent": [], "card": c.get("card", 0), "rec": c.get("rec", 1.0),
+                "refined": {"path": fields[1:], "composite": True} if composite else None,
+                "once": bool(c.get("once")), "cands": s.get("cands") or [], "tried": s.get("tried") or []}
+    return s
+
+
+def chosen_keys(subj: dict, keys: dict) -> None:
+    """Each class's key as a search chose it (``{class: key}``, ``key_option``); a class it chose none for unkeyed."""
+    for c, opt in keys.items():
+        if c not in subj:
+            continue
+        s = key_option(subj[c], opt)
+        if s is None:
+            del subj[c]
+        else:
+            subj[c] = s
+
+
+def chosen_groups(subj: dict, groups: dict, joined: dict, parts: list) -> tuple[dict, dict]:
+    """The keyed classes as kinds of object as a search chose them (``parts``: lists of classes; a keyed class in none
+    is a kind of its own), each named by its first class; the relations found between kinds kept between the new ones."""
+    of, out = {}, {}
+    for cs in parts:
+        cs = sorted(c for c in cs if c in subj and c not in of)
+        if cs:
+            out[cs[0]] = cs
+            for c in cs:
+                of[c] = cs[0]
+    for c in sorted(subj):
+        if c not in of:
+            out[c] = [c]
+            of[c] = c
+    rel, seen = [], set()
+    for r in joined.get("relations") or []:
+        a, b = of.get(r["from"]), of.get(r["to"])
+        if a and b and a != b and (a, b) not in seen:
+            seen.add((a, b))
+            rel.append({**r, "from": a, "to": b})
+    return out, {**joined, "relations": rel}

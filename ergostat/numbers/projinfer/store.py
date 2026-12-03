@@ -63,6 +63,9 @@ FAMILY_MIN = 30           # events a new family needs before its key is searched
 DIR = "modelling2"        # the folder under the state directory (another modelling template's programs set their own)
 
 
+DIR = "modelling2"            # the folder under the state directory (another template's own: its run module sets it)
+
+
 def path_of(p) -> Path:
     d = Path(p.dir) / DIR
     d.mkdir(parents=True, exist_ok=True)
