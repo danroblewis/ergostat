@@ -1,0 +1,472 @@
+template: modelling_nearest_centroid
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, with one difference - which kinds of event each family holds is said by nearest centroid over the events' value-only signatures - each kind the fold of its events (a count and a sum), learned by adding and unlearned by the same fold with its sign reversed, each event's implausibility measured and a data-quality loop quarantining what fits no centroid - taught by ergostat's own validator. Use it instead of modelling, not beside it.
+reading: |
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  The learner (nearest centroid): each sampled event a signature of its values (its fields as opaque identities, its
+  values' classes, its messages' templates; never its fields' names); each kind a centroid, the fold of its events (a
+  count, and their signatures summed): the model is only folds. events-unlearned counts the events not yet learned and
+  the labels not yet learned; the learner adds each into its centroid (+1): an unlabelled event into its nearest when
+  it fits (within the radius, or its implausibility, its distance over the centroid's spread, at most novelty), else it
+  is quarantined; a labelled one (the teacher: each sampled event a validated candidate takes, labelled with it) into
+  its kind's. A learned label is implausible when its own kind's centroid is suspicion times farther than another's;
+  events-implausible counts them, and while any is, the quarantiner unlearns the most implausible (the same fold, sign
+  -1) and quarantines it (ergostat.prototype, to review); quarantined events that fit no kind but each other found a
+  new kind. learner-error is the share of the newest labels the centroids mislabel. The key finder's first stage
+  reads the kinds: a family of one kind one class, of several split by the field whose values tell them apart.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling or modelling2 (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_nearest_centroid
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+        # seed: 0                     # the learner's orders: the same seed, the same steps
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  suspicion:
+    type: number
+    default: 2
+    min: 1
+    max: 100
+    description: how many times farther its own kind's centroid may be than another kind's before a learned label is implausible
+  novelty:
+    type: number
+    default: 3
+    min: 1
+    max: 100
+    description: the implausibility (its distance to the nearest centroid over that centroid's spread) past which an unlabelled event, beyond the radius too, fits no kind and is quarantined
+  radius:
+    type: number
+    default: 0.3
+    min: 0.05
+    max: 0.9
+    description: 'how near (a weighted Jaccard distance between two events'' signatures: 0 the same, 1 nothing shared) an event must be to what says its kind to be of it; farther, it is near nothing known'
+  agree:
+    type: number
+    default: 0.8
+    min: 0.5
+    max: 1
+    description: the least share of a family's events a field's values must give the right kind before the family is split by that field
+  error:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the labelled events (each taken by a validated candidate) the learner may mislabel: the goal model-good holds learner-error at or under it'
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000
+    description: the seed of every order that matters (the learner's visits, its editing); the same seed, the same steps
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_nearest_centroid fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_nearest_centroid keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_nearest_centroid unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_nearest_centroid violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  events-unlearned:
+    unit: events
+    description: sampled events not yet folded into a centroid, and labels from the teacher not yet learned
+    sensor:
+      run: ${lib} modelling_nearest_centroid waiting
+      every: ${every}
+  centroids:
+    unit: centroids
+    description: the model - a centroid a kind, every family's, each the fold of its events
+    sensor:
+      run: ${lib} modelling_nearest_centroid stored
+      every: ${every}
+  events-implausible:
+    unit: events
+    description: learned labelled events whose own kind's centroid is suspicion times farther than another's
+    sensor:
+      run: ${lib} modelling_nearest_centroid implausible
+      every: ${every}
+  events-quarantined:
+    unit: events
+    description: events unlearned as implausible, or fitting no kind - the residual, each an ergostat.prototype to review
+    sensor:
+      run: ${lib} modelling_nearest_centroid residual
+      every: 1m
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_nearest_centroid coverage
+      every: 1m
+  learner-error:
+    unit: "1"
+    description: the share of the newest labelled events (each taken by a validated candidate) the centroids mislabel
+    driven-by: [+stock.events-implausible]
+    sensor:
+      run: ${lib} modelling_nearest_centroid error
+      every: ${every}
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  events-arrived:
+    to: events-unlearned
+    description: sampled events and labels arriving (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  events-folded:
+    from: events-unlearned
+    function: learn
+    description: events folded into their centroids, +1 (the stock's falls)
+    driven-by: +stock.events-unlearned
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  labels-doubted:
+    to: events-implausible
+    description: learned labels found implausible as the centroids move (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  events-unlearned-again:
+    from: events-implausible
+    function: quarantine
+    description: implausible events unlearned, the fold with its sign reversed, and quarantined (the stock's falls)
+    driven-by: +stock.events-implausible
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  events-set-aside:
+    to: events-quarantined
+    description: events quarantined, unlearned as implausible or fitting no kind (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  quarantine-released:
+    from: events-quarantined
+    description: quarantined events founding a kind of their own, or forgotten past 500 a family (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: 1m}
+  kinds-founded:
+    to: centroids
+    description: centroids founded, a new kind (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  kinds-emptied:
+    from: centroids
+    description: centroids emptied by unlearning (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  events-learned:
+    stock: events-unlearned
+    hold: "<= 0"
+    tolerance: 0
+    description: every new event and label folded into its centroid
+  labels-plausible:
+    stock: events-implausible
+    hold: "<= 0"
+    tolerance: 0
+    description: no learned label is implausible
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_nearest_centroid profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_nearest_centroid keys --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_nearest_centroid candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_nearest_centroid validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_nearest_centroid write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_nearest_centroid drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}
+  learner:
+    type: program
+    function: learn
+    description: folds each new event into its nearest centroid (+1) when it fits, else quarantines it; folds each label from the teacher into its kind's centroid
+    goal: events-learned
+    run: ${lib} modelling_nearest_centroid learn
+    every: ${every}
+    timeout: 5m
+    in: +stock.events-unlearned
+    out: flow.events-folded
+  quarantiner:
+    type: program
+    function: quarantine
+    description: unlearns the most implausible learned events (the fold, sign -1) and quarantines them; founds a kind from quarantined events that fit each other
+    goal: labels-plausible
+    run: ${lib} modelling_nearest_centroid quarantine
+    every: ${every}
+    timeout: 5m
+    in: +stock.events-implausible
+    out: flow.events-unlearned-again

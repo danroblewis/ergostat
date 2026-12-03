@@ -514,6 +514,25 @@ def candidate_kind() -> ItemKind:
                           "written through the judge as accept: allows", ["retired", "rejected"])
 
 
+
+PROTOTYPE = "ergostat.prototype"   # the built-in under use: modelling_knn, modelling_lvq, modelling_nearest_centroid
+PROTOTYPE_STATES = ["seeded", "stored", "absorbed", "edited", "suspect", "quarantined", "retired"]
+
+
+def prototype_kind() -> ItemKind:
+    """A prototype of a kind of event kept by a prototype template (a stored example, a moving prototype, a centroid),
+    or an event it set aside (edited out, suspect, quarantined): the learner's model, as objects."""
+    on = {f"{PROTOTYPE}.{s}": s for s in PROTOTYPE_STATES}
+    k = ItemKind(PROTOTYPE, f"{PROTOTYPE}/*", list(PROTOTYPE_STATES), on, ["family", "kind", "events", "method", "why"],
+                 {}, None, "a prototype of a kind of event (a stored example, a moving prototype or a centroid: the "
+                 "learner's model of which kind of object an event is about), or an event it set aside (edited out by "
+                 "its neighbours, suspect, quarantined), with why (built in, under use: modelling_knn, modelling_lvq or "
+                 "modelling_nearest_centroid; kept by their programs, never by an AI; only ergostat writes one)",
+                 sealed=True, finished=["retired"])
+    k.display = _words_name("name")
+    return k
+
+
 def finding_kind() -> ItemKind:
     """One thing ``check`` finds (``numbers/findingobjects.py``), or a model measure counts (a goal's loop with no
     process, a stock's significant residual): its key ``CODE@ABOUT`` (``no-description@block.x``), open while it is

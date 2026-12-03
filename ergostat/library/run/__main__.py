@@ -17,6 +17,8 @@ def main(argv: list[str]) -> int:
     progs["modelling_evolution_strategies"] = lambda a: __import__(f"{__package__}.modelling_evolution_strategies", fromlist=["main"]).main(a)
     progs["modelling_adaptive_gain"] = lambda a: __import__(f"{__package__}.modelling_adaptive_gain", fromlist=["main"]).main(a)
     progs["modelling_kalman"] = __import__(f"{__package__}.modelling_kalman", fromlist=["main"]).main
+    from . import modelling_knn, modelling_lvq, modelling_nearest_centroid  # noqa: E401 (prototypes)
+    progs.update({"modelling_knn": modelling_knn.main, "modelling_lvq": modelling_lvq.main, "modelling_nearest_centroid": modelling_nearest_centroid.main})
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2

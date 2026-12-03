@@ -1668,6 +1668,9 @@ class Compiler:
             if "flow-finder" in self.doc.sections.get("blocks", {}):   # (modelling_kalman's stage 2: its findings)
                 from .ir import DISCOVERY, discovery_kind
                 spec.items[DISCOVERY] = discovery_kind()
+        if any(u.get("template") in ("modelling_knn", "modelling_lvq", "modelling_nearest_centroid") for u in d.uses.values()):
+            from .ir import PROTOTYPE, prototype_kind
+            spec.items[PROTOTYPE] = prototype_kind()          # built in, under the prototype templates: their prototypes
         if any(u.get("template") == "interventions" for u in d.uses.values()):
             from .ir import INTERVENTION_CLASS, intervention_class_kind
             spec.items[INTERVENTION_CLASS] = intervention_class_kind()  # built in, with the interventions loop (SPEC §12p)
