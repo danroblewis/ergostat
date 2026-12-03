@@ -2712,7 +2712,14 @@ each key field: `key: [account, region, instance_id]` with `account: data.accoun
 and another kind's `instance_id: data.detail.requestParameters.instanceId` is its own. A key field's value is a plain
 expression of the event, never a fold call (`bad-key` for `id: set(data.id)`); `each(LIST, 'field')` in it applies the
 event to every object it names (one event, several objects: a `RunInstances` that launched three), and each object's
-key field holds its own value (`i-a`, not the list). A key field a kind tells only by a spread of a plain path
+key field holds its own value (`i-a`, not the list). `every()` in it is a **broadcast** (2026-12-02, F3/F9): the event
+applies to every object of the projection that exists when it comes (an event folded into it already; it makes none),
+`every('done', 'scored')` (or a list) to those in these states only, and a key's other parts, when given, to those whose
+key fields hold their values (`key: [run, flower]` with `run: data.run`, `flower: every()`: every flower of that run).
+The objects' key fields stay their own. An epoch's start that makes every scored flower due again is one event:
+`epoch: {when: "type == 'epoch.started'", name: "every('done')", state: "set('due')"}`. The item index folds it into the
+projection's items on disk (those in its states, when it names some) and those its chunk made, so it costs one fold per
+object reached, as one event naming each would. A key field a kind tells only by a spread of a plain path
 (`"...": data`, `"...": data.detail`) is that path's field (`data.account`); a spread of anything else (`pick(data,
 'a')`) is not read for the key. A kind that does not tell one of the key's fields has no key for its events (they are
 counted under *no key* in the review, by kind, with the fields it does not tell), and `check` says so as a finding
@@ -2756,8 +2763,10 @@ and set again).
 
 **Expressions** (`spec/handlers.py`). A query's, a `when:`'s and a value's expression is one small
 expression in Python's syntax, parsed with `ast` and walked against an allow-list (nothing else is run): the event's
-parts `data`, `time`, `type`, `key`, `source`, and in a value `current` (the field's value now) and `item` (the
-item's fields, and its `state`, as they were before this event: `step: item.gain * data.error`); dotted access into
+parts `data`, `time`, `type`, `key`, `source`, and in a value `current` (the field's value now), `item` (the
+item's fields, its `state` and its `id`, as they were before this event: `step: item.gain * data.error`) and `id` (the
+object the event folds into: with `each(...)` or `every()`, the one this fold is for, so `w: data.grad[id]` gives each
+its own value); dotted access into
 nested data (`data.detail.state`) and subscripts for names that are not identifiers (`data["aws-region"]`,
 `data.list[0]`, `data.x[-1]`); a missing field reads as null, never an error; quoted text, numbers, `true`/`false`/`null`
 (and `True`/`False`/`None`), lists of values (`x in ['a', 'b']`); arithmetic (`+ - * / // % **`), comparisons (`== !=
@@ -2780,7 +2789,7 @@ dotted into like a path (`json(x).a.b`); the helpers `pick(obj,
 (a list of key/value objects as one object: AWS's tags), `has('text')` (some text value of the event, its `type`,
 `key`, `source` or data's at any depth, a list's members too, contains the text, whatever the case; an object's names
 and numbers are never searched; `has(VALUE, 'text')`: some text in VALUE does), and `each(list, 'field')` in a key field's value; and calls to the fold
-functions in a value. Nothing else: no other names, no imports, comprehensions or lambdas. A YAML number, boolean or
+functions in a value (`every(STATE, ...)` in a key field's value: the broadcast, *The key*). Nothing else: no other names, no imports, comprehensions or lambdas. A YAML number, boolean or
 null is a constant on its own (`restarts: 1`). Text is quoted inside the expression (`state: "'done'"`,
 `set('planned')`); a bare word that is none of the names is a `check` error (`bad-expression`: `planned is not a name:
 write set('planned') for the text`), as is a call to a function that is none (`unknown-function`).
@@ -6004,7 +6013,7 @@ blocks:
 
 | Key | On | Meaning |
 |---|---|---|
-| `takes` | a `program` or `ai` block | `projection` (a projection of the model's own), `at` (the states it takes from), `to` (the states that count as done; for a decision, these are its answers, counted on its agent's page), `where` (field: value, or a list of values), `unblocked` (true: only items whose precedence relations name only finished items, or items in a state the relation's `starts_at` names, the critical first; section 5a, *Relations*), `order` (a field, or a list of them, of any projection: the items taken by it, lowest first, `-FIELD` highest first, those without it after those with it; a backlog's `rank`, a ticket's `-priority`), `missing` (`last`, the default, or `first`: where the items with no value for an `order` field go, `first` for "not yet scored comes first"), `faults` (`{healthy: R}`: a sensor, goal or command that says the queue's shared environment is up; while it does not, nothing is taken and a failing run spends no attempt; `{hold-by: [FIELD]}`: item fields whose values fail together, each value's group held on its own: *Faults* below; either or both) |
+| `takes` | a `program` or `ai` block | `projection` (a projection of the model's own), `at` (the states it takes from), `to` (the states that count as done; for a decision, these are its answers, counted on its agent's page), `where` (field: value, or a list of values), `unblocked` (true: only items whose precedence relations name only finished items, or items in a state the relation's `starts_at` names, the critical first; section 5a, *Relations*), `order` (a field, or a list of them, of any projection: the items taken by it, lowest first, `-FIELD` highest first, those without it after those with it; a backlog's `rank`, a ticket's `-priority`), `missing` (`last`, the default, or `first`: where the items with no value for an `order` field go, `first` for "not yet scored comes first"), `cycle` (true: a run that ends well, exit 0, with its item where it took it, still held or put back in a state of `at`, is done, an ack, not a failure: the item goes back to the state it was taken from, its time in that state starting again, so it is at the back of the queue; epochs, visiting every item again and again, with no parity states or pass-starter program; a run that moves it on is an ack as before, and a failing run a nack), `faults` (`{healthy: R}`: a sensor, goal or command that says the queue's shared environment is up; while it does not, nothing is taken and a failing run spends no attempt; `{hold-by: [FIELD]}`: item fields whose values fail together, each value's group held on its own: *Faults* below; either or both) |
 | `pool` | a block that takes | The most runs of it at once, counting the leases its runs hold, whichever engine started them: the owner's cap on how much of this work runs at once. Lowering it drains: no new lease until fewer are held; nothing running is stopped. Or `{now: stock.NAME, most: N}`: the pool is the stock's level, read at each dispatch, rounded down and held within 0 and `most` (required, a whole number, 1 or more). The stock must have a sensor (else `pool-unmeasured`). No reading, or one that is not a number, is a pool of 0: nothing new is taken, and ergostat says so once until it is read again. A lowered stock drains as a lowered number does. The reading is sample-and-hold: the dispatcher acts on the stock's last reading, which lags the block's own runs until the stock is read again, so a block that must take an exact number over-selects (it elects 5 where 4 were wanted). `exact: true` (`{now: stock.NAME, most: N, exact: true}`) counts the stock's items again from the record before each lease instead (its first sensor that counts items in a state, `projection:` with `state:`; a stock with none is refused, `pool-exact-uncounted`). The block's box in the Blocks view shows its pool: `3`, or `2 now, at most 4 (stock.NAME)` (`no reading, at most 4 ...`) |
 | `lease` | a block, a projection | `ttl` (how long a run may be silent before its lease expires) and `attempts` (counted attempts before the item is a dead letter) |
 | `leases` | the top level | Each tier's `ttl` and `attempts`, keyed by the rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` |

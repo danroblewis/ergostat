@@ -1276,6 +1276,8 @@ class Takes:
     lanes: Lanes | None = None      # ``lanes: {apart: F, ...}``: items apart by F run at once (leases/lanes.py)
     areas: Areas | None = None      # ``areas: {touches: F, holding: [S], map: {...}}``: one stream an area (leases/areas.py)
     missing: str = "last"           # ``missing: first``: the items without an ``order:`` field before those with it
+    cycle: bool = False             # ``cycle: true``: a run that leaves its item where it took it is done (ack), the
+                                    # item back in its state at the back of the queue (epochs: every item again and again)
 
 
 @dataclass(frozen=True)
@@ -1521,6 +1523,31 @@ class ItemKind:
         from .handlers import env_of, keys_from
         return keys_from(parts, env_of(e, self))
 
+    def passes_over(self, it, e: dict) -> bool:
+        """Whether a broadcast (a kind of event whose key has ``every()``, SPEC §5a) passes object ``it`` by: it reaches
+        only objects that exist when it comes (an event folded into them already), in one of its states when it names
+        some, whose key fields match the key's other parts. False for any other event."""
+        if not any(k.every for k in self.kinds) or str(e.get("type") or "").startswith("ergostat."):
+            return False
+        from .changes import form_of
+        if form_of(e) != "data":
+            return False
+        k = self.kind_of(e)
+        if k is None or not k.every:
+            return False
+        if not it.n:
+            return True
+        from .handlers import env_of, keys_from
+        got = keys_from(k.key, env_of(e, self))
+        states, parts = getattr(got, "states", ()), getattr(got, "parts", ())
+        if states and it.state not in states:
+            return True
+        for f, v in zip(self.key or (), parts, strict=False):
+            x = it.fields.get(f)
+            if v is not None and (x is None or (str(x).lower() if isinstance(x, bool) else str(x)) != v):
+                return True
+        return False
+
     def definition(self) -> dict:
         """Its reading of events as plain data: query, key, time, fields, and each kind of event's when, key and
         values (the page's and the API's)."""
@@ -1537,7 +1564,7 @@ class ItemKind:
     def key_of(self, e: dict) -> str | None:
         """The (first) object event ``e`` belongs to in this projection (None: none)."""
         got = self.keys_of(e)
-        return got[0] if got else None
+        return next(iter(got), None)
 
 
 @dataclass
@@ -1552,6 +1579,7 @@ class EventKind:
     fields: dict = field(default_factory=dict)
     where: Where | None = None
     untold: list = field(default_factory=list)
+    every: bool = False        # its key has every(): a broadcast, folded into every object it reaches (SPEC §5a)
 
 
 @dataclass

@@ -62,7 +62,10 @@ Work through these steps in order. Ask the person only what you cannot infer.
       `values: [...]` for the only values it may hold: the field `state` is the lifecycle) and a `fold` (`replace`, `first`, `add`, `merge`...). Then
       name the fields that are an object's identity in `key:` (`key: [account, region, instance_id]`), and map each
       kind's values onto the fields, the key's among them: each kind's key is what it maps to them (`each(...)` in a
-      key field when one event names several objects; a kind that tells no key field has no key, a `check` finding).
+      key field when one event names several objects; `every()`, or `every('done')`, when one event is for every
+      object there is, or every one in those states: a broadcast, like the start of an epoch; a kind that tells no key
+      field has no key, a `check` finding). A value reads the object it folds into as `id` and `item` (`item.FIELD`,
+      `item.state`): `w: data.grad[id]` gives each object `each(...)` names its own value.
       With no `key:`, an object is the events' own item. Name `time:` when the events carry their own time.
    4. *Review*: `/api/projections/review` until nothing is unexplained: no remainder (or only what you mean to leave
       out), nothing refused, no rare transitions, no splits or merges, every field's distribution plausible; read one
@@ -156,7 +159,10 @@ Work through these steps in order. Ask the person only what you cannot infer.
 5. **One block per step that does the work**, taking items in its state:
    `takes: {projection: PROJECTION, at: STATE, to: [NEXT]}`, with `pool:` (how many at once: a number, or
    `{now: stock.NAME, most: N}` when a controller steps a measured stock to set it) and, for AI work, a
-   prompt. A run leases its item, does the step, and prints the event that moves the item on.
+   prompt. A run leases its item, does the step, and prints the event that moves the item on. A step that visits
+   every item again and again (an epoch, a pass over a data set) adds `cycle: true` to `takes:`: a run that leaves
+   its item where it took it is done, and the item goes to the back of the queue; to start a new pass over items a
+   block moved on, write one event a broadcast (`every('done')`) moves back.
    ergostat retries a run that fails or goes silent, and parks an item that keeps failing as a dead
    letter. A program may **print events as it goes**: each line is taken when it is printed, not
    when the run ends, so a long run's findings land at once (flush each line: `print(...,

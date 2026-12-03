@@ -34,6 +34,7 @@ from .changes import AGGREGATES, IdError, PatchError, _num, _order, aggregate, m
 from .jsonpatch import apply, pointer
 
 NAMES = ("data", "time", "type", "key", "source", "current", "item")  # what an expression may name (item: its fields)
+VALUE_NAMES = (*NAMES, "id")           # and a handler's value: the id of the object it folds into (each(), every())
 CONSTS = {"true": True, "false": False, "null": None, "True": True, "False": False, "None": None}
 POW_MOST = 1000                                                      # the largest exponent ** takes
 
@@ -277,6 +278,29 @@ class Each(list):
     """``each(LIST, 'field')`` in a key: the values that name the objects one event applies to (one event, several)."""
 
 
+class Every(list):
+    """``every()`` in a key: the broadcast, one event applied to every object of the projection that exists when it
+    comes (``every('done', ...)``: only those in these states; ``parts``: the key's values, None for each part that is
+    ``every()``, the rest naming the objects it reaches: ``[data.run, every()]``). It names no object itself (empty)."""
+
+    def __init__(self, states=(), parts=()):
+        super().__init__()
+        self.states, self.parts = tuple(states), tuple(parts)
+
+    def __contains__(self, id):                        # (a look for the events of one object: it is every object's)
+        return isinstance(id, str)
+
+    def __bool__(self):                                # (keyed: a key was found, though it names no one object)
+        return True
+
+
+def _every(*states):
+    out = []
+    for s in states:
+        out += [x for x in s if isinstance(x, str)] if isinstance(s, list) else [s] if isinstance(s, str) else []
+    return Every(out)
+
+
 def _each(lst, field=None):
     if lst is None:
         return Each()
@@ -417,7 +441,7 @@ SPREAD = "..."                         # a handler's key whose object's fields e
 ARITY = {"set": (1, 1), "add": (1, 1), "min": (1, 1), "max": (1, 1), "append": (1, 2), "union": (1, 1), "remove": (1, 1),
          "merge": (1, 1), "first": (1, 1), "unset": (0, 0), "count": (0, 1), "mean": (1, 1), "variance": (1, 1),
          "stdev": (1, 1), "rms": (1, 1), "each": (1, 2), "ewma": (2, 2), "argmax": (1, 2), "argmin": (1, 2),
-         "top": (3, 3), "bottom": (3, 3)}
+         "top": (3, 3), "bottom": (3, 3), "every": (0, 64)}
 for _a in ("mean", "variance", "stdev", "rms"):
     ARITY[_a] = (1, 2)                                 # (x, N): over the last N values alone
 METHODS = ("startswith", "endswith", "lower", "upper", "strip", "split", "replace", "get")   # called on a value
@@ -492,7 +516,7 @@ class Value:
     def __init__(self, text, literal=None, tree=None):
         self.text, self.literal, self.tree = text, literal, tree
         self.call = tree.func.id if isinstance(tree, ast.Call) and isinstance(tree.func, ast.Name) and \
-            tree.func.id not in HELPERS and tree.func.id not in ("each", "has", *RANDOM) and not (
+            tree.func.id not in HELPERS and tree.func.id not in ("each", "every", "has", *RANDOM) and not (
                 tree.func.id in ("min", "max") and len(tree.args) > 1) else None   # its fold function, at the top
 
     def __repr__(self):
@@ -637,9 +661,9 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
             return
         if name not in fns:
             raise BadExpr(f"{name}() is not a fold function (built in: {', '.join(BUILTINS)}"
-                          + (f"; the model's: {', '.join(sorted(set(fns) - set(BUILTINS) - {'each'}))}"
-                             if set(fns) - set(BUILTINS) - {"each"} else "")
-                          + ("; each() is for a key" if name == "each" else "") + ")", "unknown-function")
+                          + (f"; the model's: {', '.join(sorted(set(fns) - set(BUILTINS) - {'each', 'every'}))}"
+                             if set(fns) - set(BUILTINS) - {"each", "every"} else "")
+                          + (f"; {name}() is for a key" if name in ("each", "every") else "") + ")", "unknown-function")
         if n.keywords or any(isinstance(a, ast.Starred) for a in n.args):
             raise BadExpr(f"{name}(): arguments are given in order, without names or *")
         if name in AGGREGATES and not top:
@@ -720,6 +744,8 @@ def _ev(n, env: dict):
         args = [_ev(a, env) for a in n.args]
         if name == "each":
             return _each(*args)
+        if name == "every":
+            return _every(*args)
         if name == "has":
             return _has(event_texts(env), args[0]) if len(args) == 1 else _has(args[0], args[1])
         if name in RANDOM:
@@ -786,10 +812,16 @@ def own_time(kind, e: dict, data: dict | None = None) -> float:
 
 def keys_from(parts: list[Value], env: dict) -> list[str]:
     """The objects an event applies to: its key parts' values joined by ``/`` (``each(...)`` in a part: one for each
-    of its values); none when a part is missing (the event is not one of this projection's objects)."""
+    of its values); none when a part is missing (the event is not one of this projection's objects). ``every()`` in a
+    part: an Every, the broadcast (it names no object: every object it reaches, the other parts' values matched)."""
+    vs = [evaluate(p, env) for p in parts]
+    if any(isinstance(v, Every) for v in vs):
+        if any(v is None or v == "" or isinstance(v, (dict, list)) for v in vs if not isinstance(v, Every)):
+            return []
+        states = [x for v in vs if isinstance(v, Every) for x in v.states]
+        return Every(dict.fromkeys(states), [None if isinstance(v, Every) else _key_text(v) for v in vs])
     outs = [[]]
-    for p in parts:
-        v = evaluate(p, env)
+    for v in vs:
         vals = list(v) if isinstance(v, Each) else [v]
         got = []
         for x in vals:
@@ -825,7 +857,7 @@ def key_values(parts: list[Value], env: dict, id: str) -> list | None:
 def key_of(parts: list[Value], e: dict) -> str | None:
     """The first object an event belongs to (``keys_from``); None when it belongs to none."""
     got = keys_from(parts, env_of(e))
-    return got[0] if got else None
+    return next(iter(got), None)
 
 
 # ---- folding one event
@@ -914,15 +946,18 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
         if h in seen:
             return [], None, None, ek.name
         acc[SEEN] = (seen + [h])[-SEEN_MOST:]
-    env = {**env_of(e, kind), "functions": kind.functions or {},
-           "item": {"state": it.state, **copy.deepcopy(it.fields)},       # the item as it was before this event
-           "_seed": f"{e.get('id') or _digest(e)}|{getattr(it, 'id', None)}", "_event": e.get("id")}
+    env = {**env_of(e, kind), "functions": kind.functions or {}, "id": getattr(it, "id", None),
+           "item": {"state": it.state, "id": getattr(it, "id", None), **copy.deepcopy(it.fields)},   # the item as it
+           "_seed": f"{e.get('id') or _digest(e)}|{getattr(it, 'id', None)}", "_event": e.get("id")}  # was before it
     t_own = (env["time"] if isinstance(env["time"], (int, float)) else e.get("time")) \
         if getattr(kind, "own_time", None) is not None else None     # by event time when it names one; else in order
     times = dict(acc.get(TIMES) or {})
     declared = getattr(kind, "declared", None) or {}
     keyed = {}                                       # the key's fields: the values that name this object
-    if getattr(kind, "key", None) and ek.key and isinstance(getattr(it, "id", None), str):
+    broadcast = bool(getattr(ek, "every", False))
+    if broadcast:                                    # every(): the object's key fields stay as they are
+        keyed = {f: it.fields[f] for f in kind.key or () if f in it.fields}
+    elif getattr(kind, "key", None) and ek.key and isinstance(getattr(it, "id", None), str):
         vals = key_values(ek.key, env, it.id)
         if vals is not None:
             keyed = dict(zip(kind.key, vals, strict=True))
@@ -966,6 +1001,8 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
                     else:
                         fields[k] = new
                     changed[k] = rule or "set"
+                continue
+            if broadcast and f in (kind.key or ()):    # (a key field of a broadcast: the object keeps its own)
                 continue
             latest = v.call in LATEST_WINS
             first = v.call == "first"

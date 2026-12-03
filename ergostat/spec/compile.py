@@ -3,6 +3,7 @@ error with the file and line it was written at."""
 
 from __future__ import annotations
 
+import ast
 import re
 import shlex
 import sys
@@ -903,7 +904,7 @@ class Compiler:
         ``state``), and the moves its kinds make with a constant state (``on``, as ergostat's own projections say
         them)."""
         from . import fields as fl
-        from .handlers import SPREAD, BadExpr, Value, compile_value
+        from .handlers import SPREAD, VALUE_NAMES, BadExpr, Value, compile_value
         from .ir import EventKind
         names = ("data", "time", "type", "key", "source")
         # what an object is
@@ -1066,26 +1067,27 @@ class Compiler:
                         continue
                     if f in keyset:                  # a part of the key: a plain expression (each() fans it out)
                         try:
-                            v = compile_value(raw_v, {**spec.functions, "each": None})
+                            v = compile_value(raw_v, {**spec.functions, "each": None, "every": None})
                         except BadExpr as e:
                             self.err(f"{what}.events.{kn}.{f}: {e}", fw, e.code)
                             continue
                         if v.call is not None:
                             self.err(f"{what}.events.{kn}.{f}: {f} is part of the key: its value is a plain expression of "
-                                     f"the event (data.id, each(data.items, 'id')), not a fold call like {v.call}(...)",
+                                     f"the event (data.id, each(data.items, 'id'), every()), not a fold call like "
+                                     f"{v.call}(...)",
                                      fw, "bad-key")
                             continue
                         got[f] = v
                         continue
                     try:
-                        v = compile_value(raw_v, spec.functions)
+                        v = compile_value(raw_v, spec.functions, VALUE_NAMES)
                         if d is not None and v.call is None and f != "state":
                             if d.fold != "replace":
                                 text = raw_v if isinstance(raw_v, str) else fl.literal_text(raw_v)
                                 if text is None:
                                     raise BadExpr(f"a list or map constant folds only by replace, and {f} folds by "
                                                   f"{d.fold}")
-                                v = compile_value(fl.wrapped(d, text), spec.functions)
+                                v = compile_value(fl.wrapped(d, text), spec.functions, VALUE_NAMES)
                         elif d is not None and v.call is not None and v.call in fl.FITS and not fl.fits(v.call, d.type):
                             self.err(f"{what}.events.{kn}.{f}: {v.call}() does not fit a {d.type} (it folds "
                                      f"{', '.join(fl.FITS[v.call])})", fw, "bad-fold")
@@ -1119,6 +1121,8 @@ class Compiler:
         if key:                                      # each kind's key, solved from what it maps to the key's fields
             for k in kinds:
                 k.key, k.untold = self.solved_key(k, key, names)
+                k.every = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "every"
+                              for p in k.key or () if p.tree is not None for n in ast.walk(p.tree))
                 if k.untold:
                     via = SPREAD in k.fields
                     self.problems.append(Problem(

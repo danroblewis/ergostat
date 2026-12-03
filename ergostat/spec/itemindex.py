@@ -662,12 +662,12 @@ class Index:
             self._kinds_of[id] = ks
         return ks
 
-    def routes(self, e: dict, left: list | None = None) -> list[tuple]:
+    def routes(self, e: dict, left: list | None = None, every: list | None = None) -> list[tuple]:
         """Every (projection, item) event ``e`` folds into (``items.routes``); for a model whose projections all read
         their events by item id alone, by the id's projections, kept. ``left``: each projection it is the remainder of
         (read, no kind of event takes it) is added to it."""
         if str(e.get("source") or "").startswith("projection:"):   # a projection's own (SPEC §5a): read when named
-            return routes(self.spec, e, left) if self.kinds else []
+            return routes(self.spec, e, left, every) if self.kinds else []
         if str(e.get("item") or "").startswith(RUN + "/"):          # a run's: only what is derived (runitems.py)
             k = self.kinds.get(RUN) if self.kinds else None
             return [(k, e["item"])] if k is not None and e.get(RUN_MARK) else []
@@ -685,7 +685,24 @@ class Index:
                 elif left is not None and k.left_over(e):
                     left.append(k)
             return out
-        return routes(self.spec, e, left) if self.kinds else ([(None, e["item"])] if "/" in str(e.get("item") or "") else [])
+        return routes(self.spec, e, left, every) if self.kinds else \
+            ([(None, e["item"])] if "/" in str(e.get("item") or "") else [])
+
+    def _every(self, k, e: dict, by: dict) -> list[str]:
+        """The items a broadcast (``every()`` in a key, SPEC §5a) of projection ``k`` may reach: those this fold made
+        or changed already, and those on disk (in one of its states, when it names some); the fold passes over the
+        rest (``ItemKind.passes_over``)."""
+        got = k.keys_of(e)
+        states = getattr(got, "states", ())
+        ids = [key[1] for key in by if key[0] == k.name]
+        t = table_of(k.name)
+        if states:
+            nids = [n for s in states if (n := self.known(s)) not in (None, -1)]
+            rows = self.db.execute(f"select id from {t} where state in ({','.join('?' * len(nids))})", nids) \
+                if nids else []
+        else:
+            rows = self.db.execute(f"select id from {t}")
+        return list(dict.fromkeys(ids + [r[0] for r in rows]))
 
     def tables(self) -> list[str]:
         """Every table of rows: one per projection, then ``unprojected``."""
@@ -955,7 +972,10 @@ class Index:
         made: dict[tuple, dict] = {}                         # an item: the links its events of a from: make
         for e in new:
             rest: list = []
-            got = self.routes(e, rest)
+            wide: list = []
+            got = self.routes(e, rest, wide)
+            for k in wide:                                   # a broadcast: into every item of its projection it reaches
+                got = got + [(k, i) for i in self._every(k, e, by)]
             for k, key in got:
                 by.setdefault((k.name if k else None, key), []).append(e)
             if self._from and len(got) and any(k is not None and k.name in self._from for k, _ in got):

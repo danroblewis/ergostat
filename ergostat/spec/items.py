@@ -23,7 +23,7 @@ from ..leases import PREFIX as LEASE_PREFIX
 from ..leases import fold as lease_fold
 from ..operating import KIND as OPERATING
 from .changes import fold_event, form_of
-from .handlers import apply_event, own_time
+from .handlers import Every, apply_event, own_time
 from .ir import DEAD, LEASED, ItemKind, Sensor, Spec
 
 REOPENED = "ergostat.item.reopened"   # any item moved back, by ergostat, to a state its data names (SPEC §12h)
@@ -114,10 +114,12 @@ def projection_holding(events, spec: Spec, id: str) -> ItemKind | None:
         return next((k for k in opened if ix.known(k.name) != -1 and ix.items(k.name, ids=[id], moves=False)), None)
 
 
-def routes(spec: Spec, e: dict, left: list | None = None) -> list[tuple]:
+def routes(spec: Spec, e: dict, left: list | None = None, every: list | None = None) -> list[tuple]:
     """Every (projection, item) event ``e`` folds into (SPEC §5a): each projection that reads it (``match:``), into the
     item its ``key:`` names; ``(None, id)`` when none reads it and it is about an item (an id with a ``/``). ``left``:
-    each projection that reads it and no kind of event of which takes it (its remainder) is added to it."""
+    each projection that reads it and no kind of event of which takes it (its remainder) is added to it. ``every``:
+    each projection it is a broadcast of (``every()`` in its key: no item named, every one it reaches) is added to it,
+    for the caller to fold into the items it knows."""
     out, read = [], False
     from .runitems import MARK, RUN
     if str(e.get("item") or "").startswith(RUN + "/"):     # a run's: only what is derived from its block's events
@@ -133,6 +135,10 @@ def routes(spec: Spec, e: dict, left: list | None = None) -> list[tuple]:
             keys = k.keys_of(e)
             for key in keys:
                 out.append((k, key))
+            if isinstance(keys, Every):
+                if every is not None:
+                    every.append(k)
+                continue
             if not keys and left is not None and k.left_over(e):
                 left.append(k)
     if not read and "/" in str(e.get("item") or "") and not str(e.get("source") or "").startswith("projection:"):
@@ -261,6 +267,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                 and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)) \
                 and taken_from(it) not in kind.moves_from.get(e["type"], ()):
             continue                                         # a reading that moves only from those states: passed over whole
+        if kind is not None and kind.handlers is not None and kind.passes_over(it, e):
+            continue                                         # a broadcast that does not reach it (every(), SPEC §5a)
         seen = it.n                                          # its events before this one: the count a reader saw
         at = own_time(kind, e) if timed and form_of(e) == "data" else e["time"]    # when it happened: its moves' time
         at = at if isinstance(at, (int, float)) else e["time"]
@@ -501,9 +509,15 @@ def fold_all(events, spec: Spec, kind: str | None, until: float | None, transcri
         evs = sorted([e for e in evs if modelitems.ours(e.get("item")) is None] + modelitems.all_of(events, spec, until, want),
                      key=lambda e: e.get("seq") or 0)
     for e in evs:
-        for k, key in routes(spec, e):
+        wide: list = []
+        for k, key in routes(spec, e, every=wide):
             if one_k is None or k is one_k:
                 by.setdefault((k.name if k else None, key), []).append(e)
+        for k in wide:                                       # a broadcast: every item of the projection made so far
+            if one_k is None or k is one_k:
+                for (name, _), es in by.items():
+                    if name == k.name:
+                        es.append(e)
     out = [fold(key, es, spec.items[name] if name else None, transcript=transcript) for (name, key), es in by.items()]
     return sorted(out, key=lambda i: -i.last)
 

@@ -64,6 +64,12 @@ def moved_on(b, it) -> bool:
     return not b.takes.to or it.state in b.takes.to
 
 
+def cycled(b, it, out: dict) -> bool:
+    """Whether a run of a block that cycles (``takes: {cycle: true}``) ended well with its item where it took it (still
+    held, or put back in a state of ``at``): done, the item back in its state at the back of the queue."""
+    return bool(getattr(b.takes, "cycle", False)) and it.state in (LEASED, *b.takes.at) and not out.get("exit")
+
+
 def terminal(spec, kind: str | None, state: str | None) -> bool:
     """Whether an item in this state is finished: a dead letter, or in its projection's last state (``dead`` aside)."""
     if state == DEAD:
@@ -613,6 +619,8 @@ class Dispatcher:
                                                                                      if nack.get(k) is not None}})
         elif moved_on(b, it):                    # (its lines moved it on as it ran: stopped after, the work stands)
             data["how"] = "ack"
+        elif cycled(b, it, out) and not out.get("gone") and not stopping:    # left where it was taken: done (cycle)
+            data.update({"how": "ack", "cycle": True})
         elif out.get("gone"):                    # its run's process gone with the engine that held it (gone.py)
             data.update({"how": "nack", "why": out["gone"], "count": False})
         elif stopping:
@@ -629,7 +637,8 @@ class Dispatcher:
         if failed and (fault := self.groups.fault(b, it.fields)):            # its group held: no attempt spent
             data.update({"count": False, "fault": fault, "why": f"{data['why']} (not counted: {fault})"})
         data.update(self.after(it, lease, data["how"] == "nack" and data.get("count", True) is not False,
-                               it.state if data["how"] == "ack" else None))
+                               (lease.get("back") if it.state == LEASED else it.state) if data["how"] == "ack"
+                               else None))
         ev = self.p.events.add(ENDED, item=item, source=SOURCE, causedby=run, data=data)
         self.ours.discard(run)
         self.groups.ended(b, it.fields, item, run, True if data["how"] == "ack" else (False if failed else None))
