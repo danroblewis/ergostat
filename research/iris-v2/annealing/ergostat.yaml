@@ -1,0 +1,487 @@
+# v2 of iris_annealing, written on ergostat's newer features (README.md says what moved out of Python).
+# An Iris classifier held to a goal by a control loop, trained by SIMULATED ANNEALING. The dataset is the flower
+# projection's items (ingest.py adds whatever CSV is dropped in incoming/). The temperature is a setting the goal's
+# anneal: section owns: cooled x0.98 per candidate proposed, reheated +2 each time new flowers come, kept within
+# [0.01, 5]. While the model misclassifies more than 5% of the training flowers (goal model-good, released at 4.2%:
+# until:), the propose block (an emit block: no program) makes one random move of the 15 weights and draws the
+# Metropolis threshold -T ln u at the temperature now; score.py says each training flower's loss under the move;
+# ergostat SUMS them and DECIDES (the candidate's computed field accept: loss rise <= threshold); the settle block (an
+# emit block) tells the model, which ADDS an accepted move into its weights (a list, folded element by element).
+# A training that cannot reach 5% stalls (stall:) and stops until its data changes.
+name: iris-annealing-v2
+
+defaults:
+  system: training
+
+systems:
+  training:
+    description: an Iris classifier, annealed until it classifies its dataset, and annealed again as flowers are added
+    show: [goal.model-good, stock.temperature, auxiliary.train-error-share, auxiliary.train-error-smoothed, auxiliary.test-error-share]
+
+projections:
+  model:
+    description: the model; its weights are the sum of the moves accepted
+    query: key.startswith('model/')
+    name: "'iris'"
+    fields:
+      created: boolean
+      step: {type: integer, fold: add, description: "how many candidates it has proposed"}
+      moves: {type: integer, fold: add, description: "how many candidates' moves it has accepted"}
+      rejected: {type: integer, fold: add}
+      evaluated: {type: integer, description: "the move evaluate.py last classified the dataset at"}
+      data_version: {type: integer, fold: add, description: "how many flowers have been added to its dataset"}
+      evaluated_data: {type: integer, description: "the data version evaluate.py last classified"}
+      pending: {type: integer, fold: add, description: "candidates proposed and not settled yet"}
+      published: {type: integer, description: "the move of the version last published"}
+      loss: {type: number, description: "its energy: the training flowers' negative log-likelihood, at its last evaluation"}
+      weights: {type: list of number, fold: add, description: "the 15 weights: its first ones plus every move accepted, added element by element"}
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      good:
+        type: boolean
+        description: "the inspection: at its last evaluation it misclassified no more of the training flowers than goal model-good's setpoint allows (read from the goal: 5% is written once); the test flowers are never used to decide"
+        from: train_total > 0 and 100.0 * train_wrong <= goal['model-good'].setpoint * train_total
+      unpublished:
+        type: boolean
+        description: "it passed its inspection at a move not published yet"
+        from: good and published != (moves or 0)
+      state:
+        values: [new, updated, annealing, proposing]
+        description: "new: no weights yet; updated: its weights or its data changed since it was last evaluated; annealing: judged on its data as it is; proposing: a candidate is out"
+        from: |
+          'new' if not created else
+          'proposing' if (pending or 0) > 0 else
+          'updated' if evaluated != (moves or 0) or (evaluated_data or 0) != (data_version or 0) else
+          'annealing'
+    events:
+      created: {when: "type == 'classifier.created'", "...": data}
+      data-changed: {when: "type == 'classifier.data-changed'", data_version: data.data_version}
+      evaluated: {when: "type == 'classifier.evaluated'", "...": data}
+      proposed: {when: "type == 'classifier.proposed'", step: 1, pending: 1}
+      settled:
+        when: type == 'classifier.settled'
+        pending: -1
+        moves: "1 if data.accepted else 0"
+        rejected: "0 if data.accepted else 1"
+        weights: "data.move if data.accepted else None"
+      published: {when: "type == 'classifier.published'", "...": data}
+    show: [step, moves, loss, train_wrong, train_total, test_wrong, test_total]
+
+  candidate:
+    description: "one proposed move of all 15 weights: its training loss, and the Metropolis test ergostat makes on it. Keyed by its name: made by the model's classifier.proposed, settled by its classifier.settled"
+    query: type in ['classifier.proposed', 'candidate.loss', 'candidate.scored', 'classifier.settled']
+    key: candidate
+    name: candidate
+    fields:
+      candidate: text
+      model: {type: text, description: "the model item it would move"}
+      step: integer
+      temperature: {type: number, description: "the temperature when it was proposed"}
+      threshold: {type: number, description: "-T ln u: how much worse than the model it may score and still be accepted (the Metropolis test, u drawn in the propose block)"}
+      parent_loss: {type: number, description: "the model's loss when it was proposed: what it is compared with"}
+      parent_weights: {type: list of number, description: "the model's weights when it was proposed"}
+      move: {type: list of number, description: "what it adds to each weight"}
+      loss: {type: number, fold: add, description: "the training flowers' negative log-likelihood at its weights (ergostat sums score.py's per-flower losses)"}
+      wrong: {type: integer, fold: add, description: "the training flowers it gets wrong"}
+      flowers: integer
+      scored: boolean
+      settled: boolean
+      delta:
+        type: number
+        description: how much its loss is above the model's (negative is better)
+        from: (loss or 0) - (parent_loss or 0)
+      accept:
+        type: boolean
+        description: "the Metropolis test: accepted when it is better, or worse by no more than its threshold (exp(-delta/T) > u)"
+        from: (scored or False) and (loss or 0) - (parent_loss or 0) <= (threshold or 0)
+      state:
+        values: [proposed, accepted, rejected, applied, discarded]
+        from: |
+          ('applied' if accept else 'discarded') if settled else
+          'proposed' if not scored else
+          'accepted' if accept else 'rejected'
+    final: [applied, discarded]
+    events:
+      proposed:
+        when: type == 'classifier.proposed'
+        candidate: data.candidate
+        model: key
+        step: data.step
+        temperature: data.temperature
+        threshold: data.threshold
+        parent_loss: data.parent_loss
+        parent_weights: data.parent_weights
+        move: data.move
+      loss: {when: "type == 'candidate.loss'", candidate: data.candidate, loss: data.loss, wrong: data.wrong}
+      scored: {when: "type == 'candidate.scored'", candidate: data.candidate, scored: true, flowers: data.flowers}
+      settled: {when: "type == 'classifier.settled'", candidate: data.candidate, settled: true}
+    show: [step, temperature, threshold, delta, wrong]
+
+  flower:
+    description: "the dataset: one flower, its measurements (cm), species and split; its state is how the model classifies it now"
+    query: key.startswith('flower/')
+    name: flower + ' ' + species
+    fields:
+      flower: text
+      sepal_length: number
+      sepal_width: number
+      petal_length: number
+      petal_width: number
+      species: text
+      split: {values: [train, test]}
+      source: {type: text, description: "the CSV it came from"}
+      p: {type: number, description: "the probability the model gives its true species"}
+      guess: {type: text, description: "the species the model puts it in"}
+      state:
+        values: [new, wrong, unsure, confident]
+    events:
+      added: {when: "type == 'flower.added'", "...": data, state: "set('new')"}
+      scored: {when: "type == 'flower.scored'", p: data.p, guess: data.guess, state: data.confidence}
+    show: [species, split, guess, p]
+
+
+  version:
+    description: a version of the model, published once it passed its inspection
+    query: key.startswith('version/')
+    name: "'move ' + str(step)"
+    fields:
+      step: integer
+      path: text
+      data_version: integer
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      state:
+        values: [published]
+    events:
+      published: {when: "type == 'version.published'", "...": data, state: "set('published')"}
+    show: [step, data_version, train_wrong, train_total, test_wrong, test_total]
+
+
+stocks:
+  files-waiting:
+    unit: files
+    description: CSVs of flowers dropped in incoming/, not taken in yet
+    sensor: {run: "ls incoming/*.csv 2>/dev/null | wc -l", every: 5s}
+  flowers-new:
+    unit: flowers
+    description: flowers added and not classified yet
+    sensor: {projection: flower, state: new, every: 2s}
+  flowers-wrong:
+    unit: flowers
+    description: flowers the model puts in another species
+    sensor: {projection: flower, state: wrong, every: 2s}
+  flowers-unsure:
+    unit: flowers
+    description: flowers the model gets right, with under 0.9 on their species
+    sensor: {projection: flower, state: unsure, every: 2s}
+  flowers-confident:
+    unit: flowers
+    description: flowers the model gets right with 0.9 or more on their species
+    sensor: {projection: flower, state: confident, every: 2s}
+  candidates-proposed:
+    unit: candidates
+    description: candidates waiting to be scored
+    sensor: {projection: candidate, state: proposed, every: 2s}
+  candidates-accepted:
+    unit: candidates
+    description: candidates the Metropolis test accepted, their move not made yet
+    sensor: {projection: candidate, state: accepted, every: 2s}
+  candidates-rejected:
+    unit: candidates
+    description: candidates the Metropolis test rejected, the model not told yet
+    sensor: {projection: candidate, state: rejected, every: 2s}
+  candidates-applied:
+    unit: candidates
+    cumulative: true
+    description: every candidate whose move the model took (its experience)
+    sensor: {projection: candidate, state: applied, every: 10s}
+  candidates-discarded:
+    unit: candidates
+    cumulative: true
+    description: every candidate the model turned down
+    sensor: {projection: candidate, state: discarded, every: 10s}
+  versions-published:
+    unit: versions
+    cumulative: true
+    description: versions of the model published (the finished goods)
+    sensor: {projection: version, state: published, every: 10s}
+
+auxiliaries:
+  train-error-share:
+    unit: "%"
+    description: the share of the training flowers the model misclassifies (what training is judged and stopped on)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'train'"
+      every: 2s
+  test-error-share:
+    unit: "%"
+    description: the share of the held-out test flowers the model misclassifies (generalisation; read, never used to decide)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'test'"
+      every: 2s
+  acceptance:
+    unit: "%"
+    description: the share of the candidates settled that the model took (high while hot, falling as it cools)
+    driven-by: [+stock.temperature]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'applied' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('applied', 'discarded') THEN 1 ELSE 0 END), 0), 0) FROM candidate"
+      every: 5s
+  models:
+    unit: models
+    description: models made (there is one, model/iris, once it has weights)
+    sensor: {projection: model, where: {created: true}, every: 2s}
+
+  train-error-smoothed:
+    unit: "%"
+    description: "the training error smoothed over 2 minutes: a live equation (no sensor), worked out each pass, for reading the trend"
+    driven-by: [+auxiliary.train-error-share]
+    equation: SMOOTH(auxiliary.train-error-share, trend-time)
+
+flows:
+  files-arriving:
+    to: files-waiting
+    unit: files
+    description: CSVs of flowers dropped in incoming/ (from outside the model)
+    sensor: {changes: rises, over: 10m}
+  files-ingested:
+    from: files-waiting
+    unit: files
+    description: CSVs taken in, each moved to incoming/done/
+    sensor: {changes: falls, over: 10m}
+  flowers-arriving:
+    to: flowers-new
+    unit: flowers
+    description: flowers added to the dataset
+    sensor: {projection: flower, entering: new, from: outside, over: 10m}
+  flowers-first-wrong:
+    from: flowers-new
+    to: flowers-wrong
+    unit: flowers
+    description: new flowers the model puts in another species at first sight
+    sensor: {projection: flower, entering: wrong, from: new, over: 10m}
+  flowers-first-unsure:
+    from: flowers-new
+    to: flowers-unsure
+    unit: flowers
+    description: new flowers the model gets right at first sight, but unsure
+    sensor: {projection: flower, entering: unsure, from: new, over: 10m}
+  flowers-first-confident:
+    from: flowers-new
+    to: flowers-confident
+    unit: flowers
+    description: new flowers the model is sure of at first sight
+    sensor: {projection: flower, entering: confident, from: new, over: 10m}
+  flowers-learned:
+    from: flowers-wrong
+    to: flowers-unsure
+    unit: flowers
+    description: flowers the model now gets right
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-wrong]
+    sensor: {projection: flower, entering: unsure, from: wrong, over: 5m}
+  flowers-leapt:
+    from: flowers-wrong
+    to: flowers-confident
+    unit: flowers
+    description: flowers the model goes from wrong to sure of in one move
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-wrong]
+    sensor: {projection: flower, entering: confident, from: wrong, over: 5m}
+  flowers-settled:
+    from: flowers-unsure
+    to: flowers-confident
+    unit: flowers
+    description: flowers the model is now sure of
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-unsure]
+    sensor: {projection: flower, entering: confident, from: unsure, over: 5m}
+  flowers-slipped:
+    from: flowers-confident
+    to: flowers-unsure
+    unit: flowers
+    description: flowers the model was sure of and no longer is
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-confident]
+    sensor: {projection: flower, entering: unsure, from: confident, over: 5m}
+  flowers-lost:
+    from: flowers-unsure
+    to: flowers-wrong
+    unit: flowers
+    description: flowers the model got right and now gets wrong (a worse move the temperature let through)
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-unsure]
+    sensor: {projection: flower, entering: wrong, from: unsure, over: 5m}
+  flowers-fell:
+    from: flowers-confident
+    to: flowers-wrong
+    unit: flowers
+    description: flowers the model was sure of and now gets wrong
+    driven-by: [{cause: +flow.candidates-applying, instant: true}, +stock.flowers-confident]
+    sensor: {projection: flower, entering: wrong, from: confident, over: 5m}
+  candidates-made:
+    to: candidates-proposed
+    unit: candidates
+    description: candidates proposed
+    sensor: {projection: candidate, entering: proposed, from: outside, over: 5m}
+  candidates-passing:
+    from: candidates-proposed
+    to: candidates-accepted
+    unit: candidates
+    description: candidates scored and accepted by the Metropolis test
+    sensor: {projection: candidate, entering: accepted, over: 5m}
+  candidates-failing:
+    from: candidates-proposed
+    to: candidates-rejected
+    unit: candidates
+    description: candidates scored and rejected by the Metropolis test
+    sensor: {projection: candidate, entering: rejected, over: 5m}
+  candidates-applying:
+    from: candidates-accepted
+    to: candidates-applied
+    unit: candidates
+    description: accepted moves made on the model
+    sensor: {projection: candidate, entering: applied, over: 5m}
+  candidates-discarding:
+    from: candidates-rejected
+    to: candidates-discarded
+    unit: candidates
+    description: rejected candidates turned down
+    sensor: {projection: candidate, entering: discarded, over: 5m}
+  versions-publishing:
+    to: versions-published
+    unit: versions
+    description: versions of the model published
+    sensor: {projection: version, entering: published, from: outside, over: 1h}
+
+parameters:
+  move-size: {value: 0.3, description: "the standard deviation of a move, per weight, at any temperature"}
+  trend-time: {value: 2m, description: "how long the training error's trend is smoothed over"}
+
+goals:
+  files-taken-in:
+    stock: files-waiting
+    hold: "<= 0"
+    description: every CSV dropped in incoming/ is taken into the dataset
+  model-good:
+    auxiliary: train-error-share
+    hold: "<= 5"
+    stall: {by: 0.5, within: {runs: 400, time: 20m}}
+    description: "the model misclassifies at most 5% of the training flowers; while it does more, it is annealed (until 4.2%, the propose block's release point). 400 candidates, or 20 minutes, without the error falling half a point: stuck, and annealing stops until the data changes. The test flowers are held out of this decision"
+    anneal:
+      setting: temperature
+      unit: degrees
+      start: 5
+      cool: 0.98
+      each: classifier.proposed
+      reheat: 2
+      reheat-on: classifier.data-changed
+      limits: [0.01, 5]
+  candidates-proposed-clear:
+    stock: candidates-proposed
+    hold: "<= 0"
+    description: no candidate waits to be scored
+  candidates-accepted-clear:
+    stock: candidates-accepted
+    hold: "<= 0"
+    description: no accepted candidate waits to be applied
+  candidates-rejected-clear:
+    stock: candidates-rejected
+    hold: "<= 0"
+    description: no rejected candidate waits to be turned down
+  a-model:
+    auxiliary: models
+    hold: ">= 1"
+    description: "the model exists: made once, with small random weights"
+
+blocks:
+  ingest:
+    type: program
+    function: ingest
+    description: adds the flowers of each CSV in incoming/ to the dataset, and tells the model its data changed (which reheats it)
+    goal: files-taken-in
+    run: python3 ingest.py
+    out: flow.files-ingested
+
+  init-model:
+    type: program
+    function: create
+    description: "gives the model 15 small random weights (gauss: a seeded normal draw each) when there is none: an emit block, started by goal a-model's miss"
+    on: {missed: a-model}
+    emit:
+      event: classifier.created
+      item: "'model/iris'"
+      data:
+        created: true
+        evaluated: -1
+        weights: "[gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1)]"
+    out: auxiliary.models
+    affects: goal.a-model
+
+  evaluate:
+    type: program
+    function: classify
+    description: classifies every flower with the model, whenever its weights or its data changed, and says its loss
+    takes: {projection: model, at: updated, to: [annealing]}
+    run: python3 evaluate.py
+    out: [flow.flowers-first-wrong, flow.flowers-first-unsure, flow.flowers-first-confident, flow.flowers-learned, flow.flowers-leapt, flow.flowers-settled, flow.flowers-slipped, flow.flowers-lost, flow.flowers-fell]
+
+  propose:
+    type: program
+    function: propose
+    description: "makes one random move of the 15 weights (sd param move-size) and draws the Metropolis threshold -T ln u at the temperature now (the setting goal model-good anneals), while goal model-good is missed and until the training error is back to 4.2% (hysteresis), each on a reading newer than its last run (fresh): an emit block, no program"
+    goal: {name: model-good, fresh: true}
+    until: "<= 4.2"
+    takes: {projection: model, at: annealing, to: [proposing]}
+    in: {temperature: +stock.temperature}
+    emit:
+      event: classifier.proposed
+      data:
+        candidate: "'iris-s' + str((data.step or 0) + 1)"
+        step: (data.step or 0) + 1
+        temperature: inputs['stock.temperature']
+        threshold: -inputs['stock.temperature'] * ln(1 - random())
+        parent_loss: data.loss
+        parent_weights: data.weights
+        move: "[gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size']), gauss(0, param['move-size'])]"
+    out: flow.candidates-made
+
+  score:
+    type: program
+    function: score
+    description: says each training flower's loss under a candidate's weights (ergostat sums them and makes the Metropolis test)
+    goal: candidates-proposed-clear
+    takes: {projection: candidate, at: proposed, to: [accepted, rejected]}
+    run: python3 score.py
+    out: [flow.candidates-passing, flow.candidates-failing]
+
+  settle:
+    type: program
+    function: settle
+    description: "tells the model a scored candidate settled, with its move; the model adds the move into its weights when the candidate's own accept says so (applied), else keeps them (discarded): an emit block, no program"
+    goal: {any: [candidates-accepted-clear, candidates-rejected-clear]}
+    takes: {projection: candidate, at: [accepted, rejected], to: [applied, discarded]}
+    emit:
+      event: classifier.settled
+      item: data.model
+      data:
+        candidate: data.candidate
+        accepted: data.accept
+        move: data.move
+    out: [flow.candidates-applying, flow.candidates-discarding]
+    affects: goal.model-good
+
+  save-model:
+    type: program
+    function: publish
+    description: "publishes a model that passed its inspection as a version (models/iris-move-N.json and model.json), while goal model-good is met; it leaves the model where it took it (cycle)"
+    goal: {name: model-good, when: met}
+    takes: {projection: model, at: annealing, where: {unpublished: true}, to: [annealing], cycle: true}
+    run: python3 save_model.py
+    out: flow.versions-publishing
