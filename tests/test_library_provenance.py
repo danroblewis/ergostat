@@ -311,6 +311,7 @@ ARGVS += [["modelling_perceptron", "validate"], ["modelling_perceptron", "keys"]
 ARGVS += [["modelling_evolution_strategies", "keys"]]
 ARGVS += [["modelling_adaptive_gain", "keys"]]
 ARGVS += [["modelling_kalman", "fold"], ["modelling_kalman", "estimate"], ["modelling_kalman", "flows"]]
+ARGVS += [["modelling_oneplusone", c] for c in ("keys", "evolve", "step-size")]
 
 
 def options(monkeypatch, extra: str | None = None) -> dict[str, set[str]]:

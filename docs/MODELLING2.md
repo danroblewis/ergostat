@@ -65,3 +65,4 @@ where it is and read again if you switch back; delete that folder to start afres
 
 The cross-entropy method's variant, [MODELLING_CROSSENTROPY.md](MODELLING_CROSSENTROPY.md): the same steps with the structure chosen by the cross-entropy method (`use: modelling_crossentropy`).
 Another search over the same parts: [modelling_annealing](MODELLING_ANNEALING.md) (simulated annealing over the projections' structure).
+Another search over the same parts: [modelling_oneplusone](MODELLING_ONEPLUSONE.md) (a (1+1) evolution strategy, its step size held by the 1/5 success rule).

@@ -47,7 +47,7 @@ def project(d: Path) -> Project:
 
 def test_ergostats_own_templates_are_marked_internal_in_their_yaml():
     got = [tp.read(f, True) for f in sorted(Path(tp.HERE).glob("*/template.yaml"))]
-    assert {t.name for t in got if t.internal} == {"modelling", "modelling2", "modelling_active", "modelling_adaboost", "modelling_annealing", "modelling_crossentropy", "modelling_genetic", "modelling_halving", "modelling_least_squares", "modelling_random_forest", "modelling_perceptron", "modelling_passive_aggressive", "modelling_evolution_strategies", "modelling_adaptive_gain", "modelling_kalman", "upkeep", "modelling_perceptron", "modelling_passive_aggressive"} | {"modelling_evolution_strategies", "modelling_adaptive_gain"} | {"modelling_knn", "modelling_lvq", "modelling_nearest_centroid"}
+    assert {t.name for t in got if t.internal} == {"modelling", "modelling2", "modelling_active", "modelling_adaboost", "modelling_annealing", "modelling_crossentropy", "modelling_genetic", "modelling_halving", "modelling_least_squares", "modelling_random_forest", "modelling_perceptron", "modelling_passive_aggressive", "modelling_evolution_strategies", "modelling_adaptive_gain", "modelling_kalman", "upkeep", "modelling_perceptron", "modelling_passive_aggressive"} | {"modelling_evolution_strategies", "modelling_adaptive_gain"} | {"modelling_knn", "modelling_lvq", "modelling_nearest_centroid"} | {"modelling_oneplusone"}
     assert not tp.read(Path(tp.HERE) / "modelling" / "template.yaml", False).internal   # only ergostat's own may say so
 
 

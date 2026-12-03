@@ -1,0 +1,463 @@
+template: modelling_oneplusone
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record as modelling2 infers them (programs only, no AI), then improved by a (1+1) evolution strategy - one random change to the current set of projections a generation, kept when it explains the sampled events in no more bits and leaves no more of them unexplained or broken - its step size held by Rechenberg's 1/5 success rule as a control loop. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  This is modelling2 (below) with one more loop: the (1+1) evolution strategy (numbers/projinfer_oneplusone). The
+  key finder's search seeds the parent: a set of kinds of object, each its families of events (source and type), each
+  family's key fields (one id under another field on each kind of event: a join; several fields: a composite key), and
+  its state field (or its kinds of event as states). The evolver makes one child a generation by 1 + Poisson(sigma)
+  random changes (re-key a family, add or drop a field of a key, split a family off, merge two kinds, join a family
+  whose values are a kind's ids, drop it again, change the state field, adopt a family no kind takes, drop a kind),
+  scores parent and child on the same newest sampled events, and keeps the child when its bits (projinfer's
+  description length: the prior and the events coded prequentially after a common time) are no worse and its blunt
+  share (events unexplained or breaking an invariant: no key, a constant key, one event an object, families of one
+  kind naming none of each other's objects, objects born twice or merged) is no worse: a child that improves the bits
+  while worsening the blunt share is refused (counted in children-refused), since a smooth score can reward hedging.
+  When the parent changes, its kinds are drafted as candidates and go through the validator, the writer and the judge
+  as modelling2's do. The step size is a stock (log-step-size, ln sigma); success-rate (the last 20 children kept) a
+  measured auxiliary; goal one-fifth-success holds it at 0.2 within 0.1; the step-size controller steps ln sigma by
+  gain x (success-rate - 0.2) while the goal is missed: integral action, the 1/5 success rule, a balancing loop.
+  Goal parent-explains holds the parent's blunt share at or under coverage; the evolver serves it. Seeded: the
+  same seed and record give the same children.
+  modelling2's loops, as they run here:
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_oneplusone
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # seed: 0                     # the strategy's random seed: the same seed and record, the same children
+        # gain: 0.2                   # the step-size controller's gain, in ln sigma per unit of error
+        # generations: 200            # children an evolver run makes at most
+        # seconds: 5                  # ... and the seconds it runs at most
+        # fitness: 0.95
+        # coverage: 0.05
+        # backfill: 100000
+params:
+  seed:
+    type: integer
+    default: 0
+    description: "the strategy's random seed (generation g draws from the seed and g): the same seed and record make the same children"
+  gain:
+    type: number
+    default: 0.2
+    min: 0.01
+    max: 2
+    description: "the step-size controller's gain, in ln sigma a step per unit of error (success-rate - 0.2); within 0.2 +- 0.1 it does not step"
+  generations:
+    type: integer
+    default: 200
+    min: 1
+    max: 5000
+    description: children one run of the evolver makes at most
+  seconds:
+    type: number
+    default: 5
+    min: 0.5
+    max: 120
+    description: seconds one run of the evolver runs at most
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+stocks:
+  log-step-size:
+    unit: ln-sigma
+    description: the natural log of the mutation step size sigma (a child is 1 + Poisson(sigma) changes); a setting the step-size controller steps, the sum of its steps
+    sensor:
+      run: ${lib} modelling_oneplusone log-step-size
+      every: ${every}
+  children-kept:
+    unit: children
+    cumulative: true
+    description: children no worse than their parent in bits and in the blunt share, each the new parent; a running total
+    sensor:
+      run: ${lib} modelling_oneplusone children-kept
+      every: ${every}
+  children-dropped:
+    unit: children
+    cumulative: true
+    description: children worse than their parent, dropped (the refused among them); a running total
+    sensor:
+      run: ${lib} modelling_oneplusone children-dropped
+      every: ${every}
+  children-refused:
+    unit: children
+    cumulative: true
+    description: children whose bits were no worse but whose blunt share was (more events unexplained or broken), refused; a running total
+    sensor:
+      run: ${lib} modelling_oneplusone children-refused
+      every: ${every}
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_oneplusone fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_oneplusone keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_oneplusone unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_oneplusone violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+auxiliaries:
+  success-rate:
+    unit: share
+    description: the share of the last 20 children kept (no worse than their parent); 0.2 before any child
+    driven-by: [-stock.log-step-size, +flow.children-adopting, -flow.children-discarding]
+    sensor:
+      run: ${lib} modelling_oneplusone success-rate
+      every: ${every}
+  parent-unexplained:
+    unit: "1"
+    description: the parent's blunt share on the newest sampled events - unexplained, or breaking an invariant (no key, a constant key, one event an object, families naming none of each other's objects, objects born twice or merged)
+    driven-by: [-flow.children-adopting]
+    sensor:
+      run: ${lib} modelling_oneplusone parent-unexplained
+      every: ${every}
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_oneplusone coverage
+      every: 1m
+flows:
+  step-size-changes:
+    to: log-step-size
+    two-way: true
+    unit: ln-sigma
+    function: tune
+    description: the step-size controller's steps (up when more than 1 child in 5 is kept, down when fewer)
+    driven-by: +auxiliary.success-rate
+    sensor: {changes: net, over: 10m, every: "${every}"}
+  children-adopting:
+    to: children-kept
+    function: mutate
+    description: children kept, each the new parent
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  children-discarding:
+    to: children-dropped
+    function: mutate
+    description: children dropped
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  children-refusing:
+    to: children-refused
+    function: mutate
+    description: children refused by the blunt share (better bits, more events unexplained or broken)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+goals:
+  one-fifth-success:
+    auxiliary: success-rate
+    hold: "== 0.2"
+    tolerance: 0.1
+    description: "Rechenberg's 1/5 success rule: about one child in five is kept. More: sigma is too timid, so it grows; fewer: too bold, so it shrinks"
+  parent-explains:
+    auxiliary: parent-unexplained
+    hold: "<= ${coverage}"
+    description: the parent leaves at most ${coverage} of the newest sampled events unexplained or broken
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  evolver:
+    type: program
+    function: mutate
+    description: the (1+1) evolution strategy - one child a generation (1 + Poisson(sigma) random changes to the parent's kinds), scored with the parent on the newest sampled events, kept when its bits and its blunt share are no worse; a changed parent drafted as candidates
+    goal: parent-explains
+    run: ${lib} modelling_oneplusone evolve --seed ${seed} --seconds ${seconds} --generations ${generations} --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.parent-unexplained
+    out: flow.children-adopting
+  step-size-controller:
+    type: program
+    function: tune
+    description: steps ln sigma by gain x (success-rate - 0.2) while goal one-fifth-success is missed (integral action, the 1/5 success rule)
+    goal: one-fifth-success
+    run: ${lib} modelling_oneplusone step-size --gain ${gain}
+    every: ${every}
+    timeout: 1m
+    in: +auxiliary.success-rate
+    out: flow.step-size-changes
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_oneplusone profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_oneplusone keys --fitness ${fitness} --seed ${seed}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_oneplusone candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_oneplusone validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_oneplusone write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_oneplusone drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}
