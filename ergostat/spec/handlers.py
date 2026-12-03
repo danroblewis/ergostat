@@ -1009,6 +1009,16 @@ def _digest(e: dict) -> str:
     return hashlib.sha1(json.dumps([e.get("type"), e.get("data")], sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def _reads_item(ek) -> bool:
+    """Whether a kind of event's values or key name ``item`` (the object as it was before the event), kept on it."""
+    got = ek.__dict__.get("_reads_item")
+    if got is None:
+        trees = [getattr(v, "tree", None) for v in [*(ek.fields or {}).values(), *(ek.key or ())]]
+        got = ek.__dict__["_reads_item"] = any(isinstance(n, ast.Name) and n.id == "item"
+                                                for t in trees if t is not None for n in ast.walk(t))
+    return got
+
+
 def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None, str | None]:
     """One plain-data event applied to object ``it`` by projection ``kind``: the first kind of event whose ``when:``
     holds takes it, and its entry's values fold into their fields. What changed ``(op, path, before, after, rule)``,
@@ -1028,8 +1038,9 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
             return [], None, None, ek.name
         acc[SEEN] = (seen + [h])[-SEEN_MOST:]
     env = {**env_of(e, kind), "functions": kind.functions or {}, "id": getattr(it, "id", None),
-           "item": {"state": it.state, "id": getattr(it, "id", None), **copy.deepcopy(it.fields)},   # the item as it
-           "_seed": f"{e.get('id') or _digest(e)}|{getattr(it, 'id', None)}", "_event": e.get("id")}  # was before it
+           "_seed": f"{e.get('id') or _digest(e)}|{getattr(it, 'id', None)}", "_event": e.get("id")}
+    if _reads_item(ek):                              # the item as it was before this event (copied only when read: a
+        env["item"] = {"state": it.state, "id": getattr(it, "id", None), **copy.deepcopy(it.fields)}   # long list each
     t_own = (env["time"] if isinstance(env["time"], (int, float)) else e.get("time")) \
         if getattr(kind, "own_time", None) is not None else None     # by event time when it names one; else in order
     times = dict(acc.get(TIMES) or {})
