@@ -313,6 +313,7 @@ ARGVS += [["modelling_adaptive_gain", "keys"]]
 ARGVS += [["modelling_kalman", "fold"], ["modelling_kalman", "estimate"], ["modelling_kalman", "flows"]]
 ARGVS += [["modelling_oneplusone", c] for c in ("keys", "evolve", "step-size")]
 ARGVS += [["modelling_naive_bayes", "learn"]]
+ARGVS += [["modelling_spsa", "evaluate"]]   # (modelling_gradient, modelling_spsa, modelling_kiefer_wolfowitz: one parser)
 
 
 def options(monkeypatch, extra: str | None = None) -> dict[str, set[str]]:

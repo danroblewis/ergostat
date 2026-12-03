@@ -74,6 +74,8 @@ LIB_EXEC_FLAGS = frozenset({
 LIB_EXEC_FLAGS |= {"--uncertainty", "--quarantine"}   # modelling_active
 LIB_EXEC_FLAGS |= {"--generations", "--seconds", "--population"}   # modelling_genetic
 LIB_EXEC_FLAGS |= {"--batch"}   # modelling_naive_bayes, modelling_lda
+LIB_DATA_FLAGS |= {"--seed", "--tol", "--lr", "--momentum", "--spread", "--alpha", "--gamma", "--a", "--c", "--A", "--margin"}   # modelling_gradient/_spsa/_kiefer_wolfowitz
+LIB_EXEC_FLAGS |= {"--steps", "--sample", "--draws"}   # modelling_gradient/_spsa/_kiefer_wolfowitz
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
 LIB_DATA_FLAGS |= {"--seed", "--gain"}; LIB_EXEC_FLAGS |= {"--seconds", "--generations", "--events"}   # modelling_oneplusone

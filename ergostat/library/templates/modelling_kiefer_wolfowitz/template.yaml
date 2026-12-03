@@ -1,0 +1,488 @@
+template: modelling_kiefer_wolfowitz
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, with the inference's structure relaxed to real numbers (its thresholds, each key choice, each join, two switches) and improved by Kiefer-Wolfowitz stochastic approximation - each step moves one weight at a time by plus and minus c_k (the others held), scores both structures on the bounded sample, takes the central finite difference (L+ - L-) / (2 c_k) as that weight's gradient, and steps theta by a_k times the whole gradient - two evaluations a weight a step; the best structure's rounding is what is run and written. Use it instead of modelling, not beside it.
+reading: |
+  The structure, relaxed (Kiefer-Wolfowitz stochastic approximation (a finite difference per weight)): modelling2's inference makes discrete choices and compares numbers with
+  thresholds; here each is a weight theta (numbers/relax.py): the thresholds (fitness, the key and join tests'
+  false discovery rates, the key's effect-size floor, the join's overlap) through a sigmoid into their ranges, two
+  switches (state field by the score, message ids second), a softmax over each large class's key fields that passed
+  the key tests, and a sigmoid on each join near its threshold. Its loss is the bounded sample's description length
+  in bits an event under the rounded structure (minus the Bayesian score: each projection's prior and prequential
+  code, unexplained events at their raw code, broken invariants as penalties), shown as structure-loss and as
+  loss-gain, its share under modelling2's defaults. The method improves it by Kiefer-Wolfowitz stochastic approximation: each step moves one weight at a time by plus and minus c_k (the others held), scores both structures on the bounded sample, takes the central finite difference (L+ - L-) / (2 c_k) as that weight's gradient, and steps theta by a_k times the whole gradient: two evaluations a weight a step.
+  Its loop: probes-due counts the step's evaluations not yet in; the probe-scorer scores them while its goal is
+  off; probes-scored counts a step whose evaluations are all in, and the updater makes its update. The gains
+  are schedules of the steps since the data last changed (the record read grown by a quarter): they restart then,
+  theta carried over. It rests after patience steps with no better structure, or after steps steps. Every
+  structure scored could be written; the best is kept, and the key finder, validator and drift checker run
+  modelling2's programs under it (its thresholds, forced keys and joins, its fitness): keys-due counts a better
+  structure not yet run. The rest is modelling2's, as follows.
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling (check says so): its parts keep the names written here, in a
+  system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_kiefer_wolfowitz
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # seed: 0                     # the seed of the method's random draws
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    description: the seed of every random draw the method makes (the same seed and record, the same structures tried)
+  steps:
+    type: integer
+    default: 20
+    min: 1
+    max: 10000
+    description: the steps the method takes at most after the data last changed, before it rests until the data changes again
+  patience:
+    type: integer
+    default: 3
+    min: 1
+    max: 1000
+    description: steps with no better structure (by a thousandth of modelling2's loss) before the method rests until the data changes
+  sample:
+    type: integer
+    default: 3000
+    min: 300
+    max: 30000
+    description: the events of the bounded sample (whole objects) each structure is scored on; never the whole record
+  margin:
+    type: number
+    default: 0.01
+    min: 0
+    max: 0.5
+    description: the share of modelling2's own loss a structure must be under before it is run and written instead of modelling2's (the sample's loss is an estimate; a smaller gain keeps modelling2's structure)
+  gain:
+    type: number
+    default: 0.5
+    min: 0.01
+    max: 5
+    description: a, the first step's largest move of a weight (in log-odds; the first gradient sets the scale); a_k = a (1+A)^alpha / (k+1+A)^alpha
+  perturbation:
+    type: number
+    default: 1
+    min: 0.05
+    max: 4
+    description: c, how far each probe moves its weight either way (in log-odds; a choice at its start flips under c = 1); c_k = c / (k+1)^gamma
+  stability:
+    type: number
+    default: 0
+    min: 0
+    max: 1000
+    description: A, the stability constant slowing the gain's first fall
+  alpha:
+    type: number
+    default: 0.602
+    min: 0
+    max: 1
+    description: how fast the gain a_k falls with the steps k since the data last changed (0 keeps it constant)
+  gamma:
+    type: number
+    default: 0.101
+    min: 0
+    max: 1
+    description: how fast the probe's reach c_k falls with the steps k
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling2 fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched; and a better structure found, not yet run
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling2 unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling2 violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  probes-due:
+    unit: probes
+    description: "the step's probes not yet scored: each weight moved by +c_k and by -c_k, the others held (two a weight); 1 when the schedule is due to restart (the data changed)"
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz due
+      every: ${every}
+  probes-scored:
+    unit: steps
+    description: "steps whose probes are all scored, waiting for their update (0 or 1)"
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz ready
+      every: ${every}
+  steps-taken:
+    unit: steps
+    description: the method's steps since the data last changed (its schedule's k)
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz steps
+      every: ${every}
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling2 coverage
+      every: 1m
+  structure-loss:
+    unit: bits/event
+    description: the best structure's description length on the bounded sample, in bits an event (lower is better)
+    driven-by: [-stock.steps-taken]
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz loss
+      every: ${every}
+  loss-gain:
+    unit: "1"
+    description: the share by which the best structure's loss is under modelling2's own (its defaults' structure on the same sample)
+    driven-by: [-auxiliary.structure-loss]
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz gain
+      every: ${every}
+  gain-now:
+    unit: "1"
+    description: "a_k, the gain now, in units of the first step's scale (a falling schedule of the steps since the data last changed)"
+    driven-by: [-stock.steps-taken]
+    sensor:
+      run: ${lib} modelling_kiefer_wolfowitz rate
+      every: ${every}
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  probes-proposed:
+    to: probes-due
+    description: "probes proposed (the stock's rises)"
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  probes-measured:
+    from: probes-due
+    function: score
+    description: "probes scored (the stock's falls)"
+    driven-by: +stock.probes-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  updates-applied:
+    from: probes-scored
+    function: update
+    description: "updates made (the stock's falls)"
+    driven-by: +stock.probes-scored
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  steps-counted:
+    to: steps-taken
+    description: "steps taken (the stock's rises; it starts again at 0 when the data changes)"
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  schedule-restarted:
+    from: steps-taken
+    description: "the steps forgotten when the data changes and the gain schedule starts again (the stock's falls)"
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  probes-clear:
+    stock: probes-due
+    hold: "<= 0"
+    tolerance: 0
+    description: "the step's probes scored"
+  probes-applied:
+    stock: probes-scored
+    hold: "<= 0"
+    tolerance: 0
+    description: "every scored step's update made"
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling2 profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_kiefer_wolfowitz keys
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling2 candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling_kiefer_wolfowitz validate
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling2 write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_kiefer_wolfowitz drift
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  probe-scorer:
+    type: program
+    function: score
+    description: "scores the step's probes, as many as its time allows: each probed structure run as modelling2's key search on the bounded sample and scored (its description length in bits an event, with penalties for broken invariants); restarts the schedule when the data changed"
+    goal: probes-clear
+    run: ${lib} modelling_kiefer_wolfowitz evaluate --seed ${seed} --steps ${steps} --patience ${patience} --sample ${sample} --margin ${margin} --a ${gain} --c ${perturbation} --A ${stability} --alpha ${alpha} --gamma ${gamma} --budget 20
+    every: ${every}
+    timeout: 5m
+    in: +stock.probes-due
+    out: flow.probes-measured
+  updater:
+    type: program
+    function: update
+    description: "the update, once every probe is scored: each weight's central finite difference (L+ - L-) / (2 c_k), theta moved by a_k, the next step's probes made"
+    goal: probes-applied
+    run: ${lib} modelling_kiefer_wolfowitz update --seed ${seed} --steps ${steps} --patience ${patience} --sample ${sample} --margin ${margin} --a ${gain} --c ${perturbation} --A ${stability} --alpha ${alpha} --gamma ${gamma}
+    every: ${every}
+    timeout: 1m
+    in: +stock.probes-scored
+    out: flow.updates-applied
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

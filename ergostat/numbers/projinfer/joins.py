@@ -48,6 +48,7 @@ GAIN = 0.5                 # how far from chance to always the objects naming on
 SKETCH = 64                # values of smallest hash a side is paired by
 SHUFFLES = 8               # the chance baselines of the order test
 SPACE = "\x1d"
+OVERRIDE: dict = {}        # (a, b) -> kept, whatever the test says (empty in modelling2; the relaxed searches' rounded joins)
 
 
 def _lc(a: int, b: int) -> float:
@@ -75,8 +76,9 @@ def tail(x: int, U: int, K: int, n: int) -> float:
     return min(1.0, tot)
 
 
-def bh(ps: list[float], q: float = Q) -> set[int]:
-    """The indexes of ``ps`` kept at false discovery rate ``q`` (Benjamini-Hochberg)."""
+def bh(ps: list[float], q: float | None = None) -> set[int]:
+    """The indexes of ``ps`` kept at false discovery rate ``q`` (Benjamini-Hochberg; None: ``Q`` as it is now)."""
+    q = Q if q is None else q
     order = sorted(range(len(ps)), key=lambda i: ps[i])
     m, cut = len(ps), 0
     for k, i in enumerate(order, 1):
@@ -187,6 +189,9 @@ def test(sets: dict, U: Counter, cand: set) -> dict:
         e = out[keys[i]]
         e["significant"] = True
         e["kept"] = e["contained"] >= FLOOR
+    for k, keep in OVERRIDE.items():
+        if k in out:
+            out[k]["kept"] = keep
     return out
 
 

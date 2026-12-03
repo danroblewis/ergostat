@@ -200,6 +200,7 @@ WINDOW: tuple | None = None   # the record read's first and last times (the stor
 LABELS: dict = {}
 FAM_ST: dict = {}          # a family's name -> (source, type)
 EVENT_IDS: set = set()
+FORCE: dict = {}           # class -> the field forced as its key (empty in modelling2; the relaxed searches' rounded key choice)
 COARSE: dict = {}
 UNIT = None                # the record's classes by source, for the key search over combinations (keys.Unit)
 
@@ -1232,7 +1233,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
         src = "@" + c.split("/")[0]               # and its source's: a small type keyed as its source's others are
         s = subject(rows, times, ix, vc, frozenset(envelope),
                     [p for p, _ in votes[fam].most_common()] + [p for p, _ in votes[src].most_common()],
-                    fam_keys.get(c))
+                    FORCE.get(c) or fam_keys.get(c))
         if s:
             subj[c] = s
             if composite_key(s):
