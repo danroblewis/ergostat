@@ -5002,6 +5002,26 @@ number to a fractional power and an overflow are each taken as 0 and counted, an
 say which equation did it how often (write `ZIDZ(a, b)` where 0 is meant); a value past 10¹² is
 clamped and makes the run not valid.
 
+**Live equations** (2026-12-02, F2; `spec/livedyn.py`, docs/proposals/live-equations.md). The engine works the
+equations out as it runs, not only in the replay: every flow and auxiliary with an equation that no sensor reads (and no
+block sets), whose parameters have values, is a live value at each pass, so a goal on it is judged, a block reads it and
+`${aux.NAME}` names it; and every stock with no sensor whose flows all have a value (an equation, a sensor, a `rate:`)
+is integrated live from them, from its `initial:` (else 0). The step is the clock, in hours, as the replay's (a quarter
+of the fastest time constant); the delays keep their stages between passes. A sensor's reading always wins over an
+equation. Each live value is kept as `live/KIND.NAME` in the metrics store (a live stock resumes from it after a
+restart); an equation reading a part with no value yet is not shown, and a stock with a flow unknown is held.
+
+```yaml
+stocks:
+  temperature: {unit: degrees, initial: 100}        # no sensor: integrated live
+flows:
+  cooling: {from: temperature, driven-by: +stock.temperature, equation: cooling-rate * stock.temperature}
+auxiliaries:
+  fitness-trend: {driven-by: +auxiliary.fitness, equation: "SMOOTH(auxiliary.fitness, trend-time)"}   # trend-time: a parameter, 10min
+goals:
+  cool: {stock: temperature, hold: "<= 5"}          # judged live
+```
+
 **Every number says where it comes from**, its **provenance**: *declared* (its value is written
 here), *estimated* (fitted from the record, with how well, from how many points, and when: kept in
 the state directory, section 12b), or *unknown* (no value yet). The page and `ergostat explain`
@@ -7442,7 +7462,7 @@ where the error is 0.
 
 - **missing feedback**: a goal no block serves (a block whose work reaches it through events or SQL says so with
   `affects:`, section 9.1);
-- **unjudgeable goal**: a goal on something with no sensor;
+- **unjudgeable goal**: a goal on something with no sensor (and not worked out live from its equation, section 7b);
 - **heading for a limit**: a stock with a `limit`, growing, and no goal: time to failure;
 - **no visible effect**: a block with no output;
 - **acting on its own**: an actuator nothing commands (an open loop);

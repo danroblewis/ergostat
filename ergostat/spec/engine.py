@@ -236,6 +236,7 @@ class Engine:
         self.stale_parts: dict[str, float] = {}
         self.stale: dict[str, float] = {}
         self.observer: Observer | None = None
+        self.live_dyn = None                           # the equations worked out live, and the stocks integrated (livedyn.py)
         self.observing = True
         self.born = time.time()                        # (or when it last woke: nothing is stale before it could be read)
         self.clock_at = (self.born, time.monotonic())
@@ -565,11 +566,13 @@ class Engine:
                 w = self._wiring()
                 if full:
                     self.measure(newest)
+                    self.live_equations(now, rows)
                     self.observe(now, rows, events)
                     self.staleness(now, events, mono)
                     self.goals(now, causes, crossed, out=events)
                 else:
                     keys |= self.measure(newest, changed)
+                    keys |= self.live_equations(now, rows)
                     keys |= self.observe(now, rows, events) | self.staleness(now, events, mono)
                     series |= changed
                     goals_set |= {g for k in keys for g in w["goals_of"].get(k, ())} | per_moved
@@ -823,6 +826,33 @@ class Engine:
                              data={"decision": said[0] if said else f"{verb}{(': ' + ', '.join(cmd)) if cmd else ''}",
                                    "why": said[1] if said else f"{b.type} {b.name} → {v:g}", "block": b.name, "value": v})
             self.cause[b.name] = ev["id"]
+
+    # ---- live equations (livedyn.py, SPEC §7b)
+
+    def live_equations(self, now: float, rows: list) -> set[str]:
+        """The model's equations worked out at the pass's time, and its unsensed stocks integrated from their flows, as
+        signals (a sensor's reading wins: those parts are not live). Returns the signals that changed. Nothing for a model
+        with no equation."""
+        from . import livedyn
+        ld = self.live_dyn
+        if ld is None or ld.spec is not self.spec:
+            if livedyn.plan_of(self.spec) is None:
+                self.live_dyn = None
+                return set()
+            m = self.p.measurements
+            ld = self.live_dyn = livedyn.Live(self.spec, getattr(m, "latest", None), carry=ld)
+        if not ld:
+            return set()
+        got = ld.step(now, self.signals)
+        if (read := self._measured(self.spec)) is not None:       # a shard: its own, and what they read (SPEC §9.8)
+            got = {k: v for k, v in got.items() if tuple(k.split(".", 1)) in read}
+        changed = set()
+        for k, v in got.items():
+            if self.signals.get(k, MISSING) != v:
+                self.signals[k] = v
+                changed.add(k)
+        rows.extend(ld.rows(now, got))
+        return changed
 
     # ---- the observer (observer.py, SPEC §9.6)
 

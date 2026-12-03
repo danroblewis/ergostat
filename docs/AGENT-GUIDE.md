@@ -465,7 +465,9 @@ The essentials:
 
 - **Dynamics**: stocks named as quantities with natural units; ages and ratios as auxiliaries; an equation on
   every flow but the measured arrivals, its numbers parameters with units and `estimate: true`; four to nine stocks
-  a system.
+  a system. Equations run live (SPEC §7b, *Live equations*): an unsensed auxiliary's `SMOOTH`/`EXP`/`MIN` and an
+  unsensed stock integrated from its equation flows are values a goal is judged on and a block reads, so a continuous
+  quantity (a temperature, a smoothed fitness, a decaying gain) is an equation, not a fold or an SQL window.
 - **Blocks**: one goal per loop with `hold:` and `tolerance:` written (an item step's queue `"<= 0"`, tolerance 0:
   a step that takes items works only while its goal is off); a described sensor and collector; one block per step
   with `out:`; person and AI steps typed as such, on declared agents; cascades set setpoints; no `process:` that was

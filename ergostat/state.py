@@ -81,6 +81,10 @@ def stock_value(project, stock: str, at: float | None = None) -> dict:
         if got and (best is None or got[0] > best[0]):
             best = (got[0], got[1], s.name)
     if best is None:
+        for kind in ("auxiliary", "stock", "flow"):         # no sensor: worked out live from its equations (livedyn.py)
+            got = _latest(project, f"live/{kind}.{stock}", at)
+            if got:
+                return {"value": got[1], "at": got[0], "sensor": None, "live": True}
         return {"value": None, "at": None, "sensor": None}
     return {"value": best[1], "at": best[0], "sensor": best[2]}
 

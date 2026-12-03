@@ -5,6 +5,7 @@ for its limit, a critical goal decaying); those take a project."""
 from __future__ import annotations
 
 from .ir import Ref, Spec, collector, template_made
+from .livedyn import live_parts
 from .load import Problem
 
 
@@ -20,7 +21,8 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
         lp = spec.loop(name)
         what = g.of
         target = spec.measured(what.kind).get(what.name)
-        has_sensor = bool(target and target.sensors) or (what.kind == "flow" and target and target.rate is not None)
+        has_sensor = bool(target and target.sensors) or (what.kind == "flow" and target and target.rate is not None) \
+            or f"{what.kind}.{what.name}" in live_parts(spec)     # worked out live from its equation (livedyn.py)
         if not has_sensor:
             say("unjudgeable-goal", f"goal {name}: {what} has no sensor, so nothing can tell whether the goal holds",
                 g.where, f"goal.{name}")
