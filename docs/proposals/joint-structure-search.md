@@ -1,0 +1,400 @@
+# Joint structure search: projections, stocks, flows, loops and cascades judged together
+
+> **Status: PROPOSAL, 2026-12-03.** Nothing of the search is built. What is built is its ground truth: three simulated
+> systems with known dynamics and a scorer for them (research/projection-inference/bench, `dyngen.py`, `dynscore.py`;
+> README *Dynamics*), and a baseline row on it. Every stage below is measured there before it is kept.
+
+## 1. The idea
+
+Modelling today infers **projections** from the raw event record (modelling2 and its 22 strategy templates), and one
+template (modelling_least_squares, stage 2) then fits **stocks and flows** to each projection's states, one projection at
+a time. Nothing infers a **control loop**. The owner wants all of it inferred from the record, and wants the layers to
+judge one another, improved together by one search:
+
+- the best projections are ones that can be used as several stocks;
+- the best stocks have flows between them;
+- the best stocks and flows conserve quantity with the fewest cloud inflows and outflows;
+- the best control loops are built on good stocks and projections;
+- the best stocks and projections are those that support meaningful, verifiable control loops;
+- the best loops stack as cascades. Those are also the likeliest to be there: systems that persist are regulated.
+
+This proposal says how: one score over every layer (section 3), one current system changed a move at a time (section
+2), the keys at the core (section 4), and the moves, their sizes and the valleys between them (sections 7 and 8). It is
+expressed on ergostat's own primitives (section 9), stays cheap on a long record (section 11), and is built in stages,
+each measured on the bench (section 12).
+
+**What the bench says today** (README *Dynamics*, held-out seeds): stage 2 on modelling's projections finds every stock
+and flow of an object's states when the projection is found (precision 1.0, conservation residual 0.00 to 0.03), but
+no quantity stock (units on hand: a sum of `qty` fields), no loop, no cascade (depth 0 of 2), and it predicts worse than
+persistence one bin ahead (skill -0.26 to 0.15). Given the true projections it is no better at prediction (-0.40 to
+0.18). The missing piece is not the projections. It is the coupling between them: service runs as idle agents allow,
+launches as the scaler decides, purchases as the review decides. Those couplings are the loops.
+
+## 2. One current system, changed one move at a time
+
+The search never proposes whole candidate systems to choose between, except in one place (challengers, section 8).
+
+- **There is always exactly one current system**: the projections, stocks, flows, loops and cascades the model has now,
+  declared or inferred.
+- **A candidate is the current system plus a change**, or a small set of changes made together (a compound move).
+- **The feedback is the whole system's held-out score** with the change against without it. The proposal is local; the
+  judgement is global. A split that makes the projections worse is still taken when the system as a whole predicts the
+  record better with it.
+- **Each change re-scores only its dependency cone**: a projection, then the stocks counted from it, then the flows
+  touching those stocks, then the loops sensing or acting on them, then their cascade. Everything outside the cone keeps
+  the score it had. Since the score is a sum of per-part terms (section 3), the system's new score is the old one minus
+  the cone's old terms plus its new terms.
+
+**A worked example** (illustrative numbers, in bits over the held-out windows; fewer is better). On `autoscale`, suppose
+modelling first finds one projection keyed by the instance id, which takes the instance events and also the jobs'
+`started` and `finished` events (they carry the instance). The move: split the jobs' events into a projection of their
+own, keyed by the job id (the events stay about their instance too: membership in both, section 5).
+
+| layer | what changes | bits |
+|---|---|---:|
+| projections | one more projection and its key to state (prior); the job events coded by job, the submitted events now explained | +140 |
+| stocks | two new stocks to state: queued jobs, running jobs | +30 |
+| flows | arrivals, start and finish coded as counts given the stocks; the jobs' conservation closes (queued + running only change by them); the arrivals' cloud is one flow, measured | -410 |
+| loops | the scaler: its decisions coded from the queued jobs' error, lag 5 minutes, sign + | -380 |
+| cascades | the group's launches coded from the desired count the scaler set | -220 |
+| **the system** | | **-840** |
+
+On projections alone the split costs 140 bits and would be refused. Judged as a system it saves 840 and is taken.
+
+## 3. One score across the layers
+
+**The proposal: one code of the raw events, in bits, held out (prequential), plus the bits to state the structure.**
+Fewer is better. This is minimum description length (MDL) with a prequential likelihood: every window is coded with
+what was fitted before it, so the likelihood is held-out prediction by construction, and the prior (the structure's
+description) is what each part costs to say. Each layer earns its place only by making the record cheaper to code by
+more than it costs to state.
+
+What each layer codes, always of the same raw events:
+
+| layer | codes | from | exists today |
+|---|---|---|---|
+| projections | which object an event is about, its kind given the object's state, its values given the object | `projinfer/score.judge` (one prequential code of every event, the blunt invariants, held-out prediction on fresh objects) | yes |
+| stocks | nothing on their own: a stock is a count (or a sum of a field) over a projection's objects in a state, a function of the events. It is stated (prior bits) and earns only through the flows and loops that use it | the count is `projflows`, the measured stock | the counts, yes |
+| flows | how many events of each flow's kind fall in each bin (a count, coded by its law given the stocks before the bin); the stock's change then follows by conservation, and what does not is the residual, coded as a cloud flow of its own at its own cost | `lsqdynamics` (laws by least squares), `leastsq.Normal` (sums), `discovery.py` (kalman_lna: flows between stocks, hidden stocks, drivers, limits) | per projection, yes; across projections, no |
+| loops | each decision of a controller (a valve's events, or a decision event's value) given the sensor's error, a lag and a sign | `blockmodels.py` (identified block models), `identify.py` (is the record informative enough), `closedloop.py` | for declared blocks, yes; inferred, no |
+| cascades | the inner loop's setpoint (a field of the outer decisions) given the outer loop's error | | no |
+| readings | a gauge's value given the stock it reads | `fit.py` (the replay's error) | yes |
+
+The projection layer already codes an event's timing by the time since its object's last event. Where a flow's law
+codes the counts per bin, that timing code is replaced by the count code for the flow's kind of event, so no event's
+time is coded twice.
+
+**Why this and not separate scores per layer.** The owner's list says each layer is judged by the next one up. A
+single code of the same events makes that literal: a projection that can serve as several stocks is better because the
+flows between those stocks shrink the code; a stock with flows is better because conservation makes its change free; a
+loop on good stocks is better because the decisions become predictable. Weighting separate scores would need weights
+nobody can defend; bits add.
+
+**Why not something else.** Held-out skill against persistence (the bench's `skill`) is what an owner reads, and the
+bench reports it, but it is not additive over parts and is undefined for a stock that never moves (section 6). BIC is
+the same idea with a cruder price per parameter; the prequential code prices a parameter by what it actually costs
+to learn, and `projinfer` already scores in it. A likelihood from a Kalman filter (kalman_lna) is one way to compute the
+flows' code on continuous readings and fits inside this one.
+
+**How it avoids circular reward.** A layer could invent structure that only explains itself: a stock defined so that it
+is easy to predict, a loop whose "decisions" are its own sensor delayed. Three rules close that off:
+
+1. **The data are fixed.** Every layer codes the same raw events. No layer can add an observation stream of its own
+   making: a stock is a function of the events, so defining one adds no data to predict, only bits to state it.
+2. **Each event is coded once**, at the layer that explains it best, never by two layers. A loop's decisions are events
+   (the valve's events, or the decision events); they are coded by the loop or by their flow's law, not both.
+3. **A loop's decisions must be events a valve made** (a flow's kind of event, or a decision event that names a
+   setting), and its sensor must be a stock read before them (the lag at least one bin). A series that only echoes its
+   sensor later (the `workqueue` decoy, dashboard views following the queue 30 minutes late, r 0.72) is not a
+   decision and cannot be one: nothing flows from it.
+
+**Survivorship as a prior.** Systems that persist are regulated, so a closed loop is likelier before any data than the
+same parts open. In the prior, a stock and flow that close a loop are stated with a discount (their description bits
+less `b_loop`), and a loop nested in a cascade with a further `b_cascade`. Open structure (a stock with no loop, a cloud
+flow) is kept and scored at full price: worth less than closed loops, never removed for being open. Two more signs of
+regulation steer where the search looks first, without scoring: a stock that stays bounded while its inflow is
+disturbed (the queue through a surge), and decision events whose values move with a stock's distance from a constant.
+`b_loop` and `b_cascade` are tuned on the bench's tuning suite only.
+
+**Two terms beyond prediction** (section 6): dormant structure is exempt from removal, and the extreme-conditions tests
+(`extremes.py`) are part of the score, each failure charged a fixed number of bits.
+
+## 4. Keys are the core
+
+The one thing ergostat asks of the owner's events is that they carry the keys that name their objects. So most of the
+search is exploring and organising the **key space**, composite keys above all.
+
+- **A key (a set of fields, on the kinds of event it is read from) is the key of at most one projection.** Two
+  exceptions: during a replacement (old and new side by side in shadow, section 8), and a split the key space justifies
+  (the same value naming two kinds of object, each with its own kinds of event: a CI run and the rollout named by its
+  number, `shared` in the bench).
+- **A projection is never split because it is large.** Whether two groups of events are one kind of object is decided
+  by their keys (which events share key values, the inclusion dependencies `joins.py` finds), never by how many events
+  there are or by an attribute that tells them apart.
+- **Key moves** are the core moves: re-key a projection (a field set for another), extend a key (one field to two: a
+  ticket's number restarts in each org), shrink one, take a key from inside text (templates), join two projections whose
+  keys' values are contained one in the other.
+
+**What modelling2's drafting does today** (read, not changed: projinfer is another agent's now):
+
+- Stage 1 (`infer.split_classes`) splits a family of events (a source and a type) into classes by a low-cardinality
+  field that explains which fields the events have (their shape). Its `min_part` (5 events a value) is a floor on a
+  class's size, not a split by size.
+- Drafting (`draft._conditions`) drops from a kind's condition any discriminator that is an attribute of the object (a
+  ticket's priority), and `draft.py` line 333 then skips a kind whose remaining condition is one already drafted ("split
+  only by an attribute"): it refuses to split a projection by an attribute. The variant `main` ("its largest class
+  alone") is one of the alternatives of one candidate, chosen between by the score, not a split.
+- I found no split of a projection by its size. One place to look at again under the rule: `prototypes.classer` (the
+  knn, lvq and nearest-centroid templates) splits a family "by the field whose values tell its kinds apart best"
+  (`AGREE` 0.8, `MIN_PART` 5). The kinds come from the events' shapes, but the field it splits by may be an attribute.
+- The rule "one key, one projection" is not enforced as a rule anywhere I found: two candidates keyed by the same field
+  set can both be drafted when `joins.py` finds no inclusion between their classes. The judge picks between
+  alternatives, but nothing refuses the pair.
+
+## 5. Membership
+
+An event may belong to several projections (infer.py step 3 already makes one: an assignment is about its order, its
+courier and its vehicle). The goal is that **every event is in at least one projection**. An unexplained event
+(`unexplained.why`: taken by none, or read but with no kind or no key) is the floor to get off, not a push toward one
+projection an event. The score never charges an event for being in several projections: each projection codes what it
+explains of the event (its object, its state change), and the raw cost of an event is paid only when no projection
+explains it.
+
+## 6. Good structure, layer by layer: measurable tests
+
+Each heuristic is a test the search runs on a change's cone; most are already in ergostat.
+
+| layer | test | measured by | exists |
+|---|---|---|---|
+| projection | codes its events shorter than raw, held out; no blunt invariant broken (born mid-life, reborn, moves out of a finished state, an attribute changing) | `projinfer/score.judge` | yes |
+| projection | its key is the key of no other projection (section 4) | a check over the candidates' keys | no |
+| projection | used by stocks: how many of its states are stocks with flows | the cone | no |
+| stock | counts a projection's objects in a state (or sums a field of them) | its definition | yes |
+| stock | has an inflow and an outflow (one fed and never drained is a sink: the cloud) | the structure | partly (`craft`: `no-equation`) |
+| stock | changes only by its flows: the conservation residual near 0 | `lsqdynamics.balance` (R², residual share), the bench's `conserv` | yes |
+| flow | its law predicts its counts better than its mean, held out | `lsqdynamics.held_out`, `verify.py` | yes |
+| flow | the cloud share: what the stock's flows leave unexplained, a cost, shown as a cloud flow, never dropped (invariant 7) | `balance`, `discovery.balances` (hidden stocks) | yes |
+| loop | the action follows the error: a consistent sign and lag, on held-out time | an identified block model (`blockmodels.py`), `identify.py` (is the record informative) | for declared blocks |
+| loop | rests on good stocks: its sensor passes the stock tests above | the cone | no |
+| loop | not a decoy: its decisions are a valve's events, its sensor read before them | section 3, rule 3; the bench's `decoy` | no |
+| loop | hysteresis, anti-windup and a stall held where the record shows them | `craft` notes (`onoff-no-hysteresis`, `process-not-identified`), CONTROL-PATTERNS | for declared blocks |
+| cascade | the outer decisions predict the inner setpoint, held out | | no |
+| cascade | the nesting holds out of sample: the inner loop's gain from its error, with the setpoint as the outer sets it, no worse than with it held | `closedloop.py` (the model run ahead with its loops) | partly |
+| any | it behaves under extremes (section 6.1) | `extremes.py` | yes |
+| any | parts drawn alike are one part | `craft` (`projections-alike`), `scorecard.py` | yes |
+| any | which loops drive behaviour, and when | `dominance.py` (Loops That Matter) | yes |
+
+`scorecard.py` (a change set judged as a whole: findings, chain pieces, coherence, craft, fit) is the place these
+come together for a change; the joint score is its fit term made to cover every layer.
+
+### 6.1 Dormant stocks
+
+The owner has stocks that sit at 0 for long stretches: backlogs that build only when a valve fails. Held-out prediction
+gives them no credit (there is nothing to predict while they are 0), and MDL would charge them their description and
+remove them. They must be kept.
+
+- **Dormant structure is exempt from removal moves.** `exercised.py` already says it: a part the record has not
+  exercised is never proposed for removal; it carries a `not-exercised` finding with the span it covers, and the finding
+  clears when it moves. The search carries that rule: a removal move is never proposed for a part with that finding, and
+  a part's score is not charged its description while it is unexercised (it is neither credited nor charged).
+- **The extreme-conditions tests are part of the score.** `extremes.py` runs the closed-loop projection under one
+  condition held (a valve failed, an input at 0 or at many times its rate) and finds what cannot happen in the world: a
+  stock below empty, an outflow from nothing, a stock rising with nothing coming in. Each failure is charged a fixed
+  number of bits. A model without the dormant backlog, with the downstream valve failed, has work vanish or a stock go
+  negative; the model with it piles the work up. So the backlog earns its place by behaving right under the failure it
+  exists for.
+
+## 7. The search
+
+**Moves at three sizes**, all judged on the whole system's held-out score:
+
+1. **Part edits**: split, merge or re-key a projection; extend or shrink a key; add or remove a stock (a state of a
+   projection, a sum of a field); add, remove or re-end a flow; refit a law's form (first order, a limit, order 2).
+2. **Whole-loop moves**: add a loop (sensor, actuator, sign, lag, law), replace one, remove one.
+3. **Structure moves**: nest two loops as a cascade (the outer's decisions as the inner's setpoint), un-nest them.
+
+**Loops are named, first-class objects**: each an item, with its page and history like any object the owner cares
+about, referencing shared parts (a stock may be in two loops; a cascade's middle loop is both an inner and an outer).
+Removing a loop removes only the parts no other loop and no owner's part uses.
+
+**Deletion is a move like any other**, through the same change pipeline (`changepipe.py`): its cost is the highest
+(`COSTS["delete"]` 5); the dry run refuses a dangling reference before a byte is written; a deletion that regresses is
+reverted by policy. **The owner's declared structure is never deleted by the search**: the proposal goes to the Inbox.
+Only inferred structure (stamped `# inferred:`) is removed by policy (invariant 11).
+
+**Replacement** ("loop B supersedes A") is one compound move, judged as the system with B instead of A. Each half alone
+sits in a valley (remove A: worse; add B beside A: B's decisions are already coded by A). After it is accepted, A is
+kept in shadow for a few windows, then removed; it comes back if B regresses. The history records the supersession, as
+modelling2's retired-for-real records a superseded projection today.
+
+**Every move goes through the change pipeline as built** (`changepipe.py`, SPEC §12e3): tried by the judge (a
+projection change simulated on the record after it, `projsim.py`; stocks and flows replayed against persistence) → in
+shadow for `shadow-windows` windows (3; additive changes 0) → the whole-model dry run (`dryrun.py`) → ready, written
+within the churn budget → verified or regressed after `verify-windows` (3) → reverted. What the joint search adds is the
+**score each step uses**: the cone's bits with and without the change, in place of each step's own measure.
+
+**Valleys**: two changes that only pay off together (a split, then the flow between the two halves). Three ways over:
+
+- **Compound moves** from proposers that know such pairs: split + flow, add stock + its inflow and outflow, add loop +
+  its sensor stock, re-key + the flows that depended on the old key.
+- **Tolerance held in shadow**: a change slightly worse is kept in shadow (never written) for a few windows, as
+  annealing accepts a worse state at a temperature; the temperature cools while nothing better follows.
+- **Shadow branches**: a change is accepted into a shadow branch, its follow-ups are tried on the branch, and the branch
+  is accepted (written in steps) or dropped as a whole (section 8).
+
+**Population methods** (genetic, evolution strategies, cross-entropy) hold several candidates at once. Each is stored
+as a **change set against the current system**, never as a full copy; crossover is the union of two compatible change
+sets; each is scored by its cone.
+
+### 7.1 The 22 strategy families as proposers
+
+Today each `modelling_*` template wraps modelling2 and tunes its knobs (thresholds, orders, what to validate first).
+Here they become what proposes and schedules moves, all feeding one search and one score:
+
+| family | role in the joint search |
+|---|---|
+| annealing | the tolerance in shadow: a temperature for accepting a worse change into a shadow branch, reheated on new data |
+| oneplusone, evolution_strategies | the size of moves (how many parts a compound move changes, how far a law's parameter moves), stepped by the 1/5 rule |
+| genetic | a population of change sets; crossover by union; its diversity held by a loop |
+| crossentropy | a distribution over move types and targets, moved toward the moves that paid |
+| halving | successive halving over candidate changes: all scored on a short span, the best half on a longer one, and so on (section 10) |
+| active | scoring spent where the sign of a change's bits is least sure |
+| kalman | each candidate's bits as an estimate with its variance, decided once the variance is small |
+| least_squares | the flows' laws (stage 2) and a cheap surrogate of the judge's verdict, to screen moves before the judge |
+| spsa, kiefer_wolfowitz, gradient, adaptive_gain | continuous parameters: a law's gains, a loop's lag and deadband, `b_loop` (as `param.X`) |
+| knn, nearest_centroid, lvq, lda, naive_bayes, perceptron, passive_aggressive | classifiers that propose: which kinds of event are one kind of object, which field is a key, which (series, events) pair looks like a sensor and a valve (lagged sign, lead) |
+| random_forest, adaboost | ensembles: the proposers' votes combined into one ranking of moves to try |
+
+## 8. How large a change can be
+
+**Explore big, write small.** What the search explores in shadow has no size limit and no churn cost; what it writes is
+capped. Today's pipeline caps only writes (checked in `ergostat/numbers/changepipe.py`): `COSTS` additive 1, modify 2,
+split, merge and re-key 3, delete 5; `DEFAULTS` churn 20 points a day, `shadow-windows` 3 (each the judge's hold-out,
+ten minutes by default), `shadow-additive` 0, `verify-windows` 3.
+
+**The wide valleys** a one-change search cannot cross, however it is tuned:
+
+- **What the model is about**: organised around tickets vs around customers. Every stock, flow and loop hangs off the
+  root projections; changing the root changes all of them.
+- **Re-keying a root projection under a cascade**: the projection's stocks are the cascade's sensors; re-keyed, every
+  dependent must move in the same step or the dry run refuses it.
+- **Time scale or level**: per event vs daily, per team vs per service. A stock at one level has no flows to a stock at
+  another until both levels are in the model.
+- **Dual descriptions**: which thing is the stock and which the flow (a backlog of requests, or a rate of requests and
+  a latency). Each description is a local optimum.
+
+**The remedies:**
+
+- **Shadow branches.** A large restructuring is built over many unwritten steps in shadow, at no churn cost. The steps
+  in between are scored (to see the way), never required to be good. The branch as a whole is judged against the
+  current system.
+- **Occasional challenger models.** Built from scratch with a different root choice (another root projection, another
+  level), run in shadow beside the current model on the same events, and compared whole. The `champion:` goal type is
+  the primitive: a challenger replaces the champion only when both were scored on the same data and it scored better.
+  This is the one place whole candidate systems belong.
+- **Staged migration of a winner.** A challenger that wins is not written in one go. Its new structure is added beside
+  the old, the dependents moved over one by one, then the old parts retired: each step a valid model through the dry
+  run, spread over days by the churn budget.
+- **Churn as a budget, not a wall.** A migration proven in shadow (its branch better than the current system over at
+  least `verify-windows` windows on held-out time, and over two spans chosen apart, section 10) may get a larger budget
+  than ordinary moves: the budget is the setting of an `adapt:` loop whose measure is the verified share of written
+  changes. While written changes verify, the budget rises toward a ceiling the owner sets; a regression halves it.
+  The owner's own ceiling is never exceeded, and a migration that touches declared structure goes to the Inbox.
+
+## 9. Expressed on ergostat's primitives
+
+The search is a control system like any other in ergostat, drawn on its diagrams:
+
+- **The joint score is a goal**: `model-bits` held at a minimum, its measure the system's bits a window.
+- **`champion:`** (goal type) holds the current system against challengers on the same data (section 8).
+- **`anneal:`** holds the shadow tolerance's temperature, cooled per step, reheated on new data.
+- **`adapt:`** steps the size of moves (the 1/5 rule) and the churn budget (section 8).
+- **`drift:`** reopens a met search goal only on a sustained shift of its measure (CUSUM): the search rests while the
+  record says nothing new.
+- **`stall: {by, within}`** says a search whose bits have not improved in N runs is stuck, and where; that switches the
+  proposer family (section 7.1).
+- **`fresh: true`** makes verification wait for a reading newer than the change (no verdict on stale windows).
+- **`until:`** gives a shadow branch hysteresis: kept until its bits are better by a margin, not on the first window.
+- **`param.X`** exposes each inferred law's gains, lags and deadbands to the stochastic-approximation families.
+- **CONTROL-PATTERNS.md**: the search is a cascade (the score's goal sets the inner loops' settings), with anti-windup
+  and stall supervision; an inferred loop is drawn with the same patterns (hysteresis, a fresh reading, gain
+  scheduling) when the record shows them.
+
+**Invariant 11**: everything the search writes is stamped `# inferred:` with its evidence (the bits it saved, the span,
+the run), and loops, stocks and flows it found are drawn as inferred. **Invariant 7**: the conservation residual is a
+cloud flow of its own, measured and shown, never dropped; an event no projection explains stays in `unexplained`; a
+disturbance (an arrival nobody controls) is a measured input, never predicted away.
+
+## 10. Re-evaluation over a chosen span
+
+Any heuristic of section 6 should run over any chosen span of the record: the last week, busy days only, the hours the
+queue was over 20.
+
+**What exists.** Everything takes one contiguous span: `judge.compare(p, spec, after, since, until)` replays two models
+over a span, `judge.windows(since, until)` cuts it into windows, `judge.slices(ev, spans)` cuts an evaluation into
+spans; `projsim.simulate(..., since, until, most)` folds the newest `most` events before `until` through two sets of
+projections; `verify._nmse(p, spec, since, until)` is the forecast error over a span; `fit.history(p, since)` the fits
+since.
+
+**What is missing.**
+
+- **Spans that are not one stretch**: a span set as a query (`every: day, where: max(stock.queued) > 20`), made with the
+  model query language and returning `(since, until)` pairs.
+- **One interface**: a heuristic is `h(model, spans) -> {value, n, evidence}`, and runs over any span set, so the
+  search and the owner use the same tests over the same spans.
+- **Results as objects**: each evaluation an event (`ergostat.evaluation.done`: the heuristic, the span set, the value),
+  folded into a projection, so an evaluation has a page and a history and is queryable on the Query page, never a log line.
+- **The warm-up**: a prequential code over a span needs what was fitted before the span; each part keeps its sufficient
+  statistics at window boundaries (section 11), so any span starts from the boundary before it.
+
+## 11. Cost
+
+The owner's ergostats already slow down after 10 hours; cost that grows with the record is a bug, here as anywhere.
+
+- **Bounded windows.** Everything is scored on the newest windows (`projsim.EVENTS` 20,000 events; a grid of at most a
+  few thousand bins), never the whole record.
+- **Sufficient statistics.** Each law's fit is normal equations kept as sums (`leastsq.Normal`), each prequential code a
+  table of counts; both are updated per bin in constant time and saved at window boundaries, so a change re-scores from
+  the boundary before its span, not from the start.
+- **The cone only.** A move re-scores the parts that depend on it (section 2); a typical move touches one projection and
+  a handful of stocks, flows and loops.
+- **Cheap first.** Successive halving (section 7.1) scores many candidates on a short span and few on long ones; the
+  least-squares surrogate screens moves before the judge.
+- **Shadow is the sample.** Shadow branches and challengers fold the sample modelling already keeps (`store.py`: a
+  bounded reservoir), not the live record.
+- **Measured.** The bench's `us/ev` at `small`, `medium` and `large` (5k, 50k, 200k events a case) must be flat; a rise
+  with the record is a failed stage.
+
+## 12. Staged plan
+
+Each stage is measured on the bench (`compare.py --suites dyn-tuning`; the held-out suite once, at the end of a stage),
+beside the existing projection suites, which must not get worse.
+
+| stage | what | measured by | to beat |
+|---|---|---|---|
+| 0 (built) | the ground truth and scorer | `dynbench.py selfcheck`: all 1.0 | |
+| 1 | **the layered baseline**: modelling2's projections → stocks of states **and of quantities** (sums of a field) → flows with laws over **any** stocks (not only their own projection's) → loops found from decision events and valve flows against lagged stock errors → cascades from a decision field predicted by an outer error | stocks R, flows R, loops R, depth, skill 1 | today's: stocks R 0.40 to 1.0, loops R 0, depth 0, skill 1 -0.26 to 0.15 |
+| 2 | **the joint score**, computed for the stage-1 output, no search: its bits must order the oracle < the baseline < the baseline with a decoy loop added < the baseline with a stock removed | the ordering, on every dataset | |
+| 3 | **the joint search**, one change at a time through the change pipeline, scored by the joint score | as stage 1, plus `decoy` 0 and conservation | stage 1 |
+| 4 | compound moves, shadow branches, challengers (`champion:`), population methods | as stage 3, plus the wide-valley cases | stage 3 |
+
+The bench needs more before stage 3: a case where the root choice is wrong at first (a wide valley); a dormant backlog
+that fills only when a valve fails; a limit (a pool held full); sensor lag beyond a bin; several seeds per case.
+
+## 13. Open questions for the owner
+
+1. **Bits as the one currency.** Is one code of the raw events, in bits, the score you want every layer judged by, with
+   the bench's skill and P/R kept as the readout? Or should a loop be worth something on its own beyond the bits it
+   saves (it can be acted on)?
+2. **The survivorship prior.** How strong? A closed loop's discount `b_loop` decides how readily the search believes in
+   a loop it sees only a little of. Tune it on the bench alone, or should you set it per system?
+3. **One key, one projection.** The same value can name two kinds of object (a CI run and the rollout named by its
+   number). Is "the same field set on the same kinds of event" the right reading of the rule, so that case is allowed?
+4. **Churn for migrations.** Should a migration proven in shadow be allowed a larger budget automatically (section 8),
+   or should each one ask you in the Inbox?
+5. **Challengers.** How often should a challenger model be built from scratch (daily, weekly, on a stall)? It is the
+   most expensive thing here.
+6. **Quantity stocks.** Units on hand are a sum of a field across events (received in, shipped out). May the search
+   propose a stock as a sum of a field, or only as a count of objects in a state?
+7. **Loops on readings.** A gauge (the queue's depth) is often what a real controller reads. May an inferred loop's
+   sensor be a reading series rather than a stock counted from events, provided the reading tracks a stock?
