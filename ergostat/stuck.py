@@ -81,8 +81,8 @@ def actors(spec, m, name: str, lp: dict) -> list[str]:
         if got:
             return got
         if name in spec.goals:                     # a controller reading it (in: goal.X.error), a block affecting it
-            lp = spec.loop(name)
-            got = [n for n in dict.fromkeys([*lp.controllers, *lp.actuators])
+            loop = spec.loop(name)
+            got = [n for n in dict.fromkeys([*loop.controllers, *loop.actuators])
                    if n in spec.blocks and spec.blocks[n].machine and not spec.blocks[n].implied]
             if got:
                 return got

@@ -235,6 +235,18 @@ def taken_from(it: Item) -> str | None:
     return back if isinstance(back, str) and back != LEASED else None
 
 
+def moves_as_from(it: Item, e: dict) -> str | None:
+    """The state a ``moves-from:`` guard reads ``e`` as moving ``it`` out of, when ``it`` is leased: the state it was
+    taken at, for an event its lease's run caused or no run did (a person's, a webhook's); None for one another run
+    caused (an item being worked is not another run's to move: repair's ``superseded`` of a failure being fixed)."""
+    run = e.get("causedby")
+    if run:
+        lease = it.fields.get("lease")
+        if not isinstance(lease, dict) or run != lease.get("holder"):
+            return None
+    return taken_from(it)
+
+
 def _move(it: Item, at: float, to: str, e: dict) -> dict:
     """A move of ``it`` to ``to`` by event ``e``: from its state, and, out of a lease's hold, the state it was taken
     from (``back``: a flow ``entering: S, from: P`` counts an item taken at P and moved on to S)."""
@@ -265,7 +277,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
             continue
         if kind is not None and e["type"] in getattr(kind, "quiet_from", ()) \
                 and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)) \
-                and taken_from(it) not in kind.moves_from.get(e["type"], ()):
+                and moves_as_from(it, e) not in kind.moves_from.get(e["type"], ()):
             continue                                         # a reading that moves only from those states: passed over whole
         if kind is not None and kind.handlers is not None and kind.passes_over(it, e):
             continue                                         # a broadcast that does not reach it (every(), SPEC §5a)
@@ -357,7 +369,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
         if why is not None and form_of(e) in ("patch", "set"):   # a refused patch or set moves nothing either: its
             to = None                                            # `test` is a precondition of the whole event (§5a)
         if to and to != it.state and kind and it.state not in kind.moves_from.get(taken, (it.state,)) \
-                and taken_from(it) not in kind.moves_from.get(taken, ()):        # (leased: from where it was taken)
+                and moves_as_from(it, e) not in kind.moves_from.get(taken, ()):        # (leased: from where it was taken)
             why = f"moves only from {', '.join(kind.moves_from[taken])}, not from {it.state}: ignored"
             it.refused.append({"time": e["time"], "event": e["id"], "type": e["type"], "form": "from", "why": why})
             if history:
