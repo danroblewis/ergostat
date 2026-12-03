@@ -163,6 +163,18 @@ def coherence(p, spec: Spec, problems, since: float, until: float, new_blocks: s
     return {"projections": kinds, "mismatches": mm, "unseen": sorted(gone)}
 
 
+def _per_object(p, spec: Spec, problems) -> list:
+    """The per-object craft notes said again on the record and the extreme conditions (``perobject.py``), as check
+    says them."""
+    from . import observe as ob
+    from . import perobject as po
+    try:
+        data = ob.measured(p, ob.reference(p), spec) if p.measurements.count() else None
+        return po.rejudged(spec, list(problems), data)
+    except Exception:                               # a record that cannot be read now: the structure's word
+        return list(problems)
+
+
 def fit(p, spec: Spec) -> dict:
     from . import observe as ob
     from . import trial as tr
@@ -255,6 +267,8 @@ def score(p, before: Spec, problems_before, after: Spec, problems_after, window:
     since = until - (window or co.WINDOW)
     parts = parts_changed(before, after)
     renames = dict(x.split(" → ") for x in parts["renamed"])
+    problems_before = _per_object(p, before, problems_before)       # one object's 0/1, trickles: on the record too
+    problems_after = _per_object(with_history(p, after, renames), after, problems_after)
     fb, fa = findings(problems_before), findings(problems_after)
     fb_r = {_fid(x, renames) for x in fb}
     nb, na = notes(problems_before), notes(problems_after)

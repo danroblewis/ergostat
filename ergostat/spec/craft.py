@@ -22,6 +22,21 @@ professional in its discipline would have drawn it, beyond being correct. ``chec
   setpoint by more than the tolerance, and off back within the setpoint), so a goal with one is not noted, nor a stock
   held at ``<= 0`` (a queue held empty: it releases once empty, and there is nothing below 0 to release at).
 
+Aggregate, not per object (a system dynamics model is not a discrete-event simulation; MODELLING-WELL.md §1): each
+suggests a refactor and never proposes removing anything (quiet is not absent: ``numbers/exercised.py``).
+
+- ``one-object-stock``: a stock that can only be 0 or 1 because it reads one object's state: a ``projection:`` sensor
+  whose ``where:`` pins the projection's whole key (or its ``id``), so one object at most matches; or, where the sensor
+  is a command, a query or a daemon whose structure says nothing, a record that has read only 0 and 1. The record
+  must not have read it past 1 over a meaningful span, and the extreme-conditions runs (``numbers/extremes.peaks``)
+  must not push it past 1: a **dormant** stock (empty most of the time, filling when a valve fails) can, and is not
+  noted. With no record yet it is said from its structure alone, the record "not judged yet";
+- ``trickle-flow``: a measured flow through which fewer than ``FEW`` units pass in its window (its stock's turnover
+  time, or the time its sensor reads the rate over, whichever is longer; an hour when there is neither): mostly noise,
+  so no rate law can be identified from it. Only from the record (``numbers/perobject.py``); a flow the record has
+  not moved is ``not-exercised``, not this, and a rare flow read over a long enough ``over:`` is not one;
+- ``one-object-loop``: a goal holding a one-object stock, and the blocks it gates: a loop around one object's 0/1.
+
 Parts a template made are left out: they are changed only through the instance's ``with:`` or the template."""
 
 from __future__ import annotations
@@ -32,7 +47,9 @@ from .ir import Spec
 from .ir import template_made as _made
 
 CODES = ("no-description", "no-equation", "collector-undescribed", "event-names-mixed",
-         "queue-goal-tolerance", "schedule-removed", "process-not-identified", "onoff-no-hysteresis")
+         "queue-goal-tolerance", "schedule-removed", "process-not-identified", "onoff-no-hysteresis",
+         "one-object-stock", "trickle-flow", "one-object-loop")
+PER_OBJECT = ("one-object-stock", "trickle-flow", "one-object-loop")   # judged on the record too (numbers/perobject.py)
 IRREGULAR = {"done", "sent", "made", "taken", "begun", "written", "given", "run", "set", "put", "read", "seen", "found",
              "held", "kept", "left", "lost", "met", "paid", "sold", "told", "won", "built", "bought", "brought", "caught",
              "chosen", "drawn", "driven", "fallen", "frozen", "got", "gotten", "grown", "hidden", "known", "led", "lit",
@@ -173,6 +190,87 @@ def notes(spec: Spec, say) -> None:
                 f"({', '.join(states)}) and fields as {ns[0]}: one thing's lifecycle, perhaps, seen as two projections. Merged, "
                 f"its chain and its system are one (modelling does not merge them: a redesign may)",
                 spec.items[n].where, f"projections.{n}")
+    per_object(spec, say)
+
+
+def ours(name: str, x) -> bool:
+    """A part ergostat declares (``ergostat.*``), or one a template made: never noted as per object."""
+    return name.startswith("ergostat.") or _made(x) or any(s.builtin for s in getattr(x, "sensors", {}).values())
+
+
+def pinned(spec: Spec, st) -> tuple[str, dict] | None:
+    """A stock that counts one object: its ``projection:`` sensor counts (``measure: count``) items whose ``where:`` pins
+    the projection's whole key (each field one value), or its ``id``. ``(projection, the pinned fields)``, else None."""
+    for s in st.sensors.values():
+        q = s.items or {}
+        if not q.get("kind") or q.get("entering") or q.get("leaving") or (q.get("measure") or "count") != "count":
+            continue
+        k = spec.items.get(str(q["kind"]))
+        where = {f: (v[0] if isinstance(v, list) and len(v) == 1 else v) for f, v in (q.get("where") or {}).items()}
+        one = {f: v for f, v in where.items() if v is not None and not isinstance(v, list | dict)}
+        key = [str(f) for f in (getattr(k, "key", None) or [])] if k is not None else []
+        if key and all(f in one for f in key):
+            return str(q["kind"]), {f: one[f] for f in key}
+        if "id" in one:
+            return str(q["kind"]), {"id": one["id"]}
+    return None
+
+
+def opaque(st) -> bool:
+    """A stock read by a command, a query, a daemon or by hand: what it counts is not in the model."""
+    return bool(st.sensors) and not any(s.items or s.changes for s in st.sensors.values())
+
+
+def _one(kind: str, at: dict) -> str:
+    return ", ".join(f"{f} {v}" for f, v in at.items()) if at else kind
+
+
+def per_object(spec: Spec, say, judged: dict | None = None) -> None:
+    """``one-object-stock``, ``trickle-flow`` and ``one-object-loop``. ``judged`` is the record's and the extreme
+    conditions' word (``numbers/perobject.judge``): ``{"stocks": {name: {...}}, "flows": {name: {...}}}``; None: the
+    structure alone, so only a stock that pins one object is said, its record "not judged yet"."""
+    judged = judged or {}
+    by_stock = judged.get("stocks") or {}
+    flagged: dict[str, str] = {}
+    for n, st in spec.stocks.items():
+        if ours(n, st):
+            continue
+        pin, j = pinned(spec, st), by_stock.get(n)
+        if pin is None and not (j and j.get("opaque")):
+            continue
+        if j is not None and not j.get("one"):
+            continue                                 # read past 1, or pushed past it: an aggregate, or dormant
+        kind, at = pin if pin else ("", {})
+        what = (f"its sensor counts {plural(kind)} where {_one(kind, at)}: one {kind} at most, so it is 0 or 1"
+                if pin else "its sensor reads the outside, and the record has read only 0 and 1")
+        rec = (j or {}).get("record") or "the record: not judged yet (no readings over a meaningful span)"
+        ext = (j or {}).get("extremes") or "the extreme-conditions runs: not judged yet"
+        many = plural(kind) if kind else "the objects"
+        flagged[n] = kind or "object"
+        say("one-object-stock", f"stock {n}: one object's state, not a quantity: {what}; {rec}; {ext}. A stock-and-flow "
+            f"model aggregates: count across objects instead, e.g. \"Deployments short of their desired replicas\" "
+            f"rather than \"ready pods of X\" ({many} off target: the same sensor without "
+            f"{' and '.join(at) or 'the pin'} in where:, and the state or field that says off target), held by a goal "
+            f"\"<= 0\" with a valve that takes each short one (takes:)", st.where, f"stock.{n}")
+    for n, x in sorted((judged.get("flows") or {}).items()):
+        f = spec.flows.get(n)
+        if f is None or ours(n, f):
+            continue
+        say("trickle-flow", f"flow {n}: a trickle: {x['says']}, so its readings are mostly noise and no rate law can "
+            f"be identified from them. Read it over a longer time (over: on its sensor), merge it with its sibling "
+            f"flows{' (' + ', '.join(x['siblings']) + ')' if x.get('siblings') else ''} into one flow of the same "
+            f"stock, or treat each one as an event that starts a decision (a block with on:) rather than a rate",
+            f.where, f"flow.{n}")
+    for n, g in spec.goals.items():
+        if _made(g) or n.startswith("ergostat.") or g.per or g.of.kind != "stock" or g.of.name not in flagged:
+            continue
+        gated = sorted(b.name for b in spec.blocks.values() if not _made(b) and not b.implied and (b.goal == n or b.params.get("goal") == n))
+        kind = flagged[g.of.name]
+        say("one-object-loop", f"goal {n}: holds {g.of.name}, one {kind}'s 0 or 1"
+            + (f", and gates {', '.join(gated)}" if gated else "")
+            + f": a loop around one object, one more for each object like it. Hold the count of {plural(kind)} off "
+            f"target instead (one stock across them, the goal \"<= 0\"), and let one valve act on each one off target",
+            g.where, f"goal.{n}")
 
 
 def _states_counted(st) -> dict[str, set[str]]:

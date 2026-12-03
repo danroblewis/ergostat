@@ -38,6 +38,25 @@ def calibration(path: Path) -> list:
         return []
 
 
+def per_object(path: Path, spec, problems: list) -> list:
+    """The per-object craft notes (``spec/craft.py``) said again on the record, when there is one, and on the
+    extreme-conditions runs; with no record the structure's alone, the record "not judged yet"."""
+    from .. import model as mdl
+    from ..numbers import perobject as po
+    from ..store import Project, state_dir
+    data = None
+    try:
+        m = mdl.load(path.parent)
+        if state_dir(m.name, path.parent, make=False).is_dir():     # no record: nothing to read (and none made)
+            data = po.of_project(Project(m), spec)
+    except Exception:                             # a record that cannot be read says nothing here
+        data = None
+    try:
+        return po.rejudged(spec, problems, data)
+    except Exception:
+        return problems
+
+
 def metric_clashes(path: Path, spec) -> list:
     """``metric-clash``: a free series a sensor wrote (its metric samples, SPEC §6) under a name the model's own metrics
     take now (a part, a projection's), when there is a record and its metrics store answers."""
@@ -275,6 +294,7 @@ def check_yaml(args, path: Path) -> int:
     if not errors:                                # calibration on the record; the extremes kept, a few seconds for the rest
         problems += calibration(path) + order_unset(path, spec) + item_pages_gone(path, spec) + ids_not_ids(path, spec) \
             + late(spec, wait=CHECK_WAIT)
+        problems = per_object(path, spec, problems)   # one object's 0/1 and trickles: on the record and the extremes
         about(spec, problems)                     # last: every finding above carries the items about its part
     findings = [p for p in problems if p.level != "error"]
     from ..library.fetched import line

@@ -69,6 +69,7 @@ class Condition:
     pools: list[str] = field(default_factory=list)
     setpoints: dict[str, float] = field(default_factory=dict)
     part: str | None = None
+    zero: tuple[str, ...] = ()            # stocks started empty whatever the condition says (``peaks``)
 
 
 def inputs_of(spec: Spec, pl: sim.Plan) -> list[str]:
@@ -156,7 +157,7 @@ def _data(spec: Spec, pl: sim.Plan, hours: float, cond: Condition, scales: dict 
     times = g.times()
     for name, s in spec.stocks.items():
         ref = f"stock.{name}"
-        level = 0.0 if cond.empty else (s.initial if s.initial is not None else START)
+        level = 0.0 if cond.empty or name in cond.zero else (s.initial if s.initial is not None else START)
         if name in pl.integrate:
             d.started[ref] = (0.0, level)
         else:                                            # a stock no flow moves: where it is
@@ -312,6 +313,41 @@ def condition_result(spec: Spec, cond: Condition, params: dict | None, scales: d
     except (ArithmeticError, ValueError, KeyError, RecursionError):
         return None                                      # a model check cannot run is reported by the checks that refuse it
     return [[r, w, v, said] for (r, w), (v, said) in got.items()]
+
+
+def peaks(spec: Spec, stocks: list[str], scales: dict | None = None, budget: float | None = None) -> dict[str, dict]:
+    """How far the extreme conditions push each of ``stocks``, each started empty: ``name → {"peak", "condition",
+    "run", "of", "moved", "by"}`` (the highest level any condition took it to, the condition that did, how many
+    conditions ran of how many, and each condition's highest by its key). A stock no flow moves in the model is held where it is: ``moved`` false, peak 0, nothing
+    run. ``budget`` bounds the seconds spent; a stock some conditions were not run for says so (``run`` < ``of``). Not
+    kept (``extremes_cache.py`` keeps failures, not levels): asked only of the few stocks a craft note is about."""
+    import time
+    from .blockmodels import has_controllers
+    pl = sim.plan(spec)
+    out = {s: {"peak": 0.0, "condition": None, "run": 0, "of": 0, "moved": s in pl.integrate, "by": {}} for s in stocks
+           if s in spec.stocks}
+    moving = tuple(s for s, x in out.items() if x["moved"])
+    if not moving or (not pl.eqs and not has_controllers(spec)):
+        return out
+    conds = conditions(spec, pl, scales)
+    end = time.monotonic() + budget if budget is not None else None
+    for cond in conds:
+        for s in moving:
+            out[s]["of"] += 1
+        if end is not None and time.monotonic() > end:
+            continue
+        c = Condition(cond.key, cond.words, cond.empty, cond.inputs, cond.params, cond.usual, cond.pools,
+                      cond.setpoints, cond.part, moving)
+        try:
+            run = _run(spec, sim.plan(spec, dict(cond.params)) if cond.params else pl, c, scales)
+        except (ArithmeticError, ValueError, KeyError, RecursionError):
+            continue
+        for s in moving:
+            out[s]["run"] += 1
+            top = out[s]["by"][cond.key] = max((v for v in run.values.get(f"stock.{s}") or [] if v is not None), default=0.0)
+            if top > out[s]["peak"] + TOL:
+                out[s]["peak"], out[s]["condition"] = top, cond.words
+    return out
 
 
 def merge(spec: Spec, results: list[tuple[Condition, list[list]]]) -> dict[tuple[str, str], dict]:

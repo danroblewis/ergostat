@@ -35,6 +35,29 @@ generic `items` when the projection has a name. Flows take their stocks' unit pe
 per day by size (`rate-unit:` to choose). Two different things in one chain is a sign the chain is wrong; a flow
 from one unit to another is a **coflow** and needs a converting parameter (below).
 
+### Aggregate, not per object
+
+A stock-and-flow model counts populations; a discrete-event simulation follows one object at a time. A stock that
+can only ever be 0 or 1 because it reads one object's state is the second kind in the first's clothes: its loop is
+a switch, one more for every object like it, and no rate law can be read off it. Count across the objects instead,
+and let one valve act on each one off target:
+
+| Poor | Good |
+|---|---|
+| stock `checkout-short`: `{projection: deployment, state: short, where: {name: checkout}}` (0 or 1), a goal `<= 0` on it, and one more of each for every deployment | stock `deployments-short`: Deployments short of their desired replicas, `{projection: deployment, state: short}`; one goal `"<= 0"`; one valve that `takes:` each short deployment and scales it |
+| stock `ready-pods-of-checkout`, read by a command | the count of deployments short of their replicas, across all of them |
+
+The flow's side is the same: a flow through which only a few things pass in its stock's turnover time is mostly
+noise. Read it over a longer time (`over:`), merge it with its sibling flows, or treat each one as an event that starts
+a decision (a block with `on:`) rather than as a rate.
+
+`check` says each as a note: `one-object-stock` (its sensor pins one object, or the record never read past 1),
+`one-object-loop` (a goal holding one), `trickle-flow` (judged on the record only). **A dormant stock is not one:**
+held orders, 0 nearly all the time, filling only while the carrier's link is down and the release valve cannot run,
+count many objects, and the extreme-conditions runs fill them past 1 when the valve fails, so `check` leaves them be.
+Keep a dormant stock: quiet is not absent. With no record yet, `check` judges the structure alone and says the
+record is "not judged yet".
+
 ### Material links and information links
 
 The Dynamics view draws two kinds of arrow, and an SD reader looks for the difference first:
@@ -551,7 +574,8 @@ Ordered by what matters most. Go through each after `check` is clean.
 2. Each projection arrives from a cloud once: no second inflow from outside counting the same projection into a later state
    (`projection-enters-many-times`), unless the record shows items arriving there; few clouds, each really outside
    (`many-cloud-inflows`).
-3. Every stock is a quantity with a natural unit, named as a noun; ages, ratios and scores are auxiliaries.
+3. Every stock is a quantity with a natural unit, named as a noun; ages, ratios and scores are auxiliaries. No stock is
+   one object's 0 or 1, no goal holds one, no flow trickles (aggregate, not per object).
 4. Every flow but the measured arrivals has an equation, with parameters that have units, descriptions and
    `estimate: true` until known; shares have `range: [0, 1]`.
 5. Links are signed; any flow driven by a flow is `instant: true` with a comment, or has a stock between.

@@ -7664,6 +7664,22 @@ change only through the use's `with:`):
   `tolerance:` is a band too (the gate turns on past the setpoint by more than it, and off back within the setpoint),
   so a goal with one is not noted, nor a stock held at `<= 0` (a queue held empty releases once empty). The band is
   its author's choice, so no modelling request is raised for it (§12e).
+- **one-object-stock**: a stock that can only be 0 or 1 because it reads one object's state: a `projection:` sensor
+  whose `where:` pins the projection's whole key (or `id`), or a stock read by a command, query or daemon whose record
+  read only 0 and 1. Not noted when the record read it past 1 over a meaningful span (20 readings over an hour), nor
+  when an extreme condition (§12c), the stock started empty, pushes it past 1: a **dormant** stock, empty most of the
+  time and filling when a valve fails. With no record, the structure alone, the record "not judged yet". It suggests
+  counting across objects ("Deployments short of their desired replicas", not "ready pods of X") held by a goal
+  `"<= 0"` with a valve that takes each one short (`ergostat/numbers/perobject.py`);
+- **trickle-flow**: on the record only, a flow of things (items entering or leaving a state, a valve's openings) through
+  which fewer than 3 pass in its window: its stock's turnover time or its sensor's `over:`, whichever is longer, an hour
+  at least. A flow that never moved is `not-exercised`, not this. It suggests a longer `over:`, merging it with its
+  sibling flows, or treating each as an event that starts a decision;
+- **one-object-loop**: a goal (and the blocks it gates) holding a one-object stock; it suggests a goal on the count of
+  objects off target. What a goal holds is its owner's, so the request it raises is held for the owner (§12e).
+
+None of the three ever proposes removing a part. `check`, the scorecard and the modelling requests say them on the
+record and the extreme conditions; a compile alone says the structure's.
 
 **The owner's stories** (notes, `ergostat/spec/stories.py`; `docs/stories`, `ergostat help stories`). A built story
 the model makes impossible, where the model alone tells it, as a note naming the story; said by check only, no
