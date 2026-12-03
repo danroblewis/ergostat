@@ -17,6 +17,7 @@ in ergostat was changed.
 | `scorer.py` | the method's output format, the matching rules, the metrics and the summary table |
 | `methods.py` | the methods: `modelling2` (ergostat's own inference, the baseline) and `blob` (a floor) |
 | `bench.py` | makes the datasets and runs a method on a suite |
+| `compare.py` | every modelling method on the same datasets at the same budget and seed, one table (below) |
 
 **A dataset** is a directory with three files:
 
@@ -124,6 +125,47 @@ Sizes: `small` is 5k events per synthetic case, 20k for the mix, and 1 day of aw
 50k per case, 200k for the mix, and 4 days of aws-sim (about 123k). `large` is 200k per case, 1M for the mix, and 8
 days of aws-sim. The dev record always has 30,209 events. Datasets are cached under `data/`, which git ignores. Delete
 a dataset's directory to make it again.
+
+## Comparing the methods
+
+`compare.py` runs every modelling method on the same datasets at the same wall-clock budget and seed, and writes one
+table. The methods are `modelling2` (`methods.modelling2`, which takes no budget) and the `run` of each `methods_X.py`
+whose template `modelling_X` ships with ergostat: the 22 templates of uses.MODELLINGS (`python3 compare.py methods`
+lists them; the drivers `methods_ensemble`, `methods_linear`, `methods_prototypes` and `methods_relax` are reached
+through their templates). Any `MODULE:FUNC` can be added to `--methods`.
+
+- **A unit** is one method on one dataset, one condition (names or blind), one split (all or time), one seed and one
+  budget. Each unit runs in its own process with `PYTHONHASHSEED=0` and `ERGOSTAT_HOME` in a temporary folder (never
+  ~/.ergostat). It is killed at `budget * grace + slack` seconds (1.5 and 60 by default) and recorded as `timeout`.
+  modelling2 has no budget of its own, so on a large record it can time out where the anytime methods stop in time.
+- **Results are JSONL**, one line per unit appended as soon as it ends (`--out`, by default `data/compare.jsonl`). The
+  line holds the scorer's summary, the seconds, µs per event, the anytime curve (the method's own `curve` points,
+  thinned to 100) and the proposed-change counts. **It is resumable**: run the same command again and the units already
+  in the file are skipped. `--retry` runs again the ones that timed out or failed.
+- **The suites** are `tuning` and `heldout` (synthetic cases and aws-sim). The dev record is never run here. Datasets are
+  made on the way and cached in `data/`, as `bench.py` does.
+- **The table** (`compare.py table`, also printed at the end of a run) has one line per method, or per method and
+  dataset with `--by dataset`. Its columns are runs, ok, timeout and error, then the means of `types R`, `types P` and
+  `ev F1` over the runs. `key`, `states` and `finish` are shares of the true types (or of those that finish), summed
+  over the runs. Then come µs per event, `budget used` (seconds over budget, for methods that take one), `t90 s` (the
+  seconds until the method's own objective had moved 90% of the way from its first value to its last, the anytime
+  curve in one number) and how many runs gave a curve.
+- **Proposed changes.** A method whose module sets `CHANGES` after a run, `{"proposed", "simulated", "dry_run",
+  "verified", "reverted"}` (each a count), has those counts summed in the table. They show how many of its proposed
+  changes to the model passed the simulation on the record, the dry run, and verification later, and how many were
+  reverted. The columns appear once any method reports them. None does yet.
+
+```sh
+uv run python compare.py run --budget 120                            # everything: 23 methods, both suites (hours)
+uv run python compare.py run --methods modelling2,perceptron --suites tuning --only single,composite3,mix \
+    --budget 30 --out data/smoke.jsonl                               # a smoke, about 2 minutes
+python3 compare.py table --out data/smoke.jsonl --by dataset --markdown
+```
+
+The long comparison has not been run. A 2-minute smoke (2026-12-02, in the container: modelling2 and perceptron;
+`single`, `composite3` and `mix` at seed 101; names and blind; all and time; budget 30 s) ran 24 units, all ok. The two
+methods scored the same: types R 1.00 on single and composite3, and 0.97 with ev F1 0.92 on mix. perceptron used 8% to
+37% of its budget and reached t90 in about 2 s. Its µs per event were 355 to 553, against modelling2's 392 to 571.
 
 ## The baseline: modelling2
 
