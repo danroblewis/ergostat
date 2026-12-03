@@ -575,3 +575,56 @@ uv run python compare.py run --methods methods_modelling3:run,methods_dynamics:r
   read late with no level where it stops acting (it crosses 0 at about -18 messages), so no setpoint is implied and it
   is left unexpressed rather than drafted with a made-up one.
 - The forecast columns are stage 1's predictor (a drafted law is a subset of dyninfer's), so equal by construction.
+
+### Stage 2 of the joint structure search: the joint score and its trap test (2026-12-03)
+
+`dyntraps.py` holds the joint score (`ergostat/numbers/dyninfer/bits.py`, docs/proposals/joint-structure-search.md
+section 15) to the known traps, as `traps.py` holds projinfer's `judge` to its own. On each dataset of a dynamics suite
+the true structure (the answer key's projections; dyninfer's stocks and flows of them; the answer key's loops and
+cascades mapped onto them by their series; drivers and orientations from the training record) is scored against itself
+with one known mistake made, on the time split's held-out time, by the stage-1 score (`dynbits1.py`, frozen) and by the
+joint score. A trap *wins* when it scores at least as well as the truth. Each trap is also scored by the cone
+(`Scorer.delta`) and checked against a full re-score.
+
+```sh
+uv run python dyntraps.py --suite dyn-tuning --detail --out data/traps-dyn-tuning.json
+uv run python dyntraps.py --suite dyn-heldout --out data/traps-dyn-heldout.json      # once, at the end
+uv run python dyntraps.py --only fulfil --b-loop 16                                   # one case, another prior
+```
+
+The traps (15 kinds; the module docstring says how each is made): remove a stock, remove a flow, remove a loop, add a
+decoy loop (the decoy as a second sensor of each controller), flip a loop's sign, a wrong lag, merge two stocks, split
+a stock (by its objects' ids), drop a cascade's nesting, remove the dormant stock (`fulfil`), the wrong root
+(`accounts`: the requests alone), a projection re-keyed by an attribute, a projection split by size (two projections
+of half its objects), per object (a pool as one 0-or-1 stock per object: a discrete-event model), and a wrong time
+scale (a trickle input read over one bin). Dormant parts and flows the held-out record never moves are exempt, as the
+search will never propose to change them (`ergostat/numbers/exercised.py`).
+
+| trap | trials | stage 1 tuning | joint tuning | stage 1 held-out | joint held-out |
+|---|---:|---:|---:|---:|---:|
+| remove a stock | 84 | 37 | 3 | 34 | 4 |
+| remove a flow | 135 | 28 | 2 | 25 | 1 |
+| remove a loop | 27 | 0 | 0 | 0 | 1 |
+| add a decoy loop | 27 | 27 | 0 | 27 | 0 |
+| flip a loop's sign | 27 | 27 | 0 | 27 | 0 |
+| wrong lag | 27 | 25 | 4 | 23 | 2 |
+| merge two stocks | 51 | 15 | 2 | 12 | 5 |
+| split a stock | 78 | 3 | 2 | 1 | 2 |
+| drop a cascade | 6 | 0 | 0 | 0 | 0 |
+| remove a dormant stock | 3 | 3 | 0 | 3 | 0 |
+| the wrong root | 3 | 3 | 0 | 3 | 0 |
+| a projection re-keyed | 18 | 3 | 0 | 3 | 0 |
+| split by size | 21 | 0 | 0 | 0 | 1 |
+| per object | 12 | 0 | 0 | 0 | 0 |
+| wrong time scale | 9 | 9 | 5 | 9 | 3 |
+| **all** | 528 | 180 | **18** | 167 | **19** |
+
+The delta by the cone equalled the full re-score on all 1,056 traps. `b_loop` swept on `dyn-tuning` (the prior is linear
+in it, so one run gives every value): 26, 25, 18, 18, 19, 19 and 22 wins at 0, 8, 16, 24, 32, 48 and 64; it stays 24.
+What still wins and why is in the proposal's section 15: mostly `inventory`'s backorders (a law that cannot say "only
+when the shelf is empty"), a minute-scale loop on a 5-minute grid, and ties on a trickle's time scale.
+
+The projection layer changed with it (`projinfer.score.judge`: an event in several projections coded once, under its
+most specific object): `traps.py --suite all` still has 0 of 184 traps over the truth, and modelling2 on the
+projection suites (`compare.py`, tuning and held-out, small, seed 0, names and blind, time split) is identical on all
+40 units.

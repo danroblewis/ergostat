@@ -178,6 +178,7 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
     cons: dict = {"unborn": set(), "second birth": set(), "after finished": set(), "merges": set()}
     edge = span * 0.02       # (an object first seen this near the read's start may have begun before it)
     scored_ev: list = []     # (detail) each scored event's index, kind of object, bits, and whether its object is fresh
+    timed: set = set()       # the objects whose last time is in ``at`` (an event's first object, once or more)
     fresh: set = set()
     per_obj: Counter = Counter()
 
@@ -189,6 +190,8 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
         t, obj, kind, state, vals = x[:5]
         pk = x[5] if detail and len(x) > 5 else None
         ix = x[6] if detail and len(x) > 6 else None
+        # (an event's other objects, after its first: judged, never charged, and teaching nothing the first's code reads)
+        lead = not (isinstance(ix, tuple) and len(ix) > 1 and ix[1] is False)
         if w < 0 and t >= cut:
             flush_all()
             w = 0
@@ -244,7 +247,7 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                 lam = 2.0 ** -how.bits(None, True, 1.0)
                 b_which = mix(lam, by_time, by_key)
                 b += b_which
-                if scoring:
+                if scoring and lead:
                     parts["which"] += b_which
                 o_vals = o[2]
             b_kind = kinds.bits(ctx, kind, kinds.bits("*", kind, K))
@@ -270,7 +273,7 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                     b_vals += mix(lam, 0.0, raw.bits(f, v, literal(v))) if pv == v else \
                         mix(lam, math.inf, raw.bits(f, v, literal(v)))
             b += b_vals
-            if scoring:
+            if scoring and lead:
                 parts["kind"] += b_kind
                 parts["values"] += b_vals
             # the object after it
@@ -287,7 +290,7 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                     if starts and new_state not in starts and not born_edge:
                         cons["unborn"].add(obj)
             else:
-                lst = at.get(o[4])
+                lst = at.get(o[4]) if (lead or obj in timed) else None
                 if lst:
                     i = bisect_right(lst, o[1]) - 1
                     if i >= 0 and lst[i] == o[1]:
@@ -306,14 +309,17 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                 if scoring:
                     seen_obj.add(obj)
                 o[0], o[1], o[4] = new_state, t, kind
-            insort(at.setdefault(kind, []), t)
+            if lead or obj in timed:
+                insort(at.setdefault(kind, []), t)
+                timed.add(obj)
             for f in fields:
                 v = vals.get(f)
                 if v is None or f in key_fields or f == state_field:
                     continue
                 pv = o[2].get(f)
                 if pv is not None:
-                    same.add(f, pv == v)
+                    if lead:
+                        same.add(f, pv == v)
                     if not scoring:
                         held[f].add(obj)
                         if pv != v:
@@ -321,20 +327,23 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                     elif f in attrs and pv != v:
                         cons["merges"].add(obj)
                 o[2][f] = v
-            if state_field is not None and vals.get(state_field) is not None:
+            if lead and state_field is not None and vals.get(state_field) is not None:
                 trans.add(ctx, vals[state_field])
             if detail and scoring:
                 if ctx == NEW:
                     fresh.add(obj)
                 per_obj[obj] += 1
                 scored_ev.append((ix, pk, b, obj in fresh))
-            news.add(None, ctx == NEW)
-            objs.add(None, obj)
-            if ctx != NEW:
-                who.add(None, ik)
-                gaps.add(ik, g)
-                how.add(None, way)
-            kinds.add(ctx, kind)
+            if lead:
+                news.add(None, ctx == NEW)
+                objs.add(None, obj)
+                if ctx != NEW:
+                    who.add(None, ik)
+                    gaps.add(ik, g)
+                    how.add(None, way)
+                kinds.add(ctx, kind)
+        if not lead:
+            continue
         kinds.add("*", kind)
         for f in fields:
             v = vals.get(f)
@@ -581,7 +590,16 @@ def judge(entries: list[tuple], prior_bits: float = 0.0, ref: dict | None = None
     (fewer is better), ``blunt`` the share of events unexplained or breaking an invariant (0 to 1), ``predict`` the
     bits an event saved over raw on fresh objects (the held-out prediction; None when none were seen). Linear in the
     entries (at most the newest ``most`` events)."""
-    entries = sorted(entries, key=lambda e: (e[1], e[0], str(e[3]), str(e[4])))
+    # (an event about several objects is coded once, under its most specific object: the kind whose objects have the
+    # fewest events each, a request before its customer; the others are named by its values and coded free)
+    per_obj: dict = defaultdict(lambda: [0, set()])
+    for e in entries:
+        if e[3] is not None and e[4] is not None:
+            per_obj[e[3]][0] += 1
+            per_obj[e[3]][1].add(e[4])
+    fine = {k: n / max(1, len(os_)) for k, (n, os_) in per_obj.items()}
+    entries = sorted(entries, key=lambda e: (e[1], e[0], e[4] is None, fine.get(e[3], math.inf), str(e[3]),
+                                             str(e[4])))
     if most is not None:
         ix = []
         seen_i: set = set()

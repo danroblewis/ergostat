@@ -164,12 +164,13 @@ class Record:
     def train(self, t: float) -> bool:
         return t <= self.cut
 
-    def field(self, fam: tuple, path: str, train_only: bool = False) -> list[tuple[float, float]]:
+    def field(self, fam: tuple, path: str, train_only: bool = False, eids: bool = False) -> list[tuple]:
+        """A family's values of one path, ``(time, value)`` in time order (``(time, value, event id)`` with ``eids``)."""
         out = []
         for eid in self.by_fam.get(fam, []):
             v = self.nums.get(eid, {}).get(path)
             if v is not None and (not train_only or self.when[eid] <= self.cut):
-                out.append((self.when[eid], v))
+                out.append((self.when[eid], v, eid) if eids else (self.when[eid], v))
         return out
 
     def paths(self, fam: tuple) -> dict[str, int]:

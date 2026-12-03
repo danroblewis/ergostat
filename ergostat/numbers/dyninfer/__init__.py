@@ -42,6 +42,9 @@ def infer(events: list[dict], projections: list[dict], cut: float | None = None,
     m = structure.build(rec)
     m["record"] = rec
     lps.infer(rec, m)
+    step = bt.step_for(rec)
+    laws.drivers(rec, m, step)
+    lps.orient(rec, m, step)
     m["predict"] = laws.predictor(rec, m)
     m["bits"] = bt.score(rec, m, b_loop=bt.B_LOOP if b_loop is None else b_loop,
                          b_cascade=bt.B_CASCADE if b_cascade is None else b_cascade)

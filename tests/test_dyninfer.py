@@ -160,11 +160,13 @@ def test_skill_beats_persistence_where_the_loops_are(runs):
 def test_bits_add_up_and_count_the_extremes(runs):
     m, *_ = runs["farm"]
     b = m["bits"]
-    assert math.isclose(b["total"], b["data"] + b["structure"] + b["extremes"]["bits"], abs_tol=0.5)
-    assert set(b["by_layer"]) >= {"flows", "unexplained", "readings", "conservation", "stocks", "flow_laws", "loops"}
+    assert math.isclose(b["total"], b["data"] + b["projections"] + b["structure"] + b["extremes"]["bits"], abs_tol=0.5)
+    assert set(b["by_layer"]) >= {"events", "series", "conservation", "stocks", "flow_laws", "loops"}
     assert b["by_layer"]["conservation"] == 0.0                 # the stocks conserve: their residual costs nothing
+    assert all(m["flows"][v].get("drivers") is not None for lp in m["loops"].values() for v in lp["valves"])
+    assert all(lp.get("orient") for lp in m["loops"].values())  # each loop's actions oriented: structure, as its sign
     stronger = bits.score(m["record"], m, b_loop=b["b_loop"] + 10)
-    assert stronger["total"] < b["total"]                        # the survivorship prior discounts each loop
+    assert stronger["total"] < b["total"]                        # the survivorship prior discounts each closed loop
 
 
 def test_bounded_state_on_a_long_record():

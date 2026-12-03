@@ -1,6 +1,6 @@
 # Joint structure search: projections, stocks, flows, loops and cascades judged together
 
-> **Status: PROPOSAL, 2026-12-03; stage 1 built (section 14).** The search is not built. Stage 1, the layered baseline it
+> **Status: PROPOSAL, 2026-12-03; stages 1 and 2 built (sections 14 and 15).** The search is not built. Stage 1, the layered baseline it
 > must beat, is (`ergostat/numbers/dyninfer`, section 14). Built before it, its ground truth: seven simulated
 > systems with known dynamics and a scorer for them (research/projection-inference/bench, `dyngen.py`, `dynscore.py`;
 > README *Dynamics*), and a baseline row on it. Every stage below is measured there before it is kept.
@@ -501,3 +501,134 @@ missing, exactly:
    history) do not exist, nor a setpoint set by another loop (the cascade).
 5. A judge of a loop: the judge replays stocks and flows against persistence; nothing judges a loop's decisions (the
    bits' valve code would, once stage 2 makes it order).
+
+## 15. Stage 2, built: the joint score, with no search (2026-12-03)
+
+The score of section 3 now ranks the true structure above the known wrong ones on held-out time. It is
+`ergostat/numbers/dyninfer/bits.py` (its docstring has every rule), measured by a trap test
+(research/projection-inference/bench/`dyntraps.py`, README *Dynamics*, *Stage 2*) as `score.judge`'s trap test was
+measured for the projections (64 of 184 traps scored better than the truth before it, 0 after).
+
+**The trap test.** On each of the 21 datasets of a dynamics suite, the true structure is the answer key's projections,
+dyninfer's stocks and flows of them, and the answer key's loops and cascades mapped onto those by their series (names
+never compared), each flow's drivers chosen and each loop's actions oriented on the training record. Each trap is
+that structure with one known mistake (15 kinds, 528 trials a suite), scored on the time split's held-out time. A trap
+*wins* when it scores at least as well as the truth. The stage-1 score (frozen in `dynbits1.py`) and the joint score
+run on the same structures:
+
+| trap | trials | stage 1 tuning | joint tuning | stage 1 held-out | joint held-out | joint margin, held-out (median bits) |
+|---|---:|---:|---:|---:|---:|---:|
+| remove a stock | 84 | 37 | 3 | 34 | 4 | +118 |
+| remove a flow | 135 | 28 | 2 | 25 | 1 | +280 |
+| remove a loop | 27 | 0 | 0 | 0 | 1 | +155 |
+| add a decoy loop | 27 | 27 | 0 | 27 | 0 | +12 |
+| flip a loop's sign | 27 | 27 | 0 | 27 | 0 | +101 |
+| wrong lag | 27 | 25 | 4 | 23 | 2 | +73 |
+| merge two stocks | 51 | 15 | 2 | 12 | 5 | +118 |
+| split a stock | 78 | 3 | 2 | 1 | 2 | +47 |
+| drop a cascade | 6 | 0 | 0 | 0 | 0 | +270 |
+| remove a dormant stock | 3 | 3 | 0 | 3 | 0 | +73 |
+| the wrong root | 3 | 3 | 0 | 3 | 0 | +226 |
+| a projection re-keyed | 18 | 3 | 0 | 3 | 0 | +86,827 |
+| split by size | 21 | 0 | 0 | 0 | 1 | +343 |
+| per object | 12 | 0 | 0 | 0 | 0 | +1,279 |
+| wrong time scale | 9 | 9 | 5 | 9 | 3 | +2 |
+| **all** | 528 | 180 | **18** | 167 | **19** | |
+
+Tuned on `dyn-tuning`, run on `dyn-heldout` once at the end. *Per object* (the owner's, 2026-12-03: a pool's
+aggregate count rewritten as one 0-or-1 stock per object, its flows and loops per object, a discrete-event model) and
+*wrong time scale* (a trickle input read over one bin instead of four) were added on the owner's request. The dormant
+backlog is the counter-case and holds: removing it loses on every seed (+51 to +78 bits), by the extreme-conditions
+term, where the stage-1 score preferred its removal on every seed. A per-object stock is 0 or 1 and its flows a single
+object's moves: the family's events are expected as well by the aggregate, so the per-object model pays for its many
+states and laws and gains nothing (+976 and +1,279 median).
+
+**What changed in the score, and why** (each fix found by a trap that won, and kept only where it is a rule of the code,
+not a weight):
+
+1. **Each event's bin is coded once, by its family.** Stage 1 coded each flow's counts per bin and the family's other
+   events beside them, so a flow paid for which of its family's events were its own (information the projection layer
+   already codes), and removing a flow saved those bits (remove a flow won on 28). Now a family's count per bin is one
+   Poisson of what its flows' laws and its own cloud flow expect. What its counted events do (the state each moves its
+   object into) is coded by the flows' shares of that expectation in place of their training shares (what the
+   projection layer's frequency code pays for the same split). Flows into one state are one category: which of them it
+   was says which object, not what the event did. A quantity flow's units are values the projection layer codes: its
+   law is fitted (for the extremes) and codes nothing.
+2. **A law's terms are the structure's, never chosen by the score.** An input from outside: its recent amount over its
+   window (its time scale) and its time of day, and no drivers (a disturbance is measured, driven by no stock). An
+   outflow: the level of what it drains (a valve's is its controller's instead), the drivers the structure names, and
+   its loop's error, held to the loop's sign and the valve's direction. What an outflow expects is never more than its
+   stock held and took in. Stage 1 chose every law's terms by validation inside the score, so its bits moved with the
+   choice's noise more than with the structure (removing a stock lowered them).
+3. **Readings are coded given what they track** (a stock at its delay, the sum of two: a gauge of agents working, on and
+   called; a gauge of a sum of stocks), with persistence as the floor for every series. A decoy costs the same in every
+   structure, so the readings no longer swamp the comparison (stage 1: 8,323 of 12,217 bits).
+4. **Loops are coded where they act.** A loop's decisions (the numbers its controller logs that its error moves, on the
+   decisions not capped by what its valves' sources held) and its valves' counts are coded given its error: its sensor
+   at its lag, or the gauge of a sum its controller logs (the reorder review's position: owner's decision 7), less a
+   constant or the value an outer loop hands it. Each action's weight is held to the loop's sign and its orientation
+   (structure: the valve that brings objects in leads, one that drains what another fills goes against it), so a loop
+   flipped explains nothing. A cascade's handed value is coded by the outer loop's.
+5. **The survivorship prior is for regulation.** `b_loop` discounts a loop whose action comes back to its sensor with the
+   sign that pushes it back (`polarity`: along the flows and the drivers' fitted signs; an outer loop through its inner
+   loops' valves), `b_cascade` a regulating loop whose outer loop regulates too. A flipped loop reinforces; a decoy's
+   sensor is no stock, so it never comes back. A loop's path is part of its structure: when the drivers chosen miss
+   it, the flow at its sensor takes the stock its valves reach as a driver unless the training record says that hurts
+   (`laws._close`). Swept on `dyn-tuning` (the prior is linear in it): trap wins 26, 25, 18, 18, 19, 19, 22 at
+   `b_loop` 0, 8, 16, 24, 32, 48, 64. It stays 24 (decision 2: overridable per system).
+6. **The structure is what is chosen given the projections.** A live state is a stock or not (a bit); the flows
+   between stocks are their transitions (implied); each driver, link, delay, sensor, lag, sign, valve and decision is
+   named. The parameters are not charged half `log2 n` each: they are fitted on what came before and the prequential
+   code prices what they cost to learn (section 3). The held-out bins are coded in 20 windows, each by what was fitted
+   on every bin before it.
+7. **Extremes, as the textbook test.** The laws run on from the cut with nothing coming in, each valve failed, and each
+   loop's setpoint at its limits; work the record holds (a state its objects stay in and leave) that a flow sends to the
+   cloud is a failure, 32 bits. Without the held backlog, the orders a failed carrier leaves are sent to the cloud.
+   Dormant structure, and a flow the held-out record never moves (a roster read once at the start), are neither
+   charged nor credited and never a removal (`exercised.py`); a dormant loop is not judged by its sign or its lag.
+8. **The projection layer: an event in several projections is never charged extra** (`projinfer.score.judge`). An event
+   about several objects is coded once, under its most specific object (the kind whose objects have the fewest events
+   each: a request before its customer), and its other objects are judged (their kinds' invariants and held-out
+   prediction) but teach nothing the first's code reads. Before, the second object paid for naming itself, and the
+   first was chosen by the kinds' names: the wrong root won by 7,925 to 14,643 bits in that layer alone. Re-checked:
+   `traps.py` still 0 of 184 traps over the truth, and `compare.py` (modelling2, tuning and held-out, small, seed 0,
+   names and blind, time split) identical on all 40 units (modelling2 calls `score.code` without the per-entry marks
+   this reads); the judge-using strategies' tests pass.
+
+**Delta scoring by the dependency cone.** Every part's bits are a function of its signature (the series it codes and
+the series and settings its terms read), so `Scorer.delta(system, system + change)` re-scores only the parts whose
+signature the change alters, and the prior and extremes (arithmetic and a short run) whole. It equalled the full
+re-score on all 1,056 traps of both suites (to 0.001 bit); it re-scored 6,189 of 19,282 parts on `dyn-tuning`, 21 s
+against 28 s for the full re-score (the projection traps rebuild their structure, so their cone is everything).
+`tests/test_dyn_joint.py` checks it on every trap of three cases.
+
+**Cost.** The score alone (`Scorer.score` on dyninfer's model) at 5k, 20k and 50k events: `farm` 3, 2 and 1 µs an event,
+`workqueue` 5, 2 and 2, `inventory` 5, 3 and 3 (in the container). Linear in the events and the bins; each part's
+state is its normal equations; the training bins at most 1,500.
+
+**What still wins, and why** (held-out unless said):
+
+- **`inventory`'s orders** (7 of the 19 held-out wins, 6 of 18 tuning): removing or merging *placed* or *backordered*,
+  removing the backorder flow, splitting either, splitting the orders by size. Backorders happen only while the shelf is empty, which a linear law of
+  stock levels cannot say. The truth's law, fitted on a record with a promotion that emptied the shelf, expects
+  backorders after it, when there are none; a structure without that law is not charged for it. The fix is a law form
+  (a flow as much as is there: `min`, or a stock's emptiness as a term), not a weight.
+- **`autoscale`'s group loop** (wrong lag 2, merges 2): the group acts every minute on the 5-minute grid, and its valves'
+  counts are about as well said by its error 20 minutes late; merging *pending* with *running* or *running* with
+  *draining* loses little of what a minute-scale loop does at that grid.
+- **A wrong time scale** (3 held-out, 5 tuning, all within 6 bits): the score refits a law's weights, so a trickle read
+  over one bin gets a weight near 0 and ties. The score has a time scale per input only through its window; the grid
+  is the score's, not the structure's.
+- **`inventory`'s purchases** (2 held-out: *open* and the units on order removed): the trap's structure takes 40 bits of
+  loop discount (`b_loop` and `b_cascade`) the truth's does not: with the purchases' stock gone, the planning loop's
+  path runs elsewhere and reads as regulating, where the truth's runs through the order laws above and does not.
+- **One loop seen a little** (`accounts-202`'s onboarding removed, 4.6 bits): its invitations are capped by the
+  waitlist almost always, so its error says little held out.
+- **A pool's idle stock merged with the next** (`workqueue-204` *called+on*, `lagged-202` *stopped+starting*): a closed
+  pool's states are tied by conservation, so merging two loses little data; in `lagged-202` the truth's scaler is not
+  read as regulating (its loop's path through the claims was not kept), so the trap's merged structure takes `b_loop`.
+- **Polarity read off fitted signs** can be wrong where a driver's sign is a regime's: `inventory`'s daily planning loop
+  reads as reinforcing on `inventory-101`.
+
+**Next (stage 3).** The search, one change at a time through the change pipeline, scored by `Scorer.delta`. The law
+forms above (a flow as much as is there) are the first thing it needs on `inventory`.

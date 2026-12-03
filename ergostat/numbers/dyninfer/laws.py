@@ -97,7 +97,12 @@ def _candidates(g: Grid, model: dict, f: str) -> dict:
         out[f"level:{s}"] = lambda b, lv=lv: lv[b]
     for lp in model.get("loops", {}).values():
         if f in lp.get("valves", []):
-            sv = g.levels.get(lp["sensor"])
+            sens = lp["sensor"]
+            if isinstance(sens, list | tuple):          # a sum of stocks (a stock cut in two, read whole)
+                parts = [g.levels[s] for s in sens if s in g.levels]
+                sv = [sum(v) for v in zip(*parts)] if parts else None
+            else:
+                sv = g.levels.get(sens)
             if sv is not None:
                 k = max(0, int(round(lp.get("sensor_lag", 0) / g.step)))
                 out[f"sensor:{lp['name']}"] = lambda b, sv=sv, k=k: sv[max(0, b - k)]
@@ -260,3 +265,130 @@ def predictor(rec: Record, model: dict) -> callable:
             cache[step] = Predictor(rec, model, step)
         return cache[step](t_end, h)
     return predict
+
+
+DRIVERS = 2             # stocks a flow's law names at most beside the one it drains
+
+
+def drivers(rec: Record, model: dict, step: float, only: set | None = None) -> None:
+    """Each flow's drivers (``flow["drivers"]``): the stocks other than its source whose level its law needs (service
+    as idle agents allow, admissions as slots free up; an input from outside has none: it is a disturbance), chosen
+    forward by the error on the newest ``VALIDATE`` of the
+    training steps beside what every law has (its source's level, its own recent amount, its time of day, its loops'
+    sensors), at most ``DRIVERS``, each kept only when it takes ``GAIN`` off that error. They are structure: the joint
+    score (``bits``) fits a law's weights, never its terms. ``only``: these flows' drivers chosen, the others' kept.
+    Then each loop's path closed where the choice missed it (``_close``)."""
+    g = Grid(rec, model, step)
+    n = g.ntrain
+    if n - g.lo < 12:
+        for f, x in model["flows"].items():
+            if only is None or f in only:
+                x.setdefault("drivers", [])
+        return
+    v = g.lo + int((n - g.lo) * (1 - VALIDATE))
+    for f, x in model["flows"].items():
+        if only is not None and f not in only:
+            continue
+        if x["from"] is None:
+            x["drivers"] = []                # an input from outside: a disturbance, measured, driven by no stock
+            continue
+        cands = _candidates(g, model, f)
+        base = [k for k in cands if k in ("own4", "daily") or k.startswith("sensor:")
+                or (x["from"] and k == f"level:{x['from']}")]
+        others = [k for k in cands if k.startswith("level:") and k not in base]
+        y = g.counts[f]
+        cols = {k: [cands[k](b) for b in range(g.lo, n - 1)] for k in base + others}
+        ty = [y[b + 1] for b in range(g.lo, n - 1)]
+        tr, va = range(0, v - g.lo), range(v - g.lo, n - 1 - g.lo)
+
+        def err(keep):
+            rows = [[cols[k][i] for k in keep] for i in tr]
+            w = stats.fit(rows, [ty[i] for i in tr], 1e-3) if rows else [0.0]
+            return sum((ty[i] - max(0.0, stats.predict(w, [cols[k][i] for k in keep]))) ** 2 for i in va)
+        keep = list(base)
+        cur = err(keep)
+        chosen: list = []
+        while len(chosen) < DRIVERS and cur > 0:
+            best = (cur * (1 - GAIN), None)
+            for k in others:
+                if k in keep:
+                    continue
+                e = err(keep + [k])
+                if e < best[0]:
+                    best = (e, k)
+            if best[1] is None:
+                break
+            keep.append(best[1])
+            chosen.append(best[1][6:])
+            cur = best[0]
+        x["drivers"] = chosen
+    if only is None:
+        _close(g, model, v)
+
+
+def reach(model: dict, valves: list[str]) -> set:
+    """The stocks a loop's valves move, and every stock those move on to: through each flow's ends, from a stock to
+    the flows that drain it or whose law reads it."""
+    flows = model["flows"]
+    by: dict = {}
+    for f, x in flows.items():
+        for s in [x["from"], *(x.get("drivers") or [])]:
+            if s:
+                by.setdefault(s, []).append(f)
+    out: set = set()
+    todo = [s for v in valves if v in flows for s in (flows[v]["from"], flows[v]["to"]) if s]
+    while todo:
+        s = todo.pop()
+        if s in out:
+            continue
+        out.add(s)
+        for f in by.get(s, []):
+            todo += [e for e in (flows[f]["from"], flows[f]["to"]) if e]
+    return out
+
+
+def _close(g: Grid, model: dict, v: int) -> None:
+    """A loop is its path, too: one whose valves do not reach its sensor through the flows and the drivers chosen
+    (service as idle agents allow, missed by a forward choice of two) has, of the flows at its sensor, the one whose law
+    takes a stock its valves reach the best as a driver, unless the training record says that driver hurts it (by more
+    than ``GAIN``, the share a driver must take off to be chosen)."""
+    loops = model.get("loops") or {}
+    n = g.ntrain
+    for lp in loops.values():
+        valves = list(lp.get("valves") or [])
+        for inner in loops.values():
+            sp = inner.get("setpoint")
+            if isinstance(sp, dict) and sp.get("loop") == lp.get("name"):
+                valves += inner.get("valves") or []
+        sens = lp["sensor"] if isinstance(lp["sensor"], list | tuple) else [lp["sensor"]]
+        sens = set(sens) | set(((lp.get("reads") or {}).get("sum_of") or {}))
+        sens = {s for s in sens if isinstance(s, str) and s in model["stocks"]}
+        if not valves or not sens:
+            continue
+        got = reach(model, valves)
+        if got & sens:
+            continue
+        best = None
+        for f, x in model["flows"].items():
+            if (x["from"] not in sens and x["to"] not in sens) or x["from"] is None:
+                continue
+            cands = _candidates(g, model, f)
+            base = [k for k in cands if k in ("own4", "daily") or k.startswith("sensor:")
+                    or (x["from"] and k == f"level:{x['from']}")] + [f"level:{d}" for d in x.get("drivers") or []]
+            y = g.counts[f]
+            ty = [y[b + 1] for b in range(g.lo, n - 1)]
+            tr, va = range(0, v - g.lo), range(v - g.lo, n - 1 - g.lo)
+
+            def err(keep):
+                cols = [[cands[k](b) for k in keep] for b in range(g.lo, n - 1)]
+                w = stats.fit([cols[i] for i in tr], [ty[i] for i in tr], 1e-3)
+                return sum((ty[i] - max(0.0, stats.predict(w, cols[i]))) ** 2 for i in va)
+            cur = err(base)
+            for st in sorted(got - sens):
+                if f"level:{st}" in base or st == x["from"]:
+                    continue
+                e = err(base + [f"level:{st}"])
+                if e <= cur * (1 + GAIN) and (best is None or e / max(cur, 1e-12) < best[0]):
+                    best = (e / max(cur, 1e-12), f, st)
+        if best is not None:
+            model["flows"][best[1]]["drivers"] = list(model["flows"][best[1]].get("drivers") or []) + [best[2]]

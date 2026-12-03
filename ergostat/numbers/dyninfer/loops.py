@@ -70,6 +70,8 @@ EQUAL = 0.9            # a value handed from one controller to another: equal at
 LEAST = 8              # decisions a loop needs at least
 INTEGRAL = 0.6         # an integral law taken over a level's when it explains this share of what the level does
 PHASE = 0.9            # a controller's records (or moves) this concentrated in phase keep to its period
+DECISION = 0.2         # a number a controller's records carry is one of its decisions when it follows the error this
+                       # much (|r| on the training record): the joint score codes it by the loop
 
 
 def link_valves(rec: Record, flows: dict) -> dict:
@@ -163,28 +165,39 @@ def oos2(rows: list[list[float]], y: list[float]) -> dict:
     return {"r2": r2, "signs": signs, "w": w}
 
 
-def _net(counts: dict, flows: dict, firsts: set) -> tuple | None:
-    """A controller's valves as one action, each period: the ones that move the same way added, the others taken away,
-    oriented by the valve that brings objects in (from the cloud, or from the state its objects start in; else the
-    busiest). The same way: valves out of one stock, or into one; opposite: one fills what the other drains; else
-    by the sign of their counts' correlation (a launch and a drain are never in one period)."""
-    if len(counts) < 2:
-        return None
+def directions(counts: dict, flows: dict, firsts: set) -> tuple[dict, str | None]:
+    """Each of a controller's valves' direction in its one action (+1 with it, -1 against), oriented by the valve that
+    brings objects in (from the cloud, or from the state its objects start in; else the busiest). The same way: valves
+    out of one stock, or into one; opposite: one fills what the other drains; else by the sign of their counts'
+    correlation (a launch and a drain are never in one period)."""
+    if not counts:
+        return {}, None
     vs = sorted(counts, key=lambda v: -sum(counts[v]))
     lead = next((v for v in vs if flows[v]["from"] is None or flows[v]["from"] in firsts), vs[0])
     a = flows[lead]
-    y = list(counts[lead])
+    out = {lead: 1}
     for v in vs:
         if v == lead:
             continue
         b = flows[v]
         if (a["from"] and a["from"] == b["from"]) or (a["to"] and a["to"] == b["to"]):
-            d = 1
+            out[v] = 1
         elif (a["to"] and a["to"] == b["from"]) or (a["from"] and a["from"] == b["to"]):
-            d = -1
+            out[v] = -1
         else:
-            d = 1 if stats.corr(counts[lead], counts[v]) >= 0 else -1
-        y = [p + d * q for p, q in zip(y, counts[v])]
+            out[v] = 1 if stats.corr(counts[lead], counts[v]) >= 0 else -1
+    return out, lead
+
+
+def _net(counts: dict, flows: dict, firsts: set) -> tuple | None:
+    """A controller's valves as one action, each period: the ones that move the same way added, the others taken away
+    (``directions``)."""
+    if len(counts) < 2:
+        return None
+    d, lead = directions(counts, flows, firsts)
+    y = [0.0] * len(counts[lead])
+    for v, q in counts.items():
+        y = [p + d[v] * x for p, x in zip(y, q)]
     return y, lead
 
 
@@ -672,3 +685,66 @@ def acts_stocks(loop: dict, flows: dict) -> list[str]:
             if s and s != loop["sensor"] and s not in out:
                 out.append(s)
     return out
+
+
+def orient(rec: Record, model: dict, step: float) -> None:
+    """Each loop's actions oriented (``loop["orient"]``, ``{"flow:F" | "field:PATH": +1 | -1}``): whether the action
+    rises or falls with the loop's action as its sign says it moves (``sign`` times the error: the sensor at its lag, or
+    the gauge of a sum its records log, less its setpoint). Its valves by the structure (``directions``: the one that
+    brings objects in leads, one that drains what it fills goes against it); a number its records carry by the training
+    record, on the decisions not capped by what the valves' sources held, and only when it follows the error
+    (``DECISION``): a field that counts what is drained moves against the action. Structure, as the sign is: the
+    joint score holds each action's weight to it, so a loop flipped explains nothing. An orientation given is kept."""
+    from .record import binned
+    firsts = {f"{p['name']}:{max(p['first'], key=p['first'].get)}" for p in rec.projections if p.get("first")}
+    for lp in (model.get("loops") or {}).values():
+        o = dict(lp.get("orient") or {})
+        sens, lag = lp["sensor"], float(lp.get("sensor_lag") or 0.0)
+        sw = (lp.get("reads") or {}).get("sum_of")
+        weights = {s: float(w) for s, w in (sw or {}).items() if s in model["stocks"]}
+        sp = None
+        sf = lp.get("setpoint_from")
+        if isinstance(lp.get("setpoint"), dict) and sf:
+            r = model["readings"].get(f"{sf['family']}:{sf['path']}")
+            sp = r["held"] if r else None
+
+        def e(t):
+            if weights:
+                v = sum(w * _value(model, s, t - lag) for s, w in weights.items())
+            else:
+                v = sum(_value(model, s, t - lag) for s in (sens if isinstance(sens, list | tuple) else [sens]))
+            if sp is not None:
+                v -= sp.at(t) or 0.0
+            return v
+        sg = float(lp.get("sign") or 1)
+        nb = max(1, int((rec.cut - rec.t0) // step))
+        vs = [v for v in lp.get("valves") or [] if v in model["flows"]]
+        counts = {v: binned(model["flows"][v]["times"], model["flows"][v].get("qty"), rec.t0, step, nb + 1)
+                  for v in vs}
+        for v, d in directions(counts, model["flows"], firsts)[0].items():
+            o.setdefault(f"flow:{v}", d)
+        srcs = [model["stocks"][model["flows"][v]["from"]]["series"] for v in vs
+                if model["flows"][v]["from"] in model["stocks"]]
+        for r in model.get("readings", {}).values():
+            if fam_name(r["fam"]) != lp.get("decides") or r.get("stock") or r.get("aux"):
+                continue
+            k = f"field:{r['path']}"
+            if k in o:
+                continue
+            pts = [(t, y) for t, y in zip(r["held"].times, r["held"].vals) if t <= rec.cut]
+            free = [(t, y) for t, y in pts if all(y < se.at(t) for se in srcs)] if srcs else []
+            if len(free) >= LEAST and len(free) < len(pts):
+                pts = free                      # (the decisions as much as there was to act on say nothing of the error)
+            c = stats.corr([y for _, y in pts], [sg * e(t) for t, _ in pts])
+            if abs(c) >= DECISION:              # one of its decisions: a number the error moves
+                o[k] = 1 if c >= 0 else -1
+        lp["orient"] = o
+
+
+def _value(model: dict, ref: str, t: float) -> float:
+    if isinstance(ref, str) and ref.startswith("series:"):
+        r = model["readings"].get(ref[7:])
+        v = r["held"].at(t) if r else None
+        return 0.0 if v is None else v
+    x = model["stocks"].get(ref)
+    return x["series"].at(t) if x else 0.0

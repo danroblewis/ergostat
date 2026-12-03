@@ -38,7 +38,9 @@ DELAYS = (-60, -30, 0, 60, 120, 300, 600, 900, 1200, 1800, 2700, 3600, 7200)   #
                                 # negative one is a gauge stamped before the events it already counts (clocks differ)
 SKEWED = 0.9                    # ... a gauge matched only with its stamp early must match nearly as well as stamped
 SKEW = (-60, -30, 0, 30, 60)    # a gauge's stamp off the events it reflects, tried when reading a quantity off it
-LEAST_READINGS = 20             # samples a reading needs before anything is read from it
+LEAST_READINGS = 20             # samples a reading needs before anything is read from it (a stock it tracks)
+LEAST_SERIES = 8                # ... and before it is a series at all (a daily controller's dozen decisions: the
+                                # joint score codes them, and a loop's error may predict them)
 EXPLAINED = 0.85                # a gauge's change explained this much by signed sums: a quantity stock
 TERMS = 5                       # ... by at most this many sums
 ATTRIBUTE = 0.8                 # an object attribute: the same value on this share of its objects' events
@@ -90,12 +92,33 @@ def counts(rec: Record) -> tuple[dict, dict]:
                 stocks[sb]["series"].add(t, +1)
             fn = _slug(name, f"{a or '(new)'}->{b}")
             f = flows.setdefault(fn, {"kind": "count", "from": sa, "to": sb, "times": [], "qty": None, "fams": {},
-                                      "projection": name, "sink": b if b in sinks else None, "inferred": True})
+                                      "eids": [], "projection": name, "into": b,
+                                      "sink": b if b in sinks else None, "inferred": True})
             f["times"].append(t)
+            f["eids"].append(eid)
             fam = rec.fam[eid]
             f["fams"][fam] = f["fams"].get(fam, 0) + 1
         p["sinks"], p["live"], p["first"] = sorted(sinks), live, first
+        p["stay"] = _stays(p["objects"], rec.cut)
     return stocks, flows
+
+
+def _stays(objects: dict, cut: float) -> dict:
+    """Each state's mean residence (seconds) over the stays that ended in the training record: how long the state holds
+    an object (the joint score's extremes ask whether work a state holds is ever sent to the cloud)."""
+    tot: dict = {}
+    for xs in objects.values():
+        prev, since = None, None
+        for t, st, _ in xs:
+            if t > cut:
+                break
+            if st != prev:
+                if prev is not None:
+                    a = tot.setdefault(prev, [0.0, 0])
+                    a[0] += t - since
+                    a[1] += 1
+                prev, since = st, t
+    return {st: v / n for st, (v, n) in tot.items() if n}
 
 
 def _drop(stocks: dict, flows: dict, name: str) -> None:
@@ -134,16 +157,20 @@ def transient(stocks: dict, flows: dict, rec: Record, least: float = MIN_RESIDEN
 
 def readings(rec: Record, stocks: dict) -> dict:
     """Every non-constant number of the families no stateful projection takes, as a sampled series, and the count stock
-    each tracks (with its delay), if any."""
+    each tracks (with its delay), if any: a series of ``LEAST_SERIES`` samples or more, read as a stock's from
+    ``LEAST_READINGS``."""
     out: dict = {}
     for fam in rec.other_fams:
         for path, n in rec.paths(fam).items():
             pts = rec.field(fam, path)
             train = [(t, v) for t, v in pts if t <= rec.cut]
-            if len(train) < LEAST_READINGS or len({v for _, v in train}) < 3:
+            if len(train) < LEAST_SERIES or len({v for _, v in train}) < 2:
                 continue
             r = {"fam": fam, "path": path, "held": Held(pts), "n": len(train), "stock": None, "delay": None,
                  "r": None, "values": [v for _, v in train], "times": [t for t, _ in train]}
+            if len(train) < LEAST_READINGS or len({v for _, v in train}) < 3:
+                out[_slug(fam_name(fam), path)] = r
+                continue
             best = (0.0, None, None, 0.0)
             for s, x in stocks.items():
                 at0 = None
@@ -158,18 +185,43 @@ def readings(rec: Record, stocks: dict) -> dict:
                         best = (c, s, d, stats.slope(lv, r["values"]))
             if best[0] >= TRACK_R and TRACK_SLOPE[0] <= best[3] <= TRACK_SLOPE[1]:
                 r.update(stock=best[1], delay=best[2], r=round(best[0], 4))
+                _summed(r, stocks)
             out[_slug(fam_name(fam), path)] = r
     return out
+
+
+def _summed(r: dict, stocks: dict, better: float = 0.5) -> None:
+    """A reading that tracks a stock may be a gauge of it and a stock beside it of the same projection (agents working:
+    on and called): the sum is what it reads (``r["sum"]``) when it takes ``better`` of the error the stock alone leaves
+    (1 - r) away, one for one. The stock alone stays ``r["stock"]``, what a loop may sense through it."""
+    x = stocks.get(r["stock"])
+    if x is None or x["kind"] != "count":
+        return
+    p = x["of"]["projection"]
+    d = r["delay"] or 0.0
+    lv = [x["series"].at(t - d) for t in r["times"]]
+    best = (r["r"] + better * (1.0 - r["r"]), None)
+    for o, y in stocks.items():
+        if o == r["stock"] or y["kind"] != "count" or y["of"].get("projection") != p:
+            continue
+        both = [a + y["series"].at(t - d) for a, t in zip(lv, r["times"])]
+        c = stats.corr(r["values"], both)
+        if c > best[0] and TRACK_SLOPE[0] <= stats.slope(both, r["values"]) <= TRACK_SLOPE[1]:
+            best = (c, o)
+    if best[1] is not None:
+        r["sum"] = [r["stock"], best[1]]
+        r["r_sum"] = round(best[0], 4)
 
 
 class _Term:
     """A signed sum the gauge's change may be explained by: a family's events counted, or a field of them summed."""
 
-    def __init__(self, fam: tuple, path: str | None, pts: list[tuple[float, float]]):
+    def __init__(self, fam: tuple, path: str | None, pts: list[tuple]):
         self.fam, self.path = fam, path
-        pts = sorted(pts)
-        self.times = [t for t, _ in pts]
-        self.vals = [v for _, v in pts]
+        pts = sorted(pts, key=lambda p: p[0])
+        self.times = [p[0] for p in pts]
+        self.vals = [p[1] for p in pts]
+        self.eids = [p[2] if len(p) > 2 else None for p in pts]
         c, acc = [], 0.0
         for v in self.vals:
             acc += v
@@ -192,8 +244,8 @@ def _terms(rec: Record, exclude: tuple) -> list[_Term]:
         for path, n in rec.paths(fam).items():
             if n < 3:
                 continue
-            pts = rec.field(fam, path)
-            if len({v for _, v in pts}) < 2:
+            pts = rec.field(fam, path, eids=True)
+            if len({p[1] for p in pts}) < 2:
                 continue
             out.append(_Term(fam, path, pts))
     return out
@@ -264,7 +316,8 @@ def _drift(chosen: list, cand: list, ts: list[float], vs: list[float], least: fl
 def gauged(rec: Record, reads: dict, taken: set) -> dict:
     """Quantity stocks read off gauges no count stock explains: ``{name: stock}``, each with its signed terms."""
     out: dict = {}
-    order = sorted((r for r in reads.values() if r["stock"] is None), key=lambda r: -r["n"])
+    order = sorted((r for r in reads.values() if r["stock"] is None and r["n"] >= LEAST_READINGS
+                    and len(set(r["values"])) >= 3), key=lambda r: -r["n"])
     cache: dict = {}
     for r in order:
         ts, vs = r["times"], r["values"]
@@ -394,10 +447,12 @@ def carried(rec: Record, stocks: dict, flows: dict, quantities: dict) -> tuple[d
             new_s[name] = {"kind": "quantity", "series": se, "unit": path, "inferred": True,
                            "of": {"projection": p["name"], "states": list(p["live"]), "sum": path}}
             new_f[_slug(name, "in")] = {"kind": "quantity", "from": None, "to": name, "times": [t for t, _, _ in ins],
-                                        "qty": [v for _, v, _ in ins], "fams": _fams(rec, ins), "inferred": True}
+                                        "qty": [v for _, v, _ in ins], "fams": _fams(rec, ins),
+                                        "eids": [e for _, _, e in ins], "inferred": True}
             new_f[_slug(name, "->", target)] = {"kind": "quantity", "from": name, "to": target,
                                                 "times": [t for t, _, _ in outs], "qty": [v for _, v, _ in outs],
-                                                "fams": _fams(rec, outs), "inferred": True}
+                                                "fams": _fams(rec, outs), "eids": [e for _, _, e in outs],
+                                                "inferred": True}
             q = quantities[target]
             q["linked"] = q.get("linked", set()) | {(f, path, 1) for f in out_fams}
     return new_s, new_f
@@ -422,7 +477,7 @@ def term_flows(quantities: dict) -> dict:
             name = _slug(qn, ("+" if sg > 0 else "-") + fam_name(x.fam), x.path or "count")
             out[name] = {"kind": "quantity", "from": None if inflow else qn, "to": qn if inflow else None,
                          "times": list(x.times), "qty": [abs(v) for v in x.vals] if x.path else None,
-                         "fams": {x.fam: len(x.times)}, "inferred": True}
+                         "fams": {x.fam: len(x.times)}, "eids": list(x.eids), "inferred": True}
     return out
 
 
