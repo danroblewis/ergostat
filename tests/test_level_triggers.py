@@ -271,6 +271,29 @@ def test_a_cycle_through_a_level_trigger_is_refused(tmp_path):
     assert any(c == "trigger-loop" and ("a → b → a" in m or "b → a → b" in m) for c, m in two), two
 
 
+def test_a_run_that_takes_items_out_of_the_count_it_rises_on_is_no_cycle(tmp_path):
+    base = BASE.replace("""        state: set('open')
+""", """        state: set('open')
+      closed:
+        when: type == 'ticket.closed'
+        state: set('done')
+""")
+    got = problems("""
+    closer:
+      type: program
+      on: {stock: backlog, rises-by: 5, emits: [ticket.closed]}
+      run: "true"
+    """, tmp_path, base)
+    assert not [c for c, _ in got if c == "trigger-loop"], "its runs lower what raised it: a feedback loop, not a cycle"
+    got = problems("""
+    closer:
+      type: program
+      on: {stock: backlog, falls-by: 5, emits: [ticket.closed]}
+      run: "true"
+    """, tmp_path, base)
+    assert [c for c, _ in got if c == "trigger-loop"], "on a fall, what lowers it starts it again"
+
+
 def test_the_breaker_trips_a_level_trigger(tmp_path):
     clock = Clock()
     p, e, started = engine(tmp_path, LEVEL.replace("emits: [ticket.drafted]", "emits: [ticket.drafted], most: 3"), clock)

@@ -320,7 +320,8 @@ def loops(spec) -> list[list[str]]:
     """The cycles in the graph of blocks started by events (an edge from each to those its ``emits:`` can start;
     ``where:`` is not read, so any that might), one for each strongly connected part that has one, of any length."""
     on = {n: b.on for n, b in spec.blocks.items() if b.on is not None}
-    starts = {n: t.events if t.level is None else sorted(fed_types(spec, t.level.of) or ()) for n, t in on.items()}
+    starts = {n: t.events if t.level is None else sorted(fed_types(spec, t.level.of, t.level.direction) or ())
+              for n, t in on.items()}
     nxt = {a: [b for b in on if any(overlap(x, y) for x in on[a].emits for y in starts[b])] for a in on}
     colour: dict[str, int] = {}                  # 1: on the path; 2: done
     out: list[list[str]] = []
@@ -351,22 +352,52 @@ def counted(spec, r) -> list:
     return [s for s in (getattr(x, "sensors", None) or {}).values() if getattr(s, "items", None) is not None]
 
 
-def fed_types(spec, r, seen: frozenset = frozenset()) -> set[str] | None:
-    """The event types that move a level counted from events: those its projections name (``on:``, or ``type == 'x'``
-    in a kind of event's ``when``), through an auxiliary's equation too; None when none is known (a polled level, or a
-    projection that names none): no edge in the trigger graph, its runs bounded by the depth and the breaker alone."""
-    from ..modelquery.node import _types_of
+def fed_types(spec, r, direction: str | None = None, seen: frozenset = frozenset()) -> set[str] | None:
+    """The event types that move a level counted from events the way it is watched (``up``: those that put an item in a
+    state it counts, or make one; ``down``: those that take one out; None: either), each named literally by its
+    projection (``on:``, or ``type == 'x'`` in a kind of event's ``when``), through an auxiliary's equation too (either
+    way: its sign is not read). None when none is known (a polled level, or a projection that names none): no edge in
+    the trigger graph, its runs bounded by the depth and the breaker alone."""
     out: set[str] = set()
     for s in counted(spec, r):
-        out |= {t for t in _types_of(spec, s.items.get("kind")) if TYPE.match(t)}
+        out |= _moving(spec, s.items, direction)
     x = spec.auxiliaries.get(r.name) if r.kind == "auxiliary" else None
     eq = getattr(x, "equation", None)
     for t in (getattr(eq, "refs", None) or ()) if str(r) not in seen else ():
         from .ir import Ref
         q = Ref.parse(t)
         if q is not None and q.kind in ("stock", "auxiliary"):
-            out |= fed_types(spec, Ref(q.kind, q.name), seen | {str(r)}) or set()
+            out |= fed_types(spec, Ref(q.kind, q.name), None, seen | {str(r)}) or set()
     return out or None
+
+
+SETS = re.compile(r"set\(\s*['\"]([^'\"]+)['\"]\s*\)")
+NAMED = re.compile(r"type\s*==\s*['\"]([^'\"]+)['\"]")
+
+
+def _moving(spec, q: dict, direction: str | None) -> set[str]:
+    """The types one item sensor's count is moved by, the way asked: by the state each sets (a count in some states), or
+    any (a count in any state, a rate)."""
+    from ..modelquery.rows import _said
+    kind = (getattr(spec, "items", None) or {}).get(q.get("kind"))
+    if kind is None:
+        return set()
+    states = set(q.get("state") or ()) if not (q.get("entering") or q.get("leaving")) else set()
+    moves: list[tuple[str, str | None]] = list(kind.on.items()) if kind.handlers is None else []
+    for ev in kind.kinds if kind.handlers is not None else ():
+        st = ev.fields.get("state")
+        to = SETS.search(_said(st)) if st is not None else None
+        for t in NAMED.findall(_said(ev.when) if ev.when is not None else ""):
+            moves.append((t, to.group(1) if to else None))
+    out = set()
+    for t, to in moves:
+        if not TYPE.match(t):
+            continue
+        if direction is None or not states:
+            out.add(t)
+        elif (to in states if to is not None else True) == (direction == "up"):
+            out.add(t)                               # (a type setting no state may make an item: up, to be safe)
+    return out
 
 
 def declared(b, t: str) -> bool:
@@ -647,7 +678,7 @@ class Triggers:
         kept = self.e.spec.lookups().kept
         k = f"triggers.fed.{b.name}"
         if k not in kept:
-            kept[k] = sorted(fed_types(self.e.spec, b.on.level.of) or ())
+            kept[k] = sorted(fed_types(self.e.spec, b.on.level.of, b.on.level.direction) or ())
         types = kept[k]
         if not types:
             return None, (0, [], True)

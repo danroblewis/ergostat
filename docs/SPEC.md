@@ -6209,6 +6209,86 @@ blocks:
   `budget.*`, `loop.*`, `ergostat.*`, ...: which no block may say) (`check`: `bad-trigger`); a block that works items one by one,
   each needing doing until done, takes them (section 9.5) instead.
 
+**Put off: a delay** (`after:`). `on: {event: TYPE, after: 2m}` runs the block 2 minutes after each event (its own
+`time`), once: dead time, e^(−sτ), not a timer. Nothing runs unless the event came, and nothing is polled while it
+waits. Each event put off is recorded as it is looked at (`trigger.delayed`, caused by the event: `event`, `event_seq`,
+`after`, `due`), so ergostat started again resumes what was waiting: a delay already due runs at once, nothing twice
+(its runs' `agent.started` carry the `event_seq` they ran on, `"trigger": "delay"`, and `delay`). At most 1,000 wait
+for a block at once; the rest of its events wait in the record. Due, it runs as an event's run does: one at a time,
+gated, under the budget and the breaker below.
+
+- **Backoff** (`backoff: {factor: 2, cap: 1h}`, both optional, those the defaults; or `backoff: 3`, the factor): the
+  wait is multiplied by `factor` for each event of the same item again (its `item`, else its type), at most `cap`:
+  a retry after a failed build waits 1, 2, 4 ... minutes for the same build. Quiet for longer than `cap` after the
+  last wait fell due, the item starts over at `after:`. Each `trigger.delayed` carries its `attempt` and `key`, so a
+  restart keeps the count.
+- `check` (`bad-trigger`): `backoff:` without `after:`; `after:` or a level trigger on a block in `mode: advise` (an
+  advised block is asked about each event as it comes: gate it with `goal:` instead).
+
+**Started by a level** (event-based, or Lebesgue, sampling: Åström & Bernhardsson). In place of `event:`, `on:` may
+watch a stock or an auxiliary (`stock: S` or `auxiliary: A`) and run the block when it has moved, not when a clock
+ticks:
+
+| Form | Runs it |
+|---|---|
+| `on: {stock: S, rises-by: N}` | once S has risen by N since its last run began (send-on-delta) |
+| `on: {stock: S, falls-by: N}` | once S has fallen by N since its last run began |
+| `on: {stock: S, crosses: L, direction: up, until: U}` | as S rises past L (level-crossing); re-armed only once back under U |
+| `on: {stock: S, crosses: L, direction: down, deadband: D}` | as S falls past L; re-armed only once back over L + D |
+
+- **The heartbeat** (`at-most:`). A send-on-delta trigger runs anyway when it has waited that long since its last run
+  began and its level moved at all, but by less than N: a trickle is never starved. It is on by default, at **1 hour**,
+  because starvation is silent (nothing fails, nothing looks wrong: the work just never runs), and an hour is the
+  longest an event trigger lets an event wait (`max-age:`). `at-most: never` turns it off, saying so in `explain`. A
+  level that does not move at all never runs it, heartbeat or not. On a crossing, `at-most:` (none by default) runs it
+  again that long after its run while the level is still past L (its run did not bring it back).
+- **Hysteresis.** A crossing needs `until:` (beyond the level on the near side) or `deadband:` (`check`:
+  `trigger-chatters`, an error: a level that wavers about L would run it at every wave). `deadband: 0` says it cannot
+  waver. A level already past L when first seen runs it once.
+- **How soon it sees a move.** A level counted from events (`sensor: {projection: K, ...}`) is read again as the record
+  is written (section 9.1: the loop counts the items on the write), so the block runs within a round of the loop
+  (0.2 s) of the event that moved it, not at the sensor's `every:`. A polled level (a command, a query, a person) is only
+  as fast as its sensor: it can see a move no sooner than its next reading. An auxiliary moves when what its equation
+  reads does. `explain` says which, for each.
+- **Its run.** Its input carries `"trigger": "level"` (or `"heartbeat"`) and `level`: `{of, value, from, why}`, the
+  value it ran at and the value it last ran from; its `agent.started` carries `level` too, so ergostat started again
+  goes on from the level of its newest run (a crossing not re-armed until it is back past its re-arm point).
+- **The same budget.** A level run is caused by (`causedby`) the newest event of the types its level is counted from,
+  and carries that event's `depth` and `chain` (a polled level, or one whose types are not named, begins afresh, as a
+  measurement does); the breaker (`most:`) counts its runs; and the trigger graph has an edge into it from each block
+  whose `emits:` names a type that moves its level the way it watches it (into a state it counts for `rises-by:` or a
+  crossing up; out of one for `falls-by:` or down; a type that sets no state, as making an item), so `check` refuses a
+  cycle through it (`trigger-loop`). A worker that takes items out of the count it rises on is a feedback loop, not a
+  cycle.
+- **Untrusted** (section 2a): an untrusted library's block may be started by its level, never by an event or a delay;
+  its `at-most:` is at least 5 minutes, and it runs no more often than that, however its level moves.
+- `check` (`bad-trigger`, `bad-number`, `unknown-ref`): one of `stock:` or `auxiliary:`, naming one; one of
+  `rises-by:` (above 0), `falls-by:` (above 0) or `crosses:` (with `direction: up | down`); `until:` on the near side;
+  no `event:`, `where:`, `max-age:`, `after:` or `backoff:` beside them.
+
+```yaml
+blocks:
+  drafter:
+    type: program
+    run: python3 draft.py
+    on: {stock: unexplained, rises-by: 10, at-most: 10m, emits: [observation.explained]}
+    out: flow.explaining
+```
+
+**Pacing** (`pacing: auto | clock`, on a `program` or `ai` block; `clock` by default). A block a goal gates runs while
+the goal is missed, at most every `every:`, once per fresh reading: under `clock`, that is all. Under `auto`, while a
+goal that gates it holds a level counted from events (above), a move of that level since its last run began lets it
+run again after its **spacing**, a quarter of its `every:` (never under 30 s, never over its `every:`), in place of its
+`every:`. Its `every:` is its heartbeat: with nothing changing it runs exactly as under `clock`.
+
+- `fresh:` and the gate hold as before; the spacing bounds a busy stream to four times the clock's rate at most.
+- **A failed run backs off.** While its runs end in an error in a row it is paced by its `every:` again, and the run
+  guard's back-off (section 9.1: 5 s doubled each error, at most 15 min) holds on top. `pacing: clock` is the opt-out.
+- **Never on a polled level**, nor for an untrusted library's block (its floor holds), nor for a block started by `on:`.
+- `explain` and the Blocks view (the block's `pacing` row) say every block's effective pacing, the default or written,
+  and why `auto` does not hold where it does not; `check` says nothing of it unless `auto` is written where it does
+  nothing (`pacing-no-effect`, a finding).
+
 **Saying an event** (`emit:`, in place of `run:`; F11, 2026-12-02). A `program` block that only reads what started it
 and says one event needs no program: `emit:` says it, worked out in ergostat's own process (no process starts), and
 recorded as if a program had printed `{"event": TYPE, "item": ..., "data": {...}}`. Everything else is a program

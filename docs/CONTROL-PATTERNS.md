@@ -37,6 +37,7 @@ cross-item reads and `cycle:`, each README saying what moved out of Python and w
 | [Waiting for a fresh reading](#waiting-for-a-fresh-reading) | a second run before the sensor measured the first (dead time, one round of overshoot) | `goal: {name: G, fresh: true}` |
 | [Sampled filters](#sampled-filters) | windows over wall-clock time that change with machine load | `filter`, `difference`, `sample` blocks with `each: {event: T}`, `{runs: B}`, `{rise: S}` |
 | [A pool set by a controller](#a-pool-set-by-a-controller) | an on/off gate where the action should be graded (how many at once) | `pool: {now: block.X, most: N}` |
+| [Event-based sampling, not timers](#event-based-sampling-not-timers) | a loop that waits on an arbitrary timer, or retries on one | `on: {stock: S, rises-by: N, at-most: D}`, `crosses:` with `until:`, `on: {event: T, after: D, backoff: ...}`, `pacing: auto` |
 
 ## Hysteresis
 
@@ -836,3 +837,71 @@ blocks:
     pool: {now: block.labels-wanted, most: 8}   # as many labels at once as the controller says
     affects: [stock.flowers-wrong]
 ```
+
+## Event-based sampling, not timers
+
+A block on `every: 2s` waits two seconds whether or not anything happened, and a retry loop on a timer waits an
+arbitrary time between tries. Control has two better words for both. **Event-based (Lebesgue) sampling** samples a
+signal when it has moved, not when a clock ticks (Åström & Bernhardsson): send-on-delta runs a block once its level has
+moved by N, level-crossing as it passes a level. A **delay** (dead time, e^(−sτ)) runs it a fixed time after something
+happened, once, and never when nothing did. Ergostat records everything that happens, so most loops inside it need no
+clock at all.
+
+When to use which:
+
+- **Poll** (`every:` on a sensor) an outside source that cannot push: a disk, an API, a queue someone else keeps. Its
+  level then moves only at its readings, so a level trigger on it is as fast as its sensor, no faster.
+- **Trigger on an event** (`on: {event: T}`) or **a level** (`on: {stock: S, rises-by: N}`) for anything ergostat
+  records: events, and the stocks counted from them, which are read again as the record is written.
+- **A heartbeat** (`at-most:`) is the only clock behind a level trigger: it runs anyway when the level moved, but less
+  than N, for that long. It keeps a trickle from starving; it is not a schedule.
+- **A delay with backoff** (`on: {event: T, after: 1m, backoff: {factor: 2, cap: 1h}}`) for a retry: the wait grows each
+  time the same item fails again, and nothing waits when nothing failed.
+- A goal-gated block on a count from events can be left on its `every:` and written `pacing: auto` (SPEC §9.3,
+  *Pacing*): its gate is checked again as the count moves, its `every:` the heartbeat.
+
+The worked example: draft a new projection when 10 new unexplained events have come, and at most every 10 minutes
+while any have come at all. The count of unexplained observations is folded from the record, so the drafter runs
+within a fraction of a second of the tenth, never on an idle clock, and the events it explains take items out of the
+count it rises on: a feedback loop, which `check` passes, not a cycle, which it refuses.
+
+```yaml
+name: draft-on-ten
+projections:
+  observation:
+    query: key.startswith('observation/')
+    fields:
+      state:
+        values: [unexplained, explained]
+    events:
+      seen:
+        when: type == 'observation.seen'
+        state: set('unexplained')
+      explained:
+        when: type == 'observation.explained'
+        state: set('explained')
+stocks:
+  unexplained:
+    unit: events
+    sensor: {projection: observation, state: unexplained, every: 1m}
+flows:
+  arriving: {to: unexplained, unit: events}
+  explaining: {from: unexplained, unit: events}
+blocks:
+  drafter:
+    type: program
+    run: python3 draft.py
+    on: {stock: unexplained, rises-by: 10, at-most: 10m, emits: [observation.explained]}
+    out: flow.explaining
+```
+
+- `explain` says: *it runs when stock unexplained has risen by 10 since its last run began, and at most 10 minutes
+  apart while it moves at all; unexplained is counted from events (projection observation), so it is seen as they are
+  recorded.*
+- The Blocks view draws an event-based sampler (Δ = 10) between the count and the block, and a block with `after:` a
+  dead time, e^(−sτ), after it.
+- A level that wavers about a threshold needs hysteresis: `on: {stock: S, crosses: 80, direction: up, until: 70}` runs
+  once as it rises past 80 and not again until it has been back under 70 (`check` refuses a crossing without `until:`
+  or `deadband:`).
+- The same budget holds as for an event trigger: the depth carried on the record, the breaker (`most:`), and `check`
+  refusing a cycle through a level trigger as through an event trigger.
