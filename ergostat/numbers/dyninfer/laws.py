@@ -95,6 +95,10 @@ def _candidates(g: Grid, model: dict, f: str) -> dict:
         out["daily"] = lambda b, p=prof, s=slots: p[int(((g.end(b + 1) - g.step / 2) % DAY) // g.step) % s]
     for s, lv in g.levels.items():
         out[f"level:{s}"] = lambda b, lv=lv: lv[b]
+    gt = x.get("gate")
+    if gt and gt.get("stock") in g.levels and x["from"] in g.levels:
+        sl, gl = g.levels[x["from"]], g.levels[gt["stock"]]
+        out["gate"] = lambda b, sl=sl, gl=gl, gt=gt: sl[b] * gate_value(gt, gl[b])
     for lp in model.get("loops", {}).values():
         if f in lp.get("valves", []):
             sens = lp["sensor"]
@@ -199,6 +203,10 @@ class Predictor:
                 lag = max(0, int(round(lp.get("sensor_lag", 0) / self.step)))
                 i = b - lag
                 out[k] = self.g.level(lp["sensor"], i) if i <= sim["origin"] else sim["levels"].get(lp["sensor"], 0.0)
+            elif k == "gate":                          # (a gated outflow: its source while its gate is open)
+                x = self.model["flows"][law.flow]
+                gt = x["gate"]
+                out[k] = sim["levels"].get(x["from"], 0.0) * gate_value(gt, sim["levels"].get(gt["stock"], 0.0))
             elif k == "own":
                 out[k] = sim["last"].get(law.flow, 0.0)
             elif k == "own4":
@@ -293,7 +301,7 @@ def drivers(rec: Record, model: dict, step: float, only: set | None = None) -> N
             x["drivers"] = []                # an input from outside: a disturbance, measured, driven by no stock
             continue
         cands = _candidates(g, model, f)
-        base = [k for k in cands if k in ("own4", "daily") or k.startswith("sensor:")
+        base = [k for k in cands if k in ("own4", "daily", "gate") or k.startswith("sensor:")
                 or (x["from"] and k == f"level:{x['from']}")]
         others = [k for k in cands if k.startswith("level:") and k not in base]
         y = g.counts[f]
@@ -392,3 +400,110 @@ def _close(g: Grid, model: dict, v: int) -> None:
                     best = (e / max(cur, 1e-12), f, st)
         if best is not None:
             model["flows"][best[1]]["drivers"] = list(model["flows"][best[1]].get("drivers") or []) + [best[2]]
+
+
+def gate_value(gt: dict, level: float) -> float:
+    """1 when a gate is open at this level of its stock, else 0: ``empty``, the stock holds less than one ``unit``
+    (what one of its outflows takes, typically: an order's units); ``stocked``, it holds that or more (a flow that
+    takes as much as is there)."""
+    empty = level < float(gt.get("unit") or 1.0)
+    return 1.0 if empty == (gt["when"] == "empty") else 0.0
+
+
+def unit_of(model: dict, stock: str, cut: float) -> float:
+    """What one of a stock's outflows takes, typically (the median amount of its outflow events on the training record;
+    1 for a count): the stock is *empty* below it."""
+    qs = sorted(q for x in model["flows"].values() if x["from"] == stock and x.get("qty")
+                for t, q in zip(x["times"], x["qty"]) if t <= cut and q > 0)
+    return float(qs[len(qs) // 2]) if qs else 1.0
+
+
+GATE_GAIN = 0.1         # a gate takes this share off a law's error on the training steps (and no worse out of sample)
+
+
+def gate_stocks(model: dict, f: str) -> list[str]:
+    """The stocks a flow may be gated by: those whose units the same events take (a stock drained by a flow that
+    shares a kind of event with this flow or with another flow out of its source: the shelf the orders ship from)."""
+    flows = model["flows"]
+    x = flows[f]
+    fams = set(x.get("fams") or {})
+    for y in flows.values():
+        if y["from"] and y["from"] == x["from"]:
+            fams |= set(y.get("fams") or {})
+    out = []
+    for y in flows.values():
+        d = y["from"]
+        if d and d not in (x["from"], x["to"]) and d in model["stocks"] and fams & set(y.get("fams") or {}) \
+                and d not in out:
+            out.append(d)
+    return out
+
+
+def gates(rec: Record, model: dict, step: float, only: set | None = None) -> dict:
+    """A law's form (stage 3 of the joint structure search): an outflow of a stock (not a loop's valve: its law is its
+    controller's) gated by a stock whose units the same events take (``gate_stocks``), when the training record says it
+    moves only while that stock is empty (backorders while the shelf is empty) or only while it is stocked (a flow as
+    much as is there): its source's level times the gate in place of its source's level beside what the law has (its
+    drivers, its own recent amount, its time of day), kept when it takes ``GATE_GAIN`` off the error on the training steps and is no worse out
+    of sample in each half of them where its gate both opens and shuts (fitted on one half, judged on the other). Sets ``flow["gate"]``
+    (``{"stock", "when", "unit", "inferred", "evidence"}``) and returns ``{flow: gate}``. ``only``: these flows."""
+    g = Grid(rec, model, step)
+    n = g.ntrain
+    out: dict = {}
+    if n - g.lo < 24:
+        return out
+    valves = {f for lp in (model.get("loops") or {}).values() for f in lp.get("valves") or []}
+    dormant = {s for s, x in model["stocks"].items() if x.get("dormant")}
+    units = {s: unit_of(model, s, rec.cut) for s in model["stocks"]}
+    k = (n - 1 - g.lo) // 2
+    halves = ((range(0, k), range(k, n - 1 - g.lo)), (range(k, n - 1 - g.lo), range(0, k)))
+    for f, x in model["flows"].items():
+        if (only is not None and f not in only) or f in valves or not x["from"] or x["from"] not in g.levels:
+            continue
+        if x.get("from") in dormant:
+            continue
+        ds = [d for d in gate_stocks(model, f) if d in g.levels and d not in dormant]
+        if not ds:
+            continue
+        cands = _candidates(g, model, f)
+        base = [k_ for k_ in cands if k_ in ("own4", "daily") or k_.startswith("sensor:")]
+        base += [f"level:{d}" for d in x.get("drivers") or () if f"level:{d}" in cands]
+        src = g.levels[x["from"]]
+        y = g.counts[f]
+        ty = [y[b + 1] for b in range(g.lo, n - 1)]
+        cols = {k_: [cands[k_](b) for b in range(g.lo, n - 1)] for k_ in base}
+
+        allr = range(0, n - 1 - g.lo)
+
+        def errs(extra: list[float], parts) -> list[float]:
+            mat = [[cols[c][i] for c in base] + [extra[i]] for i in range(n - 1 - g.lo)]
+            got = []
+            for tr, va in parts:
+                w = stats.fit([mat[i] for i in tr], [ty[i] for i in tr], 1e-3)
+                got.append(sum((ty[i] - max(0.0, stats.predict(w, mat[i]))) ** 2 for i in va))
+            return got
+        plain = [src[b] for b in range(g.lo, n - 1)]
+        cur = errs(plain, [(allr, allr)])[0]
+        best = (0.0, None, None)
+        for d in ds:
+            lv = g.levels[d]
+            for when in ("empty", "stocked"):
+                gt = {"stock": d, "when": when, "unit": units[d]}
+                opened = [gate_value(gt, lv[b]) for b in range(g.lo, n - 1)]
+                if not any(opened) or all(opened):
+                    continue                     # (a gate never open, or always: no form)
+                col = [a * o for a, o in zip(plain, opened)]
+                gain = 1.0 - errs(col, [(allr, allr)])[0] / cur if cur > 0 else 0.0
+                if gain < GATE_GAIN or gain <= best[0]:
+                    continue
+                # (out of sample, in each half whose gate both opens and shuts: never worse than without it; a regime
+                # the record shows once, a promotion that emptied the shelf, is judged where it can be)
+                seen = [(tr, va) for tr, va in halves if 0 < sum(opened[i] for i in tr) < len(tr)]
+                if seen and any(a > b for a, b in zip(errs(col, seen), errs(plain, seen))):
+                    continue
+                best = (gain, gt, None)
+        if best[1] is not None:
+            gt = dict(best[1], inferred=True, evidence={"gain": round(best[0], 4)})
+            x["gate"] = gt
+            out[f] = gt
+    return out

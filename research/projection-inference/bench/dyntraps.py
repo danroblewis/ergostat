@@ -70,6 +70,7 @@ from ergostat.numbers.projinfer import score as sc  # noqa: E402
 KINDS = ("remove a stock", "remove a flow", "remove a loop", "add a decoy loop", "flip a loop's sign", "wrong lag",
          "merge two stocks", "split a stock", "drop a cascade", "remove a dormant stock", "the wrong root",
          "a projection re-keyed", "split by size", "per object", "wrong time scale")
+GATES = True              # the truth's laws may take the gated form (stage 3: ``laws.gates``); False: stage 2's
 PER_OBJECT = 120          # the per-object trap is built on a projection of at most this many objects (a pool)
 TRICKLE = 0.5             # an input of fewer events a bin than this is a trickle
 
@@ -173,6 +174,8 @@ def truth_model(ds: Dataset, rows: dict, step: float) -> dict:
                 lp["reads"] = {"gauge": n, "sum_of": dict(of)}
     m["loops"] = L
     laws.drivers(rec, m, step)
+    if GATES:
+        laws.gates(rec, m, step)                # (a law's form: an outflow gated by a stock's emptiness, stage 3)
     loops.orient(rec, m, step)
     return m
 
@@ -211,6 +214,9 @@ def drop_stock(m: dict, s: str, step: float) -> dict:
             continue
         if s in (x.get("drivers") or []):
             x["drivers"] = [d for d in x["drivers"] if d != s]
+            hit.add(f)
+        if (x.get("gate") or {}).get("stock") == s:
+            x.pop("gate")
             hit.add(f)
     for r in t["readings"].values():
         if r.get("stock") == s:
@@ -366,6 +372,14 @@ def rebuild(ds: Dataset, m: dict, rows: dict, step: float, smap, tag: str) -> di
             continue
         x["drivers"] = [d2 for d in y["drivers"] for d2 in stock_to(d) if d2 != x["from"]]
     laws.drivers(rec, t, step, only=new)
+    for f, x in t["flows"].items():             # (a gate carried over where its stock is; chosen again where new)
+        y = m["flows"].get(f)
+        if f not in new and y is not None and y.get("gate"):
+            to = stock_to(y["gate"]["stock"])
+            if to:
+                x["gate"] = dict(y["gate"], stock=to[0])
+    if GATES:
+        laws.gates(rec, t, step, only=new)
     loops.orient(rec, t, step)
     t["projection_bits"] = ds.projection_bits(rows, tag)
     return t
@@ -595,7 +609,11 @@ def main(argv=None) -> int:
     ap.add_argument("--b-loop", dest="b_loop", type=float, default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--detail", action="store_true")
+    ap.add_argument("--no-gates", dest="gates", action="store_false",
+                    help="the laws without the gated form (stage 2's score as it was)")
     a = ap.parse_args(argv)
+    global GATES
+    GATES = a.gates
     rows = run(a.suite, a.size, Path(a.data), a.only, a.b_loop, a.detail)
     print(table(rows))
     print("\ntrap wins at other b_loop (the prior is linear in it):\n" + sweep(rows, bt.B_LOOP if a.b_loop is None

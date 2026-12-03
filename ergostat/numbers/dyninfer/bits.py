@@ -22,7 +22,10 @@ the windows already coded). Each thing is coded once, by the one part of the str
   sum its controller logs, less its setpoint: a constant, or the value an outer loop hands it), oriented by the loop's
   sign and the valve's direction, its weight held to 0 or above (a loop flipped explains nothing). What an outflow
   expects is never more than its stock held and took in. A quantity flow's units are values the projection layer
-  codes: its law is fitted (the extremes run it) and codes nothing.
+  codes: its law is fitted (the extremes run it) and codes nothing. **A gated outflow** (a law's form, stage 3: the
+  flow's ``gate``, ``laws.gates``) takes what is there only while another stock is stocked (a flow as much as is
+  there) or only while it is empty (backorders while the shelf is empty): its source's level times the gate, the gate
+  a stock named in the structure (``gate_value``).
 - **series** (``series:FAMILY:PATH``): every number of the families no projection takes, at its own samples, by a
   Gaussian of its last value (persistence: the floor) and what the structure says drives it: the stocks it reads (a
   stock at its delay, the sum of two, or a gauge of a sum of stocks: owner's decision 7), else, for one of a loop's
@@ -70,6 +73,7 @@ from bisect import bisect_right
 
 from ..leastsq import solve
 from . import stats
+from .laws import gate_value  # noqa: F401  (a gate's opening: the laws' own)
 from .record import binned
 
 B_LOOP = 24.0            # bits a closed loop's description is discounted (the survivorship prior): tuned on dyn-tuning
@@ -415,7 +419,14 @@ class Scorer:
         cap, cap_sig = None, None
         if src and src in model["stocks"]:
             lv, sg = self._levels(model["stocks"][src]["series"])
-            if not ls:                # an outflow in proportion to what is there; a valve's is the controller's
+            gt = gate_of(model, x)
+            if gt is not None and not ls:
+                # (a gated outflow: as much as is there only while the gate's stock is stocked, or only while it is
+                # empty: backorders while the shelf is empty)
+                glv, gsg = self._levels(model["stocks"][gt["stock"]]["series"])
+                terms.append((("gsrc", sg, gsg, gt["when"], gt["unit"]),
+                              lambda j, lv=lv, glv=glv, gt=gt: lv[j - 1] * gate_value(gt, glv[j - 1])))
+            elif not ls:              # an outflow in proportion to what is there; a valve's is the controller's
                 terms.append((("src", sg), lambda j, lv=lv: lv[j - 1]))
             ins = [self._counts(y) for y in model["flows"].values() if y["to"] == src]
             cap_sig = (sg, tuple(sorted(h for _, h in ins)))
@@ -696,9 +707,13 @@ class Scorer:
                 continue
             ds = [d for d in (x.get("drivers") or []) if d in model["stocks"] and d != x["from"]]
             k = 0
+            gt = gate_of(model, x)
             for i, nm in enumerate(names):
-                if nm == "src" and x["from"] and abs(w[i + 1]) > 1e-12:
+                if nm in ("src", "gsrc") and x["from"] and abs(w[i + 1]) > 1e-12:
                     reads.setdefault(x["from"], []).append((f, 1 if w[i + 1] > 0 else -1))
+                    if nm == "gsrc" and gt is not None:   # (more in the gate's stock: less taken while it is empty)
+                        g = (1 if w[i + 1] > 0 else -1) * (-1 if gt["when"] == "empty" else 1)
+                        reads.setdefault(gt["stock"], []).append((f, g))
                 elif nm == "drv":
                     if k < len(ds) and abs(w[i + 1]) > 1e-12:
                         reads.setdefault(ds[k], []).append((f, 1 if w[i + 1] > 0 else -1))
@@ -751,6 +766,8 @@ class Scorer:
             if not (x["from"] and x["from"] in stocks):
                 fl_bits += math.log2(SCALES)                  # an input's time scale
             fl_bits += math.log2(S + 1) * len([d for d in x.get("drivers") or () if d in stocks])
+            if gate_of(model, x) is not None:
+                fl_bits += math.log2(S + 1) + 1.0             # a law's form: the stock it is gated by, and which way
         ser_bits = 0.0
         for r in (model.get("readings") or {}).values():
             st = reads(r, stocks)
@@ -849,6 +866,9 @@ class Scorer:
                 for nm in names:
                     if nm == "src":
                         xv = lv.get(x["from"], 0.0)
+                    elif nm == "gsrc":
+                        gt = gate_of(model, x)
+                        xv = lv.get(x["from"], 0.0) * (gate_value(gt, lv.get(gt["stock"], 0.0)) if gt else 1.0)
                     elif nm == "drv":
                         ds = [d for d in (x.get("drivers") or []) if d in stocks and d != x["from"]]
                         xv = lv.get(ds[sum(1 for q in names[:i - 1] if q == "drv")], 0.0) if ds else 0.0
@@ -885,6 +905,15 @@ class Scorer:
                 hist[f].append(q)
                 total[f] += q
         return total
+
+
+def gate_of(model: dict, x: dict) -> dict | None:
+    """A flow's gate (a law's form: ``{"stock", "when": "empty" | "stocked", "unit"}``), when its stock is in the
+    structure and the flow drains a stock."""
+    gt = x.get("gate")
+    if not gt or gt.get("stock") not in model["stocks"] or not (x.get("from") and x["from"] in model["stocks"]):
+        return None
+    return gt
 
 
 def reads(r: dict, stocks: dict) -> list[str]:
