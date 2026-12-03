@@ -23,6 +23,7 @@ Blocks view is in [MODELLING-WELL.md](MODELLING-WELL.md) §2.
 | [Feedforward on arrival](#feedforward-on-arrival) | waiting for the goal to miss before acting on a disturbance you can see | an `expr` (or `select`) block reading the arrival flow beside the feedback |
 | [Cascade loops](#cascade-loops) | one slow loop doing a fast loop's work | a block whose `out:` is another goal (its setpoint) |
 | [Gain scheduling](#gain-scheduling) | one step size for every distance from the setpoint | a parameter `table:` (a lookup) in an auxiliary's equation, read by the block |
+| [Adapt: an outer loop on a setting](#adapt-an-outer-loop-on-a-setting) | a hand-written program that steps a step size, a temperature or a batch size | a goal's `adapt:` section (an `integral` block and its setting, read as `${NAME}`), a goal on `share:`, `mean:` or `variance:` |
 | [Combining goals with gates](#combining-goals-with-gates) | two loops fighting, or one acting when another says not to | an `expr` block over `goal.NAME.off` and `goal.NAME.error` |
 | [Stall supervision](#stall-supervision) | a loop that acts for ever against a setpoint it cannot reach (windup) | a goal's `stall: {by, within}`: it reads stuck and closes its gates until its data changes |
 | [Conditional goals and several gates](#conditional-goals-and-several-gates) | a goal judged when it does not matter; a block that must wait for two goals, or for one to be met | `while-missed:` on a goal; `goal: {all: [...]}`, `{any: [...]}`, `{name: G, when: met}` on a block |
@@ -290,6 +291,83 @@ blocks:
 - A `lookup` block (`table:` of points) does the same between two blocks, without an auxiliary.
 - `estimate: true` on a parameter has it fitted from the record and proposed (SPEC §12b), never written until
   accepted; `range:` bounds it.
+
+## Adapt: an outer loop on a setting
+
+Most training models are two loops: the inner one does the work, the outer one tunes it. The (1+1)-ES's 1/5 rule steps
+the mutation size sigma so that about one child in five is better than its parent. That is integral action on a
+setting, stepped once per child scored, and a goal says it in one section: `adapt:` (SPEC §8, *Goal types*). It adds
+the setting `sigma` (a stock, and the two-way flow `sigma-steps` that steps it) and an `integral` block,
+`one-fifth-success-adapt` (SPEC §9.2), that steps it by `gain × error` once per `child.settled` event. The goal
+measures its items itself: `share: child.better` over the last 20. A block reads the setting as `${sigma}`:
+
+```yaml
+name: adapt
+projections:
+  child:
+    query: type.startswith('child.')
+    key: n
+    fields:
+      n: {type: integer}
+      better: {type: boolean}
+      state:
+        values: [made, settled]
+    events:
+      made:
+        when: type == 'child.made'
+        n: data.n
+        state: "'made'"
+      settled:
+        when: type == 'child.settled'
+        n: data.n
+        better: data.better
+        state: "'settled'"
+stocks:
+  children-waiting:
+    unit: children
+    sensor: {projection: child, state: made}
+flows:
+  children-made: {to: children-waiting, unit: children}
+  children-settled: {from: children-waiting, unit: children}
+goals:
+  one-fifth-success:
+    share: child.better          # the share of the last 20 children that beat their parent
+    over: {last: 20}
+    hold: "== 0.2"
+    tolerance: 0.05              # the dead band: no step while within it
+    adapt:
+      setting: sigma             # the setting it owns, a stock: ${sigma}
+      unit: sigma
+      start: 0.5
+      scale: log                 # d ln sigma = gain x error
+      gain: -0.2                 # too many better (error < 0): a bigger sigma
+      limits: [0.001, 10]
+      each: child.settled        # one step per child scored
+blocks:
+  mutate:
+    type: program
+    every: 1m
+    run: python3 mutate.py --sigma ${sigma}
+    in: {sigma: +stock.sigma}     # what the diagrams draw: sigma into the inner loop
+    out: flow.children-made
+    affects: goal.one-fifth-success   # its children's scores are the goal's measure
+  score:
+    type: program
+    takes: {projection: child, at: made, to: settled}
+    run: python3 score.py
+    out: flow.children-settled
+```
+
+- Without `each:` it steps once per reading of the goal's measure. `scale: linear` (the default) steps the setting
+  itself; `log` steps its logarithm, for a size that must stay above 0 and move by factors.
+- `leak: 0.1` with `base: 0.5` returns the setting a tenth of the way to its base each step while the goal holds
+  (return to base in band), as a genetic algorithm's mutation size or a cross-entropy width should.
+- `sets: goal.OTHER` in place of `setting:` steps another goal's setpoint: the [cascade](#cascade-loops) said on the
+  outer goal.
+- `mean: P.FIELD` and `variance: P.FIELD` are the other measures of items (a genetic algorithm holds its diversity
+  with `variance:`); `over: {within: 5m}` takes only the items that moved within the time.
+- Each step is a `setting.stepped` event about the setting, so its history is in the record; the Blocks view draws
+  the adapter as an integral controller of `sigma`, the outer loop.
 
 ## Combining goals with gates
 

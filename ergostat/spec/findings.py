@@ -39,7 +39,8 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
             continue
         moves = [t for t in b.targets() if t.kind == "flow"]
         commanded = spec.commanders_of(name) or [r for r in b.inputs.values() if r.kind in ("goal", "stock", "flow", "auxiliary")] \
-            or b.takes                                   # the items it takes start it: the queue commands it (SPEC §9.5)
+            or b.takes or (b.type == "integral" and b.goal)   # the items it takes start it: the queue commands it (SPEC
+        #                                                  §9.5); an integral is stepped by its goal's error (§9.2)
         if moves and not commanded and spec.role(b) == "actuator" and b.type != "judge":   # the judge's clock is its own
             say("acting-on-its-own", f"block {name}: moves {', '.join(str(t) for t in moves)} on its own schedule; nothing "
                 f"commands it (an open loop)", b.where, f"block.{name}")

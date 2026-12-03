@@ -5016,6 +5016,7 @@ setting an auxiliary or a goal's setpoint) can move a gain or a threshold that t
 | `param.NAME` (`parameter.NAME`; `param['a-b']` in a projection's expression, where a hyphen reads as a minus) | the parameter's declared value (a duration in hours) |
 | `goal.NAME.setpoint`, `goal.NAME.band` (`.tolerance`) | the goal's setpoint (as declared; live, as a block set it, where live values are read) and its tolerance |
 | `stock.NAME`, `flow.NAME` (per hour), `aux.NAME` (`auxiliary.NAME`) | the part's value now, as the engine last worked it out |
+| `NAME` alone (`${sigma}`) | a stock's value now: written so for a **setting**, the stock a goal's `adapt:` steps (section 8, *Goal types*) |
 
 Where each is read:
 
@@ -5075,7 +5076,73 @@ goals:
 | `on-delay` | duration | measured (below) | How long it may miss its setpoint (stuck or correcting) before that is a bad event: its on-delay, the persistence an alarm's condition must hold before it is raised (ISA-18.2; the owner's "delay"). Past it, `goal.delayed` is recorded once a spell (*Its on-delay*, below) |
 | `stall` | `{by: E, within: N}`, `{by: E, within: 30m}` or `{by: E, within: {runs: N, time: 30m}}` | none | Its no-progress detector (*Stalled*, below): missed, and its error not better by `E` (its unit; default 0, any improvement) in `N` runs of the blocks it gates or acts through, or over the time, it reads stuck and closes its gates until its reading moves |
 | `while-missed` | a goal's name, or a list | none | A conditional goal: judged only while one of these is missed; otherwise it reads met (its `.off` is 0) and gates nothing |
+| `share`, `mean` or `variance` | `PROJECTION.FIELD` | none (in place of `stock:` ...) | The goal measures items itself (*Measured from items*, below) |
+| `over` | `{last: N, within: DURATION}` | every item | With `share`, `mean` or `variance`: the N items that moved last, of those that moved within the time |
+| a goal type's name (`adapt`, or the owner's own) | map | none | How it is held: one section a goal, the type's parameters (*Goal types*, below) |
 | `system`, `description` | | | |
+
+**Measured from items** (2026-12-02). `share: trial.better` is the share of a projection's items whose field is true
+(`true` or 1; any other value counts as not), `mean: trial.loss` the mean of a number field, and `variance:
+trial.loss` its variance (population: the mean square less the square of the mean), each over the items whose field
+is set; `over: {last: 20, within: 5m}` takes only the 20 items that moved last (their latest event), of those that moved
+within 5 minutes (either alone, or both). It is made the goal's `query:` (SQL over `item_fields` and `item_list`,
+read every `every:`, a minute by default), so the goal's measure is an auxiliary named for the goal, drawn and read like
+any other. It replaces the windowed SQL auxiliary a model wrote by hand.
+
+**Goal types** (2026-12-02, the owner's decision; docs/proposals/goal-types.md; `spec/goaltypes.py`). A goal may carry
+**one** nested section named by a goal type, which says how the goal is held; the goal's own keys still say what is
+held. The type is a plugin: a YAML file that adds the parts the section implies.
+
+```yaml
+goals:
+  one-fifth-success:
+    share: child.better
+    over: {last: 20}
+    hold: "== 0.2"
+    tolerance: 0.05              # adapt's deadband
+    adapt:
+      setting: sigma             # a stock it owns, read by blocks as ${sigma}
+      start: 0.5
+      scale: log
+      gain: -0.2                 # d ln sigma = -0.2 x error
+      limits: [0.001, 10]
+      each: child.settled        # one step per event of this type
+blocks:
+  mutate: {type: program, run: python3 mutate.py --sigma ${sigma}, ...}
+```
+
+Built-in types are ergostat's (`ergostat/library/goal-types/`: `adapt` so far); an owner's own are declared once in
+the main file and used by name like a built-in (`goal-types: {retry-budget: ./goal-types/retry-budget.yaml}`; one of
+the owner's own over a built-in of the same name). A type file has `goal-type:` (its name), `description:`,
+`params:` (the section's schema: each `{type: number|name|ref|list|map|event-kind|text|duration|bool, or values: [...];
+default, required, description}`, a `ref` with `kinds: [goal]` taking a bare name as `goal.NAME`), `one-of:` (groups
+of params of which exactly one is given), `needs:` (`measure`: the goal must have one of `stock`, `flow`, `auxiliary`,
+`query`, `share`, `mean`, `variance`; or `stock`, `flow`, `auxiliary`), `adds:` and `reading:`. `adds:` holds any model
+section (`stocks`, `flows`, `auxiliaries`, `parameters`, `blocks`, `projections`, `goals`) and `settings:` (each NAME:
+a stock and its two-way flow `NAME-steps`, the flow an `integral` block steps it through), written with `${goal}`, the
+goal's own keys as `${goal.KEY}`, the params as `${PARAM}` (a value that is wholly one takes it as it is; one not set
+drops its key), and `${dir}` (the type's folder); a map with `if: ${PARAM}` is kept only when the param is set, and
+`{if: C, value: V, else: E}` is V or E. Another `${...}` (a block's `${stock.x}`) is left as written.
+
+The sections are expanded when the model is read, after every file and `uses:`, so check, the engine and the diagrams
+see ordinary parts. Each part made is in the goal's system and is marked made by it (its `where` says `goal G: TYPE`;
+`made_by`, invariant 11): an edit to it through the page is refused (change the goal's section), and it is never written
+into the owner's YAML, so deleting the section removes it. `check`: a section's unknown key, a missing required one,
+a value of the wrong type, none or more than one of a `one-of` (`bad-goal-section`, naming both levels: `goal g:
+adapt: unknown key 'gian' (known: setting, sets, ...)`), a goal key that is a map and no type (`unknown-goal-type`,
+listing those known), two types on a goal (`two-goal-types`), a part whose name the owner declared too
+(`goal-type-clash`, never merged), and a bad type file (`bad-goal-type`). A program an owner's type adds runs as
+the owner's own (its file is in the owner's folder), held to the same rules as any program block.
+
+**`adapt`** (the first built-in type) holds the goal's measure at its setpoint by stepping a setting: it adds the
+setting (`setting: NAME`: a stock and its flow `NAME-steps`, with `unit:`) and an `integral` block `GOAL-adapt`
+(section 9.2) with its `gain`, `scale` (`linear` or `log`), `start`, `limits`, `each` (an event type; else once per
+reading of the goal's measure), `leak` and `base` (return to base while in band); the goal's `tolerance` is its
+deadband. `sets: goal.OTHER` (or `sets: OTHER`) in place of `setting:` steps another goal's setpoint instead: the outer
+loop moves the inner loop's target, a cascade. One type, many outer loops: the (1+1)-ES's 1/5 rule (`share:`, `scale:
+log`), a genetic algorithm's mutation size against its diversity (`variance:`), a bold driver's learning rate, an AI
+block's batch size against `share: run.ok`, a poll interval against a queue's age. A block whose work moves the goal's
+measure through events says so with `affects: goal.G` (section 9), so the loop is seen closed.
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
 
@@ -5814,6 +5881,7 @@ A first set, kept small:
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
+| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 
 More (latches) can be added when a case needs them.
 
@@ -5828,6 +5896,23 @@ is a `difference` with `each: {runs: train}` and `lag: 5`; "the value at the end
 
 **A goal as a gate** (an `onoff`'s `when: met`): an `onoff` is on while its goal is missed; with `when: met`, while it
 is met (`min-on` and `min-off` as before; no `until:`). A machine block names it with `goal: {name: G, when: met}`.
+
+**An integral block** (`type: integral`, 2026-12-02; what a goal's `adapt:` adds, section 8, *Goal types*) is integral
+action stepped on events, not on the clock: once per event of the type `each:` names (`each: child.settled`: one step
+per generation; or as the sampled built-ins' `each:` is written, `{event: TYPE}`, `{runs: BLOCK}` or `{rise: SIGNAL}`,
+counted the same way), or, without it, once per new reading of its goal's measure. A step is `setting += gain × error` (the
+goal's error, setpoint − value), or with `scale: log`, `ln setting += gain × error` (a step size, a temperature, a
+poll interval: kept above 0 and moved by a factor). It does not step while |error| is within its `deadband` (its
+goal's `tolerance` when it has none); with `leak` (0 to 1) each step in band moves it that share of the way back to
+`base` (its `start` when none is written): return to base while the goal holds. `limits: [least, most]` clamps it.
+Several events since its last look are a step each. It starts at `start` (a cascade's: the setpoint written), and
+after a restart from the value it last had (its `block/NAME` series); events of its `each:` kind recorded while no
+engine ran are not stepped on. Its output, a level that holds between steps, goes to one `out:`: a two-way flow
+into a stock, whose level it is (the stock's sensor `set`, `sensor/STOCK.set`: a **setting**, read by a block as
+`${NAME}`, section 7b), or a goal, whose setpoint it sets (a cascade). Each step that moves it records
+`setting.stepped` about the setting (`item` its name; `data`: `setting`, `value`, `was`, `step`, `error`, `goal`,
+`block`), so a setting's history is in the record. The Blocks view draws it as an integral controller of its setting,
+C(z) = gain·z/(z − 1), with its trigger.
 
 **An alarm is an object** (`ergostat/alarms.py`). The engine, which evaluates an `alarm` block, records each raising
 on change only: `alarm.raised` when its output turns on (what it watched, the value, its threshold `above`/`below`

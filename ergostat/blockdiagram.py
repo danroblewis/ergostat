@@ -1111,6 +1111,9 @@ class _Diagram:
             self.setting_of.get(n) or n in ctl else "actuator"
         T = b.every
         when = f"every {_dur(T)}" if T else ("on a cron schedule" if b.cron else "when commanded" if b.machine else "on every reading")
+        if b.type == "integral":                           # stepped on its trigger (SPEC §9.2), on a log scale or not
+            when = (f"once per {b.params['each']} event" if b.params.get("each") else "once per reading of its goal") + \
+                (", on ln of the setting" if b.params.get("scale") == "log" else "")
         kind = {"ai": "AI agent", "program": "program", "person": "person", "external": "external"}.get(b.type, b.type)
         agent = s.agents.get(b.agent) if b.agent else None
         rows = [["block", f"{n} ({b.type}{', on ' + b.agent if b.agent else ''})"], ["runs", when],

@@ -19,6 +19,7 @@ WHEN = ("missed", "met")
 GATE_KEYS = {"name", "when", "until", "fresh"}
 STALL_KEYS = {"by", "within", "description"}
 SAMPLED = ("filter", "difference", "sample")
+STEPPED = (*SAMPLED, "integral")   # the built-ins whose each: the engine counts (an integral steps on it: SPEC §9.2)
 EACH = ("event", "runs", "rise")
 
 
@@ -214,7 +215,7 @@ def count_keys(spec) -> dict[str, set[str]]:
     """The counts the engine keeps for the sampled built-ins: event types and blocks, each to the built-ins on it."""
     out: dict[str, set[str]] = {}
     for b in spec.blocks.values():
-        r = b.params.get("each") if b.type in SAMPLED else None
+        r = b.params.get("each") if b.type in STEPPED else None
         if isinstance(r, Ref):
             out.setdefault(str(r), set()).add(b.name)
     return out
@@ -235,7 +236,7 @@ def check(c, spec) -> None:
             if x["name"] not in spec.goals and x["name"] != b.goal:    # (its first: reported with the references)
                 c.err(f"block {b.name}.goal: {x['name']!r} is not a goal" + c.suggest(x["name"], spec.goals), b.where,
                       "unknown-ref", f"goal.{x['name']}")
-        r = b.params.get("each") if b.type in SAMPLED else None
+        r = b.params.get("each") if b.type in STEPPED else None
         if isinstance(r, Ref) and r.kind == "each" and r.name == "runs":
             t = spec.blocks.get(r.port)
             if t is None or not t.machine:

@@ -44,6 +44,8 @@ def canonical(text: str) -> str:
     """``aux.x`` → ``auxiliary.x``, ``parameter.k`` → ``param.k``, ``goal.g.tolerance`` → ``goal.g.band``. NotAValue
     for text that is no reference to the model's numbers."""
     m = REF_TEXT.match(str(text).strip())
+    if not m and re.fullmatch(NAME, str(text).strip()):     # ${sigma}: a setting, the stock a goal's adapt: steps
+        return f"stock.{str(text).strip()}"
     if not m:
         raise NotAValue(f"{text!r} is not one of the model's numbers: param.NAME, stock.NAME, flow.NAME, aux.NAME, "
                         f"goal.NAME.setpoint or goal.NAME.band")

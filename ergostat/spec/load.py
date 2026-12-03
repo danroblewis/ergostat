@@ -23,7 +23,7 @@ SINGULAR = {"auxiliaries": "auxiliary", "variables": "auxiliary", "claims": "che
             "daemons": "daemon", "operating": "operating state", "processes": "process"}
 TOP = {"name", "purpose", "functions", "include", "keep", "messages", "storage", "intake", "web", "notify",
        "defaults", "uses", "library", "libraries", "budget", "operating", "runs", "dashboards", "page-design", "pages",
-       *SECTIONS}
+       "goal-types", *SECTIONS}
 
 
 TEXTS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("ergostat_spec_texts", default=None)
@@ -164,6 +164,9 @@ class Document:
     soft: set[tuple[str, str]] = field(default_factory=set)  # what a once template made that a declaration may replace
     local: dict[str, Where] = field(default_factory=dict)    # each per-machine setting LOCAL set: where it was written
     dashboards: dict[str, tuple] = field(default_factory=dict)   # dashboards: name (SYSTEM.NAME) → (its map, where, system)
+    goal_types: object = None        # goal-types: the owner's own goal types, name → file (main file only, SPEC §8)
+    goal_types_at: Where | None = None
+    goal_made: dict[str, dict] = field(default_factory=dict)   # each goal with a goal type's section: its type, values, parts
 
 
 def read_file(path: Path, problems: list[Problem]):
@@ -277,6 +280,12 @@ def load(main: Path) -> Document:
             else:
                 doc.problems.append(Problem("error", "pages: belongs in the main file only", data.at("pages"),
                                             "pages-in-include"))
+        if "goal-types" in data:
+            if top:
+                doc.goal_types, doc.goal_types_at = data["goal-types"], data.at("goal-types")
+            else:
+                doc.problems.append(Problem("error", "goal-types: belongs in the main file only", data.at("goal-types"),
+                                            "goal-types-in-include"))
         if "keep" in data:
             if top:
                 doc.keep = data["keep"]
@@ -382,6 +391,8 @@ def load(main: Path) -> Document:
     if doc.remotes:                          # local references into each remote, checked against what it serves now
         from ..remote import compose
         compose.finish(doc, put)
+    from . import goaltypes                  # each goal's goal-type section: the parts it adds (SPEC §8, *Goal types*)
+    goaltypes.expand(doc, put)
     return doc
 
 

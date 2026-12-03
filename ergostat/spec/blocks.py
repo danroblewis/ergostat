@@ -508,9 +508,99 @@ class Sampled(Builtin):
         return sum(s) / len(s) if s else None
 
 
+def trigger_key(b: Block, spec: Spec) -> str | None:
+    """The signal whose every change is one step of an ``integral`` block: its ``each:`` (``each.event.TYPE``, events
+    of the type the engine counted since it started, or ``each.runs.BLOCK``, as the sampled built-ins'; or a signal),
+    else ``<measure>.#readings`` (how many readings of its goal's measure it has seen). None for any other block."""
+    if b.type != "integral":
+        return None
+    if isinstance(b.params.get("each"), Ref):
+        r = b.params["each"]
+        return f"block.{r.name}" if r.kind == "block" else str(r)
+    g = spec.goals.get(b.goal or "")
+    return f"{g.of}.#readings" if g else None
+
+
+class Integral(Builtin):
+    """Integral action stepped on a trigger (SPEC §9.2, ``integral``; a goal's ``adapt:``, docs/proposals/goal-types.md):
+    once per event of its ``each:`` kind, or per reading of its goal's measure, ``setting += gain × error`` (``scale:
+    log``: ``ln setting += gain × error``), clamped to ``limits``. While the goal's error is within its deadband (its
+    ``deadband:``, else the goal's tolerance) it does not step; with a ``leak`` it moves that share of the way back to
+    its ``base`` (else its ``start``) instead: return to base while in band. Its output holds between steps (a level,
+    not a rate): the setting a stock or another goal's setpoint takes (``out:``). It starts at ``start`` (or, after a
+    restart, ``restored``: the value it last had, which the engine reads back from the metrics store)."""
+
+    restored: float | None = None
+    seen: float | None = None          # the trigger's count at its last look
+    last_error: float | None = None
+
+    def keeps(self):
+        return True
+
+    def start_value(self) -> float:
+        if self.p.get("start") is not None:
+            return float(self.p["start"])
+        for t in self.b.targets():         # a cascade: from the setpoint written
+            if t.kind == "goal" and t.name in self.spec.goals:
+                return float(self.spec.goals[t.name].hold.value)
+        lim = self.p.get("limits")
+        if self.p.get("scale") == "log":
+            return float(lim[0]) if lim and lim[0] > 0 else 1.0
+        return min(max(0.0, float(lim[0])), float(lim[1])) if lim else 0.0
+
+    def compute(self, get, now):
+        if self.out is None:
+            self.out = float(self.restored) if self.restored is not None else self.start_value()
+        each = self.p.get("each")
+        if isinstance(each, Ref):
+            n = get(each)
+            if n is None and each.kind == "each":      # no event counted yet: 0
+                n = 0.0
+        else:
+            key = trigger_key(self.b, self.spec)
+            n = get(Ref(*key.split(".", 1))) if key else None
+        if n is None or n == self.seen:
+            return self.out
+        was, self.seen = self.seen, n
+        if was is None:                    # what was counted before it first looked (a restart): never a step
+            return self.out
+        if isinstance(each, Ref) and each.kind != "each":   # {rise: SIGNAL}: a step each time it turns on
+            if not n or was:
+                return self.out
+            steps = 1
+        else:
+            steps = max(1, min(int(n - was), 100))   # several events since it last looked: a step each
+        e = get(Ref("goal", self.b.goal, "error"))
+        if e is None:
+            return self.out
+        self.last_error = e
+        g = self.spec.goals.get(self.b.goal)
+        band = self.p.get("deadband")
+        band = float(band) if band is not None else (g.tolerance if g else 0.0)
+        log = self.p.get("scale") == "log"
+        lim = self.p.get("limits")
+        v = self.out
+        for _ in range(steps):
+            u = math.log(max(v, 1e-300)) if log else v
+            if abs(e) <= band:
+                if not self.p.get("leak"):
+                    return v
+                base = float(self.p["base"]) if self.p.get("base") is not None else self.start_value()
+                if log and base <= 0:
+                    return v
+                u += float(self.p["leak"]) * ((math.log(base) if log else base) - u)
+            else:
+                u += float(self.p["gain"]) * e
+            v = math.exp(min(u, 700.0)) if log else u
+            if lim:
+                v = min(max(v, float(lim[0])), float(lim[1]))
+        return v
+
+
 TYPES = {"onoff": OnOff, "compare": Compare, "proportional": Proportional, "limit": Limit, "delay": Delay,
          "schedule": Schedule, "lookup": Lookup, "select": Select, "expr": Expr, "timer": Timer, "counter": Counter,
-         "alarm": Alarm, "budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled}
+         "alarm": Alarm, "budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled,
+         "integral": Integral}
 
 
 def make(block: Block, spec: Spec) -> Builtin:

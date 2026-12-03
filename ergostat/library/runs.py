@@ -31,7 +31,7 @@ def verdict(uses, where, of, name: str) -> str:
     """OWNER for a run in the model's own files, a trusted chain's, or one R1, R2 passed (trust.owner_runs); SANDBOX
     for anything else: no ``where``, another kind of it, a missing use, or a check that raises (lesson-3)."""
     try:
-        if type(where) is Where:
+        if type(where) is Where or getattr(where, "made_by", None):   # (a goal type's: ergostat's, or the owner's file)
             return OWNER
         if type(where) is not Via:
             return SANDBOX

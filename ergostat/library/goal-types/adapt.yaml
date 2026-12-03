@@ -1,0 +1,42 @@
+goal-type: adapt
+description: >-
+  holds the goal by stepping a setting, d setting = gain x error, once per `each` event (else once per reading of the
+  goal's measure): integral action, the goal's tolerance its deadband, `limits` its clamp, and with `leak` a return to
+  `base` while the goal is within its band. `sets: goal.OTHER` steps another goal's setpoint instead (a cascade).
+params:
+  setting: {type: name, description: "the setting it owns: a stock, read by blocks as ${NAME}"}
+  sets:    {type: ref, kinds: [goal], description: "a goal whose setpoint it steps instead of a setting (a cascade)"}
+  start:   {type: number, description: "where the setting starts (default: limits' least on a log scale, else 0; for sets: the setpoint written)"}
+  unit:    {type: text, default: "", description: the setting's unit}
+  scale:   {values: [linear, log], default: linear, description: "linear steps the setting; log steps its logarithm"}
+  gain:    {type: number, required: true, description: "the step per unit of the goal's error (error = setpoint - measure)"}
+  limits:  {type: list, description: "[least, most] the setting is kept within"}
+  each:    {type: event-kind, description: "steps once per event of this type (default: once per reading of the goal's measure)"}
+  leak:    {type: number, description: "while the goal is within its tolerance, each step moves the setting this share of the way back to base (0 to 1)"}
+  base:    {type: number, description: "where the leak returns it (default: start)"}
+one-of: [[setting], [sets]]
+needs: measure
+adds:
+  settings:
+    ${setting}:
+      if: ${setting}
+      unit: ${unit}
+      description: the setting goal ${goal} steps (its adapt:)
+  blocks:
+    ${goal}-adapt:
+      type: integral
+      goal: ${goal}
+      gain: ${gain}
+      scale: ${scale}
+      start: ${start}
+      limits: ${limits}
+      each: ${each}
+      leak: ${leak}
+      base: ${base}
+      out: {if: "${setting}", value: "flow.${setting}-steps", else: "${sets}"}
+      description: "goal ${goal}'s adapt: integral action, a step of gain x error each time"
+reading: |
+  The goal's measure is held at its setpoint by an integral controller, ${goal}-adapt, which steps the setting
+  ${setting} (a stock, through its two-way flow ${setting}-steps) by gain x error once per step, and holds it between
+  steps. A block reads the setting as ${${setting}} in its run:, so the setting is the outer loop's output and the
+  inner loop's parameter.

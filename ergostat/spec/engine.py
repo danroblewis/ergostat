@@ -327,6 +327,7 @@ class Engine:
             parts = list(dict.fromkeys(x for sr in only for x in by.get(sr, ())))
         if (read := self._measured(spec)) is not None:          # a shard: its own, and what they read (SPEC §9.8)
             parts = [x for x in parts if x in read]
+        counted = self._counted()
         for kind, name in parts:
             x = tables[kind].get(name)
             if x is None:
@@ -343,6 +344,10 @@ class Engine:
                 if self.seen.get(s.series) != got[0]:
                     self.seen[s.series] = got[0]
                     self.last_reading = max(self.last_reading, got[0])
+                    if (kind, name) in counted:                 # a reading an integral block steps on (§9.2)
+                        rk = f"{kind}.{name}.#readings"
+                        sig[rk] = sig.get(rk, 0.0) + 1
+                        changed.add(rk)
                 if best is None or got[0] > best[0]:
                     best = got
             v = best[1] if best is not None else x.rate if kind == "flow" and x.rate is not None else MISSING
@@ -351,6 +356,21 @@ class Engine:
                 changed.add(f"{kind}.{name}")
         self.measured = self.measured or only is None
         return changed
+
+    def _counted(self) -> set:
+        """The parts whose readings an integral block without ``each:`` steps on (``<part>.#readings``, SPEC §9.2):
+        worked out once a model. (Its ``each:`` is counted as the sampled built-ins' are: sampling.py.)"""
+        kept = self.spec.lookups().kept
+        got = kept.get("engine.counted")
+        if got is None:
+            got = set()
+            for b in self.spec.blocks.values():
+                key = bl.trigger_key(b, self.spec)
+                if key is not None and key.endswith(".#readings"):
+                    kind, name = key.split(".")[:2]
+                    got.add((kind, name))
+            kept["engine.counted"] = got
+        return got
 
     def _event(self, out: list | None, type: str, **kw) -> dict:
         """An event of the pass: recorded now (``out`` None), or kept in ``out`` to be recorded, in turn, once the
@@ -622,6 +642,8 @@ class Engine:
                 continue
             if mode == "off":
                 get = self.seeing_off(blk.b)
+            if blk.b.type == "integral" and blk.out is None:
+                self._integral_first(blk)
             try:
                 v = blk.step(get, now)
             except Exception as e:                          # one block failing never stops the others
@@ -646,14 +668,48 @@ class Engine:
                     if self.setpoint.get(t.name) != v:
                         set_goals.add(t.name)
                     self.setpoint[t.name] = v
+            if blk.b.type == "integral":                    # its setting: a stock's level, each step an event (§9.2)
+                changed |= self._integral_out(blk, before, v, now, rows, out)
             if before != v:
                 rows.append((f"block/{name}", now, v))
                 changed.add(key)
                 self._downstream(key, i, heap, late)
                 said = getattr(blk, "why", None)          # (a block that says why it moved: an error budget's level)
-                if bool(before) != bool(v) or said:
+                if blk.b.type != "integral" and (bool(before) != bool(v) or said):
                     self.decided(self.spec.blocks[name], v, now, crossed, out, said)
         return changed, set_goals, late
+
+    def _integral_first(self, blk) -> None:
+        """An integral block's first step since the engine started (or since it was added): it starts from the value it
+        last had (its series in the metrics store), else its ``start``."""
+        try:
+            got = self.p.measurements.latest(f"block/{blk.b.name}")
+        except Exception:                                   # noqa: BLE001 (a simulation's store: none kept)
+            got = None
+        if got is not None and blk.restored is None:
+            blk.restored = got[1]
+
+    def _integral_out(self, blk, before, v, now: float, rows: list, out: list) -> set[str]:
+        """What an integral block's step sets: the stock its two-way flow steps (its level the value, read back by its
+        ``set`` sensor after a restart), and, when it moved, ``setting.stepped`` about the setting (SPEC §9.2)."""
+        changed: set[str] = set()
+        setting = None
+        for t in blk.b.targets():
+            f = self.spec.flows.get(t.name) if t.kind == "flow" else None
+            st = f and (self.spec.stocks.get(f.target or "") or self.spec.stocks.get(f.source or ""))
+            if st is not None:
+                setting = f"stock.{st.name}"
+                if self.signals.get(setting) != v:
+                    self.signals[setting] = self.signals[f"{setting}.set"] = v
+                    rows.append((f"sensor/{st.name}.set", now, v))
+                    changed |= {setting, f"{setting}.set"}
+            elif t.kind == "goal":
+                setting = f"goal.{t.name}.setpoint"
+        if before is not None and v is not None and before != v and setting:
+            self._event(out, "setting.stepped", item=setting.split(".")[1], source=blk.b.name,
+                        data={"setting": setting, "value": v, "was": before, "step": v - before,
+                              "error": blk.last_error, "goal": blk.b.goal, "block": blk.b.name})
+        return changed
 
     def _alarm(self, blk, v, before: bool, now: float, crossed: dict, out: list) -> None:
         """An alarm block stepped: ``alarm.raised`` or ``alarm.cleared`` when its output turned (its input unknown
@@ -695,6 +751,8 @@ class Engine:
             each = b.params.get("each")
             if each is not None and b.type in ("filter", "difference", "sample"):
                 keys.add(f"block.{each.name}" if each.kind == "block" else str(each))
+            if (tk := bl.trigger_key(b, self.spec)) is not None:     # an integral: stepped on its trigger (SPEC §9.2)
+                keys.add(tk)
             for k in keys:
                 readers.setdefault(k, []).append(n)
             if every_pass(b):

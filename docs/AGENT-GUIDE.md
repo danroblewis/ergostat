@@ -1731,6 +1731,34 @@ A projection reads only declared numbers (`param.*`, `goal.*.setpoint/.band`): a
 every rebuild, so `stock.x` there is refused. A gain an outer loop moves is an auxiliary a block sets, read by `${aux.x}`
 in a `run:`, a `where:` or SQL.
 
+### An outer loop that tunes a setting: a goal's `adapt:`
+
+A step size, a mutation size, a temperature, a batch size or a poll interval tuned to hold some measure is integral
+action on a setting. Never write a program and a `tuning` state for it: give the goal on that measure an `adapt:`
+section (SPEC §8, *Goal types*; [CONTROL-PATTERNS.md](CONTROL-PATTERNS.md), *Adapt*). The goal can measure items
+itself, `share:`, `mean:` or `variance:` of a projection's field `over: {last: N, within: T}`, in place of a windowed
+SQL auxiliary:
+
+```yaml
+goals:
+  one-fifth-success:
+    share: child.better
+    over: {last: 20}
+    hold: "== 0.2"
+    tolerance: 0.05                    # the dead band
+    adapt: {setting: sigma, start: 0.5, scale: log, gain: -0.2, limits: [0.001, 10], each: child.settled}
+blocks:
+  mutate:
+    run: python3 mutate.py --sigma ${sigma}   # the setting, now
+    in: {sigma: +stock.sigma}
+    affects: goal.one-fifth-success
+```
+
+It adds the stock `sigma`, its flow `sigma-steps` and the `integral` block `one-fifth-success-adapt`, marked made by
+the goal; never declare them yourself (a clash is an error). `sets: goal.inner` steps another goal's setpoint instead
+(a cascade); `leak:`/`base:` return the setting to its base while the goal holds. A pattern of the owner's own can be a
+goal type too: a file declared under `goal-types:`.
+
 ## 4. Common mistakes
 
 | Looks like | What went wrong | Fix |

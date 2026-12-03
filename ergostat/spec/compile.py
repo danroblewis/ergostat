@@ -88,6 +88,8 @@ FLOW_KEYS = COMMON | {"from", "to", "unit", "rate", "sensors", "sensor", "driven
                       "rate-unit", "function"}
 GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source", "unit", "every", "hold", "tolerance", "critical",
                       "owner", "process", "per", "on-stale", "on-delay", "stall", "while-missed"}
+GOAL_KEYS |= {"share", "mean", "variance", "over"}   # the goal measuring items itself (SPEC §8, *Measured from items*)
+ITEM_MEASURES = ("share", "mean", "variance")
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
 PARAMETER_KEYS = COMMON | {"value", "unit", "estimate", "table", "range", "inferred"}
@@ -142,10 +144,11 @@ TYPE_KEYS = {
     "filter": {"each", "last", "alpha"},
     "difference": {"each", "lag"},
     "sample": {"each"},
+    "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband"},
 }
 NEEDS = {"program": ["run"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
-         "timer": ["after"], "budget": ["budget", "levels", "in"]}
+         "timer": ["after"], "budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"]}
 BUDGET_MOST, LEVELS_MOST = 1e6, 10                   # a budget's regressions allowed, and its levels, at most
 ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm", "filter", "difference", "sample")
 KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external"}, "narrow-ai": {"ai", "program", "external"},
@@ -274,6 +277,32 @@ class Compiler:
         except DurationError as e:
             self.err(f"{e} (like 30s, 5m, 2h, 1d)", m.at(key), "bad-duration")
             return default
+
+    def integral_block(self, m: Map, what: str, params: dict) -> None:
+        """An integral block's keys (SPEC §9.2, ``integral``): ``scale`` linear or log, ``leak`` 0 to 1, ``start`` and
+        ``base`` numbers (over 0 on a log scale), ``each`` an event type, ``limits`` as a machine block's."""
+        if m.get("scale", "linear") not in ("linear", "log"):
+            self.err(f"{what}.scale: linear (steps the setting) or log (steps its logarithm)", m.at("scale"), "bad-scale")
+        for k in ("start", "base", "leak"):
+            if m.get(k) is not None:
+                v = self.number(m, k, what)
+                if v is None:
+                    continue
+                if k == "leak" and not 0 < v <= 1:
+                    self.err(f"{what}.leak: more than 0 and at most 1, the share of the way back to its base a step in "
+                             f"band moves it", m.at(k), "bad-number")
+                elif k != "leak" and m.get("scale") == "log" and v <= 0:
+                    self.err(f"{what}.{k}: more than 0 on a log scale", m.at(k), "bad-number")
+        each = m.get("each")                         # an event type (its short form), or as a sampled built-in's
+        if isinstance(each, str) and re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$", each):
+            params["each"] = Ref("each", "event", each)
+        elif isinstance(each, dict):
+            params.pop("each", None)
+            gates.each(self, m, what, params)
+        elif each is not None:
+            self.err(f"{what}.each: an event type (child.settled), or {{event: TYPE}}, {{runs: BLOCK}} or {{rise: "
+                     f"SIGNAL}}: it steps once per each", m.at("each"), "bad-each")
+            params.pop("each", None)
 
     def budget_block(self, m: Map, what: str, params: dict) -> None:
         """An error budget's keys (SPEC §9.2): ``budget`` over 0 and at most BUDGET_MOST, ``levels`` 2 to LEVELS_MOST
@@ -621,6 +650,55 @@ class Compiler:
         v.defined = where
         spec.auxiliaries[name] = v
         return Ref("auxiliary", name)
+
+    def goal_items(self, name: str, m: Map, how: str, what: str, spec) -> Ref | None:
+        """A goal measuring items itself (SPEC §8, *Measured from items*): ``share: P.FIELD`` (the share of the items
+        whose field is true), ``mean: P.FIELD`` or ``variance: P.FIELD`` (of a number), over ``over: {last: N, within:
+        DURATION}``: the N items of projection P that moved most recently, of those that moved within the time (both
+        optional: every item). Made the goal's query, SQL over the item views, so it is an auxiliary named for the goal
+        as a goal's ``query:`` is."""
+        raw = str(m.get(how))
+        proj, _, fld = raw.partition(".")
+        if not fld or not re.fullmatch(r"[a-z][a-z0-9_-]*", proj) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", fld):
+            self.err(f"{what}.{how}: PROJECTION.FIELD, the field of a projection's items it is the {how} of "
+                     f"({how}: trial.better)", m.at(how), "bad-measure")
+            return None
+        if proj not in spec.items:
+            self.err(f"{what}.{how}: {proj!r} is not a projection" + self.suggest(proj, spec.items), m.at(how),
+                     "unknown-ref", f"projection.{proj}")
+            return None
+        over = m.get("over") or {}
+        if not isinstance(over, dict) or set(over) - {"last", "within"}:
+            self.err(f"{what}.over: {{last: N, within: DURATION}}: the N items that moved last, of those that moved "
+                     f"within the time (either, or both)", m.at("over"), "bad-over")
+            over = {}
+        last = over.get("last")
+        if last is not None and (isinstance(last, bool) or not isinstance(last, int) or last < 1):
+            self.err(f"{what}.over.last: a whole number, 1 or more", m.at("over"), "bad-over")
+            last = None
+        within = None
+        if over.get("within") is not None:
+            try:
+                within = parse_duration(str(over["within"]), f"{what}.over.within")
+            except Exception as e:                              # noqa: BLE001
+                self.err(f"{what}.over.within: {e}", m.at("over"), "bad-over")
+        v = "f.value"
+        agg = {"share": f"avg(case when {v} in (1, 'true', 'True') then 1.0 else 0.0 end)",
+               "mean": f"avg({v})", "variance": f"avg({v} * {v}) - avg({v}) * avg({v})"}[how]
+        sql = (f"select {agg} as value from (select f.value as value from item_fields f join item_list l "
+               f"on l.id = f.id and l.projection = f.projection where f.projection = '{proj}' and f.field = '{fld}' "
+               f"and f.value is not null" + (f" and l.last >= unixepoch('now') - {within:g}" if within else "") +
+               " order by l.last desc, l.id" + (f" limit {last}" if last else "") + ") as f")
+        q = Map({"query": sql, "source": SQL_SOURCE, "every": m.get("every"), "unit": m.get("unit")})
+        q.where, q.lines = m.where, {"query": m.at(how), "every": m.at("every"), "unit": m.at("unit")}
+        got = self.goal_query(name, q, what, spec)
+        if got is not None:
+            v = spec.auxiliaries[name]
+            v.description = f"what goal {name} holds: the {how} of {raw}" + (
+                f" over the last {last} items" if last else "") + (f" that moved within {over['within']}" if within else "")
+            for s in v.sensors.values():
+                s.description = f"the {how} of {raw}"[:40]
+        return got
 
     def sensors(self, owner: Map, of: Ref, what: str) -> dict[str, Sensor]:
         from ..library import bounds, runs
@@ -1842,12 +1920,15 @@ class Compiler:
                 spec.auxiliaries[name] = v
         for name, m, what in self.named("goals"):
             self.keys(m, GOAL_KEYS, what)
-            has = [k for k in ("stock", "flow", "auxiliary", "variable", "query") if m.get(k) is not None]
+            has = [k for k in ("stock", "flow", "auxiliary", "variable", "query", *ITEM_MEASURES) if m.get(k) is not None]
             of = None
             if len(has) != 1:
-                self.err(f"{what}: say what it is about with exactly one of stock:, flow:, auxiliary: or query:", m.where, "goal-of")
+                self.err(f"{what}: say what it is about with exactly one of stock:, flow:, auxiliary:, query:, share:, "
+                         f"mean: or variance:", m.where, "goal-of")
             elif has[0] == "query":
                 of = self.goal_query(name, m, what, spec)
+            elif has[0] in ITEM_MEASURES:
+                of = self.goal_items(name, m, has[0], what, spec)
             else:
                 key = has[0]
                 k = "auxiliary" if key == "variable" else key
@@ -1860,6 +1941,8 @@ class Compiler:
                     self.err(f"{what}.{key}: {target!r} is not a{'n' if k[0] == 'a' else ''} {k}" + self.suggest(target, known),
                              m.at(key), "unknown-ref", f"{k}.{target}")
                 of = Ref(k, target)
+            if m.get("over") is not None and not (len(has) == 1 and has[0] in ITEM_MEASURES):
+                self.err(f"{what}.over: the items a share:, mean: or variance: is taken over", m.at("over"), "bad-over")
             hold = Setpoint.parse(m.get("hold"))
             timed = HOLD_DURATION.match(str(m.get("hold"))) if hold is None and isinstance(m.get("hold"), str) else None
             if timed and not float(re.match(r"[\d.]+", timed.group(2)).group()):
@@ -1986,6 +2069,16 @@ class Compiler:
                 if v is not None and "set" not in v.sensors:
                     v.sensors["set"] = Sensor("set", Ref("auxiliary", v.name), every=None,
                                               description=f"the value block {b.name} set it to", where=b.where)
+                f = spec.flows.get(t.name) if t.kind == "flow" and b.type == "integral" else None
+                if f is None:
+                    continue
+                st = spec.stocks.get(f.target or "") or spec.stocks.get(f.source or "")
+                if not f.two_way or st is None:              # an integral's setting: a stock it steps (SPEC §9.2)
+                    self.err(f"block {b.name}.out: flow {f.name} is the steps of the setting it keeps: give it to: the "
+                             f"setting's stock and two-way: true", b.where, "integral-flow")
+                elif "set" not in st.sensors:                # its level is what the block last set it to
+                    st.sensors["set"] = Sensor("set", Ref("stock", st.name), every=None,
+                                               description=f"the setting block {b.name} steps", where=b.where)
         self.messages(spec)
         self.budget(spec)
         self.counted(spec)
@@ -2287,9 +2380,11 @@ class Compiler:
                 self.number(m, k, what)
         if t in MACHINE and m.get("integral-time") is not None:
             params["integral-time"] = self.duration(m, "integral-time", what)
-        if t in MACHINE:
+        if t == "integral":
+            self.integral_block(m, what, params)
+        if t in MACHINE or t == "integral":
             for k in ("deadband", "resolution"):
-                if m.get(k) is not None:
+                if m.get(k) is not None and k in TYPE_KEYS[t] | MACHINE_COMMON | LAW_KEYS:
                     v = self.number(m, k, what)
                     if v is not None and (v < 0 or (k == "resolution" and v == 0)):
                         self.err(f"{what}.{k}: {'more than 0' if k == 'resolution' else '0 or more'}", m.at(k), "bad-number")
@@ -2403,6 +2498,12 @@ class Compiler:
                 if port not in JUDGE_PORTS or any(r.kind != "flow" for r in rs):
                     self.err(f"{what}.out.{port}: a judge reports what it moved on its ports, {', '.join(JUDGE_PORTS)}, each "
                              f"a flow (out: {{passed: flow.changes-passed}})", m.at("out"), "bad-ref")
+        elif t == "integral":
+            targets = [r for rs in outs.values() for r in rs]
+            if len(targets) != 1 or targets[0].kind not in ("flow", "goal"):
+                self.err(f"{what}.out: an integral block steps one setting: a two-way flow into the stock that keeps it "
+                         f"(out: flow.sigma-steps), or another goal's setpoint (out: goal.inner, a cascade)", m.at("out"),
+                         "bad-ref")
         elif t in BUILTIN and any(r.kind == "flow" for rs in outs.values() for r in rs):
             self.err(f"{what}: a built-in block computes a signal; it cannot move a flow. Point it at the block that does "
                      f"(out: block.<worker>)", m.at("out"), "builtin-moves-flow")

@@ -1,6 +1,29 @@
 # Proposal: goal types (a goal as a parametric template), `adapt` first
 
-Status: proposed, for the owner's review (2026-12-02). Nothing here is built.
+Status: **built** (2026-12-02): goal types as plugins, `adapt`, items measured by a goal and settings. As built (the
+reference is docs/SPEC.md §8 *Measured from items* and *Goal types*, §9.2 *An integral block*, §7b for `${NAME}`):
+
+- **The plugin machinery**: `spec/goaltypes.py`, run when the model is read, after every file and `uses:`. Built-ins in
+  `ergostat/library/goal-types/` (`adapt.yaml`); an owner's own in the main file's `goal-types:` map. The type file
+  has `goal-type`, `description`, `params`, `one-of`, `needs`, `adds`, `reading`, as below. It is not the `uses:`
+  template code: the substitution is a smaller one of its own (`${goal}`, `${goal.KEY}`, `${PARAM}`, `${dir}`, `if:`,
+  `{if, value, else}`), since a plugin's parts are named by its params or under the goal and never renamed.
+- **Made by**: each part's `where` is a `MadeBy` (`made_by: goal.G (TYPE)`), so its line says `goal G: TYPE`, a page
+  edit to it is refused, and an owner's type's programs run as the owner's own.
+- **`adapt` adds a setting and an `integral` block**. The setting is a stock and a two-way flow `NAME-steps` (the
+  convention ergostat already had for a stepped setting, so the Blocks view draws the adapter as an integral
+  controller of it); the block is a new built-in type, `integral`, stepped once per `each:` event (the engine
+  counts them as it follows the record) or per new reading of the goal's measure. The block on the proposal's
+  `out: stock.${setting}` became `out: flow.${setting}-steps`.
+- **Settings**: `settings:` in a type's `adds:`; the stock's level is the block's output (its sensor `set`, so a
+  restart reads it back), each move a `setting.stepped` event; `${sigma}` (a bare name) reads a stock now.
+- **Items measured**: `share:`, `mean:`, `variance:` with `over: {last, within}`, made the goal's SQL `query:` over
+  `item_fields`/`item_list`. `variance:` is of a number field, not of a list (the GA's `individual.weights` vector
+  needs its own scalar diversity field).
+- Not built: `anneal`, `champion`, `drift`, `funnel`; rewriting `iris_one_plus_one` and `iris_genetic` on `adapt`
+  (question 3).
+
+The proposal as written follows.
 
 ## The problem
 
