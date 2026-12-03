@@ -24,7 +24,7 @@ from ..leases import fold as lease_fold
 from ..operating import KIND as OPERATING
 from .changes import fold_event, form_of
 from .handlers import apply_event, own_time
-from .ir import DEAD, ItemKind, Sensor, Spec
+from .ir import DEAD, LEASED, ItemKind, Sensor, Spec
 
 REOPENED = "ergostat.item.reopened"   # any item moved back, by ergostat, to a state its data names (SPEC §12h)
 JOINED = "ergostat.item.joined"       # a parent moved on by its kind's join: to the state its data names (SPEC §5a)
@@ -219,6 +219,26 @@ def restore(it: Item, e: dict, history: bool = False, transcript: bool = True) -
                                "after": it.fields.get(f), "count": h["changes"], "first": h["first"], "last": h["last"]})
 
 
+def taken_from(it: Item) -> str | None:
+    """The state a leased item was taken from (its lease's ``back``), None when it is not ``leased``: a move out of the
+    lease's hold is recorded from it too (``back`` on the move, SPEC §9.5), and a ``from:`` reads it."""
+    if it.state != LEASED:
+        return None
+    lease = it.fields.get("lease")
+    back = lease.get("back") if isinstance(lease, dict) else None
+    return back if isinstance(back, str) and back != LEASED else None
+
+
+def _move(it: Item, at: float, to: str, e: dict) -> dict:
+    """A move of ``it`` to ``to`` by event ``e``: from its state, and, out of a lease's hold, the state it was taken
+    from (``back``: a flow ``entering: S, from: P`` counts an item taken at P and moved on to S)."""
+    m = {"time": at, "from": it.state, "to": to, "event": e["id"], "type": e["type"], "source": e.get("source")}
+    back = taken_from(it)
+    if back is not None and to != LEASED:
+        m["back"] = back
+    return m
+
+
 def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = False, it: Item | None = None,
          transcript: bool = True) -> Item:
     """One item from its events, oldest first: each event's changeset folded into its fields in
@@ -238,7 +258,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                                "why": f"only ergostat writes a {kind.name}"})    # (SPEC §12r: M1)
             continue
         if kind is not None and e["type"] in getattr(kind, "quiet_from", ()) \
-                and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)):
+                and it.n and it.state not in kind.moves_from.get(e["type"], (it.state,)) \
+                and taken_from(it) not in kind.moves_from.get(e["type"], ()):
             continue                                         # a reading that moves only from those states: passed over whole
         seen = it.n                                          # its events before this one: the count a reader saw
         at = own_time(kind, e) if timed and form_of(e) == "data" else e["time"]    # when it happened: its moves' time
@@ -273,8 +294,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                     it.changes.append({"time": e["time"], "event": e["id"], "type": e["type"], "form": "lease",
                                        "op": "refused", "path": "", "before": None, "after": None, "why": why})
             elif to and to != it.state:
-                it.moves.append({"time": e["time"], "from": it.state, "to": to, "event": e["id"], "type": e["type"],
-                               "source": e.get("source")})
+                it.moves.append(_move(it, e["time"], to, e))
                 it.state, it.entered = to, e["time"]
             continue
         if kind is not None and kind.name == OPERATING:      # an operating state entered or left (SPEC §9.5): ergostat's own
@@ -328,7 +348,8 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
             to = want if ahead else None
         if why is not None and form_of(e) in ("patch", "set"):   # a refused patch or set moves nothing either: its
             to = None                                            # `test` is a precondition of the whole event (§5a)
-        if to and to != it.state and kind and it.state not in kind.moves_from.get(taken, (it.state,)):
+        if to and to != it.state and kind and it.state not in kind.moves_from.get(taken, (it.state,)) \
+                and taken_from(it) not in kind.moves_from.get(taken, ()):        # (leased: from where it was taken)
             why = f"moves only from {', '.join(kind.moves_from[taken])}, not from {it.state}: ignored"
             it.refused.append({"time": e["time"], "event": e["id"], "type": e["type"], "form": "from", "why": why})
             if history:
@@ -340,8 +361,7 @@ def fold(id: str, events: list[dict], kind: ItemKind | None, history: bool = Fal
                                "why": f"after {it.state}: ignored"})
             to = kind.final[it.state].get(to)
         if to and to != it.state:
-            it.moves.append({"time": at, "from": it.state, "to": to, "event": e["id"], "type": e["type"],
-                               "source": e.get("source")})
+            it.moves.append(_move(it, at, to, e))
             it.state, it.entered = to, at
         if it.late:                                          # a state delivered late: placed among its moves by its time
             late, it.late = it.late, []
@@ -508,7 +528,7 @@ def move_of(q: dict) -> tuple[str, str | None, object]:
 
 def _came_ok(m: dict, came) -> bool:
     from .itemindex import ANY
-    return came is ANY or m.get("from") == came
+    return came is ANY or m.get("from") == came or (came is not None and m.get("back") == came)
 
 
 def moved(events, spec: Spec, kind: str, key: str, state: str | None, since: float, until: float,
@@ -788,10 +808,18 @@ def measure(events, spec: Spec, s: Sensor, now: float | None = None) -> tuple[fl
     now = now or time.time()
     where = q.get("where") or {}
     if not (q.get("entering") or q.get("leaving")):  # a stock, or an auxiliary: how many there are now
+        states = q.get("state") or None
+        held = q.get("leased") and states and LEASED not in states   # (and those leased from them: taken there, held)
+        lw = {**where, "lease.back": list(states)} if held else None
         if q.get("measure") == "age":                   # since it was first seen, whatever states it passed through
-            _, _, got = in_states(events, spec, q["kind"], q.get("state") or None, where, until=now, items=True)
+            _, _, got = in_states(events, spec, q["kind"], states, where, until=now, items=True)
+            if held:
+                got = got + in_states(events, spec, q["kind"], [LEASED], lw, until=now, items=True)[2]
             return (max((now - i.first) / 3600 for i in got) if got else 0.0), ""
-        n, entered, _ = in_states(events, spec, q["kind"], q.get("state") or None, where, until=now)
+        n, entered, _ = in_states(events, spec, q["kind"], states, where, until=now)
+        if held:
+            n2, e2, _ = in_states(events, spec, q["kind"], [LEASED], lw, until=now)
+            n, entered = n + n2, min((x for x in (entered, e2) if x is not None), default=None)
         if q.get("measure") == "oldest":
             return ((now - entered) / 3600 if n and entered is not None else 0.0), ""
         return float(n), ""

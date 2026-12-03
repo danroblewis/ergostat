@@ -96,7 +96,7 @@ class ItemSet:
         a, b = self.moved or ([], [])
         if not (self.since < m["time"] <= self.until):
             return False
-        ok_from = m["from"] in a if a else m["from"] not in b
+        ok_from = (m["from"] in a or (bool(b) and m.get("back") in a)) if a else m["from"] not in b   # (taken at a)
         ok_to = m["to"] in b if b else m["to"] not in a
         return ok_from and ok_to
 

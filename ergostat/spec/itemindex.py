@@ -96,7 +96,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 23                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 24                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -110,7 +110,8 @@ VERSION = 23                # of the index's layout: a different one is rebuilt 
 #                             recorded, about an item or not; 20: run_links, a run's item kept past the cap; 21: stays, each
 #                             state's entries and closed stays in log-spaced buckets, folded as moves are;
 #                             22: ladder.* kept in marks, each role's ladder events read from there; 23: links from
-#                             events (from:) with their facts, and each association's counts, link_ends and link_counts)
+#                             events (from:) with their facts, and each association's counts, link_ends and link_counts;
+#                             24: moves.back, the state a move out of a lease's hold was taken from)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -128,7 +129,7 @@ SCHEMA = """
 create table if not exists meta (key text primary key, value);
 create table if not exists names (id integer primary key, name text unique not null);
 create table if not exists moves (rid integer, kind integer, t real, frm integer, dst integer, event text, type integer,
-    source integer);
+    source integer, back integer);
 create index if not exists moves_rid on moves(rid);
 create index if not exists moves_dst on moves(kind, dst, t);
 create index if not exists moves_frm on moves(kind, frm, t);
@@ -1052,9 +1053,11 @@ class Index:
                 prev = self.db.execute("select t, dst from moves where rid = ? order by rowid desc limit 1", (rid,)).fetchone()
                 self._count_stays(kn, ([prev] if prev else []) + [(m["time"], self.nid(m["to"])) for m in it.moves],
                                   1, entries_from=1 if prev else 0)
-                self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type, source) values (?,?,?,?,?,?,?,?)",
+                self.db.executemany("insert into moves(rid, kind, t, frm, dst, event, type, source, back) "
+                                    "values (?,?,?,?,?,?,?,?,?)",
                                     [(rid, kn, m["time"], self.nid(m["from"]), self.nid(m["to"]), m["event"], self.nid(m["type"]),
-                                      self.nid(m.get("source"))) for m in it.moves])
+                                      self.nid(m.get("source")), self.nid(m["back"]) if m.get("back") else None)
+                                     for m in it.moves])
                 lo = min(m["time"] for m in it.moves)        # the earliest move by its event's own time, kept as it comes
                 if lo is not None and lo < self.first_own(default=float("inf")):
                     self._set_meta(first_own=lo)
@@ -1532,16 +1535,18 @@ class Index:
     def moves_of(self, rids: list[int]) -> dict[int, list[dict]]:
         out: dict[int, list[dict]] = {}
         if len(rids) > 2000:
-            got = self.db.execute("select rid, t, frm, dst, event, type, source from moves order by rowid")
+            got = self.db.execute("select rid, t, frm, dst, event, type, source, back from moves order by rowid")
             want = set(rids)
             rows = (r for r in got if r[0] in want)
         else:
             rows = (r for i in range(0, len(rids), 500) for r in self.db.execute(
-                f"select rid, t, frm, dst, event, type, source from moves where rid in ({','.join('?' * len(rids[i:i + 500]))}) "
+                f"select rid, t, frm, dst, event, type, source, back from moves where rid in ({','.join('?' * len(rids[i:i + 500]))}) "
                 "order by rowid", rids[i:i + 500]))
-        for rid, t, f, d, ev, ty, so in rows:
-            out.setdefault(rid, []).append({"time": t, "from": self.name(f), "to": self.name(d), "event": ev, "type": self.name(ty),
-                                            "source": self.name(so)})
+        for rid, t, f, d, ev, ty, so, bk in rows:
+            m = {"time": t, "from": self.name(f), "to": self.name(d), "event": ev, "type": self.name(ty), "source": self.name(so)}
+            if bk is not None:
+                m["back"] = self.name(bk)            # (out of a lease's hold: the state it was taken from)
+            out.setdefault(rid, []).append(m)
         return out
 
     @_reading
@@ -1561,8 +1566,8 @@ class Index:
             c = self.known(came) if came is not None else None
             if c == -1:
                 return []
-            extra += " and m.frm is null" if c is None else " and m.frm = ?"
-            args += [] if c is None else [c]
+            extra += " and m.frm is null" if c is None else " and (m.frm = ? or m.back = ?)"   # (taken there, moved on)
+            args += [] if c is None else [c, c]
         if until_newest is not None:
             extra += " and i.newest <= ?"
             args.append(until_newest)
@@ -1583,8 +1588,8 @@ class Index:
             c = self.known(came) if came is not None else None
             if c == -1:
                 return {}
-            extra += " and frm is null" if c is None else " and frm = ?"
-            args += [] if c is None else [c]
+            extra += " and frm is null" if c is None else " and (frm = ? or back = ?)"
+            args += [] if c is None else [c, c]
         return {self.name(so): n for so, n in self.db.execute(
             f"select source, count(*) from moves where kind = ? and {col} = ? and t >= ? and t <= ?{extra} group by source",
             args)}

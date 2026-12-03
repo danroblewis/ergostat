@@ -74,7 +74,7 @@ COMMON = {"system", "description"}
 SQL_SOURCE = "sql"          # a sensor's query of this project's own item views (SPEC §4e), never declared: one number
 SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
                "unit", "description", "averages", "runs-on", "metrics"}
-ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum"}
+ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum", "leased"}
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
 ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
                       "finished", "lost", "moves-from", "if-unchanged", "attention", "pipeline", "risk-score", "group", "emit",
@@ -761,6 +761,12 @@ class Compiler:
                 self.err(f"{sw}.measure: count (how many), oldest (the oldest one's hours in its state) or age (the "
                          f"oldest one's hours since it was first seen)", s.at("measure"), "bad-measure")
             q["measure"] = m
+            if s.get("leased") is not None:              # and the items leased from those states (taken there, held)
+                if not isinstance(s.get("leased"), bool) or not q.get("state"):
+                    self.err(f"{sw}.leased: true or false, with state: (also count the items a block took from those "
+                             f"states and holds under a lease)", s.at("leased"), "bad-leased")
+                else:
+                    q["leased"] = s["leased"]
         else:
             if s.get("state") is not None or s.get("measure") is not None:
                 self.err(f"{sw}: a flow is measured by items entering: or leaving: a state, not by state: or measure:",

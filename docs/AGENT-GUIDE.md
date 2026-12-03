@@ -122,6 +122,11 @@ Work through these steps in order. Ask the person only what you cannot infer.
    it overlaps (its run's lease says `on`) and is stopped and given back uncounted when that lane does not pass
    (`passed:`, needed with `ahead:`, is where a passing run leaves its item; any other state is a fail), also after a
    restart takes its kept run up. Off by default too.
+   **Counting work a block holds.** A taken item reads `leased` while its run holds it, but its moves keep where it
+   was taken: count a step as `entering: scored, from: queued` (never `from: leased`), and a stock of the work not
+   done yet as `{projection: task, state: [queued], leased: true}` (never `state: [queued, leased]`, which counts
+   items taken from any state). A pool or gate read from a stock acts on its last reading; when a block must take an
+   exact number, say `pool: {now: stock.S, most: N, exact: true}` (SPEC §9.5).
    **When an item carries a finding the owner must see** (a diagnosis, a review's conclusion), declare
    `attention: FIELD` on its projection: the words of that field on the projection's latest item that has them are a warning on
    the page's attention list (SPEC §5a), so the finding is said where it is seen, not only stored.
