@@ -38,6 +38,27 @@ history before it; without @, 10 minutes after; batch: after --start, default 2 
   dependency-outage  the orders database is slow (every query 40 to 140 ms slower) for 20 to 75 minutes
   random             faults at random under --seed, about one every 12 simulated hours (the default)
   none               no random faults (only the named ones)
+  pod-loss           a ready pod of the target (default mailer) is lost now and then: evicted by its kubelet, the
+                     node short of memory, so its container is not restarted and only its ReplicaSet replaces it; at
+                     random, on average once every --loss-every (default 20m), the times drawn from the seed alone
+                     (the same in every run, whoever replaces the pods). A target that is not a service of the shop
+                     is added as a worker: a Deployment of one pod, no load, no HPA, no deploys. Several targets:
+                     pod-loss:mailer,resizer. Named alone, no random faults (add random for them)
+
+The handover (README.md, *The handover experiment*): --external-controller replicaset:SERVICE (repeatable, or
+replicaset:A,B) turns the simulator's ReplicaSet controller off for those Deployments: their lost pods stay lost and
+nothing makes replacements. Their Deployments carry the annotation shop.example.com/replicaset-controller: external.
+Something outside then acts as the API server's clients do, through commands appended to --commands (default
+commands.jsonl beside --world-def), one JSON object a line, each read once by every stream:
+  {"create_pod": {"deployment": D | "replicaset": RS, "key": K}, "at": EPOCH, "by": WHO}
+      a pod in D's current ReplicaSet (or RS), as its controller makes one: Pod ADDED, SuccessfulCreate (its source
+      the caller, WHO), ReplicaSet MODIFIED; then scheduled, pulled, started and ready as any pod. Keyed: a create
+      with a key already used (the last day's) makes nothing, so a repeated command never makes two pods
+  {"delete_pod": {"pod": NAME}, "at": EPOCH, "by": WHO}         a pod deleted (Terminating, then DELETED); once
+  {"set_external": {"replicaset": SERVICE, "on": true|false}, "at": EPOCH}   the switch, while the world runs
+at is when the caller sent it (the real time); a command is applied at that moment of the world, so every stream
+applies it the same way. One without at is applied when it is read (each stream on its own: give at). The truth
+about every controller in the world, the ReplicaSet's among them, is loops.yaml.
 
 One world for every stream. The world is defined once, in --world-def (default .world.json beside the state: the
 seed, the scenarios, when it starts and its speed), by whichever stream starts first; every stream then simulates the
@@ -98,7 +119,11 @@ MIN_NODES = 3
 HPA_TARGET = 0.6
 FAULTS = ["bad-deploy", "memory-leak", "node-failure", "traffic-spike", "dependency-outage"]
 DEFAULT_TARGET = {"bad-deploy": "api", "memory-leak": "search", "traffic-spike": "web,api",
-                  "dependency-outage": "orders-db", "node-failure": ""}
+                  "dependency-outage": "orders-db", "node-failure": "", "pod-loss": "mailer"}
+# A worker the pod-loss scenario adds when its target is no service of the shop: one pod, no load, no HPA
+WORKER = {"rps": 0, "s_ms": 1, "k": 1, "cpu_m": 100, "mem_mi": 256, "mem_base": 120, "min": 1, "max": 1,
+          "slo_ms": 1000, "deps": [], "canary": False, "worker": True}
+LOSS_EVERY = 20 * MIN
 POD_CHARS = "bcdfghjklmnpqrstvwxz2456789"   # what Kubernetes draws a pod's suffix from
 QUANT = {"p50": 0.8, "p95": 2.0, "p99": 3.2}  # a request's own time at each percentile, times its mean
 
@@ -159,16 +184,23 @@ def erlang_c(n: int, a: float) -> float:
 def parse_scenario(s: str) -> dict:
     name, _, at = s.partition("@")
     name, _, target = name.partition(":")
-    if name not in FAULTS + ["random", "none"]:
-        raise argparse.ArgumentTypeError(f"{s!r}: a scenario is one of {', '.join(FAULTS + ['random', 'none'])}")
+    if name not in FAULTS + ["pod-loss", "random", "none"]:
+        raise argparse.ArgumentTypeError(f"{s!r}: a scenario is one of "
+                                         f"{', '.join(FAULTS + ['pod-loss', 'random', 'none'])}")
     neg = at.startswith("-")
     return {"kind": name, "target": target or DEFAULT_TARGET.get(name, ""),
             "at": (-duration(at[1:]) if neg else duration(at)) if at else None}
 
 
+def services() -> list[str]:
+    """The shop's own services (not the workers a pod-loss scenario adds)."""
+    return [k for k, c in SERVICES.items() if not c.get("worker")]
+
+
 class World:
     def __init__(self, seed: int = 7, scenarios=("random",), start: float = 0.0, speed: float = 1.0,
-                 origin: float | None = None, default_at: float = 10 * MIN):
+                 origin: float | None = None, default_at: float = 10 * MIN, external=(),
+                 loss_every: float = LOSS_EVERY):
         self.seed, self.speed = seed, speed
         self.start = start                                   # the real time of simulated second 0
         self.origin = start + HISTORY / speed if origin is None else origin   # when the world was made
@@ -203,6 +235,20 @@ class World:
         if any(sc["kind"] == "random" for sc in self.scenarios) or not self.scenarios:
             self.next_random = rng.uniform(2, 12) * HOUR
         self.init_cluster(rng)
+        # the handover (none unless asked: the default world is unchanged): pod-loss's targets, the Deployments whose
+        # ReplicaSet controller is outside, and the keys of the commands applied
+        losses = [sc for sc in self.scenarios if sc["kind"] == "pod-loss"]
+        if losses or external:
+            self.losses = [{"svc": x, "from": osim + (sc["at"] if sc["at"] is not None else default_at)}
+                           for sc in losses for x in sc["target"].split(",") if x]
+            self.loss_every = loss_every
+            self.workers = [x["svc"] for x in self.losses if x["svc"] not in SERVICES]
+            self.external = sorted({x.split(":", 1)[1] for e in external for x in e.split(",")
+                                    if x.startswith("replicaset:")} |
+                                   {x for e in external for x in e.split(",") if ":" not in x})
+            self.keys = {}
+            for name in self.workers:
+                self.add_worker(name)
 
     # ---- state
     def dump(self) -> dict:
@@ -213,6 +259,8 @@ class World:
         w = cls.__new__(cls)
         vars(w).update(d)
         w._out, w._acc = [], {}
+        for name in d.get("workers", []):
+            SERVICES.setdefault(name, dict(WORKER))
         if "db" not in d:                                    # (a world saved before the database and the jobs)
             w.db = {"used_gb": DB_USED_GB, "wait": {s: 0.0 for s in POOL}, "backup": None}
             w.tasks = {}
@@ -256,6 +304,20 @@ class World:
                 node = self.place(p)
                 p.update({"node": node, "phase": "Running", "ready": True, "state": "running", "step": None,
                           "next": None, "since": 0.0})
+
+    def add_worker(self, name: str) -> None:
+        """A worker: a Deployment of one pod, running from the start, drawing from a generator of its own (the rest
+        of the world's draws are as without it, until it runs on a node)."""
+        SERVICES.setdefault(name, dict(WORKER))
+        rng = random.Random(f"world:{self.seed}:worker:{name}")
+        v = f"v1.{rng.randint(0, 9)}.{rng.randint(0, 9)}"
+        rs = self.rs_name(name, v)
+        self.svc[name] = {"versions": {v: {"bad": 0.0, "leak": 0.0}}, "version": v, "current": rs,
+                          "rs": {rs: {"version": v, "replicas": 1, "revision": 1}}, "revision": 1, "replicas": 1,
+                          "max": 1, "hist": [], "cpu": None, "rollout": None, "history": [v], "flaw": {}}
+        p = self.new_pod(rng, name, rs, 0.0, quiet=True)
+        p.update({"node": self.place(p), "phase": "Running", "ready": True, "state": "running", "step": None,
+                  "next": None, "since": 0.0})
 
     def rs_name(self, svc: str, version: str) -> str:
         return f"{svc}-{h(svc, version, self.seed)}"
@@ -404,6 +466,8 @@ class World:
 
     def reconcile(self, rng, t: float) -> None:
         for name, s in self.svc.items():
+            if name in getattr(self, "external", ()):
+                continue                                         # its ReplicaSet controller is outside
             n, cur = s["replicas"], s["current"]
             olds = [k for k, r in s["rs"].items() if k != cur and r["replicas"] > 0]
             if not olds:
@@ -539,6 +603,50 @@ class World:
                 self.terminate(rng, p, t + rng.uniform(0, 2), "TaintManagerEviction")
         elif what == "replace":
             self.remove_node(rng, t, name, "NodeNotReady")
+
+    # ---- the handover: a pod lost, and the commands of a controller outside
+    def lose(self, rng, t: float, svc: str, u: float) -> None:
+        """A ready pod of svc evicted by its kubelet (the node short of memory): Terminating, then gone."""
+        ready = sorted((p for p in self.live(svc) if p["ready"]), key=lambda p: p["name"])
+        if ready:
+            self.terminate(rng, ready[int(u * len(ready))], t, "NodePressure")
+
+    def command(self, rng, t: float, c: dict) -> None:
+        """A command from a client of the API server (README.md, *The handover experiment*)."""
+        by = str(c.get("by") or "api-client")
+        if isinstance(c.get("create_pod"), dict):
+            a = c["create_pod"]
+            svc = a.get("deployment") or next((k for k, s in self.svc.items() if a.get("replicaset") in s["rs"]), None)
+            if svc not in self.svc:
+                return
+            rs = a.get("replicaset") if a.get("replicaset") in self.svc[svc]["rs"] else self.svc[svc]["current"]
+            key = str(a.get("key") or json.dumps(c, sort_keys=True))
+            keys = self.__dict__.setdefault("keys", {})
+            for k in [k for k, at in keys.items() if at < t - DAY]:
+                del keys[k]
+            if key in keys:
+                self.emit(t, "cmd", "repeated", svc=svc, key=key, by=by)
+                return
+            keys[key] = t
+            p = self.new_pod(rng, svc, rs, t)
+            self.emit(t, "rs", "created-pod", svc=svc, rs=rs, pod=p["name"], by=by)
+            self.emit(t, "rs", "status", svc=svc, rs=rs)
+        elif isinstance(c.get("delete_pod"), dict):
+            p = self.pods.get(c["delete_pod"].get("pod"))
+            if p is not None and p["state"] != "terminating":
+                self.terminate(rng, p, t, "Deleted")
+                self.emit(t, "rs", "deleted-pod", svc=p["svc"], rs=p["rs"], pod=p["name"], by=by)
+                self.emit(t, "rs", "status", svc=p["svc"], rs=p["rs"])
+        elif isinstance(c.get("set_external"), dict):
+            a = c["set_external"]
+            svc = a.get("replicaset")
+            if svc in self.svc:
+                ext = set(self.__dict__.setdefault("external", []))
+                was = svc in ext
+                (ext.add if a.get("on", True) else ext.discard)(svc)
+                self.external = sorted(ext)
+                if (svc in ext) != was:
+                    self.emit(t, "external", "replicaset", svc=svc, on=svc in ext)
 
     # ---- faults
     def plan_fault(self, rng, kind: str, target: str, at: float) -> None:
@@ -954,11 +1062,11 @@ class World:
     def measure(self, rng, t0: float, t: float) -> None:
         span = t - t0
         rows = {}
-        offered = {name: self.offered(name, t0 + 30, rng) for name in SERVICES}
+        offered = {name: self.offered(name, t0 + 30, rng) for name in services()}
         db = self.database(rng, t0, {k: v[0] for k, v in offered.items()})
         work: dict[str, dict] = {}                                   # what each pod did: its CPU and disk
-        for name, c in SERVICES.items():
-            s = self.svc[name]
+        for name in services():
+            c, s = SERVICES[name], self.svc[name]
             pods = [p for p in self.pods.values() if p["svc"] == name]
             ready_s = self._acc.get(name, 0.0) + sum(t - p["rf"] for p in pods if p["ready"] and p.get("rf") is not None)
             cpods = ready_s / span
@@ -1094,9 +1202,13 @@ class World:
         self.at(t0 + rng.uniform(38, 44), "reconcile")
         self.at(t0 + rng.uniform(25, 35), "ca")
         self.at(t0 + 59.5, "measure")
+        for x in getattr(self, "losses", ()):                    # pod-loss: drawn from the seed and the minute alone
+            lr = random.Random(f"loss:{self.seed}:{x['svc']}:{m}")
+            if t0 >= x["from"] and lr.random() < 1 - math.exp(-MIN / self.loss_every):
+                self.at(t0 + lr.uniform(0, MIN), "loss", [x["svc"], lr.random()])
         if self.next_random is not None and t0 >= self.next_random:
             kind = rng.choices(FAULTS + ["burst"], weights=[2, 1, 1, 2, 2, 4])[0]
-            target = (rng.choice(list(SERVICES)) if kind in ("bad-deploy", "memory-leak")
+            target = (rng.choice(services()) if kind in ("bad-deploy", "memory-leak")
                       else DEFAULT_TARGET.get(kind, ""))
             self.plan_fault(rng, kind, target, t0 + rng.uniform(0, 50))
             self.next_random = t0 + rng.expovariate(1 / (12 * HOUR)) if kind != "burst" else \
@@ -1104,6 +1216,8 @@ class World:
         d = self.cal(t0)
         if d.weekday() < 5 and 13 <= d.hour < 22:
             for name, s in self.svc.items():
+                if SERVICES[name].get("worker") or name in getattr(self, "external", ()):
+                    continue                                     # (no deploys: a rollout needs its ReplicaSet's)
                 busy = s["rollout"] or any(p["svc"] == name and p["state"] not in ("success", "failed",
                                                                                    "rolled_back")
                                            for p in self.pipes.values()) or self.incident_of(name)
@@ -1141,6 +1255,10 @@ class World:
                 self.task_step(rng, t, arg)
             elif action == "db":
                 self.db_step(rng, t, arg)
+            elif action == "loss":
+                self.lose(rng, t, *arg)
+            elif action == "cmd":
+                self.command(rng, t, arg)
             elif action == "fix":
                 svc, bad = arg
                 if self.svc[svc]["flaw"]:
@@ -1290,11 +1408,21 @@ def scenario_list(a) -> list:
     return a.scenario if a.scenario else ["random"]
 
 
+def handover(a) -> dict:
+    """The handover's options, only those given (a world without them is defined as before)."""
+    d = {}
+    if a.external_controller:
+        d["external"] = a.external_controller
+    if a.loss_every != LOSS_EVERY:
+        d["loss_every"] = a.loss_every
+    return d
+
+
 def world_def(a, now: float) -> dict:
     """The world every stream shares: made by the first to start, read by the rest."""
     now = now // MIN * MIN                                       # (its minutes start on the wall clock's)
     want = {"seed": a.seed, "scenarios": scenario_list(a), "start": now - HISTORY / a.speed, "origin": now,
-            "speed": a.speed}
+            "speed": a.speed, **handover(a)}
     try:
         fd = os.open(a.world_def, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
@@ -1333,6 +1461,11 @@ def main(cls, doc: str) -> None:
                        help="the world runs this many times faster than real time (default 1)")
         p.add_argument("--metrics", action="store_true",
                        help="also print its numbers as metric samples, in Prometheus's text exposition format")
+        p.add_argument("--external-controller", action="append", default=[], metavar="replicaset:SERVICE",
+                       help="the simulator's ReplicaSet controller off for SERVICE (repeatable; README.md, "
+                            "*The handover experiment*)")
+        p.add_argument("--loss-every", type=duration, default=LOSS_EVERY,
+                       help="pod-loss: a pod lost on average once this often (default 20m)")
         cls.add_args(p)
     b.add_argument("--start", type=when, default=when("2026-11-20T08:00:00Z"), help="the first event's time (UTC)")
     b.add_argument("--days", type=float, default=1, help="days of the world (default 1)")
@@ -1345,6 +1478,8 @@ def main(cls, doc: str) -> None:
         p.add_argument("--state", default=f".{cls.name}-sim.json", help="where the stream is kept between ticks")
         p.add_argument("--world-def", default=".world.json", help="the world every stream shares (default "
                                                                     ".world.json)")
+        p.add_argument("--commands", default=None, help="the commands a controller outside sends (default "
+                                                         "commands.jsonl beside --world-def)")
     lv.add_argument("--every", type=float, default=10, help="seconds between ticks (default 10)")
     a = ap.parse_args()
     for x in scenario_list(a):
@@ -1356,6 +1491,7 @@ def advance(st: dict, view: View, until_real: float, render_from: float) -> None
     """Simulate every whole minute that has ended by until_real, rendering those from render_from on."""
     w: World = st["_world"]
     while w.real((w.m + 1) * MIN) <= until_real:
+        read_commands(st, w)
         m = w.m
         show = w.real(m * MIN) >= render_from
         if show and not st["started"]:
@@ -1364,6 +1500,30 @@ def advance(st: dict, view: View, until_real: float, render_from: float) -> None
         haps = w.step()
         if show:
             view.render(w, m, haps, random.Random(f"{view.name}:{w.seed}:{m}"), st["held"])
+
+
+def read_commands(st: dict, w: World) -> None:
+    """The commands appended to the commands file since the last look, each put on the world's agenda at its own
+    moment (one already past, at the minute about to be simulated)."""
+    path = st.get("_commands")
+    if not path:
+        return
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(st.get("commands_at", 0))
+            data = fh.read()
+    except FileNotFoundError:
+        return
+    end = data.rfind(b"\n") + 1
+    st["commands_at"] = st.get("commands_at", 0) + end
+    for raw in data[:end].splitlines():
+        try:
+            c = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(c, dict):
+            at = c.get("at") if isinstance(c.get("at"), (int, float)) else time.time()
+            w.at(max(w.sim(at), w.m * MIN), "cmd", c)
 
 
 def deliver(st: dict, now: float, mode: str) -> list[dict]:
@@ -1379,7 +1539,8 @@ def run(cls, a) -> None:
     view = cls(a)
     if a.mode == "batch":
         sc = scenario_list(a)
-        w = World(a.seed, sc, a.start - HOUR / a.speed, a.speed, origin=a.start, default_at=2 * HOUR)
+        w = World(a.seed, sc, a.start - HOUR / a.speed, a.speed, origin=a.start, default_at=2 * HOUR,
+                  external=a.external_controller, loss_every=a.loss_every)
         st = {"_world": w, "held": [], "started": False}
         advance(st, view, a.start + a.days * DAY / a.speed, a.start)
         lines = deliver(st, float("inf"), "batch")
@@ -1389,18 +1550,22 @@ def run(cls, a) -> None:
         print(f"{len(lines)} lines: {a.events}", file=sys.stderr)
         return
 
+    commands = a.commands or os.path.join(os.path.dirname(a.world_def), "commands.jsonl")
+
     def load():
         try:
             with open(a.state) as fh:
                 d = json.load(fh)
-            st = {**d, "_world": World.load(d["world"])}
+            st = {**d, "_world": World.load(d["world"]), "_commands": commands}
             view.state = d["view"]
             return st
         except FileNotFoundError:
             now = time.time()
             d = world_def(a, now)
-            w = World(d["seed"], d["scenarios"], d["start"], d["speed"], origin=d["origin"])
-            return {"_world": w, "held": [], "started": False, "render_from": now - a.backfill, "new": True}
+            w = World(d["seed"], d["scenarios"], d["start"], d["speed"], origin=d["origin"],
+                      external=d.get("external", ()), loss_every=d.get("loss_every", LOSS_EVERY))
+            return {"_world": w, "held": [], "started": False, "render_from": now - a.backfill, "new": True,
+                    "_commands": commands}
 
     def save(st):
         d = {k: v for k, v in st.items() if not k.startswith("_")}

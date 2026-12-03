@@ -1,0 +1,144 @@
+# THE TRUTH ABOUT THE WORLD'S CONTROL LOOPS, never loaded: every controller world.py runs, as the code runs it, for
+# scoring what inference finds in the streams (README.md, *The handover experiment*). Each says what it senses, its
+# setpoint, what it acts on, how often it looks (period) and how late its action lands (lag), and the events in the
+# streams that show each part. Times are simulated seconds (at --speed 1, real ones). reference.yaml is the model a
+# modeller would draft; this is the structure under it.
+#
+# external: the simulator's own controller is off for those targets and something outside acts instead. Only the
+# ReplicaSet controller can be handed over: for the Deployments named by --external-controller replicaset:SERVICE (the
+# world definition's "external", .world.json) and by set_external commands in commands.jsonl, from each command's at.
+# Its Deployments say so in the stream (metadata.annotations shop.example.com/replicaset-controller: external), and
+# the pods it then makes are those whose SuccessfulCreate names the caller (source.component), not replicaset-controller.
+
+loops:
+  replicaset:
+    what: the ReplicaSet controller (with the Deployment controller), one loop for each Deployment
+    code: world.py World.reconcile, World.scale_rs
+    senses: the Deployment's live pods (not Terminating) in each of its ReplicaSets
+    setpoint: the Deployment's spec.replicas (set by the HPA, or 1 for a pod-loss worker)
+    acts-on: pods (created and deleted) and the ReplicaSets' spec.replicas
+    law: proportional and immediate; creates replicas - live pods, or deletes the surplus (not ready first, then
+      not running, then the newest)
+    period: 60      # once a minute, 38 to 44 s into it, and again right after each HPA pass (10 to 20 s in)
+    lag: [0, 60]    # to the next pass; then the pod is Ready 8 to 37 s later (scheduled 0.2-1.5 s, pulled 2-12 s,
+                    # started 0.5-2.5 s, ready 5-20 s), or waits for a node (FailedScheduling) as long as the cluster
+                    # autoscaler takes
+    shows-as:
+      senses: k8s.watch Pod ADDED/MODIFIED/DELETED; Deployment status.replicas, readyReplicas
+      setpoint: k8s.watch Deployment spec.replicas
+      acts: k8s.watch Event SuccessfulCreate, SuccessfulDelete (source replicaset-controller); ReplicaSet MODIFIED
+    disturbances: pods lost (pod-loss: Evicted, the node short of memory; a node lost; a scale-down's drain)
+    external: when handed over (above)
+
+  rolling-update:
+    what: the Deployment controller's rollout of a new version, one loop for each Deployment
+    code: world.py World.reconcile (the olds branch), World.rollout, World.rollout_done
+    senses: ready pods, against spec.replicas
+    setpoint: every pod on the new ReplicaSet, Ready
+    acts-on: the new and old ReplicaSets' spec.replicas (maxSurge 25%, at least 1; maxUnavailable 0)
+    period: 60
+    lag: [0, 60]
+    shows-as:
+      acts: k8s.watch Event ScalingReplicaSet (deployment-controller); cd.rollout
+    external: never (a handed-over Deployment gets no deploys)
+
+  kubelet-restart:
+    what: the kubelet restarting a crashed container (restartPolicy Always), one loop for each pod
+    code: world.py World.oom, World.pod_step (started)
+    senses: the container terminated (OOMKilled, exit code 137: the memory-leak scenario)
+    setpoint: the container running
+    acts-on: the container (restarted in the same pod; restartCount + 1)
+    law: restart after a back-off of min(300, 10 x 2^(n-1)) s, n the pod's OOMKills in the last 10 minutes, plus
+      0.5-2 s; CrashLoopBackOff (an Event BackOff) once the back-off passes 10 s
+    period: event        # on each exit
+    lag: [10.5, 302]
+    shows-as:
+      senses: k8s.watch Event OOMKilled; Pod MODIFIED (state terminated)
+      acts: k8s.watch Event Pulled (already present), Created, Started; containerStatuses restartCount
+    external: never
+
+  hpa:
+    what: the HorizontalPodAutoscaler, one loop for each service (not the pod-loss workers)
+    code: world.py World.hpa
+    senses: the service's CPU utilisation over the last whole minute (served work over its ready pods' requests)
+    setpoint: 0.6 (averageUtilization 60), tolerance 0.1
+    acts-on: the Deployment's spec.replicas
+    law: ceil(replicas x cpu / 0.6) outside the tolerance, within [min, max] and at most max(2 x replicas,
+      replicas + 4) up; down only to the largest of the last 5 recommendations (a five-minute stabilisation)
+    period: 60      # 10 to 20 s into each minute
+    lag: [10, 80]   # it reads the minute before; the ReplicaSet acts at once after it
+    bounds: {web: [3, 20], api: [3, 30], checkout: [2, 12], search: [2, 16]}   # max raised by an incident's
+                                                                               # responder (below)
+    shows-as:
+      senses: k8s.watch HorizontalPodAutoscaler status.currentMetrics; lb.metrics; app.metrics
+      acts: k8s.watch Event SuccessfulRescale; HorizontalPodAutoscaler status.desiredReplicas; Deployment spec.replicas
+    external: never
+
+  cluster-autoscaler:
+    what: the cluster autoscaler, one loop for the cluster
+    code: world.py World.autoscale, World.remove_node
+    senses: pods unschedulable for 20 s or more; each Ready node's requested CPU
+    setpoint: no pod waiting for room, and no node under half requested for long
+    acts-on: nodes (added through the node group's Auto Scaling group; cordoned and drained, then removed)
+    law: up, when pods wait and no node is coming: ceil(their CPU / 3500m) nodes (Ready 90-180 s later); down, a node
+      under 50% requested for 10 minutes whose pods fit on the rest: cordoned, its pods evicted, removed once empty;
+      one node at a time, never under 3
+    period: 60      # 25 to 35 s into each minute
+    lag: {up: [110, 240], down: 600}
+    shows-as:
+      senses: k8s.watch Event FailedScheduling
+      acts: k8s.watch Node ADDED, Event RegisteredNode, NodeReady, NodeNotSchedulable, Evicted (cluster-autoscaler),
+        RemovingNode; aws.eventbridge RunInstances, TerminateInstances
+    external: never
+
+  asg-replacement:
+    what: the node group's Auto Scaling group replacing a failed instance, one loop for the group
+    code: world.py World.node_step (fail, evict, replace)
+    senses: the instance's system status check (StatusCheckFailed_System), the node NotReady
+    setpoint: every instance healthy
+    acts-on: the failed instance (terminated, its node removed); the cluster autoscaler then adds one for the pods
+      left waiting
+    period: event
+    lag: [480, 900]  # replaced 8 to 15 minutes after the failure; its pods are evicted after 300 s (below)
+    shows-as:
+      senses: aws.metricstream StatusCheckFailed_System; the CloudWatch alarm; k8s.watch Node NotReady
+      acts: aws.eventbridge TerminateInstances; k8s.watch Node DELETED, Event RemovingNode
+    external: never
+
+  taint-eviction:
+    what: the node lifecycle controller evicting a NotReady node's pods, one loop for the cluster
+    code: world.py World.node_step (evict)
+    senses: a node NotReady
+    setpoint: no pod on a NotReady node
+    acts-on: its pods (deleted; the ReplicaSets replace them)
+    period: event
+    lag: 300
+    shows-as:
+      acts: k8s.watch Event TaintManagerEviction
+    external: never
+
+  canary-rollback:
+    what: the delivery pipeline's canary check, web and checkout only
+    code: world.py World.measure (the canary check), World.rollback
+    senses: the service's 5xx share during a pipeline rollout, each minute
+    setpoint: at most 5%
+    acts-on: the version deployed (a rollback run to the last good one)
+    period: 60
+    lag: [5, 20]     # the rollback run's deploy, then a rollout
+    shows-as:
+      acts: ci.run (kind rollback); cd.rollout
+    external: never
+
+  incident-response:
+    what: the on-call person (a person, not a program): paged by alert rules, acts on the incident
+    code: world.py World.alert_eval, World.page_step, World.inc_step
+    senses: the alert rules over each service's minute (HighErrorRate, HighLatency, HPAMaxedOut, PodRestarting,
+      NodeNotReady)
+    setpoint: the services healthy (errors under 1% and p95 under the objective, five minutes running)
+    acts-on: a rollback of a flawed version, or the HPA's max raised by half (at most twice its first)
+    period: event
+    lag: [600, 3000] # acknowledged 1-25 minutes after the page, then 4-15 minutes to act
+    shows-as:
+      senses: alerts.webhook; paging.webhook
+      acts: incident.update; ci.run (rollback); k8s.watch HorizontalPodAutoscaler spec.maxReplicas
+    external: never

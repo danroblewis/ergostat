@@ -129,10 +129,12 @@ class K8s(View):
         prog = ({"reason": "ReplicaSetUpdated", "message": f'ReplicaSet "{s["current"]}" is progressing.'}
                 if s["rollout"] else {"reason": "NewReplicaSetAvailable",
                                       "message": f'ReplicaSet "{s["current"]}" has successfully progressed.'})
+        notes = {"deployment.kubernetes.io/revision": str(s["revision"])}
+        if svc in getattr(w, "external", ()):                   # the handover: its ReplicaSet controller outside
+            notes["shop.example.com/replicaset-controller"] = "external"
         return {"apiVersion": "apps/v1", "kind": "Deployment",
                 "metadata": {**self.meta(w, "Deployment", svc, huid("deploy", w.seed, svc), 0, {"app": svc}),
-                             "generation": g.get(svc, 1),
-                             "annotations": {"deployment.kubernetes.io/revision": str(s["revision"])}},
+                             "generation": g.get(svc, 1), "annotations": notes},
                 "spec": {"replicas": s["replicas"],
                          "strategy": {"type": "RollingUpdate", "rollingUpdate": {"maxSurge": "25%",
                                                                                  "maxUnavailable": 0}},
@@ -212,7 +214,8 @@ class K8s(View):
             self.put(w, out, t, "ADDED", self.deployment(w, svc))
             for name in w.svc[svc]["rs"]:
                 self.put(w, out, t, "ADDED", self.rs(w, svc, name))
-            self.put(w, out, t, "ADDED", self.hpa(w, svc, t))
+            if not SERVICES[svc].get("worker"):
+                self.put(w, out, t, "ADDED", self.hpa(w, svc, t))
         for p in sorted(w.pods.values(), key=lambda p: p["name"]):
             self.put(w, out, t, "ADDED", self.pod(w, p, p["created"]))
         self.state["ready"] = {svc: sorted(p["name"] for p in w.pods.values() if p["svc"] == svc and p["ready"])
@@ -266,6 +269,10 @@ class K8s(View):
                     if why == "Evicted":
                         ev(t, ref, "Evicted", f"Evicted: node {p['node']} is being drained (cluster autoscaler "
                            f"scale down)", "Warning", "cluster-autoscaler")
+                    elif why == "NodePressure":
+                        ev(t, ref, "Evicted", f"The node was low on resource: memory. Threshold quantity: 100Mi, "
+                           f"available: 61Mi. Container {p['svc']} was using {round(p['mem'])}Mi, request is "
+                           f"{SERVICES[p['svc']]['mem_mi']}Mi.", "Warning", host=p["node"])
                     elif why == "TaintManagerEviction":
                         ev(t, ref, "TaintManagerEviction", f"Marking for deletion Pod {NAMESPACE}/{p['name']}",
                            component="taint-eviction-controller")
@@ -295,9 +302,13 @@ class K8s(View):
                        f"Scaled {word} replica set {x['rs']} from {x['old']} to {x['replicas']}",
                        component="deployment-controller")
                 elif e == "created-pod":
-                    ev(t, ref, "SuccessfulCreate", f"Created pod: {x['pod']}", component="replicaset-controller")
+                    ev(t, ref, "SuccessfulCreate", f"Created pod: {x['pod']}",
+                       component=x.get("by", "replicaset-controller"))
                 elif e == "deleted-pod":
-                    ev(t, ref, "SuccessfulDelete", f"Deleted pod: {x['pod']}", component="replicaset-controller")
+                    ev(t, ref, "SuccessfulDelete", f"Deleted pod: {x['pod']}",
+                       component=x.get("by", "replicaset-controller"))
+                elif e == "status":                       # a pod made or deleted by a client: its status
+                    put(t + 0.01, "MODIFIED", self.rs(w, svc, x["rs"]))
             elif k == "hpa":
                 svc = x["svc"]
                 if e == "rescaled":
@@ -309,6 +320,8 @@ class K8s(View):
                        f"{word} target", component="horizontal-pod-autoscaler")
                 elif e == "max":
                     put(t, "MODIFIED", self.hpa(w, svc, t))
+            elif k == "external":                         # the handover switched: its annotation
+                put(t, "MODIFIED", self.deployment(w, x["svc"]))
             elif k == "deploy" and e in ("started", "completed"):
                 g = self.state.setdefault("gen", {})
                 if e == "started":
@@ -366,6 +379,8 @@ class K8s(View):
                         ready = sum(1 for p in w.pods.values() if p["svc"] == svc and p["ready"])
                         self.sample(out, at + 1.0, at, "kube_deployment_status_replicas_ready",
                                     {"namespace": NAMESPACE, "deployment": svc}, ready)
+                        if SERVICES[svc].get("worker"):
+                            continue
                         self.sample(out, at + 1.0, at, "kube_horizontalpodautoscaler_status_desired_replicas",
                                     {"namespace": NAMESPACE, "horizontalpodautoscaler": svc}, s.get("desired", s["replicas"]))
 
