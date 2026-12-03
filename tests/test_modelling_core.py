@@ -122,14 +122,24 @@ def test_a_promoted_redesign_whose_edit_fails_is_superseded(tmp_path, monkeypatc
     assert pr.changes(p)[words["id"]][0] == "accepted" and out["accepted"] == 1   # the queue went on
 
 
-def test_an_owner_asked_redesign_is_an_ask_the_block_takes_up(tmp_path):
+def test_an_owner_asked_redesign_is_an_ask_the_block_takes_up(tmp_path, monkeypatch):
     from ergostat.web import numbers_api as na
     p = poor_project(tmp_path, POOR + MODELLING)
     assert "redesigner" in p.model.spec.blocks
-    model, threads = p.model, threading.active_count()
+    # The threads the ask starts, not the process's count: an earlier test's daemon threads (a store's flusher, a
+    # sweep) end when they end, so under xdist the count moved on its own and failed this test in the full suite.
+    started, start, here = [], threading.Thread.start, threading.current_thread()
+
+    def counted(t):
+        if threading.current_thread() is here:
+            started.append(t.name)
+        return start(t)
+    monkeypatch.setattr(threading.Thread, "start", counted)
+    model = p.model
     code, got = na.redesign_asked(None, p, "model")
+    monkeypatch.undo()
     assert code == 200 and got["asked"] == "model"
-    assert threading.active_count() == threads and p.model is model         # nothing run in the page server
+    assert started == [] and p.model is model                               # nothing run in the page server
     assert rd.asked(p) == ["model"]
     assert rd.plan(p, "ask") == {"system": "model", "why": ["the owner asked"], "asked": True}
     (tmp_path / "bare").mkdir()
