@@ -10102,6 +10102,44 @@ windows; a repair is never undone. Drifting with no repair for two windows, it i
 sample (in shadow, the validator's); a draft with another key is written as a new version beside the old, breaking,
 as above.
 
+**Cleanup** (`projinfer/cleanup.py`, `modelling2.cleanup_all`; 2026-12-03). The healer watches each projection against
+its own level when written, so one poor from the start is never seen, and it only adds. After healing, the drift
+checker looks at every projection a model change wrote (stamped `# inferred:`; a declared one is the owner's, never
+cleaned up) once the sample has grown by fifty events (and five minutes have passed), each folded over the sample (bounded; never the record), and
+proposes at most one change at a time, six a day at most:
+
+- *Retired for real.* A projection superseded by its new version (the healer's breaking repair, or a re-inference
+  with another key: kept in the store's `superseded`), once the new one is verified (its change `verified` by the
+  prediction check, or the new one at the fixed bars for three looks), and one none of whose kinds of event came for
+  seven days of record (`IDLE`, the store's family counts: no scan): removed from the YAML, only when nothing reads it
+  (`modelling2.readers`: a stock's, flow's or auxiliary's sensor, a goal on it, a block taking its items, a relation
+  naming it, a dashboard or page); else said, with what reads it. Reversible: the record keeps every event, and an idle
+  one is restored (its removal's revert, through the judge) when twenty of its events come again.
+- *Health against fixed bars* (`cleanup.health`): its keyed share (at least 80% of the events it reads), its invariant
+  breaks (events refused, moves out of a finished state, objects born twice, classes whose objects never meet:
+  `score.blunt`; at most 10%) and what it explains (keyed and breaking nothing; at least 50%). Under a bar for three
+  looks in a row: drafted again in shadow (its replacement, the re-inference above), or, when its objects are not
+  objects (one object, records, a key of a few values: it explains nothing) and nothing reads it, removed with the
+  reason (the simulation says its events go back to no projection, `releases`, and does not count that a failure).
+- *Similar pairs* (`cleanup.similar`): two projections sharing half of the fewer's ids (five at least) whose fields or
+  kinds of event overlap. The same object when they read the same kinds of event, or an attribute (a field constant
+  within each object) agrees on nine shared ids in ten and none of one name disagrees: **merged** into the one of more
+  objects (its query or'ed, the other's kinds of event added, its key and agreeing fields under the kept one's names,
+  states joined, the other removed), only when it passes the blunt invariant check (`cleanup.merge_check`: the merged
+  kind breaks no more invariants than the two apart, the reference the two apart, so two lifecycles merged fail) and
+  nothing reads the one removed. Two kinds of object sharing an id (a CI run and its rollout): **related**, the later
+  born naming the earlier by the same id (`relations: NAME: {projection, role: shares its id with, cardinality: 1:1,
+  inferred}`, docs/proposals/associations.md), never merged. A projection that is half of a pair is never removed
+  alone.
+
+Each is **tried before it is proposed** (the model it leaves compiled with no error; the projection simulation over the
+sample, `projsim.simulate`, not failed), then proposed through `improve.submit` (the whole-model dry run; its evidence
+`cleanup:ID`, an `ergostat.cleanup.found` event; never batched with other changes) and judged as any change to the
+projections (`projsim`, on the record after it). A removal or a merge is the owner's unless `accept: all`
+(`judge.owners`). A projection whose cleanup was turned away is left alone for twenty looks. **Verified afterwards**: a
+merge or relation whose projection goes under a bar for three looks, or an idle one whose events came back, has its
+revert proposed (`verify.revert`, through the judge); one that holds for three looks is `ergostat.cleanup.verified`.
+
 **Inheriting through `causedby`.** An event with no `item` takes its cause's item when its cause is in the sample.
 
 ## 12f. Verifying the improver

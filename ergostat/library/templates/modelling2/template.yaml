@@ -313,7 +313,7 @@ blocks:
   drift-checker:
     type: program
     function: check
-    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it; then cleans up, one change at a time through the judge - removes one that explains nothing against fixed bars, or idle, or superseded by its verified new version, while nothing reads it; merges one object written in two; relates two objects sharing an id
     goal: no-drift
     run: ${lib} modelling2 drift --fitness ${fitness}
     every: 1m

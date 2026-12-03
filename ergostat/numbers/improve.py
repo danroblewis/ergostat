@@ -323,6 +323,15 @@ class Evidence:
         return {"says": f"{item}: {d.get('why') or 'drifting'}", "projection": d.get("projection"),
                 "version": d.get("version")}
 
+    def cleanup(self, fid: str) -> dict | None:
+        """A cleanup modelling2 found (its newest ``ergostat.cleanup.found`` events, by id): ``{says,
+        projections}``; None when there is none by that id."""
+        for e in reversed(self.p.events.query(n=200, type="ergostat.cleanup.found") or []):
+            d = e.get("data") or {}
+            if d.get("id") == fid:
+                return {"says": f"modelling2's cleanup: {d.get('says')}", "projections": list(d.get("projections") or [])}
+        return None
+
     def dynamics(self, item: str) -> str | None:
         """What a modelling candidate's fitted stocks and flows say (its newest ``dynamics``, ``lsqdynamics``), when
         they predict held-out time better than persistence (skill above 0); None otherwise."""
@@ -356,6 +365,11 @@ class Evidence:
             got = self.drifting(what)
             if got is None:
                 raise ProposeError(f"{ev}: no candidate projection drifting by that item now")
+            return got["says"]
+        if kind == "cleanup":                            # modelling2's cleanup: a projection poor against the
+            got = self.cleanup(what)                     # fixed bars, idle, superseded, or a similar pair
+            if got is None:
+                raise ProposeError(f"{ev}: no cleanup of modelling2's by that id")
             return got["says"]
         if kind == "dynamics":                           # modelling's stage 2 (lsqdynamics): a candidate's fitted
             got = self.dynamics(what)                    # stocks and flows, better than persistence on held-out time
@@ -439,6 +453,11 @@ class Evidence:
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
         if kind == "dynamics":                           # checked: its fitted dynamics beat persistence held out; the
             return None                                  # judge replays them against persistence on the record after
+        if kind == "cleanup":                            # a projection the cleanup found, which the change touches
+            got = self.cleanup(what) or {}
+            mine = {f"items.{n}" for n in got.get("projections") or []}
+            return None if mine & near else \
+                f"{ev}: about {', '.join(sorted(mine)) or 'nothing'}, which the change does not touch (it touches {where})"
         if kind == "drift":                              # the drifting projection itself, or its new version beside it
             got = self.drifting(what) or {}
             mine = {f"items.{got.get('projection')}", f"items.{got.get('version')}"} if got else set()
@@ -800,7 +819,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
+    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics", "cleanup"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]
@@ -935,7 +954,7 @@ def _rung(spec: Spec, by: str) -> str | None:
 
 BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection
 BATCH_MOST = 4              # changes batched into one, at most
-CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics")   # what only one of the changes batched may carry
+CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics", "cleanup")   # what only one of the changes batched may carry
 
 
 def _projections_of(x: dict) -> set[str]:
@@ -955,15 +974,15 @@ def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict
     kind), their edits applied together, checked again as one (``validate``: compiled, the whole-model dry run, the
     gate). ``(raw, x, ids batched)`` for the one change, or None (nothing to batch with, or they do not go together:
     each stays its own)."""
-    if by in ("owner", "ergostat") or not isinstance(raw, dict) or x.get("kind") in WORDING:
-        return None
+    if by in ("owner", "ergostat") or not isinstance(raw, dict) or x.get("kind") in WORDING or raw.get("cleanup"):
+        return None                                       # (a cleanup is one change of its own: never batched)
     mine = _projections_of(x)
     if not mine or _lines(x["edit"].get("diff")) > BATCH_SMALL:
         return None
     v = ver.version(spec)
     olds = sorted((y for y in pr.stored(p).values()
                    if y.get("state") in ("checked", "testing") and y.get("version") == v
-                   and y.get("made_by") not in (None, "owner", "ergostat") and not y.get("repairs")
+                   and y.get("made_by") not in (None, "owner", "ergostat") and not y.get("repairs") and not y.get("cleanup")
                    and y.get("said_kind", y.get("kind")) == x.get("said_kind") and _projections_of(y) & mine
                    and _lines((y.get("edit") or {}).get("diff")) <= BATCH_SMALL and (y.get("edit") or {}).get("files")),
                   key=lambda y: (y.get("made") or 0, y["id"]))

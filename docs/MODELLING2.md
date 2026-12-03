@@ -88,6 +88,36 @@ It waits until events have come after the change was made (the judge's hold-out,
 change that removes a projection, or changes what a goal, stock, block or page would read (the counts are in the
 verdict: "stock.x 2 -> 6"), always waits for you, unless `accept: all`.
 
+## Cleanup: projections removed, merged or related
+
+Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped
+`# inferred:`; the ones you declared are never touched). It looks again each time fifty more events are sampled (at most every five minutes), and
+proposes **one change at a time** (six a day at most). Each goes through the judge like any change (dry-run, then
+simulated on the events after it), so you see it in the Inbox with its reason. A removal or a merge waits for you
+unless `accept: all`.
+
+- **A projection that explains nothing is removed.** Each written projection is held to fixed bars on the sampled
+  events: it keys at least 80% of the events it reads, at most 10% break an invariant (refused, out of a finished
+  state, an object born twice), and it explains at least half. Under a bar for three looks in a row, modelling2 drafts
+  it again (a replacement). If its objects are not objects at all (one object for everything, one event per object,
+  or a key with only a few values such as a host), it proposes removing it, saying which.
+- **A projection that is no longer used is retired.** It is removed when its new version (`NAME-v2`, written when an
+  upstream change broke it) has held for a while, or when none of its kinds of event have come for seven days. It is
+  only removed if nothing reads it (no stock, flow, goal, block, relation, dashboard or page). If something does, the
+  reason is logged and the projection stays. You lose nothing: the record keeps every event. If an idle projection's
+  events come back, the removal is undone.
+- **Two projections of one object are merged.** When two projections share most of their ids and agree on what
+  they say about each one (the same customer, the same total), they are one object's lifecycle written in two. They
+  are proposed as one projection, but only if the merged one breaks no more invariants than the two did apart.
+- **Two objects sharing an id are related, never merged.** For example, a CI run and the rollout named by its
+  number share an id but nothing else. The later one gets a relation to the earlier (`role: shares its id with`,
+  `cardinality: 1:1`, stamped inferred).
+
+Every cleanup is checked again after it is written. If a merged or related projection falls under the bars for three
+looks, or an idle one's events come back, the change is undone through the judge. A projection whose cleanup the
+judge turned away is left alone for twenty looks, so nothing churns. The log says each cleanup found (`cleanup: ...`),
+and the events record each one (`ergostat.cleanup.found`, `ergostat.cleanup.verified`).
+
 ## The score every strategy climbs
 
 modelling2 chooses each projection by its own tests. The strategies built on it (`modelling_annealing`,

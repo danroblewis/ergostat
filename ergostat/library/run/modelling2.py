@@ -907,6 +907,8 @@ def write_all(p, path=None) -> dict:
             if s in ("accepted", "verified"):
                 x["state"] = "written"
                 x["written_key"], x["reinfer"] = x.get("key"), None
+                if x.get("breaking_of"):                      # a new version beside the old: the old removed once
+                    superseded(p, path, x["breaking_of"], x["name"], x["change"])   # this one is verified (cleanup)
                 put(p, CANDIDATE, x["item"], "written", {"change": pr.item_of(x["change"]), "why": None})
                 out["written"] += 1
             elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
@@ -1113,6 +1115,7 @@ def drift_all(p, fitness: float, path=None) -> dict:
     got = heal_all(p, path)
     out["drifting"] = got["drifting"]
     out["healing"] = got
+    out["cleanup"] = cleanup_all(p, path)
     with st.opened(p, path) as c:
         st.set_meta(c, "violations", out["violations"])
     return out
@@ -1238,6 +1241,8 @@ def heal_all(p, path=None) -> dict:
                     put(p, CANDIDATE, x["item"], "written", {"why": f"healed: {hg['what']}"})
                 else:                                         # its new version written beside it: this one retired
                     x["state"] = "retired"
+                    if hg.get("version"):                     # (removed once its new version is verified: cleanup)
+                        superseded(p, path, name, hg["version"], hg["change"])
                     put(p, CANDIDATE, x["item"], "retired", {"why": f"superseded by its new version "
                                                                     f"{hg.get('version')} ({hg['what']})"})
                 x["healing"] = None
@@ -1305,6 +1310,492 @@ def heal_all(p, path=None) -> dict:
     with st.opened(p, path) as c:
         st.set_meta(c, "heal", mems)
     return out
+
+
+# ---- cleanup: the written projections held to fixed bars, retired for real, and similar pairs joined
+# (numbers/projinfer/cleanup.py; SPEC §12e2, *Cleanup*)
+
+CLEANUP_LOOK = 50            # new sampled events before the written projections are looked at again
+CLEANUP_EVERY = 300.0        # ... and seconds at least (each look folds every written projection over the sample)
+POOR_LOOKS = 3               # looks under a bar in a row before a cleanup is proposed
+VERIFY_LOOKS = 3             # looks after a cleanup is written before it is verified (or reverted)
+IDLE = 7 * 86400.0           # a projection none of whose kinds of event came for this long (of record) is idle
+COOL_LOOKS = 20              # looks before a projection whose cleanup was turned away is tried again
+DAILY = 6                    # cleanup changes proposed a day, at most
+WHAT = {"poor": "it explains nothing", "idle": "it takes no events", "superseded": "its new version holds",
+        "merge": "one object in two projections", "relation": "two objects sharing an id", "revert": "undone"}
+
+
+def inferred_projections(spec) -> dict[str, str]:
+    """Each projection a model change wrote (stamped ``# inferred:``): its definition as written. A declared one is
+    the owner's: never cleaned up."""
+    from ...spec import trying
+    out = {}
+    for n, k in (spec.items or {}).items():
+        if n.startswith("ergostat.") or getattr(k, "where", None) is None:
+            continue
+        try:
+            t = trying.definition_text(spec, n)
+        except Exception:                                   # noqa: BLE001 - one that cannot be read is left alone
+            continue
+        if t and "# inferred:" in t:
+            out[n] = t
+    return out
+
+
+def readers(spec, name: str) -> list[str]:
+    """Everything that reads projection ``name`` (``dependents`` and the simulation's: sensors, goals, blocks taking
+    its items, relations naming it, dashboards and pages)."""
+    from ...numbers import projsim as ps
+    return sorted(set(dependents(spec, name)) | {d["ref"] for d in ps.dependents(spec, name)})
+
+
+def superseded(p, path, old: str, new: str, change: str) -> None:
+    """A new version written beside ``old`` (the healer's breaking repair, or a re-inference): kept for the cleanup,
+    which proposes removing ``old`` once ``new`` is verified."""
+    st = _store()
+    with st.opened(p, path) as c:
+        got = st.meta(c, "superseded", {})
+        got[old] = {"by": new, "change": change, "at": time.time()}
+        st.set_meta(c, "superseded", got)
+
+
+def _finding(p, what: str, names: list[str], says: str) -> str:
+    """A cleanup found, as an event of ergostat's own the change cites (``cleanup:ID``, checked by improve's
+    Evidence)."""
+    fid = hid("cleanup", what, *names, time.time())
+    p.events.add("ergostat.cleanup.found", source="ergostat",
+                 data={"id": fid, "what": what, "projections": names, "says": says[:800]})
+    return fid
+
+
+def _files(edits: list) -> list[dict]:
+    from ...numbers import yamledit as ye
+    files: dict = {}
+    for e in edits:
+        files.setdefault(e.file, []).append(e)
+    return [ye.merge(es).as_dict() for es in files.values()]
+
+
+def _removal(p, spec, name: str, what: str, says: str, releases: str | None) -> dict:
+    from ...numbers import display
+    from ...numbers import yamledit as ye
+    f, at = display._projection_line(spec, name)
+    fid = _finding(p, what, [name], says)
+    return {"kind": "structure", "parts": [f"items.{name}"], "confidence": 0.6,
+            "title": f"projection {name} removed ({WHAT[what]})"[:200],
+            "edit": {"files": _files([ye.remove_entry(f, at)])},
+            "cleanup": {"what": what, "projections": [name], "removes": [name], "why": says[:600],
+                        **({"releases": releases} if releases else {})},
+            "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
+
+
+def _tried(p, spec, raw: dict, evs: list[dict]) -> tuple[bool, str]:
+    """The change tried before it is proposed: the model it leaves compiled with no error, and the projection
+    simulation over the sample (``projsim``: the projections as they are and as it leaves them, side by side), not
+    failed. ``(ok, why)``."""
+    from ...numbers import projsim as ps
+    from ...numbers import trial as tr
+    from ...numbers import yamledit as ye
+    try:
+        after = tr.spec_after(p, [ye.Edit.from_dict(d) for d in raw["edit"]["files"]])
+    except Exception as e:                                  # noqa: BLE001 - one that cannot be made is said
+        return False, f"it would not compile: {e}"
+    ch = ps.projection_change(spec, after)
+    if ch is None:
+        return False, "it changes no projection"
+    ev = ps.simulate(p, spec, after, float("inf"), time.time(), ch, events=evs)
+    rel = (raw.get("cleanup") or {}).get("releases")
+    if rel:
+        ev["releases"] = rel
+    v, why, _ = ps.verdict(ev, False)
+    return v != "failed", why
+
+
+def _merge_change(p, spec, keep: str, drop: str, body: dict, pair: dict, check: dict) -> dict:
+    from ...numbers import display
+    from ...numbers import yamledit as ye
+    from ...numbers.projinfer import heal as hl
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    says = (f"projections {keep} and {drop} hold one object: {pair['why']}; merged, it breaks no more invariants "
+            f"({check['merged']:g} events against {check['apart']:g} apart, of {check['events']})")
+    fid = _finding(p, "merge", [keep, drop], says)
+    said = f"# inferred: {PENDING} (merged by modelling2's programs: {drop} is the same object)\n"
+    text = hl.dump(body)
+    edit, _, _ = trying.placed(p, spec, keep, said + text)
+    f, at = display._projection_line(spec, drop)
+    return {"kind": "structure", "parts": [f"items.{keep}", f"items.{drop}"], "confidence": 0.6,
+            "title": f"projections {keep} and {drop} merged into {keep}"[:200],
+            "edit": {"files": _files([edit, ye.remove_entry(f, at)])},
+            "cleanup": {"what": "merge", "projections": [keep, drop], "keep": keep, "removes": [drop],
+                        "why": says[:600], "text": text},
+            "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
+
+
+def _relation_change(p, spec, on: str, other: str, body: dict, pair: dict) -> dict:
+    from ...numbers.projinfer import cleanup as cl
+    from ...numbers.projinfer import heal as hl
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    new, rel = cl.related(body, other, cl.cardinality({}, {}), PENDING)
+    says = (f"projections {on} and {other} are two kinds of object sharing an id: {pair['why']}; {on} names "
+            f"{other}'s objects as {rel} (role: shares its id with, 1:1), never merged")
+    fid = _finding(p, "relation", [on, other], says)
+    text = hl.dump(new)
+    said = f"# inferred: {PENDING} (a relation to {other} by modelling2's programs)\n"
+    edit, _, _ = trying.placed(p, spec, on, said + text)
+    return {"kind": "structure", "parts": [f"items.{on}"], "confidence": 0.6,
+            "title": f"projection {on} related to {other} ({rel}: the same id)"[:200],
+            "edit": {"files": _files([edit])},
+            "cleanup": {"what": "relation", "projections": [on, other], "keep": on, "why": says[:600], "text": text,
+                        "relation": rel},
+            "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
+
+
+def _revert_change(p, x: dict, a: dict, why: str) -> dict | None:
+    from ...numbers import verify as vf
+    from ...numbers import yamledit as ye
+    try:
+        edits = vf.revert(x)
+        ye.apply_together(edits)
+    except ye.EditError as e:
+        note(f"cleanup: {x.get('title')} cannot be undone ({e}): a later change rewrote its lines")
+        return None
+    says = f"{x.get('title')} regressed: {why}; undone (the record keeps every event)"
+    fid = _finding(p, "revert", list(a["projections"]), says)
+    return {"kind": "structure", "parts": [f"items.{n}" for n in a["projections"]], "confidence": 0.6,
+            "title": f"undo: {x.get('title')}"[:200], "edit": {"files": [e.as_dict() for e in edits]},
+            "cleanup": {"what": "revert", "projections": list(a["projections"]), "of": x["id"], "why": says[:600]},
+            "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
+
+
+def _compiled_kind(p, name: str, body: dict):
+    from ...numbers.projinfer import heal as hl
+    from ...spec import trying
+    after, _, errors = trying.compiled(p, name, hl.dump(body))
+    return None if errors or after is None else after.items.get(name)
+
+
+def cleanup_all(p, path=None) -> dict:
+    """The cleanup of the written projections (numbers/projinfer/cleanup.py), once the sample grew by
+    ``CLEANUP_LOOK`` events: a cleanup written is verified (a merge or a relation whose projection goes under a bar
+    for ``POOR_LOOKS`` looks, or a removal whose kinds of event come back: its revert proposed); then, one change at
+    a time and ``DAILY`` a day at most, the first of: a projection superseded by its new version, verified
+    (``VERIFY_LOOKS`` looks at the bars), and read by nothing: removed; one whose kinds of event came none for
+    ``IDLE`` of record, read by nothing: removed; one under a bar for ``POOR_LOOKS`` looks: drafted again in shadow
+    (its replacement), or, explaining nothing and read by nothing, removed; a similar pair: merged (one object: the
+    blunt invariant check and the simulation passed) or related (two objects sharing an id). Each is tried before it
+    is proposed (compiled, simulated over the sample), goes through the judge as any change (the whole-model dry
+    run, the simulation on the record after it), and a projection whose cleanup was turned away is left alone for
+    ``COOL_LOOKS`` looks."""
+    import os
+
+    from ...numbers import improve as im
+    from ...numbers import proposals as pr
+    from ...numbers.projinfer import cleanup as cl
+    from ...numbers.projinfer import heal as hl
+    st = _store()
+    spec = p.model.spec
+    out = {"looked": False, "proposed": None, "written": 0, "turned": 0, "verified": 0, "found": []}
+    with st.opened(p, path) as c:
+        mem = st.meta(c, "cleanup", {}) or {}
+        sup = st.meta(c, "superseded", {}) or {}
+        cands = st.meta(c, "candidates", {})
+        last = c.execute("select max(seq) from sample").fetchone()[0] or 0
+        fams = dict(c.execute("select fam, n from fam").fetchall())
+        span = st.span(c)
+    before = snapshot(cands)
+    for k in ("cool", "poor", "idle", "after", "made", "done", "said", "since"):
+        mem.setdefault(k, [] if k in ("after", "made") else {})
+    looks = int(mem.get("looks") or 0)
+    by = os.environ.get("ERGOSTAT_BLOCK") or "drift-checker"
+    changes = pr.stored(p) if mem.get("pending") or mem["after"] else {}
+    by_name = {x["name"]: x for x in cands.values() if x["state"] in ("written", "drifting")}
+    unheal: list[str] = []
+
+    def submit(raw: dict, names: list[str]) -> bool:
+        try:
+            got = im.submit(p, by, raw, run=os.environ.get("ERGOSTAT_RUN") or None)
+        except Exception as e:                              # noqa: BLE001 - one that cannot be made is said
+            got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
+        if got["status"] == "not-proposed":
+            note(f"cleanup: {raw['title']} not proposed: {got['why']}")
+            for n in names:
+                mem["cool"][n] = looks + COOL_LOOKS
+            out["turned"] += 1
+            return False
+        cu = raw["cleanup"]
+        mem["pending"] = {"change": got["id"], "what": cu["what"], "projections": cu["projections"],
+                          "keep": cu.get("keep"), "removes": cu.get("removes") or [], "text": cu.get("text"),
+                          "title": raw["title"], "families": cu.get("families") or [], "of": cu.get("of")}
+        mem["made"].append(time.time())
+        out["proposed"] = {"id": got["id"], "title": raw["title"], "what": cu["what"]}
+        note(f"cleanup: proposed {raw['title']}")
+        return True
+
+    def done() -> dict:
+        saved(p, path, cands, before)
+        with st.opened(p, path) as c:
+            if unheal:
+                hm = st.meta(c, "heal", {})
+                for i in unheal:
+                    hm.pop(i, None)
+                st.set_meta(c, "heal", hm)
+            st.set_meta(c, "cleanup", mem)
+        return out
+
+    # the change with the judge, followed
+    pend = mem.get("pending")
+    if pend:
+        ch = changes.get(pend["change"])
+        if ch is None:                                      # batched into another (never, for a cleanup), or gone
+            nxt = pr.batched_into(p, pend["change"])
+            ch = changes.get(nxt) if nxt else None
+        s = (ch or {}).get("state")
+        if s in ("accepted", "verified"):
+            for n in pend["removes"]:
+                x = by_name.get(n)
+                if x is not None:
+                    x["state"] = "retired"
+                    put(p, CANDIDATE, x["item"], "retired", {"why": f"removed from the model: {pend['title']}"})
+            if pend.get("keep") and pend.get("text") and by_name.get(pend["keep"]) is not None:
+                x = by_name[pend["keep"]]
+                x["yaml"] = pend["text"]
+                unheal.append(x["id"])                       # (its healer's reference made again, on the new shape)
+                put(p, CANDIDATE, x["item"], "written", {"why": f"cleanup written: {pend['title']}"})
+            if pend["what"] != "revert":
+                mem["after"].append({**pend, "looks": 0, "bad": 0,
+                                     "n": sum(fams.get(f, 0) for f in pend.get("families") or [])})
+            if pend["what"] == "superseded":
+                mem["done"][pend["projections"][0]] = pend["change"]
+            out["written"] += 1
+            mem["pending"] = None
+        elif ch is None or s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected",
+                                 "regressed"):
+            why = ((ch or {}).get("verdict") or {}).get("why") or (ch or {}).get("why") or s or "gone"
+            note(f"cleanup: {pend['title']} turned away ({s}): {str(why)[:300]}")
+            for n in pend["projections"]:
+                mem["cool"][n] = looks + COOL_LOOKS
+            out["turned"] += 1
+            mem["pending"] = None
+
+    if last - int(mem.get("seq") or 0) < CLEANUP_LOOK or time.time() - float(mem.get("at") or 0.0) < CLEANUP_EVERY:
+        return done()
+    mem["seq"], mem["looks"], mem["at"] = last, looks + 1, time.time()
+    looks += 1
+    out["looked"] = True
+    with st.opened(p, path) as c:
+        evs = st.sample_events(c)
+    now_rec = span[1] if span and span[1] else time.time()
+    texts = inferred_projections(spec)
+    bodies = {n: hl.body_of(t) for n, t in texts.items()}
+    folds = {n: cl.folded(spec.items[n], evs) for n in texts}
+    healths = {n: cl.health(n, spec.items[n], evs, folds[n]) for n in texts}
+    out["health"] = {n: {k: h.get(k) for k in ("read", "keyed_share", "breaks", "explained_share", "poor")}
+                     for n, h in healths.items()}
+
+    # a cleanup written, verified (or undone)
+    for a in list(mem["after"]):
+        a["looks"] += 1
+        why = None
+        if a["what"] in ("merge", "relation"):
+            h = healths.get(a.get("keep") or "")
+            if h is None:
+                mem["after"].remove(a)                        # (taken away since, by the owner)
+                continue
+            a["bad"] = a["bad"] + 1 if h["poor"] else 0
+            if a["bad"] >= POOR_LOOKS:
+                why = f"{a['keep']} has been under a bar for {a['bad']} looks since: " + "; ".join(h["poor"])
+        elif a["what"] == "idle":
+            back = sum(fams.get(f, 0) for f in a.get("families") or []) - int(a.get("n") or 0)
+            if back >= cl.LEAST_READ:
+                why = f"its kinds of event came again ({back} events since it was removed)"
+        if why:
+            if mem.get("pending"):
+                continue                                     # (one change at a time: next look)
+            x = changes.get(a["change"]) or pr.stored(p).get(a["change"])
+            raw = _revert_change(p, x, a, why) if x else None
+            mem["after"].remove(a)
+            if raw is not None:
+                submit(raw, list(a["projections"]))
+            continue
+        if a["looks"] >= VERIFY_LOOKS and not a["bad"] and a["what"] != "idle" or a["looks"] >= 4 * VERIFY_LOOKS:
+            mem["after"].remove(a)
+            p.events.add("ergostat.cleanup.verified", source="ergostat",
+                         data={"change": a["change"], "title": a["title"], "looks": a["looks"]})
+            out["verified"] += 1
+    day = time.time() - 86400
+    mem["made"] = [t for t in mem["made"] if t >= day]
+    for n, h in healths.items():
+        if h["enough"] and h["poor"]:
+            mem["poor"][n] = int(mem["poor"].get(n) or 0) + 1
+        else:
+            mem["poor"].pop(n, None)
+    if mem.get("pending") or len(mem["made"]) >= DAILY:
+        return done()
+
+    def cool(*names) -> bool:
+        return any(int(mem["cool"].get(n) or 0) > looks for n in names)
+
+    def found(what: str, names: list[str], says: str) -> None:
+        k = f"{what}:{'+'.join(names)}"
+        out["found"].append({"what": what, "projections": names, "says": says})
+        if mem["said"].get(k) != says:                      # said once, not every look
+            mem["said"][k] = says
+            note(f"cleanup: {what} {', '.join(names)}: {says}")
+
+    from ...durations import human as dur
+
+    # a projection superseded by its new version, verified
+    for old, s in sorted(sup.items()):
+        new = s.get("by")
+        if old not in texts or new not in (spec.items or {}) or mem["done"].get(old) or cool(old):
+            continue
+        st_ = (pr.stored(p).get(s.get("change")) or {}).get("state")
+        hn = healths.get(new) or cl.health(new, spec.items[new], evs)
+        settled = looks - int(mem["since"].setdefault(old, looks)) >= VERIFY_LOOKS
+        if st_ not in ("accepted", "verified") or not (st_ == "verified" or (settled and hn["enough"] and not hn["poor"])):
+            continue
+        deps = readers(spec, old)
+        if deps:
+            found("superseded", [old], f"its new version {new} is verified, but {', '.join(deps[:4])} read it: "
+                                       f"the owner moves them, then it can go")
+            continue
+        says = (f"projection {old} is superseded by its new version {new}, verified (" +
+                ("by the prediction check" if st_ == "verified" else
+                 f"it keys {cl._pct(hn.get('keyed_share') or 0)} of the {hn['read']} sampled events it reads, at the "
+                 f"bars for {VERIFY_LOOKS} looks") + "), and nothing reads it: removed (the record keeps every event)")
+        raw = _removal(p, spec, old, "superseded", says, f"its new version {new} holds its objects")
+        ok, why = _tried(p, spec, raw, evs)
+        if not ok:
+            found("superseded", [old], f"its removal fails the simulation: {why}")
+            mem["cool"][old] = looks + COOL_LOOKS
+            continue
+        if submit(raw, [old]):
+            return done()
+
+    # a projection whose kinds of event came none for IDLE of record
+    for n in sorted(texts):
+        f = folds[n]
+        fs = sorted({cl.family(e) for e in f["read"]})
+        if not fs:
+            continue
+        total = sum(fams.get(x, 0) for x in fs)
+        rec = mem["idle"].get(n)
+        if rec is None or rec.get("n") != total:
+            newest = max(float(e.get("time") or 0.0) for e in f["read"])
+            rec = mem["idle"][n] = {"n": total, "since": newest if rec is None else now_rec}
+        if now_rec - float(rec["since"]) < IDLE or cool(n):
+            continue
+        quiet = dur(now_rec - float(rec["since"]))
+        deps = readers(spec, n)
+        if deps:
+            found("idle", [n], f"none of its kinds of event came for {quiet}, but {', '.join(deps[:4])} read it")
+            continue
+        says = (f"projection {n} takes no events: none of its kinds of event ({', '.join(fs[:3])}) came for {quiet} "
+                f"of record (the bar: {dur(IDLE)}), and nothing reads it: removed (the record keeps every event; "
+                f"it is restored if they come again)")
+        raw = _removal(p, spec, n, "idle", says, f"none of its events came for {quiet}: its objects are history, "
+                                                 f"the record keeps them")
+        raw["cleanup"]["families"] = fs
+        ok, why = _tried(p, spec, raw, evs)
+        if not ok:
+            found("idle", [n], f"its removal fails the simulation: {why}")
+            mem["cool"][n] = looks + COOL_LOOKS
+            continue
+        if submit(raw, [n]):
+            return done()
+
+    # similar pairs
+    names = sorted(texts)
+    paired: set = set()
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if not (healths[a]["enough"] and healths[b]["enough"]):
+                continue
+            A = {"name": a, "body": bodies[a], "fold": folds[a]}
+            B = {"name": b, "body": bodies[b], "fold": folds[b]}
+            pair = cl.similar(A, B)
+            if pair is None:
+                continue
+            if pair["same"]:
+                paired |= {a, b}
+            if cool(a, b):
+                continue
+            rels = [r.get("projection") if isinstance(r, dict) else r
+                    for x in (bodies[a], bodies[b]) for r in (x.get("relations") or {}).values()]
+            if any(r in (a, b) or (isinstance(r, list) and set(r) & {a, b}) for r in rels):
+                continue                                     # related already
+            raw = None
+            if pair["same"] and bodies[a].get("query") and bodies[b].get("query"):
+                keep, drop = (a, b) if (len(folds[a]["items"]), b) >= (len(folds[b]["items"]), a) else (b, a)
+                deps = readers(spec, drop)
+                if deps:
+                    found("merge", [keep, drop], f"{pair['why']}; but {', '.join(deps[:4])} read {drop}")
+                    mem["cool"][drop] = looks + COOL_LOOKS
+                    continue
+                agree = pair["agree"] if keep == a else [(y, x, s) for x, y, s in pair["agree"]]
+                body = cl.merged(bodies[keep], bodies[drop], agree)
+                k2 = _compiled_kind(p, keep, body)
+                if k2 is None:
+                    found("merge", [keep, drop], f"{pair['why']}; the merged projection does not compile")
+                else:
+                    chk = cl.merge_check([(keep, spec.items[keep]), (drop, spec.items[drop])], k2, keep, evs)
+                    if chk["ok"]:
+                        raw = _merge_change(p, spec, keep, drop, body, pair, chk)
+                    else:
+                        found("merge", [keep, drop], f"{pair['why']}; but merged it breaks more invariants "
+                                                     f"({chk['merged']:g} events against {chk['apart']:g} apart: "
+                                                     f"{chk['parts']})")
+                if raw is None and pair["families"]:
+                    mem["cool"][a] = mem["cool"][b] = looks + COOL_LOOKS
+                    continue
+            if raw is None:
+                on, other = (b, a) if cl.born_first(A, B) == "a" else (a, b)
+                raw = _relation_change(p, spec, on, other, bodies[on], pair)
+            ok, why = _tried(p, spec, raw, evs)
+            if not ok:
+                found(raw["cleanup"]["what"], [a, b], f"{pair['why']}; tried, it fails the simulation: {why}")
+                mem["cool"][a] = mem["cool"][b] = looks + COOL_LOOKS
+                continue
+            if submit(raw, [a, b]):
+                return done()
+
+    # a projection under a bar from the start (one half of a pair is the pair's: merged, never removed alone)
+    for n in sorted(texts):
+        h = healths[n]
+        if int(mem["poor"].get(n) or 0) < POOR_LOOKS or cool(n) or n in paired:
+            continue
+        said = "; ".join(h["poor"])
+        if h["nothing"] or not h["keyed"]:
+            deps = readers(spec, n)
+            if deps:
+                found("poor", [n], f"{said}; but {', '.join(deps[:4])} read it")
+                continue
+            says = f"projection {n} explains nothing: {said}; and nothing reads it: removed (its events left unexplained)"
+            raw = _removal(p, spec, n, "poor", says, cl.NOTHING[h["nothing"]] if h["nothing"] else "it keys none of them")
+            ok, why = _tried(p, spec, raw, evs)
+            if not ok:
+                found("poor", [n], f"{said}; its removal fails the simulation: {why}")
+                mem["cool"][n] = looks + COOL_LOOKS
+                continue
+            if submit(raw, [n]):
+                return done()
+            continue
+        x = by_name.get(n)
+        if x is None or x.get("reinfer"):
+            found("poor", [n], said + ("; drafted again in shadow" if x is not None else
+                                       "; not one of modelling2's own candidates: said, not replaced"))
+            continue
+        x.update(state="drifting", reinfer=True, was_written=True)   # its replacement: drafted again in shadow
+        put(p, CANDIDATE, x["item"], "drifting", {"why": f"under the fixed bars from the start: {said}; drafted "
+                                                         "again in shadow, for a replacement", "projection": n,
+                                                  "score": h.get("explained_share"), "parts": h.get("parts")})
+        mem["cool"][n] = looks + COOL_LOOKS
+        out["found"].append({"what": "replace", "projections": [n], "says": said})
+        return done()
+    return done()
 
 
 def _accept_all(spec) -> bool:

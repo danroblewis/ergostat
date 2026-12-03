@@ -314,7 +314,12 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
             worse.append(f"{a[k]} {said} (was {b[k]})")
         elif a[k] < b[k]:
             better.append(f"{a[k]} {said} (was {b[k]})")
-    if t["lost_nowhere"] > max(0, TOL * max(t["before"], 1)):
+    releases = ev.get("releases") if removal else None
+    if releases and t["lost_nowhere"]:
+        # (modelling2's cleanup: a projection that explains nothing, or whose events are history, gives them back:
+        # the record keeps every event; SPEC §12e2, *Cleanup*)
+        notes.append(f"{t['lost_nowhere']} events it took go back to no projection ({releases})")
+    elif t["lost_nowhere"] > max(0, TOL * max(t["before"], 1)):
         worse.append(f"{t['lost_nowhere']} of the {t['before']} events it took would be taken by no projection")
     if b["keyed_share"] is not None and a["keyed_share"] is not None and not removal:
         if a["keyed_share"] < b["keyed_share"] - TOL:
@@ -342,6 +347,8 @@ def verdict(ev: dict, held_enough: bool) -> tuple[str, str, bool]:
     if removal and not t["lost_nowhere"]:
         better.append("its events are all taken by other projections, or it took none" if t["before"] else
                       "it took no event of the record read")
+    elif releases:
+        better.append(f"it removes a projection the cleanup found: {releases}")
     if ch["added"] and not ch["changed"] and not ch["removed"] and a["keyed"]:
         better.append(f"it keys {a['keyed']} of the {a['read']} events it reads ({_pct(a['keyed_share'])})")
     for k, said in (("split", "objects split"), ("merged", "objects merged"), ("state_changed", "objects in another state"),
@@ -369,6 +376,9 @@ def judged(p, x: dict, spec, after, change: dict, since: float, now: float, hold
     evidence. It waits until ``hold_out`` of record has come after it was made, and for ``HELD_MOST`` events held
     out that either side reads, at most until ``horizon``; a removal needs none (it predicts nothing)."""
     ev = simulate(p, spec, after, since, now, change)
+    rel = (x.get("cleanup") or {}).get("releases")
+    if rel:
+        ev["releases"] = str(rel)
     held = max(ev["before"]["held_read"], ev["after"]["held_read"])
     removal = bool(change["removed"]) and not change["added"] and not change["changed"]
     enough = held >= HELD_MOST
