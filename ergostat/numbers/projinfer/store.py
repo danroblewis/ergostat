@@ -21,9 +21,10 @@ the threshold ``m``: every event holding a chosen value is kept, whatever field 
 events are all there, early and late, frequent and rare kinds alike. Events with no handle (readings, constants) are
 kept in a small reservoir of each family instead, whole series at a time (by the hash of their word values, a
 reading's labels, so readings keep their cadence; a family of few events, a handful of
-runs whose ids are too few to be handles yet, is kept whole). When the objects' sample passes ``OBJECTS`` events,
-``m`` is lowered to the hash that keeps ``SHRINK`` of them, deterministically: objects are dropped wholesale, never
-parts of them; each family's reservoir likewise past its share of ``RESERVOIR``. The record read's first and last times are kept
+runs whose ids are too few to be handles yet, is kept whole; a series too big for its family's share alone is kept in
+blocks of time spread over its life, never dropped whole by its hash). When the objects' sample passes ``OBJECTS``
+events, ``m`` is lowered to the hash that keeps ``SHRINK`` of them, deterministically: objects are dropped wholesale,
+never parts of them; each family's reservoir likewise past its share of ``RESERVOIR``. The record read's first and last times are kept
 (``span``) so the inference can tell which objects are censored by its edges.
 
 **First run on a big record**: the cursor starts ``backfill`` events back from the record's end (the newest events),
@@ -50,6 +51,7 @@ from .infer import NUM_RE, keyable, numeric, token_like, vkey
 OBJECTS = 30_000          # events of sampled objects kept at most (past this, the threshold is lowered)
 RESERVOIR = 6_000         # events with no handle (readings, constants), whole series of each family, in all
 RESERVOIR_FAMILY = 300    # ... and at least this many a family (a family of fewer is kept whole)
+BIG_SERIES = 8            # a family's big series (each over half its share) kept in blocks of time, at most
 SHRINK = 0.8              # the share of the sample a lowered threshold keeps
 IDENT = 24                # distinct values a field needs before its values are handles (fewer: a state, a host)
 NOT_HANDLES = ("id", "causedby", "seq", "time")   # the event's own id, and the id of another event: never an object
@@ -264,34 +266,73 @@ def handle(row: dict, ident: set) -> int | None:
 def series(fam: str, row: dict) -> int:
     """An event with no handle, by the series it belongs to: the hash of its family and its word values (a reading's
     labels: a metric's name, its volume, its job), so the reservoir keeps or drops a series whole and its readings keep
-    their cadence. Numbers (the readings themselves) and lists are left out."""
+    their cadence. Numbers (the readings themselves) and lists are left out. The whole text is hashed (never a
+    value's first hundred characters, as ``hv`` hashes a value): long field names would leave only the first few words
+    in it, and every event of a family whose first words agree would be one series, kept or dropped together."""
     words = sorted(f"{p}={x}" for p, x in row.items() if p not in NOT_HANDLES and isinstance(x, str) and keyable(x)
                    and not NUM_RE.match(x))
-    return hv("\x00" + fam + "\x1f" + "\x1f".join(words))
+    return pf.h64("\x00" + fam + "\x1f" + "\x1f".join(words)) >> 1
 
 
 def _sample(c, rows_in: list) -> None:
     """The fold's events into the sample: an event with a handle under ``m`` (every event of a chosen object), one with
     no handle under its family's reservoir threshold (by its series' hash, ``series``, ``rf``: whole series of each
-    family, so a family of few events, a handful of runs whose ids are not handles yet, is kept whole); then bounded
+    family, so a family of few events, a handful of runs whose ids are not handles yet, is kept whole), or in a kept
+    block of time of one of its big series (``rk``, ``_blocks``); then bounded
     (``_bound``)."""
     ident = idents(c)
     m, rf = int(meta(c, "m", TOP)), meta(c, "rf", {})
+    big = meta(c, "rk", {})
     out = []
     for e, fam, row in rows_in:
         h = handle(row, ident)
         rh = None if h is not None else series(fam, row)
-        if (h is not None and h < m) or (rh is not None and rh < int(rf.get(fam, TOP))):
+        b = (big.get(fam) or {}).get(str(rh), False) if rh is not None else False
+        if (h is not None and h < m) or (rh is not None and b is False and rh < int(rf.get(fam, TOP))) or \
+                (b is not False and _in_block(float(e.get("time") or 0.0), b)):
             out.append((int(e["seq"]) if e.get("seq") is not None else None, fam, fam, json.dumps(raw(e), default=str),
                         h, rh))
     c.executemany("insert or replace into sample(seq, fam, stratum, ev, h, r) values (?, ?, ?, ?, ?, ?)", out)
     _bound(c)
 
 
+def _in_block(t: float, b) -> bool:
+    """Whether an event at ``t`` falls in a kept block of a big series (``b``: its first time, its blocks' length and
+    the power of two of blocks it keeps one of; None or a length of nothing: every event, the newest kept)."""
+    if not b or not b[1]:
+        return True
+    return int((t - b[0]) // b[1]) % (2 ** b[2]) == 0
+
+
+def _blocks(c, fam: str, r: int, b, most: int) -> tuple[list | None, int]:
+    """A big series held to ``most`` events: in blocks of time (each about a quarter of ``most`` events long when it
+    was first found big), one block of every 2, 4, 8, ... kept, the stride doubled while it holds more, so it keeps
+    its cadence within a block and its whole life across them (a status held for hours and then changed shows); then its
+    newest ``most`` when the blocks alone cannot. Returns its blocks (``_in_block``) and the events it keeps."""
+    rows = [(seq, float(json.loads(ev).get("time") or 0.0))
+            for seq, ev in c.execute("select seq, ev from sample where fam = ? and r = ? order by seq", (fam, r))]
+    if b is None:
+        ts = [t for _, t in rows]
+        span = max(ts) - min(ts) if ts else 0.0
+        b = [min(ts) if ts else 0.0, span * max(1, most // 4) / len(rows) if rows and span > 0 else 0.0, 0]
+    kept = [x for x in rows if _in_block(x[1], b)]
+    while len(kept) > most and b[1] and b[2] < 40:
+        b[2] += 1
+        kept = [x for x in kept if _in_block(x[1], b)]
+    if len(kept) > most:
+        kept = kept[-most:]
+    if len(kept) < len(rows):
+        keep = {seq for seq, _ in kept}
+        c.executemany("delete from sample where seq = ?", [(seq,) for seq, _ in rows if seq not in keep])
+    return b, len(kept)
+
+
 def _bound(c) -> None:
     """Past ``OBJECTS`` events of objects, ``m`` lowered to the handle hash that keeps ``SHRINK`` of them: objects
     dropped wholesale. Each family's reservoir held to its share of ``RESERVOIR`` (``RESERVOIR_FAMILY`` at least):
-    past it, its threshold lowered to the hash that keeps ``SHRINK`` of its share."""
+    past it, its big series (each more than half of ``SHRINK`` of its share; ``BIG_SERIES`` at most, kept in ``rk``)
+    held together to half of that in blocks of time (``_blocks``), and its threshold for the others lowered to the hash
+    that keeps the rest."""
     n = c.execute("select count(*) from sample where h is not null").fetchone()[0]
     if n > OBJECTS:
         cut = c.execute("select h from sample where h is not null order by h limit 1 offset ?",
@@ -302,19 +343,46 @@ def _bound(c) -> None:
     if not per:
         return
     share = max(RESERVOIR_FAMILY, RESERVOIR // len(per))
-    rf = meta(c, "rf", {})
+    rf, rk = meta(c, "rf", {}), meta(c, "rk", {})
     for fam, k in per.items():
         if k <= share:
             continue
-        cut = c.execute("select r from sample where fam = ? and r is not null order by r limit 1 offset ?",
-                        (fam, int(SHRINK * share))).fetchone()[0]
-        if cut == c.execute("select min(r) from sample where fam = ?", (fam,)).fetchone()[0]:
-            # one series past the share alone (a heartbeat): its newest kept, its threshold left
-            c.execute("delete from sample where fam = ? and r is not null and seq not in (select seq from sample where "
-                      "fam = ? and r is not null order by seq desc limit ?)", (fam, fam, int(SHRINK * share)))
+        keep = int(SHRINK * share)
+        # a big series (more than half of what its family keeps: one busy object's status, a heartbeat) is never cut by
+        # its hash, which drops a series whole: one that size past the cut would take every event of its kind with it,
+        # now and from then on. It is kept, in blocks of time spread over its life (``_blocks``)
+        counts = dict(c.execute("select r, count(*) from sample where fam = ? and r is not null group by r", (fam,)))
+        big = {r: b for r, b in (rk.get(fam) or {}).items() if int(r) in counts}
+        for r, n in sorted(counts.items()):
+            if n > keep // 2 and str(r) not in big and len(big) < BIG_SERIES:
+                big[str(r)] = None
+        each = keep // (2 * len(big)) if big else 0
+        held = 0
+        for r in list(big):
+            big[r], n = _blocks(c, fam, int(r), big[r], max(1, each))
+            held += n
+        if big:
+            rk[fam] = big
+        else:
+            rk.pop(fam, None)
+        bigs = [int(r) for r in big]
+        light = sum(n for r, n in counts.items() if r not in bigs)
+        if held + light <= share:
+            continue
+        room = max(1, keep - held)
+        mine = f"fam = ? and r is not null and r not in ({','.join('?' * len(bigs))})"
+        got = c.execute(f"select r from sample where {mine} order by r limit 1 offset ?", (fam, *bigs, room)).fetchone()
+        if got is None:
+            continue
+        cut = got[0]
+        if cut == c.execute(f"select min(r) from sample where {mine}", (fam, *bigs)).fetchone()[0]:
+            # one series past the room alone: its newest kept, its threshold left
+            c.execute(f"delete from sample where {mine} and seq not in (select seq from sample where {mine} order by "
+                      "seq desc limit ?)", (fam, *bigs, fam, *bigs, room))
             continue
         rf[fam] = min(int(rf.get(fam, TOP)), int(cut))
-        c.execute("delete from sample where fam = ? and r >= ?", (fam, int(cut)))
+        c.execute(f"delete from sample where {mine} and r >= ?", (fam, *bigs, int(cut)))
+    set_meta(c, "rk", rk)
     set_meta(c, "rf", rf)
 
 

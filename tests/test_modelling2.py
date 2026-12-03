@@ -449,6 +449,46 @@ def test_the_sample_keeps_whole_objects_and_drops_them_wholesale(tmp_path, monke
     assert sum(1 for e in kept if oid(e)) <= 600
 
 
+def test_a_series_is_named_by_all_its_words_however_long_its_field_names():
+    """Readings with no handle are sampled by series, the hash of their words: the whole text, so long field names (a
+    nested record's) never leave only the first few words in it and make every event of the family one series."""
+    def row(name):
+        return flat.flatten({"id": "e1", "type": "k8s.watch", "source": "k8s-feed",
+                             "data": {"object": {"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler",
+                                                 "metadata": {"name": name, "namespace": "shop"}}}})
+    assert st.series("k8s-feed/k8s.watch", row("web")) != st.series("k8s-feed/k8s.watch", row("api"))
+
+
+def test_a_big_series_is_kept_in_blocks_of_time_never_dropped_whole(tmp_path, monkeypatch):
+    """A series of readings bigger than its family's reservoir alone (one busy object reporting its status every
+    minute, no field of it a handle) is never cut by its hash, which drops a series whole: whatever its hash, part of
+    it is kept, in blocks of time spread over its life (its beat steady within a block), the family still bounded."""
+    monkeypatch.setattr(st, "RESERVOIR", 100)
+    monkeypatch.setattr(st, "RESERVOIR_FAMILY", 50)
+    for label in ("web", "api", "search", "checkout", "busy", "hb"):
+        evs, t = [], 0.0
+        for i in range(900):
+            t += 60.0
+            evs.append({"id": f"b{i}", "time": t, "type": "watch", "source": "feed",
+                        "data": {"name": label, "kind": "Autoscaler", "replicas": 3 + (i // 300), "util": i % 7}})
+            if i % 10 == 0:                                    # and smaller series of the same family
+                evs.append({"id": f"s{i}", "time": t + 1, "type": "watch", "source": "feed",
+                            "data": {"zone": f"z{i % 120 // 10}", "kind": "Node", "phase": f"p{i % 30 // 10}"}})
+        evs = [{**e, "seq": n + 1} for n, e in enumerate(evs)]
+        db = tmp_path / f"{label}.db"
+        for i in range(0, len(evs), 150):
+            st.fold(None, events=evs[i:i + 150], path=db)
+        with st.opened(None, db) as c:
+            assert c.execute("select count(*) from sample where r is not null").fetchone()[0] <= 100
+            kept = [e for e in st.sample_events(c) if e["id"].startswith("b")]
+        assert kept, label
+        ts = sorted(e["time"] for e in kept)
+        assert ts[-1] - ts[0] >= 0.5 * (evs[-1]["time"] - evs[0]["time"]), label      # over its life, not its end
+        assert len({e["data"]["replicas"] for e in kept}) >= 2, label                     # its status seen to change
+        gaps = [b - a for a, b in zip(ts, ts[1:])]
+        assert sorted(gaps)[len(gaps) // 2] == 60.0, label                                # its beat kept
+
+
 def test_start_and_finished_states_come_from_objects_seen_whole():
     """Objects cut by the record read's edges are censored: one that began before it is not evidence of where objects
     start, one that goes on after it not evidence of where they finish (uncensored, the thousand seen from their
