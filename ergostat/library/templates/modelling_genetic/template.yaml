@@ -1,0 +1,405 @@
+template: modelling_genetic
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: Projections inferred from the raw event record by programs alone (no AI, no money), as modelling2 infers them, but chosen as whole structures by a genetic algorithm - a population of structures (which candidate projections, under which key, joined or apart, with which states) scored on held-out events, the elite kept, children bred and mutated, the champion written through ergostat's judge - with a second loop holding the population's diversity by stepping the mutation size. Use it instead of modelling, not beside it.
+reading: |
+  System dynamics: modelling2's stocks of work (numbers/projinfer: the record folded into counters and a bounded sample,
+  fields profiled, keys found and tested against chance, candidate projections drafted), each drained by a program on
+  the program rung, with one difference: candidates-folded is drained by a breeder, not a validator one at a time. The
+  key finder gives each inferred projection more options (each variant: in full, its states its kinds of event, without
+  states, its main class alone; the same under each other key that passed its test; the whole of a group the search
+  split into parts beside its parts). A structure (a genome) chooses one option or none for every candidate; its score
+  is the bits its chosen options save on the sample's held-out events (each fitted on the earlier, scored on the
+  later), less its invariant penalties (violations, fitness short of the setting, broken constraints), a duplicate
+  (two taking the same events with the same keys) counting once. Each generation the population is scored (at most
+  evals new evaluations, the fittest's choices first, each kept), ranked, its elite kept, its fitter half bred by
+  crossover (each group of event families taken whole from one parent) and mutated (each choice, with chance the
+  mutation size, set to another). Once the champion has held settle generations, every option it chooses evaluated,
+  its choices are the candidates': validated (and written through the judge as accept allows) or turned away. New
+  candidates (the record grew, a family changed) change the space: the population is carried over and a quarter of it
+  replaced by immigrants.
+  Diversity, the mean share of choices two members make differently, is held at the setpoint diversity within
+  deadband by the diversity controller: once a generation, while it is outside the band, ln of the mutation size steps
+  by gain x the error (integral action: the mutation size a stock, within limits), so the population neither collapses
+  onto one structure nor wanders.
+  Control: modelling2's balancing loops (profile, search keys, draft, write, heal), the breeder an on-off controller
+  acting while candidates wait, and the diversity controller, an integral controller with a deadband. The judge is the
+  one valve onto the model's files, writing only what accept allows.
+  It is used once a model, and never beside modelling or modelling2 (check says so); its state is its own
+  (<state>/modelling_genetic/infer.db).
+example: |
+  uses:
+    modelling:
+      use: modelling_genetic
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # population: 16              # structures in the population
+        # seed: 0                     # the search's seed (the same seed, the same search)
+        # diversity: 0.25             # the population's diversity held here ...
+        # deadband: 0.08              # ... within this
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling_genetic drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+  population:
+    type: integer
+    default: 16
+    min: 4
+    max: 64
+    description: structures in the population, each generation
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000
+    description: the search's seed (the same record and seed give the same structures)
+  settle:
+    type: integer
+    default: 3
+    min: 1
+    max: 50
+    description: generations the champion must hold, every option it chooses evaluated, before its choices are the candidates'
+  evals:
+    type: integer
+    default: 12
+    min: 1
+    max: 200
+    description: options evaluated at most a generation (each a draft compiled, folded and scored on the sample; kept)
+  diversity:
+    type: number
+    default: 0.25
+    min: 0.02
+    max: 0.9
+    description: the population's diversity (the mean share of choices two members make differently) the diversity controller holds
+  deadband:
+    type: number
+    default: 0.08
+    min: 0
+    max: 0.5
+    description: how far diversity may stray from its setpoint before the controller steps the mutation size
+  gain:
+    type: number
+    default: 2.0
+    min: 0.1
+    max: 10
+    description: the diversity controller's integral gain (ln of the mutation size stepped by gain x the error, once a generation)
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling_genetic fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling_genetic keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling_genetic unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling_genetic violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  mutation-size:
+    unit: "1"
+    description: the chance each choice of a child is mutated (the diversity controller's stock, within 0.02 and 0.6)
+    sensor:
+      run: ${lib} modelling_genetic mutation
+      every: ${every}
+auxiliaries:
+  diversity:
+    unit: "1"
+    description: the population's diversity - the mean share of choices two members make differently (at its setpoint when there is nothing to choose)
+    driven-by: [+stock.mutation-size]
+    sensor:
+      run: ${lib} modelling_genetic diversity --setpoint ${diversity}
+      every: ${every}
+  champion-bits:
+    unit: bits
+    description: the bits the champion structure saves on the sample's held-out events, less its penalties
+    driven-by: [+stock.candidates-folded]
+    sensor:
+      run: ${lib} modelling_genetic champion
+      every: ${every}
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling_genetic coverage
+      every: 1m
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the champion structure validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  mutation-raised:
+    to: mutation-size
+    function: tune
+    description: the mutation size raised by the diversity controller (the population collapsing)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  mutation-lowered:
+    from: mutation-size
+    function: tune
+    description: the mutation size lowered by the diversity controller (the population wandering)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+goals:
+  diverse:
+    auxiliary: diversity
+    hold: "== ${diversity}"
+    tolerance: ${deadband}
+    description: the population stays spread, its diversity within ${deadband} of ${diversity} - neither collapsed onto one structure nor wandering
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling_genetic profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
+    goal: keys-searched
+    run: ${lib} modelling_genetic keys --fitness ${fitness} --population ${population} --seed ${seed} --settle ${settle} --evals ${evals} --setpoint ${diversity} --deadband ${deadband} --gain ${gain}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling_genetic candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  breeder:
+    type: program
+    function: breed
+    description: breeds generations of structures (scored on held-out events, ranked, the elite kept, children by crossover and mutation); once the champion settles, validates the candidates it chooses and turns away the rest
+    goal: candidates-checked
+    run: ${lib} modelling_genetic evolve --fitness ${fitness} --population ${population} --seed ${seed} --settle ${settle} --evals ${evals}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  diversity-controller:
+    type: program
+    function: tune
+    description: once a generation, while diversity is outside its band, steps ln of the mutation size by gain x the error (integral action, within limits)
+    goal: diverse
+    run: ${lib} modelling_genetic tune --setpoint ${diversity} --deadband ${deadband} --gain ${gain}
+    every: ${every}
+    timeout: 1m
+    in: +auxiliary.diversity
+    out: [flow.mutation-raised, flow.mutation-lowered]
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling_genetic write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling_genetic drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

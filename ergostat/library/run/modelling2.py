@@ -256,54 +256,13 @@ def search(p, path=None, infer_=None) -> dict:
     allc = list(res["classes"])
     parts = [{**x, "_group": g} for g, pj in enumerate(res["projections"]) for x in split(pj, rows)]
     for n, pj in enumerate(parts):
-        target = {evs[i]["id"] for ix in pj["_item_rows"].values() for i in ix
-                  if not pj["classes"].get(inf.cls_of_row[i], {}).get("reading")}
-        life = [c for c, v in pj["classes"].items() if not v["reading"]]
-        why = None
-        named = sum(1 for k in pj["_item_rows"] if vc.get(k[0], 0) >= 2) / max(1, len(pj["_item_rows"]))
-        if not life:
-            why = "readings: a metric series (its events recur at a steady interval), not objects with a lifecycle"
-        elif pj["items"] < 2:
-            why = "one object only: its key is a constant of these events, not an object's identity"
-        elif measured(pj, rows):
-            why = ("readings: its events carry measurements (most of their values numbers) and nothing that changes "
-                   "state: a metric series, not objects with a lifecycle")
-        elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)) and named < 0.5:
-            why = "one event each, named nowhere else: records, not objects"
-        d = None
-        for v in ("full", "nostate", "main"):
-            d = dr.candidate(pj, rows, pres, allc, v)
-            if d is not None:
-                break
-        if d is None and why is None:
-            why = "its key cannot be said in the expression language"
-        ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
-        name = d["name"] if d else "unkeyed"
-        variants, state_path = {}, None
-        for v in ("full", "kinds", "nostate", "main"):
-            x = dr.candidate(pj, rows, pres, allc, v)
-            if x is not None:
-                variants[v] = x["yaml"]
-                if v == "full":
-                    state_path = x.get("state_field")
-        fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
+        ident, entry = draft_of(pj, n, evs, rows, pres, allc, vc)
         if ident in drafts:                                # two of one family keyed alike: the larger keeps the name
-            if drafts[ident]["events"] >= len(target):
+            if drafts[ident]["events"] >= entry["events"]:
                 ident = hid(ident, n)
             else:
                 drafts[hid(ident, "was")] = {**drafts.pop(ident), "id": hid(ident, "was")}
-        drafts[ident] = {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
-                         "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
-                         "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
-                         "state_path": state_path,
-                         "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
-                         "group": pj["_group"],
-                         "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
-                                         for k in pj["_item_rows"]})[:3000],
-                         "_of": pj["id"], "_links": pj.get("links") or [], "_paths": d.get("paths", {}) if d else {},
-                         # (its classes by how their events are its: by its key, or as the other objects they name)
-                         "_own": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") != "reference"],
-                         "_via": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") == "reference"]}
+        drafts[ident] = {**entry, "id": ident}
     # the links between them (joins.py: a relation, a parent, a reference): the field of its own holding the other's ids,
     # and the draft of the other kind of object (the largest drafted from its group)
     of = {}
@@ -330,7 +289,59 @@ def search(p, path=None, infer_=None) -> dict:
             c.execute("update fam set searched = n where fam = ?", (f,))
         c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
     return {"classes": len(res["classes"]), "keys": wrote, "drafts": len(drafts),
-            "seconds": time.perf_counter() - t0, "result": res}
+            "seconds": time.perf_counter() - t0, "result": res,
+            # (what the search drafted from, for another way of choosing among the drafts: modelling_genetic's)
+            "context": {"evs": evs, "rows": rows, "pres": pres, "allc": allc, "vc": vc, "parts": parts}}
+
+
+def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, allc: list, vc) -> tuple[str, dict]:
+    """One inferred projection (a part of one, ``split``) drafted: its id and its draft (its variants, key, families,
+    the events it targets, ...; or why it is no candidate)."""
+    from ...numbers.projinfer import draft as dr
+    from ...numbers.projinfer import infer as inf
+    target = {evs[i]["id"] for ix in pj["_item_rows"].values() for i in ix
+              if not pj["classes"].get(inf.cls_of_row[i], {}).get("reading")}
+    life = [c for c, v in pj["classes"].items() if not v["reading"]]
+    why = None
+    named = sum(1 for k in pj["_item_rows"] if vc.get(k[0], 0) >= 2) / max(1, len(pj["_item_rows"]))
+    if not life:
+        why = "readings: a metric series (its events recur at a steady interval), not objects with a lifecycle"
+    elif pj["items"] < 2:
+        why = "one object only: its key is a constant of these events, not an object's identity"
+    elif measured(pj, rows):
+        why = ("readings: its events carry measurements (most of their values numbers) and nothing that changes "
+               "state: a metric series, not objects with a lifecycle")
+    elif pj["items"] >= 20 and pj["items"] >= 0.95 * max(1, len(target)) and named < 0.5:
+        why = "one event each, named nowhere else: records, not objects"
+    d = None
+    for v in ("full", "nostate", "main"):
+        d = dr.candidate(pj, rows, pres, allc, v)
+        if d is not None:
+            break
+    if d is None and why is None:
+        why = "its key cannot be said in the expression language"
+    ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
+    name = d["name"] if d else "unkeyed"
+    variants, state_path = {}, None
+    for v in ("full", "kinds", "nostate", "main"):
+        x = dr.candidate(pj, rows, pres, allc, v)
+        if x is not None:
+            variants[v] = x["yaml"]
+            if v == "full":
+                state_path = x.get("state_field")
+    fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
+    return ident, {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
+                   "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
+                   "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
+                   "state_path": state_path,
+                   "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
+                   "group": pj["_group"],
+                   "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
+                                   for k in pj["_item_rows"]})[:3000],
+                   "_of": pj["id"], "_links": pj.get("links") or [], "_paths": d.get("paths", {}) if d else {},
+                   # (its classes by how their events are its: by its key, or as the other objects they name)
+                   "_own": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") != "reference"],
+                   "_via": [c for c, x in (pj.get("classes") or {}).items() if x.get("via") == "reference"]}
 
 
 def overlap_links(drafts: dict) -> None:

@@ -305,7 +305,7 @@ ARGVS = [["collect"], ["each"], ["ping"], ["due"], ["report"], ["modelling", "re
          ["modelling2", "candidates"], ["modelling2", "validate"], ["modelling2", "write"], ["modelling2", "drift"],
          ["modelling2", "unexplained"], ["modelling_active", "keys"], ["modelling_halving", "keys"],
          ["modelling_crossentropy", "keys"], ["modelling_least_squares", "validate"],
-         ["modelling_annealing", "fold"], ["modelling_annealing", "anneal"], ["modelling_annealing", "drift"]]
+         ["modelling_annealing", "fold"], ["modelling_annealing", "anneal"], ["modelling_annealing", "drift"], ["modelling_genetic", "keys"]]
 
 
 def options(monkeypatch, extra: str | None = None) -> dict[str, set[str]]:

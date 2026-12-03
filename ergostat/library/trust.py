@@ -56,6 +56,7 @@ LIB_DATA_FLAGS = frozenset({
     "--ridge", "--screen", "--audit",   # (modelling_least_squares)
 })
 LIB_DATA_FLAGS |= {"--seed", "--t0", "--cooling", "--t-min", "--reheat", "--unexplained", "--violation"}   # modelling_annealing
+LIB_DATA_FLAGS |= {"--seed", "--settle", "--evals", "--setpoint", "--deadband", "--gain"}   # modelling_genetic
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({
@@ -65,6 +66,7 @@ LIB_EXEC_FLAGS = frozenset({
     "--population", "--generations",   # (modelling_crossentropy)
 })
 LIB_EXEC_FLAGS |= {"--uncertainty", "--quarantine"}   # modelling_active
+LIB_EXEC_FLAGS |= {"--generations", "--seconds", "--population"}   # modelling_genetic
 # A rate or a count a library may set is bounded (lesson-4): seconds for times, else the number. ``--every``'s floor
 # is the one every untrusted part has (bounds.py), so there is one rule for how often a library's text is read.
 LIB_EXEC_FLAGS |= {"--steps", "--seconds"}                 # modelling_annealing: how long a walk runs

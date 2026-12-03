@@ -6,6 +6,7 @@ improving them. It is used **instead of** `modelling`, never beside it (`check` 
 The design and its parts: [SPEC §12e2](SPEC.md); the method: [docs/research/projection-inference.md](research/projection-inference.md).
 Its inference with the settings searched by successive halving: [modelling_halving](MODELLING_HALVING.md).
 Another strategy over the same parts, active learning by uncertainty sampling: [MODELLING_ACTIVE.md](MODELLING_ACTIVE.md).
+Another way of choosing among the same candidates, by a genetic algorithm: [MODELLING_GENETIC.md](MODELLING_GENETIC.md).
 
 ## Switching
 
