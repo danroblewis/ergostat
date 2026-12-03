@@ -54,11 +54,13 @@ constants, a unique id on every event, a host with a few values, and a float.
   events about objects. The baseline table below is from before.)
 - `dev`: the factory project's own ergostat record, 30,209 events, scored against the projections ergostat folds it
   into (by `item`). It is the owner's record. It is read from `~/.ergostat/ergostat-factory-*/events/head.jsonl` (or
-  `--record`) and is never committed.
+  `--record`) and is never committed. No suite holds it, and the bench never builds or reads it unless asked for by
+  its exact name with the explicit flag: `bench.py run --suite heldout --only dev --allow-dev` (or `real.py dev OUT
+  --allow-dev`). `--only dev` without the flag is an error, and so is an unknown dataset kind (never a fallback).
 
 **Splits.** The `tuning` suite holds every synthetic case at seed 101 and aws-sim at seed 6. Tune a method on it
-as much as you like. The `heldout` suite holds the same generators at seed 202, aws-sim at seed 11, and the dev
-record, which is real data kept for scoring only. Do not look at the held-out suite while tuning. Every dataset is
+as much as you like. The `heldout` suite holds the same generators at seed 202, aws-sim at seed 11. The dev
+record, real data kept for scoring only, is in no suite (above). Do not look at the held-out suite while tuning. Every dataset is
 also scored two ways:
 
 - `all`: the method infers on the whole record and is scored on the whole record.

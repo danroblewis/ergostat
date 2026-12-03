@@ -8,6 +8,9 @@ the whole record and on a time split, and print one summary table. See README.md
     python3 bench.py selfcheck [--size small]       the scorer against the answer key itself (all 1.0) and a floor
     python3 bench.py list      [--size small]       the datasets of each suite
 
+The dev dataset is the owner's real record (under ~/.ergostat). No suite holds it: it is built or read only when asked
+for by its exact name with the explicit flag, `--only dev --allow-dev`.
+
 Datasets are made once into --data (default: bench/data, ignored by git) and reused.
 """
 
@@ -33,13 +36,29 @@ SIZES = {"small": {"syn": 5_000, "mix": 20_000, "aws_days": 1},
 CUT = 0.6                     # the time split: infer on the first 60% of the record, score on the rest
 CASES = [*gen.CASES, "mix"]
 # tuning: tune a method on these, freely. heldout: score on these only, never look at them while tuning: other seeds of
-# the same generators, another seed of aws-sim, and the dev record (real, reserved for scoring)
+# the same generators and another seed of aws-sim
 SUITES = {"tuning": [("syn", c, 101) for c in CASES] + [("aws", "aws", 6)],
-          "heldout": [("syn", c, 202) for c in CASES] + [("aws", "aws", 11), ("dev", "dev", 0)]}
+          "heldout": [("syn", c, 202) for c in CASES] + [("aws", "aws", 11)]}
+# the dev record is the owner's real record (~/.ergostat): in no suite, built or read only by its exact name, `--only
+# dev`, with the explicit flag `--allow-dev`
+DEV = ("dev", "dev", 0)
+KINDS = ("syn", "aws", "dev")
 
 
-def datasets(suite: str) -> list:
-    return SUITES["tuning"] + SUITES["heldout"] if suite == "all" else SUITES[suite]
+def wants_dev(only: str | None, allow_dev: bool) -> bool:
+    """Whether the dev dataset is asked for: its exact name in --only and --allow-dev. Its name without the flag is an
+    error, never a silent skip or a fallback."""
+    named = "dev" in (only.split(",") if only else [])
+    if named and not allow_dev:
+        raise SystemExit("dev is the owner's real record (~/.ergostat): ask for it with --only dev --allow-dev")
+    return named and allow_dev
+
+
+def datasets(suite: str, dev: bool = False) -> list:
+    if suite not in (*SUITES, "all"):
+        raise SystemExit(f"unknown suite {suite!r}")
+    got = SUITES["tuning"] + SUITES["heldout"] if suite == "all" else list(SUITES[suite])
+    return got + [DEV] if dev else got
 
 
 def ds_name(kind: str, case: str, seed: int) -> str:
@@ -47,10 +66,17 @@ def ds_name(kind: str, case: str, seed: int) -> str:
 
 
 def ds_dir(data: Path, size: str, kind: str, case: str, seed: int) -> Path:
+    if kind not in KINDS:
+        raise ValueError(f"unknown dataset kind {kind!r} (one of {', '.join(KINDS)})")
     return data / ("dev" if kind == "dev" else size) / ds_name(kind, case, seed)
 
 
-def make_one(data: Path, size: str, kind: str, case: str, seed: int, record: str | None = None) -> Path:
+def make_one(data: Path, size: str, kind: str, case: str, seed: int, record: str | None = None,
+             allow_dev: bool = False) -> Path:
+    """Make one dataset (or find it made). The dev dataset, the owner's real record, only with allow_dev; an unknown
+    kind is an error."""
+    if kind == "dev" and not allow_dev:
+        raise ValueError("the dev dataset is the owner's real record: built or read only with allow_dev")
     d = ds_dir(data, size, kind, case, seed)
     if (d / "key.json").exists():
         return d
@@ -59,9 +85,14 @@ def make_one(data: Path, size: str, kind: str, case: str, seed: int, record: str
         n = SIZES[size]["mix" if case == "mix" else "syn"]
         recs, key = gen.make(case, seed, n)
         got = gen.write(recs, key, d, seed)
-    else:
+    elif kind == "aws":
         import real
-        got = real.make_aws(d, seed, SIZES[size]["aws_days"]) if kind == "aws" else real.make_dev(d, record)
+        got = real.make_aws(d, seed, SIZES[size]["aws_days"])
+    elif kind == "dev":
+        import real
+        got = real.make_dev(d, record, allow=True)
+    else:
+        raise ValueError(f"unknown dataset kind {kind!r}")
     print(f"made {d} ({got} events, {time.perf_counter() - t0:.0f}s)", file=sys.stderr)
     return d
 
@@ -102,12 +133,12 @@ def run(a, method_name: str | None = None, oracle: bool = False) -> list:
     splits = a.splits.split(",")
     rows, details = [], []
     only = set(a.only.split(",")) if a.only else None
-    for kind, case, seed in datasets(a.suite):
+    for kind, case, seed in datasets(a.suite, wants_dev(a.only, a.allow_dev)):
         name = ds_name(kind, case, seed)
         if only and name not in only and case not in only:
             continue
         try:
-            d = make_one(data, a.size, kind, case, seed, a.record)
+            d = make_one(data, a.size, kind, case, seed, a.record, allow_dev=a.allow_dev)
         except SystemExit as e:
             print(f"skipped {name}: {e}", file=sys.stderr)
             continue
@@ -166,6 +197,8 @@ def main() -> None:
     ap.add_argument("--splits", default="all,time")
     ap.add_argument("--keep-types", action="store_true", help="name-blind: hash field names only, keep type/source")
     ap.add_argument("--data", default=str(HERE / "data"))
+    ap.add_argument("--allow-dev", action="store_true",
+                    help="allow the dev dataset (the owner's real record), and only with --only dev")
     ap.add_argument("--record", help="the dev dataset's record (default: the largest ~/.ergostat/ergostat-factory-*)")
     ap.add_argument("--out")
     ap.add_argument("--markdown", action="store_true")
@@ -174,10 +207,14 @@ def main() -> None:
     if a.command == "list":
         for s in ("tuning", "heldout"):
             print(s + ": " + ", ".join(ds_name(*x) for x in SUITES[s]))
+        print("dev (in no suite; only with --only dev --allow-dev): dev")
     elif a.command == "make":
-        for kind, case, seed in datasets(a.suite):
+        only = set(a.only.split(",")) if a.only else None
+        for kind, case, seed in datasets(a.suite, wants_dev(a.only, a.allow_dev)):
+            if only and ds_name(kind, case, seed) not in only and case not in only:
+                continue
             try:
-                make_one(Path(a.data), a.size, kind, case, seed, a.record)
+                make_one(Path(a.data), a.size, kind, case, seed, a.record, allow_dev=a.allow_dev)
             except SystemExit as e:
                 print(f"skipped {ds_name(kind, case, seed)}: {e}", file=sys.stderr)
     elif a.command == "selfcheck":

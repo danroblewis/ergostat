@@ -11,7 +11,7 @@ made with the spike's own data makers and answer keys (research/projection-infer
   event's projection by its ``item``). It is never committed: it is the owner's record.
 
     python3 real.py aws OUT_DIR [--seed 6] [--days 4]
-    python3 real.py dev OUT_DIR [--record EVENTS.jsonl] [--model ergostat.yaml]
+    python3 real.py dev OUT_DIR --allow-dev [--record EVENTS.jsonl] [--model ergostat.yaml]
 """
 
 from __future__ import annotations
@@ -177,7 +177,10 @@ def default_record() -> str | None:
     return max(got, key=os.path.getsize) if got else None      # the largest: the spike's (30,209 events)
 
 
-def make_dev(out: Path, record: str | None = None, model: str | None = None) -> int:
+def make_dev(out: Path, record: str | None = None, model: str | None = None, allow: bool = False) -> int:
+    """The dev dataset: the owner's real record. Only with allow=True (the caller asked for it by name and flag)."""
+    if not allow:
+        raise ValueError("dev is the owner's real record (~/.ergostat): make it only when asked, with allow=True")
     record = record or default_record()
     if not record or not Path(record).exists():
         raise SystemExit("dev: no record (give --record EVENTS.jsonl: an ergostat project's events/head.jsonl)")
@@ -211,8 +214,11 @@ def main() -> None:
     ap.add_argument("--days", type=float, default=4)
     ap.add_argument("--record")
     ap.add_argument("--model")
+    ap.add_argument("--allow-dev", action="store_true", help="needed for dev: the owner's real record")
     a = ap.parse_args()
-    n = make_aws(Path(a.out), a.seed, a.days) if a.set == "aws" else make_dev(Path(a.out), a.record, a.model)
+    if a.set == "dev" and not a.allow_dev:
+        raise SystemExit("dev is the owner's real record (~/.ergostat): ask for it with --allow-dev")
+    n = make_aws(Path(a.out), a.seed, a.days) if a.set == "aws" else make_dev(Path(a.out), a.record, a.model, allow=True)
     print(f"{a.set}: {n} events -> {a.out}")
 
 
