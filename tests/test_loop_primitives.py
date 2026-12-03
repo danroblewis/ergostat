@@ -246,3 +246,36 @@ def test_a_goal_judged_while_another_misses_reads_the_engines_word(tmp_path):
     from ergostat import state
     lp = state.snapshot(p, now=now)["loops"]["spread-small"]
     assert lp["status"] == "holding" and lp["word"] == "met", lp      # model-good is met: spread-small is not judged
+
+
+ADAPT = """
+name: adapting
+stocks:
+  score:
+    sensor: {run: "cat score.txt", every: 1h}
+goals:
+  g:
+    stock: score
+    hold: "<= 5"
+    adapt: {setting: sigma, start: 1, gain: 0.1, limits: [0, 10]}
+blocks:
+  train:
+    type: program
+    run: "echo ${sigma}"
+    affects: [stock.score]
+"""
+
+
+def test_an_adapt_blocks_steps_are_its_settings_steps(tmp_path):
+    p = project(tmp_path, ADAPT)
+    now = time.time()
+    rows = []
+    for i in range(12):                                    # the block steps sigma from 1 up to 2.1 over the hour
+        t, v = now - 3600 + i * 300, 1 + 0.1 * i
+        rows += [("sensor/sigma.set", t, v), ("block/g-adapt", t, v), ("sensor/score.main", t, 8.0)]
+    p.measurements.add_many(rows)
+    from ergostat import state
+    snap = state.snapshot(p, now=now)
+    r = snap["residuals"].get("sigma")
+    assert r is None or not r["significant"], r
+    assert snap["flows"]["sigma-steps"]["rate"] and "g-adapt" in snap["flows"]["sigma-steps"]["how"], snap["flows"]["sigma-steps"]

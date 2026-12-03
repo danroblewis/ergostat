@@ -163,6 +163,29 @@ def moved(project, flow: str, t0: float, t1: float) -> float | None:
 moved_count = counted       # (the snapshot's name for it: ``counted`` is a local there)
 
 
+def stepped_by(spec, flow: str) -> str | None:
+    """The built-in that steps a setting through ``flow`` (an ``integral`` or ``anneal``: a goal's ``adapt:`` or
+    ``anneal:``), whose steps are the flow's."""
+    for b in (spec.blocks.values() if spec is not None else ()):
+        if b.type in ("integral", "anneal") and any(t.kind == "flow" and t.name == flow for t in b.targets()):
+            return b.name
+    return None
+
+
+def setting_moved(project, block: str, t0: float, t1: float) -> float | None:
+    """What a stepping block moved its setting by between ``t0`` and ``t1``: its output then less its output before
+    (its first in the window, when it had none before)."""
+    series = f"block/{block}"
+    end = project.measurements.latest(series, t1)
+    if end is None:
+        return None
+    was = project.measurements.latest(series, t0)
+    if was is None:
+        pts = _range(project, series, t0, t1)
+        was = pts[0] if pts else None
+    return None if was is None else end[1] - was[1]
+
+
 def _discovered(project) -> list[dict]:
     """The structure finder's standing findings the Dynamics view draws, inferred (``discovery.drawable``); none when
     discovery is off or its projection cannot be read now."""
@@ -234,6 +257,10 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                 avg = n / hours if n is not None else mean_rate(project, f.name, start, now)
                 rate = avg if avg is not None else got[1]
                 how = f"measured by {s.name}"
+        if rate is None and (b := stepped_by(getattr(m, "spec", None), f.name)) is not None:
+            got = setting_moved(project, b, start, now)          # a goal type's setting: what its block stepped it by
+            if got is not None:
+                rate, how = (got if f.target else -got) / hours, f"stepped by {b}"
         valve = m.valve_of(f.name)
         if valve is not None:
             opened = dict(opens[valve.name])
