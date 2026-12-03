@@ -1,0 +1,5 @@
+sepal_length,sepal_width,petal_length,petal_width,species,split
+5.4,2.4,4.6,1.7,versicolor,train
+5.5,2.5,4.7,1.7,versicolor,train
+5.3,2.3,4.5,1.8,versicolor,train
+5.6,2.4,4.6,1.8,versicolor,train

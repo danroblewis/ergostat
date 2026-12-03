@@ -16,6 +16,10 @@ The keys are in docs/SPEC.md: goals in §8, blocks and the built-in block types 
 control law (`gain`, `deadband`, `limits`) in §9.3, parameters and lookups in §7b. How each pattern is drawn on the
 Blocks view is in [MODELLING-WELL.md](MODELLING-WELL.md) §2.
 
+Three whole models use these patterns together: `research/iris-v2/` holds the (1+1)-ES, the genetic algorithm and
+simulated annealing rewritten with `adapt:`, `anneal:`, `until:`, `stall:`, `while-missed:`, `fresh:`, emit blocks,
+cross-item reads and `cycle:`, each README saying what moved out of Python and what still could not.
+
 | Pattern | What it stops | Written with |
 |---|---|---|
 | [Hysteresis](#hysteresis) | a loop that switches on and off at its threshold | `until:` on an `onoff` (or a machine block's `goal:`), `min-on`, `min-off`, a goal's `tolerance` |

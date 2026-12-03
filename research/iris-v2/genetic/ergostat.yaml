@@ -1,0 +1,639 @@
+# v2 of iris_genetic, written on ergostat's newer features (README.md says what moved out of Python).
+# An Iris classifier held to a goal by a control loop, trained by a genetic algorithm. The dataset is the flower
+# projection's items (ingest.py adds whatever CSV is dropped in incoming/); the population is the individual
+# projection's items, each a genome (the classifier's 15 weights). Each generation every member is scored on the
+# training flowers (score.py); the rank block (an emit block, no program) takes the scored individuals fittest first
+# and gives each its rank, read from its generation item (a cross-item read); each individual's computed state makes it
+# elite, parent or culled against the parameters elites and parents; the generation (a keyed projection) folds the
+# population's spread (fold: variance per weight) and keeps its champion; the adopt block (an emit block) copies the
+# champion onto the model, which evaluate.py classifies the dataset with; and while it misclassifies more than 5% of
+# the training flowers (goal model-good, released at 4.2%: until:), breed.py breeds the next generation with mutation
+# size ${sigma}. A second loop holds the population's diversity: goal diverse measures it (mean: model.diversity), and
+# its adapt: section steps ln sigma by gain x error once per generation adopted, leaking back to its base while the
+# diversity is in band. A training that cannot reach 5% stalls (stall:) and stops until its data changes.
+name: iris-genetic-v2
+
+defaults:
+  system: training
+
+systems:
+  training:
+    description: an Iris classifier evolved by a genetic algorithm, kept able to classify its dataset as flowers are added
+    show: [goal.model-good, auxiliary.train-error-share, auxiliary.train-error-smoothed, auxiliary.test-error-share, goal.diverse, stock.sigma, auxiliary.population]
+
+projections:
+  model:
+    description: "the population's controller: the champion it adopted last (its weights are the classifier) and the generation count"
+    query: key.startswith('model/')
+    name: "'iris'"
+    fields:
+      created: boolean
+      bred: {type: integer, description: "the latest generation bred (or founded)"}
+      adopted: {type: integer, description: "the generation whose champion it holds"}
+      size: {type: integer, description: "the population: individuals a generation (param population, at its founding)"}
+      rate: {type: number, description: "the chance each weight of a child is mutated"}
+      diversity: {type: number, description: "the adopted generation's diversity (its mean standard deviation per weight): what goal diverse holds"}
+      weights: {type: list of number, description: "the champion's 15 weights: the classifier"}
+      loss: {type: number, description: "the champion's training loss (mean clipped negative log-probability of the true species)"}
+      best: {type: map, description: "the lowest champion loss seen and the generation that had it (argmin: replace-if-better)"}
+      data_version: {type: integer, fold: add, description: "how many flowers have been added to its dataset"}
+      evaluated_gen: {type: integer, description: "the generation evaluate.py last classified the dataset with"}
+      evaluated_data: {type: integer, description: "the data version evaluate.py last classified"}
+      published: {type: integer, description: "the generation of the version last published"}
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      good:
+        type: boolean
+        description: "the inspection: at its last evaluation it misclassified no more of the training flowers than goal model-good's setpoint allows (read from the goal: 5% is written once); the test flowers are never used to decide"
+        from: train_total > 0 and 100.0 * train_wrong <= goal['model-good'].setpoint * train_total
+      unpublished:
+        type: boolean
+        description: "it passed its inspection with a champion not published yet"
+        from: good and published != adopted
+      generation:
+        type: map
+        description: "the generation in flight, read from its item (a cross-item read: never folded, worked out at each look)"
+        from: item('generation/g' + str(bred)) if bred else None
+      champion_ready:
+        type: boolean
+        description: "the generation in flight is ranked and its champion not adopted: the adopt block's turn"
+        from: (bred or 0) > (adopted or 0) and generation != None and generation.state == 'ranked'
+      state:
+        values: [new, evolving, updated, evaluated]
+        description: "new: no population yet; evolving: a generation in flight; updated: its champion or its data changed since it was last evaluated; evaluated: judged on its data as it is"
+        from: |
+          'new' if not created else
+          'evolving' if (bred or 0) > (adopted or 0) else
+          'updated' if (evaluated_gen or 0) != (adopted or 0) or (evaluated_data or 0) != (data_version or 0) else
+          'evaluated'
+    events:
+      created: {when: "type == 'classifier.created'", "...": data}
+      data-changed: {when: "type == 'classifier.data-changed'", data_version: data.data_version}
+      evaluated: {when: "type == 'classifier.evaluated'", "...": data}
+      bred: {when: "type == 'classifier.bred'", bred: data.bred}
+      adopted:
+        when: type == 'classifier.adopted'
+        adopted: data.adopted
+        weights: data.weights
+        loss: data.loss
+        diversity: data.diversity
+        best: argmin(data.loss, data.adopted)
+      published: {when: "type == 'classifier.published'", "...": data}
+    show: [adopted, data_version, train_wrong, train_total, test_wrong, test_total, loss, diversity]
+
+  individual:
+    description: "one member of the population: a genome (the 15 weights), scored on the training flowers each generation it lives, ranked, then elite (survives), parent (breeds, then retires) or culled"
+    query: key.startswith('individual/')
+    name: "'g' + str(gen) + ' #' + str(rank or 0)"
+    fields:
+      genome: {type: list of number, description: "its 15 weights"}
+      gen: {type: integer, description: "the generation it is a member of now"}
+      born: {type: integer, description: "the generation it was born in"}
+      origin: {values: [founder, child], description: "a random founder, or a child of two parents"}
+      sigma: {type: number, description: "the mutation size it was bred with"}
+      data: {type: integer, description: "the model's data version when it was born or survived"}
+      scored_gen: {type: integer, description: "the generation it was last scored in"}
+      ranked_gen: {type: integer, description: "the generation it was last ranked in"}
+      loss: {type: number, description: "its mean clipped negative log-probability of the training flowers' species"}
+      wrong: {type: integer, description: "the training flowers it misclassifies"}
+      flowers: {type: integer, description: "the training flowers it was scored on"}
+      rank: {type: integer, description: "its rank in its generation (1: the fittest)"}
+      retired: boolean
+      died: {type: integer, description: "the generation after which it retired"}
+      fitness:
+        type: number
+        description: "its fitness: the negative of its loss (higher is fitter); the rank block takes the fittest first"
+        from: -(loss or 99)
+      next_rank:
+        type: integer
+        description: "the rank it gets if ranked now: one more than its generation has ranked (a cross-item read of its generation item, worked out at each look)"
+        from: (item('generation/g' + str(gen)).ranked or 0) + 1 if gen else None
+      state:
+        values: [born, scored, elite, parent, culled, retired]
+        description: "born: waiting to be scored in its generation (a survivor too, on the data as it is now); scored: waiting for its rank; elite: ranked among the best param.elites (survives); parent: ranked among the best param.parents (breeds, then retires); culled: ranked below (retires); retired: out of the population"
+        from: |
+          'retired' if retired else
+          'born' if (scored_gen or 0) != (gen or 0) else
+          'scored' if (ranked_gen or 0) != gen else
+          'elite' if (rank or 99) <= param.elites else
+          'parent' if (rank or 99) <= param.parents else
+          'culled'
+    final: [retired]
+    events:
+      born: {when: "type == 'individual.born'", "...": data}
+      survived: {when: "type == 'individual.survived'", gen: data.gen, data: data.data}
+      scored: {when: "type == 'individual.scored'", scored_gen: data.gen, loss: data.loss, wrong: data.wrong, flowers: data.flowers}
+      ranked: {when: "type == 'individual.ranked'", ranked_gen: data.gen, rank: data.rank}
+      retired: {when: "type == 'individual.retired'", retired: data.retired, died: data.died}
+    show: [gen, born, origin, loss, wrong, rank]
+
+  generation:
+    description: "one generation of the population, folded from its members' own events: how many are scored and ranked, the population's spread per weight (fold: variance: its diversity), and its champion"
+    query: key.startswith('generation/') or type in ['individual.scored', 'individual.ranked', 'classifier.adopted']
+    key: generation_id
+    name: "'generation ' + str(number)"
+    fields:
+      generation_id: {type: text, description: "generation/gN: the key every member's event is folded under"}
+      number: integer
+      size: {type: integer, description: "its members"}
+      sigma: {type: number, description: "the mutation size its children were bred with"}
+      rate: number
+      scored: {type: integer, fold: add}
+      ranked: {type: integer, fold: add}
+      best_loss: {type: number, fold: min}
+      mean_loss: {type: number, fold: mean}
+      best_wrong: {type: integer, fold: min}
+      champion: {type: list of number, description: "the genome ranked first"}
+      champion_loss: number
+      champion_wrong: integer
+      adopted: boolean
+      var_0: {type: number, fold: variance}
+      var_1: {type: number, fold: variance}
+      var_2: {type: number, fold: variance}
+      var_3: {type: number, fold: variance}
+      var_4: {type: number, fold: variance}
+      var_5: {type: number, fold: variance}
+      var_6: {type: number, fold: variance}
+      var_7: {type: number, fold: variance}
+      var_8: {type: number, fold: variance}
+      var_9: {type: number, fold: variance}
+      var_10: {type: number, fold: variance}
+      var_11: {type: number, fold: variance}
+      var_12: {type: number, fold: variance}
+      var_13: {type: number, fold: variance}
+      var_14: {type: number, fold: variance}
+      diversity:
+        type: number
+        description: "the population's diversity: the mean standard deviation of its genomes, weight by weight (premature convergence is its collapse)"
+        from: "(sqrt(var_0 or 0) + sqrt(var_1 or 0) + sqrt(var_2 or 0) + sqrt(var_3 or 0) + sqrt(var_4 or 0) + sqrt(var_5 or 0) + sqrt(var_6 or 0) + sqrt(var_7 or 0) + sqrt(var_8 or 0) + sqrt(var_9 or 0) + sqrt(var_10 or 0) + sqrt(var_11 or 0) + sqrt(var_12 or 0) + sqrt(var_13 or 0) + sqrt(var_14 or 0)) / 15"
+      state:
+        values: [scoring, ranking, ranked, adopted]
+        description: "scoring: members wait to be scored; ranking: all scored, being ranked fittest first; ranked: all ranked, its champion not adopted yet; adopted: the model holds its champion"
+        from: |
+          'scoring' if (scored or 0) < (size or 1) else
+          'ranking' if (ranked or 0) < size else
+          'adopted' if adopted else
+          'ranked'
+    events:
+      opened:
+        when: "type == 'generation.opened'"
+        generation_id: "'generation/g' + str(data.gen)"
+        number: data.gen
+        size: data.size
+        sigma: data.sigma
+        rate: data.rate
+      scored:
+        when: "type == 'individual.scored'"
+        generation_id: "'generation/g' + str(data.gen)"
+        scored: 1
+        best_loss: data.loss
+        mean_loss: data.loss
+        best_wrong: data.wrong
+        var_0: data.genome[0]
+        var_1: data.genome[1]
+        var_2: data.genome[2]
+        var_3: data.genome[3]
+        var_4: data.genome[4]
+        var_5: data.genome[5]
+        var_6: data.genome[6]
+        var_7: data.genome[7]
+        var_8: data.genome[8]
+        var_9: data.genome[9]
+        var_10: data.genome[10]
+        var_11: data.genome[11]
+        var_12: data.genome[12]
+        var_13: data.genome[13]
+        var_14: data.genome[14]
+      champion:
+        when: "type == 'individual.ranked' and data.rank == 1"
+        generation_id: "'generation/g' + str(data.gen)"
+        ranked: 1
+        champion: data.genome
+        champion_loss: data.loss
+        champion_wrong: data.wrong
+      ranked:
+        when: "type == 'individual.ranked'"
+        generation_id: "'generation/g' + str(data.gen)"
+        ranked: 1
+      adopted: {when: "type == 'classifier.adopted'", generation_id: "'generation/g' + str(data.adopted)", adopted: true}
+    show: [number, size, scored, ranked, best_loss, mean_loss, best_wrong, diversity, sigma]
+
+  flower:
+    description: "the dataset: one flower, its measurements (cm), species and split; its state is how the model (the adopted champion) classifies it now"
+    query: key.startswith('flower/')
+    name: flower + ' ' + species
+    fields:
+      flower: text
+      sepal_length: number
+      sepal_width: number
+      petal_length: number
+      petal_width: number
+      species: text
+      split: {values: [train, test]}
+      source: {type: text, description: "the CSV it came from"}
+      p: {type: number, description: "the probability the model gives its true species"}
+      guess: {type: text, description: "the species the model puts it in"}
+      state:
+        values: [new, wrong, unsure, confident]
+    events:
+      added: {when: "type == 'flower.added'", "...": data, state: "set('new')"}
+      scored: {when: "type == 'flower.scored'", p: data.p, guess: data.guess, state: data.confidence}
+    show: [species, split, guess, p]
+
+
+  version:
+    description: a version of the model, published once it passed its inspection
+    query: key.startswith('version/')
+    name: "'generation ' + str(generation)"
+    fields:
+      generation: integer
+      path: text
+      data_version: integer
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      state:
+        values: [published]
+    events:
+      published: {when: "type == 'version.published'", "...": data, state: "set('published')"}
+    show: [generation, data_version, train_wrong, train_total, test_wrong, test_total]
+
+
+stocks:
+  files-waiting:
+    unit: files
+    description: CSVs of flowers dropped in incoming/, not taken in yet
+    sensor: {run: "ls incoming/*.csv 2>/dev/null | wc -l", every: 5s}
+  flowers-new:
+    unit: flowers
+    description: flowers added and not classified yet
+    sensor: {projection: flower, state: new, every: 2s}
+  flowers-wrong:
+    unit: flowers
+    description: flowers the model puts in another species
+    sensor: {projection: flower, state: wrong, every: 2s}
+  flowers-unsure:
+    unit: flowers
+    description: flowers the model gets right, with under 0.9 on their species
+    sensor: {projection: flower, state: unsure, every: 2s}
+  flowers-confident:
+    unit: flowers
+    description: flowers the model gets right with 0.9 or more on their species
+    sensor: {projection: flower, state: confident, every: 2s}
+  individuals-born:
+    unit: individuals
+    description: "members of the generation in flight not scored yet: children, founders and survivors (being scored included: leased)"
+    sensor: {projection: individual, state: [born, leased], every: 2s}
+  individuals-scored:
+    unit: individuals
+    description: members scored, waiting for their rank (they wait for the whole generation)
+    sensor: {projection: individual, state: scored, every: 2s}
+  individuals-ranked:
+    unit: individuals
+    description: "members ranked: elite, parent or culled (the population at rest)"
+    sensor: {projection: individual, state: [elite, parent, culled], every: 2s}
+  individuals-retired:
+    unit: individuals
+    cumulative: true
+    description: individuals out of the population (the deaths)
+    sensor: {projection: individual, state: retired, every: 10s}
+  generations-scoring:
+    unit: generations
+    description: generations whose members are still being scored
+    sensor: {projection: generation, state: scoring, every: 2s}
+  generations-ranking:
+    unit: generations
+    description: "generations fully scored, being ranked (0 or 1): the rank block's pool"
+    sensor: {projection: generation, state: ranking, every: 2s}
+  generations-ranked:
+    unit: generations
+    description: "generations ranked, their champion not adopted yet (0 or 1): the adopt block's pool"
+    sensor: {projection: generation, state: ranked, every: 2s}
+  generations-adopted:
+    unit: generations
+    cumulative: true
+    description: generations whose champion the model took (the search's experience)
+    sensor: {projection: generation, state: adopted, every: 10s}
+  versions-published:
+    unit: versions
+    cumulative: true
+    description: versions of the model published (the finished goods)
+    sensor: {projection: version, state: published, every: 10s}
+
+auxiliaries:
+  train-error-share:
+    unit: "%"
+    description: the share of the training flowers the model misclassifies (what training is judged and stopped on)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'train'"
+      every: 2s
+  test-error-share:
+    unit: "%"
+    description: the share of the held-out test flowers the model misclassifies (generalisation; read, never used to decide)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'test'"
+      every: 2s
+  population:
+    unit: individuals
+    description: the living population, every individual not retired (born + scored + ranked)
+    driven-by: [+stock.individuals-born, +stock.individuals-scored, +stock.individuals-ranked]
+    sensor:
+      query: {source: sql, sql: "SELECT COUNT(*) FROM individual WHERE state != 'retired'"}
+      every: 2s
+  champion-loss:
+    unit: nats
+    description: the training loss of the champion the model holds (falls as the population improves; elitism keeps it from rising on the same data)
+    driven-by: [{cause: -flow.adopting, instant: true}]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(CAST(value AS REAL), 0) FROM item_fields WHERE projection = 'model' AND id = 'model/iris' AND field = 'loss'"
+      every: 2s
+
+  train-error-smoothed:
+    unit: "%"
+    description: "the training error smoothed over 2 minutes: a live equation (no sensor), worked out each pass, for reading the trend"
+    driven-by: [+auxiliary.train-error-share]
+    equation: SMOOTH(auxiliary.train-error-share, trend-time)
+
+flows:
+  files-arriving:
+    to: files-waiting
+    unit: files
+    description: CSVs of flowers dropped in incoming/ (from outside the model)
+    sensor: {changes: rises, over: 10m}
+  files-ingested:
+    from: files-waiting
+    unit: files
+    description: CSVs taken in, each moved to incoming/done/
+    sensor: {changes: falls, over: 10m}
+  flowers-arriving:
+    to: flowers-new
+    unit: flowers
+    description: flowers added to the dataset
+    sensor: {projection: flower, entering: new, from: outside, over: 10m}
+  flowers-first-wrong:
+    from: flowers-new
+    to: flowers-wrong
+    unit: flowers
+    description: new flowers the model puts in another species at first sight
+    sensor: {projection: flower, entering: wrong, from: new, over: 10m}
+  flowers-first-unsure:
+    from: flowers-new
+    to: flowers-unsure
+    unit: flowers
+    description: new flowers the model gets right at first sight, but unsure
+    sensor: {projection: flower, entering: unsure, from: new, over: 10m}
+  flowers-first-confident:
+    from: flowers-new
+    to: flowers-confident
+    unit: flowers
+    description: new flowers the model is sure of at first sight
+    sensor: {projection: flower, entering: confident, from: new, over: 10m}
+  flowers-learned:
+    from: flowers-wrong
+    to: flowers-unsure
+    unit: flowers
+    description: flowers a new champion gets right
+    driven-by: [{cause: +flow.adopting, instant: true}, +stock.flowers-wrong]
+    sensor: {projection: flower, entering: unsure, from: wrong, over: 10m}
+  flowers-leapt:
+    from: flowers-wrong
+    to: flowers-confident
+    unit: flowers
+    description: flowers a new champion goes from wrong to sure of
+    driven-by: [{cause: +flow.adopting, instant: true}, +stock.flowers-wrong]
+    sensor: {projection: flower, entering: confident, from: wrong, over: 10m}
+  flowers-settled:
+    from: flowers-unsure
+    to: flowers-confident
+    unit: flowers
+    description: flowers a new champion is sure of
+    sensor: {projection: flower, entering: confident, from: unsure, over: 10m}
+  flowers-slipped:
+    from: flowers-confident
+    to: flowers-unsure
+    unit: flowers
+    description: flowers a new champion is no longer sure of
+    sensor: {projection: flower, entering: unsure, from: confident, over: 10m}
+  flowers-lost:
+    from: flowers-unsure
+    to: flowers-wrong
+    unit: flowers
+    description: flowers a new champion gets wrong
+    sensor: {projection: flower, entering: wrong, from: unsure, over: 10m}
+  flowers-fell:
+    from: flowers-confident
+    to: flowers-wrong
+    unit: flowers
+    description: flowers a new champion gets wrong that the last was sure of
+    sensor: {projection: flower, entering: wrong, from: confident, over: 10m}
+  foundings:
+    to: individuals-born
+    unit: individuals
+    description: random founders (the first generation)
+    sensor: {projection: individual, entering: born, from: outside, where: {origin: founder}, over: 10m}
+  births:
+    to: individuals-born
+    unit: individuals
+    description: children bred from two parents
+    sensor: {projection: individual, entering: born, from: outside, where: {origin: child}, over: 10m}
+  scoring:
+    from: individuals-born
+    to: individuals-scored
+    unit: individuals
+    description: members scored on the training flowers
+    sensor: {projection: individual, entering: scored, over: 5m}
+  ranking:
+    from: individuals-scored
+    to: individuals-ranked
+    unit: individuals
+    description: members ranked, fittest first
+    sensor: {projection: individual, leaving: scored, over: 5m}
+  survivals:
+    from: individuals-ranked
+    to: individuals-born
+    unit: individuals
+    description: elites carried into the next generation (elitism), to be scored again
+    sensor: {projection: individual, entering: born, from: elite, over: 10m}
+  deaths:
+    from: individuals-ranked
+    to: individuals-retired
+    unit: individuals
+    description: parents and culled individuals retired as the next generation is bred
+    sensor: {projection: individual, entering: retired, over: 10m}
+  generations-opening:
+    to: generations-scoring
+    unit: generations
+    description: generations founded or bred
+    sensor: {projection: generation, entering: scoring, from: outside, over: 10m}
+  generations-scored:
+    from: generations-scoring
+    to: generations-ranking
+    unit: generations
+    description: generations whose every member is scored
+    sensor: {projection: generation, entering: ranking, over: 10m}
+  generations-ranking-done:
+    from: generations-ranking
+    to: generations-ranked
+    unit: generations
+    description: generations whose every member is ranked
+    sensor: {projection: generation, entering: ranked, over: 10m}
+  adopting:
+    from: generations-ranked
+    to: generations-adopted
+    unit: generations
+    description: ranked generations whose champion the model took
+    driven-by: [+stock.individuals-ranked, +stock.generations-ranked]
+    sensor: {projection: generation, entering: adopted, over: 10m}
+  versions-publishing:
+    to: versions-published
+    unit: versions
+    description: versions of the model published
+    sensor: {projection: version, entering: published, from: outside, over: 1h}
+
+parameters:                  # the genetic algorithm's knobs, written once and read everywhere (${param.NAME}, param.NAME)
+  population: {value: 20, unit: individuals, description: "individuals a generation"}
+  elites: {value: 2, unit: individuals, description: "the best of a generation that survive into the next"}
+  parents: {value: 10, unit: individuals, description: "the best of a generation that breed (the elites among them)"}
+  mutation-rate: {value: 0.3, description: "the chance each weight of a child is mutated"}
+  founder-spread: {value: 1.0, description: "the standard deviation of a founder's random weights"}
+  trend-time: {value: 2m, description: "how long the training error's trend is smoothed over"}
+
+goals:
+  files-taken-in:
+    stock: files-waiting
+    hold: "<= 0"
+    description: every CSV dropped in incoming/ is taken into the dataset
+  model-good:
+    auxiliary: train-error-share
+    hold: "<= 5"
+    stall: {by: 0.5, within: {runs: 40, time: 20m}}
+    description: "the model misclassifies at most 5% of the training flowers; while it does more, the population is bred (until 4.2%, the breed block's release point). 40 generations, or 20 minutes, without the error falling half a point: stuck, and breeding stops until the data changes. The test flowers are held out of this decision"
+  diverse:
+    mean: model.diversity
+    every: 2s
+    hold: "== 0.3"
+    tolerance: 0.1
+    while-missed: model-good
+    description: "the population keeps its diversity (mean standard deviation per weight) near 0.3: below the band it is collapsing (premature convergence), so sigma grows; above it, sigma leaks back to its base. Judged only while the model is being trained"
+    adapt:
+      setting: sigma
+      unit: weight
+      start: 0.1
+      scale: log
+      gain: 2.0
+      limits: [0.1, 3.0]
+      leak: 0.2
+      base: 0.1
+      each: classifier.adopted
+  individuals-born-clear:
+    stock: individuals-born
+    hold: "<= 0"
+    description: no member waits to be scored
+  individuals-scored-clear:
+    stock: individuals-scored
+    hold: "<= 0"
+    description: no scored member waits for its rank
+  generations-ranked-clear:
+    stock: generations-ranked
+    hold: "<= 0"
+    description: no ranked generation waits for its champion to be adopted
+
+blocks:
+  ingest:
+    type: program
+    function: ingest
+    description: adds the flowers of each CSV in incoming/ to the dataset, and tells the model its data changed (the model's first data change makes it, new)
+    goal: files-taken-in
+    run: python3 ingest.py
+    out: flow.files-ingested
+
+  init-population:
+    type: program
+    function: found
+    description: "founds the population: param population random genomes (sd param founder-spread), the first generation"
+    takes: {projection: model, at: new, to: [evolving]}
+    run: python3 init_population.py --size ${param.population} --rate ${param.mutation-rate} --sigma ${sigma} --spread ${param.founder-spread}
+    in: {sigma: +stock.sigma}
+    out: flow.foundings
+
+  score:
+    type: program
+    function: score
+    description: scores one member on the training flowers (its clipped loss and errors), and says its genome again so its generation folds the spread
+    goal: individuals-born-clear
+    takes: {projection: individual, at: born, to: [scored]}
+    pool: 8
+    run: python3 score.py
+    out: flow.scoring
+
+  rank:
+    type: program
+    function: rank
+    description: "gives the fittest scored member its rank, one more than its generation has ranked (read from the generation item: a cross-item read), once the whole generation is scored, one at a time: an emit block, no program"
+    goal: individuals-scored-clear
+    takes: {projection: individual, at: scored, to: [elite, parent, culled], order: -fitness}
+    pool: {now: stock.generations-ranking, most: 1, exact: true}
+    emit:
+      event: individual.ranked
+      data:
+        gen: data.gen
+        rank: data.next_rank
+        genome: data.genome
+        loss: data.loss
+        wrong: data.wrong
+    out: flow.ranking
+
+  adopt:
+    type: program
+    function: adopt
+    description: "the model takes its ranked generation's champion (read from the generation item) and diversity: an emit block, no program"
+    goal: generations-ranked-clear
+    takes: {projection: model, at: evolving, where: {champion_ready: true}, to: [updated]}
+    emit:
+      event: classifier.adopted
+      data:
+        adopted: data.bred
+        weights: data.generation.champion
+        loss: data.generation.champion_loss
+        diversity: round(data.generation.diversity, 5)
+    out: flow.adopting
+    affects: goal.diverse
+
+  evaluate:
+    type: program
+    function: classify
+    description: classifies every flower with the model's weights, after it adopted a champion or its data changed
+    takes: {projection: model, at: updated, to: [evaluated]}
+    run: python3 evaluate.py
+    out: [flow.flowers-first-wrong, flow.flowers-first-unsure, flow.flowers-first-confident, flow.flowers-learned, flow.flowers-leapt, flow.flowers-lost, flow.flowers-fell, flow.flowers-settled, flow.flowers-slipped]
+
+  breed:
+    type: program
+    function: breed
+    description: "breeds the next generation from the ranked one, with mutation size ${sigma} (the setting goal diverse adapts), while goal model-good is missed and until the training error is back to 4.2% (hysteresis), each on a reading newer than its last run (fresh)"
+    goal: {name: model-good, fresh: true}
+    until: "<= 4.2"
+    takes: {projection: model, at: evaluated, to: [evolving]}
+    run: python3 breed.py --sigma ${sigma}
+    in: {sigma: +stock.sigma}
+    out: flow.births
+
+  save-model:
+    type: program
+    function: publish
+    description: "publishes a model that passed its inspection as a version (models/iris-generation-N.json and model.json), while goal model-good is met; it leaves the model where it took it (cycle)"
+    goal: {name: model-good, when: met}
+    takes: {projection: model, at: evaluated, where: {unpublished: true}, to: [evaluated], cycle: true}
+    run: python3 save_model.py
+    out: flow.versions-publishing

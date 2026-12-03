@@ -1,0 +1,499 @@
+# v2 of iris_one_plus_one, written on ergostat's newer features (README.md says what moved out of Python).
+# An Iris classifier held to a goal by a control loop, trained by the (1+1) evolution strategy, its step size held by
+# a second control loop (Rechenberg's 1/5 success rule), declared as a goal's adapt: section. The dataset is the
+# flower projection's items (ingest.py adds whatever CSV is dropped in incoming/). The one model, model/iris, is the
+# ES's parent. While it misclassifies more than 5% of the training flowers (goal accurate; released only at 4.2%, its
+# until:), the mutate block (an emit block: no program) makes it one child, its weights moved by sigma times a normal
+# draw; score.py says the child's training loss; the child judges itself against its parent (its computed field
+# better), and the settle block (an emit block) tells the model, which takes the child's weights when it was better.
+# The goal one-fifth-success measures the share of the last 20 children that were better, and its adapt: section
+# steps sigma by gain x error once per child settled (d ln sigma = -0.2 x error). A training that cannot reach 5%
+# stalls (stall:) and stops until its data changes.
+name: iris-one-plus-one-v2
+
+defaults:
+  system: training
+
+systems:
+  training:
+    description: an Iris classifier, kept able to classify its dataset as flowers are added, trained by mutation and selection
+    show: [goal.accurate, auxiliary.train-error-share, auxiliary.train-error-smoothed, auxiliary.test-error-share, goal.one-fifth-success, stock.sigma]
+
+projections:
+  model:
+    description: "the (1+1)-ES's parent: its weights are its last adopted child's"
+    query: key.startswith('model/')
+    name: "'iris'"
+    fields:
+      created: boolean
+      weights: {type: list of number, description: "the 15 weights (4 measurements and a bias, for each species)"}
+      step: {type: integer, description: "how many children it has adopted (its weights' version)"}
+      loss: {type: number, description: "its mean negative log-probability of the true species on the training flowers: the bar its children must clear"}
+      best: {type: map, description: "the lowest loss any child reached, and which child (argmin: replace-if-better)"}
+      children: {type: integer, fold: add, description: "children made"}
+      settled: {type: integer, fold: add, description: "children adopted or discarded"}
+      evaluated: {type: integer, description: "the step evaluate.py last classified the dataset at"}
+      data_version: {type: integer, fold: add, description: "how many flowers have been added to its dataset"}
+      evaluated_data: {type: integer, description: "the data version evaluate.py last classified"}
+      published: {type: integer, description: "the step of the version last published"}
+      adopted_sigma: {type: number, description: "the step size of the last child adopted"}
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      good:
+        type: boolean
+        description: "the inspection: at its last evaluation it misclassified no more of the training flowers than goal accurate's setpoint allows (read from the goal: 5% is written once)"
+        from: train_total > 0 and 100.0 * train_wrong <= goal.accurate.setpoint * train_total
+      unpublished:
+        type: boolean
+        description: "it passed its inspection at a step not published yet"
+        from: good and published != step
+      state:
+        values: [new, mutating, updated, evaluated]
+        description: "new: no weights yet; mutating: a child outstanding; updated: its weights or its data changed since it was last evaluated; evaluated: judged on its data as it is"
+        from: |
+          'new' if not created else
+          'mutating' if (children or 0) > (settled or 0) else
+          'updated' if evaluated != step or (evaluated_data or 0) != (data_version or 0) else
+          'evaluated'
+    events:
+      created: {when: "type == 'classifier.created'", "...": data}
+      data-changed: {when: "type == 'classifier.data-changed'", data_version: data.data_version}
+      evaluated: {when: "type == 'classifier.evaluated'", "...": data}
+      mutated: {when: "type == 'classifier.mutated'", children: 1}
+      settled:
+        when: type == 'classifier.settled'
+        settled: 1
+        step: "data.step if data.adopted else current"
+        weights: "data.weights if data.adopted else current"
+        loss: "data.loss if data.adopted else current"
+        train_wrong: "data.train_wrong if data.adopted else current"
+        adopted_sigma: "data.sigma if data.adopted else current"
+        best: argmin(data.loss, data.child)
+      published: {when: "type == 'classifier.published'", "...": data}
+    show: [step, loss, children, data_version, train_wrong, train_total, test_wrong, test_total]
+
+  child:
+    description: "one mutation of the parent, scored on the training flowers, then adopted or discarded; keyed by its name: made by the model's classifier.mutated event, settled by its classifier.settled"
+    query: type in ['classifier.mutated', 'child.scored', 'classifier.settled']
+    key: child
+    name: child
+    fields:
+      child: text
+      model: {type: text, description: "the model item it is a child of"}
+      generation: integer
+      sigma: {type: number, description: "the step size it was made with"}
+      weights: {type: list of number, description: "its 15 weights"}
+      parent_step: {type: integer, description: "the parent's step when it was made"}
+      parent_loss: {type: number, description: "the parent's training loss when it was made"}
+      scored: boolean
+      loss: {type: number, description: "its own training loss"}
+      train_wrong: integer
+      train_total: integer
+      settled: boolean
+      better:
+        type: boolean
+        description: "the selection: its training loss is no worse than its parent's (ties go to the child, so it can drift across flat ground); null until scored, so the 1/5 goal counts only children judged"
+        from: (loss <= parent_loss) if scored else None
+      state:
+        values: [proposed, scored, adopted, discarded]
+        from: |
+          'proposed' if not scored else
+          'scored' if not settled else
+          'adopted' if better else 'discarded'
+    final: [adopted, discarded]
+    events:
+      proposed:
+        when: type == 'classifier.mutated'
+        child: data.child
+        model: key
+        generation: data.generation
+        sigma: data.sigma
+        weights: data.weights
+        parent_step: data.parent_step
+        parent_loss: data.parent_loss
+      scored: {when: "type == 'child.scored'", child: data.child, scored: true, loss: data.loss, train_wrong: data.train_wrong, train_total: data.train_total}
+      settled: {when: "type == 'classifier.settled'", child: data.child, settled: true}
+    show: [generation, sigma, loss, parent_loss, better, train_wrong]
+
+  flower:
+    description: "the dataset: one flower, its measurements (cm), species and split; its state is how the model classifies it now"
+    query: key.startswith('flower/')
+    name: flower + ' ' + species
+    fields:
+      flower: text
+      sepal_length: number
+      sepal_width: number
+      petal_length: number
+      petal_width: number
+      species: text
+      split: {values: [train, test]}
+      source: {type: text, description: "the CSV it came from"}
+      p: {type: number, description: "the probability the model gives its true species"}
+      guess: {type: text, description: "the species the model puts it in"}
+      state:
+        values: [new, wrong, unsure, confident]
+    events:
+      added: {when: "type == 'flower.added'", "...": data, state: "set('new')"}
+      scored: {when: "type == 'flower.scored'", p: data.p, guess: data.guess, state: data.confidence}
+    show: [species, split, guess, p]
+
+  version:
+    description: a version of the model, published once it passed its inspection
+    query: key.startswith('version/')
+    name: "'step ' + str(step)"
+    fields:
+      step: integer
+      path: text
+      data_version: integer
+      train_wrong: integer
+      train_total: integer
+      test_wrong: integer
+      test_total: integer
+      state:
+        values: [published]
+    events:
+      published: {when: "type == 'version.published'", "...": data, state: "set('published')"}
+    show: [step, data_version, train_wrong, train_total, test_wrong, test_total]
+
+stocks:
+  files-waiting:
+    unit: files
+    description: CSVs of flowers dropped in incoming/, not taken in yet
+    sensor: {run: "ls incoming/*.csv 2>/dev/null | wc -l", every: 5s}
+  flowers-new:
+    unit: flowers
+    description: flowers added and not classified yet
+    sensor: {projection: flower, state: new, every: 2s}
+  flowers-wrong:
+    unit: flowers
+    description: flowers the model puts in another species
+    sensor: {projection: flower, state: wrong, every: 2s}
+  flowers-unsure:
+    unit: flowers
+    description: flowers the model gets right, with under 0.9 on their species
+    sensor: {projection: flower, state: unsure, every: 2s}
+  flowers-confident:
+    unit: flowers
+    description: flowers the model gets right with 0.9 or more on their species
+    sensor: {projection: flower, state: confident, every: 2s}
+  children-proposed:
+    unit: children
+    description: children waiting to be scored
+    sensor: {projection: child, state: proposed, every: 2s}
+  children-scored:
+    unit: children
+    description: children scored, waiting to be adopted or discarded
+    sensor: {projection: child, state: scored, every: 2s}
+  children-adopted:
+    unit: children
+    cumulative: true
+    description: every child that replaced its parent (the model's lineage)
+    sensor: {projection: child, state: adopted, every: 10s}
+  children-discarded:
+    unit: children
+    cumulative: true
+    description: every child worse than its parent
+    sensor: {projection: child, state: discarded, every: 10s}
+  versions-published:
+    unit: versions
+    cumulative: true
+    description: versions of the model published (the finished goods)
+    sensor: {projection: version, state: published, every: 10s}
+
+auxiliaries:
+  train-error-share:
+    unit: "%"
+    description: the share of the training flowers the model misclassifies (what training is judged and stopped on)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'train'"
+      every: 2s
+  train-error-smoothed:
+    unit: "%"
+    description: "the training error smoothed over 2 minutes: a live equation (no sensor), worked out each pass, for reading the trend"
+    driven-by: [+auxiliary.train-error-share]
+    equation: SMOOTH(auxiliary.train-error-share, trend-time)
+  test-error-share:
+    unit: "%"
+    description: the share of the held-out test flowers the model misclassifies (generalisation; read, never used to decide)
+    driven-by: [+stock.flowers-wrong]
+    sensor:
+      query:
+        source: sql
+        sql: "SELECT COALESCE(100.0 * SUM(CASE WHEN state = 'wrong' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN state IN ('wrong', 'unsure', 'confident') THEN 1 ELSE 0 END), 0), 0) FROM flower WHERE split = 'test'"
+      every: 2s
+  models:
+    unit: models
+    description: models made (there is one, model/iris, once it has weights)
+    sensor: {projection: model, where: {created: true}, every: 2s}
+
+parameters:
+  trend-time: {value: 2m, description: "how long the training error's trend is smoothed over"}
+                             # the learning curve, as system dynamics writes it: each child adopted moves a share of
+                             # each band's flowers on. Not written by hand: fitted from the record (ergostat fit)
+  learn-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of wrong flowers one adopted child puts right"}
+  lose-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of right flowers one adopted child puts wrong"}
+  settle-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of unsure flowers one adopted child makes sure"}
+  leap-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of wrong flowers one adopted child makes sure of at once"}
+  fall-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of sure flowers one adopted child puts wrong"}
+  slip-share: {unit: 1/children, estimate: true, range: [0, 0.5], description: "the share of sure flowers one adopted child unsettles"}
+
+flows:
+  files-arriving:
+    to: files-waiting
+    unit: files
+    description: CSVs of flowers dropped in incoming/ (from outside the model)
+    sensor: {changes: rises, over: 10m}
+  files-ingested:
+    from: files-waiting
+    unit: files
+    description: CSVs taken in, each moved to incoming/done/
+    sensor: {changes: falls, over: 10m}
+  flowers-arriving:
+    to: flowers-new
+    unit: flowers
+    description: flowers added to the dataset
+    sensor: {projection: flower, entering: new, from: outside, over: 10m}
+  flowers-first-wrong:
+    from: flowers-new
+    to: flowers-wrong
+    unit: flowers
+    description: new flowers the model puts in another species at first sight
+    sensor: {projection: flower, entering: wrong, from: new, over: 10m}
+  flowers-first-unsure:
+    from: flowers-new
+    to: flowers-unsure
+    unit: flowers
+    description: new flowers the model gets right at first sight, but unsure
+    sensor: {projection: flower, entering: unsure, from: new, over: 10m}
+  flowers-first-confident:
+    from: flowers-new
+    to: flowers-confident
+    unit: flowers
+    description: new flowers the model is sure of at first sight
+    sensor: {projection: flower, entering: confident, from: new, over: 10m}
+  flowers-learned:
+    from: flowers-wrong
+    to: flowers-unsure
+    unit: flowers
+    description: flowers the model now gets right
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-wrong]
+    equation: learn-share * flow.children-adopting * stock.flowers-wrong
+    sensor: {projection: flower, entering: unsure, from: wrong, over: 5m}
+  flowers-lost:
+    from: flowers-unsure
+    to: flowers-wrong
+    unit: flowers
+    description: flowers the model got right and now gets wrong
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-unsure]
+    equation: lose-share * flow.children-adopting * stock.flowers-unsure
+    sensor: {projection: flower, entering: wrong, from: unsure, over: 5m}
+  flowers-settled:
+    from: flowers-unsure
+    to: flowers-confident
+    unit: flowers
+    description: flowers the model is now sure of
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-unsure]
+    equation: settle-share * flow.children-adopting * stock.flowers-unsure
+    sensor: {projection: flower, entering: confident, from: unsure, over: 5m}
+  flowers-slipped:
+    from: flowers-confident
+    to: flowers-unsure
+    unit: flowers
+    description: flowers the model was sure of and no longer is
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-confident]
+    equation: slip-share * flow.children-adopting * stock.flowers-confident
+    sensor: {projection: flower, entering: unsure, from: confident, over: 5m}
+  flowers-leapt:
+    from: flowers-wrong
+    to: flowers-confident
+    unit: flowers
+    description: flowers the model goes from wrong to sure of in one step
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-wrong]
+    equation: leap-share * flow.children-adopting * stock.flowers-wrong
+    sensor: {projection: flower, entering: confident, from: wrong, over: 5m}
+  flowers-fell:
+    from: flowers-confident
+    to: flowers-wrong
+    unit: flowers
+    description: flowers the model was sure of and now gets wrong (a child that wins on the loss and loses a flower)
+    driven-by: [{cause: +flow.children-adopting, instant: true}, +stock.flowers-confident]
+    equation: fall-share * flow.children-adopting * stock.flowers-confident
+    sensor: {projection: flower, entering: wrong, from: confident, over: 5m}
+  children-made:
+    to: children-proposed
+    unit: children
+    description: children made by mutation
+    sensor: {projection: child, entering: proposed, from: outside, over: 5m}
+  children-scoring:
+    from: children-proposed
+    to: children-scored
+    unit: children
+    description: children scored on the training flowers
+    sensor: {projection: child, entering: scored, over: 5m}
+  children-adopting:
+    from: children-scored
+    to: children-adopted
+    unit: children
+    description: children no worse than their parent, which replace it (the successes)
+    sensor: {projection: child, entering: adopted, over: 5m}
+  children-discarding:
+    from: children-scored
+    to: children-discarded
+    unit: children
+    description: children worse than their parent, dropped (the failures)
+    sensor: {projection: child, entering: discarded, over: 5m}
+  versions-publishing:
+    to: versions-published
+    unit: versions
+    description: versions of the model published
+    sensor: {projection: version, entering: published, from: outside, over: 1h}
+
+goals:
+  files-taken-in:
+    stock: files-waiting
+    hold: "<= 0"
+    description: every CSV dropped in incoming/ is taken into the dataset
+  accurate:
+    auxiliary: train-error-share
+    hold: "<= 5"
+    stall: {by: 0.5, within: {runs: 300, time: 20m}}
+    description: "the model misclassifies at most 5% of the training flowers; while it does more, it is trained (until 4.2%, the mutate block's release point). 300 children, or 20 minutes, without the error falling half a point: stuck, and training stops until the data changes (8 mislabelled flowers make 5% impossible). The test flowers are held out of this decision"
+  one-fifth-success:
+    share: child.better
+    over: {last: 20}
+    every: 2s
+    hold: "== 0.2"
+    tolerance: 0.1
+    while-missed: accurate
+    description: "Rechenberg's 1/5 success rule: about one child in five (of the last 20 judged) is no worse than its parent. More succeed: sigma is too timid, so it grows; fewer: too bold, so it shrinks. Judged only while the model is being trained"
+    adapt:
+      setting: sigma
+      unit: sigma
+      start: 0.5
+      scale: log
+      gain: -0.2
+      limits: [0.001, 10]
+      each: classifier.settled
+  children-proposed-clear:
+    stock: children-proposed
+    hold: "<= 0"
+    description: no child waits to be scored
+  children-scored-clear:
+    stock: children-scored
+    hold: "<= 0"
+    description: no scored child waits to be settled
+  a-model:
+    auxiliary: models
+    hold: ">= 1"
+    description: "the model exists: made once, with small random weights"
+
+blocks:
+  ingest:
+    type: program
+    function: ingest
+    description: adds the flowers of each CSV in incoming/ to the dataset, and tells the model its data changed
+    goal: files-taken-in
+    run: python3 ingest.py
+    out: flow.files-ingested
+
+  init-model:
+    type: program
+    function: create
+    description: "gives the model 15 small random weights (gauss: a seeded normal draw each) when there is none: an emit block, started by goal a-model's miss"
+    on: {missed: a-model}
+    emit:
+      event: classifier.created
+      item: "'model/iris'"
+      data:
+        created: true
+        step: 0
+        evaluated: -1
+        weights: "[gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1), gauss(0, 0.1)]"
+    out: auxiliary.models
+    affects: goal.a-model
+
+  evaluate:
+    type: program
+    function: classify
+    description: classifies every flower with the parent, whenever its weights or its data changed, and says its training loss
+    takes: {projection: model, at: updated, to: [evaluated]}
+    run: python3 evaluate.py
+    out: [flow.flowers-first-wrong, flow.flowers-first-unsure, flow.flowers-first-confident, flow.flowers-learned, flow.flowers-leapt, flow.flowers-lost, flow.flowers-fell, flow.flowers-settled, flow.flowers-slipped]
+
+  mutate:
+    type: program
+    function: mutate
+    description: "makes the parent one child, every weight moved by sigma (the setting goal one-fifth-success adapts) times a normal draw, while goal accurate is missed and until the training error is back to 4.2% (hysteresis: one flower of 120 below the setpoint), each on a reading newer than its last run (fresh): an emit block, no program"
+    goal: {name: accurate, fresh: true}
+    until: "<= 4.2"
+    takes: {projection: model, at: evaluated, to: [mutating]}
+    in: {sigma: +stock.sigma}
+    emit:
+      event: classifier.mutated
+      data:
+        child: "'iris-g' + str((data.children or 0) + 1)"
+        generation: (data.children or 0) + 1
+        sigma: inputs['stock.sigma']
+        parent_step: data.step or 0
+        parent_loss: data.loss
+        weights: |
+          [data.weights[0] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[1] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[2] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[3] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[4] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[5] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[6] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[7] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[8] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[9] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[10] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[11] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[12] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[13] + inputs['stock.sigma'] * gauss(0, 1),
+           data.weights[14] + inputs['stock.sigma'] * gauss(0, 1)]
+    out: flow.children-made
+    affects: goal.one-fifth-success
+
+  score:
+    type: program
+    function: score
+    description: says a child's training loss (mean negative log-probability of the true species) and errors
+    goal: children-proposed-clear
+    takes: {projection: child, at: proposed, to: [scored]}
+    run: python3 score.py
+    out: flow.children-scoring
+
+  settle:
+    type: program
+    function: settle
+    description: "tells the model a scored child settled, with its weights; the model takes them when the child's own better says so (adopted), else keeps its own (discarded): an emit block, no program"
+    goal: children-scored-clear
+    takes: {projection: child, at: scored, to: [adopted, discarded]}
+    emit:
+      event: classifier.settled
+      item: data.model
+      data:
+        child: data.child
+        adopted: data.better
+        step: (data.parent_step or 0) + 1
+        weights: data.weights
+        loss: data.loss
+        train_wrong: data.train_wrong
+        sigma: data.sigma
+    out: [flow.children-adopting, flow.children-discarding]
+    affects: goal.accurate
+
+  save-model:
+    type: program
+    function: publish
+    description: "publishes a model that passed its inspection as a version (models/iris-step-N.json and model.json), while goal accurate is met; it leaves the model where it took it (cycle)"
+    goal: {name: accurate, when: met}
+    takes: {projection: model, at: evaluated, where: {unpublished: true}, to: [evaluated], cycle: true}
+    run: python3 save_model.py
+    out: flow.versions-publishing
