@@ -15,6 +15,13 @@ reading: |
   the cheap model is sure it fails (a prediction at or under screen), checking audit of those anyway (by a hash of the
   seed); while it is missed, every candidate is checked, and the escalator raises the basis (linear to quadratic: every
   product of two features), solved from the same sums; at quadratic it rests, exhausted, sparing nothing.
+  Stage 2: dynamics-due counts the validated or written candidates of two states or more whose stocks and flows were
+  never fitted (or whose evidence grew by a quarter); the dynamics fitter takes each: its states as stocks, its
+  transitions as flows, binned in time over the sample, the balance (stock change = inflows - outflows) and each flow's
+  law (an outflow in proportion to its source stock; arrivals from outside measured, a disturbance) fitted by least
+  squares from sums, the order raised only while first-order predicts no better than persistence, and the stocks
+  simulated over held-out time: dynamics-skill is the median 1 - SSE/SSE(persistence). Said on the candidate, with a
+  draft of its stocks and flows (dynamics_yaml), never written into the model by this template.
   System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
   program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
   over the record; the first fold starts backfill events from its end, never at its start): counters per field and
@@ -42,10 +49,10 @@ reading: |
   goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
   drafted again. Hysteresis
   everywhere: a decision is made again only when its evidence grew by a quarter.
-  Control: eight balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  Control: nine balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
   on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
   keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
-  written; and two more for the cheap model: solve it whenever its sums moved, raise its basis while it misses its goal. The judge is the one valve onto the model's files, writing only what accept allows.
+  written; and two more for the cheap model: solve it whenever its sums moved, raise its basis while it misses its goal; and fit the inferred projections' dynamics. The judge is the one valve onto the model's files, writing only what accept allows.
   It is used once a model, and never beside modelling or modelling2 (check says so): its parts keep the names written here, in a
   system named for the use.
 example: |
@@ -195,6 +202,12 @@ stocks:
     sensor:
       run: ${lib} modelling_least_squares basis-degree
       every: 1m
+  dynamics-due:
+    unit: candidates
+    description: validated or written candidates of two states or more whose stocks and flows were never fitted, or whose evidence grew by a quarter since
+    sensor:
+      run: ${lib} modelling_least_squares dynamics-due
+      every: 1m
 auxiliaries:
   unexplained-share:
     unit: "1"
@@ -223,6 +236,13 @@ auxiliaries:
     driven-by: [-auxiliary.screen-error, +stock.candidates-folded]
     sensor:
       run: ${lib} modelling_least_squares checks-spared
+      every: 1m
+  dynamics-skill:
+    unit: "1"
+    description: "the median held-out skill of the inferred projections' fitted dynamics: 1 - SSE/SSE(persistence) of their stocks simulated over held-out time (above 0, better than saying nothing changes; 0 with none fitted)"
+    driven-by: [+stock.candidates-written]
+    sensor:
+      run: ${lib} modelling_least_squares dynamics-skill
       every: 1m
 flows:
   candidates-drafted:
@@ -325,6 +345,12 @@ flows:
     function: escalate
     description: the basis raised a degree while the cheap model misses its goal (the stock's rises)
     sensor: {changes: rises, over: 1h, every: 1m}
+  dynamics-fitted:
+    from: dynamics-due
+    function: fit
+    description: candidates whose stocks and flows were fitted (the stock's falls)
+    driven-by: +stock.dynamics-due
+    sensor: {changes: falls, over: 10m, every: 1m}
 goals:
   fields-profiled:
     stock: fields-waiting
@@ -364,6 +390,11 @@ goals:
     auxiliary: screen-error
     hold: "<= ${target}"
     description: the cheap model wrong on at most ${target} of the newest verdicts, predicted before it saw them
+  dynamics-current:
+    stock: dynamics-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated or written candidate's stocks and flows fitted on its newest evidence
 blocks:
   profiler:
     type: program
@@ -445,6 +476,16 @@ blocks:
     timeout: 1m
     in: +auxiliary.screen-error
     out: flow.degree-raised
+  dynamics-fitter:
+    type: program
+    function: fit
+    description: "stage 2 - each due candidate's states as stocks and transitions as flows, each flow's law fitted by least squares (first-order: an outflow in proportion to its source stock; arrivals measured), the order raised only while first-order predicts no better than persistence, tested on held-out time; said on the candidate with a draft of its stocks and flows"
+    goal: dynamics-current
+    run: ${lib} modelling_least_squares dynamics
+    every: 1m
+    timeout: 5m
+    in: +stock.dynamics-due
+    out: flow.dynamics-fitted
   judge:
     type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
     function: test

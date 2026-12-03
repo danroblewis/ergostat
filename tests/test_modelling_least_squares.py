@@ -158,3 +158,43 @@ def test_a_stream_becomes_a_written_projection_on_its_own_state(tmp_path, monkey
         assert mls.main([cmd]) == 0
         got = float(capsys.readouterr().out.split()[-1])
         assert (got >= want if cmd == "labels-summed" else got == want), (cmd, got)
+
+
+def test_stage2_fits_first_order_dynamics_that_beat_persistence_on_held_out_time():
+    from ergostat.numbers import lsqdynamics as ld
+    rng = random.Random(4)
+    moves, t = [], 0.0
+    for i in range(600):                                   # arrivals that slow down; open 120 s on average, review 40 s
+        t += rng.expovariate(1 / (6 if i < 300 else 15))
+        t1 = t + rng.expovariate(1 / 120)
+        t2 = t1 + rng.expovariate(1 / 40)
+        moves.append([{"time": t, "from": None, "to": "open"}, {"time": t1, "from": "open", "to": "review"},
+                      {"time": t2, "from": "review", "to": "done"}])
+    d = ld.dynamics(moves)
+    law = {(f["from"], f["to"]): f for f in d["flows"]}
+    assert set(law) == {(None, "open"), ("open", "review"), ("review", "done")}
+    assert 20 < law[("open", "review")]["k_per_hour"]["open"] < 40           # 30 an hour an object
+    assert 60 < law[("review", "done")]["k_per_hour"]["review"] < 110        # 90 an hour an object
+    assert all(b["r2"] > 0.99 for b in d["balance"].values())               # the flows account for the stocks
+    assert d["held_out"]["skill"] > 0.3 and d["held_out"]["nrmse"] < d["held_out"]["persistence_nrmse"]
+    assert not d["exhausted"]
+    assert "equation:" in ld.yaml_of("ticket", d) and "stock.ticket-open" in ld.yaml_of("ticket", d)
+    assert ld.dynamics(moves[:3]) is None                                    # too few objects
+
+
+def test_stage2_the_fitter_says_dynamics_on_the_candidate(tmp_path, monkeypatch, capsys):
+    from tests.test_modelling2 import orders
+    p = project(tmp_path, "{accept: owner}")
+    orders(p, 60)
+    monkeypatch.chdir(tmp_path)
+    for cmd in (["fold"], ["profile"], ["keys"]):
+        assert mls.main(cmd) == 0
+    capsys.readouterr()
+    assert mls.main(["dynamics-due"]) == 0
+    assert int(capsys.readouterr().out.split()[-1]) >= 1
+    assert mls.main(["dynamics"]) == 0 and mls.main(["dynamics-due"]) == 0
+    assert int(capsys.readouterr().out.split()[-1]) == 0
+    said = [e["data"] for e in p.events.query(n=None, type="ergostat.candidate.*") if "dynamics" in (e["data"] or {})]
+    assert said and said[-1]["dynamics"]["flows"] and "stocks:" in said[-1]["dynamics_yaml"]
+    assert mls.main(["dynamics-skill"]) == 0
+    float(capsys.readouterr().out.split()[-1])

@@ -99,6 +99,42 @@ refitting candidate scores would only move a decision modelling2 already makes b
 check's verdict from what is known before it is the one place a linear model is cheap where the alternative is dear:
 it orders the work (anytime: the likely projections first) and spares checks that would only say no.
 
+## Stage 2: the inferred projections' stocks and flows, fitted
+
+Least squares is most at home here. For each validated or written candidate with two states or more (block
+**`dynamics-fitter`**, stock **`dynamics-due`** held at 0 by goal **`dynamics-current`**; `numbers/lsqdynamics.py`):
+
+1. **Stocks and flows.** Its drafted projection is folded over the sample's events of its families. Each state becomes a
+   stock (the objects in it at the end of each bin of time), each transition a flow (moves per bin), and an object's
+   first move an inflow from outside. A bin is a third of the median time an object stays in a state, from 24 to 400
+   bins. Rare transitions (under 5% of a state's moves) are left out of the structure.
+2. **The balance.** `stock(t) − stock(t−1) = Σ β·flow(t)` is fitted per stock by least squares. β comes out +1 for
+   inflows and −1 for outflows, with R² near 1, when the kept flows account for the stock. What they do not account
+   for is the residual, which is shown (`balance_r2`) and never dropped.
+3. **The laws (first-order dynamics).** Each flow is a linear function of the stocks at the end of the bin before. An
+   outflow is proportional to its source stock (`a → b` at `k·stock[a]`, a mean stay of `1/k`). An arrival from
+   outside is a constant rate: it is reported, but in prediction it is a measured input, since arrivals are a
+   disturbance. Each law is fitted from normal equations kept as sums and solved small.
+4. **The regulator on capacity.** The bins are split in time: the first 60% are fitted, the next 20% judge the law,
+   and the last 20% are held out. While first-order laws predict the judging bins no better than persistence (the
+   stocks held where they were), the order is raised to 2 (a constant plus every stock). The higher order is kept only
+   if it predicts better. Still no better at order 2, the fit is marked `exhausted`.
+5. **Held out.** The stocks are simulated over the held-out bins from the fit's end, with each step's flows taken from
+   the laws and the simulated stocks (an outflow never takes more than is there). `skill = 1 − SSE/SSE(persistence)`
+   is taken over the states objects leave (above 0 is better than saying nothing changes), along with one-step-ahead
+   skill and NRMSE against persistence. Auxiliary **`dynamics-skill`** is the median skill over the fitted candidates.
+
+Each fitted candidate carries its `dynamics` (each flow's law per hour, its order, the held-out skill, the balance's
+R²) and `dynamics_yaml`. That YAML drafts its stocks and flows as you would write them, with each flow's fitted law as
+its `equation:`, marked inferred. It is shown on the candidate. This template never writes it into your model; copy it
+into your model if you want it.
+
+**Example** (the bench's `single` case, an order's lifecycle): 6 stocks and 6 flows, first-order, held out over 80
+bins, skill 0.63 (NRMSE 0.27 against persistence's 0.44). On the `mix` case, of 15 candidates with dynamics, 8 beat
+persistence on held-out time (a ticket 0.95, a CI run 0.78, a sequence 0.87 at order 2) and 1 ties it. 4 do worse (a run's steps,
+whose stocks only fill within the sample's window, −172 for the worst; marked `exhausted` when even order 2 is no
+better on the judging bins), and the rest have too few held-out bins to say.
+
 ## The benchmark
 
 `research/projection-inference/bench/methods_least_squares.py`, function `run(events, apply_to, budget_s, seed, log,

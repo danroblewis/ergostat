@@ -11,7 +11,9 @@ folding when ``budget_s`` seconds have passed (what was validated by then is the
 called after each validation pass and at the end with ``{"seconds", "evaluations", "best", "validated", "spared",
 "degree", "error"}``: ``evaluations`` the expensive checks spent so far, ``best`` the held-out bits the validated
 candidates save over leaving their events unexplained (higher is better: the validator's own measure, no answer key).
-The projections are folded over ``apply_to`` as ``methods.modelling2`` does. Needs ergostat importable (``uv run``)."""
+Stage 2 (``dynamics``): at the end each validated candidate of two states or more has its stocks and flows fitted
+(``fit_dynamics``) and its held-out skill logged (the end point's ``dynamics_skill``, their median). The projections
+are folded over ``apply_to`` as ``methods.modelling2`` does. Needs ergostat importable (``uv run``)."""
 
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ REPO = HERE.parents[2]
 
 def run(events: list[dict], apply_to: list[dict] | None = None, budget_s: float = 60.0, seed: int = 1, log=None,
         curve=None, chunk: int = 5000, fitness: float = 0.95, ridge: float = 1.0, target: float = 0.1,
-        screen: float = 0.15, audit: float = 0.2) -> list[dict]:
+        screen: float = 0.15, audit: float = 0.2, dynamics: bool = True) -> list[dict]:
     for d in (str(REPO), str(HERE)):
         if d not in sys.path:
             sys.path.insert(0, d)
@@ -82,10 +84,18 @@ def run(events: list[dict], apply_to: list[dict] | None = None, budget_s: float 
                     st.set_meta(c, mls.MODEL, s.state())
                     cands = st.meta(c, "candidates", {})
                 point(cands, s)
+        dyn = mls.fit_dynamics(p, db, most=1000) if dynamics else {"skill": None}
         with st.opened(p, db) as c:
             cands = st.meta(c, "candidates", {})
             s = mls._lsq().Screen(st.meta(c, mls.MODEL))
-        point(cands, s, {"end": True})
+        for x in sorted(cands.values(), key=lambda x: x["name"]):
+            d = x.get("dynamics") if x["state"] in mls.LIVE else None
+            if d:
+                h = d["held_out"]
+                say(f"least_squares dynamics {x['name']}: {len(d['states'])} stocks, {len(d['flows'])} flows, order "
+                    f"{d['order']}, bin {d['bin_s']}s; held out {h['bins']} bins: skill {h['skill']} (one step "
+                    f"{h['one_step_skill']}), nrmse {h['nrmse']} vs persistence {h['persistence_nrmse']}")
+        point(cands, s, {"end": True, "dynamics_skill": dyn["skill"]})
         say(f"least_squares: {len(events)} events, {searches} key searches, {len(cands)} candidates, {evals} checked, "
             f"{spared} spared, degree {s.degree}, error {s.error()} ({time.perf_counter() - t0:.1f}s)")
         ok = [x for x in cands.values() if x["state"] in ("validated", "written") and x.get("yaml")]

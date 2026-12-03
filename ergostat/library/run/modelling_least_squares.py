@@ -19,6 +19,13 @@ normal equations kept as folds (``numbers/leastsq.py``, docs/MODELLING_LEAST_SQU
     modelling_least_squares screen-error | basis-degree | labels-summed | labels-unsolved | checks-spared
         the sensors: the cheap model's prequential error share over its newest verdicts (-1 until it has enough), its
         degree, the labels in the sums, the labels folded since the last solve, the expensive checks spared so far
+    modelling_least_squares dynamics
+        the dynamics fitter (stage 2): each validated or written candidate of two states or more, new or grown by a
+        quarter, its states as stocks and transitions as flows, each flow's law fitted by least squares (first-order:
+        an outflow in proportion to its source stock; arrivals measured), tested on held-out time against persistence
+        (numbers/lsqdynamics.py); said on the candidate (dynamics, and dynamics_yaml: a draft of its stocks and flows)
+    modelling_least_squares dynamics-due | dynamics-skill
+        the sensors: the candidates whose dynamics are due; the median held-out skill of the fitted ones
     modelling_least_squares fold | profile | keys-due | candidates | write | drift | unexplained | coverage | violations
         modelling2's, on this template's state
 
@@ -160,6 +167,73 @@ def validate_all(p, fitness: float, most: int = 6, path=None, ridge: float = 1.0
     return out
 
 
+# ---- stage 2: the inferred projections' stocks and flows, fitted by least squares (numbers/lsqdynamics.py)
+
+LIVE = ("validated", "written", "drifting", "healed")
+
+
+def dynamics_due(cands: dict) -> list[dict]:
+    """The validated or written candidates of two states or more whose dynamics were never fitted, or whose evidence grew
+    by a quarter since."""
+    return [x for x in cands.values() if x["state"] in LIVE and x.get("yaml") and len(x.get("states") or []) >= 2
+            and (x.get("dynamics_at") is None or (x.get("events") or 0) >= m2.GROW * max(1, x["dynamics_at"]))]
+
+
+def skill_of(cands: dict) -> float:
+    """The median held-out skill of the fitted dynamics (0, no better than persistence, with none fitted)."""
+    xs = sorted(x["dynamics"]["held_out"]["skill"] for x in cands.values() if x["state"] in LIVE
+                and ((x.get("dynamics") or {}).get("held_out") or {}).get("skill") is not None)
+    return round(xs[len(xs) // 2], 4) if xs else 0.0
+
+
+def fit_dynamics(p, path=None, most: int = 4) -> dict:
+    """Each due candidate's stocks and flows fitted on the sample's events of its families (``lsqdynamics.dynamics``:
+    its states as stocks, its transitions as flows, first-order laws by least squares, held out), said on the candidate
+    (its ``dynamics`` and a draft of them as the owner would write them, ``dynamics_yaml``)."""
+    from ...numbers import lsqdynamics as ld
+    from ...spec import trying
+    from ...spec import workbench as wb
+    st = _store()
+    out = {"fitted": 0, "none": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        evs = st.sample_events(c)
+    before = m2.snapshot(cands)
+    spec = p.model.spec if p is not None else None
+    for x in dynamics_due(cands)[:most]:
+        kind = (spec.items or {}).get(x["name"]) if spec is not None and x["state"] != "validated" else None
+        if kind is None:
+            after, _, errors = trying.compiled(p, x["name"], x["yaml"])
+            kind = None if errors or after is None else after.items.get(x["name"])
+        d = None
+        if kind is not None:
+            mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
+            try:
+                items, *_ = wb.fold_all(kind, mine)
+                d = ld.dynamics([it.moves for it in items.values()])
+            except Exception as err:                        # noqa: BLE001  (a draft that cannot fold: nothing fitted)
+                note(f"dynamics: {x['name']} not folded: {err}")
+        x["dynamics_at"] = x.get("events") or 0
+        if d is None:
+            x["dynamics"] = None
+            out["none"] += 1
+            continue
+        x["dynamics"] = d
+        x["dynamics_yaml"] = ld.yaml_of(x["name"], d)
+        h = d["held_out"]
+        m2.put(p, m2.CANDIDATE, x["item"], x["state"], {
+            "dynamics": {"skill": h["skill"], "one_step_skill": h["one_step_skill"], "nrmse": h["nrmse"],
+                         "persistence_nrmse": h["persistence_nrmse"], "order": d["order"], "bin_s": d["bin_s"],
+                         "flows": [{k: f[k] for k in ("from", "to", "moves", "per_hour", "k_per_hour")}
+                                   for f in d["flows"]],
+                         "balance_r2": {s: b["r2"] for s, b in d["balance"].items()}},
+            "dynamics_yaml": x["dynamics_yaml"]})
+        out["fitted"] += 1
+    m2.saved(p, path, cands, before)
+    out["skill"] = skill_of(cands)
+    return out
+
+
 def onward(p, a, path=None) -> dict:
     """modelling2's onward pass (drafted, validated, proposed, judged and written back to back) with this validator."""
     t = time.perf_counter()
@@ -182,7 +256,7 @@ def onward(p, a, path=None) -> dict:
 
 def main(argv: list[str]) -> int:
     mine = ("keys", "validate", "solve", "escalate", "screen-error", "basis-degree", "labels-summed",
-            "labels-unsolved", "checks-spared")
+            "labels-unsolved", "checks-spared", "dynamics", "dynamics-due", "dynamics-skill")
     if argv and argv[0] in mine:
         ap = argparse.ArgumentParser(prog="modelling_least_squares")
         ap.add_argument("command", choices=mine)
@@ -201,6 +275,11 @@ def main(argv: list[str]) -> int:
 
 def _mine(a) -> int:
     p = project()
+    if a.command in ("dynamics-due", "dynamics-skill"):
+        with _store().opened(p) as c:
+            cands = _store().meta(c, "candidates", {})
+        print(len(dynamics_due(cands)) if a.command == "dynamics-due" else skill_of(cands))
+        return 0
     if a.command in ("screen-error", "basis-degree", "labels-summed", "labels-unsolved", "checks-spared"):
         s = screen_of(p)
         e = s.error()
@@ -218,6 +297,9 @@ def _mine(a) -> int:
         got = validate_all(p, a.fitness, 6, None, a.ridge, a.target, a.screen, a.audit, a.seed)
         note(f"validate: {got['validated']} validated, {got['rejected']} rejected ({got['spared']} spared by the "
              f"screen, {got['checked']} checked); error {got['error']}, degree {got['degree']}")
+    elif a.command == "dynamics":
+        got = fit_dynamics(p)
+        note(f"dynamics: {got['fitted']} fitted, {got['none']} with none to fit; median held-out skill {got['skill']}")
     elif a.command == "solve":
         s = screen_of(p)
         if s.stale() and s.solve(a.ridge):
