@@ -1518,7 +1518,11 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    (`values:` takes any case, compared exactly), and `int(x)`, `float(x)`, `str(x)`, `json(x)` (JSON text parsed:
    `json(data.properties.responseBody).sku`), `lower(x)`, `upper(x)` convert, each null when it cannot. An id (a key, a
    relation's field) that is a whole number is taken as its text; one that may be a float or a boolean, write `str(...)`.
-   A projection's name may hold `_`.
+   A projection's name may hold `_`. For numbers (SPEC §5a, *Expressions*): `ln`, `log`, `exp`, `sqrt`, `abs`,
+   `round`, `min(a, b)`, `max(a, b)`; `random()`, `gauss(mu, sigma)`, `uniform(a, b)` (seeded by the event: the same on
+   replay); `item.FIELD` reads the item's other fields in an event's value; folds `ewma(x, alpha)`, `mean(x, N)` (the last
+   N), `argmax(score, of)`/`argmin` (keep the best and what gave it), `top(score, of, N)`/`bottom` (a group's ranking),
+   and `add` of lists element by element (`list of number` with `fold: add`: weights as one field).
 
    **Compute a state rather than map one** (`from:` on the field, SPEC §5a, *Computed fields*) when no event carries
    it (a service's events say how many instances are wanted, how many run and that a stop was asked; none says

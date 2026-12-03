@@ -2756,7 +2756,8 @@ and set again).
 
 **Expressions** (`spec/handlers.py`). A query's, a `when:`'s and a value's expression is one small
 expression in Python's syntax, parsed with `ast` and walked against an allow-list (nothing else is run): the event's
-parts `data`, `time`, `type`, `key`, `source`, and in a value `current` (the field's value now); dotted access into
+parts `data`, `time`, `type`, `key`, `source`, and in a value `current` (the field's value now) and `item` (the
+item's fields, and its `state`, as they were before this event: `step: item.gain * data.error`); dotted access into
 nested data (`data.detail.state`) and subscripts for names that are not identifiers (`data["aws-region"]`,
 `data.list[0]`, `data.x[-1]`); a missing field reads as null, never an error; quoted text, numbers, `true`/`false`/`null`
 (and `True`/`False`/`None`), lists of values (`x in ['a', 'b']`); arithmetic (`+ - * / // % **`), comparisons (`== !=
@@ -2764,6 +2765,14 @@ nested data (`data.detail.state`) and subscripts for names that are not identifi
 `upper`, `strip`, `split`, `replace` (of text) and `get` (of an object), each null on null or on a value of another
 kind (`data.count.lower()` of a number is null); the conversions `int(x)` (a whole number from a number or its text,
 `'42'`, `'4.0'`), `float(x)`, `str(x)` (text: a number as written, `true`/`false`, an object or a list as JSON),
+the math functions `ln(x)`, `log(x)` (`log(x, base)`), `exp(x)`, `sqrt(x)`, `abs(x)`, `floor(x)`, `ceil(x)`,
+`round(x)` (`round(x, digits)`), each null on null, on what is not a number and outside its domain (`ln(0)`,
+`sqrt(-1)`, an overflow), never an error; `min(a, b, ...)` and `max(a, b, ...)` of two values or more (the least or
+greatest, nulls skipped; with one value they are the fold functions); random numbers `random()` (0 to 1),
+`gauss(mu, sigma)` and `uniform(a, b)`, which are never a live draw: each is drawn from a generator seeded by the
+event's id, the item, the field and where the call stands in its expression, so folding the record again gives the
+same numbers (a last argument, any value, is a salt: `random('b')` is another number than `random()`; in a computed
+field the event is the one that folded last; in a `query:` or a key, the event's type, key, time and data seed it);
 `json(x)` (JSON text parsed: Azure's `properties.responseBody`, `json(data.properties.responseBody).sku`; an object or
 a list as it is), `lower(x)` and `upper(x)`, each null on null and on what it cannot convert, never an error, and each
 dotted into like a path (`json(x).a.b`); the helpers `pick(obj,
@@ -2781,8 +2790,41 @@ write set('planned') for the text`), as is a call to a function that is none (`u
   the last N kept); `union(x)` (a set, kept sorted); `remove(x)` (from a list: the value, or each of a list); `merge(x)`
   (a deep merge of objects); `first(x)` (only while the field is empty); `unset()` (the field taken out); `count()` (one
   more; `count(x)`: one more when x is not null); `mean`, `variance` (sample, n - 1; null until two), `stdev`, `rms`,
-  the aggregates, each the whole expression, never part of one. Given a null value (a missing field), each of them but
-  `set` changes nothing.
+  the aggregates, each the whole expression, never part of one (`mean(x, N)`, and so each of the four: over the last N
+  values alone, N from 1 to 10000, kept as its state; a kind of event that sets or unsets the field, `avg: unset()`,
+  starts any aggregate over: a resettable mean). And (2026-12-02, F9) `ewma(x, alpha)` (`current + alpha * (x -
+  current)`, the first value as it is; alpha above 0, at most 1); `argmax(score, of)` and `argmin(score, of)`
+  (replace-if-better: the field holds `{value, of}` of the best score seen, `of` what gave it, any value,
+  `pick(data, 'id', 'lr')`, the event's id when left out; a tie keeps the one it has); `top(score, of, N)` and
+  `bottom(score, of, N)` (a ranking: the best N `{value, of}`, best first, one for each `of`, a new score for one
+  replacing its last; folded on a group's own item, keyed by the group, it is the group's ranking, and an item's rank
+  is its place in it). `add(x)` of lists adds element by element (nested lists, a matrix, too; nothing yet is zeros;
+  lists of another length refuse the event), as does a `list of number` field's `fold: add`, and `ewma` of lists
+  likewise. A model's own function named `ewma`, `argmax`, `argmin`, `top` or `bottom` (written before these were
+  built in) is used in place of the built-in. Given a null value (a missing field), each of them but `set` changes
+  nothing.
+
+```yaml
+fields:
+  weights: {type: list of number, fold: add}       # one field, not 15: an update adds element by element
+  best:    {type: map}                             # {value, of}: the best score and what gave it
+  podium:  {type: list}
+  alpha:   {type: number, from: "0.5 * ln((1 - err) / err) if err else null"}
+  err:     {type: number}
+  noise:   {type: number}
+events:
+  scored:
+    when: type == 'candidate.scored'
+    weights: data.delta
+    best: argmax(data.score, pick(data, 'id', 'lr'))
+    podium: top(data.score, data.id, 5)
+    err: data.err
+    noise: gauss(0, item.sigma or 1)               # the same draw on every replay
+```
+
+  A rank of each member among the items sharing a key, worked out over all of them, is a query, not a fold: SQL's
+  `rank() over (partition by gen order by fitness desc)` over the projection's items in the SQL source, or a group item's
+  `top(...)` as above.
 - **The model's own functions.** `functions: [folds.py, ...]` (main file only; an included file, a template or a
   library brings none: `functions-in-include`, or the template's unknown section) names Python files in the model's
   folder. Each top-level `def name(current, *args)` (not starting `_`) is a fold function, called by name in a value or

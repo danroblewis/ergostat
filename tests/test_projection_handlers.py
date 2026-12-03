@@ -313,14 +313,14 @@ projections:
         state: set('c')
       t-z:
         when: type == 't.z'
-        n: ewma(data.x, 0.1)
+        n: ewmz(data.x, 0.1)
       other:
         when: true
         '...': data
 """)
     assert "events.t-x.state: b is not a name: write set('b') for the text" in out
     assert "'c' is not one of its values" in out
-    assert "ewma() is not a fold function" in out
+    assert "ewmz() is not a fold function" in out
 
 
 def test_a_state_from_the_event_not_among_its_states_refuses_the_event(tmp_path):

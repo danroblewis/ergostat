@@ -22,7 +22,8 @@ FOLDS = ("replace", "first", "add", "min", "max", "append", "union", "merge", "c
 NUMERIC = ("number", "integer", "duration")
 FITS = {                                         # a fold, and the types it fits (None: any type)
     "replace": None, "set": None, "first": None, "unset": None,
-    "add": ("number", "integer", "duration"), "min": ("number", "integer", "time", "duration", "text"),
+    "add": ("number", "integer", "duration", "list"), "ewma": ("number", "list"), "argmax": ("map",),
+    "argmin": ("map",), "top": ("list",), "bottom": ("list",), "min": ("number", "integer", "time", "duration", "text"),
     "max": ("number", "integer", "time", "duration", "text"), "append": ("list",), "union": ("list",),
     "remove": ("list",), "merge": ("map",), "count": ("integer", "number"), "mean": ("number",),
     "variance": ("number",), "stdev": ("number",), "rms": ("number",)}

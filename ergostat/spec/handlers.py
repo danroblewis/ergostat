@@ -24,14 +24,16 @@ import fnmatch
 import hashlib
 import inspect
 import json
+import math
 import operator
+import random as _random
 import types
 from pathlib import Path
 
 from .changes import AGGREGATES, IdError, PatchError, _num, _order, aggregate, merged, rule_ops
 from .jsonpatch import apply, pointer
 
-NAMES = ("data", "time", "type", "key", "source", "current")          # what an expression may name
+NAMES = ("data", "time", "type", "key", "source", "current", "item")  # what an expression may name (item: its fields)
 CONSTS = {"true": True, "false": False, "null": None, "True": True, "False": False, "None": None}
 POW_MOST = 1000                                                      # the largest exponent ** takes
 
@@ -66,9 +68,84 @@ def _set(cur, x):
 def _add(cur, x):
     if x is None:
         return KEEP
+    if isinstance(x, list) or isinstance(cur, list):
+        return elementwise("add", cur, x, operator.add)
     if not _num(x) or (cur is not None and not _num(cur)):
         raise PatchError(f"add needs numbers ({json.dumps(cur, default=str)[:60]} + {json.dumps(x, default=str)[:60]})")
     return (cur or 0) + x
+
+
+def _ewma(cur, x, alpha):
+    """``ewma(x, alpha)``: the exponentially weighted moving average, ``current + alpha * (x - current)`` (the first value
+    as it is; a list element by element)."""
+    if x is None:
+        return KEEP
+    if not _num(alpha) or not 0 < alpha <= 1:
+        raise PatchError(f"ewma's alpha is a number above 0 and at most 1, not {json.dumps(alpha, default=str)[:60]}")
+    if cur is None:
+        return copy.deepcopy(x) if isinstance(x, list) else x
+    return elementwise("ewma", cur, x, lambda c, v: c + alpha * (v - c))
+
+
+def _better(name, cur, x, of, lower):
+    if x is None:
+        return KEEP
+    if not _num(x):
+        raise PatchError(f"{name} compares numbers, not {json.dumps(x, default=str)[:60]}")
+    if isinstance(cur, dict) and _num(cur.get("value")) and not (x < cur["value"] if lower else x > cur["value"]):
+        return KEEP                                  # not better (a tie keeps the one it has)
+    return {"value": x, "of": copy.deepcopy(of)}
+
+
+def _argmax(cur, x, of=None):
+    """``argmax(score, of)``: replace-if-better: ``{value, of}`` of the highest score seen (``of``: what gave it, the
+    event's id when left out)."""
+    return _better("argmax", cur, x, of, False)
+
+
+def _argmin(cur, x, of=None):
+    """``argmin(score, of)``: as argmax, the lowest score."""
+    return _better("argmin", cur, x, of, True)
+
+
+def _ranked(name, lower):
+    """``top(score, of, N)`` / ``bottom(...)``: the best N ``{value, of}`` seen, best first, one for each ``of`` (a new
+    score for one replaces its last): a group's ranking, folded on the group's own item."""
+    def f(cur, x, of, n):
+        if x is None or of is None:
+            return KEEP
+        if not _num(x):
+            raise PatchError(f"{name} ranks numbers, not {json.dumps(x, default=str)[:60]}")
+        if type(n) is not int or not 1 <= n <= 1000:
+            raise PatchError(f"{name} keeps the best N: a whole number from 1 to 1000, not {n!r}")
+        if cur is not None and not isinstance(cur, list):
+            raise PatchError(f"{name} needs a list, and it holds {type(cur).__name__}")
+        k = json.dumps(of, sort_keys=True, default=str)
+        rows = [r for r in (cur or []) if isinstance(r, dict) and json.dumps(r.get("of"), sort_keys=True, default=str) != k]
+        rows.append({"value": x, "of": copy.deepcopy(of)})
+        rows.sort(key=lambda r: (r["value"] if lower else -r["value"]) if _num(r.get("value")) else math.inf)
+        return rows[:n]
+    f.__name__ = name
+    return f
+
+
+def elementwise(name, cur, x, op):
+    """``op`` of ``cur`` and ``x`` element by element (lists of the same length, nested for a matrix; nothing yet is
+    zeros); numbers as they are."""
+    if cur is None:
+        cur = _zeros(x)
+    if isinstance(cur, list) and isinstance(x, list):
+        if len(cur) != len(x):
+            raise PatchError(f"{name} element by element needs lists of the same length ({len(cur)} and {len(x)})")
+        return [elementwise(name, c, v, op) for c, v in zip(cur, x, strict=True)]
+    if _num(cur) and _num(x):
+        return op(cur, x)
+    raise PatchError(f"{name} needs numbers, or lists of them of the same shape ({json.dumps(cur, default=str)[:60]} "
+                     f"and {json.dumps(x, default=str)[:60]})")
+
+
+def _zeros(x):
+    return [_zeros(v) for v in x] if isinstance(x, list) else 0
 
 
 def _minmax(name, pick):
@@ -140,7 +217,9 @@ def _aggregate(name):            # stands for an aggregate in the table (its run
 
 BUILTINS = {"set": _set, "add": _add, "min": _minmax("min", min), "max": _minmax("max", max), "append": _append,
             "union": _union, "remove": _remove, "merge": _merge, "first": _first, "unset": _unset,
-            **{a: _aggregate(a) for a in AGGREGATES}}
+            "ewma": _ewma, "argmax": _argmax, "argmin": _argmin, "top": _ranked("top", False),
+            "bottom": _ranked("bottom", True), **{a: _aggregate(a) for a in AGGREGATES}}
+OWN_FIRST = ("ewma", "argmax", "argmin", "top", "bottom")   # built in later: a model's own function of the name wins
 def _obj(name, obj):
     if obj is not None and not isinstance(obj, dict):
         raise PatchError(f"{name} takes an object, not {type(obj).__name__}")
@@ -260,6 +339,64 @@ def _json(x):
         return None
 
 
+def _real(x):
+    return x is not None and _num(x) and math.isfinite(x)
+
+
+def _math(name, fn, ok=lambda x: True):
+    """A function of a number: null on null, on what is not a number, and outside its domain (never an error)."""
+    def f(x, *more):
+        if not _real(x) or not ok(x) or any(not _real(m) for m in more):
+            return None
+        try:
+            got = fn(x, *more)
+        except (ValueError, OverflowError, ZeroDivisionError):
+            return None
+        return got if not isinstance(got, float) or math.isfinite(got) else None
+    f.__name__ = name
+    return f
+
+
+def _log(x, base=None):
+    return math.log(x) if base is None else math.log(x, base)
+
+
+def _round(x, digits=None):
+    return round(x) if digits is None else round(x, int(digits))
+
+
+def _least(pick, *xs):
+    """``min(a, b, ...)`` / ``max(a, b, ...)`` of two or more values: the least or greatest (nulls skipped)."""
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    if all(_num(x) for x in xs) or all(isinstance(x, str) for x in xs):
+        return pick(xs)
+    raise PatchError(f"{pick.__name__} compares numbers with numbers, or text with text")
+
+
+def _rand(env: dict, n, args: list):
+    """random(), gauss(mu, sigma), uniform(a, b): the same number every time the record is folded, drawn from a
+    generator seeded by the event's id, the item, the field and where the call is in its expression (and its own
+    salt when given, the argument after those it takes). Never a live draw."""
+    seed = env.get("_seed")
+    if seed is None:
+        seed = json.dumps([env.get("type"), env.get("key"), env.get("time"), env.get("data")], sort_keys=True, default=str)
+    name = n.func.id
+    want = RANDOM[name][0]
+    salt = args[want] if len(args) > want else None
+    r = _random.Random(f"{seed}|{env.get('_field')}|{n.lineno}:{n.col_offset}|{json.dumps(salt, default=str)}")
+    if name == "random":
+        return r.random()
+    a, b = args[0], args[1]
+    if not (_real(a) and _real(b)):
+        return None
+    return r.gauss(a, b) if name == "gauss" else r.uniform(a, b)
+
+
+RANDOM = {"random": (0, 1), "gauss": (2, 3), "uniform": (2, 3)}     # their arguments: the fewest and the most
+
+
 def _case(name):
     def f(x):
         return getattr(x, name)() if isinstance(x, str) else None
@@ -269,12 +406,20 @@ def _case(name):
 
 HELPERS = {"pick": _pick, "omit": _omit, "rename": _rename, "glob": _glob, "pairs": _pairs,   # plain functions,
            "int": _int, "float": _float, "str": _str, "json": _json,                       # usable anywhere
-           "lower": _case("lower"), "upper": _case("upper")}                               # (a spread's too)
-ONE_ARG = ("int", "float", "str", "json", "lower", "upper")       # the helpers of one value
+           "lower": _case("lower"), "upper": _case("upper"),                               # (a spread's too)
+           "ln": _math("ln", math.log, lambda x: x > 0), "log": _math("log", _log, lambda x: x > 0),
+           "exp": _math("exp", math.exp), "sqrt": _math("sqrt", math.sqrt, lambda x: x >= 0),
+           "abs": _math("abs", abs), "floor": _math("floor", math.floor), "ceil": _math("ceil", math.ceil),
+           "round": _math("round", _round)}
+ONE_ARG = ("int", "float", "str", "json", "lower", "upper", "ln", "exp", "sqrt", "abs", "floor", "ceil")
+TWO_ARGS = ("log", "round")                                       # one value, and a second given or not
 SPREAD = "..."                         # a handler's key whose object's fields each set the item's field of that name
 ARITY = {"set": (1, 1), "add": (1, 1), "min": (1, 1), "max": (1, 1), "append": (1, 2), "union": (1, 1), "remove": (1, 1),
          "merge": (1, 1), "first": (1, 1), "unset": (0, 0), "count": (0, 1), "mean": (1, 1), "variance": (1, 1),
-         "stdev": (1, 1), "rms": (1, 1), "each": (1, 2)}
+         "stdev": (1, 1), "rms": (1, 1), "each": (1, 2), "ewma": (2, 2), "argmax": (1, 2), "argmin": (1, 2),
+         "top": (3, 3), "bottom": (3, 3)}
+for _a in ("mean", "variance", "stdev", "rms"):
+    ARITY[_a] = (1, 2)                                 # (x, N): over the last N values alone
 METHODS = ("startswith", "endswith", "lower", "upper", "strip", "split", "replace", "get")   # called on a value
 
 
@@ -305,7 +450,7 @@ def load_functions(root: Path, paths, err) -> tuple[dict, str]:
         for name, fn in vars(mod).items():
             if name.startswith("_") or not inspect.isfunction(fn) or fn.__module__ != mod.__name__:
                 continue
-            if name in BUILTINS or name in HELPERS or name == "has":
+            if (name in BUILTINS and name not in OWN_FIRST) or name in HELPERS or name in RANDOM or name == "has":
                 err(f"functions: {p}: {name} is a built-in fold function ({', '.join(BUILTINS)}); name it something else")
                 continue
             if name in out:
@@ -316,7 +461,7 @@ def load_functions(root: Path, paths, err) -> tuple[dict, str]:
 
 
 def _arity_ok(name: str, fn, n: int) -> str | None:
-    if name in ARITY:
+    if name in ARITY and (fn is BUILTINS.get(name) or name not in OWN_FIRST):
         lo, hi = ARITY[name]
         return None if lo <= n <= hi else f"{name} takes {lo if lo == hi else f'{lo} to {hi}'} argument" + \
             ("s" if hi != 1 else "") + f", not {n}"
@@ -347,7 +492,8 @@ class Value:
     def __init__(self, text, literal=None, tree=None):
         self.text, self.literal, self.tree = text, literal, tree
         self.call = tree.func.id if isinstance(tree, ast.Call) and isinstance(tree.func, ast.Name) and \
-            tree.func.id not in HELPERS and tree.func.id not in ("each", "has") else None   # its fold function, at the top
+            tree.func.id not in HELPERS and tree.func.id not in ("each", "has", *RANDOM) and not (
+                tree.func.id in ("min", "max") and len(tree.args) > 1) else None   # its fold function, at the top
 
     def __repr__(self):
         return f"Value({self.text!r})"
@@ -465,6 +611,16 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
             for a in n.args:
                 _check(a, fns, names)
             return
+        if name in RANDOM or name in ("min", "max") and len(n.args) > 1:
+            lo, hi = RANDOM.get(name, (2, 1000))
+            if n.keywords or not lo <= len(n.args) <= hi or any(isinstance(a, ast.Starred) for a in n.args):
+                raise BadExpr({"random": "random(): a number from 0 to 1 (random('salt'): another)",
+                               "gauss": "gauss(mu, sigma): a normal draw (gauss(mu, sigma, 'salt'): another)",
+                               "uniform": "uniform(a, b): a number from a to b (uniform(a, b, 'salt'): another)"}.get(
+                                   name, f"{name}(a, b, ...): the {'least' if name == 'min' else 'greatest'} of its values"))
+            for a in n.args:
+                _check(a, fns, names)
+            return
         if name in HELPERS:
             if any(isinstance(a, ast.Starred) for a in n.args) or not n.args:
                 raise BadExpr(f"{name}(obj, ...): the object first, then the names")
@@ -474,6 +630,8 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
                 raise BadExpr("rename(obj, old='new', ...): the object, then each field's new name")
             if name in ONE_ARG and len(n.args) != 1:
                 raise BadExpr(f"{name}(x) takes one value")
+            if name in TWO_ARGS and len(n.args) > 2:
+                raise BadExpr(f"{name}(x) or {name}(x, {'base' if name == 'log' else 'digits'}) takes one or two values")
             for a in (*n.args, *(k.value for k in n.keywords)):
                 _check(a, fns, names)
             return
@@ -564,12 +722,19 @@ def _ev(n, env: dict):
             return _each(*args)
         if name == "has":
             return _has(event_texts(env), args[0]) if len(args) == 1 else _has(args[0], args[1])
+        if name in RANDOM:
+            return _rand(env, n, args)
+        if name in ("min", "max") and len(args) > 1:
+            return _least(min if name == "min" else max, *args)
         if name in HELPERS:
             return HELPERS[name](*args, **{k.arg: _ev(k.value, env) for k in n.keywords})
-        fn = BUILTINS.get(name) or env["functions"][name]
+        own = env.get("functions") or {}
+        fn = own[name] if name in OWN_FIRST and name in own else BUILTINS.get(name) or own[name]
+        if name in ("argmax", "argmin") and len(args) == 1 and fn is BUILTINS[name]:
+            args.append(env.get("_event"))           # what gave it: the event, when not said
         cur = env.get("current")
         try:
-            got = fn(cur if name in BUILTINS or not isinstance(cur, (dict, list)) else copy.deepcopy(cur), *args)
+            got = fn(cur if fn is BUILTINS.get(name) or not isinstance(cur, (dict, list)) else copy.deepcopy(cur), *args)
             #      (the built-ins make what they return anew, never changing what they are given)
         except PatchError:
             raise
@@ -675,7 +840,10 @@ def value_of(kind, f: str, v: Value, fields: dict, acc: dict, env: dict, implici
         x = args[0] if args else True
         if x is None:
             return KEEP, v.call
-        ops, st = aggregate(fields, f, x, v.call, acc)
+        win = args[1] if len(args) > 1 and v.call != "count" else None
+        if win is not None and (type(win) is not int or not 1 <= win <= 10000):
+            raise PatchError(f"{v.call}(x, N): N, the last values it is over, is a whole number from 1 to 10000, not {win!r}")
+        ops, st = aggregate(fields, f, x, v.call, acc, win)
         if st is not None:
             acc[f] = st
         return (ops[-1]["value"] if ops else KEEP), v.call
@@ -746,7 +914,9 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
         if h in seen:
             return [], None, None, ek.name
         acc[SEEN] = (seen + [h])[-SEEN_MOST:]
-    env = {**env_of(e, kind), "functions": kind.functions or {}}
+    env = {**env_of(e, kind), "functions": kind.functions or {},
+           "item": {"state": it.state, **copy.deepcopy(it.fields)},       # the item as it was before this event
+           "_seed": f"{e.get('id') or _digest(e)}|{getattr(it, 'id', None)}", "_event": e.get("id")}
     t_own = (env["time"] if isinstance(env["time"], (int, float)) else e.get("time")) \
         if getattr(kind, "own_time", None) is not None else None     # by event time when it names one; else in order
     times = dict(acc.get(TIMES) or {})
@@ -808,6 +978,7 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
                         late = (was, t_own)
                 continue
             env["current"] = (to or it.state) if f == "state" else (None if first and older else fields.get(f))
+            env["_field"] = f
             if f in keyed:
                 new, rule = _key_field(f, keyed[f], declared.get(f), v), "set"
             else:
@@ -835,7 +1006,7 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
             else:
                 fields[f] = new
             changed[f] = rule
-        to = computed(kind, it, fields, changed, to)
+        to = computed(kind, it, fields, changed, to, env["_seed"])
     except PatchError as err:
         return [], str(err), None, ek.name
     except Exception as err:                         # noqa: BLE001 - a fold never stops on one event
@@ -867,7 +1038,7 @@ def apply_event(kind, it, e: dict) -> tuple[list[tuple], str | None, str | None,
     return done, None, to, ek.name
 
 
-def computed(kind, it, fields: dict, changed: dict, to):
+def computed(kind, it, fields: dict, changed: dict, to, seed=None):
     """The computed fields (``from:``, SPEC §5a, *Computed fields*) worked out again over the object as this event
     left it (``fields``, its ``key``, its ``state``), in their order, each written into ``fields`` (``changed``: rule
     ``computed``). The state it moves to: a computed ``state``'s value (its move), else the event's ``to``. An
@@ -877,8 +1048,9 @@ def computed(kind, it, fields: dict, changed: dict, to):
     if not comp:
         return to
     declared = kind.declared
-    scope = {**fields, "key": getattr(it, "id", None), "state": to or it.state}
+    scope = {**fields, "key": getattr(it, "id", None), "state": to or it.state, "_seed": seed}
     for f, v in comp:
+        scope["_field"] = f
         new = evaluate(v, scope)
         if isinstance(new, Each):
             new = list(new)

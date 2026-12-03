@@ -61,12 +61,13 @@ def _same(a, b) -> bool:
     return type(a) is type(b) and a == b
 
 
-def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None) -> tuple[list[dict], dict | None]:
+def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None,
+              window: int | None = None) -> tuple[list[dict], dict | None]:
     """An aggregate's operations on field ``key`` and its running state after them (None: the state is unchanged).
     ``null`` is no value: nothing changes. ``count`` counts any other value (its state is its field); the rest take
     finite numbers (a boolean is not one), anything else refused as ``sum`` refuses it. The state (``acc[key]``) goes on
     only while the field still holds the value it gave; else (a patch or a set changed it, or another rule made it)
-    the aggregate starts over from this value."""
+    the aggregate starts over from this value. ``window``: over the last N values alone (they are its state)."""
     path, has = pointer(key), key in doc
     cur = doc.get(key)
     if value is None:
@@ -78,7 +79,9 @@ def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None) -> tuple[
     if not _num(value) or not math.isfinite(value):
         raise PatchError(f"{key}: {rule} takes finite numbers, not {json.dumps(value, default=str)[:60]}")
     s = (acc or {}).get(key)
-    if not (isinstance(s, dict) and s.get("rule") == rule and has and _same(cur, s.get("v"))):
+    if window is not None:
+        return _windowed(path, has, cur, float(value), rule, window, s)
+    if not (isinstance(s, dict) and s.get("rule") == rule and has and _same(cur, s.get("v")) and "win" not in s):
         s = {"rule": rule, "n": 0, "ms": 0.0} if rule == "rms" else {"rule": rule, "n": 0, "mean": 0.0, "m2": 0.0}
     n, x = s["n"] + 1, float(value)
     if rule == "rms":                                   # the mean of the squares, kept as a running mean
@@ -93,6 +96,41 @@ def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None) -> tuple[
         new = {"rule": rule, "n": n, "mean": mean, "m2": m2, "v": v}
     ops = [] if has and _same(cur, new["v"]) else [{"op": "add", "path": path, "value": new["v"]}]
     return ops, new
+
+
+def _windowed(path, has, cur, x, rule, window, s):
+    """An aggregate over the last ``window`` values: they are kept as its state, and it starts over as the whole one
+    does (a field changed by anything else)."""
+    if not (isinstance(s, dict) and s.get("rule") == rule and s.get("win") == window and has and _same(cur, s.get("v"))):
+        s = {"rule": rule, "win": window, "xs": []}
+    xs = (list(s["xs"]) + [x])[-window:]
+    n = len(xs)
+    mean = sum(xs) / n
+    if rule == "rms":
+        v = math.sqrt(sum(a * a for a in xs) / n)
+    elif rule == "mean":
+        v = mean
+    else:
+        var = sum((a - mean) ** 2 for a in xs) / (n - 1) if n > 1 else None
+        v = var if rule == "variance" else (math.sqrt(var) if var is not None else None)
+    new = {"rule": rule, "win": window, "xs": xs, "v": v}
+    return ([] if has and _same(cur, v) else [{"op": "add", "path": path, "value": v}]), new
+
+
+def _vector_sum(key, cur, value):
+    """``sum`` (``fold: add``) of lists: element by element, nested for a matrix (nothing yet is zeros)."""
+    if cur is None:
+        cur = _zeros(value)
+    if isinstance(cur, list) and isinstance(value, list) and len(cur) == len(value):
+        return [_vector_sum(key, c, v) for c, v in zip(cur, value, strict=True)]
+    if _num(cur) and _num(value):
+        return cur + value
+    raise PatchError(f"{key}: add element by element needs lists of numbers of the same shape "
+                     f"({json.dumps(cur, default=str)[:60]} + {json.dumps(value, default=str)[:60]})")
+
+
+def _zeros(x):
+    return [_zeros(v) for v in x] if isinstance(x, list) else 0
 
 
 def rule_ops(doc: dict, key: str, value, rule: str, bound: int | None = None, acc: dict | None = None) -> list[dict]:
@@ -116,6 +154,8 @@ def rule_ops(doc: dict, key: str, value, rule: str, bound: int | None = None, ac
         return ([] if has else [{"op": "add", "path": path, "value": []}]) + \
             [{"op": "add", "path": path + "/-", "value": x} for x in new] + \
             [{"op": "remove", "path": path + "/0"}] * over
+    if rule == "sum" and (isinstance(value, list) or isinstance(cur, list)):
+        return [{"op": "add", "path": path, "value": _vector_sum(key, cur if has else None, value)}]
     if rule == "sum":
         if not _num(value) or (has and cur is not None and not _num(cur)):
             raise PatchError(f"{key}: sum needs numbers ({json.dumps(cur, default=str)[:60]} + {json.dumps(value, default=str)[:60]})")
