@@ -77,13 +77,15 @@ def actors(spec, m, name: str, lp: dict) -> list[str]:
     """Who acts for the goal: the blocks whose ``goal:`` it is (a judge's work is followed through the changes), else
     the agents of its valves."""
     if spec is not None:
-        got = [b.name for b in spec.blocks.values() if b.goal == name and not b.implied and not b.builtin]
+        from .spec.gates import acts_for
+        got = [b.name for b in spec.blocks.values() if acts_for(b, name) and not b.implied and not b.builtin]
         if got:
             return got
         if name in spec.goals:                     # a controller reading it (in: goal.X.error), a block affecting it
             loop = spec.loop(name)
             got = [n for n in dict.fromkeys([*loop.controllers, *loop.actuators])
-                   if n in spec.blocks and spec.blocks[n].machine and not spec.blocks[n].implied]
+                   if n in spec.blocks and spec.blocks[n].machine and not spec.blocks[n].implied
+                   and not (name in spec.blocks[n].goals and not acts_for(spec.blocks[n], name))]   # (gated on it met)
             if got:
                 return got
     return list(dict.fromkeys(a for v in lp.get("valves") or [] if (a := getattr(m.valves.get(v), "agent", None))))
@@ -228,7 +230,9 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     ag = m.agents.get(name)
     sched = getattr(ag, "schedule", "") or ""
     b = spec.blocks.get(name) if spec is not None else None
-    on = f" ({sched})" if sched else f" (it runs while {b.goal} misses its setpoint)" if b is not None and b.goal else ""
+    from .spec.gates import missed_gate
+    g = missed_gate(b) if b is not None else None
+    on = f" ({sched})" if sched else f" (it runs while {g} misses its setpoint)" if g else ""
     out = {"step": "block", "block": name, "link": agent_link(name), "runs": a.get("runs") or 0,
            "failed": a.get("failed") or 0}
     last = a.get("last")

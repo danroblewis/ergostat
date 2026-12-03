@@ -272,12 +272,29 @@ class Explainer:
                 return through[i + 1] if f is not None and f.two_way and self.s.actuator_of(f.name) else None
         return None
 
+    def gated(self, b: Block) -> list[str]:
+        """The blocks an implied gate runs: its own outputs, or, for a gate joined with others (``goal: {all|any:
+        [...]}``), the blocks the ``select`` joining them commands."""
+        got = [t.name for t in b.targets() if t.kind == "block"]
+        if not b.implied:
+            return got
+        for x in self.s.blocks.values():
+            if x.type == "select" and x.implied and any(r.kind == "block" and r.name == b.name for r in x.inputs.values()):
+                got += [t.name for t in x.targets() if t.kind == "block"]
+        return list(dict.fromkeys(got))
+
     def describe_controller(self, b: Block) -> str:
-        targets = ", ".join(t.name for t in b.targets() if t.kind == "block") or ", ".join(str(t) for t in b.targets())
+        targets = ", ".join(self.gated(b)) or ", ".join(str(t) for t in b.targets())
         if b.type == "onoff":
             until = b.params.get("until")
             of = self.s.goals[b.params["goal"]].of
-            core = f"runs {targets} while the goal is off, until " + (f"{of} {until}" if until else "it holds")
+            if b.params.get("when") == "met":
+                core = f"runs {targets} while the goal is met"
+            else:
+                core = f"runs {targets} while the goal is off, until " + (f"{of} {until}" if until else "it holds")
+        elif b.type == "cusum":
+            core = (f"sums how far each reading of {self.s.goals[b.goal].of} is past the setpoint (less a slack) and "
+                    f"reopens the goal once the sum passes {b.params.get('threshold')}" if b.goal else "a cusum")
         elif b.type == "proportional":
             core = f"commands {targets} with {b.params['gain']}× the size of the error"
             if b.params.get("max") is not None:
@@ -288,10 +305,12 @@ class Explainer:
             moves = ", ".join(t.name for t in b.targets() if t.kind == "flow")
             core = f"({b.type}) reads it and moves {moves}"
         elif b.machine:
-            core = f"a {b.type} that decides for {targets}" + (f" ({_when(b)})" if _when(b) else "")
+            core = (f"a {b.type} that decides for {targets}" if targets else f"a {b.type}") + \
+                (f" ({_when(b)})" if _when(b) else "")
         else:
-            core = f"a {b.type} → {targets}"
-        return f"{b.name} {('(implied by ' + targets + ' naming the goal) ') if b.implied else ''}{core}"
+            core = f"a {b.type} → {targets}" if targets else f"a {b.type}"
+        by = targets or ", ".join(self.gated(b))
+        return f"{b.name} {('(implied by ' + by + ' naming the goal) ') if b.implied and by else ''}{core}"
 
     def block(self, name: str) -> str:
         s, b = self.s, self.s.blocks[name]
@@ -301,7 +320,12 @@ class Explainer:
                  + (" (implied: ergostat put it there)" if b.implied else "") + "."]
         if b.description:
             lines.append(f"  {b.description}")
-        if b.type == "program":
+        if b.type == "program" and getattr(b, "emitter", None) is not None:
+            lines.append(f"  Says one event, {b.emitter.type}, with no program (emit:): worked out in ergostat's own "
+                         f"process.")
+        elif b.type == "program" and b.params.get("run") is None and b.params.get("daemon") is not None:
+            lines.append(f"  Its daemon: `{b.params.get('daemon')}`")
+        elif b.type == "program":
             lines.append(f"  Runs: `{b.params.get('run')}`")
         elif b.type == "ai":
             from ..library.untrusted import close
@@ -315,7 +339,12 @@ class Explainer:
                              "record).")
         cmd = s.commanders_of(name)
         if b.goal and b.machine:
-            lines.append(f"  Runs while goal {b.goal} is off (through {', '.join(c.name for c in cmd)}).")
+            from .gates import gates_of
+            gs = gates_of(b)
+            how = " and " if b.params.get("gate", "all") == "all" else " or "
+            said = how.join(f"goal {g['name']} is {'met' if g['when'] == 'met' else 'off'}" for g in gs) or \
+                f"goal {b.goal} is off"
+            lines.append(f"  Runs while {said} (through {', '.join(c.name for c in cmd)}).")
         elif cmd:
             lines.append(f"  Commanded by {', '.join(c.name for c in cmd)}: it runs while that is nonzero, once per reading.")
         elif b.machine and _when(b):

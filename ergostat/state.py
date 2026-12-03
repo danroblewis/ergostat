@@ -342,6 +342,10 @@ def _snapshot(project, window: float, now: float | None) -> dict:
             was_off = bool(last and last[-1]["type"] == "loop.off")
             error, status = (g.hold.error(value, r), g.status(value, was_off, r)) if held else \
                 (c.error(value), c.status(value, was_off=was_off))
+            if g is not None and not held and (g.judged_while or any(
+                    b.type == "cusum" and b.goal == lp.name for b in spec.blocks.values())):
+                status = "off" if was_off else "holding"   # judged only while another misses, or met until a drift:
+                                                           # the engine's word (its loop.* events), not the bare value's
             missed = status == "off"
         decisions = [decided[c.name]] if decided.get(c.name) else []
         acts_on = lp.valves or (c.drives if c.through else [])    # the long way: where its controller acts, first along it

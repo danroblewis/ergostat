@@ -155,3 +155,94 @@ parameters:
     assert str(spec.blocks["keep-g"].params["until"]) == "<= 5"
     _, errs = problems(tmp_path, UNTIL.replace('until: "<= 4.2"', 'until: "<= ${param.nope}"'))
     assert any("param.nope" in e.message for e in errs), errs
+
+
+WORDS = """
+name: words
+stocks:
+  wrong:
+    sensor: {run: "cat wrong.txt", every: 1h}
+  spread:
+    sensor: {run: "cat spread.txt", every: 1h}
+flows:
+  corrected: {from: wrong}
+goals:
+  model-good:
+    stock: wrong
+    hold: "<= 5"
+    drift: {threshold: 3}
+  spread-small:
+    stock: spread
+    hold: "<= 2"
+blocks:
+  train:
+    type: program
+    run: "echo 1"
+    goal: model-good
+    out: flow.corrected
+  save-model:
+    type: program
+    run: "echo saved"
+    goal: {name: model-good, when: met}
+  tidy:
+    type: program
+    run: "echo 1"
+    goal: {any: [model-good, spread-small]}
+  update:
+    type: program
+    goal: model-good
+    emit: {event: weights.updated, item: "'model/current'"}
+"""
+
+
+def test_the_words_for_gates_emit_blocks_and_a_cusum(tmp_path):
+    spec, errs = problems(tmp_path, WORDS)
+    assert not errs, errs
+    from ergostat import stuck
+    from ergostat.spec.explain import Explainer
+    assert set(stuck.actors(spec, None, "model-good", {})) == {"train", "tidy", "update"}   # never save-model
+    x = Explainer(spec)
+    said = x.goal("model-good")
+    assert "runs save-model while the goal is met" in said, said
+    assert "save-model while the goal is off" not in said
+    assert "implied by  naming" not in said and "tidy naming the goal)" in said and "decides for ;" not in said, said
+    assert "a cusum → ;" not in said and "reopens the goal once the sum passes 3" in said, said
+    b = x.block("update")
+    assert "None" not in b and "weights.updated" in b, b
+    assert "Runs while goal model-good is met" in x.block("save-model")
+    assert "Runs while goal model-good is off or goal spread-small is off" in x.block("tidy")
+
+
+def test_a_when_met_gate_never_makes_its_goal_stuck(tmp_path):
+    spec, errs = problems(tmp_path, WORDS.replace("""  train:
+    type: program
+    run: "echo 1"
+    goal: model-good
+    out: flow.corrected
+""", "").replace("""    goal: {any: [model-good, spread-small]}""", """    goal: spread-small""").replace("""    goal: model-good
+    emit""", "    emit"))
+    assert not errs, errs
+    from ergostat import stuck
+    assert stuck.actors(spec, None, "model-good", {}) == []
+    from ergostat.spec.engine import Engine
+    p = project(tmp_path, (tmp_path / "ergostat.yaml").read_text())
+    snap = {"agents": {}}
+    got = stuck.block_step(p, snap, p.model, spec, "save-model", time.time(), None)
+    assert "misses its setpoint" not in got["says"], got
+
+
+def test_a_goal_judged_while_another_misses_reads_the_engines_word(tmp_path):
+    p = project(tmp_path, WORDS.replace("""    hold: "<= 2"
+""", """    hold: "<= 2"
+    while-missed: model-good
+""").replace("""    goal: {any: [model-good, spread-small]}
+""", """    goal: {any: [model-good, spread-small]}
+    affects: [stock.spread]
+"""))
+    now = time.time()
+    s_wrong = next(iter(p.model.spec.stocks["wrong"].sensors.values())).series
+    s_spread = next(iter(p.model.spec.stocks["spread"].sensors.values())).series
+    p.measurements.add_many([(s_wrong, now - 5, 3.0), (s_spread, now - 5, 9.0)])
+    from ergostat import state
+    lp = state.snapshot(p, now=now)["loops"]["spread-small"]
+    assert lp["status"] == "holding" and lp["word"] == "met", lp      # model-good is met: spread-small is not judged

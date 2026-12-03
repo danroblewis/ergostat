@@ -182,6 +182,17 @@ def gates_of(b: Block) -> list[dict]:
     return [{"name": b.goal, "when": "missed", "until": b.params.get("until"), "fresh": False}] if b.goal else []
 
 
+def acts_for(b: Block, goal: str) -> bool:
+    """Whether ``b`` runs to bring ``goal`` back: one of its gates opens while that goal is missed (a gate open while it
+    is met runs it for something else: saving a model once it is good)."""
+    return any(g["name"] == goal and g["when"] == "missed" for g in gates_of(b))
+
+
+def missed_gate(b: Block) -> str | None:
+    """The first goal whose miss runs ``b`` (None: it runs only while its goals are met)."""
+    return next((g["name"] for g in gates_of(b) if g["when"] == "missed"), None)
+
+
 def fresh_goals(b: Block) -> list[str]:
     """The goals whose newest reading must be newer than the end of its last run before it runs again (``fresh: true``)."""
     return list(b.params.get("fresh") or ())
