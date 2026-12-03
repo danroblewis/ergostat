@@ -217,3 +217,28 @@ def test_a_loop_is_judged_on_its_decisions_held_out():
     assert lj.verdict({"n": 60, "skill": 0.6, "slope": 0.9}, -1.0)[0] == "failed"
     assert lj.verdict({"n": 60, "skill": -0.2, "slope": -0.1}, -1.0)[0] == "failed"
     assert lj.verdict({"n": 60, "skill": None}, -1.0)[0] == "inconclusive"
+
+
+def test_a_loop_held_out_reads_its_stock_and_its_valves_from_the_record(tmp_path):
+    """loopjudge on a project's record: the controller's records, its valve's events after each, and the stock its own
+    sensor read; a dispatcher filling to 20 passes against the line it followed (clipped at 0 where it is full, so
+    not exactly), and one acting at random fails."""
+    import time as _t
+    p = project(tmp_path, "stocks:\n  pool: {unit: jobs, sensor: {run: echo 0, every: 1m}}\n")
+    series = p.model.spec.stocks["pool"].sensors["main"].series
+    rng = random.Random(5)
+    t0 = _t.time() - 6 * 3600
+    for i in range(60):
+        t = t0 + i * 300
+        level = rng.randint(5, 25)
+        p.measurements.add(series, float(level), at=t - 1)
+        p.events.add("dispatch.decision", source="farm", at=t, data={"n": i})
+        admit = max(0, 20 - level) if i < 30 else rng.randint(0, 15)
+        for k in range(admit):
+            p.events.add("job.started", source="farm", at=t + 1 + k * 0.05, data={"job": f"j{i}-{k}"})
+    loop = {"decides": ["farm", "dispatch.decision"], "sensor": "pool", "lag_s": 0.0, "fit": [20.0, -1.0],
+            "valve_types": [[["farm", "job.started"], 1]]}
+    good = lj.held_out(p, p.model.spec, loop, t0 - 10, t0 + 29 * 300 + 10)
+    assert good["n"] == 30 and good["skill"] > 0.5 and lj.verdict(good, -1.0)[0] == "passed"
+    bad = lj.held_out(p, p.model.spec, loop, t0 + 30 * 300 - 10, t0 + 60 * 300)
+    assert bad["n"] == 30 and bad["skill"] < 0
