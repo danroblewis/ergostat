@@ -22,8 +22,13 @@ no AI, in many small, frequent steps, each a loop with a goal. Every step reads 
     modelling2 write
         the writer: each validated candidate proposed as a change to the projections citing the unexplained events it
         takes (the judge judges it and writes it as accept: allows); written when its change is accepted
-    modelling2 drift --fitness F
+    modelling2 drift --fitness F [--by-goal]
         the drift checker: each written candidate held again against the newest sample: drifting when it falls short
+        (its own CUSUM); with --by-goal (the modelling2 template's), drifting once goal projections-hold drifted (its
+        drift: section's CUSUM), repaired through the judge
+    modelling2 health
+        the sensor of projection-shortfall: each written candidate scored on its new window of the sample (no
+        detection: the goal decides), its violations counted; ergostat.heal.scored once a pass that scored one
     modelling2 unexplained [--backfill N]
         the sensor of unexplained-events: the events no projection takes (numbers/unexplained.py, the same tally as
         modelling's), its first read --backfill events from the record's end
@@ -82,6 +87,31 @@ def drain() -> None:
         pass
 
 
+def given() -> dict:
+    """The block's input read and left, as drain() does, and returned (its goals, and its inputs: a setting it reads,
+    such as the validator's validate-batch); {} when there is none or it is not JSON."""
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            raw = sys.stdin.read()
+            got = json.loads(raw) if raw.strip() else {}
+            return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def regrow_arg(ap) -> None:
+    ap.add_argument("--regrow", type=float, default=None,
+                    help="a decision made again only once its evidence grew by this factor (the template's regrow)")
+
+
+def regrown(a) -> None:
+    """The template's ``regrow`` (its hysteresis on every decision) for this run: the store's and this module's."""
+    global GROW
+    if getattr(a, "regrow", None):
+        GROW = _store().GROW = max(1.0, float(a.regrow))
+
+
 def hid(*parts) -> str:
     return hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:10]
 
@@ -93,7 +123,9 @@ def fold(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling2 fold")
     ap.add_argument("--backfill", type=int, default=100_000)
     ap.add_argument("--chunk", type=int, default=25_000)
+    regrow_arg(ap)
     a = ap.parse_args(argv)
+    regrown(a)
     st = _store()
     p = project()
     got = st.fold(p, chunk=a.chunk, backfill=a.backfill)
@@ -137,7 +169,9 @@ def classify(r: dict) -> tuple[str, dict]:
 def profile(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling2 profile")
     ap.add_argument("--most", type=int, default=2000)
+    regrow_arg(ap)
     a = ap.parse_args(argv)
+    regrown(a)
     drain()
     profile_all(project(), a.most)
     return 0
@@ -172,6 +206,9 @@ def profile_all(p, most: int = 2000, path=None) -> dict:
 
 
 def keys_due(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="modelling2 keys-due")
+    regrow_arg(ap)
+    regrown(ap.parse_args(argv))
     st = _store()
     p = project()
     with st.opened(p) as c:
@@ -183,7 +220,9 @@ def keys(argv: list[str]) -> int:
     """The inference over the sample: key items written, drafts kept for the candidate finder."""
     ap = argparse.ArgumentParser(prog="modelling2 keys")
     ap.add_argument("--fitness", type=float, default=0.95)
+    regrow_arg(ap)
     a = ap.parse_args(argv)
+    regrown(a)
     drain()
     p = project()
     got = search(p)
@@ -258,7 +297,7 @@ def search(p, path=None, infer_=None) -> dict:
                     "why": cnd.get("why")}
             now_keys[k] = (state, cnd["card"])
             old = kept.get(k)
-            if old is None or old[0] != state or cnd["card"] >= 1.25 * max(1, old[1]):
+            if old is None or old[0] != state or cnd["card"] >= GROW * max(1, old[1]):
                 if old is None:
                     put(p, KEY, k, "proposed", {"name": data["name"], "class": cname, "family": fam})
                 put(p, KEY, k, state, data)
@@ -605,7 +644,8 @@ def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None
 
 def candidates(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling2 candidates")
-    ap.parse_args(argv)
+    regrow_arg(ap)
+    regrown(ap.parse_args(argv))
     drain()
     p = project()
     got = draft_candidates(p)
@@ -801,10 +841,11 @@ def validate(argv: list[str]) -> int:
     ap.add_argument("--fitness", type=float, default=0.95)
     ap.add_argument("--most", type=int, default=6)
     a = ap.parse_args(argv)
-    drain()
+    batch = (given().get("inputs") or {}).get("stock.validate-batch")   # the setting candidates-checked's adapt: steps
+    most = max(1, int(round(batch))) if isinstance(batch, int | float) and batch == batch and batch > 0 else a.most
     p = project()
-    got = validate_all(p, a.fitness, a.most)
-    note(f"validate: {got['validated']} validated, {got['rejected']} rejected")
+    got = validate_all(p, a.fitness, most)
+    note(f"validate: {got['validated']} validated, {got['rejected']} rejected (a batch of at most {most})")
     return 0
 
 
@@ -1091,7 +1132,16 @@ def several(p, xs: list[dict], ids: list[str]) -> dict:
 def drift(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="modelling2 drift")
     ap.add_argument("--fitness", type=float, default=0.95)
+    ap.add_argument("--by-goal", action="store_true",
+                    help="the modelling2 template's healer: its drift decided by goal projections-hold (heal_by_goal)")
     a = ap.parse_args(argv)
+    if a.by_goal:
+        p = project()
+        got = heal_by_goal(p, goals=given().get("goals") or {})
+        got["cleanup"] = cleanup_all(p)                   # then the cleanup, as drift_all's (paced by the sample)
+        note(f"drift: {got['marked']} marked drifting, {got['drifting']} drifting, {got['back']} back at their level, "
+             f"{got['proposed']} repairs proposed, {got['healed']} healed; cleanup {got['cleanup']}")
+        return 0
     drain()
     p = project()
     got = drift_all(p, a.fitness)
@@ -1208,9 +1258,6 @@ def heal_all(p, path=None) -> dict:
     place; breaking (a key whose format changed) as a new version beside it. Each healing recorded on the candidate
     (``healed``: what and why) when its change is written. Drifting with no repair for ``REINFER`` windows: drafted
     again in shadow (``reinfer``)."""
-    import os
-
-    from ...numbers import improve as im
     from ...numbers import proposals as pr
     from ...numbers.projinfer import heal as hl
     from ...spec import trying
@@ -1229,33 +1276,7 @@ def heal_all(p, path=None) -> dict:
             continue
         name = x["name"]
         mem = mems.setdefault(x["id"], {})
-        hg = x.get("healing") or {}
-        if hg.get("change") and hg["change"] not in changes:   # batched with other small changes to it
-            nxt = pr.batched_into(p, hg["change"])
-            if nxt:
-                hg["change"] = nxt
-        if hg.get("change"):                                  # a repair with the judge: followed
-            s = (changes.get(hg["change"]) or {}).get("state")
-            if s in ("accepted", "verified"):
-                put(p, CANDIDATE, x["item"], "healed", {"what": hg["what"], "kind": hg["kind"], "why": hg["why"],
-                                                        "change": pr.item_of(hg["change"]),
-                                                        "version": hg.get("version"), "score": [hg.get("before"),
-                                                                                                hg.get("after")]})
-                if hg["kind"] == "additive":
-                    x["yaml"] = hg["text"]
-                    hl.adopt(mem, int(mem.get("t", 0)), hg, hg["text"], lambda t: None, [])
-                    x["state"] = "written"
-                    put(p, CANDIDATE, x["item"], "written", {"why": f"healed: {hg['what']}"})
-                else:                                         # its new version written beside it: this one retired
-                    x["state"] = "retired"
-                    if hg.get("version"):                     # (removed once its new version is verified: cleanup)
-                        superseded(p, path, name, hg["version"], hg["change"])
-                    put(p, CANDIDATE, x["item"], "retired", {"why": f"superseded by its new version "
-                                                                    f"{hg.get('version')} ({hg['what']})"})
-                x["healing"] = None
-                out["healed"] += 1
-            elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
-                x["healing"] = {**hg, "change": None, "refused": s}
+        if _follow(p, x, mem, changes, out, path):
             continue
         text = x.get("yaml")
         if not text:
@@ -1292,27 +1313,224 @@ def heal_all(p, path=None) -> dict:
             if x["state"] == "drifting" and t - int(mem["watch"].get("since") or t) >= REINFER:
                 x["reinfer"] = x["was_written"] = True        # no repair: drafted again in shadow
             continue
-        try:
-            raw = _heal_change(p, spec, x, r, accept_all)
-            put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair found: {r['what']} ({r['kind']}): {r['why']}"[:500],
-                                                      "projection": name, "version": raw["heals"].get("version"),
-                                                      "score": [r["before"], r["after"]]})
-            got_ = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "drift-checker", raw,
-                             run=os.environ.get("ERGOSTAT_RUN") or None)
-        except Exception as e:                                # noqa: BLE001 - one that cannot be made is said
-            got_ = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
-        if got_["status"] == "not-proposed":
-            note(f"heal: {name}: {r['what']} not proposed: {got_['why']}")
-            continue
-        x["healing"] = {"change": got_["id"], "what": r["what"], "kind": r["kind"], "why": r["why"][:400],
-                        "text": r["text"] if r["kind"] == "additive" else None, "norm": r.get("norm"),
-                        "version": raw["heals"].get("version"), "before": r["before"], "after": r["after"],
-                        "owner": raw["heals"].get("owner")}
-        put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair proposed: {r['what']} ({r['kind']})",
-                                                  "change": pr.item_of(got_["id"]), "repair": r["why"][:400],
+        _propose(p, spec, x, r, accept_all, out)
+    saved(p, path, cands, before)
+    with st.opened(p, path) as c:
+        st.set_meta(c, "heal", mems)
+    return out
+
+
+def _follow(p, x: dict, mem: dict, changes: dict, out: dict, path=None) -> bool:
+    """A repair of ``x`` with the judge followed (True: it has one, nothing else to do this pass): written (healed:
+    additive, kept in place and its watch told; breaking, this one retired beside its new version), or turned away."""
+    from ...numbers import proposals as pr
+    from ...numbers.projinfer import heal as hl
+    hg = x.get("healing") or {}
+    if hg.get("change") and hg["change"] not in changes:   # batched with other small changes to it
+        nxt = pr.batched_into(p, hg["change"])
+        if nxt:
+            hg["change"] = nxt
+    if not hg.get("change"):
+        return False
+    s = (changes.get(hg["change"]) or {}).get("state")      # a repair with the judge: followed
+    if s in ("accepted", "verified"):
+        put(p, CANDIDATE, x["item"], "healed", {"what": hg["what"], "kind": hg["kind"], "why": hg["why"],
+                                                "change": pr.item_of(hg["change"]),
+                                                "version": hg.get("version"), "score": [hg.get("before"),
+                                                                                        hg.get("after")]})
+        if hg["kind"] == "additive":
+            x["yaml"] = hg["text"]
+            hl.adopt(mem, int(mem.get("t", 0)), hg, hg["text"], lambda t: None, [])
+            x["state"] = "written"
+            put(p, CANDIDATE, x["item"], "written", {"why": f"healed: {hg['what']}"})
+        else:                                         # its new version written beside it: this one retired
+            x["state"] = "retired"
+            if hg.get("version"):                     # (removed once its new version is verified: cleanup)
+                superseded(p, path, x["name"], hg["version"], hg["change"])
+            put(p, CANDIDATE, x["item"], "retired", {"why": f"superseded by its new version "
+                                                            f"{hg.get('version')} ({hg['what']})"})
+        x["healing"] = None
+        out["healed"] += 1
+    elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
+        x["healing"] = {**hg, "change": None, "refused": s}
+    return True
+
+
+def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
+    """A repair found for drifting ``x`` proposed through the judge (``_heal_change``), and kept on it as its healing."""
+    import os
+
+    from ...numbers import improve as im
+    from ...numbers import proposals as pr
+    name = x["name"]
+    try:
+        raw = _heal_change(p, spec, x, r, accept_all)
+        put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair found: {r['what']} ({r['kind']}): {r['why']}"[:500],
                                                   "projection": name, "version": raw["heals"].get("version"),
-                                                  "for_owner": raw["heals"].get("owner")})
-        out["proposed"] += 1
+                                                  "score": [r["before"], r["after"]]})
+        got_ = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "drift-checker", raw,
+                         run=os.environ.get("ERGOSTAT_RUN") or None)
+    except Exception as e:                                # noqa: BLE001 - one that cannot be made is said
+        got_ = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
+    if got_["status"] == "not-proposed":
+        note(f"heal: {name}: {r['what']} not proposed: {got_['why']}")
+        return
+    x["healing"] = {"change": got_["id"], "what": r["what"], "kind": r["kind"], "why": r["why"][:400],
+                    "text": r["text"] if r["kind"] == "additive" else None, "norm": r.get("norm"),
+                    "version": raw["heals"].get("version"), "before": r["before"], "after": r["after"],
+                    "owner": raw["heals"].get("owner")}
+    put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair proposed: {r['what']} ({r['kind']})",
+                                              "change": pr.item_of(got_["id"]), "repair": r["why"][:400],
+                                              "projection": name, "version": raw["heals"].get("version"),
+                                              "for_owner": raw["heals"].get("owner")})
+    out["proposed"] += 1
+
+
+# ---- the healing loop with its detection in the model (the modelling2 template: SPEC §12e2, *Healing*)
+
+SCORED = "ergostat.heal.scored"      # one a pass of the health sensor that scored a window: the drift: goal's step
+HOLD = "projections-hold"            # the goal whose drift: section decides when the written projections have drifted
+
+
+def health(argv: list[str]) -> int:
+    """The sensor of projection-shortfall: each written projection scored on its new window, its violations counted."""
+    ap = argparse.ArgumentParser(prog="modelling2 health")
+    ap.parse_args(argv)
+    p = project()
+    got = health_all(p)
+    note(f"health: {got['checked']} checked, {got['windows']} windows scored, {got['violations']} violations; "
+         f"the worst {got['shortfall']:+.3f} under its level")
+    print(got["shortfall"])
+    return 0
+
+
+def health_all(p, path=None) -> dict:
+    """Each written projection held against the newest sample (its violations: the stock violations), and scored on
+    the sample's events since its last window when there are ``WINDOW_LEAST`` or more (``heal.scored``: no detection
+    here). ``shortfall``: how far the worst of them is under its level on its newest window (0 with none written).
+    One ``ergostat.heal.scored`` event a pass that scored a window: goal projections-hold's ``drift:`` steps its CUSUM
+    once on it, so the clock reading the same window again never adds to the sum."""
+    from ...numbers.projinfer import draft as dr
+    from ...numbers.projinfer import heal as hl
+    from ...spec import trying
+    st = _store()
+    spec = p.model.spec
+    out = {"checked": 0, "violations": 0, "windows": 0}
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        mems = st.meta(c, "heal", {})
+        evs = st.sample_events(c)
+    before = snapshot(cands)
+    scored, worst = {}, None
+    for x in cands.values():
+        if x["state"] not in ("written", "drifting") or x["name"] not in (spec.items or {}):
+            continue
+        name = x["name"]
+        mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
+        got = dr.validate(spec.items[name], mine, {e["id"] for e in mine})
+        out["checked"] += 1
+        out["violations"] += got["violations"]
+        x["drift"] = got
+        mem = mems.setdefault(x["id"], {})
+        text = x.get("yaml")
+        if text and not (x.get("healing") or {}).get("change"):    # (a repair with the judge: scored once written)
+
+            def comp(t, name=name):
+                after, _, errors = trying.compiled(p, name, t)
+                return None if errors or after is None else after.items.get(name)
+            if "ref" not in mem:                              # its reference: the sample as it was when written
+                hl.begin(mem, text, spec.items[name], evs)
+                mem["seq"] = max((int(e.get("seq") or 0) for e in evs), default=0)
+            else:
+                win = [e for e in evs if int(e.get("seq") or 0) > int(mem.get("seq") or 0)]
+                if len(win) >= WINDOW_LEAST:
+                    mem["t"] = t = int(mem.get("t", 0)) + 1
+                    top = max(int(e.get("seq") or 0) for e in win)
+                    mem["win"], mem["seq"] = [int(mem.get("seq") or 0), top], top
+                    if hl.scored(mem, text, comp, win, t) is not None:
+                        out["windows"] += 1
+                        scored[name] = mem["last"]["score"]
+        last = mem.get("last")
+        if last and (worst is None or last["shortfall"] > worst):
+            worst = last["shortfall"]
+    saved(p, path, cands, before)
+    with st.opened(p, path) as c:
+        st.set_meta(c, "heal", mems)
+        st.set_meta(c, "violations", out["violations"])
+    out["shortfall"] = round(worst, 4) if worst is not None else 0.0
+    if out["windows"] and p is not None:
+        p.events.add(SCORED, source="ergostat", data={"windows": out["windows"], "scores": scored,
+                                                       "shortfall": out["shortfall"]})
+    return out
+
+
+def heal_by_goal(p, path=None, goals: dict | None = None) -> dict:
+    """The drift checker of the modelling2 template, acting while its gate is open (goal projections-hold drifted, a
+    projection still drifting, or violations waiting): each written projection whose newest window fell past the slack
+    marked drifting, only while projections-hold is off (its ``drift:`` CUSUM decided: ``goals``, from the block's
+    input); each drifting one back to written after ``SETTLE`` windows at its level, else its cheapest repair proposed
+    through the judge once a window (``heal.repair_of``), and drafted again in shadow after ``REINFER`` windows with
+    none. The repairs with the judge are followed as ``heal_all`` follows them."""
+    from ...numbers import proposals as pr
+    from ...numbers.projinfer import heal as hl
+    from ...spec import trying
+    st = _store()
+    spec = p.model.spec
+    out = {"drifting": 0, "proposed": 0, "healed": 0, "marked": 0, "back": 0}
+    drifted = ((goals or {}).get(HOLD) or {}).get("status") == "off"
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        mems = st.meta(c, "heal", {})
+        evs = st.sample_events(c)
+    before = snapshot(cands)
+    changes = pr.stored(p) if any((x.get("healing") or {}).get("change") for x in cands.values()) else {}
+    accept_all = _accept_all(spec)
+    for x in cands.values():
+        if x["state"] not in ("written", "drifting") or x["name"] not in (spec.items or {}):
+            continue
+        name = x["name"]
+        mem = mems.setdefault(x["id"], {})
+        if _follow(p, x, mem, changes, out, path):
+            if x["state"] == "written" and mem.get("watch"):
+                mem["watch"].update(mode="healthy", since=None)
+            continue
+        last, w, text = mem.get("last"), mem.get("watch"), x.get("yaml")
+        if not last or not w or not text:
+            continue
+        t = int(mem.get("t", 0))
+        if x["state"] == "written":
+            if not (drifted and last["shortfall"] > hl.SLACK):
+                continue
+            x["state"] = "drifting"
+            w.update(mode="drifting", since=t, good=0)
+            put(p, CANDIDATE, x["item"], "drifting", {"why": f"its score fell on the newest events: {last['score']} "
+                                                             f"against its level {last['level']} (goal {HOLD} drifted: "
+                                                             f"its CUSUM passed its threshold)",
+                                                      "score": last["score"], "parts": last.get("parts"),
+                                                      "projection": name})
+            out["marked"] += 1
+        elif w.get("good", 0) >= hl.SETTLE:                   # back at its level for SETTLE windows: healthy again
+            x["state"] = "written"
+            w.update(mode="healthy", since=None, good=0)
+            put(p, CANDIDATE, x["item"], "written", {"why": "back at its level on the newest events"})
+            out["back"] += 1
+            continue
+        out["drifting"] += 1
+        if mem.get("looked") == t:
+            continue                                          # its newest window looked at already: wait for the next
+        mem["looked"] = t
+        lo, hi = mem.get("win") or [0, 0]
+        win = [e for e in evs if lo < int(e.get("seq") or 0) <= hi]
+
+        def comp(t_, name=name):
+            after, _, errors = trying.compiled(p, name, t_)
+            return None if errors or after is None else after.items.get(name)
+        r = hl.repair_of(mem, text, comp, win, t)["repair"] if len(win) >= hl.LEAST else None
+        if r is None:
+            if t - int(w.get("since") or t) >= REINFER:
+                x["reinfer"] = x["was_written"] = True        # no repair: drafted again in shadow
+            continue
+        _propose(p, spec, x, r, accept_all, out)
     saved(p, path, cands, before)
     with st.opened(p, path) as c:
         st.set_meta(c, "heal", mems)
@@ -1888,7 +2106,7 @@ def churn(argv: list[str]) -> int:
 def main(argv: list[str]) -> int:
     cmds = {"fold": fold, "profile": profile, "keys-due": keys_due, "keys": keys, "candidates": candidates,
             "validate": validate, "write": write, "drift": drift, "unexplained": unexplained, "coverage": coverage,
-            "violations": violations, "changes": changes, "churn": churn}
+            "violations": violations, "changes": changes, "churn": churn, "health": health}
     if not argv or argv[0] not in cmds:
         print(f"usage: modelling2 {{{','.join(cmds)}}} ...", file=sys.stderr)
         return 2

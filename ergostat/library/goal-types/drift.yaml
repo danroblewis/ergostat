@@ -2,11 +2,13 @@ goal-type: drift
 description: >-
   holds a met goal met until its measure shifts for good: a CUSUM of how far each reading is past the setpoint (less a
   slack, the goal's tolerance by default) reopens the goal once it passes `threshold` over at least `least` readings in
-  a row, never on one noisy reading (Page's test; `goal.drifted`).
+  a row, never on one noisy reading (Page's test; `goal.drifted`). With `each:` it steps once per event of that kind
+  (on the first reading of the measure at or after it), for a measure that is a statistic of a batch, not of the clock.
 params:
   threshold: {type: number, required: true, description: "what the sum of the readings' excess must pass to reopen the goal"}
   slack:     {type: number, description: "how far past the setpoint a reading is noise, taken off each (default: the goal's tolerance)"}
   least:     {type: number, default: 2, description: "readings in a row that added to the sum, at least, before it reopens"}
+  each:      {type: event-kind, description: "steps once per event of this type, on the first reading of the goal's measure at or after it (default: once per reading)"}
 needs: measure
 adds:
   blocks:
@@ -16,8 +18,10 @@ adds:
       threshold: ${threshold}
       slack: ${slack}
       least: ${least}
+      each: ${each}
       description: "goal ${goal}'s drift: a CUSUM of its measure past the setpoint; reopens it past ${threshold}"
 reading: |
   Once ${goal} is met it stays met while its measure only wanders: ${goal}-drift sums how far each new reading is
   past the setpoint, less the slack, and forgets what a good reading takes back. Only when the sum passes ${threshold}
-  over at least ${least} readings in a row is the goal reopened (goal.drifted), and its blocks act again.
+  over at least ${least} readings in a row is the goal reopened (goal.drifted), and its blocks act again. With each:,
+  a step is the first reading after each event of that kind (a batch scored), not every reading of the clock.

@@ -146,7 +146,7 @@ TYPE_KEYS = {
     "sample": {"each"},
     "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband"},
     "anneal": {"goal", "cool", "reheat", "reheat-on", "each", "start", "limits"},
-    "cusum": {"goal", "slack", "threshold", "least"},
+    "cusum": {"goal", "slack", "threshold", "least", "each"},
 }
 NEEDS = {"program": ["run"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
@@ -296,16 +296,7 @@ class Compiler:
                              f"band moves it", m.at(k), "bad-number")
                 elif k != "leak" and m.get("scale") == "log" and v <= 0:
                     self.err(f"{what}.{k}: more than 0 on a log scale", m.at(k), "bad-number")
-        each = m.get("each")                         # an event type (its short form), or as a sampled built-in's
-        if isinstance(each, str) and re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$", each):
-            params["each"] = Ref("each", "event", each)
-        elif isinstance(each, dict):
-            params.pop("each", None)
-            gates.each(self, m, what, params)
-        elif each is not None:
-            self.err(f"{what}.each: an event type (child.settled), or {{event: TYPE}}, {{runs: BLOCK}} or {{rise: "
-                     f"SIGNAL}}: it steps once per each", m.at("each"), "bad-each")
-            params.pop("each", None)
+        self.each_of(m, what, params)
         if m.get("type") != "anneal":
             return
         heat = m.get("reheat-on")                    # an anneal: cooled per each, reheated per event of this type
@@ -327,9 +318,24 @@ class Compiler:
             self.err(f"{what}: an anneal block cools once per each: event, or per reading of its goal's measure: give "
                      f"each: or goal:", m.where, "missing-key")
 
-    def cusum_block(self, m: Map, what: str) -> None:
+    def each_of(self, m: Map, what: str, params: dict) -> None:
+        """A stepped built-in's ``each:`` (an integral's, an anneal's, a cusum's): an event type (its short form), or as
+        a sampled built-in's."""
+        each = m.get("each")
+        if isinstance(each, str) and re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.:/-]*$", each):
+            params["each"] = Ref("each", "event", each)
+        elif isinstance(each, dict):
+            params.pop("each", None)
+            gates.each(self, m, what, params)
+        elif each is not None:
+            self.err(f"{what}.each: an event type (child.settled), or {{event: TYPE}}, {{runs: BLOCK}} or {{rise: "
+                     f"SIGNAL}}: it steps once per each", m.at("each"), "bad-each")
+            params.pop("each", None)
+
+    def cusum_block(self, m: Map, what: str, params: dict) -> None:
         """A cusum block's keys (SPEC §9.2, ``cusum``): ``threshold`` over 0, ``slack`` 0 or more, ``least`` a whole
-        number, 1 or more."""
+        number, 1 or more, ``each`` as an integral's (a step per event, on the first reading of its measure after it)."""
+        self.each_of(m, what, params)
         v = self.number(m, "threshold", what) if m.get("threshold") is not None else None
         if v is not None and v <= 0:
             self.err(f"{what}.threshold: more than 0, what the sum must pass", m.at("threshold"), "bad-number")
@@ -2450,7 +2456,7 @@ class Compiler:
         if t in ("integral", "anneal"):
             self.integral_block(m, what, params)
         if t == "cusum":
-            self.cusum_block(m, what)
+            self.cusum_block(m, what, params)
         if t in MACHINE or t in ("integral", "anneal"):
             for k in ("deadband", "resolution"):
                 if m.get(k) is not None and k in TYPE_KEYS[t] | MACHINE_COMMON | LAW_KEYS:

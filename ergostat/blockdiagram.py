@@ -1112,7 +1112,7 @@ class _Diagram:
         T = b.every
         when = f"every {_dur(T)}" if T else ("on a cron schedule" if b.cron else "when commanded" if b.machine else "on every reading")
         if b.type in ("integral", "anneal", "cusum"):     # stepped on its trigger (SPEC §9.2), on a log scale or not
-            each = b.params.get("each") if b.type != "cusum" else None
+            each = b.params.get("each")
             when = (f"once per {each.port if getattr(each, 'kind', '') == 'each' else each} event" if each else
                     "once per reading of its goal") + (", on ln of the setting" if b.params.get("scale") == "log" else "")
         kind = {"ai": "AI agent", "program": "program", "person": "person", "external": "external"}.get(b.type, b.type)

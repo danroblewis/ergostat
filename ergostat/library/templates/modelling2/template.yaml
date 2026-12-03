@@ -23,17 +23,24 @@ reading: |
   is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
   takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
   as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
-  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
-  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
-  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  ones: the sensor of projection-shortfall re-scores each on the newest window of the sample every minute (fitness, its
+  fields still carried, events naming its objects it does not take, objects born mid-life) and reads how far the worst
+  of them is under its level; the goal projections-hold has a drift: section, a CUSUM stepped once a window
+  (ergostat.heal.scored), so it is reopened only on a sustained fall (goal.drifted), never on one window; while it is
+  off, or while any projection is still drifting (projections-mended), the drift checker marks each one fallen past the
+  slack drifting and proposes the cheapest repair that restores it through the judge (a new kind of event, a renamed field found by its
   values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
   goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
   drafted again. Hysteresis
-  everywhere: a decision is made again only when its evidence grew by a quarter.
-  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
-  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
-  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
-  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  everywhere: a decision is made again only when its evidence grew by regrow (a quarter).
+  Control: balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program on
+  the program rung, each acting only while its goal is off and, but for the candidate finder (its share read once a
+  minute), only on a reading newer than its last run (fresh):
+  profile the waiting fields, search the due families' keys, draft candidates while too much is unexplained (stalled,
+  its gate closed, when 30 drafts leave the share where it was, until the share moves), validate the drafted (an
+  outer loop, candidates-checked's adapt:, steps the validator's batch validate-batch up while candidates wait, and
+  back to 6 once none does), propose the validated, heal the written (a drift: goal on the worst projection's
+  shortfall). The judge is the one valve onto the model's files, writing only what accept allows.
   The change pipeline (SPEC 12e3) is a loop of its own around every change to the structure: one the judge passed
   goes into shadow (changes-in-shadow: a change that modifies, splits, merges, re-keys or deletes a projection folds
   the live events beside the projections as they are, window by window, each simulated; one window worse fails it),
@@ -53,6 +60,7 @@ example: |
         # coverage: 0.05              # the share of events left unexplained that is enough
         # backfill: 100000            # the first fold reads the newest this many events, never the whole record
         # ignore-events: ['debug.*']  # events left unexplained on purpose
+        # regrow: 1.25                # a decision is made again only once its evidence grew by this factor
 params:
   churn:
     type: number
@@ -107,6 +115,12 @@ params:
     type: any
     default: []
     description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  regrow:
+    type: number
+    default: 1.25
+    min: 1.05
+    max: 4
+    description: 'hysteresis on every decision: a field is profiled again, a family''s key searched again and a rejected candidate drafted again only once its evidence grew by this factor since it was last decided'
   every:
     type: duration
     default: 10s
@@ -146,14 +160,14 @@ stocks:
     unit: fields
     description: fields with new evidence since they were last profiled (enough events, or a quarter more)
     sensor:
-      run: ${lib} modelling2 fold --backfill ${backfill}
+      run: ${lib} modelling2 fold --backfill ${backfill} --regrow ${regrow}
       every: ${every}
       description: the record's new events folded into the counters and the sample (never a rescan)
   keys-due:
     unit: families
     description: families of events (source and type) new, or grown by a quarter, since their key was searched
     sensor:
-      run: ${lib} modelling2 keys-due
+      run: ${lib} modelling2 keys-due --regrow ${regrow}
       every: ${every}
   candidates-folded:
     unit: candidates
@@ -195,7 +209,7 @@ stocks:
       every: 1m
   projections-drifting:
     unit: candidates
-    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    description: written projections whose score on the newest events fell past the slack once goal projections-hold drifted, waiting for a repair through the judge or to be back at their level
     sensor:
       projection: ergostat.candidate
       state: drifting
@@ -208,6 +222,15 @@ auxiliaries:
     sensor:
       run: ${lib} modelling2 churn
       every: 1m
+  projection-shortfall:
+    unit: "1"
+    description: 'how far the worst written projection''s score on its newest window of the sample is under its level (its score when written, following it slowly while it holds); 0 or less while every one holds'
+    driven-by: [{cause: -flow.projections-healed, instant: true}]   # a repair written brings its score back
+    sensor:
+      run: ${lib} modelling2 health
+      every: 1m
+      timeout: 5m
+      description: 'each written projection re-scored on the sample''s events since its last window (50 or more), its violations counted; ergostat.heal.scored once a window'
   unexplained-share:
     unit: "1"
     description: the share of the events read that no projection takes
@@ -328,6 +351,14 @@ flows:
     to: violations
     description: violations found on the newest events (the stock's rises)
     sensor: {changes: rises, over: 10m, every: 1m}
+  projections-drifted:
+    from: candidates-written
+    to: projections-drifting
+    description: written projections marked drifting by the drift checker
+    sensor:
+      projection: ergostat.candidate
+      entering: drifting
+      over: 1h
   projections-healed:
     from: projections-drifting
     function: check
@@ -365,12 +396,22 @@ goals:
   events-covered:
     auxiliary: unexplained-share
     hold: "<= ${coverage}"
-    description: at most ${coverage} of the events read left unexplained
+    stall: {by: 0.005, within: 30}   # 30 drafts with the share not half a point better: stuck, until the share moves
+    description: at most ${coverage} of the events read left unexplained; stuck (the candidate finder still) once 30 drafts leave the share where it was, until new evidence moves it
   candidates-checked:
     stock: candidates-folded
     hold: "<= 0"
     tolerance: 0
-    description: every candidate drafted is validated or rejected
+    description: every candidate drafted is validated or rejected; while some wait, the validator takes more of them a run (validate-batch, stepped up by the backlog, back to 6 once none waits)
+    adapt:
+      setting: validate-batch     # the candidates the validator takes a run: read from its input
+      unit: candidates
+      start: 6
+      scale: log
+      gain: -0.05                 # d ln batch = 0.05 x the candidates waiting, each reading
+      limits: [6, 60]
+      leak: 1                     # none waiting: straight back to 6 (a leak short of 1 steps for ever toward it)
+      base: 6
   candidates-placed:
     stock: candidates-validated
     hold: "<= 0"
@@ -380,7 +421,22 @@ goals:
     stock: violations
     hold: "<= 0"
     tolerance: 0
-    description: the written projections hold on the newest events
+    stall: {by: 1, within: 10}       # 10 runs of the drift checker without one violation fewer: stuck, until they change
+    description: the written projections hold on the newest events (no key, refusals, rare transitions, splits)
+  projections-hold:
+    auxiliary: projection-shortfall
+    hold: "<= 0"
+    tolerance: 0.05                  # a window's fall under this is noise (the CUSUM's slack)
+    description: every written projection scores at its level on the newest events; reopened only on a sustained fall
+    drift:
+      threshold: 0.15                # the falls past the slack summed over the windows: past 0.15, a drift
+      least: 1
+      each: ergostat.heal.scored     # one step a window scored, never one a reading of the clock
+  projections-mended:
+    stock: projections-drifting
+    hold: "<= 0"
+    tolerance: 0
+    description: every projection marked drifting repaired, or back at its level for two windows
 blocks:
   change-pipeline:
     type: program
@@ -396,8 +452,8 @@ blocks:
     type: program
     function: profile
     description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
-    goal: fields-profiled
-    run: ${lib} modelling2 profile
+    goal: {name: fields-profiled, fresh: true}
+    run: ${lib} modelling2 profile --regrow ${regrow}
     every: ${every}
     timeout: 5m
     in: +stock.fields-waiting
@@ -406,8 +462,8 @@ blocks:
     type: program
     function: key
     description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
-    goal: keys-searched
-    run: ${lib} modelling2 keys --fitness ${fitness}
+    goal: {name: keys-searched, fresh: true}
+    run: ${lib} modelling2 keys --fitness ${fitness} --regrow ${regrow}
     every: ${every}
     timeout: 5m
     in: +stock.keys-due
@@ -416,8 +472,8 @@ blocks:
     type: program
     function: draft
     description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
-    goal: events-covered
-    run: ${lib} modelling2 candidates
+    goal: events-covered              # (not fresh: its share is read once a minute, its work is the key search's drafts)
+    run: ${lib} modelling2 candidates --regrow ${regrow}
     every: ${every}
     timeout: 5m
     in: +auxiliary.unexplained-share
@@ -425,18 +481,18 @@ blocks:
   validator:
     type: program
     function: validate
-    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
-    goal: candidates-checked
+    description: holds each drafted candidate against the sample, validate-batch of them a run; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: {name: candidates-checked, fresh: true}
     run: ${lib} modelling2 validate --fitness ${fitness}
     every: ${every}
     timeout: 5m
-    in: +stock.candidates-folded
+    in: {waiting: +stock.candidates-folded, batch: +stock.validate-batch}
     out: flow.candidates-passed
   candidate-writer:
     type: program
     function: propose
     description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
-    goal: candidates-placed
+    goal: {name: candidates-placed, fresh: true}
     run: ${lib} modelling2 write
     every: ${every}
     timeout: 5m
@@ -445,13 +501,13 @@ blocks:
   drift-checker:
     type: program
     function: check
-    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it; then cleans up, one change at a time through the judge - removes one that explains nothing against fixed bars, or idle, or superseded by its verified new version, while nothing reads it; merges one object written in two; relates two objects sharing an id
-    goal: no-drift
-    run: ${lib} modelling2 drift --fitness ${fitness}
+    description: the healer - while goal projections-hold has drifted (or a projection is still drifting, or violations wait), marks each written projection fallen past the slack on its newest window drifting, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it; back to written after two windows at its level; then cleans up, one change at a time through the judge - removes one that explains nothing against fixed bars, or idle, or superseded by its verified new version, while nothing reads it; merges one object written in two; relates two objects sharing an id
+    goal: {any: [projections-hold, projections-mended, no-drift]}
+    run: ${lib} modelling2 drift --fitness ${fitness} --by-goal
     every: 1m
     timeout: 5m
-    in: +stock.violations
-    out: flow.drift-mended
+    in: {shortfall: +auxiliary.projection-shortfall, violations: +stock.violations}
+    out: [flow.projections-drifted, flow.projections-healed, flow.drift-mended]
   judge:
     type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
     function: test

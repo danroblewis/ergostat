@@ -19,7 +19,7 @@ WHEN = ("missed", "met")
 GATE_KEYS = {"name", "when", "until", "fresh"}
 STALL_KEYS = {"by", "within", "description"}
 SAMPLED = ("filter", "difference", "sample")
-STEPPED = (*SAMPLED, "integral", "anneal")   # the built-ins whose each: the engine counts (SPEC §9.2)
+STEPPED = (*SAMPLED, "integral", "anneal", "cusum")   # the built-ins whose each: the engine counts (SPEC §9.2)
 EACH = ("event", "runs", "rise")
 
 

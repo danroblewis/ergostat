@@ -546,27 +546,93 @@ def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: 
     ev = w.see(t, h["score"])
     out = {"health": {k: v for k, v in h.items() if not k.startswith("_")}, "event": ev, "repair": None}
     if w.may_repair(t) and h["score"] < (w.s["level"] or 1.0) - SLACK:
-        rs = repairs(body, kind, h, evs, mem["ref"], known, memo)
-        both = combined(body, rs)
-        level = w.s["level"] or 1.0
-        best = None
-        for group in (([both] if both else []) + [r for r in rs if r["kind"] == "additive"],
-                      [r for r in rs if r["kind"] == "breaking"] if try_breaking else []):
-            if best is not None and best["after"] >= level - SLACK:
-                break                                  # an additive one restores it: nothing breaking
-            for r in group:
-                k2 = compile_(r["text"])
-                out.setdefault("tried", []).append({"what": r["what"], "kind": r["kind"], "compiles": k2 is not None})
-                if k2 is None:
-                    continue
-                kn2 = {_norm(r["norm"], k) for k in known} if r.get("norm") else known
-                h2 = health(body_of(r["text"]), k2, evs, mem["ref"], kn2, {})
-                out["tried"][-1]["after"] = h2["score"]
-                if h2["score"] >= h["score"] + SLACK and (best is None or h2["score"] > best["after"] + SLACK):
-                    best = {**r, "before": h["score"], "after": h2["score"]}
-        out["repair"] = best
+        out["repair"] = search(body, kind, h, evs, mem["ref"], known, memo, compile_, w.s["level"] or 1.0,
+                               try_breaking, out)
     mem["watch"] = w.s
     mem["keys"] = (list(known) + [str(k) for k in h["_items"] if str(k) not in known])[-KEEP:]
+    return out
+
+
+def search(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict, compile_, level: float,
+           try_breaking: bool = True, out: dict | None = None) -> dict | None:
+    """The cheapest repair that restores a projection's score on one window (``h``: its health there): each candidate
+    repair compiled and re-scored, additive first (several together as one), then breaking; the best one that raises
+    the score by the slack or more, or None. What was tried is said in ``out["tried"]``."""
+    out = {} if out is None else out
+    rs = repairs(body, kind, h, evs, ref, known, memo)
+    both = combined(body, rs)
+    best = None
+    for group in (([both] if both else []) + [r for r in rs if r["kind"] == "additive"],
+                  [r for r in rs if r["kind"] == "breaking"] if try_breaking else []):
+        if best is not None and best["after"] >= level - SLACK:
+            break                                  # an additive one restores it: nothing breaking
+        for r in group:
+            k2 = compile_(r["text"])
+            out.setdefault("tried", []).append({"what": r["what"], "kind": r["kind"], "compiles": k2 is not None})
+            if k2 is None:
+                continue
+            kn2 = {_norm(r["norm"], k) for k in known} if r.get("norm") else known
+            h2 = health(body_of(r["text"]), k2, evs, ref, kn2, {})
+            out["tried"][-1]["after"] = h2["score"]
+            if h2["score"] >= h["score"] + SLACK and (best is None or h2["score"] > best["after"] + SLACK):
+                best = {**r, "before": h["score"], "after": h2["score"]}
+    return best
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The same loop with its detection in the model (modelling2's template): the sensor scores, a drift: goal decides
+
+
+def scored(mem: dict, text: str, compile_, evs: list[dict], t: int) -> dict | None:
+    """One window of one written projection scored, with no detection of its own (the sensor of modelling2's
+    projection-shortfall: the goal projections-hold's ``drift:`` CUSUM decides when it has drifted). Its level (its
+    score when written) follows it slowly while it is not drifting (``mem["watch"]["mode"]``, set by the healer); its
+    windows at the level in a row counted (``good``: back after ``SETTLE``). Kept in ``mem``: ``last`` (``t``, score,
+    level, shortfall, parts), ``win_new`` (the keys first seen in this window, so the healer scores it as the sensor
+    did). Returns its health on the window, or None when its text does not compile."""
+    kind = compile_(text)
+    if kind is None:
+        return None
+    if "ref" not in mem:
+        begin(mem, text, kind, evs)
+    keys = [str(k) for k in mem.get("keys") or []]
+    known = set(keys)
+    h = health(body_of(text), kind, evs, mem["ref"], known, {})
+    w = Watch(mem.get("watch")).s
+    if w["level"] is None:
+        w["level"] = h["score"]
+    level = w["level"]
+    ok = h["score"] >= level - SLACK
+    w["n"] += 1
+    w["series"] = (w["series"] + [round(h["score"], 4)])[-200:]
+    w["good"] = w["good"] + 1 if ok else 0
+    if ok and w["mode"] != "drifting":            # the level follows a projection that holds, slowly
+        w["level"] = 0.9 * level + 0.1 * h["score"]
+    new = [str(k) for k in h["_items"] if str(k) not in known]
+    mem["watch"] = w
+    mem["keys"] = (keys + new)[-KEEP:]
+    mem["win_new"] = new
+    mem["last"] = {"t": t, "score": h["score"], "level": round(level, 4), "shortfall": round(level - h["score"], 4),
+                   "parts": h["parts"]}
+    return h
+
+
+def repair_of(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: bool = True) -> dict:
+    """The healer's look at one drifting projection's newest window (``evs``, as the sensor scored it): its health
+    there and, unless it was repaired within ``COOLDOWN`` windows, the cheapest repair that restores it (``search``).
+    Returns ``{"health", "repair", "tried"}``."""
+    kind = compile_(text)
+    if kind is None or "ref" not in mem:
+        return {"health": None, "repair": None}
+    known = set(str(k) for k in mem.get("keys") or []) - set(mem.get("win_new") or [])
+    memo: dict = {}
+    body = body_of(text)
+    h = health(body, kind, evs, mem["ref"], known, memo)
+    w = Watch(mem.get("watch"))
+    out = {"health": {k: v for k, v in h.items() if not k.startswith("_")}, "repair": None}
+    level = w.s["level"] or 1.0
+    if (w.s["repaired"] is None or t - w.s["repaired"] >= COOLDOWN) and h["score"] < level - SLACK:
+        out["repair"] = search(body, kind, h, evs, mem["ref"], known, memo, compile_, level, try_breaking, out)
     return out
 
 

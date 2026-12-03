@@ -303,7 +303,7 @@ ARGVS = [["collect"], ["each"], ["ping"], ["due"], ["report"], ["modelling", "re
          ["upkeep", "rollup"], ["standin", "act"], ["standin", "level"], ["standin", "load"], ["standin", "signal"],
          ["todo", "batches"], ["modelling2", "fold"], ["modelling2", "profile"], ["modelling2", "keys"],
          ["modelling2", "candidates"], ["modelling2", "validate"], ["modelling2", "write"], ["modelling2", "drift"],
-         ["modelling2", "unexplained"], ["modelling_active", "keys"], ["modelling_halving", "keys"],
+         ["modelling2", "unexplained"], ["modelling2", "keys-due"], ["modelling2", "health"], ["modelling_active", "keys"], ["modelling_halving", "keys"],
          ["modelling_crossentropy", "keys"], ["modelling_least_squares", "validate"],
          ["modelling_annealing", "fold"], ["modelling_annealing", "anneal"], ["modelling_annealing", "drift"], ["modelling_genetic", "keys"]]
 ARGVS += [["modelling_adaboost", c] for c in ("keys", "teach", "unsure", "fit")] + [["modelling_random_forest", "fit"]]

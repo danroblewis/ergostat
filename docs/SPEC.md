@@ -5216,6 +5216,10 @@ CUSUM of how far each reading is past the setpoint, less the slack, does, once i
 `least` readings in a row past the setpoint by more than the slack: `goal.drifted` is recorded about the goal (`data`:
 `cusum`, `readings`, `value`, `setpoint`, `threshold`, `block`, `why`) and the goal turns missed (`loop.off`) in the
 same pass. A missed goal is judged as any goal (met again back within its setpoint), and the sum starts again from 0.
+With `each:` (an event type, as `adapt`'s; 2026-12-03, for modelling2's healing windows) the CUSUM steps once per event
+of that type, on the first reading of the measure at or after it, instead of once per reading: a measure that is a
+statistic of a batch (a window scored), read on the clock, is summed once a batch, so the clock reading a bad batch
+again never adds to the sum.
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
 
@@ -5956,7 +5960,7 @@ A first set, kept small:
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
 | `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 | `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
-| `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least` |
+| `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least`, `each` |
 
 More (latches) can be added when a case needs them.
 
@@ -6002,7 +6006,10 @@ measure, stepped once per new reading of it: `S ← max(0, S + d − slack)`, `d
 (above it for `<=`, below it for `>=`, either way for `==`), `slack` its own or the goal's tolerance. Its output is 1
 once `S` passes `threshold` with at least `least` (2) readings in a row past the setpoint by more than the slack, else
 0; while its goal is missed it is 0 and `S` starts again. The engine holds the goal it watches met until it reads 1
-(section 8, *Goal types*, `drift`). It has no `out:`.
+(section 8, *Goal types*, `drift`). It has no `out:` (its effect is its goal's status, so `check` never calls it
+`no-visible-effect`). With `each:` (as an `integral`'s) it is stepped once per trigger, on the first reading of the
+measure at or after it (a reading seen in the same look as the trigger counts); its 1 is said once: at its next look,
+the goal reopened, it is 0 and `S` starts again.
 
 **An alarm is an object** (`ergostat/alarms.py`). The engine, which evaluates an `alarm` block, records each raising
 on change only: `alarm.raised` when its output turns on (what it watched, the value, its threshold `above`/`below`
@@ -9840,6 +9847,7 @@ uses:
       backfill: 100000            # the first read starts this many events from the record's end
       ignore-events: ['debug.*']  # left unexplained on purpose
       every: 10s                  # how often the record is folded, and each step's least interval
+      regrow: 1.25                # a decision made again only once its evidence grew by this factor
 ```
 
 **The state, never a rescan** (`projinfer/store.py`, `<state>/modelling2/infer.db`). A cursor over the record (its
@@ -9868,18 +9876,22 @@ constant`: events seen, distinct values, empty rate, value lifetime, event types
 event types, states, fields, its confidence (its posterior on held-out time, below), fitness, violations, items, who
 drafted it and its rung, program, and why), and the same
 `ergostat.unexplained` as modelling's (the tally of `numbers/unexplained.py`). Only ergostat writes them, each on a
-change alone (a decision made again only when its evidence grew by a quarter: hysteresis).
+change alone (a decision made again only when its evidence grew by `regrow`, a quarter by default: hysteresis).
 
-**The loops**, each a program block with a goal:
+**The loops**, each a program block with a goal (2026-12-03: its control said in the model, with ergostat's feedback
+primitives, the programs keeping only the computing: each gate but the candidate finder's `fresh: true`, so no step
+runs twice on one reading; the candidate finder's share is read once a minute, and its work is the key search's drafts):
 
 | Goal | Stock it holds | Block | What it does |
 |---|---|---|---|
 | `fields-profiled` | `fields-waiting` ≤ 0 (fields with new evidence) | `profiler` | classes each field from its counters |
 | `keys-searched` | `keys-due` ≤ 0 (families new or grown by a quarter) | `key-finder` | runs the inference over the sample; writes each class's key |
-| `events-covered` | `unexplained-share` ≤ `coverage` | `candidate-finder` | drafts each inferred projection as a candidate |
-| `candidates-checked` | `candidates-folded` ≤ 0 | `validator` | holds each against the sample |
-| `candidates-placed` | `candidates-validated` ≤ 0 | `candidate-writer` | proposes each to the judge |
-| `no-drift` | `violations` ≤ 0 | `drift-checker` (every minute) | holds the written ones against the newest sample, and heals them (below; the stock `projections-drifting`, the flow `projections-healed`) |
+| `events-covered` | `unexplained-share` ≤ `coverage`; `stall: {by: 0.005, within: 30}` | `candidate-finder` | drafts each inferred projection as a candidate; 30 drafts leaving the share where it was: stuck, its gate closed until the share moves (new evidence, a projection written) |
+| `candidates-checked` | `candidates-folded` ≤ 0; `adapt:` the setting `validate-batch` | `validator` | holds each against the sample, `validate-batch` a run: an integral, `d ln batch = 0.05 × the candidates waiting` each reading, within [6, 60], back to 6 at the first reading none waits |
+| `candidates-placed` | `candidates-validated` ≤ 0 | `candidate-writer` | proposes each to the judge (no `stall:`: it is also what follows the judge's verdict, so a closed gate would never reopen) |
+| `projections-hold` | `projection-shortfall` ≤ 0, tolerance 0.05; `drift: {threshold: 0.15, least: 1, each: ergostat.heal.scored}` | `drift-checker` (every minute; any of these three gates) | heals the written ones (below) once the CUSUM of the worst one's fall finds a drift |
+| `projections-mended` | `projections-drifting` ≤ 0 | `drift-checker` | until each drifting one is repaired or back at its level |
+| `no-drift` | `violations` ≤ 0; `stall: {by: 1, within: 10}` | `drift-checker` | the violations measured by the health sensor every minute (before, only by the drift checker, which never ran while they read 0) |
 
 and `judge`, ergostat's (`type: judge`, `accept: ${accept}`).
 
@@ -10077,15 +10089,20 @@ candidate not yet proposed whose newest draft (under the same family and key) ho
 another object: drafted again and named as drafted (`modelling2.REDRAFT`; an autoscaler keyed by its name early, the
 pods keyed by theirs later).
 
-**Healing** (`projinfer/heal.py`, docs/proposals/modelling2-inference.md §6, step 9). Every minute the drift checker
-holds the written candidates against the newest sample (their violations, the stock `violations`) and heals each, a
-control loop of its own. *Sensor*: its score on the newest window (the events sampled since its last, fifty at
+**Healing** (`projinfer/heal.py`, docs/proposals/modelling2-inference.md §6, step 9). Every minute the sensor of
+`projection-shortfall` (`modelling2 health`) holds the written candidates against the newest sample (their violations,
+the stock `violations`) and scores each on its new window; the drift checker heals them. *Sensor*: its score on the newest window (the events sampled since its last, fifty at
 least): its fitness (the share of the events it reads that it takes with a key), each field's coverage (the share of
 each kind of event's events carrying a path the field is read from, against the share when written), its orphans
 (events naming one of its objects by value, in a family that did not when it was written, that it does not take) and
 its objects born mid-life (first seen by a kind of event no object was born by when written); their product, 1 for a
-projection that holds. Its level is its score on the sample it was written on. *Detection*: a one-sided CUSUM of the
-drops beyond a slack of 0.05, a change past 0.15: `drifting` (said with the score and its parts). *Repair*, the
+projection that holds. Its level is its score on the sample it was written on, following it slowly (a tenth a window)
+while it holds. The reading is how far the worst one is under its level on its newest window; a pass that scored a
+window records `ergostat.heal.scored`. *Detection* is the goal's, in the model: `projections-hold`'s `drift:` section,
+a one-sided CUSUM of that fall beyond a slack of 0.05 (its tolerance), stepped once per `ergostat.heal.scored`, a
+change past 0.15 (`goal.drifted`). While the goal is off, the drift checker marks each written one fallen past the
+slack `drifting` (said with the score, its level and its parts). The other `modelling_*` templates still run the older
+form, a CUSUM of each projection's own in `heal.Watch` (`modelling2 drift` without `--by-goal`). *Repair*, the
 cheapest that restores the score on the window, each tried compiled: additive first, in place (a family naming its
 objects under one field added as a kind of event; a field it reads gone from its kind's events, read as `(old or new)`
 where a new field holds the old one's values, by containment and shape, never by name; a state field's new values

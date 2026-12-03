@@ -33,8 +33,9 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
             say("missing-feedback", f"goal {name}{' (critical)' if g.critical else ''}: missing feedback: {why}", g.where,
                 f"goal.{name}")
     for name, b in spec.blocks.items():
-        if not b.outputs and not collector(b) and not candidate_of(spec, name):   # (a collector's effect is the events
-            # it prints; a move's candidate's, its decisions, and in approval the incumbent's output it acts through)
+        if not b.outputs and not collector(b) and not candidate_of(spec, name) and b.type != "cusum":
+            # (a collector's effect is the events it prints; a move's candidate's, its decisions, and in approval the
+            # incumbent's output it acts through; a cusum's, its goal's status: it holds the goal met, a drift: section)
             say("no-visible-effect", f"block {name}: no output, so it has no visible effect: either it does nothing worth "
                 f"modelling, or the flow it changes is missing (out: flow.<name>)", b.where, f"block.{name}")
         if b.type == "external":

@@ -32,6 +32,7 @@ Remove the `with:` settings only `modelling` takes (`ai`, `ai-daily`, `model`, `
 | `backfill` | 100000 | the first read starts this many events back from the record's end; never the whole record |
 | `ignore-events` | [] | events left unexplained on purpose (`'debug.*'`, `'collector-x debug.*'`) |
 | `every` | 10s | how often new events are folded, and the least time between each step's runs |
+| `regrow` | 1.25 | hysteresis on every decision: a field profiled, a family's key searched and a rejected candidate drafted again only once its evidence grew by this factor |
 | `churn` | 20 | the churn budget: the most cost of structural changes written in a day (below) |
 | `churn-costs` | {} | each class's cost in place of the defaults (`{additive: 1, modify: 2, split: 3, merge: 3, rekey: 3, delete: 5}`) |
 | `shadow-windows` | 3 | windows a change that modifies, splits, merges, re-keys or deletes a projection spends in shadow |
@@ -54,9 +55,11 @@ Then `ergostat check`, and restart (or let the engine reload).
   (identifier, value, constant), distinct values, empty rate and the event types it is on.
 - **`/ergostat.unexplained`**: the groups of events no projection takes, as with `modelling`.
 - **The modelling system's diagrams** (Dynamics, Blocks): the stocks `fields-waiting`, `keys-due`,
-  `candidates-folded`, `candidates-validated`, `candidates-written`, `unexplained-events`, `violations` and the share
-  `unexplained-share`, each held by a goal; the blocks `profiler`, `key-finder`, `candidate-finder`, `validator`,
-  `candidate-writer`, `drift-checker` (each a program) and `judge`.
+  `candidates-folded`, `candidates-validated`, `candidates-written`, `projections-drifting`, `unexplained-events`,
+  `violations` and the setting `validate-batch`, the shares `unexplained-share` and `projection-shortfall`, each held
+  by a goal; the blocks `profiler`, `key-finder`, `candidate-finder`, `validator`, `candidate-writer`, `drift-checker`
+  (each a program), `judge`, and two made by goal types: `candidates-checked-adapt` (an integral) and
+  `projections-hold-drift` (a CUSUM).
 - **The Inbox** (with `accept:` left as owner): each passed projection waits there, as a drafted projection does.
 - **Stocks and flows** (modelling_least_squares and modelling_kalman, stage 2): a written projection's states as stocks
   and its transitions as flows go to the judge like any change. The judge replays them on the record after they were
@@ -76,6 +79,28 @@ projection NAME, as one"), so a projection is not rewritten again and again.
 
 A new kind of object appears as a candidate after a few dozen of its events (the next key search: its family new
 with 30 events, or grown by a quarter), and as written once the judge passes it.
+
+## Its control, in the model
+
+Each decision about *when* to act is a goal or a setting you can see, written with ergostat's feedback primitives
+(docs/CONTROL-PATTERNS.md); the programs keep only the computing (the fold, the profile, the key search, the scoring,
+the repairs):
+
+| What | Written as | Before |
+|---|---|---|
+| Healing: when the written projections have drifted | goal `projections-hold` on `projection-shortfall` (the worst one's fall under its level on its newest window), `drift: {threshold: 0.15, least: 1, each: ergostat.heal.scored}`: a CUSUM stepped once a window; `goal.drifted` when it fires | a CUSUM per projection inside the drift checker |
+| Healing: until each drifting one is mended | goal `projections-mended` (`projections-drifting` ≤ 0); the drift checker gated by `{any: [projections-hold, projections-mended, no-drift]}` | the same program, gated by `no-drift` alone |
+| The violations | measured every minute by the health sensor; `no-drift` has `stall: {by: 1, within: 10}` | counted only by the drift checker, which ran only while they were over 0: never |
+| How many candidates the validator takes a run | the setting `validate-batch`, stepped by `candidates-checked`'s `adapt:` (up while candidates wait, back to 6 when none does) | 6, fixed in the program |
+| Drafting while too much is unexplained, for ever | `events-covered` has `stall: {by: 0.005, within: 30}`: stuck after 30 drafts that leave the share where it was, until it moves | the candidate finder ran every 10 seconds while the share stayed over `coverage` |
+| A step run twice on one reading | the gates of the profiler, key finder, validator and writer `fresh: true` (not the candidate finder's: its share is read once a minute, and a fresh gate would hold it that long) | its stock read on the same clock as the step |
+| "Decide again only when the evidence grew by a quarter" | the setting `regrow` | 1.25, fixed in the programs |
+
+Kept in the programs, and why: `fitness` and `coverage` are your goals' setpoints, not knobs to tune (no measure says
+a different fitness is better: the benchmark scores against an answer key you do not have); the per-projection
+hysteresis (two windows back at its level, three windows between repairs) is state of each written projection, and a
+goal holds one measure, not one per item; the writer has no `stall:` (it also follows the judge's verdicts, so a
+closed gate would never open again).
 
 ## How a change to your projections is tried before it is written
 

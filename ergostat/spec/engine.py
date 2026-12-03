@@ -375,10 +375,10 @@ class Engine:
         if got is None:
             got = set()
             for b in self.spec.blocks.values():
-                key = bl.trigger_key(b, self.spec)
-                if key is not None and key.endswith(".#readings"):
-                    kind, name = key.split(".")[:2]
-                    got.add((kind, name))
+                for key in (bl.trigger_key(b, self.spec), bl.readings_key(b, self.spec)):
+                    if key is not None and key.endswith(".#readings"):
+                        kind, name = key.split(".")[:2]
+                        got.add((kind, name))
             kept["engine.counted"] = got
         return got
 

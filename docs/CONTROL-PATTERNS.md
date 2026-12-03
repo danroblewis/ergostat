@@ -516,6 +516,11 @@ blocks:
 - It only holds a met goal met. A goal already missed is judged as any goal, met again only back within its setpoint;
   once reopened, it stays missed until then. Without `drift:`, one reading past the setpoint and the tolerance
   reopens it.
+- `each: TYPE` steps it once per event of that type instead of once per reading, on the first reading at or after the
+  event: for a measure that is a statistic of a batch (a window of events scored, a generation evaluated) read on the
+  clock, so the clock reading one bad batch again never adds to the sum. modelling2's `projections-hold` is one:
+  `drift: {threshold: 0.15, least: 1, each: ergostat.heal.scored}` on the worst written projection's fall under its
+  level (docs/MODELLING2.md).
 
 ## Combining goals with gates
 

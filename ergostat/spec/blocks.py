@@ -517,9 +517,18 @@ def trigger_key(b: Block, spec: Spec) -> str | None:
     else ``<measure>.#readings`` (how many readings of its goal's measure it has seen). None for any other block."""
     if b.type not in ("integral", "anneal", "cusum"):
         return None
-    if b.type != "cusum" and isinstance(b.params.get("each"), Ref):
+    if isinstance(b.params.get("each"), Ref):
         r = b.params["each"]
         return f"block.{r.name}" if r.kind == "block" else str(r)
+    g = spec.goals.get(b.goal or "")
+    return f"{g.of}.#readings" if g else None
+
+
+def readings_key(b: Block, spec: Spec) -> str | None:
+    """A ``cusum`` block with ``each:``: the count of its goal's measure's readings, so a step waits for the first reading
+    at or after its trigger (never the reading before the batch its event announces). None for any other block."""
+    if b.type != "cusum" or not isinstance(b.params.get("each"), Ref):
+        return None
     g = spec.goals.get(b.goal or "")
     return f"{g.of}.#readings" if g else None
 
@@ -654,7 +663,9 @@ class Cusum(Builtin):
     max(0, S + d − slack)``, kept while the goal is met. Its output is 1 once S passes ``threshold`` with at least
     ``least`` readings in a row past the setpoint by more than the slack (never on one noisy reading), else 0; it starts again at 0 while the
     goal is missed. The engine holds a goal it watches met until it reads 1: the goal is reopened only on a sustained
-    shift (``goal.drifted``)."""
+    shift (``goal.drifted``). With ``each:`` (an event kind, ``{runs: B}`` or a signal, as an integral's) it steps once
+    per trigger instead, on the first reading of its measure at or after it: a measure that is a statistic of a batch
+    (a window scored) is summed once a batch, never once per reading of the clock that repeats it."""
 
     def __init__(self, block, spec):
         super().__init__(block, spec)
@@ -662,17 +673,50 @@ class Cusum(Builtin):
         self.run = 0                 # readings in a row that added to it (past the setpoint by more than the slack)
         self.seen: float | None = None
         self.last: dict = {}
+        self.pending = False         # (each:) a trigger seen, its step waiting for a reading at or after it
+        self.after: float | None = None
+        self.nr: float | None = None   # (each:) the measure's readings counted at its last look
 
     def keeps(self):
         return True
 
+    def _due(self, get) -> bool:
+        """With ``each:``: whether a step is due now (a trigger since the last step, and a reading of the measure
+        after the trigger was seen)."""
+        each = self.p["each"]
+        n = _counted(get, each)
+        rk = readings_key(self.b, self.spec)
+        nr = get(Ref(*rk.split(".", 1))) if rk else None
+        before, self.nr = self.nr, nr
+        if n is None:
+            return False
+        if self.seen is None:                     # what was counted before it first looked: never a step
+            self.seen = n
+            return False
+        if n != self.seen:                        # (a reading seen with it, in the same look, is at or after it)
+            self.seen, self.pending, self.after = n, True, before
+        if not self.pending or nr is None or (self.after is not None and nr <= self.after):
+            return False
+        self.pending = False
+        return True
+
     def compute(self, get, now):
         g = self.spec.goals.get(self.b.goal or "")
-        key = trigger_key(self.b, self.spec)
-        n = get(Ref(*key.split(".", 1))) if key else None
-        if g is None or n is None or n == self.seen:
+        if g is None:
             return self.out if self.out is not None else 0.0
-        self.seen = n
+        if isinstance(self.p.get("each"), Ref):
+            due = self._due(get)
+            if self.out or get(Ref("goal", g.name, "off")):   # its 1 seen (the goal reopened), or missed: start again
+                self.s, self.run, self.pending = 0.0, 0, False  # at once, not at its next step: a 1 kept would let one
+                return 0.0                                      # noisy reading reopen the goal once it is met again
+            if not due:
+                return self.out if self.out is not None else 0.0
+        else:
+            key = trigger_key(self.b, self.spec)
+            n = get(Ref(*key.split(".", 1))) if key else None
+            if n is None or n == self.seen:
+                return self.out if self.out is not None else 0.0
+            self.seen = n
         y, r, off = get(g.of), get(Ref("goal", g.name)), get(Ref("goal", g.name, "off"))
         r = g.hold.value if r is None else r
         if y is None or off is None:

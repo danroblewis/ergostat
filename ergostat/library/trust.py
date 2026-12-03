@@ -63,6 +63,7 @@ LIB_DATA_FLAGS |= {"--pairs", "--sigma", "--alpha", "--patience", "--informative
 LIB_DATA_FLAGS |= {"--samples", "--step", "--momentum", "--sign-z", "--patience", "--thresholds"}   # modelling_adaptive_gain
 LIB_DATA_FLAGS |= {"--process-noise", "--measurement-noise", "--gate", "--drift-after", "--settle"}  # modelling_kalman
 LIB_DATA_FLAGS |= {"--seed", "--confidence", "--doubt", "--error", "--eta", "--floor", "--residual", "--ridge", "--top"}   # modelling_naive_bayes, modelling_lda
+LIB_DATA_FLAGS |= {"--regrow", "--by-goal"}   # modelling2: its hysteresis factor; its healer decided by its goal
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
 LIB_EXEC_FLAGS = frozenset({

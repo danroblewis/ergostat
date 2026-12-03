@@ -191,6 +191,49 @@ def test_a_met_goal_with_drift_is_reopened_only_on_a_sustained_shift(tmp_path):
         e.close()
 
 
+DRIFT_EACH = DRIFT.replace("drift: {threshold: 2}", "drift: {threshold: 2, least: 1, each: batch.scored}")
+
+
+def test_drift_with_each_steps_once_per_event_never_per_repeated_reading(tmp_path):
+    """A measure that is a statistic of a batch (modelling2's healing windows) is read on the clock: with each:, the
+    CUSUM steps once per batch event, on the first reading at or after it, so the clock repeating a bad batch's
+    reading never adds to the sum."""
+    p = project(tmp_path, DRIFT_EACH)
+    spec = p.model.spec
+    b = spec.blocks["model-good-drift"]
+    assert b.params["each"] == Ref("each", "event", "batch.scored") and bl.trigger_key(b, spec) == "each.event.batch.scored"
+    e = Engine(p, say=lambda s: None)
+    t = [T0]
+
+    def reading(y, batch=False):
+        if batch:
+            p.events.add("batch.scored", data={})
+        t[0] += 1
+        p.measurements.add_many([("sensor/wrong.main", t[0], y)])
+        e.sampling.look()
+        e.evaluate()
+
+    try:
+        p.measurements.add_many([("sensor/wrong.main", T0, 3.0)])
+        e.evaluate(full=True)
+        e.sampling.look()                                               # counted from now
+        assert e.status["model-good"] == "holding"
+        reading(6.5, batch=True)                                        # one bad batch: 1.5 - 0.5 = 1.0
+        for _ in range(10):
+            reading(6.5)                                                # the clock reading it again: no step
+        assert e.status["model-good"] == "holding" and e.builtins["model-good-drift"].s == 1.0
+        reading(6.5, batch=True)                                        # a second bad batch: 2.0, not past 2
+        reading(6.0, batch=True)                                        # 2.5: past 2
+        assert e.status["model-good"] == "off"
+        assert len(p.events.query(n=None, type="goal.drifted")) == 1
+        reading(3.0)                                                    # back: met again, with no batch scored
+        assert e.status["model-good"] == "holding"
+        reading(9.0)                                                    # one noisy reading: still met
+        assert e.status["model-good"] == "holding"
+    finally:
+        e.close()
+
+
 CHAMPION = BASE.replace("""  model-good:
     stock: wrong
     hold: "<= 5"
