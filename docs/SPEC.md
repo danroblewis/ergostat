@@ -6090,6 +6090,9 @@ puts an `onoff` in front of it (`keep-GOAL`, implied, with its `until:` as the r
 | `goal: {all: [G, {name: H, when: met}]}` | every gate is open (an implied `select`, `gate-BLOCK`, the least of them; an unknown one closes it) |
 | `goal: {any: [G, H]}` | any gate is open (the most of them) |
 
+An `until:` (here or on the block) is a number, or one of the model's declared numbers: `until: "<= ${param.release}"`,
+`until: "<= ${goal.G.setpoint}"` (read when the model is compiled, as an `expr`'s `${param.NAME}` is).
+
 Each gate is shared by the blocks naming the same goal, `when`, release point and `on-stale`. A goal whose `stall:`
 reads stuck closes its gates (section 8, *Stalled*); a goal judged `while-missed:` another gates nothing while it is
 not judged.

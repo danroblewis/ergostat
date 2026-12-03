@@ -2495,10 +2495,7 @@ class Compiler:
                 at = raw.at(key) if key is not None and isinstance(raw, Map) else m.at("law")
                 self.err(f"{what}.law{'' if key is None else f'.{key}'}: {why}", at, "bad-law")
         if m.get("until") is not None:
-            sp = Setpoint.parse(m["until"])
-            if sp is None:
-                self.err(f"{what}.until: a setpoint like \"<= 15\", quoted", m.at("until"), "bad-setpoint")
-            params["until"] = sp
+            params["until"] = gates.release_point(self, m["until"], m.at("until"), f"{what}.until")
         if t in MACHINE or t == "onoff":                    # goal: {name, when, until, fresh}, or {all|any: [...]} (gates.py)
             gates.block_goal(self, m, what, params)
             if t == "onoff" and (params.get("gates") or [{}])[1:]:

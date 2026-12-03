@@ -13,6 +13,8 @@ read and checked here so the compiler's own sections stay as they were.
 
 from __future__ import annotations
 
+import re
+
 from .ir import Block, Ref, Setpoint
 
 WHEN = ("missed", "met")
@@ -76,6 +78,33 @@ def judged_while(c, m, what: str) -> list[str]:
 
 # ---- a gated block's goal:
 
+UNTIL_REF = re.compile(r"^\s*(<=|>=|==|<|>)\s*\$\{\s*([^}]*?)\s*\}\s*$")
+
+
+def release_point(c, raw, at, what: str) -> Setpoint | None:
+    """A release point (``until:``): ``"<= 15"``, or one of the model's declared numbers, ``"<= ${param.NAME}"`` or
+    ``"<= ${goal.NAME.setpoint}"`` (read when the model is compiled, as an ``expr``'s ``${param.NAME}`` is). Said and
+    None when it is neither."""
+    sp = Setpoint.parse(raw)
+    if sp is not None:
+        return sp
+    m = UNTIL_REF.match(raw) if isinstance(raw, str) else None
+    if m:
+        from .modelvalues import NotAValue, canonical, declared_from_doc
+        try:
+            ref = canonical(m.group(2))
+        except NotAValue as e:
+            c.err(f"{what}: {e}", at, "bad-setpoint")
+            return None
+        got = declared_from_doc(c.doc.sections).get(ref)
+        if got is None:
+            c.err(f"{what}: {ref} is not a declared number of the model (a parameter's value, a goal's setpoint or band)",
+                  at, "unknown-ref", ref)
+            return None
+        return Setpoint(m.group(1), float(got))
+    c.err(f"{what}: a setpoint like \"<= 15\" or \"<= ${{param.NAME}}\", quoted", at, "bad-setpoint")
+    return None
+
 def block_goal(c, m, what: str, params: dict) -> None:
     """A machine (or onoff) block's ``goal:`` read into ``params``: ``goal`` the first goal's name (as the simple form
     always was), and, for any other form, ``gates`` (each ``{name, when, until, fresh}``) and ``gate`` (all or any)."""
@@ -123,10 +152,8 @@ def block_goal(c, m, what: str, params: dict) -> None:
             when = "missed"
         until = None
         if x.get("until") is not None:
-            until = Setpoint.parse(x["until"])
-            if until is None:
-                c.err(f"{at}.until: a setpoint like \"<= 15\", quoted", w, "bad-setpoint")
-            elif when == "met":
+            until = release_point(c, x["until"], w, f"{at}.until")
+            if until is not None and when == "met":
                 c.err(f"{at}.until: a release point is for a gate open while its goal is missed", w, "bad-gate")
                 until = None
         fresh = x.get("fresh", False)

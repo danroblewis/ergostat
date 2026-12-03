@@ -139,3 +139,19 @@ def test_a_tolerance_is_hysteresis_for_the_gate_and_check_says_no_more(tmp_path)
                                                             .replace('"<= 4.2"', '"<= 0"')))
     _, got = read(tmp_path / "ergostat.yaml")
     assert not [p for p in got if p.code == "onoff-no-hysteresis"]       # a queue held empty
+
+
+def test_until_reads_a_declared_number(tmp_path):
+    text = UNTIL.replace('until: "<= 4.2"', 'until: "<= ${param.release}"') + """
+parameters:
+  release: {value: 4.2}
+"""
+    spec, errs = problems(tmp_path, text)
+    assert not errs, errs
+    assert str(spec.blocks["keep-g"].params["until"]) == "<= 4.2"
+    spec, errs = problems(tmp_path, UNTIL.replace('until: "<= 4.2"', 'goal: {name: g, until: "<= ${goal.g.setpoint}"}')
+                          .replace("    goal: g\n", ""))
+    assert not errs, errs
+    assert str(spec.blocks["keep-g"].params["until"]) == "<= 5"
+    _, errs = problems(tmp_path, UNTIL.replace('until: "<= 4.2"', 'until: "<= ${param.nope}"'))
+    assert any("param.nope" in e.message for e in errs), errs
