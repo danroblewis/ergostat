@@ -1,6 +1,7 @@
 # Joint structure search: projections, stocks, flows, loops and cascades judged together
 
-> **Status: PROPOSAL, 2026-12-03.** Nothing of the search is built. What is built is its ground truth: three simulated
+> **Status: PROPOSAL, 2026-12-03; stage 1 built (section 14).** The search is not built. Stage 1, the layered baseline it
+> must beat, is (`ergostat/numbers/dyninfer`, section 14). Built before it, its ground truth: seven simulated
 > systems with known dynamics and a scorer for them (research/projection-inference/bench, `dyngen.py`, `dynscore.py`;
 > README *Dynamics*), and a baseline row on it. Every stage below is measured there before it is kept.
 
@@ -382,20 +383,121 @@ The bench needed more before stage 3, and has it now (README *Dynamics*): a case
 (`accounts`, a wide valley); a dormant backlog that fills only when a valve fails (`fulfil`, its `dormant` column); a
 limit (`farm`, a pool held full); sensor lag beyond a bin (`lagged`); three seeds a case in each suite.
 
-## 13. Open questions for the owner
+## 13. The owner's decisions (2026-12-03)
 
-1. **Bits as the one currency.** Is one code of the raw events, in bits, the score you want every layer judged by, with
-   the bench's skill and P/R kept as the readout? Or should a loop be worth something on its own beyond the bits it
-   saves (it can be acted on)?
-2. **The survivorship prior.** How strong? A closed loop's discount `b_loop` decides how readily the search believes in
-   a loop it sees only a little of. Tune it on the bench alone, or should you set it per system?
-3. **One key, one projection.** The same value can name two kinds of object (a CI run and the rollout named by its
-   number). Is "the same field set on the same kinds of event" the right reading of the rule, so that case is allowed?
-4. **Churn for migrations.** Should a migration proven in shadow be allowed a larger budget automatically (section 8),
-   or should each one ask you in the Inbox?
-5. **Challengers.** How often should a challenger model be built from scratch (daily, weekly, on a stall)? It is the
-   most expensive thing here.
-6. **Quantity stocks.** Units on hand are a sum of a field across events (received in, shipped out). May the search
-   propose a stock as a sum of a field, or only as a count of objects in a state?
-7. **Loops on readings.** A gauge (the queue's depth) is often what a real controller reads. May an inferred loop's
-   sensor be a reading series rather than a stock counted from events, provided the reading tracks a stock?
+The open questions this section held, decided by the owner on 2026-12-03:
+
+1. **Bits are the one score.** One code of the raw events, in bits (held-out code length plus structure), judges every
+   layer. The value of acting on a loop (that it can be acted on) is shown, not scored.
+2. **The survivorship prior** (`b_loop`) is tuned on the bench's tuning suite, with a per-system override.
+3. **One key, one projection.** The same field set may serve different kinds of event: a CI run and the rollout named
+   by its number are two projections, and that is allowed.
+4. **Churn for migrations.** A migration proven in shadow gets a larger churn budget automatically, with a notice and
+   an automatic undo, not an Inbox question.
+5. **Challengers.** A challenger model is built on a stall, at most weekly.
+6. **Quantity stocks.** A stock may be a sum of a field (units in minus out), not only a count of objects in a state.
+7. **Loops on readings.** A loop's sensor may be a reading series, provided the reading tracks a stock.
+
+The owner's rules beside them: keys are the core; a key is the key of at most one projection; a projection is never
+split for size; an event may be in several projections (at least one); dormant stocks are kept (never removed for not
+varying, `ergostat/numbers/exercised.py`) and judged by the extreme-conditions tests.
+
+## 14. Stage 1, built: the layered baseline (2026-12-03)
+
+`ergostat/numbers/dyninfer` (standard library only) infers, one layer on the one below, from modelling2's projections
+and the event record: stocks, flows, loops, cascades, each flow's law and a predictor, and the joint score in bits. The
+bench runs it as `methods_dynamics.py` (`compare.py --methods methods_dynamics:run`), and given the answer key's
+projections as `dynbench.py`'s `dyninfer-true` row. Everything it infers is marked `inferred: True` with its evidence.
+
+**What each layer does** (each module's docstring has the rules):
+
+- **Stocks** (`structure.py`): a projection's states its objects leave (counts); a state no object leaves is the cloud;
+  a state its objects pass through in under a minute is no stock (a request served in a second: its flows run cloud to
+  cloud); **quantities** (decision 6): a gauge's change explained by signed sums of other events' fields (units
+  received in, shipped and adjusted out, each weight rounded to +1 or -1, a drift of two units a day kept when it
+  takes a fifth off the level's error), or a numeric attribute carried by a projection's objects whose units pass into
+  such a stock (units on open purchases, received into on hand: one flow between them); a gauge that is a sum of the
+  other stocks (the reorder review's inventory position) is an auxiliary, not a stock; **dormant** (decision and rule:
+  kept): at 0 nine tenths of the training time, filled three times at most.
+- **Flows**: each transition and each quantity term, clouds explicit; the stocks conserve by construction; what a
+  gauge says beyond its flows is its residual, measured.
+- **Readings** (decision 7): every number of a family no projection takes is a series; one that tracks a stock (r 0.95,
+  slope near 1, at the delay that fits: a gauge delivered 30 minutes late) is that stock's reading.
+- **Loops** (`loops.py`): a controller is a family its valves follow within 10 seconds (half their events, five times
+  chance); its period the longest its records keep one phase of. Its decisions (valve counts, their net, the numbers
+  its records carry that are neither readings nor constants nor handed to it) are fitted against every stock at lags
+  from -1 minute (a record stamped before what it saw) to 4 hours, out of sample both ways round, on all decisions,
+  those not capped by the valve's source, and those where it acted. A stock its own valves fill that follows the
+  decisions is never the sensor; what its own records read is preferred; an integral controller's level is fitted as
+  its change. The loop's lag is half the period, the sensor's lag and the valve's actuation delay (the time its
+  objects spend in states they always leave one way). **Cascades**: a value one controller's records carry that
+  another's set, equal and later (the desired count, the reorder target), makes the setter the outer loop; the outer
+  never senses what its inner loop moves or holds.
+- **Laws and prediction** (`laws.py`): each flow's law by forward selection (its source's level, any stock's level,
+  its own last count and mean, its time-of-day profile, a loop's sensor at its lag), fitted on the training steps
+  only; the stocks run forward with outflows capped by what is there; the forecast's weight against persistence
+  calibrated per stock and step ahead on each half of the newest training steps, the smaller kept, 0 unless it beats
+  persistence in both.
+- **Bits** (`bits.py`, decision 1): flows coded by their laws (Poisson for counts, Gaussian for quantities), families no
+  flow counts by their training rate, readings around the stock they track or by persistence, the conservation
+  residual as a cloud flow; structure in prior bits less `b_loop` a loop and `b_cascade` a cascade (decision 2: a
+  default, overridable per system by `infer(..., b_loop=...)`); the extreme-conditions failures of the laws (nothing
+  coming in, each valve failed) at 32 bits each. Dormant stocks are not charged.
+
+**Cost**: linear in the events read, with bounded state (the laws fit at most 4,000 steps, the score 1,500):
+`dyninfer.infer` alone on the bench's generator at 5k, 20k and 50k events is 20, 21 and 21 µs an event on `farm`,
+128, 132 and 128 on `workqueue`, 129, 158 and 119 on `inventory` (this Mac, other sessions running). A quadratic step
+(the bits' reading resolution read once a value) was found by that measurement and removed.
+
+**Measured** (README *Dynamics*, *Stage 1*; held-out seeds, 84 runs, names and blind scored alike): against stage 2's
+baseline row, loops are found where the projections hold their valves (`farm` 1.00, `autoscale` 0.92 with 10 of 12
+cascades; given the true projections every case's loops, `lagged`'s at its true lag), no decoy is ever used, quantity
+stocks are found (`inventory` stocks R 0.83, 1.00 on the time split, where stage 2 reached 0.67 at best), conservation
+stays exact, the dormant backlog is kept 12 of 12, and the forecast beats persistence six bins ahead on five of seven
+cases (0.09 to 0.27) where stage 2 was below it on five.
+
+**What a layered approach cannot do, with the numbers that say so** (the evidence for stages 3 and 4):
+
+- **The wrong root** (`accounts`): on modelling2's projections every layer above has nothing to stand on: stocks R 0.00,
+  flows R 0.00, loops R 0.00, skill 0.00 on all 12 held-out runs; given the customers' projection the same code finds
+  stocks, flows and loop at 1.00. No edit above the projections makes a customer out of a request; only a re-key the
+  joint search scores by what it enables (customers' stocks, their flows, the onboarding loop) gets there.
+- **Projections fixed before their stocks are judged** (`workqueue`, `lagged`): modelling2 drops the agents and workers
+  on the time split (12 and 30 objects: too few for its key search), so the loops that act on them are lost (loops R
+  0.00 and 0.33, against 1.00 given the true projections). The controller's records are there, and its decisions
+  follow the queue (R² 0.65 to 0.98 out of sample), but with no projection for what its valves move, nothing above can
+  name what it acts on. A search scored on the whole system would find that a projection of those few objects pays.
+- **A loop seen in one regime** (`fulfil`'s retry): its decisions follow the held backlog only once the carrier is back;
+  a fit of decisions on stock levels sees the backlog full while the controller does nothing (the outage) and finds no
+  loop (loops R 0.50 on every run). It needs the failure as a state of the model (a valve out of action), which is a
+  structure move, not a fit.
+- **Few decisions** (`inventory`'s daily plan): about 12 decisions in the training record; found on some seeds only
+  (cascades 0 of 12 on the held-out seeds, 4 of 12 on tuning). The survivorship prior (`b_loop`) is the joint score's
+  answer to a loop seen a little; stage 1 accepts loops by out-of-sample fit alone.
+- **Prediction across a regime change** (`inventory` one bin ahead, -0.12): laws fitted on 12 days with a promotion in
+  them overreach after it; the calibration against persistence keeps that small but cannot remove it.
+
+**The bits score, as built, does not yet order the structures** stage 2 asks for: on `workqueue-101` (true projections)
+removing an agents' stock lowered the bits (12,217 to 12,158), and removing the loops raised them by their prior alone
+(the valves' laws never kept the loop's sensor as a feature at the grid's step). The readings layer is most of the code
+(8,323 of 12,217 bits, decoys and every family's noise numbers in it). Stage 2's work is there: a stock must earn bits
+through the laws that use it, and a loop through its valves' code at the controller's period.
+
+**Drafting into the model: left for stage 3.** What exists: `lsqdynamics.proposal` already turns one projection's
+count stocks and flows into a structure change (stocks sensed `{projection, state}`, flows `{projection, entering}`,
+outflows' laws as equations) submitted through `improve.submit` to the judge and the change pipeline; a flow's `sum:`
+sensor (`spec/items.summed`) sums an item field over moves, which is what a carried quantity's flows need. What is
+missing, exactly:
+
+1. A modelling template, or a stage of one, that runs dyninfer on the project's bounded sample (projinfer's store) with
+   the written projections and submits its proposals; none runs it today, and adding one is the owner's decision.
+2. Laws beyond `c + k·stock`: an inflow's time-of-day profile, a flow's own recent count and a loop's sensor at a lag
+   have no equation form in the model; drafted, a law would lose them.
+3. A gauge-read quantity stock's flows are sums of fields of events no projection takes (stock adjustments, shipped
+   quantities by event); no sensor sums a field of raw events of a family.
+4. Loops of the owner's world: the model has no part for a controller ergostat observes but does not run. A valve
+   flow's `driven-by: [-stock.X]` with `inferred:` (`structural.driven_text`) says the sign but not the lag, the
+   period, the setpoint or which valves act together; section 7's named, first-class loops (items with a page and a
+   history) do not exist, nor a setpoint set by another loop (the cascade).
+5. A judge of a loop: the judge replays stocks and flows against persistence; nothing judges a loop's decisions (the
+   bits' valve code would, once stage 2 makes it order).

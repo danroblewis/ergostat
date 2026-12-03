@@ -23,6 +23,7 @@ in ergostat was changed.
 | `dynscore.py` | the dynamics scorer: stocks, flows, conservation, loops, cascades, decoys and held-out skill |
 | `dynbase.py` | the layered baseline's stage 2 (modelling_least_squares' `lsqdynamics`) as dynamics the scorer reads |
 | `dynbench.py` | the dynamics scorer's self-check, and the baseline rows that need no budget |
+| `methods_dynamics.py` | the joint structure search's stage 1, the layered baseline: modelling2's projections, then `ergostat/numbers/dyninfer` (stocks of states and of quantities, flows, loops, cascades, a predictor, the bits score) |
 
 **A dataset** is a directory with three files:
 
@@ -391,11 +392,13 @@ matches by its ends; a loop by its sensor and what it acts on.
 | `decoy` | inferred flows or loops built on a stock that matches a decoy |
 | `dormant` | the dormant stocks kept / true (`fulfil`'s held orders): keeping one costs nothing; leaving it out lowers stocks R |
 | `skill 1`, `skill h` | held out: `1 - SSE/SSE(persistence)` of `predict` one bin and `horizon` (6) bins ahead, from each bin after the time split's cut, on the method's own series of each matched stock, averaged over the true stocks that move (an unmatched one counts 0) |
+| `bits` | the method's own joint score of what it inferred, when it gives one (`DYNAMICS["bits"]`: held-out code length plus structure, docs/proposals/joint-structure-search.md section 3; fewer is better). Comparable between models of one dataset, not between datasets |
 
 `compare.py` adds these columns once any run has them (a method with no dynamics shows `-`); `dynbench.py selfcheck`
 gives the answer key to the scorer (all 1.0, conservation 0, every dormant stock kept, on all 84 runs of each suite); `dynbench.py baseline` prints three rows
 that need no budget: `persistence` (the true stocks, nothing changes: skill 0), `stage2-true`
-(`dynbase.on_true_projections`: stage 2 given the answer key's projections) and `oracle`.
+(`dynbase.on_true_projections`: stage 2 given the answer key's projections), `dyninfer-true` (stage 1 of the joint
+structure search given them) and `oracle` (`--only-method NAME,...` runs some).
 
 ```sh
 python3 dynbench.py selfcheck --suite dyn-tuning
@@ -475,3 +478,71 @@ What it says:
   purchases as the review decides, admissions as slots free up, are all unexplained across projections; and arrivals
   from outside are forecast at their mean rate.
 - **Decoys** were never used: stage 2 reads no readings.
+
+### Stage 1 of the joint structure search: the layered baseline (2026-12-03)
+
+`methods_dynamics.py`: modelling2's projections, then `ergostat/numbers/dyninfer` (docs/proposals/joint-structure-search.md
+section 14: stocks of states and of quantities, flows, loops from the decision records and the valves, cascades from a
+value one controller hands another, each flow's law and a predictor, the bits score). `compare.py`, in the container,
+both suites, names and blind, both splits (168 runs, all ok); each row the 12 runs of a case's three seeds in a suite,
+as in the table above. It was tuned on `dyn-tuning` (with the answer key's projections and modelling2's) and run on
+`dyn-heldout` once at the end. `us/ev` is the whole unit (modelling2's inference included). `bits` compares models of
+one dataset only.
+
+```sh
+uv run python compare.py run --methods methods_dynamics:run --suites dyn-tuning,dyn-heldout --budget 60 --out data/dyn-s1.jsonl
+uv run python dynbench.py baseline --suite dyn-heldout --only-method dyninfer-true,stage2-true --markdown
+```
+
+| dataset | key | stocks P | stocks R | flows P | flows R | clouds | conserv | loops P | loops R | sign | lag | cascade | depth | decoy | dormant | skill 1 | skill h | bits | us/ev |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| workqueue held-out | 0.62 | 0.94 | 0.45 | 0.92 | 0.51 | 38/48 | 0.00 | 0.50 | 0.08 | 1.00 | 1.00 | 0/0 | 0.1/1.0 | 0 | 0/0 | 0.06 | 0.15 | 11459.93 | 462 |
+| autoscale held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 72/72 | 0.00 | 0.92 | 0.92 | 0.92 | 0.75 | 10/12 | 1.8/2.0 | 0 | 0/0 | 0.16 | 0.26 | 13884.60 | 1260 |
+| inventory held-out | 1.00 | 0.90 | 0.83 | 0.89 | 0.82 | 90/96 | 0.00 | 0.50 | 0.25 | 1.00 | 1.00 | 0/12 | 0.5/2.0 | 0 | 0/0 | -0.12 | 0.09 | 18551.95 | 674 |
+| accounts held-out | 0.50 | - | 0.00 | - | 0.00 | 0/48 | - | - | 0.00 | - | - | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.00 | 0.00 | 5223.05 | 392 |
+| fulfil held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 12/12 | 0.04 | -0.04 | 7732.60 | 570 |
+| farm held-out | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | -0.13 | 0.27 | 4942.42 | 363 |
+| lagged held-out | 0.83 | 0.89 | 0.55 | 0.77 | 0.46 | 30/36 | 0.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 0.5/1.0 | 0 | 0/0 | 0.15 | 0.19 | 7850.80 | 499 |
+| workqueue tuning | 0.62 | 0.94 | 0.47 | 0.93 | 0.52 | 38/48 | 0.00 | 0.50 | 0.08 | 1.00 | 1.00 | 0/0 | 0.1/1.0 | 0 | 0/0 | 0.07 | 0.16 | 11884.23 | 454 |
+| autoscale tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 72/72 | 0.00 | 0.75 | 0.75 | 1.00 | 0.92 | 6/12 | 1.5/2.0 | 0 | 0/0 | 0.19 | 0.31 | 13582.73 | 1228 |
+| inventory tuning | 1.00 | 0.93 | 0.89 | 0.93 | 0.88 | 92/96 | 0.00 | 0.70 | 0.50 | 1.00 | 1.00 | 4/12 | 1.0/2.0 | 0 | 0/0 | -0.12 | 0.12 | 17722.65 | 605 |
+| accounts tuning | 0.50 | - | 0.00 | - | 0.00 | 0/48 | - | - | 0.00 | - | - | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.00 | 0.00 | 5121.32 | 376 |
+| fulfil tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 12/12 | 0.03 | 0.12 | 7512.05 | 560 |
+| farm tuning | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 36/36 | 0.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | -0.11 | 0.21 | 4997.15 | 357 |
+| lagged tuning | 0.83 | 0.89 | 0.55 | 0.77 | 0.46 | 30/36 | 0.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 0.5/1.0 | 0 | 0/0 | 0.15 | 0.27 | 7835.18 | 497 |
+
+Given the answer key's projections (`dynbench.py`'s `dyninfer-true`, held-out seeds, time split, names; blind scored
+the same on every run), the range over the three seeds:
+
+| dataset | stocks P | stocks R | flows R | conserv | loops P | loops R | sign | lag | cascade | dormant | decoy | skill 1 | skill h |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| workqueue | 1.00 | 1.00 | 1.00 | 0.00 | 0.00 to 1.00 | 0.00 to 1.00 | 1.00 | 1.00 | | | 0 | 0.22 to 0.35 | 0.21 to 0.33 |
+| autoscale | 1.00 | 1.00 | 1.00 | 0.00 | 0.50 to 1.00 | 0.50 to 1.00 | 1.00 | 1.00 | 2/3 | | 0 | 0.05 to 0.15 | 0.06 to 0.22 |
+| inventory | 1.00 | 1.00 | 1.00 | 0.00 | 0.50 to 1.00 | 0.50 | 1.00 | 1.00 | 0/3 | | 0 | -0.25 to -0.11 | -0.10 to 0.07 |
+| accounts | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 | 1.00 | | | 0 | 0.00 to 0.01 | 0.00 to 0.05 |
+| fulfil | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 0.50 | 1.00 | 1.00 | | 3/3 | 0 | -0.03 to 0.08 | -0.44 to 0.08 |
+| farm | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 | 1.00 | | | 0 | 0.15 to 0.17 | 0.13 to 0.37 |
+| lagged | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 | 1.00 | | | 0 | 0.05 to 0.27 | 0.04 to 0.43 |
+
+What it says, against stage 2 (the table above):
+
+- **Loops and cascades are found** where the projections hold their valves: `farm` (the pool held full: 1.00) and
+  `autoscale` (0.92, 10 of 12 cascades, depth 1.8 of 2) on modelling2's projections; given the true projections every
+  case has its loops, `lagged`'s at its true lag (the sensor read 30 minutes late), `accounts`' onboarding loop among
+  them. Signs are right on every matched loop but one; no decoy is ever used (0 on all 168 runs).
+- **Quantities are found**: `inventory`'s units on hand (read off the stock gauge, with the shrinkage that adds up to two
+  units a day) and on order (the purchases' quantity), and the flow between them: stocks R 0.83 here (1.00 on the time
+  split, and given the true projections), where stage 2 never passed 0.67.
+- **Prediction beats persistence 6 bins ahead** on five of seven cases on modelling2's projections (0.09 to 0.27; level
+  on `accounts`, -0.04 on `fulfil`), where stage 2 was below it on five (-0.84 to -0.01); one bin ahead it beats it on
+  four. `inventory` stays below one bin ahead (-0.12): its
+  laws, fitted on 12 days with a promotion in them, overreach after it.
+- **Conservation stays exact** (0.00 everywhere) and **the dormant backlog is kept** (12/12), its retry loop not found:
+  it acts only once the carrier is back, a regime a loop fitted on decisions against stock levels cannot tell.
+- **What the projections cost**: `workqueue` and `lagged` lose their agents and workers to modelling2 on the time split
+  (key 0.50 and 0.67 to 0.83), and with them every loop (0.00 and 0.33); `inventory`'s planning loop has about 12
+  daily decisions to be learnt from and is found on some seeds only.
+- **The wrong root holds**: on `accounts` modelling2 keys the requests, which dyninfer drops as no stock (they are served
+  in a second), so it reports no stock at all (stocks P -, R 0.00) where stage 2 reported a spurious one (P 0.33); given
+  the customers' projection it finds all three stocks, all six flows and the loop. No layer above the projections can
+  make a customer out of the requests.

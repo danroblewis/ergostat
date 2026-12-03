@@ -1,0 +1,674 @@
+"""Control loops and cascades from the stocks, the flows and the decision records (layers 4 and 5 of the layered
+baseline, docs/proposals/joint-structure-search.md, stage 1).
+
+**A controller** is a family of events no projection takes that its valves follow: a flow whose events come within
+``WINDOW`` seconds after one of the family's events (``LINKED`` of them or more, ``LIFT`` times what chance gives) is
+that controller's valve. Its period is how often it decides (the shortest gap its records keep, ``period``).
+
+**Its decisions** (rule 3 of the proposal: a loop's decisions are events a valve made, or a decision event that names a
+setting) are the valves' counts each period, and the numbers its records carry that are neither a reading of a stock
+(``structure.readings``: those are what it sensed) nor a constant (its setpoint, kept as the loop's) nor a value
+another controller handed it (its setpoint, set from outside: the cascade's link).
+
+**A loop** is a controller whose decisions follow a stock's level at a lag (``LAGS``), out of sample: fitted on one
+half of the training time and judged on the other, both ways round (``oos2``), the slope's sign the same in both
+halves. The decisions are fitted as they are, where they were not capped by what the valve's source held (an action
+is often as much as there is), and where the controller acted at all (past a deadband); beside the setpoint it is
+handed, when it is handed one. Its sensor is the stock that predicts the decisions best, any stock (a quantity read off
+a gauge, a stock its reading tracks: owner's decision 7, or a gauge of a sum of stocks, read as the stock of its own
+unit it does not fill), with these held to:
+
+- a stock its own valves fill that its decisions predict better after them than before *follows* them (the agents a
+  staffing level calls in): what it acts on, never its sensor;
+- what its own records read (a reading logged beside each decision) is taken over a sensor that fits up to ``READ``
+  better: the record saying what it sensed;
+- a level it sets (a desired count, a target) that an integral controller moves by the error is fitted as its change
+  too, and the change is taken when nearly as good at a shorter lag (``INTEGRAL``);
+- of the lags that fit nearly alike (a slow stock), the shortest (``_shortest``);
+- a dormant stock's loop (the retry that empties a backlog once a failure is over) is fitted in sample when only one
+  half of the record moved it (``DORMANT_R2``), and said so.
+
+One controller is one loop, its valves together (their counts, and their net: launches less drains); a second only for
+a dormant stock one of its valves empties that the first sensor does not explain. A decoy cannot pass: a gauge no
+stock explains is no stock, and a series that only echoes a stock later decides nothing (no valve follows it, and no
+controller is handed it).
+
+**A cascade**: an outer controller with no valves of its own, whose decision a loop's controller is handed as its
+setpoint (the inner record carries the outer's value: it names the setting), and whose decisions themselves follow a
+stock (the outer loop). The outer acts on what its inner acts on.
+
+**The loop's lag** (the bench's ``lag_s``: from a change in the sensor to the actuator's effect): half the controller's
+period, the sensor's lag, and the actuation's delay (the time the valve's objects spend in states they always leave
+the same way before they settle: called agents coming on, instances booting, purchases in transit); an outer loop's
+adds its inner loop's.
+
+Everything here is inferred (invariant 11): each loop carries ``inferred: True`` and its evidence (the fit, the lag, the
+halves' slopes)."""
+
+from __future__ import annotations
+
+import math
+from bisect import bisect_left, bisect_right
+
+from . import stats
+from .record import Held, Record
+from .structure import fam_name
+
+WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds
+LINKED = 0.5           # ... for this share of the valve's events or more
+LIFT = 5.0             # ... and this many times what chance gives
+LAGS = (-60, -30, 0, 60, 120, 300, 600, 900, 1200, 1800, 2400, 3600, 5400, 7200, 10800, 14400)   # sensor lags (s);
+                       # a negative one: a record stamped before the changes it already saw (clocks differ), read
+                       # without the controller's own moves since its stamp
+GAIN = 0.05            # a sensor beside what the valve's source holds (and a handed setpoint) adds this much at least
+LEVEL = 0.8            # a decision number whose lag-one autocorrelation is this or more is a level (a setting that
+                       # an integral controller moves by the error), else an amount
+R2_MIN = 0.2           # a loop's decisions explained out of sample at least this much
+READ = 0.8             # a sensor the controller's own records read is taken over one that fits up to this much better
+DORMANT_R2 = 0.5       # a dormant stock's loop (exercised once: one half of the record never moves it) fitted in sample
+EQUAL = 0.9            # a value handed from one controller to another: equal at this share of the inner's records
+LEAST = 8              # decisions a loop needs at least
+INTEGRAL = 0.6         # an integral law taken over a level's when it explains this share of what the level does
+PHASE = 0.9            # a controller's records (or moves) this concentrated in phase keep to its period
+
+
+def link_valves(rec: Record, flows: dict) -> dict:
+    """``{family: [flow names]}``: each flow that follows a family's records closely enough, to its best family."""
+    out: dict = {}
+    span = rec.span()
+    times = {f: [rec.when[e] for e in rec.by_fam[f] if rec.when[e] <= rec.cut] for f in rec.other_fams}
+    for fn, x in flows.items():
+        ts = [t for t in x["times"] if t <= rec.cut]
+        if len(ts) < 3:
+            continue
+        cands = []
+        for fam, ds in times.items():
+            if not ds or fam in x["fams"]:
+                continue
+            hit, gap = 0, 0.0
+            for t in ts:
+                i = bisect_right(ds, t)
+                if i and t - ds[i - 1] <= WINDOW:
+                    hit += 1
+                    gap += t - ds[i - 1]
+            frac = hit / len(ts)
+            chance = min(1.0, len(ds) * WINDOW / span)
+            if frac >= LINKED and frac >= LIFT * chance:
+                cands.append((frac, -gap / max(1, hit), fam))
+        best = (0.0, None)
+        if cands:
+            top = max(c[0] for c in cands)            # of the families nearly as often just before it, the nearest
+            f = max((c for c in cands if c[0] >= top - 0.05), key=lambda c: c[1])
+            best = (f[0], f[2])
+        if best[1] is not None:
+            out.setdefault(best[1], []).append(fn)
+            x["valve"] = {"by": fam_name(best[1]), "linked": round(best[0], 3)}
+    return out
+
+
+def _phase(ts: list[float], P: float) -> float:
+    """How concentrated times are in phase modulo ``P`` (1: all at one phase of the period)."""
+    if not ts:
+        return 0.0
+    c = sum(math.cos(2 * math.pi * (t % P) / P) for t in ts)
+    s = sum(math.sin(2 * math.pi * (t % P) / P) for t in ts)
+    return math.hypot(c, s) / len(ts)
+
+
+def period(ts: list[float], acted: list[float] | None = None) -> float:
+    """How often a controller decides: the longest period its records (or, when it writes few, its valves' moves) keep
+    to one phase of (``PHASE``), tried among the gaps between them and their whole fractions (a controller that writes
+    a record only when it acts still acts on its tick); else the shortest gap that recurs (the 2nd percentile)."""
+    acted = sorted(acted or [])
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 1.0] + [b - a for a, b in zip(acted, acted[1:]) if b - a > 1.0]
+    if not gaps:
+        return 60.0
+    seen: dict = {}
+    for g in gaps:
+        seen[round(g)] = seen.get(round(g), 0) + 1
+    cands = set()
+    for g, n in sorted(seen.items(), key=lambda x: -x[1])[:20]:
+        if n >= 3:
+            cands |= {g / k for k in range(1, 11) if g / k >= 2.0}
+    on = ts if len(ts) >= LEAST else acted
+    for P in sorted(cands, reverse=True):
+        if _phase(on, P) >= PHASE:
+            return P
+    gaps.sort()
+    return max(1.0, gaps[min(len(gaps) - 1, max(2, len(gaps) // 50))])
+
+
+def oos2(rows: list[list[float]], y: list[float]) -> dict:
+    """Two-fold out-of-sample fit in time: each half fitted and judged on the other. ``r2`` against each fold's mean
+    from the other half; ``signs`` the slope of the first regressor in each half (0 where it did not move there)."""
+    n = len(y)
+    k = n // 2
+    if k < LEAST // 2:
+        return {"r2": -1.0}
+    halves = ((0, k), (k, n))
+    e = base = 0.0
+    signs = []
+    for a, b in ((0, 1), (1, 0)):
+        lo, hi = halves[a]
+        tl, th = halves[b]
+        tr, ty = rows[lo:hi], y[lo:hi]
+        moved = len({r[0] for r in tr}) > 1
+        w = stats.fit(tr, ty, 1e-3) if moved else [stats.mean(ty)] + [0.0] * len(rows[0])
+        signs.append(0 if not moved or abs(w[1]) < 1e-12 else (1 if w[1] > 0 else -1))
+        m = stats.mean(ty)
+        e += stats.sse(w, rows[tl:th], y[tl:th])
+        base += sum((v - m) ** 2 for v in y[tl:th])
+    w = stats.fit(rows, y, 1e-3)
+    r2 = 1.0 - e / base if base > 0 else -1.0
+    return {"r2": r2, "signs": signs, "w": w}
+
+
+def _net(counts: dict, flows: dict, firsts: set) -> tuple | None:
+    """A controller's valves as one action, each period: the ones that move the same way added, the others taken away,
+    oriented by the valve that brings objects in (from the cloud, or from the state its objects start in; else the
+    busiest). The same way: valves out of one stock, or into one; opposite: one fills what the other drains; else
+    by the sign of their counts' correlation (a launch and a drain are never in one period)."""
+    if len(counts) < 2:
+        return None
+    vs = sorted(counts, key=lambda v: -sum(counts[v]))
+    lead = next((v for v in vs if flows[v]["from"] is None or flows[v]["from"] in firsts), vs[0])
+    a = flows[lead]
+    y = list(counts[lead])
+    for v in vs:
+        if v == lead:
+            continue
+        b = flows[v]
+        if (a["from"] and a["from"] == b["from"]) or (a["to"] and a["to"] == b["to"]):
+            d = 1
+        elif (a["to"] and a["to"] == b["from"]) or (a["from"] and a["from"] == b["to"]):
+            d = -1
+        else:
+            d = 1 if stats.corr(counts[lead], counts[v]) >= 0 else -1
+        y = [p + d * q for p, q in zip(y, counts[v])]
+    return y, lead
+
+
+def _actions(rec: Record, fam: tuple, valves: list[str], flows: dict, reads: dict, P: float,
+             handed: dict, firsts: set = frozenset()) -> list[dict]:
+    """A controller's decisions as series: each valve's count (or units) each period, and each number its records carry
+    that is a decision (its level, and its change: an integral controller moves it by the error)."""
+    ts = [rec.when[e] for e in rec.by_fam[fam] if rec.when[e] <= rec.cut]
+    out = []
+    on = ts if len(ts) >= LEAST else sorted(t for v in valves for t in flows[v]["times"] if t <= rec.cut)
+    c = sum(math.cos(2 * math.pi * ((t - rec.t0) % P) / P) for t in on)
+    sn = sum(math.sin(2 * math.pi * ((t - rec.t0) % P) / P) for t in on)
+    phase = (math.atan2(sn, c) / (2 * math.pi) % 1.0) * P if on else 0.0
+    start = rec.t0 + phase - 1.0 - P
+    nb = int((rec.cut - start) // P)
+    if nb >= LEAST:
+        at = [start + k * P + 1.0 for k in range(nb)]
+        counts = {}
+        for fn in valves:
+            x = flows[fn]
+            q = [0.0] * nb
+            for i, t in enumerate(x["times"]):
+                k = int((t - start) // P)
+                if 0 <= k < nb:
+                    q[k] += x["qty"][i] if x.get("qty") else 1.0
+            if any(q):
+                counts[fn] = q
+                out.append({"what": f"flow:{fn}", "flow": fn, "at": at, "y": q})
+        net = _net(counts, flows, firsts)
+        if net:
+            out.append({"what": "net", "at": at, "y": net[0], "orient": net[1]})
+    for path in rec.paths(fam):
+        name = f"{fam_name(fam)}:{path}"
+        r = reads.get(name)
+        if r is not None and (r.get("stock") or r.get("aux")):
+            continue                                  # a reading: what it sensed
+        if (fam, path) in handed:
+            continue                                  # its setpoint, handed to it
+        pts = rec.field(fam, path, train_only=True)
+        if len(pts) < LEAST or len({v for _, v in pts}) < 3:
+            continue
+        at = [t for t, _ in pts]
+        y = [v for _, v in pts]
+        lv = level(y)
+        out.append({"what": f"field:{path}", "path": path, "at": at, "y": y, "level": lv})
+        if lv:
+            for m in (1, 3):
+                dy = [(y[i] - y[i - m]) / m for i in range(m, len(y))]
+                if len({round(v, 9) for v in dy}) >= 3:
+                    out.append({"what": f"change{m}:{path}", "path": path, "at": at[m - 1:len(y) - 1] if m > 1
+                                else at[:-1], "y": dy, "integral": True, "level": True})
+    return out
+
+
+def level(y: list[float]) -> bool:
+    """A level (it holds between decisions: a desired count, a target), not an amount (what one decision moved)."""
+    if len(y) < LEAST or sum(1 for v in y if v == 0) > len(y) / 2:
+        return False
+    return stats.corr(y[:-1], y[1:]) >= LEVEL
+
+
+def _sample(se, own, t: float, L: float) -> float | None:
+    """A stock as the controller read it ``L`` before ``t``; at a negative ``L`` (a record stamped before what it saw),
+    without the controller's own moves since ``t``."""
+    v = se.at(t - L)
+    if v is not None and L < 0 and own is not None:
+        v -= own.at(t - L) - own.at(t)
+    return v
+
+
+def _subsets(act: dict, src_col: list[float] | None) -> list[tuple[str, list[int]]]:
+    """The decisions a sensor is fitted on: all of them; for an amount (what one decision moved), those it was not
+    capped by what its valve's source held (an action is often as much as there is: ``min(waitlist, 10 - trials)``),
+    and those where it acted at all (a controller with a deadband acts only past it, then by the error)."""
+    n = len(act["y"])
+    out = [("all", list(range(n)))]
+    if act.get("level"):
+        return out
+    ys = act["y"]
+    free = [i for i in range(n) if src_col is not None and ys[i] < src_col[i] - 1e-9]
+    acting = [i for i in range(n) if ys[i] != 0]
+    if src_col is not None and LEAST <= len(free) < n:
+        out.append(("uncapped", free))
+    if LEAST <= len(acting) <= 0.7 * n:
+        out.append(("acting", acting))
+        both = [i for i in free if ys[i] != 0]
+        if src_col is not None and LEAST <= len(both) < len(acting):
+            out.append(("uncapped acting", both))
+    return out
+
+
+def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: dict) -> list[dict]:
+    """Each sensor (a stock, or a gauge of a sum of stocks) at each lag, for one decision series: the out-of-sample fit
+    on each subset of the decisions (``_subsets``), beside the setpoint handed to the controller when it is handed one.
+    A stock the controller's own valves move that the decisions predict better after them than it predicts them before
+    *follows* the decisions (the agents a staffing level calls in): it is what is acted on, never the sensor."""
+    out = []
+    src, sp, own = ctx.get("src"), ctx.get("sp"), ctx.get("own", {})
+    ends, P = ctx.get("ends", set()), ctx.get("period", 60.0)
+    ys, at = act["y"], act["at"]
+    cut = rec.cut
+    src_col = [_sample(sensors[src], own.get(src), t, 0.0) for t in at] if src in sensors else None
+    subsets = _subsets(act, src_col)
+    sp_col = [sp.at(t) or 0.0 for t in at] if sp is not None else None
+    base: dict = {}
+    for name, idx in subsets:
+        base[name] = oos2([[sp_col[i]] for i in idx], [ys[i] for i in idx])["r2"] if sp_col else 0.0
+    after: dict = {}
+    for s, se in sensors.items():
+        for L in lags:
+            col = [_sample(se, own.get(s), t, L) for t in at]
+            if len({c for c in col if c is not None}) < 2:
+                continue
+            best = None
+            for name, idx in subsets:
+                idx = [i for i in idx if col[i] is not None and at[i] - min(0.0, L) <= cut]
+                if len(idx) < LEAST:
+                    continue
+                rows = [[col[i]] + ([sp_col[i]] if sp_col else []) for i in idx]
+                f = oos2(rows, [ys[i] for i in idx])
+                if f["r2"] <= -0.5:
+                    continue
+                gain = f["r2"] - max(0.0, base[name])
+                if best is None or gain > best[1]:
+                    best = (f, gain, name, idx)
+            if s in ctx.get("dormant", set()) and (best is None or best[1] < GAIN):
+                idx = list(range(len(ys)))
+                w = stats.fit([[col[i]] for i in idx], ys, 1e-3)
+                tot = len(ys) * stats.var(ys)
+                r2 = 1.0 - stats.sse(w, [[col[i]] for i in idx], ys) / tot if tot > 0 else -1.0
+                if r2 >= DORMANT_R2:
+                    out.append({"sensor": s, "lag": L, "r2": r2, "gain": r2, "slope": w[1], "signs": [0, 0],
+                                "rows": "all, in sample (dormant)", "follows": False, "ok": True, "in_sample": True})
+                    continue
+            if best is None:
+                continue
+            f, gain, name, idx = best
+            ok = not (f["signs"][0] and f["signs"][1] and f["signs"][0] != f["signs"][1])
+            follows = False
+            if s in ends and ok and gain >= GAIN:
+                if (s, name) not in after:
+                    late = [i for i in idx if at[i] + P <= cut]        # read after it, never after the cut
+                    after[(s, name)] = max(oos2([[se.at(at[i] + F)] + ([sp_col[i]] if sp_col else []) for i in late],
+                                                [ys[i] for i in late])["r2"] for F in (P / 2, P))
+                follows = after[(s, name)] >= f["r2"]
+            out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
+                        "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows})
+    return _shortest(out)
+
+
+def _shortest(fits: list[dict], tol: float = 0.1) -> list[dict]:
+    """A sensor's fits across lags are often flat (a slow stock): of the lags whose fit is within ``tol`` of the
+    sensor's best (a share of it), the shortest is said, so a loop's lag is the least the record asks for."""
+    best: dict = {}
+    for f in fits:
+        if f["ok"] and f["r2"] > best.get(f["sensor"], -9.0):
+            best[f["sensor"]] = f["r2"]
+    keep = {}
+    for f in fits:
+        if not f["ok"] or f["r2"] < best[f["sensor"]] * (1 - tol):
+            continue
+        k = f["sensor"]
+        if k not in keep or abs(f["lag"]) < abs(keep[k]["lag"]):
+            keep[k] = f
+    for f in keep.values():
+        f["r2_best"] = best[f["sensor"]]
+    return [f for f in fits if not f["ok"]] + list(keep.values())
+
+
+def handed_values(rec: Record, reads: dict) -> dict:
+    """``{(inner family, path): (outer family, path)}``: a value one controller's records carry that another's records
+    set (equal, held, at ``EQUAL`` of the inner's records or more): the setting handed down a cascade."""
+    series = {}
+    for fam in rec.other_fams:
+        for path in rec.paths(fam):
+            r = reads.get(f"{fam_name(fam)}:{path}")
+            if r is not None and (r.get("stock") or r.get("aux")):
+                continue                             # a reading two records share is a gauge, not a setting
+            pts = rec.field(fam, path, train_only=True)
+            if len(pts) >= LEAST and len({v for _, v in pts}) >= 3:
+                series[(fam, path)] = pts
+    out = {}
+    for (fa, pa), pts in series.items():
+        for (fb, pb), qts in series.items():
+            if fa == fb:
+                continue
+            h = Held(qts)
+            hit = n = 0
+            for t, v in pts:
+                u = h.at(t)
+                if u is None:
+                    continue
+                n += 1
+                hit += abs(u - v) <= 1e-9 * max(1.0, abs(v))
+            if n >= LEAST and hit >= EQUAL * n and qts[0][0] <= pts[-1][0]:
+                # the earlier-stamped is the setter: the outer decides, the inner reads it after
+                lead = stats.mean([t - (h.times[bisect_right(h.times, t) - 1]) for t, _ in pts if h.at(t) is not None])
+                if lead >= 0:
+                    out[(fa, pa)] = (fb, pb)
+    # a pair both ways is one value: the setter is the one whose records come first more often
+    for k, v in list(out.items()):
+        if out.get(v) == k:
+            a = rec.field(k[0], k[1], True)
+            b = rec.field(v[0], v[1], True)
+            if len(a) > len(b) or (len(a) == len(b) and a[0][0] > b[0][0]):
+                out.pop(v, None)
+            else:
+                out.pop(k, None)
+    return out
+
+
+def residence(rec: Record, model: dict) -> dict:
+    """Each count stock's mean residence (s) and the share of its objects that leave it by its main way out, with that
+    flow; a quantity stock's units likewise."""
+    out = {}
+    flows = model["flows"]
+    for s, x in model["stocks"].items():
+        se = x["series"]
+        se._built()
+        area, last, lv, ins = 0.0, rec.t0, se.initial, 0.0
+        for (t, d), v in zip(se.pts, se.cum):
+            if t > rec.cut:
+                break
+            area += lv * (t - last)
+            last, lv = t, v
+            ins += max(0.0, d)
+        area += lv * max(0.0, rec.cut - last)
+        outs = {}
+        for fn, f in flows.items():
+            if f["from"] == s:
+                outs[fn] = sum(f["qty"][i] if f.get("qty") else 1.0 for i, t in enumerate(f["times"]) if t <= rec.cut)
+        tot = sum(outs.values())
+        main = max(outs, key=outs.get) if outs else None
+        out[s] = {"stay": area / ins if ins else None, "main": main, "share": outs[main] / tot if tot else 0.0}
+    return out
+
+
+def actuation(model: dict, res: dict, flow: str, sensor: str) -> float:
+    """The valve's delay to its effect: the time its objects spend in the states after it that they always leave the
+    same way (and not by a valve), until they reach the sensor, the cloud or a state they settle in."""
+    flows = model["flows"]
+    s = flows[flow]["to"]
+    total, seen = 0.0, set()
+    while s is not None and s != sensor and s not in seen:
+        seen.add(s)
+        r = res.get(s)
+        if not r or r["stay"] is None or r["share"] < 0.9 or flows.get(r["main"], {}).get("valve"):
+            break
+        total += r["stay"]
+        s = flows[r["main"]]["to"]
+    return total
+
+
+def infer(rec: Record, model: dict) -> dict:
+    """The loops and cascades: ``{name: loop}`` (also kept as ``model["loops"]``), and the controllers looked at."""
+    flows, stocks, reads = model["flows"], model["stocks"], model["readings"]
+    valves = link_valves(rec, flows)
+    handed = handed_values(rec, reads)
+    res = residence(rec, model)
+    ctrl = {}
+    span = rec.span()
+    sensors = {n: x["series"] for n, x in stocks.items()}
+    firsts = set()                       # the state each projection's objects start in
+    for p in rec.projections:
+        if p.get("first"):
+            st = max(p["first"], key=p["first"].get)
+            firsts.add(f"{p['name']}:{st}")
+    for n, r in reads.items():           # a gauge of a sum of stocks (the inventory position) may be what is read
+        if r.get("aux"):
+            sensors[f"aux:{n}"] = r["held"]
+    common: dict = {}                     # a constant every family carries (a schema number) is no one's setpoint
+    for fam in rec.by_fam:
+        for path in rec.paths(fam):
+            vs = {v for _, v in rec.field(fam, path, True)}
+            if len(vs) == 1:
+                common[(path, next(iter(vs)))] = common.get((path, next(iter(vs))), 0) + 1
+    for fam in rec.other_fams:
+        ts = [rec.when[e] for e in rec.by_fam[fam] if rec.when[e] <= rec.cut]
+        if len(ts) < LEAST:
+            continue
+        mine = valves.get(fam, [])
+        P = period(ts, [t for v in mine for t in flows[v]["times"] if t <= rec.cut])
+        lags = sorted({L for L in LAGS if L <= span / 10} | {k * P for k in (1, 2, 3) if k * P <= span / 10})
+        acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts)
+        if not acts:
+            continue
+        consts = {}
+        for path in rec.paths(fam):
+            vs = {v for _, v in rec.field(fam, path, True)}
+            if len(vs) == 1 and common.get((path, next(iter(vs))), 0) < len(rec.other_fams) / 2:
+                consts[path] = next(iter(vs))
+        cx = {**_context(rec, fam, mine, flows, handed), "period": P,
+              "dormant": {n for n, x in stocks.items() if x.get("dormant")}}
+        fits = {a["what"]: _fit_sensor(rec, a, sensors, lags, cx) for a in acts}
+        read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
+        read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
+        ctrl[fam] = {"period": P, "acts": acts, "fits": fits, "valves": valves.get(fam, []), "consts": consts,
+                     "records": len(ts), "read": read, "dormant": cx["dormant"]}
+    loops: dict = {}
+    # the controllers with valves of their own: the loops
+    for fam, c in ctrl.items():
+        if not c["valves"]:
+            continue
+        for lp in _loops_of(fam, c, flows):
+            lp["sensor"], via = resolve(lp["sensor"], model, {flows[v]["to"] for v in lp["valves"]})
+            if via:
+                lp["reads"] = via
+            lp["acts_on"] += acts_stocks(lp, flows)
+            lp["lag_s"] = c["period"] / 2 + lp["sensor_lag"] + max(
+                (actuation(model, res, v, lp["sensor"]) for v in lp["valves"]), default=0.0)
+            loops[lp["name"]] = lp
+    # cascades: an outer controller (no valves) whose decision an inner loop's controller is handed
+    for (fi, pi), (fo, po) in handed.items():
+        inner = [lp for lp in loops.values() if lp["decides"] == fam_name(fi)]
+        c = ctrl.get(fo)
+        if not inner or c is None or c["valves"]:
+            continue
+        acts = [a for a in c["acts"] if a.get("path") == po]
+        acted = {x for lp in inner for x in lp["acts_on"] if not x.startswith(("flow:", "loop:"))}
+        acted |= {lp["sensor"] for lp in inner} | {f"aux:{lp['reads']['gauge']}" for lp in inner if lp.get("reads")}
+        acted |= downstream(model, [v for lp in inner for v in lp["valves"]])
+        best = _best(acts, c["fits"], acted, c.get("read"))   # an outer loop never senses what its inner loops move
+        if best is None:
+            continue
+        a, f = best
+        sensor, via = resolve(f["sensor"], model)
+        name = f"loop:{fam_name(fo)}"
+        acts_on = []
+        for lp in inner:
+            acts_on += [x for x in lp["acts_on"] if x not in acts_on]
+            lp["setpoint"] = {"loop": name}
+            lp["setpoint_from"] = {"family": fam_name(fo), "path": po, "handed_as": pi}
+        loops[name] = {"name": name, "decides": fam_name(fo), "sensor": sensor, "sensor_lag": f["lag"],
+                       **({"reads": via} if via else {}),
+                       "setpoint": None, "acts_on": [f"loop:{lp['name']}" for lp in inner] + acts_on,
+                       "valves": [], "sign": 1 if f["slope"] > 0 else -1, "inferred": True,
+                       "lag_s": c["period"] / 2 + f["lag"] + max(lp["lag_s"] for lp in inner),
+                       "period_s": c["period"], "evidence": {"action": a["what"], "r2": round(f["r2"], 4),
+                                                             "slope": f["slope"], "halves": f["signs"]}}
+    model["loops"] = loops
+    model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
+                                          "records": c["records"]} for f, c in ctrl.items()}
+    model["handed"] = {f"{fam_name(a[0])}:{a[1]}": f"{fam_name(b[0])}:{b[1]}" for a, b in handed.items()}
+    return loops
+
+
+def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: dict) -> dict:
+    """What a controller's decisions are fitted beside: its main valve's source stock, the setpoint it is handed (the
+    outer record's value, held), and its own valves' moves on each stock (to read a stock as it saw it)."""
+    from .record import Series
+    own: dict = {}
+    for v in valves:
+        x = flows[v]
+        for s, sg in ((x["from"], -1), (x["to"], 1)):
+            if s:
+                se = own.setdefault(s, Series())
+                for i, t in enumerate(x["times"]):
+                    se.add(t, sg * (x["qty"][i] if x.get("qty") else 1.0))
+    src = None
+    by = sorted((v for v in valves if flows[v]["from"]), key=lambda v: -len(flows[v]["times"]))
+    if by:
+        src = flows[by[0]]["from"]
+    sp = None
+    for (fi, pi), (fo, po) in handed.items():
+        if fi == fam:
+            sp = Held(rec.field(fo, po))
+    ends = {flows[v]["to"] for v in valves if flows[v]["to"]}        # what its valves fill
+    return {"src": src, "sp": sp, "own": own, "ends": ends}
+
+
+def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | None = None) -> tuple | None:
+    """The decision series and sensor fit that explain a controller best. A level (a desired count, a target) that an
+    integral controller moves by the error is fitted both as a level and as its change; the change is taken when it
+    explains ``INTEGRAL`` of what the level does at a shorter lag (the level then follows the error late only because
+    it sums it)."""
+    per = {}
+    for a in acts:
+        for f in fits.get(a["what"], []):
+            if avoid and f["sensor"] in avoid:
+                continue
+            if f["ok"] and f["r2"] >= R2_MIN and (a["what"] not in per or f["r2"] > per[a["what"]][1]["r2"]):
+                per[a["what"]] = (a, f)
+    for w, (a, f) in list(per.items()):
+        if not w.startswith("field:") or not a.get("level"):
+            continue
+        ch = [per[k] for k in per if k.startswith("change") and per[k][0].get("path") == a.get("path")]
+        if any(cf["r2"] >= INTEGRAL * f["r2"] and cf["lag"] < f["lag"] for _, cf in ch):
+            del per[w]
+    best = max(per.values(), key=lambda p: p[1]["r2"], default=None)
+    if best is None or not read or best[1]["sensor"] in read:
+        return best
+    # what its own records say it read (the reading it logs beside each decision) is the strongest evidence of its
+    # sensor: taken when its fit is near the best
+    near = []
+    for a in acts:
+        for f in fits.get(a["what"], []):
+            if f["ok"] and f["sensor"] in read and f["r2"] >= READ * best[1]["r2"] and not (avoid and f["sensor"] in avoid):
+                near.append((a, f))
+    return max(near, key=lambda p: p[1]["r2"], default=best)
+
+
+def downstream(model: dict, valves: list[str]) -> set:
+    """The stocks the valves fill and every stock their objects or units go on to by the flows after them."""
+    flows = model["flows"]
+    out, todo = set(), [flows[v]["to"] for v in valves if flows[v]["to"]]
+    while todo:
+        s = todo.pop()
+        if s in out:
+            continue
+        out.add(s)
+        todo += [f["to"] for f in flows.values() if f["from"] == s and f["to"]]
+    return out
+
+
+def resolve(sensor: str, model: dict, fills: set | None = None) -> tuple[str, dict | None]:
+    """A loop's sensor as a stock: a gauge of a sum of stocks is read as the stock that moves it most (its weight times
+    its spread) among those the loop's valves do not fill (what it fills follows its decisions), with the gauge kept as
+    what the controller read (owner's decision 7)."""
+    if not sensor.startswith("aux:"):
+        return sensor, None
+    r = model["readings"][sensor[4:]]
+    ts = r["times"]
+    best = (-1.0, sensor)
+    terms = {st: w for st, w in r["aux"]["of"].items() if st in model["stocks"] and st not in (fills or set())}
+    unit = {st: w for st, w in terms.items() if abs(abs(w) - 1.0) <= 0.35}     # the gauge's own unit first
+    for st, w in (unit or terms).items():
+        lv = [model["stocks"][st]["series"].at(t) for t in ts]
+        v = abs(w) * math.sqrt(stats.var(lv))
+        if v > best[0]:
+            best = (v, st)
+    return best[1], {"gauge": sensor[4:], "sum_of": r["aux"]["of"]}
+
+
+def _loops_of(fam: tuple, c: dict, flows: dict) -> list[dict]:
+    """One loop a controller, on the sensor that explains its decisions best; a second only where one of its valves
+    empties a dormant stock of its own that the first sensor does not explain (a dispatcher that books what is packed
+    and releases what is held once the carrier is back: the retry loop)."""
+    main = _best(c["acts"], c["fits"], read=c.get("read"))
+    if main is None:
+        return []
+    groups: dict = {}
+    ms = main[1]["sensor"]
+    for a in c["acts"]:
+        fs = [f for f in c["fits"].get(a["what"], []) if f["ok"]]
+        if not fs:
+            continue
+        own = max(fs, key=lambda f: f["r2"])
+        on_main = max((f for f in fs if f["sensor"] == ms), key=lambda f: f["r2"], default=None)
+        ends = {flows[a["flow"]]["from"], flows[a["flow"]]["to"]} if a.get("flow") else set()
+        if (own["sensor"] != ms and own["sensor"] in ends and own["sensor"] in c["dormant"] and own["r2"] >= R2_MIN
+                and (on_main is None or on_main["r2"] < R2_MIN)):
+            groups.setdefault(own["sensor"], []).append((a, own))
+        elif on_main is not None and on_main["r2"] >= R2_MIN:
+            groups.setdefault(ms, []).append((a, on_main))
+    out = []
+    for s, xs in groups.items():
+        best_a, best_f = max(xs, key=lambda p: p[1]["r2"])
+        vs = [a["flow"] for a, _ in xs if a.get("flow")]
+        if s == main[1]["sensor"]:          # the controller's valves that follow no other sensor act with this loop
+            others = {a.get("flow") for k, ys in groups.items() if k != s for a, _ in ys}
+            vs = list(dict.fromkeys(vs + [v for v in c["valves"] if v not in others]))
+        if not vs:
+            continue
+        sign = 1 if best_f["slope"] > 0 else -1
+        name = f"loop:{fam_name(fam)}" + ("" if s == main[1]["sensor"] else f":{s}")
+        out.append({"name": name, "decides": fam_name(fam), "sensor": s, "sensor_lag": best_f["lag"],
+                    "setpoint": _setpoint(c), "acts_on": [f"flow:{v}" for v in vs], "valves": vs, "sign": sign,
+                    "period_s": c["period"], "inferred": True,
+                    "evidence": {"action": best_a["what"], "r2": round(best_f["r2"], 4), "slope": best_f["slope"],
+                                 "halves": best_f["signs"], "decisions": len(best_a["y"])}})
+    return out
+
+
+def _setpoint(c: dict) -> float | None:
+    """A constant its records carry is likely its setpoint (the limit, the target); none: implied by the fit."""
+    vs = [v for v in c["consts"].values() if v != 0]
+    return vs[0] if len(vs) == 1 else None
+
+
+def acts_stocks(loop: dict, flows: dict) -> list[str]:
+    """The stocks a loop's valves move (other than its sensor), for its ``acts_on``."""
+    out = []
+    for v in loop["valves"]:
+        for s in (flows[v]["from"], flows[v]["to"]):
+            if s and s != loop["sensor"] and s not in out:
+                out.append(s)
+    return out

@@ -11,7 +11,10 @@ dict, every part optional:
                        "moves": [[TIME, QTY], ...] or [TIME, ...]}},
      "loops":  {NAME: {"sensor": STOCK, "setpoint": NUMBER|{"loop": OUTER},   # a cascade: an outer loop sets it
                        "acts_on": [STOCK | "flow:NAME" | "loop:NAME", ...], "sign": +1|-1, "lag_s": SECONDS}},
-     "predict": f(t_end, h, step) -> {STOCK: [LEVEL at t_end + k*step for k in 1..h]}}
+     "predict": f(t_end, h, step) -> {STOCK: [LEVEL at t_end + k*step for k in 1..h]},
+     "bits": NUMBER}                                               # the method's own joint score (fewer is better:
+                                                                   #   docs/proposals/joint-structure-search.md s.3),
+                                                                   #   passed through as the ``bits`` column
 
 ``predict`` must use only the events up to ``t_end`` (the bench trusts it, as it trusts a method to infer from
 ``events`` only): a measured input after ``t_end`` (tomorrow's arrivals) is not known yet and has to be forecast.
@@ -291,7 +294,8 @@ def score(truth: dict, got: dict | None, cut_time: float | None = None) -> dict:
                "cascades_true": len(truth.get("cascades", [])), "cascades_found": len(found_pairs),
                "depth_true": truth.get("depth", 0), "depth_found": depth, "decoy_used": decoy_used,
                "skill_1": sk1, "skill_h": skh, "horizon": h,
-               "dormant_true": len(dormant), "dormant_kept": sum(1 for t in dormant if t in kept)}
+               "dormant_true": len(dormant), "dormant_kept": sum(1 for t in dormant if t in kept),
+               "bits": got.get("bits") if isinstance(got.get("bits"), int | float) else None}
     detail = {"stocks": match, "to_sink": to_sink, "to_decoy": to_decoy, "flows": fmatch, "flow_r": flow_r,
               "loops": lmatch, "cascades": found_pairs, "skill": per}
     return {"summary": summary, "detail": detail}
@@ -318,7 +322,7 @@ def oracle(truth: dict) -> dict:
 
 
 COLS = ("stocks P", "stocks R", "flows P", "flows R", "clouds", "conserv", "loops P", "loops R", "sign", "lag",
-        "cascade", "depth", "decoy", "dormant", "skill 1", "skill h")
+        "cascade", "depth", "decoy", "dormant", "skill 1", "skill h", "bits")
 
 
 def cells(s: dict | None) -> list:
@@ -328,7 +332,7 @@ def cells(s: dict | None) -> list:
     return [s["stocks_P"], s["stocks_R"], s["flows_P"], s["flows_R"], f"{s['clouds_inferred']}/{s['clouds_true']}",
             s["conserv"], s["loops_P"], s["loops_R"], s["sign_ok"], s["lag_ok"],
             f"{s['cascades_found']}/{s['cascades_true']}", f"{s['depth_found']}/{s['depth_true']}", s["decoy_used"],
-            f"{s.get('dormant_kept', 0)}/{s.get('dormant_true', 0)}", s["skill_1"], s["skill_h"]]
+            f"{s.get('dormant_kept', 0)}/{s.get('dormant_true', 0)}", s["skill_1"], s["skill_h"], s.get("bits")]
 
 
 def mean_cells(summaries: list) -> list:
@@ -347,4 +351,4 @@ def mean_cells(summaries: list) -> list:
             f"{sum(s['cascades_found'] for s in xs)}/{sum(s['cascades_true'] for s in xs)}",
             f"{m('depth_found'):.1f}/{m('depth_true'):.1f}", sum(s["decoy_used"] for s in xs),
             f"{sum(s.get('dormant_kept', 0) for s in xs)}/{sum(s.get('dormant_true', 0) for s in xs)}", m("skill_1"),
-            m("skill_h")]
+            m("skill_h"), m("bits")]

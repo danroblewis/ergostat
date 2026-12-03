@@ -5,13 +5,15 @@ dynamics datasets (``dyngen.py``). See README.md (*Dynamics*).
     python3 dynbench.py baseline  [--suite dyn-tuning] [--size small] [--conditions names,blind] [--splits all,time]
                                   [--markdown] [--detail]
 
-``baseline`` runs three rows on each dataset, none of which needs a budget:
+``baseline`` runs four rows on each dataset, none of which needs a budget:
 
 - ``persistence``: the true stocks themselves, read off the answer key's projections and quantities, no flows, no
   loops, predicting that nothing changes (skill 0 by construction: the floor every layer must beat);
 - ``stage2-true``: ``dynbase.on_true_projections``: modelling_least_squares stage 2 (``lsqdynamics``) given the answer
   key's projections: each true projection's states as stocks, transitions as flows, laws fitted on the training events.
   What stage 2 reaches with perfect projections;
+- ``dyninfer-true``: the layered baseline of the joint structure search (stage 1, ``ergostat/numbers/dyninfer``) given
+  the answer key's projections: its stocks of states and quantities, flows, loops and cascades, and its predictor;
 - ``oracle``: the answer key itself (``dynscore.oracle``), the ceiling.
 
 The layered baseline on inferred projections (modelling_least_squares with its stage 2) runs through compare.py:
@@ -44,6 +46,15 @@ def persistence(truth_dyn: dict) -> dict:
     return {"stocks": o["stocks"], "flows": {}, "loops": {}, "predict": predict}
 
 
+def dyninfer_true(events: list[dict], truth: dict, cut: float | None) -> dict:
+    """Stage 1 (``ergostat/numbers/dyninfer``) given the answer key's projections: what the layered baseline reaches
+    with perfect projections, so its dynamics errors are told apart from modelling2's projection errors."""
+    if str(dynbase.REPO) not in sys.path:
+        sys.path.insert(0, str(dynbase.REPO))
+    from ergostat.numbers import dyninfer
+    return dyninfer.bench(dyninfer.infer(events, dynbase.true_projections(events, truth), cut))
+
+
 def rows(a) -> list:
     out = []
     for kind, case, seed in bench.datasets(a.suite):
@@ -61,6 +72,7 @@ def rows(a) -> list:
                 fit_cut = cut_time if split == "time" else None
                 for name, got in (("persistence", lambda: persistence(td)),
                                   ("stage2-true", lambda: dynbase.on_true_projections(evs, truth, fit_cut)),
+                                  ("dyninfer-true", lambda: dyninfer_true(evs, truth, fit_cut)),
                                   ("oracle", lambda: dynscore.oracle(td))):
                     if a.only_method and name not in a.only_method.split(","):
                         continue
@@ -98,8 +110,9 @@ def main() -> None:
     ap.add_argument("--data", default=str(HERE / "data"))
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--detail", action="store_true")
+    ap.add_argument("--only-method", dest="only", default=None, help="these rows only (comma-separated)")
     a = ap.parse_args()
-    a.only_method = "oracle" if a.command == "selfcheck" else None
+    a.only_method = "oracle" if a.command == "selfcheck" else a.only
     rs = rows(a)
     print(table(rs, a.markdown))
     if a.detail:

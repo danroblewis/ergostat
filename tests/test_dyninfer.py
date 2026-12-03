@@ -1,0 +1,174 @@
+"""dyninfer (ergostat/numbers/dyninfer), the layered baseline of the joint structure search (stage 1): stocks of states
+and of quantities, flows that conserve, loops from the decision records and the valves (a decoy never one), cascades
+from a value handed down, a predictor that never reads after its origin, the bits score, and everything marked
+inferred. On small records from the dynamics bench's generator (research/projection-inference/bench/dyngen.py), given
+the answer key's projections (what modelling2 would have to find), names hashed or not."""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+from ergostat.numbers import dyninfer
+from ergostat.numbers.dyninfer import bits, laws, record, structure
+
+BENCH = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench"
+sys.path.insert(0, str(BENCH))
+
+import dyngen  # noqa: E402
+import dynscore  # noqa: E402
+
+
+def _record(case: str, seed: int = 7, n: int = 5000, blind: bool = False):
+    recs, key, dyn = dyngen.make(case, seed, n)
+    events, projections = [], {}
+    for i, (t, src, typ, data, of) in enumerate(recs):
+        eid = f"e{i:06d}"
+        if blind:
+            src, typ = f"s{hash(src) % 997}", f"t{hash(typ) % 997}"
+            data = {f"f{abs(hash(k)) % 10007}": v for k, v in data.items()}
+        events.append({"id": eid, "time": dyngen.T0 + t, "type": typ, "source": src, "item": None, "data": data})
+        for ty, o, s in of:
+            projections.setdefault(ty, {}).setdefault(eid, {})[str(o)] = s
+    ps = [{"name": ty, "members": m} for ty, m in projections.items()]
+    cut = events[int(len(events) * 0.6) - 1]["time"]
+    return events, ps, dyn, cut
+
+
+@pytest.fixture(scope="module")
+def runs():
+    out = {}
+    for case in ("workqueue", "autoscale", "inventory", "farm", "lagged", "fulfil", "accounts"):
+        events, ps, dyn, cut = _record(case)
+        m = dyninfer.infer(events, ps, cut)
+        out[case] = (m, dyn, cut, dynscore.score(dyn, dyninfer.bench(m), cut)["summary"])
+    return out
+
+
+def test_series_reads_the_level_at_any_moment():
+    se = record.Series(2.0)
+    for t, d in ((10, 1), (5, 1), (10, -1), (20, 3)):
+        se.add(t, d)
+    assert [se.at(t) for t in (0, 5, 9, 10, 25)] == [2.0, 3.0, 3.0, 3.0, 6.0]
+    assert se.grid(0.0, 10.0, 3) == [3.0, 3.0, 6.0]
+    assert record.numbers({"a": 1, "b": {"c": 2.5, "d": True, "e": "x"}, "f": [1]}) == {"a": 1.0, "b.c": 2.5}
+
+
+def test_stocks_and_flows_conserve_and_are_marked_inferred(runs):
+    for case, (m, dyn, cut, s) in runs.items():
+        assert s["conserv"] in (0, 0.0, None), case
+        assert all(x.get("inferred") for x in m["stocks"].values()), case
+        assert all(x.get("inferred") for x in m["flows"].values()), case
+        assert all(x.get("inferred") for x in m["loops"].values()), case
+        assert s["stocks_P"] == 1.0 and s["stocks_R"] == 1.0, (case, s["stocks_P"], s["stocks_R"])
+
+
+def test_quantity_stocks_are_read_off_a_gauge_and_carried_by_objects(runs):
+    m, dyn, cut, s = runs["inventory"]
+    q = {n: x for n, x in m["stocks"].items() if x["kind"] == "quantity"}
+    assert len(q) == 2                                  # units on hand (the gauge), units on order (purchases' qty)
+    gauged = next(x for x in q.values() if x["of"].get("reading"))
+    assert gauged["evidence"]["explained"] >= structure.EXPLAINED
+    assert {t["sign"] for t in gauged["of"]["terms"]} == {1, -1}
+    carried = next(x for x in q.values() if x["of"].get("sum"))
+    assert any(f["from"] in q and f["to"] in q for f in m["flows"].values())     # on order -> on hand: one flow
+    assert s["flows_R"] == 1.0 and carried["of"]["states"]
+
+
+def test_a_gauge_of_a_sum_of_stocks_is_no_stock(runs):
+    m, *_ = runs["inventory"]
+    aux = [r for r in m["readings"].values() if r.get("aux")]
+    assert aux and all(r["stock"] is None for r in aux)          # the controller's position: on hand + on order - owed
+
+
+def test_requests_served_in_a_second_are_no_stock(runs):
+    m, dyn, cut, s = runs["accounts"]
+    assert m["transient"] and all(t not in m["stocks"] for t in m["transient"])
+    assert s["stocks_P"] == 1.0
+
+
+def test_the_dormant_backlog_is_kept_and_marked(runs):
+    m, dyn, cut, s = runs["fulfil"]
+    assert s["dormant_kept"] == s["dormant_true"] == 1
+    assert any(x.get("dormant") for x in m["stocks"].values())
+    assert not any(x.get("dormant") for n, x in runs["autoscale"][0]["stocks"].items())   # booting: busy, not dormant
+
+
+@pytest.mark.parametrize("case", ["workqueue", "farm", "lagged", "accounts", "autoscale", "inventory"])
+def test_loops_are_found_with_their_sign_and_lag(runs, case):
+    m, dyn, cut, s = runs[case]
+    assert s["loops_R"] == 1.0 and s["loops_P"] == 1.0, (case, s["loops_R"], s["loops_P"])
+    assert s["sign_ok"] == 1.0, case
+    assert s["decoy_used"] == 0, case
+    for lp in m["loops"].values():
+        ev = lp["evidence"]
+        assert ev["r2"] >= 0.2 and lp["sensor"] in m["stocks"]
+
+
+def test_the_late_sensor_is_read_late(runs):
+    m, dyn, cut, s = runs["lagged"]
+    lp = next(iter(m["loops"].values()))
+    assert 1200 <= lp["sensor_lag"] <= 2400 and s["lag_ok"] == 1.0
+
+
+def test_cascades_from_a_value_handed_down(runs):
+    for case in ("autoscale", "inventory"):
+        m, dyn, cut, s = runs[case]
+        assert s["cascades_found"] == 1 and s["depth_found"] == 2, case
+        inner = [lp for lp in m["loops"].values() if isinstance(lp["setpoint"], dict)]
+        assert inner and inner[0]["setpoint_from"]["handed_as"]
+
+
+def test_a_decoy_is_never_a_sensor(runs):
+    for case, (m, dyn, cut, s) in runs.items():
+        assert s["decoy_used"] == 0, case
+        sensors = {lp["sensor"] for lp in m["loops"].values()}
+        reads = {r["stock"] for r in m["readings"].values() if r.get("stock")}
+        assert sensors <= set(m["stocks"]), case
+        assert not any(n.startswith("q:") and n not in reads for n in sensors), case
+
+
+def test_names_hashed_change_nothing():
+    a = _record("farm")
+    b = _record("farm", blind=True)
+    sa = dynscore.score(a[2], dyninfer.bench(dyninfer.infer(*a[:2], a[3])), a[3])["summary"]
+    sb = dynscore.score(b[2], dyninfer.bench(dyninfer.infer(*b[:2], b[3])), b[3])["summary"]
+    for k in ("stocks_R", "flows_R", "loops_R", "sign_ok", "lag_ok", "skill_1"):
+        assert sa[k] == sb[k], k
+
+
+def test_the_predictor_reads_nothing_after_its_origin():
+    events, ps, dyn, cut = _record("workqueue")
+    m = dyninfer.infer(events, ps, cut)
+    t = cut + 6 * 3600
+    early = [e for e in events if e["time"] <= t]
+    m2 = dyninfer.infer(early, ps, cut)                       # the same, the record after the origin never there
+    a = m["predict"](t, 6, 900.0)
+    b = m2["predict"](t, 6, 900.0)
+    for s in a:
+        assert all(math.isclose(x, y, abs_tol=1e-9) for x, y in zip(a[s], b[s])), s
+
+
+def test_skill_beats_persistence_where_the_loops_are(runs):
+    for case in ("workqueue", "lagged", "farm"):
+        assert runs[case][3]["skill_h"] > 0.0, case
+
+
+def test_bits_add_up_and_count_the_extremes(runs):
+    m, *_ = runs["farm"]
+    b = m["bits"]
+    assert math.isclose(b["total"], b["data"] + b["structure"] + b["extremes"]["bits"], abs_tol=0.5)
+    assert set(b["by_layer"]) >= {"flows", "unexplained", "readings", "conservation", "stocks", "flow_laws", "loops"}
+    assert b["by_layer"]["conservation"] == 0.0                 # the stocks conserve: their residual costs nothing
+    stronger = bits.score(m["record"], m, b_loop=b["b_loop"] + 10)
+    assert stronger["total"] < b["total"]                        # the survivorship prior discounts each loop
+
+
+def test_bounded_state_on_a_long_record():
+    events, ps, dyn, cut = _record("farm", n=12000)
+    m = dyninfer.infer(events, ps, cut)
+    g = laws.Grid(m["record"], m, 60.0)
+    assert g.ntrain - g.lo <= laws.MOST

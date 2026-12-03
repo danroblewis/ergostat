@@ -1,0 +1,181 @@
+"""The event record as dyninfer reads it: one pass over the events, each kept as its time, its family (source and
+type) and its numeric values (every number under ``data``, by path), and the projections' members folded into each
+object's moves. Values only: no field's name is ever read for its meaning, so the inference is the same name-blind.
+
+``Series`` is a level kept as its changes (sorted times and the running level after each), read at any time by bisection:
+the stocks, the readings and the decision fields are all ``Series``. Standard library only."""
+
+from __future__ import annotations
+
+import math
+from bisect import bisect_right
+
+LEAST_STATES = 2                 # a projection with fewer distinct states holds no stock (it is about no change)
+
+
+def numbers(data, prefix: str = "") -> dict[str, float]:
+    """Every number in an event's ``data``, by its dotted path (booleans and numbers inside lists left out)."""
+    out: dict[str, float] = {}
+    if not isinstance(data, dict):
+        return out
+    for k, v in data.items():
+        p = f"{prefix}.{k}" if prefix else str(k)
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int | float):
+            if math.isfinite(float(v)):
+                out[p] = float(v)
+        elif isinstance(v, dict):
+            out.update(numbers(v, p))
+    return out
+
+
+class Series:
+    """A level over time from its changes: ``add(t, d)`` in any order, then ``at(t)`` (the level after every change at
+    or before ``t``). ``initial`` is the level before the first change."""
+
+    __slots__ = ("pts", "times", "cum", "initial")
+
+    def __init__(self, initial: float = 0.0):
+        self.pts: list[tuple[float, float]] = []
+        self.times: list[float] = []
+        self.cum: list[float] = []
+        self.initial = float(initial)
+
+    def add(self, t: float, d: float) -> None:
+        self.pts.append((float(t), float(d)))
+        self.times = []
+
+    def _built(self) -> None:
+        if self.times or not self.pts:
+            return
+        self.pts.sort(key=lambda p: p[0])
+        lv, ts, cs = self.initial, [], []
+        for t, d in self.pts:
+            lv += d
+            ts.append(t)
+            cs.append(lv)
+        self.times, self.cum = ts, cs
+
+    def at(self, t: float) -> float:
+        self._built()
+        i = bisect_right(self.times, t)
+        return self.cum[i - 1] if i else self.initial
+
+    def levels(self) -> list[list[float]]:
+        """The level as points ``[[t, level]]`` (the bench's format), the initial level a second before the first."""
+        self._built()
+        if not self.times:
+            return [[0.0, self.initial]]
+        return [[self.times[0] - 1.0, self.initial]] + [[t, v] for t, v in zip(self.times, self.cum)]
+
+    def grid(self, t0: float, step: float, n: int) -> list[float]:
+        """The level at the end of each of ``n`` bins from ``t0``, in one walk."""
+        self._built()
+        out, k, v = [], 0, self.initial
+        for b in range(n):
+            end = t0 + (b + 1) * step
+            while k < len(self.times) and self.times[k] < end:
+                v = self.cum[k]
+                k += 1
+            out.append(v)
+        return out
+
+
+class Held:
+    """A sampled value (a reading, a decision's field) held between its samples: ``at(t)`` is the newest sample at or
+    before ``t`` (None before the first)."""
+
+    __slots__ = ("times", "vals")
+
+    def __init__(self, pts: list[tuple[float, float]]):
+        pts = sorted(pts, key=lambda p: p[0])
+        self.times = [p[0] for p in pts]
+        self.vals = [p[1] for p in pts]
+
+    def at(self, t: float) -> float | None:
+        i = bisect_right(self.times, t)
+        return self.vals[i - 1] if i else None
+
+
+def binned(times: list[float], qty: list[float] | None, t0: float, step: float, n: int) -> list[float]:
+    out = [0.0] * n
+    for i, t in enumerate(times):
+        b = int((t - t0) // step)
+        if 0 <= b < n:
+            out[b] += qty[i] if qty is not None else 1.0
+    return out
+
+
+class Record:
+    """The events (time order), their families and numbers, and the projections' objects' moves.
+
+    ``cut``: the newest time inference may learn from (None: all of it). What is after it is observed (a stock's level
+    is what the events say it was) but never fitted."""
+
+    def __init__(self, events: list[dict], projections: list[dict], cut: float | None = None):
+        evs = sorted(events, key=lambda e: float(e["time"]))
+        self.times: list[float] = []
+        self.fam: dict[str, tuple] = {}
+        self.when: dict[str, float] = {}
+        self.nums: dict[str, dict[str, float]] = {}
+        self.by_fam: dict[tuple, list[str]] = {}
+        for e in evs:
+            eid, t = e["id"], float(e["time"])
+            f = (e.get("source"), e.get("type"))
+            self.times.append(t)
+            self.fam[eid] = f
+            self.when[eid] = t
+            n = numbers(e.get("data"))
+            if n:
+                self.nums[eid] = n
+            self.by_fam.setdefault(f, []).append(eid)
+        self.t0 = self.times[0] if self.times else 0.0
+        self.t1 = self.times[-1] if self.times else 0.0
+        self.cut = self.t1 if cut is None else float(cut)
+        self.projections: list[dict] = []          # the stateful ones: {"name", "objects": {obj: [(t, state, eid)]}}
+        object_fams: set = set()
+        for p in projections:
+            objs: dict = {}
+            states: set = set()
+            for eid, of in (p.get("members") or {}).items():
+                t = self.when.get(eid)
+                if t is None:
+                    continue
+                for o, s in (of or {}).items():
+                    if s is None:
+                        continue
+                    objs.setdefault(str(o), []).append((t, str(s), eid))
+                    states.add(str(s))
+            if len(states) < LEAST_STATES:
+                continue
+            for xs in objs.values():
+                xs.sort(key=lambda x: (x[0], x[2]))
+            self.projections.append({"name": str(p.get("name")), "objects": objs, "states": sorted(states)})
+            for eid, of in (p.get("members") or {}).items():
+                if eid in self.fam and any(s is not None for s in (of or {}).values()):
+                    object_fams.add(self.fam[eid])
+        self.object_fams = object_fams
+        self.other_fams = [f for f in self.by_fam if f not in object_fams]
+
+    def span(self) -> float:
+        return max(1.0, self.cut - self.t0)
+
+    def train(self, t: float) -> bool:
+        return t <= self.cut
+
+    def field(self, fam: tuple, path: str, train_only: bool = False) -> list[tuple[float, float]]:
+        out = []
+        for eid in self.by_fam.get(fam, []):
+            v = self.nums.get(eid, {}).get(path)
+            if v is not None and (not train_only or self.when[eid] <= self.cut):
+                out.append((self.when[eid], v))
+        return out
+
+    def paths(self, fam: tuple) -> dict[str, int]:
+        """Each numeric path of a family and how many of its events carry it."""
+        out: dict[str, int] = {}
+        for eid in self.by_fam.get(fam, []):
+            for p in self.nums.get(eid, {}):
+                out[p] = out.get(p, 0) + 1
+        return out
