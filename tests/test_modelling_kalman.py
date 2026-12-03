@@ -134,3 +134,61 @@ def test_a_stream_becomes_a_written_projection_estimated_on_its_own_store(tmp_pa
     assert mk.main(["uncertainty"]) == 0 and float(capsys.readouterr().out) == 0.0
     assert mk.main(["drift"]) == 0                             # the written one tracked; nothing drifting
     assert not p.events.query(n=None, type="ergostat.candidate.drifting")
+
+
+# ---- stage 2: stocks and flows from the projections' states over time
+
+FAKE_SEARCH = """import json, sys
+req = json.load(sys.stdin)
+a, b = [s["id"] for s in req["stocks"]][:2]
+print(json.dumps({"strategy": "kalman_lna", "flows": [{"from": a, "to": b, "rate": {"form": "proportional", "k": 0.05}}],
+                  "gains": [{"from": a, "to": b, "reads": [], "gain": 80.0}], "hidden": [], "nll": 1.0, "lag": 0}))
+"""
+
+
+def test_a_projections_states_are_counted_over_time_as_stocks():
+    from types import SimpleNamespace as NS
+
+    from ergostat.numbers import projflows as pf
+    items = [NS(moves=[{"time": float(i), "to": "open"}, {"time": i + 5.0, "to": "done"}]) for i in range(10)]
+    lv = pf.levels(items, 20)
+    assert set(lv["levels"]) == {"open", "done"}
+    assert lv["levels"]["done"][-1] == 10 and max(lv["levels"]["open"]) <= 6
+    assert all(o + d <= 10 for o, d in zip(lv["levels"]["open"], lv["levels"]["done"]))
+    req, info = pf.request("Order", lv, 20, 5.0)
+    assert sorted(s["id"] for s in req["stocks"]) == ["order-done", "order-open"]
+    assert info["states"] == {"order-done": "done", "order-open": "open"} and req["budget"] == 5.0
+    assert pf.levels(items[:3], 20) is None                   # too few objects to search
+
+
+def test_the_flow_finder_records_inferred_findings_and_proposes_a_stable_flow(tmp_path, monkeypatch):
+    import sys
+
+    from ergostat.numbers import discovery as dv
+    from ergostat.numbers.projinfer import store as st
+    p = project(tmp_path)
+    orders(p, 40)
+    monkeypatch.chdir(tmp_path)
+    for cmd in (["fold"], ["profile"], ["keys"]):
+        assert mk.main(cmd) == 0
+    p = again(p)
+    assert "flow-finder" in p.model.spec.blocks and "ergostat.discovery" in p.model.spec.items
+    fake = tmp_path / "fake_search.py"
+    fake.write_text(FAKE_SEARCH)
+    got = mk.flows_all(p, 5.0, 60, 1, mk.db(p), [sys.executable, str(fake)])
+    assert got["searched"] == 1 and got["found"] == 1, got
+    found = p.events.query(n=None, type="ergostat.discovery.found")
+    assert found and found[0]["data"]["inferred"] is True and found[0]["source"] == "flow-finder"
+    assert not mk._states_due(p, mk.db(p))                    # searched: due again only when its events grow
+    for _ in range(2):                                         # found again by two more searches: strong and stable
+        with st.opened(p, mk.db(p)) as c:
+            st.set_meta(c, "flows", {})
+        got = mk.flows_all(again(p), 5.0, 60, 1, mk.db(p), [sys.executable, str(fake)])
+    assert got["proposed"] == 1, got
+    made = [e for e in p.events.query(n=None, type="ergostat.model-change.made")
+            if e["data"].get("made_by") == "flow-finder"]
+    assert made and "a flow from order-" in made[0]["data"]["title"]
+    assert dv.standing(again(p))
+    from ergostat.numbers import proposals as pr
+    assert pr.pending(again(p), again(p).model.spec)             # waiting as a change, never written another way
+    assert "order-cancelled" not in (tmp_path / "ergostat.yaml").read_text()

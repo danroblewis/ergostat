@@ -15,6 +15,13 @@ out, a sustained innovation re-acquired as drift, and it decided only when its u
         the sensor of uncertainty: the sum of trace(P) over the candidates being estimated
     modelling_kalman innovation
         the sensor of innovation: the mean normalised innovation squared (NIS a degree) of the newest updates
+    modelling_kalman flows-due
+        the sensor of projections-unsearched: written projections with states, new or grown by a quarter since their
+        states were searched (0 while the structure finder's extra is not installed)
+    modelling_kalman flows [--budget S] [--points N] [--most K]
+        stage 2, the flow finder: each due projection's states counted over time, searched by the structure finder
+        (sdlab's kalman_lna, vendored, a program of its own), findings recorded as ergostat.discovery (inferred), and
+        each strong, stable flow proposed to the judge (numbers/projflows.py)
 
 Nothing here spends money or starts an AI, and nothing is random."""
 
@@ -360,10 +367,126 @@ def innovation(argv: list[str]) -> int:
     return 0
 
 
+# ---- stage 2: stocks and flows from the inferred projections' states over time (numbers/projflows.py)
+
+
+FLOWS_GROW = 1.25            # a projection's sampled events grown by a quarter: its states searched again
+
+
+def _states_due(p, path) -> list[dict]:
+    """The written candidates with states whose families' events are new, or grown by a quarter, since their states
+    were last searched (``flows`` in the store's meta: the events counted then)."""
+    st = m2._store()
+    spec = p.model.spec
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+        done = st.meta(c, "flows", {})
+        fams = dict(c.execute("select fam, n from fam"))
+    out = []
+    for x in cands.values():
+        if x["state"] != "written" or x["name"] not in (spec.items or {}) or len(spec.items[x["name"]].states) < 2:
+            continue
+        n = sum(int(fams.get(st.family({"source": s, "type": t}), 0)) for s, t in x["families"])
+        if n >= FLOWS_GROW * max(1, int(done.get(x["id"]) or 0)):
+            out.append({**x, "_n": n})
+    return out
+
+
+def flows_due(argv: list[str]) -> int:
+    """The sensor of projections-unsearched: none while the structure finder cannot run (its extra not installed)."""
+    from ...numbers import discovery as dv
+    p = project()
+    print(0 if dv.needs_extra() else len(_states_due(p, db(p))))
+    return 0
+
+
+def flows_all(p, budget: float, points: int, most: int = 1, path=None, command: list[str] | None = None) -> dict:
+    """Each due projection's states searched (``most`` a run), what is found recorded as ergostat.discovery items
+    (inferred), and each strong, stable flow proposed to the judge."""
+    import os
+
+    from ...numbers import discovery as dv
+    from ...numbers import improve as im
+    from ...numbers import projflows as pf
+    from ...spec import workbench as wb
+    st = m2._store()
+    spec = p.model.spec
+    out = {"searched": 0, "found": 0, "proposed": 0, "said": []}
+    due = _states_due(p, path)[:most]
+    if not due:
+        return out
+    with st.opened(p, path) as c:
+        evs = st.sample_events(c)
+        proposed = st.meta(c, "flows_proposed", {})
+    run = os.environ.get("ERGOSTAT_RUN") or None
+    done = {}
+    for x in due:
+        done[x["id"]] = x["_n"]
+        kind = spec.items[x["name"]]
+        mine = [e for e in evs if [e.get("source"), e.get("type")] in x["families"]]
+        try:
+            items, *_ = wb.fold_all(kind, mine)
+        except Exception as e:                       # noqa: BLE001 - a projection that cannot fold is said
+            out["said"].append(f"{x['name']}: it does not fold: {e}")
+            continue
+        lv = pf.levels(list(items.values()), points)
+        made = pf.request(x["name"], lv, points, budget) if lv else None
+        if made is None:
+            out["said"].append(f"{x['name']}: too little to search (fewer than two states that move, or "
+                               f"{pf.LEAST_OBJECTS} objects)")
+            continue
+        req, info = made
+        answer = dv.search(req, command, budget + dv.GRACE)
+        out["searched"] += 1
+        if answer.get("error"):
+            out["said"].append(f"{x['name']}: {answer['error']}")
+            continue
+        found = dv.findings(answer, info, spec)
+        for f in found:
+            f["projection"] = x["name"]
+        moved = dv.record(p, found, info, run, source="flow-finder")
+        out["found"] += moved["found"] + moved["still"]
+        for it in dv.standing(p, p.model.spec):
+            f = {**it.fields, "id": it.id}
+            mine_ = {f"stock.{s}" for s in info["stocks"]}
+            if not set(f.get("about") or ()) <= mine_ or it.id in proposed or not dv.strong(f):
+                continue
+            raw = pf.proposal(f, info, spec)
+            if raw is None:
+                continue
+            got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "flow-finder", raw, run=run)
+            if got.get("status") != "proposed":
+                out["said"].append(f"{raw['title']}: not proposed: {got.get('why')}")
+                continue
+            proposed[it.id] = got.get("id")
+            out["proposed"] += 1
+    with st.opened(p, path) as c:
+        cur = st.meta(c, "flows", {})
+        cur.update(done)
+        st.set_meta(c, "flows", cur)
+        st.set_meta(c, "flows_proposed", proposed)
+    return out
+
+
+def flows(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog=f"{NAME} flows")
+    ap.add_argument("--budget", type=float, default=60.0)
+    ap.add_argument("--points", type=int, default=120)
+    ap.add_argument("--most", type=int, default=1)
+    a = ap.parse_args(argv)
+    m2.drain()
+    p = project()
+    got = flows_all(p, a.budget, a.points, a.most, db(p))
+    note(f"flows: {got['searched']} searched, {got['found']} found, {got['proposed']} proposed"
+         + "".join(f"; {s}" for s in got["said"]))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     cmds = {"fold": fold, "profile": profile, "keys-due": keys_due, "keys": keys, "candidates": candidates,
             "estimate": estimate, "write": write, "drift": drift, "unexplained": m2.unexplained,
-            "coverage": m2.coverage, "violations": violations, "uncertainty": uncertainty, "innovation": innovation}
+            "coverage": m2.coverage, "violations": violations, "uncertainty": uncertainty, "innovation": innovation,
+            "flows-due": flows_due, "flows": flows}
     if not argv or argv[0] not in cmds:
         print(f"usage: {NAME} {{{','.join(cmds)}}} ...", file=sys.stderr)
         return 2

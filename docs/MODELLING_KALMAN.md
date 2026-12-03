@@ -106,6 +106,36 @@ decides the same.
   written projection's parameters with process noise, so a slow drift is followed and a sustained jump re-acquired,
   and a settled estimate that stops passing is drifting. The healer's repairs are modelling2's.
 
+## Stage 2: stocks and flows
+
+Once a projection with states is written, its objects say how much work is where: each state is a stock (how many
+objects are in it), and objects moving between states are flows. The **flow finder** (block `flow-finder`, every
+`flows-every`) finds them from the data, as a Kalman filter too: it counts the written projection's sampled objects in
+each state on a grid of `flows-points` steps over the sample's span, and hands the four fullest states that move to the
+structure finder modelling already vendors (sdlab's `kalman_lna`, `ergostat/library/templates/modelling/discover/`, run
+through `numbers/discovery.py` as a program of its own, within `flows-budget` seconds). Its linear-noise Kalman filter
+finds the flows between the states, their rates, a stock nobody measures between two (hidden), and a drift.
+
+- Each finding is an item of **`/ergostat.discovery`** (found, still-found, gone), **inferred** (invariant 11), with
+  its evidence (the log-likelihood the flow gains, its rate, the window).
+- A flow found by three searches in a row with a strong gain is proposed to the **judge** as a structure change: the
+  two states' stocks (each measured from the projection: `sensor: {projection: NAME, state: STATE}`) where the model
+  lacks them, and the flow between them (measured as the objects entering its target state). It reaches your model
+  only as any change does, written as `accept` allows.
+- On the diagrams: the stock `projections-unsearched` (written projections whose events grew by a quarter since their
+  states were searched), held at zero by the goal `flows-searched` that the `flow-finder` block serves, and the stock
+  `structure-found` (the standing findings) with its flows `structure-findings` and `structure-gone`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `flows-budget` | 60 | the seconds one search of a projection's states may take |
+| `flows-points` | 120 | the steps of the grid a projection's states are counted on |
+| `flows-every` | 10m | the least time between the flow finder's runs |
+
+The structure finder needs numpy, scipy and numba: the optional extra (`uv tool install 'ergostat[discover]'`), never
+installed at runtime and never imported by ergostat. Without it, `projections-unsearched` reads zero and the flow
+finder does nothing.
+
 ## The benchmark
 
 `research/projection-inference/bench/methods_kalman.py` (`run(events, apply_to=None, budget_s=60, seed=0, log=None,

@@ -170,8 +170,13 @@ def _set(spec: Spec, one: dict) -> list[ye.Edit]:
         if sec not in SECTIONS.values() or not re.match(r"^[a-z][a-z0-9-]*$", name):
             raise ProposeError(f"add: a section ({', '.join(SECTIONS.values())}) and name: the new entry's name")
         path = _model_file(spec, str(one.get("file") or spec.files[0]))
-        lines = [f"  {name}:"] + [f"    {k}: {_value(v)}" for k, v in keys.items()]
-        return [ye.add_entries(path, sec, [lines])]
+        entries = [[f"  {name}:"] + [f"    {k}: {_value(v)}" for k, v in keys.items()]]
+        for x in one.get("more") or []:          # (more entries of the same section, added in one edit)
+            if not isinstance(x, dict) or not re.match(r"^[a-z][a-z0-9-]*$", str(x.get("name") or "")) or \
+                    not isinstance(x.get("set"), dict) or not x["set"]:
+                raise ProposeError("more: a list of {name, set} entries of the same section")
+            entries.append([f"  {x['name']}:"] + [f"    {k}: {_value(v)}" for k, v in x["set"].items()])
+        return [ye.add_entries(path, sec, entries)]
     x, path, at = _part(spec, str(one.get("part") or ""))
     ls = ye.lines_of(path)
     if one.get("sensor"):

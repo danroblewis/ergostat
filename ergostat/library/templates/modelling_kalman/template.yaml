@@ -100,6 +100,22 @@ params:
     min: 1
     max: 50
     description: outlier batches in a row that are a sustained innovation (drift), re-acquired with P reset to the prior
+  flows-budget:
+    type: number
+    default: 60
+    min: 5
+    max: 600
+    description: 'stage 2: the seconds of CPU one search of a projection''s states may take (the structure finder, sdlab''s kalman_lna, vendored; it needs the optional extra: uv tool install ''ergostat[discover]'', and without it does not run)'
+  flows-points:
+    type: integer
+    default: 120
+    min: 50
+    max: 1000
+    description: 'stage 2: the steps of the grid a projection''s states are counted on, over the sample''s span'
+  flows-every:
+    type: duration
+    default: 10m
+    description: 'stage 2: the least time between the flow finder''s runs'
 stocks:
   fields-waiting:
     unit: fields
@@ -165,6 +181,19 @@ stocks:
     sensor:
       run: ${lib} modelling_kalman uncertainty
       every: ${every}
+  projections-unsearched:
+    unit: projections
+    description: 'stage 2: written projections with states whose events are new, or grown by a quarter, since their states were searched for stocks and flows (none while the structure finder''s extra is not installed)'
+    sensor:
+      run: ${lib} modelling_kalman flows-due
+      every: ${flows-every}
+  structure-found:
+    unit: findings
+    description: 'stage 2: what the flow finder found in the written projections'' states over time and still finds (flows between states, a hidden stock, a drift): items of ergostat.discovery, inferred'
+    sensor:
+      projection: ergostat.discovery
+      state: [found, still-found]
+      every: ${flows-every}
 auxiliaries:
   innovation:
     unit: "1"
@@ -276,6 +305,30 @@ flows:
     description: uncertainty drained by each batch's evidence, and by candidates decided (the stock's falls)
     driven-by: +stock.uncertainty
     sensor: {changes: falls, over: 10m, every: "${every}"}
+  projections-grown:
+    to: projections-unsearched
+    description: written projections whose events grew by a quarter since their states were searched (the stock's rises)
+    sensor: {changes: rises, over: 1h, every: "${flows-every}"}
+  projections-searched:
+    from: projections-unsearched
+    function: search
+    description: written projections whose states were searched for stocks and flows (the stock's falls)
+    driven-by: +stock.projections-unsearched
+    sensor: {changes: falls, over: 1h, every: "${flows-every}"}
+  structure-findings:
+    to: structure-found
+    description: stocks and flows found in the projections' states (new findings)
+    sensor:
+      projection: ergostat.discovery
+      entering: found
+      over: 1h
+  structure-gone:
+    from: structure-found
+    description: findings a newer search no longer finds
+    sensor:
+      projection: ergostat.discovery
+      entering: gone
+      over: 1h
 goals:
   fields-profiled:
     stock: fields-waiting
@@ -306,6 +359,11 @@ goals:
     hold: "<= 0"
     tolerance: 0
     description: the written projections hold on the newest events
+  flows-searched:
+    stock: projections-unsearched
+    hold: "<= 0"
+    tolerance: 0
+    description: 'stage 2: every written projection''s states searched for stocks and flows since its events last grew by a quarter'
 blocks:
   profiler:
     type: program
@@ -372,3 +430,13 @@ blocks:
     function: test
     every: ${every}
     accept: ${accept}
+  flow-finder:
+    type: program
+    function: search
+    description: 'stage 2: each due written projection''s objects counted in each state over time (a stock a state), searched by the structure finder (sdlab''s kalman_lna, vendored, a program of its own; no AI, no money) for the flows between them, a hidden stock, a drift; each finding an item of ergostat.discovery (inferred), each strong, stable flow proposed to the judge as the two states'' stocks and the flow between them, each measured from the projection'
+    goal: flows-searched
+    run: ${lib} modelling_kalman flows --budget ${flows-budget} --points ${flows-points}
+    every: ${flows-every}
+    timeout: 15m
+    in: +stock.projections-unsearched
+    out: flow.projections-searched
