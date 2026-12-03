@@ -24,6 +24,9 @@ in ergostat was changed.
 | `dynbase.py` | the layered baseline's stage 2 (modelling_least_squares' `lsqdynamics`) as dynamics the scorer reads |
 | `dynbench.py` | the dynamics scorer's self-check, and the baseline rows that need no budget |
 | `methods_dynamics.py` | the joint structure search's stage 1, the layered baseline: modelling2's projections, then `ergostat/numbers/dyninfer` (stocks of states and of quantities, flows, loops, cascades, a predictor, the bits score) |
+| `methods_search.py` | the joint structure search's stage 3: modelling2's projections, then `ergostat/numbers/dyninfer/search` improving the whole structure by the joint score (`run`, `run_greedy`, `run_population`) |
+| `dyntraps.py` | the joint score's trap test (stage 2): the true structure against itself with one known mistake made |
+| `dyncost.py` | the search's cost against the record's size (5k, 20k, 50k events) |
 
 **A dataset** is a directory with three files:
 
@@ -628,3 +631,75 @@ The projection layer changed with it (`projinfer.score.judge`: an event in sever
 most specific object): `traps.py --suite all` still has 0 of 184 traps over the truth, and modelling2 on the
 projection suites (`compare.py`, tuning and held-out, small, seed 0, names and blind, time split) is identical on all
 40 units.
+
+### Stage 3 of the joint structure search: the search (2026-12-03)
+
+`methods_search.py`: modelling2's projections (as stage 1 takes them), then `ergostat/numbers/dyninfer/search`, which
+starts from stage 1's layered result and changes it a move at a time, each move judged by the whole system's joint
+score on the newest 30% of the training record (never on the time the bench scores it on); the accepted changes are
+then made over every event (docs/proposals/joint-structure-search.md section 16 has the rules). `compare.py`, in the
+container, budget 60 s, names and blind, both splits; tuned on `dyn-tuning`, `dyn-heldout` run once at the end, with
+stage 1 beside it (each row 12 runs). `ERGOSTAT_SEARCH_LOG=FILE` keeps each run's accepted moves and costs.
+
+```sh
+uv run python compare.py run --methods methods_search:run,methods_dynamics:run --suites dyn-heldout --budget 60 --out data/dyn-s3.jsonl
+uv run python dyntraps.py --suite dyn-heldout                 # the trap test, the laws' gated form in the truth
+uv run python dyntraps.py --suite dyn-heldout --no-gates      # stage 2's score as it was
+uv run python dyncost.py workqueue,inventory
+```
+
+| dataset | method | stocks P | stocks R | flows P | flows R | loops P | loops R | sign | lag | cascade | depth | decoy | dormant | skill 1 | skill h | bits |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| workqueue held-out | stage 1 | 0.94 | 0.45 | 0.92 | 0.51 | 0.50 | 0.08 | 1.00 | 1.00 | 0/0 | 0.1/1.0 | 0 | 0/0 | 0.06 | 0.15 | 11009 |
+| workqueue held-out | search | 0.82 | 0.82 | 0.77 | 0.75 | 0.91 | 0.83 | 1.00 | 0.80 | 0/0 | 0.8/1.0 | 0 | 0/0 | 0.25 | 0.30 | 10593 |
+| autoscale held-out | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 0.92 | 0.92 | 0.92 | 0.75 | 10/12 | 1.8/2.0 | 0 | 0/0 | 0.16 | 0.26 | 12424 |
+| autoscale held-out | search | 1.00 | 1.00 | 1.00 | 1.00 | 0.92 | 0.92 | 0.92 | 0.75 | 10/12 | 1.8/2.0 | 0 | 0/0 | 0.16 | 0.26 | 12424 |
+| inventory held-out | stage 1 | 0.90 | 0.83 | 0.89 | 0.82 | 0.50 | 0.25 | 1.00 | 1.00 | 0/12 | 0.5/2.0 | 0 | 0/0 | -0.12 | 0.09 | 12696 |
+| inventory held-out | search | 0.93 | 0.83 | 0.93 | 0.82 | 0.70 | 0.42 | 0.88 | 0.75 | 2/12 | 0.8/2.0 | 0 | 0/0 | -0.12 | 0.09 | 12590 |
+| accounts held-out | stage 1 | - | 0.00 | - | 0.00 | - | 0.00 | - | - | 0/0 | 0.0/1.0 | 0 | 0/0 | 0.00 | 0.00 | 4787 |
+| accounts held-out | search | 0.72 | 1.00 | 0.69 | 0.86 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | 0.05 | 0.06 | 4527 |
+| fulfil held-out | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 12/12 | 0.04 | -0.04 | 6862 |
+| fulfil held-out | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 12/12 | 0.04 | -0.04 | 6862 |
+| farm held-out | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | -0.13 | 0.27 | 4600 |
+| farm held-out | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | -0.13 | 0.27 | 4602 |
+| lagged held-out | stage 1 | 0.89 | 0.55 | 0.77 | 0.46 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 0.5/1.0 | 0 | 0/0 | 0.15 | 0.19 | 7512 |
+| lagged held-out | search | 0.79 | 0.77 | 0.56 | 0.55 | 0.83 | 0.83 | 1.00 | 1.00 | 0/0 | 0.8/1.0 | 0 | 0/0 | 0.20 | 0.29 | 7240 |
+| workqueue tuning | search | 0.92 | 0.90 | 0.89 | 0.86 | 1.00 | 0.83 | 1.00 | 0.80 | 0/0 | 0.8/1.0 | 0 | 0/0 | 0.22 | 0.35 | 11106 |
+| autoscale tuning | search | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.75 | 1.00 | 0.92 | 6/12 | 1.5/2.0 | 0 | 0/0 | 0.19 | 0.31 | 12204 |
+| inventory tuning | search | 1.00 | 0.86 | 0.98 | 0.85 | 0.92 | 0.58 | 0.92 | 0.67 | 2/12 | 1.2/2.0 | 0 | 0/0 | -0.08 | 0.13 | 11375 |
+| accounts tuning | search | 0.67 | 0.89 | 0.62 | 0.72 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | 0.04 | -0.03 | 4402 |
+| fulfil tuning | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 12/12 | 0.03 | 0.12 | 6612 |
+| farm tuning | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | -0.11 | 0.21 | 4659 |
+| lagged tuning | search | 0.80 | 0.80 | 0.57 | 0.57 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | 1.0/1.0 | 0 | 0/0 | 0.23 | 0.36 | 7032 |
+
+(Stage 1's tuning rows are the table above, *Stage 1*.) What it says:
+
+- **The wrong root is crossed** (`accounts`): every held-out run keys the customers by the requests' `customer`
+  field, their state set by the routes that come once a customer; stage 1's layers on them find the onboarding loop
+  (loops R 0.00 to 1.00, stocks R 0.00 to 1.00). Four of the twelve got there through a challenger (another root,
+  rebuilt and compared whole).
+- **The kinds of object modelling2 dropped are found** (`workqueue`'s agents, `lagged`'s workers), added from the
+  families no projection takes or joined to the fragment modelling2 kept, and the loops on them with them (loops R
+  0.08 to 0.83 and 0.50 to 0.83), and the forecast with them (skill h 0.15 to 0.30, 0.19 to 0.29). Precision drops
+  (stocks P 0.94 to 0.82, 0.89 to 0.79): the added kind keeps states the truth does not have.
+- **`inventory`**: the gated law form taken on 4 of the 12 runs (6 gates), the planning cascade nested on 2 of 12 (0 for stage 1),
+  loops R 0.25 to 0.42; sign 0.88 and lag 0.75 where stage 1 matched fewer loops at 1.00.
+- **Nothing paid on `autoscale`, `farm` and `fulfil`**: identical to stage 1 (the dormant backlog kept 12 of 12, its
+  retry loop still not found: 0.50); no decoy used on any run.
+- **Cost**: every run converged inside its budget (2 to 6 steps at the median, 9 at most; the longest search 54 s,
+  blind `workqueue`), so a 300 s budget would change nothing and was not run. A dynamics move costs 7 ms at the
+  median (its cone re-scored), a projection change 0.7 s at 5k events (stage 1's layers built again); `dyncost.py`'s
+  numbers are in the proposal's section 16.
+
+**The schedulers against each other** (`dyn-tuning`, names, both splits, the three cases where something is found; 6
+runs a row): greedy (`run_greedy`) ends exactly where annealing does (no shadow branch was taken whole on these
+runs: every valley the annealer opened cost more than it later saved); the population (`run_population`) matches on
+`accounts` (median 236 bits saved against 192) and `lagged` (the same), and is worse on `workqueue` (170 against
+265; loops R 0.50 against 0.83): it seeds from the moves that pay alone, and the agents' projection pays only with
+the merge that follows it. Annealing stays the default.
+
+**The trap test with the laws' gated form** (`dyntraps.py`; the truth's laws may gate an outflow by a stock's
+emptiness, `laws.gates`): trap wins 18 to 13 on `dyn-tuning` and 19 to 14 on `dyn-heldout`; `inventory`'s order-side
+wins (the backorders a linear law could not say "only while the shelf is empty") 6 to 0 and 7 to 2. The delta by the
+cone still equals the full re-score on all 1,056.
+

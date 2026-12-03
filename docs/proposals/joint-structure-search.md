@@ -1,7 +1,8 @@
 # Joint structure search: projections, stocks, flows, loops and cascades judged together
 
-> **Status: PROPOSAL, 2026-12-03; stages 1 and 2 built (sections 14 and 15).** The search is not built. Stage 1, the layered baseline it
-> must beat, is (`ergostat/numbers/dyninfer`, section 14). Built before it, its ground truth: seven simulated
+> **Status: PROPOSAL, 2026-12-03; stages 1, 2 and 3 built (sections 14, 15 and 16).** The search is built as a library
+> (`ergostat/numbers/dyninfer/search`, section 16); modelling3 does not call it yet (section 16 says what it must call).
+> Stage 1, the layered baseline it must beat, is `ergostat/numbers/dyninfer` (section 14). Built before it, its ground truth: seven simulated
 > systems with known dynamics and a scorer for them (research/projection-inference/bench, `dyngen.py`, `dynscore.py`;
 > README *Dynamics*), and a baseline row on it. Every stage below is measured there before it is kept.
 
@@ -632,3 +633,205 @@ state is its normal equations; the training bins at most 1,500.
 
 **Next (stage 3).** The search, one change at a time through the change pipeline, scored by `Scorer.delta`. The law
 forms above (a flow as much as is there) are the first thing it needs on `inventory`.
+
+## 16. Stage 3, built: the search (2026-12-03)
+
+`ergostat/numbers/dyninfer/search` (standard library and the model's YAML only; each module's docstring has its rules)
+starts from stage 1's layered result and improves the whole structure by the stage-2 score. The bench runs it as
+`methods_search.py` (README *Dynamics*, *Stage 3*).
+
+**One current system, as a change set** (`system.py`). A system is a list of changes against the base (the projections
+it was handed, stage 1's layers on them). Projection changes are applied first and stage 1's layers are built again on
+the result (stocks, flows, readings, loops, cascades, drivers, orientation: cached by the projection set's signature);
+then the dynamics changes in order. So the valleys of section 7 are crossed by construction: a split carries the flow
+between its halves, an added kind of object its stocks and the loop that acts on them, a re-root everything that
+hangs off the new root. A population holds change sets, never copies.
+
+**Judged on held-out time inside the record it is given.** The search reads only the events up to the cut it is handed
+and holds out their newest 30% (`system.HOLD_OUT`): it never sees the time the bench scores it on. Every system is
+scored by one `bits.Scorer` whose cache keeps each part's bits by its signature, so a move re-scores its cone
+(`tests/test_dyn_search.py` checks the cached score against a fresh one). Three things the stage-2 score did not need
+and the search does:
+
+- **The projection layer's bits** (`projections.Judge`, `projinfer.score.judge` unchanged), with the starting
+  structure's invariants *as they hold of the candidate*: a class is "once an object" only where every kind of the
+  candidate that holds it holds it once. With the start's reference as it was, the true customers of `accounts` cost
+  +5,383 bits in that layer (a customer's many requests read as a request born twice); with this, +56, as with the
+  truth's own reference.
+- **The record's numbers coded whatever the projections**: a reading's family a candidate projection takes keeps its
+  numbers coded as a series (by persistence). Without this, a projection keyed by a queue's depth reading dropped
+  those numbers from the code and looked 2,600 bits cheaper.
+- **What a change costs to write**: a move is taken when it saves `EPS` (4) bits a point of the change pipeline's cost
+  of its class (`changepipe.COSTS`: additive 1, modify 2, split, merge, re-key 3, delete 5). Explore big, write
+  small: a deletion must save 20 bits, an addition 4. Removals of 2 to 10 bits (a law's driver, a stock the score is
+  nearly indifferent to) were taken at a flat 1 bit and cost recall (`inventory`'s units on order).
+
+**Moves at three sizes** (`moves.py`): part edits (add a projection, re-key, join a projection keyed by part of a kind
+to the kind's other families, split by key evidence, merge projections whose objects overlap, merge two states,
+remove a stock, add a sum stock, remove a flow, a law's driver, a law's gated form, an input's time scale), whole
+loops (add, remove, re-lag, replace: "B supersedes A" as one move), structure (nest a cascade, un-nest, aggregate a
+per-object projection into counts, re-root). Never: a change to a declared projection or its parts, a removal of a
+dormant stock (dormancy read on the whole training record, not only the part the search learns from) or a flow the
+held-out record never moves, a key that is another projection's (the same field set on other kinds of event is
+allowed), a projection of a controller's records or of a gauge (decisions and readings are not objects), a bare
+sign flip (it changes no evidence and could only buy `b_loop`: a loop's sign is what its decisions say).
+
+**Proposers** (`proposers.py`, section 7.1's families as proposers):
+
+- **keys**, the prototype proposer (knn / nearest-centroid / lvq): each field of each kind of event profiled on its
+  values (share, distinct per event, recurrence across kinds of event, how many families carry it, how long a value
+  lives). Eligible as a key by rule: values that recur across kinds of event, on fewer than every family, not a
+  measurement, not a level (a count read again and again, or whole numbers recurring all along the record). Ranked by
+  the K nearest labelled prototypes (the start's key fields and their families' other fields), the nearest key
+  prototype moved toward a key whose move paid and away from one that did not (LVQ). Fields grouped into kinds of
+  object by their values' overlap; each proposed as a projection (on the families no projection takes, or all of
+  them; its state by kind of event, or by a field whose values come once an object, a step of a lifecycle: a
+  customer's signup, invite, subscribe), as a re-key of a projection it covers (re-root), as a join of one keyed by
+  part of it.
+- **parts** and **loops**, with a least-squares surrogate screening before the score (a controller's net valve counts
+  against each stock at each lag; a gate's error on the training record).
+- **Schedulers** (`schedule.py`): `Anneal`, the default (lazy greedy: moves judged in the order of what they saved
+  before, at most 60 a step and 12 projection changes; a valley move costing under the temperature, 40 bits cooled by
+  0.7 a step, opens a shadow branch that is taken whole if it ends better within 3 steps, dropped otherwise);
+  `challenge`, on a stall, every re-root rebuilt from scratch and improved 6 steps, compared whole, net of what it
+  costs to write; `Population`, a genetic search over change sets (elitism 3 of 8, crossover by the union of changes
+  that touch nothing in common, mutation by a proposed move or a change taken out). `crossentropy`, `halving`,
+  `active`, `kalman`, `spsa` and the rest of section 7.1 are left for later: the lazy greedy and the cone already
+  keep a step to 0.1 s on six of seven cases, and nothing yet asks for a move distribution or a span schedule.
+
+**The first new law form** (`laws.gates`, `bits`): an outflow that takes what is there only while another stock is
+stocked, or only while it is empty (backorders while the shelf is empty): its source's level times the gate. The
+gate's stock must be one whose units the same events take (a stock drained by a flow sharing a kind of event with
+this flow or a sibling: the shelf the orders ship from); kept when it takes a tenth off the law's error on the
+training record and is no worse out of sample in each half where it opens and shuts. On the true structure
+(`dyntraps.py`, `--no-gates` for stage 2's) `inventory`'s order-side trap wins went from 6 to 0 on `dyn-tuning` and
+from 7 to 2 on `dyn-heldout` (left: `inventory-202` removing the backorder flow, 52 bits: its held-out time has 11
+backorders, and `inventory-204` splitting the placed orders, 16 bits); all trap wins 18 to 13 and 19 to 14; the delta
+by the cone still equals the full re-score on all 1,056.
+
+**Measured** (`compare.py`, in the container, budget 60 s, names and blind, both splits, 84 runs a method a suite;
+tuned on `dyn-tuning`, `dyn-heldout` run once at the end; each row 12 runs). Against stage 1 on `dyn-heldout`:
+
+| case | method | stocks P | stocks R | flows P | flows R | loops P | loops R | sign | lag | cascade | dormant | skill 1 | skill h | bits |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| workqueue | stage 1 | 0.94 | 0.45 | 0.92 | 0.51 | 0.50 | 0.08 | 1.00 | 1.00 | 0/0 | | 0.06 | 0.15 | 11009 |
+| workqueue | search | 0.82 | **0.82** | 0.77 | **0.75** | 0.91 | **0.83** | 1.00 | 0.80 | 0/0 | | **0.25** | **0.30** | 10593 |
+| autoscale | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 0.92 | 0.92 | 0.92 | 0.75 | 10/12 | | 0.16 | 0.26 | 12424 |
+| autoscale | search | 1.00 | 1.00 | 1.00 | 1.00 | 0.92 | 0.92 | 0.92 | 0.75 | 10/12 | | 0.16 | 0.26 | 12424 |
+| inventory | stage 1 | 0.90 | 0.83 | 0.89 | 0.82 | 0.50 | 0.25 | 1.00 | 1.00 | 0/12 | | -0.12 | 0.09 | 12696 |
+| inventory | search | 0.93 | 0.83 | 0.93 | 0.82 | 0.70 | **0.42** | 0.88 | 0.75 | **2/12** | | -0.12 | 0.09 | 12590 |
+| accounts | stage 1 | - | 0.00 | - | 0.00 | - | 0.00 | - | - | 0/0 | | 0.00 | 0.00 | 4787 |
+| accounts | search | 0.72 | **1.00** | 0.69 | **0.86** | 1.00 | **1.00** | 1.00 | 1.00 | 0/0 | | 0.05 | 0.06 | 4527 |
+| fulfil | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 12/12 | 0.04 | -0.04 | 6862 |
+| fulfil | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | 12/12 | 0.04 | -0.04 | 6862 |
+| farm | stage 1 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | | -0.13 | 0.27 | 4600 |
+| farm | search | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0/0 | | -0.13 | 0.27 | 4602 |
+| lagged | stage 1 | 0.89 | 0.55 | 0.77 | 0.46 | 1.00 | 0.50 | 1.00 | 1.00 | 0/0 | | 0.15 | 0.19 | 7512 |
+| lagged | search | 0.79 | **0.77** | 0.56 | **0.55** | 0.83 | **0.83** | 1.00 | 1.00 | 0/0 | | **0.20** | **0.29** | 7240 |
+
+`bits` is stage 1's column (the dynamics' joint score of the realised model, the projection layer apart), on the
+time after the cut: lower on every case it changed. No decoy used on any run; the dormant backlog kept 12 of 12.
+
+**The schedulers against each other** (`dyn-tuning`, names, both splits, the three cases where something is found; 6
+runs a row): greedy (`run_greedy`) ends exactly where annealing does (no shadow branch was taken whole on these
+runs: every valley the annealer opened cost more than it later saved); the population (`run_population`) matches on
+`accounts` (median 236 bits saved against 192) and `lagged` (the same), and is worse on `workqueue` (170 against
+265; loops R 0.50 against 0.83): it seeds from the moves that pay alone, and the agents' projection pays only with
+the merge that follows it. Annealing stays the default.
+
+**What was accepted, on the cases stage 1 could not do** (dyn-heldout, its 12 runs each):
+
+- `accounts` (the wrong root): on all 12, the customers keyed by `data.customer` on the requests' events, their state
+  set by the routes that come once a customer (signup, invite, subscribe, cancel, trial-expired, import): 8 times
+  added beside the requests by the main search, 4 times (two seeds' time splits) inside a challenger, rebuilt on
+  another root (the requests keyed by their route) and better whole by 1,100 to 1,300 bits; then twice a law's driver
+  dropped, twice two states merged (import and subscribe: both are the true *active*). Stage 1's layers on the customers find the onboarding loop at
+  1.00. What is left: the route of a request kept as a projection of requests by route state (transient, no stock),
+  and *import* kept apart from *subscribe* on most runs (stocks P 0.72).
+- `workqueue` (the agents dropped by modelling2): names, the agents added from the families no projection takes
+  (`agent~free`, 12 objects), the staffing loop found on the waiting items at lag 0, sign + (the agent states merged
+  where they lead to the same place); blind, modelling2 leaves the agents in fragments (one family keyed by a team,
+  one by the agent), so the search re-roots the fragment and joins and merges them (8 re-keys, 3 merges across the 6
+  blind runs). One run of 12 found nothing that paid (`4b315e`, all split, names).
+- `lagged` (the workers dropped): the worker fragment re-keyed or joined to the whole kind (13 re-keys, 2 merges), the
+  scaler's loop found on the waiting messages (its lag within a factor of 2 on every matched loop); twice the
+  scaler's loop replaced by the surrogate's best. Blind `4b315e` on the all split found nothing.
+
+**What it cannot do yet, with the numbers:**
+
+- **Precision on the projections it adds** (`workqueue` stocks P 0.94 to 0.82, `lagged` flows P 0.77 to 0.56): a kind
+  added on the families its key names keeps states the truth does not have (an agent's *rostered*, a worker's item
+  events), and merging them pays only sometimes.
+- **`inventory`'s cascade** (2 of 12) and its sign (0.88) and lag (0.75): the planning loop is nested on one seed's
+  time split (both conditions); elsewhere no outer loop paid. On another seed's all split the reorder review's
+  position (a gauge stage 1 reads as a quantity stock; the truth's auxiliary) is removed and the reorder loop added
+  back on the units on hand. The gated form is taken on 4 of the 12 runs (6 gates).
+- **`fulfil`'s retry loop** (0.50 as stage 1): a loop seen in one regime needs a valve's failure as a state of the model.
+- **`autoscale`** and **`farm`**: nothing paid; identical to stage 1.
+
+**Cost.** Bounded per step: at most 60 moves judged a step, 12 of them projection changes. On `dyn-heldout` every run
+converged inside its budget (median steps 2 to 6, at most 9; the longest search 54 s, blind `workqueue`), so a 300 s
+budget was not run: it would change nothing. A dynamics move costs 7 ms at the median (its cone re-scored); a
+projection change is the dear one (stage 1's layers built again, the judge run): the step medians are 0.04 to 0.14 s
+on five cases, 2.4 s on `lagged` and 3.1 s on `workqueue` where projections are proposed. Against the record's size
+(`dyncost.py`, in the container, seed 101, the training record 60% of the events):
+
+| case | events (training) | start built and scored | dynamics move | projection change | its µs an event |
+|---|---:|---:|---:|---:|---:|
+| workqueue | 6,118 (3,670) | 0.6 s | 20 ms | 0.68 s | 185 |
+| workqueue | 23,452 (14,071) | 2.0 s | 14 ms | 2.9 s | 208 |
+| workqueue | 59,401 (35,640) | 6.4 s | 34 ms | 8.1 s | 228 |
+| inventory | 5,395 (3,237) | 0.7 s | 10 ms | 0.69 s | 213 |
+| inventory | 18,884 (11,330) | 5.7 s | 9 ms | 3.0 s | 265 |
+| inventory | 45,722 (27,433) | 15.8 s | 18 ms | 13.1 s | 479 |
+
+A dynamics move does not grow with the record (the score's grid is bounded, `bits.MOST_STEPS`, and only the cone is
+re-scored). A projection change is linear on `workqueue`; on `inventory` it grows, and the growth is stage 1's, not the
+search's: `dyninfer.infer` alone on the same training records costs 202, 553 and 592 µs an event at 5k, 20k and 45k
+(the search's rebuild 150, 404 and 399; the projection judge 22, 13 and 8, bounded by `score.MOST`). It is flat from
+20k on, and it is where to look next (`loops._fit_sensor` and the gauge's forward selection, `structure._select`, are
+most of it). The search never scores the whole record: its moves are judged on the training record's newest 30%.
+
+**What modelling3 calls** (nothing calls it yet: modelling3's template and `numbers/dyndraft.py` are another agent's
+and are not changed here). Today
+modelling3's structure finder calls `dyndraft.infer(p, spec)`, which folds the model's projections over the newest
+events and calls `dyninfer.infer(evs, projs, cut)`, then `dyndraft.drafts(m, spec)`. The search is a drop-in for the
+middle call, plus one more for the projections it changes:
+
+1. **Infer by the search**, in place of `dyninfer.infer`:
+
+   ```python
+   from ergostat.numbers.dyninfer import search
+   m = search.improve(evs, projs, cut, budget_s=60, declared=OWNERS)   # projs as dyndraft.projections(spec, evs)
+   ```
+
+   `OWNERS` is the names of the projections the owner declared (not stamped `# inferred:`): the search never changes
+   them nor their stocks and flows. `m` has `dyninfer.infer`'s shape (stocks, flows, readings, loops, controllers,
+   handed, transient, predict, bits, record) over all of `evs`, learnt up to `cut`, so `dyndraft.drafts(m, spec)`
+   drafts it unchanged; and `m["search"]`: the accepted changes (`changes`, `accepted`), the score before and after
+   (`start`, `score`, `saved`, in held-out bits inside the record up to `cut`), every judged move (`history`), the
+   steps (`steps`: each step's moves judged, seconds, temperature, what it took), the shadow branches (`branches`),
+   the challengers (`challengers`, `winner`), and the cost (`cost`, `seconds`). `m["projections"]` is the projections
+   the model now stands on (the given ones, and the search's as specs).
+
+2. **The accepted changes as proposals**: `search.proposals(m, spec)` returns
+
+   - `projections`: each projection the search added or re-keyed (or split, merged, aggregated) as a draft in
+     modelling2's candidate form (`name`, `yaml`, `key`, `families`, `kinds`, `states`), marked `inferred`, with the
+     bits its move saved (`saved`), the move (`move`) and `supersedes` (a re-key: the projection it replaces). They
+     go where modelling2's validated candidates go: `modelling2.several(p, drafts, ids)` makes the change (each added
+     under `projections:` stamped `# inferred:`), `improve.submit(p, by, raw)` proposes it, and the judge and the
+     change pipeline take it as any projection change (`changepipe.py`: shadow, dry run, written within the churn
+     budget, verified, reverted). A superseded projection is left to modelling2's cleanup, which retires a projection
+     superseded by its new version once that is verified and nothing reads the old: the staged migration of section 8,
+     with no new path.
+   - `dynamics`: `dyndraft.drafts(m, spec)` of the improved model (stocks and flows, carried quantities, observed loops
+     and cascades) on the projections the model has, each through `improve.submit` as modelling3 does today;
+     `waiting`: those on a projection the search proposes, drafted again on the pass after it is written (modelling3
+     drafts on the model as it is; its loops already wait for their stocks).
+   - `changes`: every accepted change as data, its class of cost (`additive`, `modify`, `split`, `merge`, `rekey`,
+     `delete`: the change pipeline's `COSTS`) and the bits it saved.
+
+3. **What it may not do**: change declared structure (refused by the moves themselves; a change the owner would have to
+   make is not proposed), remove dormant structure or a flow the held-out record never moves (`exercised.py`), give a
+   key to a second projection, or read anything but the events and projections it is handed.
