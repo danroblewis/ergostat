@@ -53,6 +53,7 @@ LIB_DATA_FLAGS = frozenset({
     "--no-coherence", "--no-extremes", "--mirror", "--position", "--batch-projection", "--states", "--met", "--target", "--min",
     "--threshold", "--side", "--json", "--system", "--investigate", "--fitness", "--eta", "--seed", "--margin",
     "--elite", "--smoothing", "--floor", "--rest-entropy", "--doubt",   # (modelling_crossentropy)
+    "--ridge", "--screen", "--audit",   # (modelling_least_squares)
 })
 # Never: what is run (a command, a renderer), read from outside (a URL, headers naming the environment), where files
 # are written or removed, and the limits on processes, calls, money and time.
