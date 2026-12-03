@@ -1725,6 +1725,10 @@
         "on-stale": {
           "enum": ["act", "hold", "off"]
         },
+        "affects": {
+          "$ref": "#/$defs/refs",
+          "description": "What its work moves by a path ergostat does not draw (events a projection folds, data an SQL sensor reads): goal.G, stock.S, flow.F or auxiliary.A. The loop through it closes for check, ergostat loop and explain"
+        },
         "system": {"$ref": "#/$defs/name"},
         "description": {"type": "string"},
         "agent": {

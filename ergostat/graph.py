@@ -267,6 +267,8 @@ def control(model, snap: dict, parts: set[str], readings: dict | None = None) ->
         knob = first.split(".", 1)[1] if first and first.startswith("auxiliary.") else None
         if not c.drives and knob and knob in stocks_drawn:
             edges.append(_edge(f"controller:{n}", f"stock:{knob}", "action"))       # it acts by setting an auxiliary
+        elif not c.drives and c.through[-1:] == [f"stock.{c.holds}"] and c.holds in stocks_drawn:
+            edges.append(_edge(f"controller:{n}", f"stock:{c.holds}", "action"))    # affects: it, through events or SQL
         lpm = m.loop(n)
         if lpm is not None:
             members = {f"controller:{n}", f"stock:{lpm.stock}", *(f"sensor:{s}" for s in lpm.sensors),

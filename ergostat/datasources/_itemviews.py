@@ -51,7 +51,10 @@ shortcuts (query/sources.py) are SQL over these views and nothing else.
   JSON list), ``model_goals(goal, system, of, op, setpoint, tolerance, unit, description)`` and
   ``model_contains(system, kind, name, ancillary)`` (what each system contains: spec/scope.py, "" the top level).
 - one view per projection, named for the projection (``-`` read as ``_``; a name that is not then a plain word, or that is one
-  of the views above, has none): ``(id, state, first, last, entered, events, arrived, <the projection's show: fields>)``
+  of the views above, has none): ``(id, state, first, last, entered, events, arrived, <the projection's fields>)``: its
+  ``show:`` fields first, then every other field the model names for it (its ``fields:``, its ``from:`` fields, its key,
+  what its kinds of event set by name), each a plain word; a field only a spread (``'...': data``) sets is read through
+  ``item_fields``, and a query naming a column a view lacks is refused with the view's columns said
   (the times as ``item_list`` says them), read
   from the projection's own table of the index (an id several projections match is a row of each, folded by each one's
   rules). The views above hold every projection's rows, each with its ``projection``: an id two projections match is
@@ -141,14 +144,44 @@ def _q(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
+def named_fields(k) -> list[str]:
+    """Every field the model names for a projection, ``show:`` first: its ``fields:``, its ``from:`` fields, its key, and
+    what its kinds of event set by name (never a spread's, ``'...'``, whose fields only its events say)."""
+    told = [f for e in (getattr(k, "kinds", None) or []) for f in (getattr(e, "fields", None) or {})]
+    told += [f for h in (getattr(k, "handlers", None) or {}).values() if isinstance(h, dict) for f in h]
+    return list(dict.fromkeys([*k.show, *(getattr(k, "declared", None) or {}), *(f for f, _ in getattr(k, "computed", None) or []),
+                               *(str(x) for x in (getattr(k, "key", None) or [])), *told]))
+
+
 def kind_views(spec) -> dict[str, tuple[str, tuple[str, ...]]]:
-    """Each kind's view: its name, the kind and the ``show:`` fields that are columns (plain words, not taken)."""
+    """Each kind's view: its name, the kind and the fields that are columns (plain words, not taken): ``named_fields``."""
     out = {}
     for name, k in sorted((getattr(spec, "items", None) or {}).items()):
         view = name.replace("-", "_")
         if _WORD.fullmatch(view) and view not in STABLE and view not in FORECAST and view not in MODEL and view.lower() not in out:
-            out[view] = (name, tuple(dict.fromkeys(f for f in k.show if _WORD.fullmatch(f) and f not in KIND_COLUMNS)))
+            cols: dict[str, str] = {}               # (one column a name, whatever its case: SQLite's are not cased)
+            for f in named_fields(k):
+                if _WORD.fullmatch(f) and f.lower() not in KIND_COLUMNS and f.lower() != "state":
+                    cols.setdefault(f.lower(), f)
+            out[view] = (name, tuple(cols.values()))
     return out
+
+
+def missing_column(spec, text: str, words: str) -> str | None:
+    """A refusal's words for a column no view has (SQLite's ``no such column: X``): the views the text reads with their
+    columns, and how to read a field the model does not name. None for any other error."""
+    m = re.search(r"no such column: ([\w.]+)", words)
+    if not m:
+        return None
+    col = m.group(1).split(".")[-1]
+    every = views(spec)
+    read = [v for v in dict.fromkeys(w.lower() for w in _WORD.findall(text)) if v in {x.lower() for x in every}]
+    said = "; ".join(f"{v}: {', '.join(next(c for x, c in every.items() if x.lower() == v))}" for v in read[:3])
+    own = {v: kind for v, (kind, _) in kind_views(spec).items()}
+    kinds = [own[v] for v in read if v in own]
+    how = (f" To read {col} of {kinds[0]}, name it in the projection (fields: or show:), or read it through item_fields "
+           f"(select ... from item_fields where projection = '{kinds[0]}' and field = '{col}')") if kinds else ""
+    return f"no column {col}" + (f" (the columns: {said})" if said else "") + "." + how
 
 
 def views(spec) -> dict[str, tuple[str, ...]]:
@@ -452,7 +485,12 @@ def _check(spec, deadline: float, text: str, params: dict, why: list, forecast: 
         names = {v.lower() for v in every}
         auth = _authorizer(why, lambda db, a: db == "temp" and a in names)
         c.set_authorizer(auth)
-        _prepared(c, text, params)          # (any error raises: a refusal, the deadline, anything else)
+        try:
+            _prepared(c, text, params)      # (any error raises: a refusal, the deadline, anything else)
+        except sqlite3.OperationalError as e:
+            if not why and (said := missing_column(spec, text, str(e))):
+                why.append(("refused", said))
+            raise
         c.set_authorizer(None)
         own = names | {n for n in auth.unsure & auth.ctes if not _resolves(c, n)}
         if bad := sorted(auth.unsure - own):

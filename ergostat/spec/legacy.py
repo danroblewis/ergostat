@@ -77,7 +77,9 @@ def to_model(spec: Spec, problems) -> mdl.Model:
             g.name, g.description, tags(g), holds=g.of.name, setpoint=str(g.hold), tolerance=g.tolerance,
             reads=[sensor_name(g.of.name, s) for s in spec.measured(g.of.kind)[g.of.name].sensors], drives=drives, agent=agent,
             through=list(lp.through) or ([f"block.{lp.actuators[0]}", f"auxiliary.{g.of.name}"]     # it sets the auxiliary itself
-                                         if g.of.kind == "auxiliary" and lp.actuators else []))
+                                         if g.of.kind == "auxiliary" and lp.actuators else
+                                         [f"block.{lp.actuators[0]}", f"stock.{g.of.name}"]          # affects: it, declared
+                                         if lp.actuators and not drives else []))
     m.spec = spec
     m.problems = problems
     m.files = list(spec.files)

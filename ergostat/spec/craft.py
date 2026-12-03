@@ -15,7 +15,10 @@ professional in its discipline would have drawn it, beyond being correct. ``chec
 - ``schedule-removed``: a machine block with ``every:`` or ``cron:``, no ``takes:`` or ``on:``, and a ``goal:``: the
   goal's implied controller commands it, so the clock never starts it (the engine's ``_plan``): it runs only while the
   goal is off. Said by check only: it raises no modelling request (``numbers/requests.py``, ``NOT_MODELLING``);
-- ``process-not-identified``: a goal whose ``process:`` has no ``identified:``, a claim nobody measured.
+- ``process-not-identified``: a goal whose ``process:`` has no ``identified:``, a claim nobody measured;
+- ``onoff-no-hysteresis``: an ``onoff`` block (written, or implied by a block's ``goal:``) with no ``until:``, on a goal
+  with an inequality (``<=``, ``>=``): it releases exactly at the threshold, so the next small disturbance turns it on
+  again. ``until:`` past the threshold is the hysteresis band.
 
 Parts a template made are left out: they are changed only through the instance's ``with:`` or the template."""
 
@@ -27,7 +30,7 @@ from .ir import Spec
 from .ir import template_made as _made
 
 CODES = ("no-description", "no-equation", "collector-undescribed", "event-names-mixed",
-         "queue-goal-tolerance", "schedule-removed", "process-not-identified")
+         "queue-goal-tolerance", "schedule-removed", "process-not-identified", "onoff-no-hysteresis")
 IRREGULAR = {"done", "sent", "made", "taken", "begun", "written", "given", "run", "set", "put", "read", "seen", "found",
              "held", "kept", "left", "lost", "met", "paid", "sold", "told", "won", "built", "bought", "brought", "caught",
              "chosen", "drawn", "driven", "fallen", "frozen", "got", "gotten", "grown", "hidden", "known", "led", "lit",
@@ -116,6 +119,20 @@ def notes(spec: Spec, say) -> None:
             f"no schedule: its goal: {b.goal} puts {by[0]} in front of it, and the clock never starts a commanded block, "
             f"so it runs only while {b.goal} is off. To run it on its clock whatever the goal reads, read the goal "
             f"instead (in: goal.{b.goal})", b.where, f"block.{n}")
+    for n, b in spec.blocks.items():
+        g = spec.goals.get(b.params.get("goal")) if b.type == "onoff" else None
+        if g is None or _made(b) or b.params.get("until") or g.hold.op not in ("<=", "<", ">=", ">"):
+            continue
+        lo = g.hold.op.startswith("<")
+        v = g.hold.value
+        past = v - (abs(v) * 0.2 or 1) if lo else v + (abs(v) * 0.2 or 1)
+        ex = f"until: \"{'<=' if lo else '>='} {past:g}\""
+        who = [r.name for r in b.outputs.get("out", []) if r.kind == "block"] if b.implied else []
+        on = (f"block {', '.join(who)}: its goal: {g.name} runs it through the implied {n}, which" if who
+              else f"block {n}: an onoff on goal {g.name} that")
+        say("onoff-no-hysteresis", f"{on} has no until:, so it turns off exactly at the threshold ({g.hold}) and the next "
+            f"small disturbance turns it on again (chattering). Give it a release point past the threshold, the "
+            f"hysteresis band: {ex} on {who[0] if who else n}", b.where, f"block.{who[0] if who else n}")
     for n, g in spec.goals.items():
         if _made(g):
             continue

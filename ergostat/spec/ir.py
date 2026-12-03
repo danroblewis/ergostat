@@ -1151,6 +1151,10 @@ class Block:
     # ``drafted: WHO``: a block a drafter wrote (ladder/draft: the role drafter), declared once the owner takes the key
     # away (invariant 11). Left out of its plain form while None.
     drafted: str | None = field(default=None, metadata={"unset": None})
+    # ``affects: [goal.G, stock.S, ...]``: what its work moves by a path ergostat does not draw (events it prints that
+    # a projection folds, data an SQL sensor reads): the loop through it closes (SPEC §9.1, *Affects*). Left out of its
+    # plain form while empty.
+    affects: list = field(default_factory=list, metadata={"unset": []})
 
     @property
     def builtin(self) -> bool:
@@ -1916,6 +1920,12 @@ class Spec:
             todo += self.downstream(b.name)
         actuators = [b.name for b in reach if any(hit(t) for t in b.targets())]
         valves = sorted({t.name for b in reach for t in b.targets() if hit(t)})
+        # declared paths (``affects:``): through events or SQL, so not drawn, but the loop closes through them
+        said = lambda r: (r.kind == "goal" and r.name == goal) or (r.kind == what.kind and r.name == what.name) or hit(r)  # noqa: E731
+        for b in self.blocks.values():
+            if b.affects and b.name not in actuators and any(said(r) for r in b.affects):
+                actuators.append(b.name)
+                valves = sorted({*valves, *(r.name for r in b.affects if r.kind == "flow" and hit(r))})
         controllers = [b.name for b in ctl if b.name not in actuators or any(t.kind == "block" for t in b.targets())]
         if not controllers and actuators:   # an actuator reading the goal itself: it is its own controller
             controllers = [a for a in actuators if a in {b.name for b in ctl}]

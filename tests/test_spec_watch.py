@@ -63,13 +63,20 @@ def test_heading_for_a_limit_says_when(tmp_path):
 
 
 def test_saturating_and_critical_unowned(tmp_path):
-    text = MODEL.split("  oncall:")[0]
-    p = project(tmp_path, text)
+    gated = MODEL.split("  oncall:")[0]
+    text = gated.replace("    goal: short\n", "") + "  pace:\n    type: proportional\n    goal: short\n    gain: 1\n" \
+        "    out: block.worker\n"
+    p = project(tmp_path, text)                       # (an amount commanded: a proportional's, never an onoff's 1)
     now = time.time()
     for _ in range(4):
         p.events.add("agent.ran", item="worker", data={"commanded": 5.0, "moved": {"served": 1.0}})
     got = codes(p, now + 1)
     assert "saturating" in got and "critical-unowned" in got
+    (tmp_path / "gated").mkdir()
+    q = project(tmp_path / "gated", gated)
+    for _ in range(4):                                # its goal:'s onoff commands 1, a switch: not an amount
+        q.events.add("agent.ran", item="worker", data={"commanded": 1.0, "moved": {"served": 0.5}})
+    assert "saturating" not in codes(q, now + 1)
 
 
 def test_a_person_asked_long_ago_is_not_answering(tmp_path):

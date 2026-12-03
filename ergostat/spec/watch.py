@@ -16,6 +16,7 @@ from .load import Problem
 WINDOW = 6 * 3600.0
 PERSON_WAIT = 3600.0
 HORIZON = 7 * 86400.0
+GATES = ("onoff", "compare")    # their output is 1 or 0: a switch on its block, never an amount it should move
 
 
 def slope(pts: list[tuple[float, float]]) -> float | None:
@@ -68,7 +69,13 @@ def find(project, spec: Spec, window: float = WINDOW, now: float | None = None) 
     for b in spec.blocks.values():
         if not b.machine:
             continue
-        runs = [e for e in ev.query(n=200, type="agent.ran", item=b.name, since=since) if "commanded" in e["data"]]
+        # an amount is commanded only by a commander that gives one: an onoff's or a compare's 1 is a switch, not an
+        # amount; and a block none of whose runs reports a move (its work reaches the stock through events a projection
+        # folds) is not seen moving less
+        amounts = any(c.type not in GATES for c in spec.commanders_of(b.name))
+        runs = [e for e in ev.query(n=200, type="agent.ran", item=b.name, since=since)
+                if "commanded" in e["data"]] if amounts else []
+        runs = runs if any("moved" in e["data"] for e in runs) else []
         short = [e for e in runs if sum((e["data"].get("moved") or {}).values()) < e["data"]["commanded"] * 0.999]
         clamped = [e for e in ev.query(n=200, type="block.commanded", item=b.name, since=since) if "asked" in e["data"]]
         if len(runs) >= 3 and len(short) / len(runs) > 0.5 and any(t.kind == "flow" for t in b.targets()):

@@ -80,6 +80,12 @@ def actors(spec, m, name: str, lp: dict) -> list[str]:
         got = [b.name for b in spec.blocks.values() if b.goal == name and not b.implied and not b.builtin]
         if got:
             return got
+        if name in spec.goals:                     # a controller reading it (in: goal.X.error), a block affecting it
+            lp = spec.loop(name)
+            got = [n for n in dict.fromkeys([*lp.controllers, *lp.actuators])
+                   if n in spec.blocks and spec.blocks[n].machine and not spec.blocks[n].implied]
+            if got:
+                return got
     return list(dict.fromkeys(a for v in lp.get("valves") or [] if (a := getattr(m.valves.get(v), "agent", None))))
 
 

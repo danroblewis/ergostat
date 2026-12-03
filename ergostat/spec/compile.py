@@ -101,7 +101,7 @@ NOT_DECLARED = ("a dashboard's data sources are not declared: ergostat has exact
                 "VictoriaMetrics) and sql (all item data, projected into SQLite), always there, and a panel asks them by "
                 "name (NOTES.md, 2026-11-25). sources: holds only the external systems a sensor reads (prometheus, "
                 "command, ergostat); remove this entry, and ask source: sql or source: promql in a panel")
-BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted"}
+BLOCK_COMMON = COMMON | {"type", "in", "out", "role", "on-stale", "function", "moving", "drafted", "affects"}
 DRAFTED_BY = re.compile(r"^[a-z][a-z0-9-]{0,63}$")   # a block's drafted: who drafted it (the role drafter)
 FUNCTION_WORD = re.compile(r"^[a-z][a-z/-]{0,11}$")   # a block's function: one short word, lower case (on/off, re-run)
 def spend_fails_closed(part) -> str | None:
@@ -163,6 +163,26 @@ def _clock_words(text: str | None) -> list[str]:
     except Exception:
         return []
     return sorted(w for w in (u or {}) if w in CLOCK)
+
+
+def sql_columns(spec: Spec, text: str) -> str | None:
+    """Why a SQL sensor's query names a column no item view has (``_itemviews.missing_column``), prepared on the views'
+    empty stand-in as a query is; None when it names none (any other trouble is said when it is read)."""
+    import sqlite3
+    import time as _time
+
+    from ..datasources import _itemviews
+    from ..datasources.sql import uncommented
+    from ..query.parse import PARAMS
+    why: list = []
+    try:
+        _itemviews.check(spec, _time.monotonic() + 2.0, uncommented(text),
+                         {**dict.fromkeys(PARAMS), "since": 0.0, "until": 0.0, "step": 60.0}, why)
+    except sqlite3.Error:
+        return next((w for k, w in why if w.startswith("no column ")), None)
+    except Exception:
+        return None
+    return None
 
 
 class Compiler:
@@ -2305,6 +2325,11 @@ class Compiler:
         elif t in BUILTIN and any(r.kind == "flow" for rs in outs.values() for r in rs):
             self.err(f"{what}: a built-in block computes a signal; it cannot move a flow. Point it at the block that does "
                      f"(out: block.<worker>)", m.at("out"), "builtin-moves-flow")
+        affects = [r for rs in self.refs(m, "affects", what, ("goal", "stock", "flow", "auxiliary")).values() for r in rs]
+        if affects and t in BUILTIN:
+            self.err(f"{what}.affects: a built-in block's effect is its out:; affects: is for a block whose work reaches a "
+                     f"goal through events or SQL", m.at("affects"), "bad-ref")
+            affects = []
         if t in ONE_INPUT and len(inputs) > 1:
             self.err(f"{what}: a {t} block takes one input", m.at("in"), "too-many-inputs")
         if t in ONE_INPUT and not inputs:
@@ -2325,7 +2350,7 @@ class Compiler:
                      timeout=self.duration(m, "timeout", what, AI_TIMEOUT if t == "ai" else 300.0), max=self.number(m, "max", what) if t in MACHINE else None,
                      min=self.number(m, "min", what) if t in MACHINE else None, mode=mode, where=m.where,
                      on_stale=self.on_stale(m, what), law=known, function=self.function(m, what),
-                     moving=ladder_spec.parse(self, m, what), drafted=self.drafted_by(m, what))
+                     moving=ladder_spec.parse(self, m, what), drafted=self.drafted_by(m, what), affects=affects)
 
     def references(self, spec: Spec) -> None:
         """Every reference resolves, to the right kind of thing; one actuator per flow; no algebraic
@@ -2413,6 +2438,11 @@ class Compiler:
                     if src.outputs and r.port not in src.outputs:
                         self.err(f"{what}.in: block {r.name} has no output {r.port!r} (it has: {', '.join(src.outputs)})",
                                  w, "unknown-ref", str(r))
+            for r in b.affects:
+                if (why := exists(r)) is not None:
+                    self.err(f"{what}.affects: {why}", w, "unknown-ref", str(r))
+                elif r.port:
+                    self.err(f"{what}.affects: a goal, stock, flow or auxiliary itself, not its port ({r})", w, "wrong-kind")
             for k, r in (b.params.get("identify") or {}).items() if b.type == "external" else ():
                 if (why := exists(r)) is not None:
                     self.err(f"{what}.identify.{k}: {why}", w, "unknown-ref", str(r))
@@ -2477,6 +2507,8 @@ class Compiler:
                 if not str(s.query.get("sql") or "").strip():   # this project's item views (SPEC §4e): one number
                     self.err(f"sensor {s.of.name}.{s.name}: a sql query needs sql: (one SELECT answering one number)",
                              s.where, "missing-key")
+                elif (why := sql_columns(spec, str(s.query["sql"]))) is not None:
+                    self.err(f"sensor {s.of.name}.{s.name}: its sql: {why}", s.where, "sql-column")
             elif s.query and s.query.get("source") not in spec.sources:
                 self.err(f"sensor {s.of.name}.{s.name}: source {s.query.get('source')!r} is not under sources:", s.where,
                          "unknown-ref")

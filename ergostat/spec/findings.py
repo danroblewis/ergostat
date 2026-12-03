@@ -43,7 +43,9 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
         if moves and not commanded and spec.role(b) == "actuator" and b.type != "judge":   # the judge's clock is its own
             say("acting-on-its-own", f"block {name}: moves {', '.join(str(t) for t in moves)} on its own schedule; nothing "
                 f"commands it (an open loop)", b.where, f"block.{name}")
-        cmd = [c for c in spec.commanders_of(name) if spec.role(c) == "controller"]
+        named = {r.name for r in b.inputs.values() if r.kind == "block"} if b.builtin else set()
+        cmd = [c for c in spec.commanders_of(name) if spec.role(c) == "controller"
+               and c.name not in named]     # (a built-in naming them in its in: combines them: an expr's gates, a select)
         if len(cmd) > 1:
             say("competing-commands", f"block {name}: commanded by {', '.join(c.name for c in cmd)}; put a select in front "
                 f"to say how they combine", b.where, f"block.{name}")

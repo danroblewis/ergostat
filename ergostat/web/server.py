@@ -1172,7 +1172,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
             blocks = getattr(getattr(m, "spec", None), "blocks", {})
             actors = []
             direct = [x.split(".", 1)[1] for x in c.through if x.startswith("block.")] \
-                if c.through and c.through[-1] == f"auxiliary.{c.holds}" else []    # it sets the goal's auxiliary itself
+                if c.through and c.through[-1] in (f"auxiliary.{c.holds}", f"stock.{c.holds}") else []   # it sets it itself
             for a in dict.fromkeys([m.valves[v].agent for v in c.drives if v in m.valves] + direct + [
                     b.name for b in blocks.values() if b.goal == name and b.machine and not b.implied]):
                 if a not in snap["agents"]:

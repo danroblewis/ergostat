@@ -57,6 +57,7 @@ NOT_MODELLING = {              # said by check, but no change to the model answe
     "projections-alike",       # two projections that may be one: a redesign's judgement, never a tier's change
     "schedule-removed",        # a goal: with every: is also a meant pace (SPEC §9.1): only its author can say which
     "sessions-unrelated",      # which item a session worked on is in its events or the owner's head, never guessed
+    "onoff-no-hysteresis",     # a release point is a meant band around the goal: its author's, never a tier's guess
 }
 CHECK_ONLY = {"no-unit"}       # a property of the model check reports, no request: the rule tier reads check (rules.py)
 

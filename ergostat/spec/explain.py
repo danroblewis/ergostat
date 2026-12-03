@@ -215,9 +215,15 @@ class Explainer:
                 parts.append(desc)
             lines.append("  Served: " + "; ".join(parts) + ".")
         if lp.actuators:
-            lines.append("  Acting: " + "; ".join(
-                f"{a} ({s.blocks[a].type}) moves " + ", ".join(str(t) for t in s.blocks[a].targets() if t.kind == "flow")
-                for a in lp.actuators) + ".")
+            def acts(a):
+                b = s.blocks[a]
+                moves = ", ".join(str(t) for t in b.targets() if t.kind == "flow")
+                said = ", ".join(str(r) for r in b.affects)
+                return f"{a} ({b.type}) " + "; ".join(
+                    ([f"moves {moves}"] if moves else []) +
+                    ([f"affects {said} (declared: through events or SQL, not drawn)"] if said else [])) if moves or said \
+                    else f"{a} ({b.type})"
+            lines.append("  Acting: " + "; ".join(acts(a) for a in lp.actuators) + ".")
         elif lp.through and self.stepped(lp.through):
             knob = self.stepped(lp.through)
             lines.append("  Closes through a setting it steps: " + " → ".join(lp.through) +

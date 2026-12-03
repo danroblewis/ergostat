@@ -1914,8 +1914,12 @@ just SQL or PromQL and can ask the same text of the source itself (`:since` and 
     (every event, about an item or not, by its own time; no transcript lines), as the item index counts them as they
     arrive (kept when events are taken out).
   - One view per projection, named for the projection with `-` read as `_`: `(id, state, first, last, entered, events, arrived, ...)`,
-    then the projection's `show:` fields that are plain words, read from the projection's own table of the index. A projection whose name is not then a plain word, or that is named
-    like a view above, has none.
+    then the projection's fields that are plain words: its `show:` fields first, then every other field the model names
+    for it (its `fields:`, its `from:` fields, its key, and what its kinds of event set by name), read from the
+    projection's own table of the index. A field only a spread (`'...': data`) sets is read through `item_fields`. A
+    projection whose name is not then a plain word, or that is named like a view above, has none. A query naming a
+    column no view has is refused with the columns of the views it reads and how to read the field; a SQL sensor's
+    query that does is the check error `sql-column`.
   - `item_stages`, `stage_estimates` and `item_progress`: the stages of the items of each projection declaring `pipeline:`,
     their expected times and each open item's time left (section 5a, *Stages*).
   - The forecast as last worked out (section 5a, *The forecast*; never worked out for a query, and a query naming one
@@ -5065,7 +5069,8 @@ graph; the Goals page prints it per system and a system's panel on the diagram a
 
 **Where a goal off is stuck.** A goal that is off says where its loop stops, in one line, at once (it states the
 loop's steps as they stand; it is not a verdict that needs record, as the saturation suggestion's `diagnosis in N` is).
-ergostat follows the loop from its stock to the blocks that act for it (their `goal:`; ergostat's own implied and
+ergostat follows the loop from its stock to the blocks that act for it (their `goal:`; else the machine blocks of its
+loop, a controller reading it, `in: goal.NAME.error`, and a block that `affects:` it; ergostat's own implied and
 built-in blocks left out; on a model without blocks, its valves' agents) and onward, and says the first step that
 stops: the block has never run (with its schedule, or "it runs while GOAL misses its setpoint"), or not for several of its runs;
 its last run failed (its note); it is capped by its day's spend (a modelling AI block's `--daily`, against the spend
@@ -5143,6 +5148,7 @@ Common keys:
 | `role` | `controller`, `actuator`, `logic` | Optional label, for drawing and checks. Derived when left out |
 | `function` | one short word | The verb the Blocks diagram writes inside its box (`layout: row`): `draft`, `test`, `review`, `write`. One word of at most 12 lower-case letters (`/` and `-` within it); anything else is the check error `bad-function`. Left out: a built-in's law (`test` for a judge, `on/off`, `Kₚ`), else guessed from its name (drafter `draft`, model-reviewer `review`), drawn as computed, not as written. Display only |
 | `on-stale` | `act`, `hold` or `off` | Watches what it reads directly (a stock, flow or auxiliary, or a goal), and says what it does while that is stale (section 9.6; none: not watched): as before (`act`); keeps its last command (`hold`: a built-in is not stepped, a machine block is not started); or sees the goals it reads as off (`off`). A machine block's `goal:` passes it to the onoff it implies |
+| `affects` | reference or list: `goal.G`, `stock.S`, `flow.F`, `auxiliary.A` | A machine block's effect that reaches the model by a path ergostat does not draw: events it prints that a projection folds, or data an SQL sensor reads. The block is then an actuator of the loop of each goal it names (or of a goal on the stock, flow or auxiliary it names), so the loop closes: `check` says no `missing-feedback` or `goal-without-loop` for it, `ergostat loop` follows its runs and says where it stops, and `explain` writes "affects goal.G (declared)". A declaration, not a drawing: no flow is added, and nothing moves differently. `check` errors: `unknown-ref`, `bad-ref` (on a built-in block, whose effect is its `out:`) |
 | `moving` | `{to, phase, sample, within}` | A move down the ladder under way (docs/bible/proposals/ladder-moves.md): `to` the candidate (a block on a lower rung, or `retired`), `phase` `assist` (a person's incumbent only), `shadow` (a machine's), `approval`, or `check` (with `to: retired`); `sample` the share decided in shadow or checked in approval, chosen at random (default 1); `within` how far two amounts may differ and agree (a number, or `10%`). The candidate may share the role's outputs and no others; it is run only by the move, never on its own. `check` errors: `bad-moving` |
 | `system`, `description` | | |
 
@@ -7179,12 +7185,14 @@ where the error is 0.
 
 **Findings** (reported, not errors):
 
-- **missing feedback**: a goal no block serves;
+- **missing feedback**: a goal no block serves (a block whose work reaches it through events or SQL says so with
+  `affects:`, section 9.1);
 - **unjudgeable goal**: a goal on something with no sensor;
 - **heading for a limit**: a stock with a `limit`, growing, and no goal: time to failure;
 - **no visible effect**: a block with no output;
 - **acting on its own**: an actuator nothing commands (an open loop);
-- **competing commands**: two controllers commanding one block;
+- **competing commands**: two controllers commanding one block (not a built-in, an `expr` or a `select`, that names
+  them in its `in:`: it combines them);
 - **its own disturbance**: a controller that also adds to the stock it holds;
 - **critical goal decaying**: answering more slowly, saturating more often, its machine changed;
 - **deprecated name**: `variables:`, `variable.x` or a goal's `variable:`, still read; rename to
@@ -7264,7 +7272,11 @@ change only through the use's `with:`):
   sweep that must run whatever the goal reads, or one whose goal only its own runs can set off), read the goal as an
   input instead (`in: goal.NAME`). Only the model's author knows which was meant, so `check` says it and no
   modelling request is raised for it (§12e);
-- **process-not-identified**: a goal's `process:` with no `identified:`.
+- **process-not-identified**: a goal's `process:` with no `identified:`;
+- **onoff-no-hysteresis**: an `onoff` block, written or implied by a block's `goal:`, with no `until:` on a goal held
+  by an inequality: it turns off exactly at the threshold, so the next small disturbance turns it on again. The note
+  suggests a release point past the threshold (`until: "<= 4"` for a goal `<= 5`), the hysteresis band. The band is
+  its author's choice, so no modelling request is raised for it (§12e).
 
 **The owner's stories** (notes, `ergostat/spec/stories.py`; `docs/stories`, `ergostat help stories`). A built story
 the model makes impossible, where the model alone tells it, as a note naming the story; said by check only, no
