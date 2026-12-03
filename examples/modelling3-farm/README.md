@@ -37,18 +37,25 @@ The truth is `truth.json` beside this file. In words:
 
 ## How long
 
-Roughly, from the first event:
+Measured once (2026-12-03, in the dev container, its first 45 minutes), from the first event:
 
 | after | what |
 |---|---|
-| 2 to 5 minutes | the job projection, drafted and written (`/ergostat.candidate`; then `/job`) |
-| 5 to 10 minutes | its stocks and flows found and proposed (`/ergostat.structure`) |
-| 15 to 25 minutes | the stocks and flows written, once the judge has held them out for ten minutes |
-| 15 to 30 minutes | the dispatcher's loop found and proposed (it waits for the stocks and flows first) |
-| 30 to 45 minutes | the loop written, once 12 of the dispatcher's decisions after it was proposed follow the level as it said |
+| 5 minutes | the job projection drafted, judged on the events it takes, and written (`/ergostat.candidate`, then `/job`) |
+| 6 minutes | rendering found as a stock and proposed (`/ergostat.structure`); the backlog is not a stock yet: jobs wait under a minute until the arrivals' peak builds one |
+| 13 minutes | the backlog found too: a second draft with both stocks |
+| 16 minutes | the rendering stock written, once the judge had held it out for ten minutes |
+| 10 to 45 minutes | the dispatcher's loop found, waiting for the backlog's stock and the admit flow it acts through |
 
-A change the judge cannot tell from persistence (the pool barely moves in its ten minutes) waits longer; under
-`accept: owner` (leave `accept: all` out) each waits for you in the Inbox instead.
+From there (not reached in those 45 minutes; expect an hour to an hour and a half in all): the backlog's stock and
+the admit flow written after their own ten minutes held out, then the loop proposed and written once 12 of the
+dispatcher's decisions after it follow rendering as its fit said. A change the judge cannot tell from persistence (a
+stock that barely moves in its ten minutes) waits longer; under `accept: owner` (leave `accept: all` out) each waits
+for you in the Inbox instead.
+
+While it works, the header may say a goal is stuck: `events-covered` is modelling2's, and the dispatcher's decisions
+and the electricity price are records and readings, not objects, so part of the record stays unexplained. That is
+expected here.
 
 ## Where to look
 
