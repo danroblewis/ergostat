@@ -890,9 +890,15 @@ def write_all(p, path=None) -> dict:
     changes = pr.stored(p) if any(x.get("change") for x in cands.values()) else {}
     reqs = None
     ready: list = []
+    folds = None
     for x in cands.values():
         if x["state"] != "validated":
             continue
+        if x.get("change") and x["change"] not in changes:   # batched with other small changes to its projection
+            folds = pr.changes(p) if folds is None else folds
+            nxt = pr.batched_into(p, x["change"], folds)
+            if nxt:
+                x["change"] = nxt
         ch = changes.get(x["change"]) or {} if x.get("change") else {}
         if x.get("change") and ch.get("state") in ("failed", "superseded", "inconclusive") and int(x.get("batch") or 1) > 1:
             x.update(change=None, alone=True, batch=None)      # a change of several that failed: each tried alone, now
@@ -1214,6 +1220,10 @@ def heal_all(p, path=None) -> dict:
         name = x["name"]
         mem = mems.setdefault(x["id"], {})
         hg = x.get("healing") or {}
+        if hg.get("change") and hg["change"] not in changes:   # batched with other small changes to it
+            nxt = pr.batched_into(p, hg["change"])
+            if nxt:
+                hg["change"] = nxt
         if hg.get("change"):                                  # a repair with the judge: followed
             s = (changes.get(hg["change"]) or {}).get("state")
             if s in ("accepted", "verified"):

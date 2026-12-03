@@ -79,6 +79,21 @@ def stored(p) -> dict[str, dict]:
             if st != "superseded"}
 
 
+def batched_into(p, pid: str, folds: dict | None = None) -> str | None:
+    """The change ``pid`` was batched into (``improve._batch``: several small changes to one projection made one),
+    followed to the last; None when it was not batched."""
+    folds = changes(p) if folds is None else folds
+    cur, seen = pid, {pid}
+    while True:
+        st, f = folds.get(cur) or (None, {})
+        nxt = (f or {}).get("batched_into")
+        if st != "superseded" or not nxt or nxt in seen:
+            break
+        seen.add(nxt)
+        cur = nxt
+    return cur if cur != pid else None
+
+
 @contextlib.contextmanager
 def locked(p, name: str = "proposals"):
     """Held while the changes are read, changed and recorded back, so a block's proposal arriving in the engine and

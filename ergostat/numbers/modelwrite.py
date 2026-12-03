@@ -7,6 +7,9 @@ and its errors held against those of the files it replaces. Any error that was n
 back as it was, at once, the change is refused saying which error (``Refused``), and a fault is opened
 (``ergostat.fault/model-write``) naming the change and the error; the next write that goes through clears it.
 
+Before a byte is written, the change is dry-run on the whole model in memory (``dryrun.py``: compiled, checked, every
+dependent of a projection still resolving): refused there, nothing is touched. The read-back after is the second check.
+
 An error is the same error before and after when its code, what it is about and its words are, wherever it is written
 (an edit moves lines: ``ergostat.yaml:12`` and ``ergostat.yaml:14`` are one place moved). A model that had errors
 already may be written when the write adds none (a repair takes them away: ``repair.py``)."""
@@ -34,23 +37,8 @@ class Refused(Exception):
 def errors(main: Path, texts: dict[str, str] | None = None) -> list:
     """The model's errors (``Problem``s) as ``spec.read`` finds them, from the files as they are, or with ``texts``
     (path → text) in place of theirs."""
-    from ..promnames import names_for
-    from ..spec.compile import compile_doc
-    from ..spec.load import load as load_doc
-    from ..spec.load import texts as override
-    from ..spec.routes import problems as addresses
-    with override(texts or {}):
-        try:
-            doc = load_doc(main)
-            spec, problems = compile_doc(doc)
-        except Exception as e:                         # unreadable: an error of its own
-            from ..spec.load import Problem
-            return [Problem("error", f"the model cannot be read: {type(e).__name__}: {e}", None, "unreadable")]
-        if not any(p.level == "error" for p in problems):
-            problems = problems + names_for(spec).problems()
-        if not any(p.level == "error" for p in problems):
-            problems = problems + addresses(spec)
-    return [p for p in problems if p.level == "error"]
+    from .dryrun import compiled
+    return compiled(main, texts)[1]
 
 
 def key(e) -> tuple:
@@ -83,7 +71,13 @@ def write(p, texts: dict[str, str], what: str, before: list | None = None) -> li
     they leave has an error the model before did not (``before``: its errors, when the caller has them). ``what``: the
     change in a few words, for the fault. Returns the errors the model has after (none, unless it had some before).
     Held under the caller's lock (``proposals.locked``)."""
+    from . import dryrun as dr
     main = Path(p.model.path)
+    got = dr.run(p, texts, main)                     # the dry run first, in memory: refused, not a byte is written
+    if not got["ok"]:
+        why = dr.said(got, f"{what}: not written")
+        fault(p, why, what)
+        raise Refused(why, got["reasons"])
     old = {f: Path(f).read_text(encoding="utf-8") for f in texts}
     if before is None:
         before = errors(main)

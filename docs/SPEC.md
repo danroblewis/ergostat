@@ -8819,6 +8819,41 @@ block (its name and rung, its reasons with their evidence, how sure it said it w
 and the MCP tool `try_change` check a proposal the same way and record nothing; `ergostat improve --edit-value
 NAME=V` prints the edit that sets a parameter's value, in the form `edit` takes.
 
+### The whole-model dry run: nothing written that does not compile or check
+
+Before any change is written to the model's files on modelling's behalf (a change accepted by the owner or by policy,
+a loop's offer, an undoing), and again when it is proposed, it is **dry-run on the whole model**
+(`ergostat/numbers/dryrun.py`): its files' new texts put over the model's files in memory, every other file, include
+and template use read as it is, and the model
+
+1. **compiled** as the engine compiles it (the compiler's errors, two parts' PromQL names that cannot be kept apart,
+   things with no address);
+2. **checked** as `ergostat check` checks it: its errors, and a name the change makes the model's parts take that a
+   sensor's free series already has (`metric-clash`; the metrics store is asked only when the change adds a name);
+3. its **dependents resolved**: no stock, flow or auxiliary counts the items of a projection the change takes away,
+   or in a state it takes from its projection; no goal holds such a part; no dashboard or page still names a
+   projection taken away.
+
+Any error the model as it is did not have (the same error wherever it is written), or any dependent left unresolved,
+and the change is **refused** with the reasons, in check's words ("refused by the dry run on the whole model: the
+model it leaves would have errors check did not have before (1): ...; what reads its projections would no longer
+resolve (1): dashboard desk names projection note, which this change takes away"). At the write nothing is touched:
+`modelwrite.write` runs the dry run before it writes a byte, then writes, reads the model back and compares again (the
+second check); a refusal there opens the fault `ergostat.fault/model-write` and the change is never made again as it
+is (`write_refused`). At the proposal the change is refused at once (`not-proposed`) and never waits in the queue.
+A model that had errors already may be written when the change adds none (an undoing takes them away).
+
+**Several small changes to one projection are one change** (`improve._batch`). A block's change to a projection
+(`items.NAME` among its parts, or a projection it changes), small (at most 40 lines changed), made while others of
+the same kind by blocks wait on the same projection, not yet passed by the judge (checked or testing, on this version
+of the model, each small), is joined with them: their edits applied together (when they touch no line in common),
+their reasons and drafted bodies kept, and the whole checked again as one change (compiled, dry-run, gated). It is
+recorded as one change (`batched`: the ids it joins; titled "N changes to projection NAME, as one: ..."), and each it
+joins is superseded, saying so (`batched_into`: the one change, which `proposals.batched_into` follows, as modelling2
+follows its candidates' and repairs' changes). At most four are joined; what does not go together (lines in common,
+two changes each carrying a widening, a healing, a chain, a goal or a grouping, or the whole failing its check) stays
+its own change.
+
 ### Inferred and declared: `inferred:`
 
 Invariant 11 asks that everything in the model say whether it was declared or inferred. Whenever a model change adds

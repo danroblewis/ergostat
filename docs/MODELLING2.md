@@ -54,6 +54,14 @@ Then `ergostat check`, and restart (or let the engine reload).
 - **Your `ergostat.yaml`**: each written projection under `projections:`, stamped `# inferred: <change>` (inferred,
   not declared), in a system of its own when it needs one. `ergostat log`/the model's history has each change.
 
+**Nothing it writes can break your YAML.** Every change modelling2 (or any `modelling_*` template) makes is first
+dry-run on your whole model in memory: compiled, checked as `ergostat check` checks it with no error it did not have
+already, and everything that reads a projection (a stock counting its items, a goal on that stock, a dashboard or page
+naming it) still resolving. A change that fails is refused at once, saying why, and never written; it shows on its
+change's page as refused, with the reasons ([SPEC §12e](SPEC.md), *The whole-model dry run*). Several small changes
+to one projection waiting together are made one change, judged and written once (its title says "N changes to
+projection NAME, as one"), so a projection is not rewritten again and again.
+
 A new kind of object appears as a candidate after a few dozen of its events (the next key search: its family new
 with 30 events, or grown by a quarter), and as written once the judge passes it.
 

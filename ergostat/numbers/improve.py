@@ -647,6 +647,13 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
             es_, after, problems = marked, after2, problems2
     if problems is None:
         after, problems = tr.compiled(p.model.path, texts, findings=True)
+    from . import dryrun as dr                           # the whole model dry-run, as it would be written: refused now,
+    try:                                                 # never waiting in the queue to be refused at the write
+        dr.require(p, ye.apply_together(es_), "it")
+    except ye.EditError as e:
+        raise ProposeError(f"its edit cannot be made: {e}") from None
+    except dr.Refused as e:
+        raise ProposeError(str(e)) from None
     before_f = set(ev.findings())
     after_f = {finding_id(x.code, x.about) for x in problems if x.level != "error"}
     notes = {finding_id(x.code, x.about) for x in problems if rq.as_note(x)} | ev.notes()   # the craft: not findings
@@ -902,6 +909,80 @@ def _rung(spec: Spec, by: str) -> str | None:
     return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
 
 
+BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection
+BATCH_MOST = 4              # changes batched into one, at most
+CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping")   # what only one of the changes batched may carry
+
+
+def _projections_of(x: dict) -> set[str]:
+    """The projections a change touches: its ``items.*`` parts and the projections it changes."""
+    return {str(r).split(".", 1)[1] for r in x.get("parts") or [] if str(r).startswith("items.")} | \
+        set(x.get("projections_changed") or [])
+
+
+def _lines(diff: str | None) -> int:
+    return sum(1 for ln in (diff or "").splitlines() if ln[:1] in "+-" and not ln.startswith(("+++", "---")))
+
+
+def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict, list[str]] | None:
+    """Several small changes to one projection made one change (the owner, 2026-12-02: modelling never churns a
+    projection one small change at a time): ``x`` (``raw`` checked) and the changes waiting on the same projection that
+    the judge has not passed yet (checked or testing, made by a block against this version, each small, of the same
+    kind), their edits applied together, checked again as one (``validate``: compiled, the whole-model dry run, the
+    gate). ``(raw, x, ids batched)`` for the one change, or None (nothing to batch with, or they do not go together:
+    each stays its own)."""
+    if by in ("owner", "ergostat") or not isinstance(raw, dict) or x.get("kind") in WORDING:
+        return None
+    mine = _projections_of(x)
+    if not mine or _lines(x["edit"].get("diff")) > BATCH_SMALL:
+        return None
+    v = ver.version(spec)
+    olds = sorted((y for y in pr.stored(p).values()
+                   if y.get("state") in ("checked", "testing") and y.get("version") == v
+                   and y.get("made_by") not in (None, "owner", "ergostat") and not y.get("repairs")
+                   and y.get("said_kind", y.get("kind")) == x.get("said_kind") and _projections_of(y) & mine
+                   and _lines((y.get("edit") or {}).get("diff")) <= BATCH_SMALL and (y.get("edit") or {}).get("files")),
+                  key=lambda y: (y.get("made") or 0, y["id"]))
+    olds = [y for y in olds if len(y.get("batched") or []) + 1 < BATCH_MOST][:BATCH_MOST - 1]
+    if not olds:
+        return None
+    for k in CARRIED_ONE:
+        if sum(1 for z in [raw, *olds] if isinstance(z.get(k), dict)) > 1:
+            return None
+    try:
+        es_ = [ye.Edit.from_dict(d) for y in olds for d in json.loads(unstamped(json.dumps(y["edit"]["files"])))]
+        es_ += edits(spec, raw.get("edit"))
+        ye.apply_together(es_)
+    except (ProposeError, ye.EditError, KeyError, TypeError, ValueError):
+        return None
+    reasons = [{"says": r["says"], "evidence": r["evidence"]} for y in olds for r in y.get("reasons") or []
+               if isinstance(r, dict) and r.get("says")]
+    mine_r = raw.get("reasons") or []
+    reasons += [mine_r] if isinstance(mine_r, dict) else list(mine_r)
+    confs = [c for c in [x.get("confidence"), *(y.get("confidence") for y in olds)] if isinstance(c, int | float)]
+    titles = [y.get("title") or y["id"] for y in olds] + [x["title"]]
+    names = ", ".join(sorted(mine & set().union(*(_projections_of(y) for y in olds))))
+    raw2 = {"kind": raw.get("kind") or x.get("said_kind"),
+            "parts": list(dict.fromkeys([*(r for y in olds for r in y.get("parts") or []), *(raw.get("parts") or [])])),
+            "edit": {"files": joined(es_)["files"]}, "reasons": reasons,
+            "confidence": min(confs) if confs else None,
+            "title": f"{len(titles)} changes to projection {names}, as one: " + "; ".join(titles),
+            "drafted": {**{k: v_ for y in olds for k, v_ in (y.get("drafted") or {}).items()},
+                        **(raw.get("drafted") if isinstance(raw.get("drafted"), dict) else {})}}
+    raw2["title"] = raw2["title"][:200]
+    for k in CARRIED_ONE:
+        got = next((z[k] for z in [raw, *olds] if isinstance(z.get(k), dict)), None)
+        if got is not None:
+            raw2[k] = got
+    try:
+        x2 = validate(p, spec, by, raw2, data)
+    except (ProposeError, tr.TrialError):
+        return None
+    ids = [y["id"] for y in olds]
+    x2["batched"] = [i for y in olds for i in (y.get("batched") or [])] + ids
+    return raw2, x2, ids
+
+
 def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None, at: float | None = None,
            overrules: str | None = None) -> dict:
     """A block's proposal: recorded as made (``ergostat.model-change.made``, from the block, caused by its run), then
@@ -917,10 +998,18 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
             "version": ver.version(spec), "structure": ver.structure(spec), "run": run,
             **({"overrules": overrules} if overrules else {}),
             **({k: raw.get(k) for k in ("kind", "parts", "edit", "reasons", "confidence") if k in raw} if isinstance(raw, dict) else {})}
+    batched: list[str] = []
     with pr.locked(p):
         x, err = None, None
         try:
             x = validate(p, spec, by, raw, data)
+            got_b = _batch(p, spec, by, raw, x, data)
+            if got_b is not None:                    # several small changes to one projection: one change
+                raw, x, batched = got_b
+                title = x["title"]
+                pid = _id("made", by, run, now, json.dumps(raw, sort_keys=True, default=str))
+                made.update({"title": title, "batched": x["batched"],
+                             **{k: raw.get(k) for k in ("kind", "parts", "edit", "reasons", "confidence") if k in raw}})
             x.update(rv.asked(p, by, x.get("parts"), explains=x.get("explains")))   # sent back by the reviewer: its next round
             if x.get("review_held"):
                 raise ProposeError(x["review_held"])
@@ -969,7 +1058,11 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
                                                                               "by": "ergostat"}})
             return {"status": "not-proposed", "id": pid, "title": x["title"], "why": why}
         pr.event(p, pid, "checked", x)
-    return {"status": "proposed", "id": pid, "title": x["title"], "why": None}
+        for old in batched:                         # each batched: superseded by the one, which it follows
+            pr.event(p, old, "superseded", {"why": f"batched into {pr.item_of(pid)} with the other small changes to "
+                                                   f"its projection", "batched_into": pid})
+    return {"status": "proposed", "id": pid, "title": x["title"], "why": None,
+            **({"batched": batched} if batched else {})}
 
 
 def trial(p, raw: dict) -> dict:
