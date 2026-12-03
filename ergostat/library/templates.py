@@ -9,6 +9,8 @@ absent, every part is exported."""
 
 from __future__ import annotations
 
+import copy
+import functools
 import os
 import re
 from dataclasses import dataclass, field
@@ -102,10 +104,17 @@ def trusted(t: Template) -> bool:
     return getattr(t, "trust", None) in ("ergostat", "owner")
 
 
+@functools.lru_cache(maxsize=512)
+def _parsed(text: str):
+    return yaml.load(text, Loader=_Loader)  # noqa: S506 (SafeLoader)
+
+
 def read(path: Path, builtin: bool, trust: str = "untrusted", text: str | None = None) -> Template:
-    """The template at ``path``; ``text``: its text already read (a fetched library's, the bytes its hash covered)."""
+    """The template at ``path``; ``text``: its text already read (a fetched library's, the bytes its hash covered).
+    The text is read every time (through ``spec.files``, noted as the model's); its parse is kept by the text itself,
+    since every model load reads every template and YAML's own parser is most of a load's time (a copy given out)."""
     try:
-        data = yaml.load(files.read_text(path) if text is None else text, Loader=_Loader)  # noqa: S506 (SafeLoader)
+        data = copy.deepcopy(_parsed(files.read_text(path) if text is None else text))
     except (OSError, yaml.YAMLError) as e:
         raise TemplateError(f"template {path}: {e}") from e
     if not isinstance(data, dict) or not isinstance(data.get("template"), str):
