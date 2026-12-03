@@ -903,13 +903,22 @@ function entriesOf(rows: Row[], draw: { why?: string; link?: string } = {}): Ent
 }
 
 /** C12: what waits on the owner, an entry a row (`repeat: row`, D2): the Decisions component lays out each row's entry
- *  itself, so an entry answered stays in place while it is held (Decisions.tsx useHeld). */
+ *  itself, so an entry answered stays in place while it is held (Decisions.tsx useHeld). An entry answered here stays
+ *  where it was, saying its answer, until the page is left: the record ends it as the answer is written, so a query
+ *  asked again while the answer was on its way (every 5 s) took the card away, and its answer was never said in place
+ *  (a quiet panel went with it). */
 function DecisionsFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every ?? 5000, refreshKey);
-  if (def.quiet && c.results && !rowsOf(rowsResult(c)).rows.length) return null;   // (quiet: an entry answered asks nothing)
+  const [answered, setAnswered] = useState<{ e: Entry; at: number }[]>([]);   // answered here, where each was
+  const now = c.results ? entriesOf(rowsOf(rowsResult(c)).rows, c.draw) : [];
+  const shown = [...now];
+  for (const { e, at } of answered) if (!now.some((x) => x.id === e.id)) shown.splice(Math.min(at, shown.length), 0, e);
+  if (def.quiet && c.results && !shown.length) return null;   // (quiet: an entry answered elsewhere asks nothing)
+  const answering = (e: Entry) => setAnswered((a) => (a.some((x) => x.e.id === e.id) ? a
+    : [...a, { e, at: Math.max(0, shown.findIndex((x) => x.id === e.id)) }]));
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => <Decisions entries={entriesOf(rowsOf(rowsResult(c)).rows, c.draw)} empty={c.draw.empty} />}
+      {() => <Decisions entries={shown} empty={c.draw.empty} onAnswering={answering} />}
     </Framed>
   );
 }

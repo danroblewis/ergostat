@@ -85,14 +85,19 @@ def test_the_inbox_list_says_why_each_is_asked_and_links_its_page(browser, site)
     pg.close()
 
 
-@pytest.mark.serial      # accepting the change writes the model and reads it again (1 s quiet); under a loaded parallel
-                         # run its answer and the page after it passed WAIT, before the associations work as since
-def test_an_answer_stays_on_the_entry_s_page_with_the_rest_as_it_is_now(browser, site):
-    """Question 4: after an answer, the answer on top (by whom, when) where the buttons were, the four parts as now.
+@pytest.mark.slow
+def test_an_answer_stays_on_the_entry_s_page_with_the_rest_as_it_is_now(browser, site, monkeypatch):
+    """Question 4: after an answer, the answer on top (by whom, when) where the buttons were, the four parts as now;
+    said in place however long the answer takes: here past the panel's next asking (5 s), as a loaded machine made it,
+    the record ending the entry as the change was written, so that asking took the card and its answer away.
     (Last: it answers the fixture's entry.)"""
+    from ergostat.numbers import proposals
+    rebase = proposals.rebase                          # (after the change and its acceptance are written)
+    monkeypatch.setattr(proposals, "rebase", lambda *a, **kw: (time.sleep(6), rebase(*a, **kw))[1])
     pg = opened(browser, site + "/ergostat.inbox/change/d4e8a7")
     panel(pg, "What you are asked").get_by_role("button", name="Accept the change").click()
     pg.locator("[data-answered]").first.wait_for(timeout=WAIT)          # (said in place as soon as it is answered)
+    assert "Approved by you at" in pg.locator("[data-answered]").first.inner_text()
     pg.reload()
     panel(pg, "What you answered").get_by_text("approved by owner").first.wait_for(timeout=WAIT)
     panel(pg, "1  What's off").wait_for(timeout=WAIT)

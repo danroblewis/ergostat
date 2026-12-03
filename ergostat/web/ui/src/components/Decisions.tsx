@@ -145,7 +145,8 @@ function Evidence({ e }: { e: Entry }) {
 }
 
 /** One thing the owner decides, as its fields, answered in place. */
-export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: string) => void }) {
+export function DecisionCard({ e, onAnswered, onAnswering }: { e: Entry; onAnswered?: (id: string) => void;
+  onAnswering?: (e: Entry) => void }) {
   const { refresh } = useStatus();
   const [said, setSaid] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);     // asked, its answer not back yet
@@ -160,6 +161,7 @@ export function DecisionCard({ e, onAnswered }: { e: Entry; onAnswered?: (id: st
     const expect = verb === "approve" && e.change?.hash ? { expect: e.change.hash } : {};
     setSending(`${ACTING[verb] || label(verb)} by you at ${clock(nowS())}${e.kind === "change" && verb === "approve"
       ? ": the change is being written and the model read again" : ""}…`);     // at once: the answer follows
+    onAnswering?.(e);
     apiPost(`inbox/${encodeURIComponent(e.id)}/${verb}`, { ...params, ...expect })
       .then((r: any) => {
         setSaid(`${SAID[verb] || label(verb)} by you at ${clock(nowS())}${params.note ? `, saying: ${params.note}` : ""}${r?.said ? ` (${r.said})` : ""}`);
@@ -297,7 +299,8 @@ function useHeld(entries: Entry[]) {
 }
 
 /** The entries, each a decision (alike ones folded); with none, that nothing waits. */
-export function Decisions({ entries, empty = "Nothing waits for you." }: { entries: Entry[]; empty?: string }) {
+export function Decisions({ entries, empty = "Nothing waits for you.", onAnswering }: { entries: Entry[]; empty?: string;
+  onAnswering?: (e: Entry) => void }) {
   const { shown, waiting, hold, show } = useHeld(entries);
   const inside = useRef<HTMLDivElement>(null);
   if (!shown.length) return <p id="may-do" className="may-do">{empty}</p>;
@@ -315,7 +318,7 @@ export function Decisions({ entries, empty = "Nothing waits for you." }: { entri
       <p id="may-do" className="may-do">You can look at everything. Answering these, with the buttons on each, is the only thing that changes the system.</p>
       {waiting > 0 && <p className="wait-held" data-held>{waiting} update{waiting === 1 ? "" : "s"} waiting while you read ·{" "}
         <Button variant="ghost" onClick={show}>show them</Button></p>}
-      {groups.map((g) => (g.length > 1 ? <Folded key={g[0].fold} es={g} /> : <DecisionCard key={g[0].id} e={g[0]} />))}
+      {groups.map((g) => (g.length > 1 ? <Folded key={g[0].fold} es={g} /> : <DecisionCard key={g[0].id} e={g[0]} onAnswering={onAnswering} />))}
     </div>
   );
 }
