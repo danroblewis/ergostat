@@ -1,0 +1,94 @@
+# The handover (../README.md, *The handover experiment*): the simulator's ReplicaSet controller switched off for three
+# worker Deployments of one pod each, whose pods are lost now and then, and ergostat's loop doing its work instead.
+# The sensor is the Deployment projection, folded from the cluster's watch; the controller a goal on how many handed-
+# over Deployments are short of their desired replicas; the valve a program that, for each short one, asks for the
+# create-pod action, which appends a keyed create_pod command to commands.jsonl, the simulator's API server. No AI.
+name: handover
+
+daemons:                     # the cluster, as a watch delivers it; three workers handed over (--external-controller)
+  k8s-feed:
+    run: >-
+      python3 ../k8s_stream.py live --state .k8s-sim.json --every 5 --seed 6 --backfill 5m
+      --scenario pod-loss:mailer,resizer,exporter --loss-every 10m
+      --external-controller replicaset:mailer,resizer,exporter
+    description: the shop's Kubernetes cluster (simulated); three worker Deployments whose pods are lost now and then
+
+projections:
+  deployment:
+    description: a Deployment, as its latest watch event says it is; short while fewer pods are ready than it wants
+    query: type == 'k8s.watch' and data.object.kind == 'Deployment'
+    key: name
+    fields:
+      name: text
+      desired: {type: integer, description: "spec.replicas: the setpoint"}
+      ready: {type: integer, description: status.readyReplicas}
+      live: {type: integer, description: "status.replicas: its pods not terminating, ready or not"}
+      version: {type: text, description: "metadata.resourceVersion: what the valve's keys are made of"}
+      handed: {type: boolean, description: its ReplicaSet controller is outside the simulator (ours)}
+      state:
+        values: [whole, short]
+        from: "'short' if ready < desired else 'whole'"
+    events:
+      watched:
+        when: "true"
+        name: data.object.metadata.name
+        desired: data.object.spec.replicas
+        ready: data.object.status.readyReplicas
+        live: data.object.status.replicas
+        version: data.object.metadata.resourceVersion
+        handed: "data.object.metadata.annotations['shop.example.com/replicaset-controller'] == 'external'"
+
+stocks:
+  deployments-short:
+    unit: deployments
+    description: the handed-over Deployments with fewer ready pods than they want (the ones being mended among them)
+    sensor: {projection: deployment, state: short, leased: true, where: {handed: true}, every: 5s}
+
+flows:
+  deployments-falling-short:
+    to: deployments-short
+    unit: deployments
+    description: "a Deployment losing a ready pod (the disturbance: the kubelet evicts it, the node short of memory)"
+    sensor: {projection: deployment, entering: short, where: {handed: true}, over: 1h}
+  deployments-made-whole:
+    from: deployments-short
+    unit: deployments
+    description: a Deployment whose replacement pod is ready
+    sensor: {projection: deployment, entering: whole, where: {handed: true}, over: 1h}
+
+goals:
+  deployments-whole:
+    description: every handed-over Deployment has the ready pods it wants
+    stock: deployments-short
+    hold: "<= 0"
+    tolerance: 0
+    stall: {by: 1, within: 15m}   # no Deployment mended in 15 minutes of trying (a pod that cannot start): stuck
+
+agents:
+  replicaset:
+    kind: program
+    description: ergostat's ReplicaSet controller, a program in place of the simulator's own
+
+actions:
+  create-pod:
+    run: >-
+      printf '{{"create_pod": {{"deployment": "%s", "key": "%s"}}, "at": %s, "by": "ergostat-replicaset"}}\n'
+      {deployment} {key} "$(date +%s)" >> commands.jsonl
+    gate: auto                    # granted: the valve may act on the world without asking
+    args: {deployment: the Deployment short of a pod, key: one key for each pod it needs}
+    description: ask the API server for one pod in a Deployment (keyed, so a repeat makes none)
+
+blocks:
+  k8s-feed:                   # the sensor: a program block naming the daemon, the collector of the cluster's watch
+    type: program
+    daemon: k8s-feed
+    description: the cluster's watch events (simulated), folded into the Deployment projection
+  replace-pods:
+    type: program
+    agent: replicaset
+    description: for each short Deployment, a pod for each one it wants and has not got, keyed by what it saw
+    takes: {projection: deployment, at: short, where: {handed: true}}
+    goal: {name: deployments-whole, fresh: true}
+    actions: [create-pod]
+    run: python3 replace_pods.py
+    out: flow.deployments-made-whole
