@@ -242,7 +242,7 @@ class World:
             self.losses = [{"svc": x, "from": osim + (sc["at"] if sc["at"] is not None else default_at)}
                            for sc in losses for x in sc["target"].split(",") if x]
             self.loss_every = loss_every
-            self.workers = [x["svc"] for x in self.losses if x["svc"] not in SERVICES]
+            self.workers = [x["svc"] for x in self.losses if x["svc"] not in services()]
             self.external = sorted({x.split(":", 1)[1] for e in external for x in e.split(",")
                                     if x.startswith("replicaset:")} |
                                    {x for e in external for x in e.split(",") if ":" not in x})
@@ -289,7 +289,8 @@ class World:
 
     # ---- the start
     def init_cluster(self, rng) -> None:
-        for name, c in SERVICES.items():
+        for name in services():
+            c = SERVICES[name]
             v = f"v{rng.randint(1, 4)}.{rng.randint(5, 40)}.{rng.randint(0, 9)}"
             rs = self.rs_name(name, v)
             self.svc[name] = {"versions": {v: {"bad": 0.0, "leak": 0.0}}, "version": v, "current": rs,
@@ -298,7 +299,7 @@ class World:
                               "history": [v], "flaw": {}}
         for _ in range(MIN_NODES):
             self.add_node(rng, 0.0, ready=True)
-        for name in SERVICES:
+        for name in services():
             for _ in range(SERVICES[name]["min"]):
                 p = self.new_pod(rng, name, self.svc[name]["current"], 0.0, quiet=True)
                 node = self.place(p)
@@ -1411,9 +1412,9 @@ def scenario_list(a) -> list:
 def handover(a) -> dict:
     """The handover's options, only those given (a world without them is defined as before)."""
     d = {}
-    if a.external_controller:
+    if getattr(a, "external_controller", None):
         d["external"] = a.external_controller
-    if a.loss_every != LOSS_EVERY:
+    if getattr(a, "loss_every", LOSS_EVERY) != LOSS_EVERY:
         d["loss_every"] = a.loss_every
     return d
 

@@ -4,3 +4,4 @@
 *.jsonl
 *.tsv
 expected*.json
+.world.json
