@@ -283,7 +283,7 @@ blocks:
 ```
 
 Each part it adds says `inferred:` (left out above). The inner loop is judged on its decisions held out
-(`numbers/loopjudge.py`); the outer waits for the owner.
+(`numbers/loopjudge.py`); the outer waits for the owner in the Inbox.
 
 ## Gain scheduling
 

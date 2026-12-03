@@ -521,6 +521,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                         for k in (m["flows"][v].get("fams") or {})],
                         "lag_s": float(lp.get("sensor_lag") or 0.0), "sign": lp["sign"], "period_s": period,
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
+                        **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
                         "records": fm.get("records")}}
         d["raw"] = raw
         out.append(d)

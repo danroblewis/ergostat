@@ -108,7 +108,7 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   Both are in [inferred-dynamics-forms.md](proposals/inferred-dynamics-forms.md), for your decision.
 - dyninfer is layered: it cannot fix a wrong projection (the right root), find a loop seen only after a failure, or
   find a loop whose valves' objects no projection holds (joint-structure-search.md §14). Those are stage 3's.
-- An outer loop of a cascade is drafted, and waits for you: its own decisions are setpoints, judged by its inner loop.
+- An outer loop of a cascade is drafted and always waits for you in the Inbox: its own decisions are setpoints, judged through its inner loop.
 
 ## Going back
 

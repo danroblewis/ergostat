@@ -546,3 +546,32 @@ What it says, against stage 2 (the table above):
   in a second), so it reports no stock at all (stocks P -, R 0.00) where stage 2 reported a spurious one (P 0.33); given
   the customers' projection it finds all three stocks, all six flows and the loop. No layer above the projections can
   make a customer out of the requests.
+
+### modelling3: what is drafted into the model (2026-12-03)
+
+`methods_modelling3.py` is modelling3's drafting (docs/MODELLING3.md): modelling2's projections and stage 1's dyninfer,
+exactly as `methods_dynamics.py`, then `ergostat/numbers/dyndraft` turns the result into the changes the model can
+express, and `DYNAMICS` keeps only what those drafts say (a projection's count stocks and flows; a carried quantity;
+a loop with a setpoint and a valve the projections hold, a cascade's inner setpoint as the outer loop). Each dynamics
+column against stage 1 is what drafting costs. `dyn-heldout`, names and blind, both splits, 84 runs each, all ok:
+
+```sh
+uv run python compare.py run --methods methods_modelling3:run,methods_dynamics:run --suites dyn-heldout --budget 60 --out data/dyn-m3.jsonl
+```
+
+| method | types R | key | ev F1 | stocks P | stocks R | flows P | flows R | clouds | loops P | loops R | sign | lag | cascade | dormant | skill 1 | skill h |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| stage 1 (`methods_dynamics`) | 0.93 | 0.83 | 0.93 | 0.95 | 0.69 | 0.93 | 0.68 | 302/372 | 0.87 | 0.46 | 0.98 | 0.94 | 10/24 | 12/12 | 0.02 | 0.13 |
+| modelling3's drafts | 0.93 | 0.83 | 0.93 | 0.97 | 0.67 | 0.92 | 0.65 | 266/372 | 0.75 | 0.36 | 0.97 | 0.92 | 10/24 | 12/12 | 0.02 | 0.13 |
+
+- **The projection columns are modelling2's, unchanged** (types R, key, ev F1, states, finish equal on every run).
+- **Every case but two drafts all that stage 1 found**: `autoscale` (stocks, flows, both loops, 10 cascades of 12 as
+  the outer setting the inner goal), `farm` (the dispatcher at 1.00), `fulfil` (the dormant backlog kept, 12/12),
+  `workqueue` and `accounts` (as little as stage 1 found).
+- **`inventory`** loses the units on hand and the reorder position (stocks R 0.83 to 0.67, flows R 0.82 to 0.55, loops
+  0.25 to 0): both are read off a gauge, a sum of fields of events no projection takes, which no sensor can read yet
+  (docs/proposals/inferred-dynamics-forms.md §2); the reorder review's loop senses the position, so it goes with it.
+- **`lagged`** loses its scaler (loops 0.50 and 1.00 to 0 on two seeds): its action is proportional to the queue
+  read late with no level where it stops acting (it crosses 0 at about -18 messages), so no setpoint is implied and it
+  is left unexpressed rather than drafted with a made-up one.
+- The forecast columns are stage 1's predictor (a drafted law is a subset of dyninfer's), so equal by construction.

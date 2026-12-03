@@ -10,8 +10,8 @@ own sensor read at the lag before it, and its action, the valve events within ``
 then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
 level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
 with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
-its action the setpoint it hands on) is judged by its records' handed value against the level likewise when its fit
-was kept, else it waits for the owner.
+its action the setpoint it hands on) passes once its records go on and is always the owner's to write
+(``loop.owner``): its own claim is judged through its inner loop.
 
 The change pipeline verifies a written loop the same way on the record since it was written (``verify``), so a loop
 whose decisions stopped following its stock regresses and is reverted by policy (``changepipe.verify``)."""
@@ -106,10 +106,16 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
     except tr.TrialError as e:
         return "failed", f"its edit no longer applies ({e})", {}
     since = float(x.get("made") or x.get("created") or time.time())
+    if loop.get("outer"):                      # its decisions are a setpoint handed on: its inner loop is judged by
+        fam = loop.get("decides")              # its valves; this one passes once its records go on, and is the owner's
+        n = len(p.events.query(n=LEAST, source=fam[0], type=fam[1], since=since) or []) if isinstance(fam, list) else 0
+        if n < LEAST:
+            return None, f"an outer loop: {n} of its records since it was made, {LEAST} wanted", {"n": n}
+        return "passed", (f"an outer loop: its records go on ({n} since it was made), and the inner goal it sets is in "
+                          f"the model; whether it is the loop you run is yours to say (its inner loop is judged by its "
+                          f"decisions held out)"), {"n": n}
     got = held_out(p, spec, loop, since, time.time())
     v, why = verdict(got, (loop.get("fit") or [None, None])[1])
-    if v is None and loop.get("outer") and not loop.get("fit"):
-        return None, "an outer loop: its decisions hand on a setpoint, judged by its inner loop's; it waits for you", got
     return v, why, got
 
 
