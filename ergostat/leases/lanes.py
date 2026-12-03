@@ -181,7 +181,7 @@ def taken_up(d, b, item: str, run: str, fence: int, on) -> str | None:
     unreadable: lesson-3) stops it now, as ``discard`` would have. Returns that base, or None."""
     from .fold import held
     for o in on or ():
-        it = its.one(d.p.events, d.spec, o)
+        it = its.one(d.p.events, d.spec, o, b.takes.kind)
         if it is not None and (held(it.fields) or it.state in b.takes.lanes.passed):
             continue
         why = f"the lane it ran on top of ({o}) did not pass (ended so before it was taken up): discarded, not counted"
@@ -197,7 +197,7 @@ def unproven(d, b, lease: dict) -> str | None:
     """A lane on top that ends red: the first of what it ran on that has not passed (still under way, or given back),
     so its red is not proven its own and is not counted; None when all of them passed (or it ran apart)."""
     for o in lease.get("on") or []:
-        it = its.one(d.p.events, d.spec, o)
+        it = its.one(d.p.events, d.spec, o, b.takes.kind)
         if it is None or (it.fields.get("lease") or {}).get("holder") or it.state not in b.takes.lanes.passed:
             return o
     return None

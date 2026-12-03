@@ -1,6 +1,7 @@
 """What the dispatcher looks at, kept as the record grows (docs/proposals/scale.md, #5): of each projection of the model's
 own, the items a block may take (in a state some block takes from) and the items held under a lease (in any state),
-read from the item index once and then only for the items an event since was about. The dispatcher's look and the
+read from the item index once and then only for the items an event since was about (and, of a projection keyed by its
+events' data, the items an event since folded into, whatever id it was about: ``ItemIndex.keyed_since``). The dispatcher's look and the
 watchdog's pass read these instead of every item of every projection, every second, for every block.
 
 The record stays the truth: a new model (another set of kinds or of states taken), a record that went back or was
@@ -66,6 +67,13 @@ class Ready:
                 for it in ix.items(None, ids=ids, moves=False) if ids else []:
                     if self.keep(it, want):
                         self.items[it.kind][it.id] = it
+                for k, got in ix.keyed_since(list(want), self.seq, last).items():   # (keyed by their data: an
+                    kept = self.items.setdefault(k, {})                       # event about another id moved them)
+                    for i in got:
+                        kept.pop(i, None)
+                    for it in ix.items(k, ids=got, moves=False) if got else []:
+                        if self.keep(it, want):
+                            kept[it.id] = it
             self.key, self.gen, self.seq, self.spec, self.ix, self.want = key, gen, last, spec, ix, want
         return ix
 

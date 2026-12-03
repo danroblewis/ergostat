@@ -1170,6 +1170,7 @@ class Block:
         return out
 
 
+LEASE_EVENTS = "ergostat.lease."    # a lease's events (leases.PREFIX): each names the projection whose item it is on
 LEASED, DEAD = "leased", "dead"     # the states a taken projection gains (SPEC §9.5): held by a run; given up on after its attempts
 WORKED = ("ergostat.failure",)    # the built-in kinds a model's blocks may take and lease (SPEC §12r)
 
@@ -1441,6 +1442,10 @@ class ItemKind:
             return False                 # a projection's own events (SPEC §5a, *Emitted events*): read when named only
         if self.query is None or str(e.get("type") or "").startswith("ergostat."):
             item = e.get("item")
+            if self.open and str(e.get("type") or "").startswith(LEASE_EVENTS):   # a lease on one of its items: it
+                d = e.get("data")                    # names it (no id glob tells an open projection's items)
+                if isinstance(d, dict) and d.get("projection") == self.name:
+                    return isinstance(item, str) and bool(item)
             import fnmatch
             return isinstance(item, str) and fnmatch.fnmatchcase(item, self.id)
         from .handlers import env_of, evaluate

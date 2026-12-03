@@ -2519,7 +2519,8 @@ class Said:
     def _fenced(self) -> str | None:
         from ..leases.fold import held
         from .items import one
-        it = one(self.e.p.events, self.e.spec, self.item)
+        takes = getattr(self.b, "takes", None)   # the lease's own projection's item (ERGOSTAT_PROJECTION): an id
+        it = one(self.e.p.events, self.e.spec, self.item, takes.kind if takes else None)   # a keyed one matches no glob
         lease = held(it.fields) if it else None
         if lease and lease.get("holder") == self.run_id and lease.get("fence") == self.fence:
             return None

@@ -2844,7 +2844,10 @@ table in the item index (`"items/NAME"`, kept up to date as events come in, ever
 (section 4e), its own counts, sensors, list and items (`/PROJECTION/REST` is that projection's item of the id). What acts
 on items names the projection it acts on: a block's `takes:` (its lease is on that projection's item: the
 `ergostat.lease.*` events name it in `projection`, and the other projections that see the id never fold them; a run's
-`ERGOSTAT_PROJECTION` says it), a sensor's `projection:`, a relation's projections (an id a relation names is read as the
+`ERGOSTAT_PROJECTION` says it, and its run's lines about the item are fenced by that projection's item; a projection
+whose items no id glob tells, one keyed by its events' data (`key:`) or reading by more than a key prefix, folds the
+lease events that name it into the item they are about, so its items are taken like any other's, and the dispatcher
+looks again at each of its items an event folded into, whatever id that event was about), a sensor's `projection:`, a relation's projections (an id a relation names is read as the
 first of them it is in), a join's parent (`joined.projection`), a message's reopening (`reopened.projection`; the owner's
 own reopening names none and moves each). `/api/items/ID?projection=P` (`ergostat item ID --projection P`, MCP `items`
 with `projection`) is projection P's item of the id; without it, the first in the model's order, and `projections` lists
@@ -6202,7 +6205,8 @@ again after the expiry is recorded, and the run is killed only when that expiry 
 that ended meanwhile is not signalled, nor, once its tree is gone, anything under its pid. A run that renews
 is never killed, and a run left behind by an engine that stopped is not signalled (it is not this engine's). Whatever
 a run says about the item after its lease ended (before it is stopped, or from elsewhere) is refused, not applied: an event line about it is refused when it is printed, before it is recorded
-(`agent.refused`, its why the fencing), and an event recorded any other way, caused by a run whose lease on the item ended,
+(`agent.refused`, its why the fencing; the lease is read on the item of the block's `takes:` projection, the one
+`ERGOSTAT_PROJECTION` names, keyed by its events' data or not), and an event recorded any other way, caused by a run whose lease on the item ended,
 is recorded as it was said and refused by the fold (the item's `refused`). A `taken` while the item
 is held, or with a fence that is not the next one, is refused too: one lease at a time.
 

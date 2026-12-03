@@ -155,6 +155,7 @@ create table if not exists carried (t real, name text, labels text, value real);
 create table if not exists kind_events (kind integer, ev integer, at real, n integer, primary key (kind, at, ev)) without rowid;
 create table if not exists emits (n integer primary key autoincrement, projection text, ev text);
 create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
+create index if not exists item_events_seq on item_events(seq);
 create table if not exists run_links (item text, run text, t real, primary key (item, run)) without rowid;
 create table if not exists stays (kind integer, state integer, b integer, n integer, primary key (kind, state, b)) without rowid;
 create index if not exists run_links_t on run_links(t);
@@ -1374,6 +1375,20 @@ class Index:
             return None
         return [r[0] for r in self.db.execute(f"select e.ev from item_events e join {self.rows(kind)} i on i.rid = e.rid "
                                               "where i.id = ? order by e.seq", (id,))]
+
+    @_reading
+    def keyed_since(self, kinds, after: int, until: int) -> dict[str, set[str]]:
+        """Of the projections ``kinds`` keying their objects by their events' data, the items an event recorded after seq
+        ``after`` (up to ``until``) folded into, by projection: those an event about another id changed (a ``key:``
+        read from its data, an ``each(...)``), which a look following the events' own ids does not see."""
+        out: dict[str, set[str]] = {}
+        for kind in kinds:
+            k = self.kinds.get(kind) if self.kinds else None
+            if k is None or k.by_item or self.known(kind) == -1:
+                continue
+            out[kind] = {r[0] for r in self.db.execute(f"select distinct i.id from item_events e join {self.rows(kind)} i "
+                                                       "on i.rid = e.rid where e.seq > ? and e.seq <= ?", (after, until))}
+        return out
 
     @_reading
     def reached(self, kind: str) -> set[str]:

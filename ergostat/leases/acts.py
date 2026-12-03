@@ -72,12 +72,14 @@ def nack(p, spec, why: str, after: float | None = None, count: bool = True, by: 
 
 
 def redrive(p, spec, item: str, why: str = "", to: str | None = None, by: str = "owner") -> dict:
-    it = its.one(p.events, spec, item)
+    k = its.projection_holding(p.events, spec, item)     # (one keyed by its events' data: no id glob tells it)
+    it = its.one(p.events, spec, item, k.name if k else None)
     if it is None:
         raise LeaseError(f"nothing is recorded about {item}")
     if it.state != DEAD:
         raise LeaseError(f"{item} is {it.state or 'in no state'}: only a dead letter is redriven")
-    ev = p.events.add(REDRIVEN, item=item, source=by, data={"why": why, **({"to": to} if to else {})})
+    named = {"projection": k.name} if k is not None and k.open else {}   # (an open projection reads a lease it names)
+    ev = p.events.add(REDRIVEN, item=item, source=by, data={**named, "why": why, **({"to": to} if to else {})})
     refused = _refused(p, spec, item, ev)
     if refused:
         raise LeaseError(refused)
