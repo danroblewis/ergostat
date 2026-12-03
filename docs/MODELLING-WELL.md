@@ -223,6 +223,10 @@ reference r into a summing junction, the error e into a controller C, its output
 read back through a sensor H on the feedback path. A control engineer reads each loop as **CV** (what is held),
 **MV** (what is moved), **DV** (what disturbs it).
 
+The control laws a loop is written with (hysteresis with `until:`, anti-windup and stall detection, feedforward on
+arrival, cascades, gain scheduling with parameters, goals combined by `expr` gates), each with a model `check`
+passes, are in [CONTROL-PATTERNS.md](CONTROL-PATTERNS.md).
+
 ### One goal per loop, with a clear setpoint and tolerance
 
 Each goal is one controlled variable at one setpoint. Write the setpoint so it says what is wanted, and the
