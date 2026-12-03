@@ -1,0 +1,583 @@
+template: modelling_adaptive_gain
+once: true
+internal: true                  # ergostat's own bookkeeping: left out of the Overview of a system that contains it
+description: modelling2's projections inferred from the raw event record by programs alone (no AI, no money), with the structure its key search writes chosen by an optimiser that is a control system - every soft weight on a structural choice (each class's key, which classes are one kind of object, each state field) its own controller (a sign test, Rprop's own step size, momentum), one gain over all adapted by a bold driver, the loss minus the Bayesian score with its invariants as penalties; each parameter an object with a history, their step sizes stocks. Use it instead of modelling or modelling2, not beside them.
+reading: |
+  System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
+  program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
+  over the record; the first fold starts backfill events from its end, never at its start): counters per field and
+  per value, and a bounded sample of events by their shape (numbers/projinfer/store.py). fields-waiting counts the
+  fields with new evidence (enough events, or a quarter more since they were last profiled); the profiler classes
+  each one (ergostat.field: identifier, value or constant). keys-due counts the families (source and type) new, or
+  grown by a quarter since their key was searched; the key finder runs the inference over the sample (event classes,
+  their keys tested against chance and by their values' lifetimes, joined into projections and folded) and writes
+  each class's key (ergostat.key). unexplained-share is the share of the events read that no projection takes (the
+  same tally as modelling's, ergostat.unexplained); while it is over coverage, the candidate finder drafts each
+  inferred projection as a candidate (ergostat.candidate: suspected, keyed, folded), rejecting metric readings,
+  one-event records and any that duplicates a projection the model has. candidates-folded is drained by the
+  validator: each variant (in full, its states its kinds of event, without states, its main class alone) at fitness
+  or better with no violation (no key, refusals, rare transitions, splits, merges, as the judge counts them) is scored
+  on held-out time (its prior and its prediction of the sample's later events, fitted on the earlier), the one of
+  fewest bits validated with its confidence (the log-odds that its objects are objects: evidence against chance
+  and prediction together), else rejected; of two validated taking the same events with the same keys, the lower is rejected. candidates-validated
+  is drained by the writer, which proposes each as a change to the projections citing the unexplained events it
+  takes; ergostat's judge passes it only when those events become explained and it adds no violation, and writes it
+  as accept allows (marked inferred); the candidate is written when its change is. The drift checker heals the written
+  ones every minute: each re-scored on the newest window of the sample (fitness, its fields still carried, events
+  naming its objects it does not take, objects born mid-life), a change found by a CUSUM on that score; drifting, the
+  cheapest repair that restores it is proposed through the judge (a new kind of event, a renamed field found by its
+  values, a new state: additive, in place; a key whose format changed: a new version beside the old, the owner's while
+  goals or pages read the old shape, or unless accept is all), recorded on the candidate as healed; with none, it is
+  drafted again. Hysteresis
+  everywhere: a decision is made again only when its evidence grew by a quarter.
+  Control: six balancing loops, each an on-off controller (ergostat's own for each goal) whose actuator is a program
+  on the program rung, each acting only while its goal is off: profile the waiting fields, search the due families'
+  keys, draft candidates while too much is unexplained, validate the drafted, propose the validated, re-check the
+  written. The judge is the one valve onto the model's files, writing only what accept allows.
+  Adaptive gain (docs/MODELLING_ADAPTIVE_GAIN.md): the key finder's inference leaves its structure as choices, each
+  option a soft weight (a logit through a sigmoid); the structure written is the rounded one (each choice's heaviest
+  option). Each step draws structures from the soft weights, scores each (minus its Bayesian score on the sample, an
+  object breaking an invariant a penalty) and estimates each parameter's gradient (the score function: each draw's
+  loss against their mean times its log-probability's gradient). Then every parameter is its own controller: it moves
+  only when the sign of its estimate is clear (the sign test), against that sign by its own step size, smoothed by
+  momentum; its step size grows while the sign holds and halves when it flips (Rprop). Each parameter whose controller
+  changes phase is an event of ag-parameter (growing, shrinking, still, settled), so parameters-growing,
+  parameters-shrinking and parameters-settled are stocks of them. Control: the improver takes steps while the search
+  is open (search-open), until every step size is at its floor or patience steps bring no fall; a run whose loss fell
+  grows the gain (the bold driver), and one whose loss rose turns loss-falling off: the gain-adapter takes that run's
+  step back and halves the gain. A new sample opens the search again.
+  It is used once a model, and never beside modelling or modelling2 (check says so): its parts keep the names written
+  here, in a system named for the use.
+example: |
+  uses:
+    modelling:
+      use: modelling_adaptive_gain
+      with:
+        accept: all                   # write each projection the judge passes (else it waits for you in the Inbox)
+        # seed: 0                     # the draws' seed (a search is the same given its seed and its sample)
+        # samples: 8                  # structures drawn a step for the gradient's estimate
+        # step: 0.5                   # each parameter's first step size (Rprop moves each within 0.01 and 2)
+        # thresholds: 1               # a simultaneous perturbation a run on the inference's thresholds too (default 0)
+        # fitness: 0.95               # the least share of its sampled events a candidate takes with a key
+        # coverage: 0.05              # the share of events left unexplained that is enough
+        # backfill: 100000            # the first fold reads the newest this many events, never the whole record
+        # ignore-events: ['debug.*']  # events left unexplained on purpose
+params:
+  accept:
+    type: any
+    description: 'who writes a projection the judge passed: owner (the default: it waits for you in the Inbox, as a drafted projection does), auto (structure: auto writes what modelling2 drafted), or all (every change the judge passes, written at once, recorded as by policy, accept: all)'
+  fitness:
+    type: number
+    default: 0.95
+    min: 0.5
+    max: 1
+    description: the least share of a candidate's sampled events its drafted projection must take with a key (and with no violation) before it is validated; the drift checker calls a written one drifting a tenth under it
+  coverage:
+    type: number
+    default: 0.05
+    min: 0
+    max: 1
+    description: 'the share of the events read that may stay unexplained (no projection takes them): the goal events-covered holds unexplained-share at or under it'
+  backfill:
+    type: integer
+    default: 100000
+    min: 1000
+    max: 5000000
+    description: the events the first fold (and the unexplained tally's first read) starts from the record's end, so a big record is never read from its start; from then on only the new events are read
+  ignore-events:
+    type: any
+    default: []
+    description: 'events left unexplained on purpose, never drafted for: each a type glob (aws.health.*), SOURCE TYPE globs (''collector-x debug.*''), or {source: GLOB, type: GLOB}'
+  seed:
+    type: integer
+    default: 0
+    min: 0
+    max: 1000000
+    description: the seed of the method's draws; a search is the same given its seed and its sample
+  samples:
+    type: integer
+    default: 8
+    min: 2
+    max: 64
+    description: structures drawn from the soft weights a step, for each parameter's gradient estimate
+  steps:
+    type: integer
+    default: 6
+    min: 1
+    max: 50
+    description: steps a run at most (within budget)
+  step:
+    type: number
+    default: 0.5
+    min: 0.01
+    max: 2
+    description: each parameter's first step size, in logits (Rprop grows it 1.2 times while its sign holds, halves it when the sign flips, within 0.01 and 2)
+  momentum:
+    type: number
+    default: 0.5
+    min: 0
+    max: 0.99
+    description: the share of a parameter's last smoothed gradient kept in the next (the integral term)
+  sign-z:
+    type: number
+    default: 1
+    min: 0
+    max: 5
+    description: the standard errors a parameter's gradient estimate must be from zero before it moves (the sign test)
+  gain:
+    type: number
+    default: 1
+    min: 0.05
+    max: 4
+    description: the gain the bold driver starts from (grown 1.1 times after a run the loss fell, halved after one it rose)
+  patience:
+    type: integer
+    default: 5
+    min: 1
+    max: 1000
+    description: steps without a fall of the loss before the search is settled (a new sample opens it again)
+  thresholds:
+    type: integer
+    default: 0
+    min: 0
+    max: 4
+    description: simultaneous perturbations a run on the inference's thresholds, each side an inference (0, the default, leaves them; the score alone prefers thresholds that join kinds sharing values, so they are off unless asked)
+  budget:
+    type: number
+    default: 20
+    min: 1
+    max: 240
+    description: seconds a run's search may take at most (at least one step)
+  every:
+    type: duration
+    default: 10s
+    description: how often the record is folded, and the least time between each step's runs while its goal is off
+projections:
+  ag-parameter:
+    query: key.startswith('ag-parameter/')
+    description: one parameter of the relaxed structure (a soft weight on a structural choice) and its own controller - its step size, its gradient's last sign and its momentum, told each time its phase changes
+    fields:
+      state:
+        values: [growing, shrinking, still, settled]
+      parameter: {}
+      step: {}
+      sign: {}
+      momentum: {}
+      changes: {}
+    events:
+      growing:
+        when: type == 'ag-parameter.growing'
+        state: set('growing')
+        parameter: set(data.parameter)
+        step: set(data.step)
+        sign: set(data.sign)
+        momentum: set(data.momentum)
+        changes: count()
+      shrinking:
+        when: type == 'ag-parameter.shrinking'
+        state: set('shrinking')
+        parameter: set(data.parameter)
+        step: set(data.step)
+        sign: set(data.sign)
+        momentum: set(data.momentum)
+        changes: count()
+      still:
+        when: type == 'ag-parameter.still'
+        state: set('still')
+        parameter: set(data.parameter)
+        step: set(data.step)
+        sign: set(data.sign)
+        momentum: set(data.momentum)
+        changes: count()
+      settled:
+        when: type == 'ag-parameter.settled'
+        state: set('settled')
+        parameter: set(data.parameter)
+        step: set(data.step)
+        sign: set(data.sign)
+        momentum: set(data.momentum)
+        changes: count()
+stocks:
+  fields-waiting:
+    unit: fields
+    description: fields with new evidence since they were last profiled (enough events, or a quarter more)
+    sensor:
+      run: ${lib} modelling2 fold --backfill ${backfill}
+      every: ${every}
+      description: the record's new events folded into the counters and the sample (never a rescan)
+  keys-due:
+    unit: families
+    description: families of events (source and type) new, or grown by a quarter, since their key was searched
+    sensor:
+      run: ${lib} modelling2 keys-due
+      every: ${every}
+  candidates-folded:
+    unit: candidates
+    description: candidate projections drafted and folded, waiting to be validated on the sample
+    sensor:
+      projection: ergostat.candidate
+      state: [suspected, keyed, folded]
+      every: ${every}
+  candidates-validated:
+    unit: candidates
+    description: candidate projections validated, waiting to be written (with the judge, or for you)
+    sensor:
+      projection: ergostat.candidate
+      state: validated
+      every: ${every}
+  candidates-written:
+    unit: candidates
+    cumulative: true
+    description: candidate projections written into the model (inferred), a running total
+    sensor:
+      projection: ergostat.candidate
+      state: written
+      every: ${every}
+  unexplained-events:
+    unit: events
+    description: events read that no projection takes (ergostat's own, a projection's published ones and the ignored left out)
+    items:
+      projection: ergostat.unexplained
+      state: [unexplained, judging, reviewing, sent-back, waiting, held]
+    sensor:
+      run: ${lib} modelling2 unexplained --backfill ${backfill}
+      every: 1m
+      description: the record's new events read for what no projection takes
+  violations:
+    unit: violations
+    description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
+    sensor:
+      run: ${lib} modelling2 violations
+      every: 1m
+  projections-drifting:
+    unit: candidates
+    description: written projections whose score on the newest events fell (a change found by the healer's CUSUM), waiting for a repair through the judge
+    sensor:
+      projection: ergostat.candidate
+      state: drifting
+      every: 1m
+  step-size:
+    unit: logits
+    description: the parameters' own step sizes, their geometric mean (each parameter's on its ag-parameter item)
+    sensor:
+      run: ${lib} modelling_adaptive_gain step-size
+      every: ${every}
+  gain:
+    unit: "1"
+    description: the bold driver's gain over every parameter's step
+    sensor:
+      run: ${lib} modelling_adaptive_gain gain
+      every: ${every}
+  parameters-growing:
+    unit: parameters
+    description: parameters whose step size is growing (their gradient's sign held)
+    sensor:
+      projection: ag-parameter
+      state: growing
+      every: ${every}
+  parameters-shrinking:
+    unit: parameters
+    description: parameters whose step size is shrinking (their gradient's sign flipped - an overshoot)
+    sensor:
+      projection: ag-parameter
+      state: shrinking
+      every: ${every}
+  parameters-settled:
+    unit: parameters
+    description: parameters whose step size is at its floor
+    sensor:
+      projection: ag-parameter
+      state: settled
+      every: ${every}
+auxiliaries:
+  unexplained-share:
+    unit: "1"
+    description: the share of the events read that no projection takes
+    driven-by: [+stock.unexplained-events]
+    sensor:
+      run: ${lib} modelling2 coverage
+      every: 1m
+  structure-loss:
+    unit: bits
+    description: the loss of the structure written (minus its Bayesian score on the sample, invariants broken as penalties)
+    driven-by: [-flow.steps-taken]
+    sensor:
+      run: ${lib} modelling_adaptive_gain loss
+      every: 1m
+  loss-fall:
+    unit: "1"
+    description: the share the rounded structure's loss fell over the last run (negative when it rose)
+    driven-by: [+stock.gain, +stock.step-size]
+    sensor:
+      run: ${lib} modelling_adaptive_gain fall
+      every: ${every}
+  search-open:
+    unit: "1"
+    description: 1 while the search is not settled (step sizes above their floor, the loss fallen within patience steps), else 0
+    driven-by: [-flow.steps-taken]
+    sensor:
+      run: ${lib} modelling_adaptive_gain unsettled
+      every: ${every}
+flows:
+  candidates-drafted:
+    to: candidates-folded
+    description: candidate projections drafted by the candidate finder
+    sensor:
+      projection: ergostat.candidate
+      entering: folded
+      over: 10m
+  candidates-passed:
+    from: candidates-folded
+    to: candidates-validated
+    description: candidates the validator validated
+    sensor:
+      projection: ergostat.candidate
+      entering: validated
+      over: 10m
+  candidates-turned-away:
+    from: candidates-folded
+    description: candidates rejected (readings, records, a duplicate, short of fitness, or their change failed)
+    sensor:
+      projection: ergostat.candidate
+      entering: rejected
+      over: 10m
+  projections-written:
+    from: candidates-validated
+    to: candidates-written
+    function: write
+    description: validated candidates written into the model through the judge
+    sensor:
+      projection: ergostat.candidate
+      entering: written
+      over: 10m
+  evidence-arrived:
+    to: fields-waiting
+    description: fields gaining new evidence as the record's events are folded (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  fields-classed:
+    from: fields-waiting
+    function: profile
+    description: fields profiled (the stock's falls)
+    driven-by: +stock.fields-waiting
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  families-grown:
+    to: keys-due
+    description: families of events new, or grown by a quarter (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  keys-tested:
+    from: keys-due
+    function: key
+    description: families whose key was searched (the stock's falls)
+    driven-by: +stock.keys-due
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  unexplained-arrived:
+    to: unexplained-events
+    description: events arriving that no projection takes (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  events-taken:
+    from: unexplained-events
+    function: write
+    description: unexplained events a written projection takes as it is written (each change's explained, as the judge counted it)
+    driven-by:
+      - +stock.unexplained-events
+      - {cause: +flow.projections-written, instant: true}
+    sensor:
+      projection: ergostat.model-change
+      entering: accepted
+      sum: explained
+      over: 10m
+  drift-found:
+    to: violations
+    description: violations found on the newest events (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: 1m}
+  projections-healed:
+    from: projections-drifting
+    function: check
+    description: drifting projections repaired through the judge (a new kind of event, a renamed field, a new state; or a new version beside the old)
+    sensor:
+      projection: ergostat.candidate
+      entering: healed
+      over: 10m
+  drift-mended:
+    from: violations
+    function: check
+    description: violations gone as drifting projections are drafted again (the stock's falls)
+    driven-by: +stock.violations
+    sensor: {changes: falls, over: 10m, every: 1m}
+  steps-taken:
+    to: parameters-growing
+    function: step
+    description: parameters entering growing as the improver steps them (their sign held)
+    sensor:
+      projection: ag-parameter
+      entering: growing
+      over: 10m
+  steps-overshot:
+    from: parameters-growing
+    to: parameters-shrinking
+    function: step
+    description: parameters whose sign flipped (an overshoot), their step size halved
+    sensor:
+      projection: ag-parameter
+      entering: shrinking
+      over: 10m
+  steps-settled:
+    from: parameters-shrinking
+    to: parameters-settled
+    function: step
+    description: parameters whose step size reached its floor
+    sensor:
+      projection: ag-parameter
+      entering: settled
+      over: 10m
+  parameters-reopened:
+    from: parameters-settled
+    function: step
+    description: settled parameters moving again (a new sample opened the search; the stock's falls)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  step-sizes-grown:
+    to: step-size
+    function: step
+    description: the parameters' step sizes grown, their signs holding (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+  step-sizes-shrunk:
+    from: step-size
+    function: step
+    description: the parameters' step sizes shrunk, their signs flipping (the stock's falls)
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  gain-cut:
+    from: gain
+    function: adapt
+    description: the gain halved by the gain-adapter (the stock's falls)
+    driven-by: -auxiliary.loss-fall
+    sensor: {changes: falls, over: 10m, every: "${every}"}
+  gain-grown:
+    to: gain
+    function: step
+    description: the gain grown after a run the loss fell (the stock's rises)
+    sensor: {changes: rises, over: 10m, every: "${every}"}
+goals:
+  fields-profiled:
+    stock: fields-waiting
+    hold: "<= 0"
+    tolerance: 0
+    description: every field with new evidence profiled
+  keys-searched:
+    stock: keys-due
+    hold: "<= 0"
+    tolerance: 0
+    description: every family of events has a tested key
+  events-covered:
+    auxiliary: unexplained-share
+    hold: "<= ${coverage}"
+    description: at most ${coverage} of the events read left unexplained
+  candidates-checked:
+    stock: candidates-folded
+    hold: "<= 0"
+    tolerance: 0
+    description: every candidate drafted is validated or rejected
+  candidates-placed:
+    stock: candidates-validated
+    hold: "<= 0"
+    tolerance: 0
+    description: every validated candidate written (or turned away by the judge)
+  no-drift:
+    stock: violations
+    hold: "<= 0"
+    tolerance: 0
+    description: the written projections hold on the newest events
+  loss-falling:
+    auxiliary: loss-fall
+    hold: ">= 0"
+    description: the loss never rises from one run to the next (the bold driver's goal)
+  search-settled:
+    auxiliary: search-open
+    hold: "<= 0"
+    tolerance: 0
+    description: the search settled (every step size at its floor, or patience steps without a fall)
+blocks:
+  profiler:
+    type: program
+    function: profile
+    description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
+    goal: fields-profiled
+    run: ${lib} modelling2 profile
+    every: ${every}
+    timeout: 5m
+    in: +stock.fields-waiting
+    out: flow.fields-classed
+  key-finder:
+    type: program
+    function: key
+    description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections), then steps of the per-parameter controllers over its structure's soft weights; writes each class's key as ergostat.key and drafts the rounded structure when it beats the inference's own
+    goal: keys-searched
+    run: ${lib} modelling_adaptive_gain keys --fitness ${fitness} --seed ${seed} --samples ${samples} --steps ${steps} --step ${step} --momentum ${momentum} --sign-z ${sign-z} --gain ${gain} --patience ${patience} --thresholds ${thresholds} --budget ${budget}
+    every: ${every}
+    timeout: 5m
+    in: +stock.keys-due
+    out: flow.keys-tested
+  candidate-finder:
+    type: program
+    function: draft
+    description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
+    goal: events-covered
+    run: ${lib} modelling2 candidates
+    every: ${every}
+    timeout: 5m
+    in: +auxiliary.unexplained-share
+    out: flow.candidates-drafted
+  validator:
+    type: program
+    function: validate
+    description: holds each drafted candidate against the sample; of its variants at fitness with no violation, the one predicting the sample's later events best (fitted on the earlier) validated with its confidence, else rejected
+    goal: candidates-checked
+    run: ${lib} modelling2 validate --fitness ${fitness}
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-folded
+    out: flow.candidates-passed
+  candidate-writer:
+    type: program
+    function: propose
+    description: proposes each validated candidate as a change to the projections citing the unexplained events it takes; the judge decides and writes
+    goal: candidates-placed
+    run: ${lib} modelling2 write
+    every: ${every}
+    timeout: 5m
+    in: +stock.candidates-validated
+    out: flow.projections-written
+  drift-checker:
+    type: program
+    function: check
+    description: the healer - holds the written projections against the newest sampled events (their violations), re-scores each on the newest window, finds a change by a CUSUM, and proposes the cheapest repair through the judge (additive in place; a breaking one a new version beside the old, the owner's while goals or pages read it); drafted again only when none restores it
+    goal: no-drift
+    run: ${lib} modelling2 drift --fitness ${fitness}
+    every: 1m
+    timeout: 5m
+    in: +stock.violations
+    out: flow.drift-mended
+  gain-adapter:
+    type: program
+    function: adapt
+    description: the bold driver - after a run the loss rose, takes its step back and halves the gain
+    goal: loss-falling
+    run: ${lib} modelling_adaptive_gain bold --seed ${seed} --samples ${samples} --steps ${steps} --step ${step} --momentum ${momentum} --sign-z ${sign-z} --gain ${gain} --patience ${patience} --thresholds ${thresholds} --budget ${budget}
+    every: ${every}
+    timeout: 1m
+    in: +auxiliary.loss-fall
+    out: flow.gain-cut
+  improver:
+    type: program
+    function: step
+    description: steps of the per-parameter controllers on the sample as it is while the search is open; the key search again only when the structure to write changed
+    goal: search-settled
+    run: ${lib} modelling_adaptive_gain improve --fitness ${fitness} --seed ${seed} --samples ${samples} --steps ${steps} --step ${step} --momentum ${momentum} --sign-z ${sign-z} --gain ${gain} --patience ${patience} --thresholds ${thresholds} --budget ${budget}
+    every: 1m
+    timeout: 5m
+    in: +auxiliary.search-open
+    out: flow.steps-taken
+  judge:
+    type: judge                       # ergostat's judge (SPEC §12e): a drafted projection judged on the events it takes
+    function: test
+    every: ${every}
+    accept: ${accept}

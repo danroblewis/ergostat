@@ -15,6 +15,7 @@ def main(argv: list[str]) -> int:
     from . import modelling_passive_aggressive, modelling_perceptron
     progs.update(modelling_perceptron=modelling_perceptron.main, modelling_passive_aggressive=modelling_passive_aggressive.main)
     progs["modelling_evolution_strategies"] = lambda a: __import__(f"{__package__}.modelling_evolution_strategies", fromlist=["main"]).main(a)
+    progs["modelling_adaptive_gain"] = lambda a: __import__(f"{__package__}.modelling_adaptive_gain", fromlist=["main"]).main(a)
     if not argv or argv[0] not in progs:
         print(f"usage: python -m ergostat.library.run {{{','.join(progs)}}} ...", file=sys.stderr)
         return 2

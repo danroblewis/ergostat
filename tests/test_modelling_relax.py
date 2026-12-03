@@ -181,3 +181,21 @@ def test_a_stream_becomes_a_written_projection_and_the_method_is_seen(tmp_path, 
         capsys.readouterr()
         assert run_main.main([use, "sigma"]) == 0
         assert 0.05 <= float(capsys.readouterr().out) <= 6.0
+    else:
+        p = again(p)
+        from ergostat.library.run.common import items
+        got = items(p, "ag-parameter")
+        assert got and {i.state for i in got} <= {"growing", "shrinking", "still", "settled"}
+        assert all(0.01 <= i.fields["step"] <= 2.0 for i in got)
+        capsys.readouterr()
+        for s in ("gain", "step-size", "fall", "growing", "shrinking", "settled"):
+            assert run_main.main([use, s]) == 0
+        assert float(capsys.readouterr().out.split()[0]) > 0          # the gain
+
+
+def test_the_bold_driver_takes_a_rise_back_and_halves_the_gain():
+    state = {"gain": 1.0, "fall": -0.01, "theta": {"a": 1.0}, "theta_prev": {"a": 0.0}}
+    assert gain.take_back(state).startswith("taken back")
+    assert state["theta"] == {"a": 0.0} and state["gain"] == 0.5 and state["fall"] == 0.0
+    assert gain.take_back(state) == "nothing to take back"
+    assert gain.bold({"gain": 1.0}, risen=False, fallen=True) == "1 -> 1.1"
