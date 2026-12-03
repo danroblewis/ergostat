@@ -58,6 +58,8 @@ loaded.
 | `ergostat.example.yaml` | | Every stream as a collector (a daemon and a program block naming it), `uses: modelling` with `ai: true`, and the ticket router (the ladder's example) |
 | `route_ticket.py` | | The ticket router's free stand-in: what it decides with no AI (`ERGOSTAT_AI="python3 route_ticket.py"`) |
 | `reference.yaml` | | The model a good modeller would draft from the streams, and the world's true structure (the hidden quantity too), to compare modelling's drafts with; never loaded |
+| `loops.yaml` | | The truth about every control loop the world runs (senses, setpoint, acts on, period, lag, the events that show them), for scoring what inference finds; never loaded |
+| `handover/` | | The handover experiment's model: ergostat doing the ReplicaSet's work for Deployments the simulator hands over (below) |
 
 Standard library only, Python 3.10 or later. The shapes are written from memory of the real systems': close, but not
 checked against them. Each file's docstring has every field.
@@ -308,6 +310,96 @@ triager would, costs nothing, and gives the role drafter the same kind of runs t
 more than 60 times in a minute and its breaker trips. Under `accept: all` it is reset by policy after a cool-down (a
 minute, doubled each time, at most 6 times in 24 hours), each reset in the Inbox's answered history; without it, the
 Inbox asks you to reset it.
+
+## The handover experiment: a controller of the world's, run by ergostat
+
+The world's code holds real control loops (`loops.yaml`, never loaded, is the truth about each: what it senses, its
+setpoint, what it acts on, its period and its lag, and the events that show them): the ReplicaSet replacing pods, the
+kubelet restarting a crashed container, the HPA, the cluster autoscaler, the Auto Scaling group replacing a failed
+node. The handover turns one of them off in the simulator and runs it from ergostat instead, as a sensor, a goal and a
+valve: a few small parts that do what a ReplicaSet does.
+
+**In the simulator** (none of it changes a stream unless asked; the default streams are the same byte for byte):
+
+- `--scenario pod-loss:mailer,resizer,exporter` adds three workers (a Deployment of one pod each, no load, no HPA, no
+  deploys) and loses a ready pod of each now and then, on average once every `--loss-every` (default 20m): evicted by
+  its kubelet, the node short of memory (an Event `Evicted`, then the pod Terminating and DELETED). The kubelet does
+  not restart it; only its ReplicaSet replaces it. The moments are drawn from the seed alone, so every run loses its
+  pods at the same moments, whoever replaces them. A target that is a service of the shop (`pod-loss:search`) loses
+  that service's pods.
+- `--external-controller replicaset:mailer,resizer,exporter` turns the simulator's ReplicaSet controller off for those
+  Deployments (they get no deploys either: a rollout needs it). Their Deployments carry the annotation
+  `shop.example.com/replicaset-controller: external`; a lost pod stays lost.
+- `commands.jsonl` (beside `.world.json`; `--commands`) is the API server: each line a command, read once by every
+  stream and applied at its own `at`, so every stream sees it alike. `{"create_pod": {"deployment": D, "key": K},
+  "at": EPOCH, "by": WHO}` makes a pod as the ReplicaSet controller would (Pod ADDED, `SuccessfulCreate` whose source
+  is WHO, ReplicaSet MODIFIED, then Scheduled, Pulled, Started and Ready); a key already used makes nothing, so a
+  repeated command never makes two pods. `delete_pod` and `set_external` (the switch, while the world runs) are the
+  others (world.py's docstring).
+
+**In ergostat** (`handover/`: `ergostat.yaml`, 81 lines without comments, and `replace_pods.py`, 12): the loop works on
+the aggregate, never on one pod, so the same model serves any number of handed-over Deployments (three here):
+
+- *sensor*: the collector `k8s-feed` (the watch) and the projection `deployment`, one item per Deployment, its state
+  computed: `short` while `ready < desired`. The stock `deployments-short` counts the handed-over ones (`where:
+  {handed: true}`) that are short, the ones being mended among them.
+- *controller*: the goal `deployments-whole`, `deployments-short <= 0`, with `stall:` (no Deployment mended in 15
+  minutes of trying: stuck, its gate closed, until the data changes).
+- *valve*: `replace-pods`, a program (rung: program, agent `replicaset`), takes each short Deployment (a lease: one run
+  an item) while the goal misses, on a fresh reading. For each pod it lacks (`desired - live`) it asks the action
+  `create-pod`, keyed `NAME@VERSION#i` by the Deployment's resourceVersion as seen: a run on the same sight asks for the
+  same pods, which ergostat's action and the simulator's key each make once. It then gives the Deployment back until
+  news of it (or 3 minutes). `create-pod` appends the command, granted with `gate: auto`: the one act on the world.
+  Each run also prints `replicaset.synced` (wanted, live, asked): a run whose only work is an action reads to ergostat
+  as one that produced nothing, and three of those in a row say the goal is stuck when it is not.
+
+```sh
+cp -r examples/aws-sim /somewhere/ && cd /somewhere/aws-sim/handover
+ERGOSTAT_HOME=/somewhere/home ergostat run      # (c): an isolated home; no AI anywhere in the model
+# to compare, in two other copies of the folder, the same world without ergostat:
+sim="--every 5 --seed 6 --scenario pod-loss:mailer,resizer,exporter --loss-every 10m"
+python3 k8s_stream.py live $sim > a.jsonl                                                       # (a)
+python3 k8s_stream.py live $sim --external-controller replicaset:mailer,resizer,exporter > b.jsonl   # (b)
+```
+
+Start the three in the same minute (each makes its own `.world.json`, which keeps its options: the handed-over
+Deployments are the world's, not the flag's, once it is made), so their worlds share an origin and lose their pods
+at the same moments.
+
+**Measured** (2026-12-03, in the container: the three at once in one world, seed 6 and the same origin, at real
+speed, over the 2.3 hours from the first loss, each of the three workers losing a ready pod about every 10 minutes;
+ergostat with no AI; scored from the watch events' own times):
+
+| | (a) the simulator's ReplicaSet | (b) switched off, nothing in its place | (c) ergostat's loop |
+|---|---|---|---|
+| Availability (share of time ready = desired, mean of the three) | 94.5% | 10.5% | 93.0% |
+| Pods lost | 38 | 3 (then nothing left to lose) | 34 |
+| Recovered | 38 | 0 | 34 |
+| Recovery, median | 35 s | never | 54 s |
+| Recovery, p95 (max) | 52 s (58 s) | never | 83 s (84 s) |
+| Pods made (by) | 38 (replicaset-controller) | 0 | 34 (ergostat-replicaset) |
+| Extra pods (overshoot: made beyond lost; most live at once) | 0; 1 | 0; 0 | 0; 1 |
+| Duplicate creates (commands; distinct keys) | | | 0 (34; 34) |
+| Runs of the valve (leases; actions asked, ran) | | | 34 (34; 34, 34) |
+
+The loop is necessary: with the controller off, each worker's one pod is lost once and the Deployment stays at 0 ready
+for the rest of the run (b). Ergostat's loop holds them nearly as well as the simulator's own (c against a), 19 s
+slower at the median and 31 s at p95. Its own reaction is about a second (from the event recorded to the command):
+the lag is the watch's, a minute's events printed when the minute ends (half a minute on average, up to a minute and a
+tick) where the simulator's ReplicaSet acts inside the minute (its pass at 38 to 44 s); the pod then takes 8 to 37 s
+to be ready either way. Fewer losses in (b) and (c) than (a): a pod is lost only while it is ready, and the moments are
+the same. No duplicate: every run saw a new resourceVersion and asked for one pod; a repeat (the same sight read
+again) would carry the same key and make nothing (tests/test_aws_sim_handover.py).
+
+Its diagrams draw the textbook loop: on the Blocks view, r (≤ 0) into the summing junction, the relay
+`keep-deployments-whole`, the program `replace-pods`, its flow `deployments-made-whole` summed with the disturbance
+`deployments-falling-short` into the stock (1/s), and the projection sensor H back to the junction; on the Dynamics
+view one stock between its inflow (the disturbance) and its outflow (the valve's).
+
+**Not here yet.** A handed-over Deployment is never scaled down (the valve makes pods, never deletes them: a surplus,
+from a scale-down or a pod back from the dead, stays), and gets no rollouts; a service of the shop handed over keeps its
+HPA, which only the simulator's ReplicaSet followed. A Deployment's status is printed when its ready pods change, so a
+pod lost before it was ready (pod-loss never does that) would leave the item's `live` stale until the next change.
 
 ## The helpdesk: customers and their tickets
 

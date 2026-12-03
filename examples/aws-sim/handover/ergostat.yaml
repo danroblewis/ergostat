@@ -49,12 +49,12 @@ flows:
     to: deployments-short
     unit: deployments
     description: "a Deployment losing a ready pod (the disturbance: the kubelet evicts it, the node short of memory)"
-    sensor: {projection: deployment, entering: short, where: {handed: true}, over: 1h}
+    sensor: {projection: deployment, entering: short, from: whole, where: {handed: true}, over: 1h}
   deployments-made-whole:
     from: deployments-short
     unit: deployments
     description: a Deployment whose replacement pod is ready
-    sensor: {projection: deployment, entering: whole, where: {handed: true}, over: 1h}
+    sensor: {projection: deployment, entering: whole, from: short, where: {handed: true}, over: 1h}
 
 goals:
   deployments-whole:
