@@ -22,6 +22,12 @@ that timed out or failed again). The dev record (the owner's) is never run here.
 ``{"proposed", "simulated", "dry_run", "verified", "reverted"}``, each a count (proposed: changes it would make to the
 model; simulated: passed the simulation on the record; dry_run: passed the dry run; verified: written and still
 better when scored again later; reverted: written and taken back). The table shows them once any method reports them.
+
+**Dynamics.** On a dynamics dataset (``dyngen.py``: ``--suites dyn-tuning,dyn-heldout``), a method whose module sets
+``DYNAMICS`` after a run (``dynscore.py``'s format: stocks, flows, loops, a predictor) has it scored against the
+dataset's ``dynamics.json``, the held-out cut at the time split's (the whole-record split is scored on the same bins,
+in-sample). The table's dynamics columns (``dynscore.COLS``) appear once any run has them; a method that gives no
+dynamics shows ``-`` there.
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 
 import bench  # noqa: E402
+import dynscore  # noqa: E402
 import scorer  # noqa: E402
 
 CURVE_POINTS = 100            # a unit's anytime curve is kept to this many points (the first, the last, evenly between)
@@ -123,6 +130,8 @@ def one(a) -> None:
     mod, fn = resolve(a.method)
     if hasattr(mod, "CHANGES"):
         mod.CHANGES = None
+    if hasattr(mod, "DYNAMICS"):
+        mod.DYNAMICS = None
     params = inspect.signature(fn).parameters
     curve: list = []
     kw = {}
@@ -142,9 +151,15 @@ def one(a) -> None:
         curve = [point(p) for p in fn.curve]
     read = len(train) + (len(apply_to) if a.split == "time" else 0)
     changes = getattr(mod, "CHANGES", None)
+    dyn = None                                       # a dynamics dataset (dyngen.py): the method's DYNAMICS scored
+    if (d / "dynamics.json").exists():
+        cut_time = float(events[max(0, int(len(events) * bench.CUT) - 1)]["time"])
+        dyn = dynscore.score(json.loads((d / "dynamics.json").read_text()), getattr(mod, "DYNAMICS", None),
+                             cut_time)["summary"]
     row = {"status": "ok", "seconds": round(secs, 2), "us_per_event": round(1e6 * secs / max(1, read), 1),
            "budgeted": "budget_s" in params, "summary": res["summary"], "curve": thin(curve), "t90": t90(curve),
-           "changes": {k: int(changes.get(k) or 0) for k in CHANGE_KEYS} if isinstance(changes, dict) else None}
+           "changes": {k: int(changes.get(k) or 0) for k in CHANGE_KEYS} if isinstance(changes, dict) else None,
+           "dynamics": dyn}
     Path(a.result).write_text(json.dumps(row, default=str))
 
 
@@ -281,6 +296,10 @@ def table(rows: list[dict], by: str = "method", markdown: bool = False) -> str:
     if not have_changes:
         cols = cols[:-len(CHANGE_KEYS)]
         body = [x[:-len(CHANGE_KEYS)] for x in body]
+    if any(r.get("dynamics") for r in rows):          # the dynamics columns, once any run has them ("-": no dynamics)
+        cols = (*cols, *dynscore.COLS)
+        body = [x + dynscore.mean_cells([r.get("dynamics") for r in groups[g] if r.get("status") == "ok"])
+                for g, x in zip(sorted(groups, key=lambda g: (order.get(g[0], len(order)), g)), body)]
 
     def cell(v):
         if v is None:

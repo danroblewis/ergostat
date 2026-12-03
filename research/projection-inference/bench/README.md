@@ -19,6 +19,10 @@ in ergostat was changed.
 | `traps.py` | the known traps of the shared structure score (`score.judge`): each synthetic case's true structure against it with one known mistake made (a key of few values, a constant, records, two kinds sharing an id merged, two that never meet merged, a restarting number as the key, a lifecycle cut, a field left uncoded), scored by the codes alone and by `judge` (`uv run python traps.py --suite all`) |
 | `bench.py` | makes the datasets and runs a method on a suite |
 | `compare.py` | every modelling method on the same datasets at the same budget and seed, one table (below) |
+| `dyngen.py` | the dynamics datasets: simulated systems with stocks, flows, control loops and cascades, each with its answer key (below, *Dynamics*) |
+| `dynscore.py` | the dynamics scorer: stocks, flows, conservation, loops, cascades, decoys and held-out skill |
+| `dynbase.py` | the layered baseline's stage 2 (modelling_least_squares' `lsqdynamics`) as dynamics the scorer reads |
+| `dynbench.py` | the dynamics scorer's self-check, and the baseline rows that need no budget |
 
 **A dataset** is a directory with three files:
 
@@ -327,3 +331,97 @@ Not found or not repaired: a new kind of event about objects of a key of several
 by whole key values); a renamed attribute no event carries after the change (longlife: its subscriptions are created
 before it); a key's format changed in lives shorter than a window (overlap: no object is cut, nothing to repair). No
 additive drift was repaired by a breaking change, and with no drift nothing was repaired.
+
+## Dynamics
+
+The datasets above have truth only for projections. `dyngen.py` adds three whose truth is also the **dynamics**: what
+the stocks are, the flows between them, the control loops and their cascades. Each is a minute-by-minute simulation of
+a system, emitting ordinary events (orders, items, instances, readings, a controller's decisions), so the same
+projection scorer reads it, and beside `events.jsonl`, `truth.jsonl` and `key.json` it writes `dynamics.json`.
+
+| case | what it is | stocks | loops | cascade | disturbance | decoy |
+|---|---|---|---|---|---|---|
+| `workqueue` | items arrive, wait, are served by agents, finish or are abandoned; a PI staffing controller reads the depth gauge every 15 min and calls agents in (on 10-20 min later) or sends idle ones off | waiting, in service; agents off, called, on (a pool: no clouds) | staffing: waiting -> agents, sign +, lag about 22 min | none (depth 1) | arrivals: a daily cycle and a 3-hour surge at 3x | dashboard views: follow the queue 30 min late, r 0.72 with it |
+| `autoscale` | batch jobs on instances of two slots; instances boot in 3-6 min, are drained when idle, and are sometimes lost (their jobs fail) | queued, running jobs; pending, running, draining instances | scaler: queued -> desired count (sign +); group: running -> launches and drains (sign -) | scaler sets the group's setpoint (depth 2) | a 4-hour load spike at 2.5x; instances lost | a published load forecast: the daily cycle without the spike |
+| `inventory` | one product: customer orders ship from stock or wait backordered; purchases arrive in 1-2 days | units on hand and on order (quantities the events carry, not object counts); orders placed and backordered; purchases open and in transit | reorder: on hand -> purchases, every 4 h (sign -); planning: backorders -> the reorder target, daily (sign +) | planning sets reorder's target (depth 2) | demand (a 2-day promotion at 2x); shrinkage | the dock's temperature: a daily cycle in phase with the orders |
+
+Generic names only. Each case's days scale with `--size` (7, 4 and 21 days at `small`, about 5,000 events each). They
+are in neither `tuning` nor `heldout`, so those suites and their tables are unchanged: `dyn-tuning` (seed 101) and
+`dyn-heldout` (seed 202) name them.
+
+**The truth** (`dynamics.json`, `dyngen.py`'s docstring has every field): each stock's level at the end of every bin of a
+grid (15 min, 5 min, 1 h); the *sinks* (the finished states objects pile up in: the cloud); each flow's ends (a stock or
+the cloud), kind (`valve`, `disturbance`, `internal`), the events that count it, its law in words and its count in
+every bin; each loop's sensor, setpoint (a number, or the outer loop for a cascade), what it acts on, sign, lag and
+period; the cascades and their depth; the disturbances; the decoys (a sample-and-hold series). Every level is the running
+sum of the flows recorded into and out of it, so the truth conserves exactly.
+
+**A method's dynamics** is the module attribute `DYNAMICS` after a run, as `CHANGES` is: stocks (a level series),
+flows (ends and moves), loops (sensor, setpoint, acts on, sign, lag) and `predict(t_end, h, step)`, which must use only
+the events up to `t_end` (`dynscore.py`'s docstring). **Nothing is matched by name**: an inferred stock is the true
+stock its series correlates with best (r 0.9 or more, one to one), so the scores are the same name-blind; a flow
+matches by its ends; a loop by its sensor and what it acts on.
+
+| column | what it means |
+|---|---|
+| `stocks P/R`, `flows P/R`, `loops P/R` | precision and recall of each layer (a stock that matches a sink is the cloud: neither right nor spurious) |
+| `clouds` | inferred flows with an end outside / true ones |
+| `conserv` | the share of the inferred stocks' change their own inferred flows leave unexplained (0: they conserve) |
+| `sign`, `lag` | of the matched loops, the share with the right sign, and with the lag within a factor of 2 |
+| `cascade`, `depth` | true cascade pairs found / true; the longest chain of loops found / true |
+| `decoy` | inferred flows or loops built on a stock that matches a decoy |
+| `skill 1`, `skill h` | held out: `1 - SSE/SSE(persistence)` of `predict` one bin and `horizon` (6) bins ahead, from each bin after the time split's cut, on the method's own series of each matched stock, averaged over the true stocks that move (an unmatched one counts 0) |
+
+`compare.py` adds these columns once any run has them (a method with no dynamics shows `-`); `dynbench.py selfcheck`
+gives the answer key to the scorer (all 1.0, conservation 0, on all 12 runs); `dynbench.py baseline` prints three rows
+that need no budget: `persistence` (the true stocks, nothing changes: skill 0), `stage2-true`
+(`dynbase.on_true_projections`: stage 2 given the answer key's projections) and `oracle`.
+
+```sh
+python3 dynbench.py selfcheck --suite dyn-tuning
+python3 dynbench.py baseline --suite dyn-heldout --conditions names --splits time --markdown
+uv run python compare.py run --methods least_squares,modelling2 --suites dyn-tuning,dyn-heldout --budget 60 \
+    --out data/dyn-compare.jsonl
+python3 dyngen.py inventory /tmp/inv --seed 7 --events 50000    # one dataset by hand
+```
+
+### The baseline (2026-12-03)
+
+`least_squares` is modelling_least_squares with its stage 2 (`methods_least_squares.py`, `DYNAMICS` from
+`dynbase.layered`: each validated projection's states as stocks, transitions as flows, `lsqdynamics` laws fitted on the
+training events); `compare.py`, in the container, budget 60 s, both suites, names and blind, both splits (24 runs, the
+four of each dataset averaged; names and blind score the same). modelling2 gives projections only, so `-`.
+
+| method | dataset | stocks P | stocks R | flows P | flows R | clouds | conserv | loops R | cascade | depth | decoy | skill 1 | skill h |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| least_squares | workqueue-101 | 1.00 | 0.40 | 1.00 | 0.50 | 12/16 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | -0.22 | -0.09 |
+| least_squares | workqueue-202 | 1.00 | 0.40 | 1.00 | 0.50 | 12/16 | 0.00 | 0.00 | 0/0 | 0.0/1.0 | 0 | -0.26 | -0.17 |
+| least_squares | autoscale-101 | 1.00 | 1.00 | 1.00 | 1.00 | 24/24 | 0.01 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.05 | 0.09 |
+| least_squares | autoscale-202 | 1.00 | 1.00 | 1.00 | 1.00 | 24/24 | 0.00 | 0.00 | 0/4 | 0.0/2.0 | 0 | 0.15 | 0.15 |
+| least_squares | inventory-101 | 1.00 | 0.50 | 1.00 | 0.45 | 14/32 | 0.09 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.15 | -0.04 |
+| least_squares | inventory-202 | 1.00 | 0.50 | 1.00 | 0.45 | 14/32 | 0.16 | 0.00 | 0/4 | 0.0/2.0 | 0 | -0.14 | 0.04 |
+
+Stage 2 given the true projections (`dynbench.py baseline`, time split, names; blind the same):
+
+| method | dataset | stocks R | flows R | clouds | conserv | loops R | skill 1 | skill h |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| stage2-true | workqueue-101 / 202 | 1.00 / 1.00 | 1.00 / 1.00 | 4/4 | 0.03 / 0.03 | 0 | -0.40 / -0.35 | -0.06 / -0.10 |
+| stage2-true | autoscale-101 / 202 | 1.00 / 1.00 | 1.00 / 1.00 | 6/6 | 0.01 / 0.00 | 0 | -0.03 / 0.18 | 0.11 / 0.23 |
+| stage2-true | inventory-101 / 202 | 0.67 / 0.67 | 0.64 / 0.64 | 5/8 | 0.17 / 0.31 | 0 | -0.31 / -0.31 | -0.20 / -0.03 |
+
+What it says:
+
+- **Stocks and flows of object states are found when the projection is.** Every stock stage 2 names is a true one
+  (precision 1.0), and its flows conserve (conservation 0.00 to 0.03). On `workqueue` modelling's projections miss the
+  agents (key 0.62 there), so recall is 0.40; given the true projections it is 1.0.
+- **Quantities are never found.** `inventory`'s units on hand and on order are sums of `qty` fields, not counts of
+  objects in a state; stage 2 cannot name them, so the reorder loop's sensor and actuator are missing, and the units' flows with them: recall
+  0.67 at best (the time split, or the true projections). On the whole record modelling's purchases projection is not
+  validated and recall is 0.33.
+- **No loops, no cascades, depth 0.** Stage 2 has no notion of a controller.
+- **It does not predict better than persistence.** Each flow's law is a share of its own projection's source state, so
+  service as idle agents allow, launches as the scaler wants, purchases as the review decides, are all unexplained
+  across projections; and arrivals from outside are forecast at their mean rate. Skill one bin ahead is -0.40 to 0.18.
+  (`lsqdynamics`' own held-out skill on the same fits is 0.10 to 0.73: it simulates the whole held-out stretch against
+  a level held from its start, with the arrivals as measured: a far easier comparison than the bench's from every bin.)
+- **Decoys** were never used: stage 2 reads no readings.

@@ -1,7 +1,7 @@
 """The projection-inference benchmark: make the datasets, run a method on a suite, both with names and name-blind, on
 the whole record and on a time split, and print one summary table. See README.md.
 
-    python3 bench.py make     --suite tuning|heldout|all [--size small|medium|large]
+    python3 bench.py make     --suite tuning|heldout|all|dyn-tuning|dyn-heldout [--size small|medium|large]
     uv run python bench.py run --suite tuning|heldout|all [--size small] [--method modelling2|blob|MODULE:FUNC]
                                [--only NAME,...] [--conditions names,blind] [--splits all,time] [--out FILE.json]
                                [--markdown]
@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import blind as bl  # noqa: E402
+import dyngen  # noqa: E402
 import gen  # noqa: E402
 import scorer  # noqa: E402
 
@@ -38,11 +39,16 @@ CASES = [*gen.CASES, "mix"]
 # tuning: tune a method on these, freely. heldout: score on these only, never look at them while tuning: other seeds of
 # the same generators and another seed of aws-sim
 SUITES = {"tuning": [("syn", c, 101) for c in CASES] + [("aws", "aws", 6)],
-          "heldout": [("syn", c, 202) for c in CASES] + [("aws", "aws", 11)]}
+          "heldout": [("syn", c, 202) for c in CASES] + [("aws", "aws", 11)],
+          # the dynamics datasets (dyngen.py): projections scored as above, and stocks, flows, loops and cascades by
+          # dynscore.py (compare.py's dynamics columns, dynbench.py). In neither suite above, so their tables stay as
+          # they were: asked for by name (--suite dyn-tuning)
+          "dyn-tuning": [("dyn", c, 101) for c in dyngen.CASES],
+          "dyn-heldout": [("dyn", c, 202) for c in dyngen.CASES]}
 # the dev record is the owner's real record (~/.ergostat): in no suite, built or read only by its exact name, `--only
 # dev`, with the explicit flag `--allow-dev`
 DEV = ("dev", "dev", 0)
-KINDS = ("syn", "aws", "dev")
+KINDS = ("syn", "aws", "dev", "dyn")
 
 
 def wants_dev(only: str | None, allow_dev: bool) -> bool:
@@ -85,6 +91,8 @@ def make_one(data: Path, size: str, kind: str, case: str, seed: int, record: str
         n = SIZES[size]["mix" if case == "mix" else "syn"]
         recs, key = gen.make(case, seed, n)
         got = gen.write(recs, key, d, seed)
+    elif kind == "dyn":
+        got = dyngen.write(case, seed, d, SIZES[size]["syn"])
     elif kind == "aws":
         import real
         got = real.make_aws(d, seed, SIZES[size]["aws_days"])
@@ -189,7 +197,7 @@ def run(a, method_name: str | None = None, oracle: bool = False) -> list:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["make", "run", "selfcheck", "list"])
-    ap.add_argument("--suite", default="tuning", choices=["tuning", "heldout", "all"])
+    ap.add_argument("--suite", default="tuning", choices=["tuning", "heldout", "all", "dyn-tuning", "dyn-heldout"])
     ap.add_argument("--size", default="small", choices=list(SIZES))
     ap.add_argument("--method", default="modelling2")
     ap.add_argument("--only", help="dataset names or cases, comma-separated (single, mix-101, aws, dev)")
@@ -205,7 +213,7 @@ def main() -> None:
     ap.add_argument("--detail", action="store_true", help="per true type, and the spurious projections")
     a = ap.parse_args()
     if a.command == "list":
-        for s in ("tuning", "heldout"):
+        for s in SUITES:
             print(s + ": " + ", ".join(ds_name(*x) for x in SUITES[s]))
         print("dev (in no suite; only with --only dev --allow-dev): dev")
     elif a.command == "make":

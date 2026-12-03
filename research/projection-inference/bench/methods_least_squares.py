@@ -13,7 +13,12 @@ called after each validation pass and at the end with ``{"seconds", "evaluations
 candidates save over leaving their events unexplained (higher is better: the validator's own measure, no answer key).
 Stage 2 (``dynamics``): at the end each validated candidate of two states or more has its stocks and flows fitted
 (``fit_dynamics``) and its held-out skill logged (the end point's ``dynamics_skill``, their median). The projections
-are folded over ``apply_to`` as ``methods.modelling2`` does. Needs ergostat importable (``uv run``)."""
+are folded over ``apply_to`` as ``methods.modelling2`` does. Needs ergostat importable (``uv run``).
+
+``DYNAMICS`` (after a run, with ``dynamics``): stage 2 as dynamics the bench scores (``dynscore.py``, on ``dyngen``'s
+datasets): the validated candidates folded over every event the method was given (train and apply_to), each one's states
+as stocks and transitions as flows, laws fitted by ``lsqdynamics`` on the training events (``dynbase.layered``); no
+loops."""
 
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+DYNAMICS = None
 
 
 def run(events: list[dict], apply_to: list[dict] | None = None, budget_s: float = 60.0, seed: int = 1, log=None,
@@ -115,6 +121,16 @@ def run(events: list[dict], apply_to: list[dict] | None = None, budget_s: float 
             f = fin.finish_of(spec, x["name"], left)
             projections.append({"name": x["name"], "members": members, "finished": [] if f["lives_on"] else f["finished"],
                                 "key": x.get("key"), "attributes": x.get("fields"), "states": list(kind.states)})
+        if dynamics:
+            import dynbase
+            global DYNAMICS
+            seen = events if apply_to is events else events + [e for e in apply_to if e["id"] not in
+                                                                 {x["id"] for x in events}]
+            whole = base._families(seen)
+            full = [{"name": x["name"], "members": base._fold(wb, spec.items[x["name"]],
+                                                              base._of(whole, [tuple(f) for f in x.get("families") or []]))}
+                    for x in ok if x["name"] in names]
+            DYNAMICS = dynbase.layered(full, seen, cut=max(float(e["time"]) for e in events) if events else None)
         return projections
 
 
