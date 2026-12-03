@@ -1725,13 +1725,15 @@ class Compiler:
         a block's ``run:``, ``prompt:`` and ``expr:``, a sensor's command, a ``where:`` value; ``:param_NAME``... in a
         SQL query. Each must name what there is (``unknown-ref``); each is kept in ``spec.model_refs`` (a parameter read
         so is used)."""
-        from .modelvalues import NotAValue, canonical, known, refs_in, sql_binds_for
+        from .modelvalues import NotAValue, known, ref_of, refs_in, sql_binds_for
         def place(text, what, w):
             for raw in refs_in(text):
                 try:
-                    ref = canonical(raw)
+                    ref = ref_of(raw, spec.stocks)      # (None: the shell's own, ${ERGOSTAT_ITEM#ticket/}: untouched)
                 except NotAValue as e:
                     self.err(f"{what}: ${{{raw}}}: {e}", w, "unknown-ref")
+                    continue
+                if ref is None:
                     continue
                 if (why := known(spec, ref)) is not None:
                     self.err(f"{what}: {why}", w, "unknown-ref", ref)

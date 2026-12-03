@@ -139,6 +139,21 @@ def live(spec, signals: dict | None) -> dict:
 
 # ---- ${REF} in text
 
+def ref_of(raw: str, bare=None) -> str | None:
+    """The model's number a ``${...}`` place of a command or prompt names (canonical), or None when it is the shell's
+    own (an environment variable, ``${ERGOSTAT_ITEM#ticket/}``, ``${X:-1}``...), passed to it untouched. Only a name in
+    one of the model's namespaces (``param.``, ``parameter.``, ``stock.``, ``flow.``, ``aux.``, ``auxiliary.``,
+    ``goal.``) is a reference, and NotAValue when written wrongly; a bare name (a setting: its stock) is one only when
+    ``bare`` (the model's stock names) has it."""
+    s = str(raw).strip()
+    head, dot, _ = s.partition(".")
+    if dot and head in ROOTS:
+        return canonical(s)
+    if bare is not None and re.fullmatch(NAME, s) and s in bare:
+        return f"stock.{s}"
+    return None
+
+
 def refs_in(text) -> list[str]:
     """The ``${REF}`` places of a text, as written."""
     return PLACE.findall(text) if isinstance(text, str) else []
@@ -149,16 +164,22 @@ def text_of(v: float) -> str:
     return str(int(v)) if float(v).is_integer() and abs(v) < 1e15 else repr(float(v))
 
 
-def substitute(text: str, values: dict, quote=None) -> tuple[str, list[str]]:
+def substitute(text: str, values: dict, quote=None, bare=None) -> tuple[str, list[str]]:
     """``text`` with each ``${REF}`` its number now (``quote``: how a value is written, as ``shlex.quote``), and the
-    places it could not fill (no such number, or none known yet): those are left as written."""
+    places it could not fill (no such number, or none known yet): those are left as written. A place that is no
+    reference of the model's (``ref_of``: the shell's own ``${VAR}``, ``${VAR#x}``) is left as written and not missing.
+    ``bare``: the model's stock names (a bare ``${NAME}`` a setting); None: those ``values`` has."""
     missing: list[str] = []
+    if bare is None:
+        bare = {k.split(".", 1)[1] for k in values if k.startswith("stock.")}
 
     def one(m):
         try:
-            ref = canonical(m.group(1))
+            ref = ref_of(m.group(1), bare)
         except NotAValue:
             missing.append(m.group(1))
+            return m.group(0)
+        if ref is None:
             return m.group(0)
         v = values.get(ref)
         if v is None:

@@ -156,6 +156,8 @@ def test_unknown_places_are_errors(tmp_path):
     assert any(c == "unknown-ref" and "nope" in m for c, m in got), got
     got = problems(tmp_path, BLOCKS.replace("${goal.accurate.setpoint}", "${goal.accurate}"))
     assert any(c == "unknown-ref" and "setpoint" in m for c, m in got), got
+    got = problems(tmp_path, BLOCKS.replace("${param.lr} ${goal", "${ERGOSTAT_ITEM#ticket/} ${X:-1} ${param.lr} ${goal"))
+    assert not [m for c, m in got if c == "unknown-ref"], got             # (the shell's own: never the model's)
 
 
 SQL = MODEL.replace("auxiliaries:\n", """\
@@ -186,5 +188,10 @@ def test_substitute_and_canonical():
     assert mv.canonical("aux.x") == "auxiliary.x" and mv.canonical("parameter.k") == "param.k"
     assert mv.canonical("goal.g.tolerance") == "goal.g.band"
     out, missing = mv.substitute("a ${param.k} ${stock.s} ${nope}", {"param.k": 2.0})
-    assert out == "a 2 ${stock.s} ${nope}" and missing == ["stock.s", "nope"]
+    assert out == "a 2 ${stock.s} ${nope}" and missing == ["stock.s"]     # (${nope}: no stock of that name, the shell's)
+    shell = 'n=${ERGOSTAT_ITEM#ticket/}; m=${X:-1}; h=${HOME}; q=${a%%.*} ${param.k}'   # the shell's own, untouched
+    out, missing = mv.substitute(shell, {"param.k": 2.0})
+    assert out == shell.replace("${param.k}", "2") and missing == []
+    out, missing = mv.substitute("${sigma} ${tau}", {"stock.sigma": 0.5}, bare={"sigma", "tau"})   # a setting
+    assert out == "0.5 ${tau}" and missing == ["tau"]
     assert mv.sql_name("goal.my-goal.setpoint") == "goal_my_goal_setpoint" and mv.sql_name("auxiliary.a-b") == "aux_a_b"

@@ -1251,20 +1251,21 @@ class Engine:
     def filled(self, b: Block, text: str, spec: Spec, quote=None) -> tuple[str, dict]:
         """``text`` (a run:, a prompt) with each ``${REF}`` the model's number now, and the numbers it named; a place not
         known now is said and left as written."""
-        from .modelvalues import NotAValue, canonical, refs_in, substitute
+        from .modelvalues import NotAValue, ref_of, refs_in, substitute
         if "${" not in text:
             return text, {}
         values = self.model_values(spec)
-        out, missing = substitute(text, values, quote)
+        out, missing = substitute(text, values, quote, spec.stocks)
         if missing:
             self.say(f"{b.name}: {', '.join('${' + m + '}' for m in missing)}: no value now")
         named = {}
         for raw in refs_in(text):
             try:
-                ref = canonical(raw)
+                ref = ref_of(raw, spec.stocks)
             except NotAValue:
                 continue
-            named[ref] = values.get(ref)
+            if ref is not None:                          # (None: the shell's own ${VAR}, passed to it untouched)
+                named[ref] = values.get(ref)
         return out, named
 
     def program(self, b: Block, ctx: dict, spec: Spec | None = None) -> tuple[str, str]:
@@ -3160,7 +3161,7 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
         env = {**env, "ERGOSTAT_SENSOR": sensor_name(s.of.name, s.name)}      # who a mirror cites as (mirror.py)
         cmd = s.run
         if "${" in cmd:                                  # ${param.k}, ${goal.g.setpoint}: the model's numbers now
-            cmd, missing = modelvalues.substitute(cmd, values or {}, shlex.quote)
+            cmd, missing = modelvalues.substitute(cmd, values or {}, shlex.quote, spec.stocks)
             if missing:
                 return None, f"{', '.join(missing)}: no value now"
         p = subprocess.run(cmd, shell=True, cwd=spec.root, capture_output=True, text=True, timeout=s.timeout,
