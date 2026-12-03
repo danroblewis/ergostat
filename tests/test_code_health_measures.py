@@ -214,8 +214,10 @@ def test_drift_turns_simplify_when_on(tmp_path):
 
 def test_check_on_the_root_model_reports_no_errors():
     """`ergostat check --json --no-coherence` as the factory runs it ([suites] check, stderr in the same log): its JSON
-    is read as implement.py reads it (fac.findings), with no error in it."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ERGOSTAT_")}
+    is read as implement.py reads it (fac.findings), with no error in it. Its env keeps the test's ERGOSTAT_HOME
+    (clean_env): stripped, `check` resolved the owner's ~/.ergostat, the factory's own record for the main checkout."""
+    from tests.conftest import clean_env
+    env = clean_env()
     r = subprocess.run([sys.executable, "-m", "ergostat", "check", "--json", "--no-coherence"], cwd=ROOT, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
     sys.path.insert(0, str(ROOT / "dev" / "bin"))

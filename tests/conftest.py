@@ -404,10 +404,14 @@ def _home_start() -> None:
     later (ergostat/tempdirs.py)."""
     if os.environ.get("PYTEST_XDIST_WORKER") or os.environ.get("ERGOSTAT_TESTS_HOME"):
         return
+    from ergostat import homedir
     from ergostat.tempdirs import sweep
     sweep(prefixes=_TESTS)
     d = tempfile.mkdtemp(prefix="ergostat-tests-home-")
     os.environ["ERGOSTAT_HOME"] = os.environ["ERGOSTAT_TESTS_HOME"] = d
+    # the owner's home refused outright in every process of the run (ergostat/homedir.py): one a test starts with an
+    # environment that dropped ERGOSTAT_HOME fails, never writes there (not ERGOSTAT_*: those environments strip them)
+    os.environ[homedir.GUARD] = str(Path.home() / ".ergostat")
     _VM["home"] = d
 
 

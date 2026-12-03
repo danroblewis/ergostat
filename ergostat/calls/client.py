@@ -71,7 +71,8 @@ def state_of(start: Path) -> Path | None:
     """The state directory of the project at or above ``start``, as ``store.Project`` names it, read cheaply; None when
     it cannot be told without the model (no ergostat.yaml, or a name it cannot read)."""
     import hashlib
-    home = Path(os.environ.get("ERGOSTAT_HOME") or Path.home() / ".ergostat")      # (as store.home)
+    from ..homedir import home as where
+    home = where()                                                                  # (as store.home)
     here = start.resolve()
     for d in (here, *here.parents):
         main = d / "ergostat.yaml"

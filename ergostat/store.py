@@ -99,7 +99,8 @@ OWN = ("agent", "valve", "controller", "loop", "ergostat")     # ergostat's own 
 
 
 def home() -> Path:
-    return Path(os.environ.get("ERGOSTAT_HOME") or Path.home() / ".ergostat")
+    from .homedir import home as where
+    return where()          # (refused where FORBIDDEN_ERGOSTAT_HOME names it: a test run's process)
 
 
 def state_dir(project: str, repo: Path | None = None, make: bool = True) -> Path:
