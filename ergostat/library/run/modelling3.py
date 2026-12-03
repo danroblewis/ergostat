@@ -170,6 +170,9 @@ def propose(p) -> dict:
             d["state"] = "turned-down"
             out["not"] += 1
     _keep(p, drafts)
+    if out.get("superseded"):                       # drafted again at once: the inference is due (dynamics-due)
+        _, last = _read(p)
+        _keep(p, last={**last, "signature": None})
     return out
 
 
