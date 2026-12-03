@@ -1,0 +1,17 @@
+# A render farm, simulated live (farm_stream.py), and modelling3 left to find it: README.md.
+#   cd examples/modelling3-farm && ergostat run --foreground
+name: render-farm
+
+uses:
+  modelling:
+    use: modelling3              # programs only, no AI: projections, then stocks, flows and loops (docs/MODELLING3.md)
+    with:
+      accept: all                # write each change the judge passes, by policy (leave it out: each waits in the Inbox)
+
+daemons:                         # the collector: started once, its events recorded as it prints them
+  farm-feed:
+    run: python3 farm_stream.py --seed 1
+    description: the render farm's events, simulated live (jobs submitted, the dispatcher's decisions, renders)
+
+blocks:                          # a program block naming the daemon, with no schedule: the daemon's collector
+  farm-feed: {type: program, daemon: farm-feed, description: "the render farm's events (simulated)"}

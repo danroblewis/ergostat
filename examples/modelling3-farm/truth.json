@@ -1,0 +1,17 @@
+{
+  "what": "the render farm farm_stream.py simulates: what modelling3 should find (names are the truth's, not the model's)",
+  "projections": {"job": {"key": "data.job", "states": ["submitted", "started", "rendered", "failed", "cancelled"],
+                          "finished": ["rendered", "failed", "cancelled"]}},
+  "stocks": {"backlog": "jobs submitted, not yet started (job: submitted)",
+             "rendering": "jobs started, not yet rendered or failed (job: started)"},
+  "flows": {"submit": {"from": null, "to": "backlog", "kind": "disturbance", "law": "about 4 a minute, a 40-minute cycle of +-60%"},
+            "admit": {"from": "backlog", "to": "rendering", "kind": "valve", "law": "the dispatcher's: 20 - rendering, at most the backlog, every minute"},
+            "render": {"from": "rendering", "to": null, "law": "rendering / 6 minutes (49 in 50)"},
+            "fail": {"from": "rendering", "to": null, "law": "rendering / 6 minutes (1 in 50)"},
+            "cancel": {"from": "backlog", "to": null, "law": "a job waiting over 15 minutes, 1/300 a second"}},
+  "loops": {"dispatcher": {"decides": "farm-feed dispatch.decision", "sensor": "rendering", "setpoint": 20, "sign": -1,
+                           "acts_on": ["flow:admit"], "every_s": 60, "lag_s": 30,
+                           "law": "every minute: admit 20 - rendering from the backlog, oldest first"}},
+  "cascades": [],
+  "decoys": ["electricity.price: a cycle that causes nothing"]
+}

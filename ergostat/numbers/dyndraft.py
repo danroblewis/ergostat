@@ -252,7 +252,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         states = [_state(n, proj) for n in sts]
         ok, why = lifecycle(m, proj)
         if not ok:
-            out.append({"key": key_of("stocks", proj), "what": "stocks", "projection": proj, "raw": None,
+            out.append({"key": key_of("stocks", proj, *sorted(states)), "what": "stocks", "projection": proj, "raw": None,
                         "says": f"{proj}'s states ({', '.join(states)}) as stocks", "unexpressed": why})
             continue
         fl = [(n, f) for n, f in m["flows"].items() if f.get("projection") == proj and f.get("kind") == "count"]
@@ -299,7 +299,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
                 (f"; {len(said_laws)} outflow law(s) from stock levels, the forecast beating persistence held out "
                  f"(skill {skill:g})" if said_laws else "; flows measured") +
                 (f"; dormant, kept: {', '.join(_state(n, proj) for n in dormant)}" if dormant else ""))
-        key = key_of("stocks", proj)
+        key = key_of("stocks", proj, *sorted(states))     # (a new set of states found later is a draft of its own)
         raw = ld.proposal(proj, dyn, spec, f"{STRUCTURE}/{key}", by="modelling3", gated=False, said=says,
                           evidence=f"structure:{STRUCTURE}/{key}")
         out.append({"key": key, "what": "stocks", "projection": proj, "says": says, "skill": skill, "raw": raw,
