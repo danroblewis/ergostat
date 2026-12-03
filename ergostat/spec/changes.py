@@ -76,8 +76,16 @@ def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None,
         if has and cur is not None and not (type(cur) is int and cur >= 0):
             raise PatchError(f"{key}: count needs a count to add to, and it holds {json.dumps(cur, default=str)[:60]}")
         return [{"op": "add", "path": path, "value": (cur or 0) + 1}], None
+    s0 = (acc or {}).get(key)
+    numbers = isinstance(s0, dict) and has and _same(cur, s0.get("v")) and \
+        (_num(s0.get("mean")) or _num(s0.get("ms")) or any(_num(x) for x in s0.get("xs") or ()))   # it folds numbers now
+    if isinstance(value, list) and not numbers and not (has and cur is not None and not isinstance(cur, list)):
+        return _aggregate_list(key, path, has, cur, value, rule, acc, window)
     if not _num(value) or not math.isfinite(value):
         raise PatchError(f"{key}: {rule} takes finite numbers, not {json.dumps(value, default=str)[:60]}")
+    if has and isinstance(cur, list):
+        raise PatchError(f"{key}: {rule} holds a list: it takes lists of finite numbers of its length, not "
+                         f"{json.dumps(value, default=str)[:60]}")
     s = (acc or {}).get(key)
     if window is not None:
         return _windowed(path, has, cur, float(value), rule, window, s)
@@ -96,6 +104,58 @@ def aggregate(doc: dict, key: str, value, rule: str, acc: dict | None,
         new = {"rule": rule, "n": n, "mean": mean, "m2": m2, "v": v}
     ops = [] if has and _same(cur, new["v"]) else [{"op": "add", "path": path, "value": new["v"]}]
     return ops, new
+
+
+def _aggregate_list(key, path, has, cur, value: list, rule, acc, window):
+    """An aggregate of lists of numbers, element by element (``mean``, ``variance``, ``stdev``, ``rms`` of a list of
+    15 weights: one list of 15, as ``add`` and ``ewma`` fold lists): each element's own running state, kept together;
+    lists of another length refuse the event, and one starts over as the whole one does."""
+    if not value or not all(_num(x) and math.isfinite(x) for x in value):
+        raise PatchError(f"{key}: {rule} of a list takes a list of finite numbers, not "
+                         f"{json.dumps(value, default=str)[:60]}")
+    xs = [float(x) for x in value]
+    k = len(xs)
+    s = (acc or {}).get(key)
+    if window is not None:
+        if not (isinstance(s, dict) and s.get("rule") == rule and s.get("win") == window and has
+                and _same(cur, s.get("v")) and all(isinstance(r, list) for r in s.get("xs") or [])):
+            s = {"rule": rule, "win": window, "xs": []}
+        elif any(len(r) != k for r in s["xs"]):
+            raise PatchError(f"{key}: {rule} element by element needs lists of the same length")
+        rows = (list(s["xs"]) + [xs])[-window:]
+        cols = [[r[i] for r in rows] for i in range(k)]
+        n = len(rows)
+        if rule == "rms":
+            v = [math.sqrt(sum(a * a for a in c) / n) for c in cols]
+        elif rule == "mean":
+            v = [sum(c) / n for c in cols]
+        else:
+            var = [sum((a - sum(c) / n) ** 2 for a in c) / (n - 1) for c in cols] if n > 1 else None
+            v = var if rule == "variance" or var is None else [math.sqrt(x) for x in var]
+        new = {"rule": rule, "win": window, "xs": rows, "v": v}
+    else:
+        fresh = {"rule": rule, "n": 0, "ms": [0.0] * k} if rule == "rms" else \
+            {"rule": rule, "n": 0, "mean": [0.0] * k, "m2": [0.0] * k}
+        if not (isinstance(s, dict) and s.get("rule") == rule and has and _same(cur, s.get("v")) and "win" not in s
+                and isinstance(s.get("ms" if rule == "rms" else "mean"), list)):
+            s = fresh
+        elif len(s["ms" if rule == "rms" else "mean"]) != k:
+            raise PatchError(f"{key}: {rule} element by element needs lists of the same length "
+                             f"({len(s['ms' if rule == 'rms' else 'mean'])} and {k})")
+        n = s["n"] + 1
+        if rule == "rms":
+            ms = [m + (x * x - m) / n for m, x in zip(s["ms"], xs, strict=True)]
+            new = {"rule": rule, "n": n, "ms": ms, "v": [math.sqrt(m) for m in ms]}
+        else:
+            mean, m2 = [], []
+            for mu, q, x in zip(s["mean"], s["m2"], xs, strict=True):
+                d = x - mu
+                mean.append(mu + d / n)
+                m2.append(max(0.0, q + d * (x - mean[-1])))
+            var = [q / (n - 1) for q in m2] if n > 1 else None
+            v = mean if rule == "mean" else var if rule == "variance" or var is None else [math.sqrt(x) for x in var]
+            new = {"rule": rule, "n": n, "mean": mean, "m2": m2, "v": v}
+    return ([] if has and _same(cur, new["v"]) else [{"op": "add", "path": path, "value": new["v"]}]), new
 
 
 def _windowed(path, has, cur, x, rule, window, s):

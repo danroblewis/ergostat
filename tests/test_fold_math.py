@@ -50,7 +50,7 @@ def test_math_helpers():
     ("ln(1, 2)", "takes one value"),
     ("round(1, 2, 3)", "one or two values"),
     ("gauss(1)", "gauss(mu, sigma)"),
-    ("random(1, 2)", "random()"),
+    ("random(1, 2, 3)", "random()"),
 ])
 def test_math_misuse_is_said(text, says):
     with pytest.raises(h.BadExpr, match=says.replace("(", r"\(").replace(")", r"\)")):

@@ -409,23 +409,67 @@ def _least(pick, *xs):
 def _rand(env: dict, n, args: list):
     """random(), gauss(mu, sigma), uniform(a, b): the same number every time the record is folded, drawn from a
     generator seeded by the event's id, the item, the field and where the call is in its expression (and its own
-    salt when given, the argument after those it takes). Never a live draw."""
+    salt when given: a text after the arguments it takes). Never a live draw. A whole number after those arguments
+    (``gauss(0, s, 15)``, ``random(15)``) draws that many: a list (a salt may follow it)."""
     seed = env.get("_seed")
     if seed is None:
         seed = json.dumps([env.get("type"), env.get("key"), env.get("time"), env.get("data")], sort_keys=True, default=str)
     name = n.func.id
     want = RANDOM[name][0]
-    salt = args[want] if len(args) > want else None
+    rest, count = args[want:], None
+    if rest and type(rest[0]) is int:
+        count, rest = rest[0], rest[1:]
+        if not 1 <= count <= DRAWS_MOST:
+            raise PatchError(f"{name}(..., N): N draws, a whole number from 1 to {DRAWS_MOST}, not {count}")
+    salt = rest[0] if rest else None
     r = _random.Random(f"{seed}|{env.get('_field')}|{n.lineno}:{n.col_offset}|{json.dumps(salt, default=str)}")
     if name == "random":
-        return r.random()
+        return r.random() if count is None else [r.random() for _ in range(count)]
     a, b = args[0], args[1]
     if not (_real(a) and _real(b)):
         return None
-    return r.gauss(a, b) if name == "gauss" else r.uniform(a, b)
+    draw = r.gauss if name == "gauss" else r.uniform
+    return draw(a, b) if count is None else [draw(a, b) for _ in range(count)]
 
 
-RANDOM = {"random": (0, 1), "gauss": (2, 3), "uniform": (2, 3)}     # their arguments: the fewest and the most
+RANDOM = {"random": (0, 2), "gauss": (2, 4), "uniform": (2, 4)}     # their arguments: the fewest and the most
+DRAWS_MOST = 10000                                                   # a list drawn at once: at most this long
+
+
+def _vector(x) -> bool:
+    """A list of numbers (or of such lists: a matrix): what arithmetic works on element by element."""
+    return isinstance(x, list) and all(_num(v) or _vector(v) for v in x)
+
+
+def _vec_op(op, a, b, sym: str):
+    """``a op b`` element by element: two lists of the same shape, or a list and a number (each element with it)."""
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            raise PatchError(f"{sym} element by element needs lists of the same length ({len(a)} and {len(b)})")
+        return [_vec_op(op, x, y, sym) for x, y in zip(a, b, strict=True)]
+    if isinstance(a, list):
+        return [_vec_op(op, x, b, sym) for x in a]
+    if isinstance(b, list):
+        return [_vec_op(op, a, y, sym) for y in b]
+    if not (_num(a) and _num(b)):
+        raise PatchError(f"{sym} element by element needs numbers, not {json.dumps(a, default=str)[:40]} and "
+                         f"{json.dumps(b, default=str)[:40]}")
+    return op(a, b)
+
+
+VECTOR_OPS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
+
+
+def _dot(a, b):
+    """``dot(a, b)``: the sum of the products of two lists of numbers of the same length (null when either is null)."""
+    if a is None or b is None:
+        return None
+    if not (isinstance(a, list) and isinstance(b, list) and all(_num(x) for x in a) and all(_num(x) for x in b)):
+        raise PatchError(f"dot(a, b) needs two lists of numbers, not {json.dumps(a, default=str)[:40]} and "
+                         f"{json.dumps(b, default=str)[:40]}")
+    if len(a) != len(b):
+        raise PatchError(f"dot(a, b) needs lists of the same length ({len(a)} and {len(b)})")
+    return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 def _case(name):
@@ -441,9 +485,10 @@ HELPERS = {"pick": _pick, "omit": _omit, "rename": _rename, "glob": _glob, "pair
            "ln": _math("ln", math.log, lambda x: x > 0), "log": _math("log", _log, lambda x: x > 0),
            "exp": _math("exp", math.exp), "sqrt": _math("sqrt", math.sqrt, lambda x: x >= 0),
            "abs": _math("abs", abs), "floor": _math("floor", math.floor), "ceil": _math("ceil", math.ceil),
-           "round": _math("round", _round)}
+           "round": _math("round", _round), "dot": _dot}
 ONE_ARG = ("int", "float", "str", "json", "lower", "upper", "ln", "exp", "sqrt", "abs", "floor", "ceil")
 TWO_ARGS = ("log", "round")                                       # one value, and a second given or not
+EXACTLY_TWO = ("dot",)
 SPREAD = "..."                         # a handler's key whose object's fields each set the item's field of that name
 ARITY = {"set": (1, 1), "add": (1, 1), "min": (1, 1), "max": (1, 1), "append": (1, 2), "union": (1, 1), "remove": (1, 1),
          "merge": (1, 1), "first": (1, 1), "unset": (0, 0), "count": (0, 1), "mean": (1, 1), "variance": (1, 1),
@@ -714,9 +759,12 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
         if name in RANDOM or name in ("min", "max") and len(n.args) > 1:
             lo, hi = RANDOM.get(name, (2, 1000))
             if n.keywords or not lo <= len(n.args) <= hi or any(isinstance(a, ast.Starred) for a in n.args):
-                raise BadExpr({"random": "random(): a number from 0 to 1 (random('salt'): another)",
-                               "gauss": "gauss(mu, sigma): a normal draw (gauss(mu, sigma, 'salt'): another)",
-                               "uniform": "uniform(a, b): a number from a to b (uniform(a, b, 'salt'): another)"}.get(
+                raise BadExpr({"random": "random(): a number from 0 to 1 (random('salt'): another; random(N): a list "
+                                         "of N)",
+                               "gauss": "gauss(mu, sigma): a normal draw (gauss(mu, sigma, 'salt'): another; gauss(mu, "
+                                        "sigma, N): a list of N)",
+                               "uniform": "uniform(a, b): a number from a to b (uniform(a, b, 'salt'): another; "
+                                          "uniform(a, b, N): a list of N)"}.get(
                                    name, f"{name}(a, b, ...): the {'least' if name == 'min' else 'greatest'} of its values"))
             for a in n.args:
                 _check(a, fns, names)
@@ -730,6 +778,8 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
                 raise BadExpr("rename(obj, old='new', ...): the object, then each field's new name")
             if name in ONE_ARG and len(n.args) != 1:
                 raise BadExpr(f"{name}(x) takes one value")
+            if name in EXACTLY_TWO and len(n.args) != 2:
+                raise BadExpr(f"{name}(a, b) takes two lists of numbers")
             if name in TWO_ARGS and len(n.args) > 2:
                 raise BadExpr(f"{name}(x) or {name}(x, {'base' if name == 'log' else 'digits'}) takes one or two values")
             for a in (*n.args, *(k.value for k in n.keywords)):
@@ -774,13 +824,19 @@ def _ev(n, env: dict):
         a, b = _ev(n.left, env), _ev(n.right, env)
         if isinstance(n.op, ast.Pow) and _num(b) and abs(b) > POW_MOST:
             raise PatchError(f"** takes exponents up to {POW_MOST}")
+        if type(n.op) in VECTOR_OPS and (isinstance(a, list) or isinstance(b, list)) and \
+                (_vector(a) or _num(a)) and (_vector(b) or _num(b)) and (a != [] or b != []):
+            return _vec_op(_BIN[type(n.op)], a, b, VECTOR_OPS[type(n.op)])   # lists of numbers: element by element
         if isinstance(n.op, ast.Mult) and (isinstance(a, (str, list)) or isinstance(b, (str, list))):
             m = b if isinstance(a, (str, list)) else a
             if _num(m) and m * len(a if isinstance(a, (str, list)) else b) > 1_000_000:
                 raise PatchError("a repeated text or list of over a million is not made")
         return _BIN[type(n.op)](a, b)
     if isinstance(n, ast.UnaryOp):
-        return _UN[type(n.op)](_ev(n.operand, env))
+        x = _ev(n.operand, env)
+        if isinstance(n.op, (ast.USub, ast.UAdd)) and isinstance(x, list) and _vector(x):
+            return _vec_op(lambda a, _b: _UN[type(n.op)](a), x, 0, "-")
+        return _UN[type(n.op)](x)
     if isinstance(n, ast.BoolOp):
         if isinstance(n.op, ast.And):
             v = True

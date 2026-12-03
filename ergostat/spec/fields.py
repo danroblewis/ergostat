@@ -25,8 +25,8 @@ FITS = {                                         # a fold, and the types it fits
     "add": ("number", "integer", "duration", "list"), "ewma": ("number", "list"), "argmax": ("map",),
     "argmin": ("map",), "top": ("list",), "bottom": ("list",), "min": ("number", "integer", "time", "duration", "text"),
     "max": ("number", "integer", "time", "duration", "text"), "append": ("list",), "union": ("list",),
-    "remove": ("list",), "merge": ("map",), "count": ("integer", "number"), "mean": ("number",),
-    "variance": ("number",), "stdev": ("number",), "rms": ("number",)}
+    "remove": ("list",), "merge": ("map",), "count": ("integer", "number"), "mean": ("number", "list"),
+    "variance": ("number", "list"), "stdev": ("number", "list"), "rms": ("number", "list")}   # (a list: element by element)
 CALL = {"replace": "set", "add": "add"}          # a fold's function in an expression (else its own name)
 _LIST_OF = re.compile(r"^\s*list\s+of\s+(.+)$", re.S)
 _APPEND = re.compile(r"^\s*append\s*\(\s*(\d+)\s*\)\s*$")

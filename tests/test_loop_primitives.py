@@ -352,3 +352,105 @@ def test_a_templates_run_reads_its_own_settings_and_parameters(tmp_path):
     (lib / "search.yaml").write_text(SEARCH.replace("${HOME}", "${nope}"))
     _, got = read(path)
     assert any("nope" in p.message for p in got if p.level == "error"), got     # a template's own place, still checked
+
+
+def _ev(text, **env):
+    from ergostat.spec import handlers as h
+    return h.evaluate_strict(h.compile_value(text), env)
+
+
+def test_lists_of_numbers_are_added_and_scaled_element_by_element():
+    import pytest
+    from ergostat.spec import handlers as h
+    d = {"w": [1.0, 2.0, 3.0], "m": [0.5, -1.0, 2.0]}
+    assert _ev("data.w + data.m", data=d) == [1.5, 1.0, 5.0]
+    assert _ev("data.w - data.m", data=d) == [0.5, 3.0, 1.0]
+    assert _ev("data.w * 2", data=d) == [2.0, 4.0, 6.0] and _ev("0.5 * data.w", data=d) == [0.5, 1.0, 1.5]
+    assert _ev("data.w / 2", data=d) == [0.5, 1.0, 1.5] and _ev("-data.m", data=d) == [-0.5, 1.0, -2.0]
+    assert _ev("data.w + 0.1 * data.m", data=d) == pytest.approx([1.05, 1.9, 3.2])
+    assert _ev("dot(data.w, data.m)", data=d) == 0.5 - 2.0 + 6.0
+    assert _ev("[[1, 2], [3, 4]] + [[1, 1], [1, 1]]") == [[2, 3], [4, 5]]
+    assert _ev("['a'] + ['b']") == ["a", "b"]                    # (a list of text: joined, as before)
+    with pytest.raises(h.PatchError, match="same length"):
+        _ev("data.w + [1, 2]", data=d)
+    with pytest.raises(h.PatchError, match="same length"):
+        _ev("dot(data.w, [1])", data=d)
+    with pytest.raises(h.BadExpr, match="dot"):
+        h.compile_value("dot(data.w)")
+
+
+def test_a_list_valued_draw_is_seeded_like_the_scalar_ones():
+    import pytest
+    env = {"_seed": "ev-1", "_field": "move"}
+    got = _ev("gauss(0, 0.5, 15)", **env)
+    assert isinstance(got, list) and len(got) == 15 and len(set(got)) == 15
+    assert _ev("gauss(0, 0.5, 15)", **env) == got                 # the same on every replay
+    assert _ev("gauss(0, 0.5, 15, 'other')", **env) != got
+    assert _ev("gauss(0, 0.5, 15)", _seed="ev-2", _field="move") != got
+    r = _ev("random(4)", **env)
+    assert len(r) == 4 and all(0 <= x < 1 for x in r)
+    u = _ev("uniform(-1, 1, 3)", **env)
+    assert len(u) == 3 and all(-1 <= x <= 1 for x in u)
+    assert isinstance(_ev("gauss(0, 1)", **env), float) and isinstance(_ev("random('salt')", **env), float)
+    from ergostat.spec import handlers as h
+    with pytest.raises(h.PatchError, match="N draws"):
+        _ev("random(0)", **env)
+
+
+def test_variance_folds_a_list_element_by_element():
+    import statistics
+    import pytest
+    from ergostat.spec.changes import aggregate
+    rows = [[1.0, 10.0], [2.0, 14.0], [4.0, 9.0], [7.0, 11.0]]
+    for rule, f in (("variance", statistics.variance), ("mean", statistics.mean), ("stdev", statistics.stdev)):
+        doc, acc = {}, {}
+        for i, x in enumerate(rows):
+            ops, st = aggregate(doc, "v", x, rule, acc)
+            acc["v"] = st
+            for o in ops:
+                doc["v"] = o["value"]
+            if rule != "mean" and i == 0:
+                assert doc["v"] is None                            # (null until two, as a number's)
+        assert doc["v"] == pytest.approx([f([r[0] for r in rows]), f([r[1] for r in rows])])
+    doc, acc = {}, {}
+    for x in rows:
+        ops, acc["v"] = aggregate(doc, "v", x, "variance", acc, 2)
+        for o in ops:
+            doc["v"] = o["value"]
+    assert doc["v"] == pytest.approx([statistics.variance([4.0, 7.0]), statistics.variance([9.0, 11.0])])
+    from ergostat.spec.changes import PatchError
+    with pytest.raises(PatchError, match="same length"):
+        aggregate(doc, "v", [1.0], "variance", acc, 2)
+    doc, acc = {}, {}
+    for x in rows[:2]:
+        ops, acc["v"] = aggregate(doc, "v", x, "variance", acc)
+        for o in ops:
+            doc["v"] = o["value"]
+    with pytest.raises(PatchError, match="same length"):
+        aggregate(doc, "v", [1.0], "variance", acc)
+    with pytest.raises(PatchError, match="holds a list"):
+        aggregate(doc, "v", 1.0, "variance", acc)
+
+
+def test_a_list_field_folds_variance_in_a_projection(tmp_path):
+    from ergostat.spec import items as its
+    text = """
+    projections:
+      population:
+        query: type == 'child.born'
+        key: gen
+        fields:
+          gen: {type: integer}
+          spread: {type: list of number, fold: variance}
+        events:
+          born:
+            when: "true"
+            gen: data.gen
+            spread: data.w
+    """
+    p = project(tmp_path, text)
+    for i, w in enumerate(([1, 10], [3, 12], [5, 20])):
+        p.events.add("child.born", item=f"c{i}", source="test", data={"gen": 1, "w": w})
+    got = {i.id: i for i in its.project(p.events, p.model.spec, None)}
+    one = next(iter(got.values()))
+    assert one.fields["spread"] == [4.0, 28.0], one.fields

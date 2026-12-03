@@ -2805,7 +2805,11 @@ its own value); the model's declared numbers `param.NAME` and `goal.NAME.setpoin
 numbers everywhere*); dotted access into
 nested data (`data.detail.state`) and subscripts for names that are not identifiers (`data["aws-region"]`,
 `data.list[0]`, `data.x[-1]`); a missing field reads as null, never an error; quoted text, numbers, `true`/`false`/`null`
-(and `True`/`False`/`None`), lists of values (`x in ['a', 'b']`); arithmetic (`+ - * / // % **`), comparisons (`== !=
+(and `True`/`False`/`None`), lists of values (`x in ['a', 'b']`); arithmetic (`+ - * / // % **`; on lists of numbers,
+`+ - * /` and a minus sign work element by element, 2026-12-03: `item.w + 0.1 * data.delta` of two lists of 15 is a
+list of 15, a list and a number each element with the number, lists of another length refuse the event; a list of
+anything else is joined by `+` and repeated by `*` as before), `dot(a, b)` (the sum of the products of two lists of
+numbers of the same length), comparisons (`== !=
 < <= > >= in`, `not in`), `and`, `or`, `not`, `a if c else b`; a value's methods `startswith`, `endswith`, `lower`,
 `upper`, `strip`, `split`, `replace` (of text) and `get` (of an object), each null on null or on a value of another
 kind (`data.count.lower()` of a number is null); the conversions `int(x)` (a whole number from a number or its text,
@@ -2816,7 +2820,9 @@ the math functions `ln(x)`, `log(x)` (`log(x, base)`), `exp(x)`, `sqrt(x)`, `abs
 greatest, nulls skipped; with one value they are the fold functions); random numbers `random()` (0 to 1),
 `gauss(mu, sigma)` and `uniform(a, b)`, which are never a live draw: each is drawn from a generator seeded by the
 event's id, the item, the field and where the call stands in its expression, so folding the record again gives the
-same numbers (a last argument, any value, is a salt: `random('b')` is another number than `random()`; in a computed
+same numbers (a last argument of text is a salt: `random('b')` is another number than `random()`; a whole number
+after the arguments a draw takes draws that many, a list: `gauss(0, s, 15)`, `random(15)`, `uniform(-1, 1, 15, 'b')`,
+at most 10000, seeded the same way; in a computed
 field the event is the one that folded last; in a `query:` or a key, the event's type, key, time and data seed it);
 `json(x)` (JSON text parsed: Azure's `properties.responseBody`, `json(data.properties.responseBody).sku`; an object or
 a list as it is), `lower(x)` and `upper(x)`, each null on null and on what it cannot convert, never an error, and each
@@ -2845,7 +2851,9 @@ write set('planned') for the text`), as is a call to a function that is none (`u
   replacing its last; folded on a group's own item, keyed by the group, it is the group's ranking, and an item's rank
   is its place in it). `add(x)` of lists adds element by element (nested lists, a matrix, too; nothing yet is zeros;
   lists of another length refuse the event), as does a `list of number` field's `fold: add`, and `ewma` of lists
-  likewise. A model's own function named `ewma`, `argmax`, `argmin`, `top` or `bottom` (written before these were
+  likewise, and `mean`, `variance`, `stdev` and `rms` of lists (2026-12-03: each element's own running state, kept
+  together; `fold: variance` on a `list of number` field: a population's spread per weight in one field, not 15; null
+  until two values, as a number's; a field that folds numbers refuses a list, and one that folds lists a number). A model's own function named `ewma`, `argmax`, `argmin`, `top` or `bottom` (written before these were
   built in) is used in place of the built-in. Given a null value (a missing field), each of them but `set` changes
   nothing.
 
