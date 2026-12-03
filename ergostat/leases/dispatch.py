@@ -298,6 +298,10 @@ class Dispatcher:
             taken, missed = [], set()
             try:
                 for it in got[:room]:
+                    if taken and getattr(b, "pool_exact", False):   # (exact: the stock counted again before each lease)
+                        pool = self.pool_now(b)
+                        if min(pool, pool if cap is None else cap) - len(mine | set(self.going.get(b.name, {})) | set(taken)) <= 0:
+                            break
                     if missed.intersection(on.get(it.id, ())):   # (on a lane planned this look and not taken: no lane)
                         missed.add(it.id)
                         continue
@@ -320,11 +324,15 @@ class Dispatcher:
 
     def pool_now(self, b) -> int:
         """The block's pool now: its ``pool:``, or its stock's level as the engine last read it (a stored value: no
-        sensor runs here), at most its ``most``. Unread: 0, said once until it is read again (not said before the
-        engine's first pass has loaded the readings: still 0 then)."""
+        sensor runs here: sample-and-hold, so it lags its own takes until the stock is read again), at most its ``most``;
+        with ``exact: true``, the stock's item sensor counted now from the record. Unread: 0, said once until it is
+        read again (not said before the engine's first pass has loaded the readings: still 0 then)."""
         if b.pool_now is None:
             return b.pool
         v = self.e.get(b.pool_now)
+        if getattr(b, "pool_exact", False):                # (exact: its items counted now, not its last reading)
+            got = poolnow.read_exact(self.p, self.spec, b)
+            v = v if got is None else got
         if poolnow.unread(v) and self.e.measured:
             if b.name not in self.unread:
                 self.unread.add(b.name)

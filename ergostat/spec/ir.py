@@ -1133,6 +1133,7 @@ class Block:
     takes: Takes | None = None   # the items it works, one run per item, each leased (SPEC §9.5)
     pool: int = 1                # the most runs of it at once, when it takes items (``pool: N``, or ``most:``)
     pool_now: Ref | None = None  # ``pool: {now: stock.S}``: the pool read from S at each dispatch, at most ``pool``
+    pool_exact: bool = False     # ``exact: true``: S's item sensor counted again before each lease, not its last reading
     lease: LeaseTerms = field(default_factory=lambda: LeaseTerms())   # its leases' terms, over its projection's and its tier's
     on_stale: str | None = None  # what it does while a reading it reads is stale: act, hold or off (SPEC §9.6); None: not watched
     on: Trigger | None = None    # the event types that start it, a run per event (SPEC §9.3, *Started by an event*)

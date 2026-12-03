@@ -34,6 +34,27 @@ def read_at(p, spec, b, at: float) -> float | None:
     return best[1] if best else None
 
 
+def counter(spec, b):
+    """The sensor an exact pool (``exact: true``) counts again: its stock's first sensor that counts items in a state
+    (``projection:``, no ``entering:``/``leaving:``, a count); None when it has none."""
+    st = spec.stocks.get(b.pool_now.name) if b.pool_now else None
+    for s in (st.sensors.values() if st else ()):
+        q = s.items
+        if q and not (q.get("entering") or q.get("leaving")) and q.get("measure", "count") == "count":
+            return s
+    return None
+
+
+def read_exact(p, spec, b) -> float | None:
+    """An exact pool's stock counted now, from the record as it stands (the item index, caught up): what its last
+    reading would say had it been read just now. None: it cannot be counted (it is then read as any other)."""
+    s = counter(spec, b)
+    if s is None:
+        return None
+    from ..spec import items as its
+    return its.measure(p.events, spec, s)[0]
+
+
 def said(b, value) -> str:
     """Why a pool read from a stock is taken as 1 by what estimates (it is 0 now, or unread); "" when it is not."""
     if b.pool_now is None or now(b, value) > 0:

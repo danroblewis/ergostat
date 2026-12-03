@@ -8,13 +8,13 @@ import re
 
 from ..compute.compile import size
 from ..spec.ir import DEAD, LEASED, TIERS, Frozen, Lanes, LeaseTerms, Ref, Spec, Takes, own_kind
-from . import areas, faults
+from . import areas, faults, poolnow
 from .frozen import MOST
 from .lanes import AHEAD_MOST
 from .lanes import MOST as LANES_MOST
 
 TERMS_KEYS = {"ttl", "attempts"}
-POOL_KEYS = {"now", "most"}
+POOL_KEYS = {"now", "most", "exact"}
 TAKES_KEYS = {"projection", "at", "to", "where", "unblocked", "order", "missing", "faults", "frozen", "lanes", "areas"}
 FROZEN_KEYS = {"first", "urgent"}
 LANES_KEYS = {"apart", "most", "within", "each", "ahead", "passed"}
@@ -171,14 +171,20 @@ def frozen(c, raw, what: str) -> Frozen | None:
     return Frozen(n, u)
 
 
-def pool(c, m, what: str) -> tuple[int, Ref | None]:
-    """``pool: N``, or ``pool: {now: stock.S, most: N}`` (read from S at each dispatch, never above N): the most, and
-    the stock (None for a number). Whether S exists and is measured is ``check``'s, after the stocks."""
+def pool(c, m, what: str) -> tuple[int, Ref | None, bool]:
+    """``pool: N``, or ``pool: {now: stock.S, most: N, exact: B}`` (read from S at each dispatch, never above N): the
+    most, the stock (None for a number), and whether S is counted again before each lease (``exact``). Whether S exists
+    and is measured is ``check``'s, after the stocks."""
     n = m.get("pool", 1)
     now = None
     if isinstance(n, dict):
         raw = n
         c.keys(raw, POOL_KEYS, f"{what}.pool")
+        exact = raw.get("exact", False)
+        if not isinstance(exact, bool):
+            c.err(f"{what}.pool.exact: true or false (count the stock's items again before each lease)",
+                  raw.at("exact") or m.at("pool"), "bad-pool-exact")
+            exact = False
         if "now" not in raw:
             c.err(f"{what}.pool.now: the stock the pool is read from (now: stock.NAME)", m.at("pool"), "missing-key")
         else:
@@ -187,13 +193,13 @@ def pool(c, m, what: str) -> tuple[int, Ref | None]:
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             c.err(f"{what}.pool.most: a whole number, 1 or more (the most runs of it at once, whatever the stock says)",
                   raw.at("most") or m.at("pool"), "bad-number")
-            return 1, now
-        return n, now
+            return 1, now, exact
+        return n, now, exact
     if isinstance(n, bool) or not isinstance(n, int) or n < 1:
         c.err(f"{what}.pool: a whole number, 1 or more (the most runs of it at once), or {{now: stock.NAME, most: N}}",
               m.at("pool"), "bad-number")
-        return 1, None
-    return n, None
+        return 1, None, False
+    return n, None, False
 
 
 def pool_now(c, spec: Spec, b) -> None:
@@ -210,6 +216,11 @@ def pool_now(c, spec: Spec, b) -> None:
         c.err(f"{what}: nothing reads its level: stock {r.name} has no sensor (give it one, or write pool: N)", b.where,
               "pool-unmeasured")
         b.pool_now = None
+    elif b.pool_exact and poolnow.counter(spec, b) is None:
+        c.err(f"{what}: exact: true counts the stock's items again before each lease, and stock {r.name} has no sensor "
+              f"that counts items (projection:, state:): give it one, or leave exact out (its last reading)", b.where,
+              "pool-exact-uncounted")
+        b.pool_exact = False
 
 
 def person_gates(spec: Spec, b) -> list[str]:
