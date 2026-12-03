@@ -119,10 +119,12 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
     pg.wait_for_function("() => document.querySelector('.panel-kind-document pre.log-tail').innerText.split('\\n').length === 40",
                          timeout=WAIT)
     assert settled(pg) == []
-    run = runs.locator("tbody tr a").first                       # each run: its object (§9.1)
-    assert "ergostat.run" in (run.get_attribute("href") or "")
+    run = runs.locator("tbody tr", has_text="5 handled").locator("a").first   # each run: its object (§9.1); the one
+    href = run.get_attribute("href") or ""                                      # that said "5 handled" (the newest,
+    assert "ergostat.run" in href                                               # ticket 2's, said nothing)
     run.click()
-    pg.wait_for_url("**/ergostat.run/**", timeout=WAIT)
+    pg.wait_for_url("**" + href, timeout=WAIT)
+    pg.wait_for_selector("#main [data-panel=its-runs]", state="detached", timeout=WAIT)   # (the agent's page gone)
     pg.locator("#main", has_text="worker").wait_for(timeout=WAIT)
     pg.locator("#main", has_text="5 handled").wait_for(timeout=WAIT)
     assert settled(pg) == []
