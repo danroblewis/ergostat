@@ -52,6 +52,8 @@ def site(tmp_path_factory):
     now = time.time()
     for i in range(6):                                      # the inbox read at 20, 22 ... 30 files: over its goal (≤ 20)
         p.measurements.add("sensor/inbox.main", 20.0 + 2 * i, now - 300 + 50 * i)
+    p.measurements.add("block/keep-inbox-short", 0.0, now - 400)  # the goal's relay, as the engine sets it: off, then
+    p.measurements.add("block/keep-inbox-short", 1.0, now - 150)  # on once the inbox passed 20 (its gate open)
     server, url = web.serve(p, 0)
     try:
         yield p, url
@@ -69,7 +71,7 @@ def test_the_answer_carries_each_signal_s_value_now(site):
     assert said["goal.inbox-short.e"]["value"] == -10.0                  # e = r − y: 20 − 30
     assert said["meas.stock.inbox.main"]["value"] == 30.0 and said["meas.stock.inbox.main"]["at"] > now - 100
     assert said["stock.inbox"]["unit"] == "files"
-    assert said["cmd.keep-inbox-short.worker"] == {"value": "0"}         # the worker's runs going
+    assert said["cmd.keep-inbox-short.worker"] == {"value": 1.0}         # u: the relay's output, on (never its runs)
     assert said["flow.processed"]["per"] == "hour"                       # u: the rate it moves
     assert said["psum:stock.inbox"] is None                              # (a sum's own wire: no value of its own)
 
@@ -88,7 +90,7 @@ def test_values_are_drawn_by_default_and_the_toggle_turns_them_off(browser, site
     vals = {v.get_attribute("data-sig-value"): v.text_content() for v in on.locator(".bd-val").all()}
     assert vals["e_inbox-short"].endswith("−10")                         # (its tooltip's title, then its text)
     assert vals["y_m,inbox"].endswith("30 files") and vals["y_inbox"].endswith("30 files")
-    assert vals["u_inbox-short"].endswith("0")
+    assert vals["u_inbox-short"].endswith(": 11")                     # the relay on: u = 1 (its title, then its text)
     assert "read" in on.locator(".bd-val[data-sig-value='y_m,inbox'] title").text_content()   # its age, on hover
     assert "NaN" not in on.text_content()
     button.click()

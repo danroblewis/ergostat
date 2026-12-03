@@ -426,7 +426,8 @@ class _Diagram:
         """A signal's value now, from the snapshot, as the Blocks diagram's ``values: live`` writes it under its symbol
         (the loop strip's: modelquery/control.py loop_row): r the goal's setpoint, e = r − y_m (the loop's error), y a
         stock's level with its unit, y_m the sensor's last reading and when it was read, u a block's runs going (of its
-        pool) or the rate of the flow it moves, d the rate of a flow no valve sets. None: not known (nothing said)."""
+        pool), a built-in's output (a relay's 1 or 0, as the engine last set it) or the rate of the flow it moves, d the
+        rate of a flow no valve sets. None: not known (nothing said)."""
         snap = self.snap
         stocks, flows, loops = snap.get("stocks") or {}, snap.get("flows") or {}, snap.get("loops") or {}
         parts = key.split(".")
@@ -441,7 +442,11 @@ class _Diagram:
             ag = (snap.get("agents") or {}).get(parts[1])
             if ag is None:
                 return None
-            pool = getattr(self.s.blocks[parts[1]], "pool", 1) or 1
+            b = self.s.blocks[parts[1]]
+            if not b.machine:                             # a built-in (a relay, an implied keep-GOAL): its output, as
+                out = ag.get("output")                    # the engine last set it, never a count of runs it has none of
+                return {"value": out} if out is not None else None   # (no at: when it last switched, not a reading)
+            pool = getattr(b, "pool", 1) or 1
             return {"value": f"1 of {pool}" if ag.get("running_since") else "0"}
         if key.startswith("meas."):                       # (its sensor's last reading: the variable's, as read)
             key = f"{parts[1]}.{parts[2]}"

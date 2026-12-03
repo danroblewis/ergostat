@@ -478,6 +478,7 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                         stale.append(r.name)
         b = blocks.get(a.name)                            # its block: the goal its valves serve, and whether it takes items
         goal = b.goal if b is not None else None
+        out_ = _latest(project, f"block/{a.name}", now) if b is not None and not b.machine else None   # a built-in's u
         agents[a.name] = {"kind": a.kind, "rung": a.rung, "leased": bool(b is not None and b.takes),
                           "roles": [{"kind": r.kind, "name": r.name, **({"goal": goal} if goal and r.kind == "valve" else {})}
                                     for r in roles] + (
@@ -489,6 +490,8 @@ def _snapshot(project, window: float, now: float | None) -> dict:
                           # (a run left open when ergostat stopped: it was running then, not now)
                           **({"running_stopped": stop_} if running_since is not None and (stop_ := stopped(running_since)) else {}),
                           **({"stand_in": True} if " standin " in f" {a.command or ''} " else {}),   # ergostat's free stand-in runs it
+                          # a built-in block's output now (a relay's 1 or 0, a controller's command): the engine's series
+                          **({"output": out_[1], "output_since": out_[0]} if out_ else {}),
                           "contradicted_latest": (contradicted[a.name][-1]["data"].get("why") if contradicted.get(a.name)
                                                   else None)}
 
