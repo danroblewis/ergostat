@@ -142,6 +142,7 @@ class Engine:
         self.judge_idle: dict[str, int] = {}           # judge block → its passes in a row that moved nothing
         self.finished: dict[str, float] = {}
         self.asked: dict[str, float] = {}              # advised block → the command it last asked approval for
+        self.pace_seen: dict[str, dict] = {}            # auto-paced block → the counts its gate read as its last run began
         self.began: dict[str, float] = {}   # when each machine block's last run began           # machine block → when its last run ended
         self.was_commanded: dict[str, bool] = {}
         self.last_reading = 0.0                        # the time of the newest reading the engine has seen
@@ -863,7 +864,7 @@ class Engine:
             flows = [t.name for t in b.targets() if t.kind == "flow"]
             ser = {x.series for x in self.after_acting(flows)}
             fresh = set()
-            for g in self.served(b) | {r.name for r in b.reads() if r.kind == "goal"}:
+            for g in self.served(b) | {r.name for r in b.reads() if r.kind == "goal"} | self.pace_goals(b):
                 gg = spec.goals.get(g)
                 t = spec.measured(gg.of.kind).get(gg.of.name) if gg else None
                 fresh |= {x.series for x in t.sensors.values()} if t else set()
@@ -1104,15 +1105,43 @@ class Engine:
             return False                                        # its last effect is not read yet: never outrun its sensors
         if not self.fresh_gate(b):
             return False                                        # fresh: true: its goal not read since its last run ended
-        if gap and time.time() - self.began.get(b.name, 0.0) < gap:
+        if gap and time.time() - self.began.get(b.name, 0.0) < self.paced(b, gap):
             return False                                        # paced: a commanded block runs at most every `every`
         return rising or self.fresh_for(b, flows) > self.finished.get(b.name, 0.0)
+
+    def pacing_of(self, b: Block) -> dict:
+        """Its effective pacing (spec/pacing.py), worked out once per model."""
+        from . import pacing
+        kept = self.spec.lookups().kept
+        k = f"engine.pacing.{b.name}"
+        if k not in kept:
+            kept[k] = pacing.effective(self.spec, b)
+        return kept[k]
+
+    def pace_goals(self, b: Block) -> set[str]:
+        """An auto-paced block's gates' goals on a count (its readings bear on it, as its served goals' do); else none."""
+        e = self.pacing_of(b)
+        if e["pacing"] != "auto":
+            return set()
+        from .gates import gates_of
+        return {g["name"] for g in gates_of(b) if g.get("name") in self.spec.goals}
+
+    def paced(self, b: Block, gap: float) -> float:
+        """Its least time between runs: ``gap`` (its every:), or under ``pacing: auto`` (spec/pacing.py) its spacing
+        when a count from events its gate reads has moved since its last run began, and it is not failing."""
+        e = self.pacing_of(b)
+        if e["pacing"] != "auto" or b.every is None or gap > b.every or self.guard.failing(b.name):
+            return gap                                          # (an untrusted floor over every: holds as it is)
+        seen = self.pace_seen.get(b.name) or {}
+        if any(self.signals.get(str(r)) != seen.get(str(r)) for r in e["counts"]):
+            return min(gap, e["spacing"])
+        return gap
 
     def fresh_for(self, b: Block, flows: list[str]) -> float:
         """The newest reading that bears on this block: of the stocks its flows touch, and of what
         its goals are about (any reading, when it has neither)."""
         series = {s.series for s in self.after_acting(flows)}
-        for g in self.served(b) | {r.name for r in b.reads() if r.kind == "goal"}:
+        for g in self.served(b) | {r.name for r in b.reads() if r.kind == "goal"} | self.pace_goals(b):
             of = self.spec.goals[g].of
             t = self.spec.measured(of.kind).get(of.name)
             series |= {s.series for s in t.sensors.values()} if t else set()
@@ -1151,6 +1180,8 @@ class Engine:
                 return False                                    # added under this one lock (SPEC §2a)
             bounds.hold(self, b.name, b)
             self.began[b.name] = time.time()
+            self.pace_seen[b.name] = {k: self.signals.get(k) for k in (    # (pacing: auto: the counts as it began)
+                str(r) for r in self.pacing_of(b).get("counts") or ())}
             spec, version = self.spec, self.version
         threading.Thread(target=self._run, args=(b, why, spec, version, extra, cause), daemon=True).start()
         return True

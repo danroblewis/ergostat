@@ -119,7 +119,8 @@ def spend_fails_closed(part) -> str | None:
 
 
 AI_TIMEOUT = 3600.0    # an ai block's timeout when none is written: a real session outlasts the others' 300 s
-MACHINE_COMMON = {"agent", "max", "min", "timeout", "every", "cron", "mode", "takes", "pool", "lease", "on", "runs-on"}
+MACHINE_COMMON = {"agent", "max", "min", "timeout", "every", "cron", "mode", "takes", "pool", "lease", "on", "runs-on",
+                  "pacing"}
 LAW_KEYS = {"gain", "integral-time", "deadband", "resolution", "limits"}   # a machine block's law, when it says it (its params)
 TYPE_KEYS = {
     "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "emit", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
@@ -2121,6 +2122,8 @@ class Compiler:
         bounds.check(self, spec)                             # an untrusted library's parts: their limits (SPEC §2a)
         from . import triggers
         triggers.check(self, spec)                           # blocks started by an event, and their loops (SPEC §9.3)
+        from . import pacing
+        pacing.check(self, spec)                             # pacing: auto where it can do nothing (SPEC §9.3)
         judges = [b for b in spec.blocks.values() if b.type == "judge" and b.params.get("judge", "model") == "model"]
         for b in judges[1:]:
             self.err(f"block {b.name}: one judge of changes to the model at most ({judges[0].name} is one)", b.where,
@@ -2626,6 +2629,13 @@ class Compiler:
         from ..ladder import spec as ladder_spec
         if t in MACHINE and (on := compute.runs_on(self, name, m, what, t)) is not None:
             lease_keys["runs_on"] = on                       # set only when a pool is named: local is no field set
+        if t in MACHINE and m.get("pacing") is not None:     # auto or clock (spec/pacing.py); unset: the default
+            from .pacing import PACINGS
+            if m.get("pacing") in PACINGS:
+                lease_keys["pacing"] = str(m.get("pacing"))
+            else:
+                self.err(f"{what}.pacing: auto (a gated block re-checks its gate as the count its goal reads moves, its "
+                         f"every: the heartbeat) or clock (its every: alone)", m.at("pacing"), "bad-pacing")
         return Block(name, t, inputs, outs, params, signs=signs, agent=m.get("agent") and str(m["agent"]), role=role,
                      **lease_keys,
                      system=self.system("blocks", name, m), description=self.text(m, "description"),

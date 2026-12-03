@@ -1192,6 +1192,10 @@ class _Diagram:
                 ["description", b.description]]
         if agent and agent.kind:
             rows.insert(1, ["agent", f"{agent.name} ({agent.kind})"])
+        if b.machine and b.on is None and b.type in ("program", "ai", "person"):   # its effective pacing (SPEC §9.3)
+            from .spec.pacing import words as pacing_words
+            if said := pacing_words(s, b):
+                rows.insert(rows.index(["runs", when]) + 1, ["pacing", said])
         if b.takes:                                        # its pool: written, or its stock's level now (SPEC §9.5)
             rows.insert(rows.index(["runs", when]) + 1, ["pool", self.pool_row(b)])
         knob = self.setting_of.get(n)

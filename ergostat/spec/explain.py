@@ -409,6 +409,10 @@ class Explainer:
                          f"{trigger_words(s, b)}.")
         elif b.machine and _when(b):
             lines.append(f"  Nothing commands it: it runs {_when(b)} (an open loop).")
+        if b.machine and b.on is None and b.type in ("program", "ai", "person"):   # always said, default or written
+            from .pacing import words as pacing_words
+            if said := pacing_words(s, b):
+                lines.append(f"  Pacing: {said}.")
         if b.inputs:
             lines.append("  Reads: " + ", ".join(f"{r}" + (f" = {self.value(str(r))}" if self.value(str(r)) else "")
                                                 for r in b.inputs.values()) + ".")

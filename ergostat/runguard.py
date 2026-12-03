@@ -138,6 +138,13 @@ class Guard:
 
     # ---- before a run starts
 
+    def failing(self, name: str) -> int:
+        """Its runs ended in an error in a row (0: its last ended well): an auto-paced block is paced by its clock again
+        while it is failing (spec/pacing.py)."""
+        with self.lock:
+            r = self.rows.get(name)
+            return int(r["n"]) if r else 0
+
     def backoff(self, name: str, now: float | None = None) -> float:
         """Seconds the next run of ``name`` the engine starts waits yet (0: none); said once a wait."""
         with self.lock:
