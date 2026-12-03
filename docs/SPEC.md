@@ -5073,6 +5073,8 @@ goals:
 | `per` | `item`, or a field | none | On a stock counted from items (a `projection:` sensor): held by each item (`item`, by its own measure: its hours in its state for `measure: oldest`, since first seen for `age`), or by each group of the items by what a field holds (a relation such as `parent`: each id it names; an item with nothing there is in no group): each group's count, oldest or age. Below |
 | `on-stale` | `act`, `hold` or `off` | none (not watched) | Watched for staleness, and what it does while its reading is stale (section 9.6): worked out from the stale value as if it were current; its `.error` and `.off` kept as they were, so what it commands is kept; or counted as off (`.off` is 1, its error the last one). Its status shows `stale` under each |
 | `on-delay` | duration | measured (below) | How long it may miss its setpoint (stuck or correcting) before that is a bad event: its on-delay, the persistence an alarm's condition must hold before it is raised (ISA-18.2; the owner's "delay"). Past it, `goal.delayed` is recorded once a spell (*Its on-delay*, below) |
+| `stall` | `{by: E, within: N}`, `{by: E, within: 30m}` or `{by: E, within: {runs: N, time: 30m}}` | none | Its no-progress detector (*Stalled*, below): missed, and its error not better by `E` (its unit; default 0, any improvement) in `N` runs of the blocks it gates or acts through, or over the time, it reads stuck and closes its gates until its reading moves |
+| `while-missed` | a goal's name, or a list | none | A conditional goal: judged only while one of these is missed; otherwise it reads met (its `.off` is 0) and gates nothing |
 | `system`, `description` | | | |
 
 A goal exists whether or not anything serves it. A goal nothing serves is **missing feedback**.
@@ -5134,6 +5136,27 @@ seconds is not late at a minute); else an hour (it has never come back in the wi
 object: its four words stay its state. The model query's `goal G | alarms` answers these and the raisings of the
 alarm blocks watching its part or the goal (`alarm.raised`), each `bad`: the bad events an item's timeline marks; and
 a span of the goal's object (`ergostat.goal/G`) is `bad` from its `goal.delayed` until it is met again.
+
+**Stalled** (`stall:`; F5 of the Iris builders' requests, 2026-12-02). A goal that cannot be reached (8 mislabelled
+flowers make 5% wrong impossible) otherwise keeps its loop running for ever: integral windup against an infeasible
+setpoint. With `stall: {by: E, within: N}`, the engine keeps, while the goal is missed, the best |error| since it last
+made progress. A reading whose |error| is at least `E` better than that best is progress (with `E` 0, any improvement),
+and starts the count again. Without progress in `N` runs of the blocks it gates or acts through (counted as each run
+ends; judged on a reading that came after the last of them, so a run's own effect is seen first), or over the time
+written (judged by the clock too), it reads **stuck**: `goal.stuck` is recorded about it with `why` ("missed, and its
+error has not improved by 1 in 3 runs (stall: within 3)"), `value`, `setpoint`, `error`, `best`, `runs` and `since`,
+and its signal `goal.NAME.stuck` is 1. While it is stuck, every gate on it is closed: an `onoff` on it (written or
+implied by a machine block's `goal:`) outputs 0 at once, whatever its `min-on`, and a `proportional` on it outputs 0.
+It stays stuck until its data changes: its reading moves by at least `E` from where it stuck (anything, with `E` 0),
+its setpoint moves, or it is met; `goal.unstuck` is then recorded with why, and the count starts again. Its status
+(met, missed) is unchanged: a stuck goal is still missed, and says so. The detector's memory is the engine's: a restart
+counts again from its first reading. A block may read `goal.NAME.stuck` like `.off` and `.error` (an alarm on it, an
+`expr` gate).
+
+**Conditional goals** (`while-missed: G`). A goal judged only while another is missed: an "improve the spread" goal that
+matters only while the model is not good. While none of the goals it names is missed, its `.off` is 0 and its status
+is met (`loop.holding` with `judged: false` and why), so whatever it gates is still; once one of them is missed it is
+judged as any goal. A list is judged while any of them is missed.
 
 **Upkeep goals.** The API's `loops` are the goals' states, each with its `system` (null without a spec) and, for a
 goal a once library template among the owner's upkeep templates made (`modelling` alone for now: not `upkeep`,
@@ -5787,9 +5810,24 @@ A first set, kept small:
 | `counter` | one signal | how many times it became nonzero | `reset` (a duration) |
 | `alarm` | one signal | raises an alarm while out of bounds (`for` that long): one line in *needs attention*, and "alarm raised" on its block in the Blocks view (cleared when it fails or its input is unknown); a command or query sensor it reads is read on a pool of its own, never on the sensor pool it may watch | `above`, `below`, `for` |
 | `budget` | `spent` and, optionally, `retroactive` (`in:` a map) | a check level, 0 (the lightest) to the strictest, set by an error budget (below) | `budget`, `levels`, `healthy` (default 0.5), `hold` (default 1d) |
+| `filter` | one signal | the mean of its last `last` samples, or a level moved `alpha` of the way to each sample | `each` (when it samples), `last` or `alpha` |
+| `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
+| `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
 
-More (filters, rate of change, latches) can be added when a case needs them.
+More (latches) can be added when a case needs them.
+
+**Sampled blocks** (`filter`, `difference`, `sample`; F6, 2026-12-02) are indexed by a count, not by the clock, so they
+do not change with how loaded the machine is. Each takes a sample of its input when it first has a reading and then at
+each `each:`: `{event: TYPE}` (each event of that type recorded after ergostat started: the engine counts only what is
+written since its last look, `each.event.TYPE`), `{runs: BLOCK}` (each run of that program, ai or person block that
+ends, `each.runs.BLOCK`), or `{rise: SIGNAL}` (each time the signal turns from 0 to nonzero: `goal.G.off`, a block's
+output). The sample is the input as last read when the count moves. "The error has not improved over the last 5 rounds"
+is a `difference` with `each: {runs: train}` and `lag: 5`; "the value at the end of the epoch" is a `sample` with
+`each: {event: epoch.ended}`. Their samples are the engine's: a restart samples afresh.
+
+**A goal as a gate** (an `onoff`'s `when: met`): an `onoff` is on while its goal is missed; with `when: met`, while it
+is met (`min-on` and `min-off` as before; no `until:`). A machine block names it with `goal: {name: G, when: met}`.
 
 **An alarm is an object** (`ergostat/alarms.py`). The engine, which evaluates an `alarm` block, records each raising
 on change only: `alarm.raised` when its output turns on (what it watched, the value, its threshold `above`/`below`
@@ -5854,6 +5892,22 @@ action, C(z) = gain·z/(z − 1)), `integral-time` (with `gain`, a PI law in vel
 run's amount). They are given to it in its input as `params`, so the program reads them from the
 model rather than holding its own copy, and a tuning accepted (section 12d) reaches it at its next
 run.
+
+**Its goals** (`goal:`). A `program`, `ai` or `person` block that names a goal runs while that goal is missed: ergostat
+puts an `onoff` in front of it (`keep-GOAL`, implied, with its `until:` as the release point). The key takes more:
+
+| Form | Runs while |
+|---|---|
+| `goal: G` | G is missed (as always) |
+| `goal: {name: G, when: met}` | G is met (`while-G-met`, an implied `onoff` with `when: met`) |
+| `goal: {name: G, until: "<= 2"}` | G is missed, released only at its `until` |
+| `goal: {name: G, fresh: true}` | G is missed, and only on a reading of G's part newer than the end of its own last run (F7): never a second run before the sensor has measured the first (dead time). A block that takes items takes one at a time then, each on a newer reading |
+| `goal: {all: [G, {name: H, when: met}]}` | every gate is open (an implied `select`, `gate-BLOCK`, the least of them; an unknown one closes it) |
+| `goal: {any: [G, H]}` | any gate is open (the most of them) |
+
+Each gate is shared by the blocks naming the same goal, `when`, release point and `on-stale`. A goal whose `stall:`
+reads stuck closes its gates (section 8, *Stalled*); a goal judged `while-missed:` another gates nothing while it is
+not judged.
 
 **A step test.** A block run for a step test the owner approved (section 12d) is given
 `"trigger": "step-test"` and `"command": {"amount": Δ, "test": ID}`, to move its flow by exactly Δ,
@@ -6050,7 +6104,7 @@ blocks:
 | Key | On | Meaning |
 |---|---|---|
 | `takes` | a `program` or `ai` block | `projection` (a projection of the model's own), `at` (the states it takes from), `to` (the states that count as done; for a decision, these are its answers, counted on its agent's page), `where` (field: value, or a list of values), `unblocked` (true: only items whose precedence relations name only finished items, or items in a state the relation's `starts_at` names, the critical first; section 5a, *Relations*), `order` (a field, or a list of them, of any projection: the items taken by it, lowest first, `-FIELD` highest first, those without it after those with it; a backlog's `rank`, a ticket's `-priority`), `missing` (`last`, the default, or `first`: where the items with no value for an `order` field go, `first` for "not yet scored comes first"), `cycle` (true: a run that ends well, exit 0, with its item where it took it, still held or put back in a state of `at`, is done, an ack, not a failure: the item goes back to the state it was taken from, its time in that state starting again, so it is at the back of the queue; epochs, visiting every item again and again, with no parity states or pass-starter program; a run that moves it on is an ack as before, and a failing run a nack), `faults` (`{healthy: R}`: a sensor, goal or command that says the queue's shared environment is up; while it does not, nothing is taken and a failing run spends no attempt; `{hold-by: [FIELD]}`: item fields whose values fail together, each value's group held on its own: *Faults* below; either or both) |
-| `pool` | a block that takes | The most runs of it at once, counting the leases its runs hold, whichever engine started them: the owner's cap on how much of this work runs at once. Lowering it drains: no new lease until fewer are held; nothing running is stopped. Or `{now: stock.NAME, most: N}`: the pool is the stock's level, read at each dispatch, rounded down and held within 0 and `most` (required, a whole number, 1 or more). The stock must have a sensor (else `pool-unmeasured`). No reading, or one that is not a number, is a pool of 0: nothing new is taken, and ergostat says so once until it is read again. A lowered stock drains as a lowered number does. The reading is sample-and-hold: the dispatcher acts on the stock's last reading, which lags the block's own runs until the stock is read again, so a block that must take an exact number over-selects (it elects 5 where 4 were wanted). `exact: true` (`{now: stock.NAME, most: N, exact: true}`) counts the stock's items again from the record before each lease instead (its first sensor that counts items in a state, `projection:` with `state:`; a stock with none is refused, `pool-exact-uncounted`). The block's box in the Blocks view shows its pool: `3`, or `2 now, at most 4 (stock.NAME)` (`no reading, at most 4 ...`) |
+| `pool` | a block that takes | The most runs of it at once, counting the leases its runs hold, whichever engine started them: the owner's cap on how much of this work runs at once. Lowering it drains: no new lease until fewer are held; nothing running is stopped. Or `{now: stock.NAME, most: N}`: the pool is the stock's level, read at each dispatch, rounded down and held within 0 and `most` (required, a whole number, 1 or more). The stock must have a sensor (else `pool-unmeasured`). `now:` may also be an auxiliary, or a built-in block's output (`{now: block.batch-size, most: 8}`: graded action, a controller saying how many runs go at once, how many candidates or labels a round; 0 takes nothing new: the block's gate, graded; F10), read as the engine last worked it out (`exact` is a stock's only). No reading, or one that is not a number, is a pool of 0: nothing new is taken, and ergostat says so once until it is read again. A lowered stock drains as a lowered number does. The reading is sample-and-hold: the dispatcher acts on the stock's last reading, which lags the block's own runs until the stock is read again, so a block that must take an exact number over-selects (it elects 5 where 4 were wanted). `exact: true` (`{now: stock.NAME, most: N, exact: true}`) counts the stock's items again from the record before each lease instead (its first sensor that counts items in a state, `projection:` with `state:`; a stock with none is refused, `pool-exact-uncounted`). The block's box in the Blocks view shows its pool: `3`, or `2 now, at most 4 (stock.NAME)` (`no reading, at most 4 ...`) |
 | `lease` | a block, a projection | `ttl` (how long a run may be silent before its lease expires) and `attempts` (counted attempts before the item is a dead letter) |
 | `leases` | the top level | Each tier's `ttl` and `attempts`, keyed by the rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` |
 

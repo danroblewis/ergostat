@@ -73,7 +73,7 @@ def _held(spec: Spec, goal: str) -> int | None:
 
 def _passes(b: Block) -> int | None:
     """The sign a built-in block gives what it reads."""
-    if b.type in ("limit", "delay", "select", "timer", "counter"):
+    if b.type in ("limit", "delay", "select", "timer", "counter", "filter", "sample"):
         return 1
     if b.type == "judge":                               # the more changes waiting or testing, the more it moves on
         return 1

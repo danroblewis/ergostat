@@ -67,6 +67,7 @@ from .ir import (
     verdict_kind,
     workspace_kind,
 )
+from . import gates
 from .belongs import of as belongs_of
 from .handlers import key_glob, one_literal, when_type
 from .load import SINGULAR, Document, Map, Problem, Where
@@ -86,7 +87,7 @@ LINK_KEYS = {"cause", "instant", "description", "inferred"}   # a driven-by writ
 FLOW_KEYS = COMMON | {"from", "to", "unit", "rate", "sensors", "sensor", "driven-by", "two-way", "equation", "inferred", "formerly",
                       "rate-unit", "function"}
 GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source", "unit", "every", "hold", "tolerance", "critical",
-                      "owner", "process", "per", "on-stale", "on-delay"}
+                      "owner", "process", "per", "on-stale", "on-delay", "stall", "while-missed"}
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
 PARAMETER_KEYS = COMMON | {"value", "unit", "estimate", "table", "range", "inferred"}
@@ -125,7 +126,7 @@ TYPE_KEYS = {
     "external": {"agent", "identify", "law"},
     "judge": {"every", "accept", "threshold", "hold-out", "windows", "warm-up", "reviewed",              # judge: model (SPEC §12e)
               "judge", "projections", "model", "max-cost", "held", "within"},                      # judge: intent (SPEC §12i)
-    "onoff": {"goal", "until", "min-on", "min-off"},
+    "onoff": {"goal", "until", "min-on", "min-off", "when"},
     "compare": {"above", "below", "back-above", "back-below"},
     "proportional": {"goal", "gain", "min", "max"},
     "limit": {"min", "max", "rate"},
@@ -138,12 +139,15 @@ TYPE_KEYS = {
     "counter": {"reset"},
     "alarm": {"above", "below", "for"},
     "budget": {"budget", "levels", "healthy", "hold"},
+    "filter": {"each", "last", "alpha"},
+    "difference": {"each", "lag"},
+    "sample": {"each"},
 }
 NEEDS = {"program": ["run"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
          "timer": ["after"], "budget": ["budget", "levels", "in"]}
 BUDGET_MOST, LEVELS_MOST = 1e6, 10                   # a budget's regressions allowed, and its levels, at most
-ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm")
+ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm", "filter", "difference", "sample")
 KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external"}, "narrow-ai": {"ai", "program", "external"},
              "decision": {"program", "external"}, "program": {"program", "external"}, "rule": {"program", "external"}}
 
@@ -1880,7 +1884,8 @@ class Compiler:
                                         self.system("goals", name, m), self.text(m, "description"), m.where, process, per,
                                         on_stale=self.on_stale(m, what) or spend_fails_closed(part),
                                         timed=bool(timed) or unit in HOUR_WORDS,
-                                        on_delay=self.duration(m, "on-delay", what))
+                                        on_delay=self.duration(m, "on-delay", what),
+                                        stall=gates.stall(self, m, what), judged_while=gates.judged_while(self, m, what))
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")
@@ -2173,27 +2178,9 @@ class Compiler:
     def implied(self, spec: Spec) -> None:
         """A machine block that names a goal runs while that goal is off: ergostat puts the onoff
         block in front of it (one per goal and release point, shared by the blocks that name it),
-        so the loop is drawn and run like any other."""
-        made: dict[tuple, str] = {}
-        for b in list(spec.blocks.values()):
-            if not b.machine or not b.goal:
-                continue
-            if b.goal not in spec.goals:
-                continue                                   # reported with the references
-            until = b.params.get("until")
-            key = (b.goal, str(until) if until else None, b.on_stale)
-            if key not in made:
-                base = name = f"keep-{b.goal}"
-                i = 2
-                while name in spec.blocks:
-                    name = f"{base}-{i}"
-                    i += 1
-                params = {"goal": b.goal, **({"until": until} if until else {})}
-                spec.blocks[name] = Block(name, "onoff", {}, {"out": []}, params, system=b.system, where=b.where,
-                                          implied=True, description=f"implied by {b.name}'s goal: {b.goal}",
-                                          on_stale=b.on_stale)
-                made[key] = name
-            spec.blocks[made[key]].outputs["out"].append(Ref("block", b.name))
+        so the loop is drawn and run like any other (gates.py: several goals, met or missed)."""
+        gates.check(self, spec)
+        gates.implied(spec)
 
     def suggest(self, name: str, among) -> str:
         import difflib
@@ -2342,6 +2329,22 @@ class Compiler:
             if sp is None:
                 self.err(f"{what}.until: a setpoint like \"<= 15\", quoted", m.at("until"), "bad-setpoint")
             params["until"] = sp
+        if t in MACHINE or t == "onoff":                    # goal: {name, when, until, fresh}, or {all|any: [...]} (gates.py)
+            gates.block_goal(self, m, what, params)
+            if t == "onoff" and (params.get("gates") or [{}])[1:]:
+                self.err(f"{what}.goal: an onoff block follows one goal (a machine block may name several)", m.at("goal"),
+                         "bad-gate")
+            if t == "onoff" and m.get("when") not in (None, "met", "missed"):
+                self.err(f"{what}.when: missed (on while its goal is missed) or met (on while it is met)", m.at("when"),
+                         "bad-gate")
+            elif t == "onoff" and m.get("when") == "met" and m.get("until") is not None:
+                self.err(f"{what}.until: a release point is for an onoff on while its goal is missed", m.at("until"),
+                         "bad-gate")
+            if t == "onoff" and (params.get("gates") or [{}])[0].get("when") == "met":
+                params["when"] = "met"
+            params.pop("gates", None) if t == "onoff" else None
+        if t in gates.SAMPLED:
+            gates.sampled_keys(self, m, what, t, params)
         if t == "select" and m.get("pick") not in (None, "min", "max", "first"):
             self.err(f"{what}.pick: min, max or first", m.at("pick"), "bad-pick")
         if t == "budget":
@@ -2455,8 +2458,8 @@ class Compiler:
             elif r.kind == "goal":
                 if r.name not in spec.goals:
                     return f"{r.name!r} is not a goal" + self.suggest(r.name, spec.goals)
-                if r.port not in (None, "error", "off"):
-                    return f"a goal's ports are .error and .off ({r} names {r.port!r})"
+                if r.port not in (None, "error", "off", "stuck"):
+                    return f"a goal's ports are .error, .off and .stuck ({r} names {r.port!r})"
             elif r.kind == "block":
                 b = spec.blocks.get(r.name)
                 if b is None:

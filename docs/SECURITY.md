@@ -127,7 +127,7 @@ expanded, with every parameter's value put in. If any part is not on it, the who
 - **Sections:** `systems`, `projections`, `parameters`, `auxiliaries`, `stocks`, `flows`, `goals`, `blocks`, `uses`, and
   `sources` only as below (a template cannot write `sources:` today; the gate would judge one if it could).
 - **Block types:** `onoff`, `compare`, `proportional`, `limit`, `delay`, `schedule`, `lookup`, `select`, `expr`,
-  `timer`, `counter`, `alarm`: computed by ergostat from their inputs. Also `program`, `ai` and `person` blocks, only
+  `timer`, `counter`, `alarm`, `filter`, `difference`, `sample`: computed by ergostat from their inputs. Also `program`, `ai` and `person` blocks, only
   as below.
 - **Sensor keys:** `projection`, `state`, `entering`, `leaving`, `where`, `over`, `measure`, `sum`, `changes`, `unit`,
   `description`: sensors that count items or read a stock's changes from the record ergostat keeps; `run`, on

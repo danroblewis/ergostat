@@ -25,7 +25,11 @@ def now(b, value) -> int:
 def read_at(p, spec, b, at: float) -> float | None:
     """The stock's level at ``at``: the newest reading, at or before it, of any of its sensors, picked as
     ``Engine.measure`` picks it (a later stamp wins; on equal stamps the sensor first in the model)."""
-    st = spec.stocks.get(b.pool_now.name) if b.pool_now else None
+    r = b.pool_now
+    if r is not None and r.kind == "block":              # a built-in's output, as recorded when it moved
+        got = p.measurements.latest(f"block/{r.name}", before=at)
+        return got[1] if got else None
+    st = (spec.auxiliaries if r is not None and r.kind == "auxiliary" else spec.stocks).get(r.name) if r else None
     best = None
     for s in (st.sensors.values() if st else ()):
         got = p.measurements.latest(s.series, before=at)
@@ -37,7 +41,7 @@ def read_at(p, spec, b, at: float) -> float | None:
 def counter(spec, b):
     """The sensor an exact pool (``exact: true``) counts again: its stock's first sensor that counts items in a state
     (``projection:``, no ``entering:``/``leaving:``, a count); None when it has none."""
-    st = spec.stocks.get(b.pool_now.name) if b.pool_now else None
+    st = spec.stocks.get(b.pool_now.name) if b.pool_now and b.pool_now.kind == "stock" else None
     for s in (st.sensors.values() if st else ()):
         q = s.items
         if q and not (q.get("entering") or q.get("leaving")) and q.get("measure", "count") == "count":

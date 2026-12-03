@@ -288,6 +288,8 @@ class Dispatcher:
         cmd, _ = self.e.command_of(b)
         if cmd is not None and not cmd:                        # commanded, and nothing commands it now: it takes nothing
             return
+        if b.params.get("fresh") and (self.going.get(b.name) or not self.e.fresh_gate(b)):
+            return                                             # fresh: true: one at a time, each on a newer reading
         with self.lock:
             every, ix = self.items_of(b.takes.kind)
             mine = {i.id for i in every if (held(i.fields) or {}).get("block") == b.name}
@@ -511,6 +513,7 @@ class Dispatcher:
                 self.e._read_moved(moved, run)              # (its shard's; another's reads them itself)
                 self.e.running.discard(f"{b.name} {item['id']}")
                 self.e.finished[b.name] = time.time()
+                self.e.count_run(b)
         self.e.poke(b.name)
         return moved
 

@@ -190,8 +190,12 @@ Work through these steps in order. Ask the person only what you cannot infer.
    or groups that break it, where a plain goal on the oldest would name none.
    **What decides when a block acts is a control system too**: give a goal's block a release point (`until:`), so
    it does not start and stop at its threshold, an `on-delay:` on the goal so a loop that never gets there is said,
-   and gates, feedforward, cascades and gain schedules where the work needs them. Each, with a model that
-   `check` passes: [CONTROL-PATTERNS.md](CONTROL-PATTERNS.md).
+   a `stall: {by: E, within: N}` on any goal that may be unreachable (it reads stuck and stops its blocks until its
+   data changes, instead of acting for ever), `goal: {name: G, fresh: true}` on a block whose effect is measured
+   later (no second run on a stale reading), `while-missed:` and `goal: {all: [...]}` / `{name: G, when: met}` for
+   goals that gate each other, sampled `filter`/`difference`/`sample` blocks (`each: {runs: B}`) rather than SQL
+   windows over time, and gates, feedforward, cascades and gain schedules where the work needs them. Each, with a
+   model that `check` passes: [CONTROL-PATTERNS.md](CONTROL-PATTERNS.md).
 7. **Gated actions for anything that acts outward** (moving a Jira ticket, opening a PR, posting a
    message): declare them under `actions:` with a gate (`approve` to start, `auto` once trusted), and
    have the step ask for them (`$ERGOSTAT_CMD act NAME --arg k=v` from a script, or as a tool from an

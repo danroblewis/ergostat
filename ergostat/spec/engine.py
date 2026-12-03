@@ -129,6 +129,11 @@ class Engine:
         self.per: dict[str, tuple] = {}                # goal held per item or group → (worst, breaking, how many)
         self.held_said: dict[str, float] = {}          # block → the AI hold (its end) it was last said held by
         self.per_rows: dict[str, tuple] = {}           # its items as last read, and the record's version then
+        self.stalls: dict[str, dict] = {}              # goal with a stall: → its best error since, and whether stuck (§8)
+        self.goal_runs: dict[str, int] = {}            # goal → runs ended of the blocks it gates or acts through
+        self.goal_run_at: dict[str, float] = {}        # goal → when the last of those ended
+        from .sampling import Sampling
+        self.sampling = Sampling(self)                 # the counts the sampled built-ins step on (SPEC §9.2)
         self.outputs: dict[str, dict[str, float]] = {}   # machine block → port → its last command (held)
         self.commands: dict[str, dict] = {}            # machine block → its last command's detail
         self.running: set[str] = set()
@@ -357,7 +362,7 @@ class Engine:
         return ev
 
     def goals(self, now: float, causes: dict | None = None, crossed: dict | None = None, only=None,
-              out: list | None = None) -> set[str]:
+              out: list | None = None, _again: bool = False) -> set[str]:
         """``causes``: the run behind the reading that started this pass, by what it read; a crossing of a
         goal on that is recorded as caused by it. ``crossed`` collects this pass's crossings, by goal. ``only``: the
         goals to work out again (None: every one); ``out``: see ``_event``. Returns the signals that changed."""
@@ -384,18 +389,109 @@ class Engine:
             before = self.status.get(name)
             now_s = g.status(y, before == "off", r)
             e = g.hold.error(y, r) if policy == "act" else sig.get(f"goal.{name}.error", g.hold.error(y, r))
+            judged = not g.judged_while or any(self.status.get(w) == "off" for w in g.judged_while)
+            if not judged:                                          # (while-missed: judged only while one is missed)
+                now_s, policy = "holding", "act"
             for k, v in ((f"goal.{name}.error", e), (f"goal.{name}.off", 1.0 if now_s == "off" or policy == "off" else 0.0)):
                 if sig.get(k, MISSING) != v:
                     sig[k] = v
                     changed.add(k)
+            if g.stall:
+                stuck = self._stall(g, y, e, r, now_s == "off" and policy == "act", now, out)
+                if sig.get(f"goal.{name}.stuck", MISSING) != stuck:
+                    sig[f"goal.{name}.stuck"] = stuck
+                    changed.add(f"goal.{name}.stuck")
             if now_s != before and policy == "act":
                 self.status[name] = now_s
                 ev = self._event(out, f"loop.{now_s}", item=name, source=SOURCE, causedby=(causes or {}).get(g.of.name),
                                  data={"value": y, "setpoint": f"{g.hold.op} {r:g}", "error": e,
-                                       **({"breaking": held[1], "breaking_n": held[2]} if held and now_s == "off" else {})})
+                                       **({"breaking": held[1], "breaking_n": held[2]} if held and now_s == "off" else {}),
+                                       **({} if judged else {"judged": False, "why": "judged only while "
+                                           + " or ".join(g.judged_while) + " is missed"})})
                 if crossed is not None:
                     crossed[name] = ev["id"]
+        if not _again:                                              # a goal judged while another is missed, that one moved
+            again = {n for n, g in spec.goals.items() if g.judged_while
+                     and any(f"goal.{w}.off" in changed for w in g.judged_while)}
+            if again:
+                changed |= self.goals(now, causes, crossed, only=again, out=out, _again=True)
         return changed
+
+    def _stall(self, g, y: float, e: float, r: float, off: bool, now: float, out: list | None) -> float:
+        """A goal's no-progress detector (``stall:``, SPEC §8): 1.0 while it reads stuck, else 0.0. Missed, its error's
+        best since it last made progress is kept; not better by ``by`` in ``runs`` runs of its blocks (judged once a
+        reading came after the last of them) or over ``seconds``, it is stuck (``goal.stuck``, with why), and stays so
+        until its reading moves by ``by`` (anything, when ``by`` is 0), its setpoint moves, or it is met
+        (``goal.unstuck``)."""
+        st, name = g.stall, g.name
+        by, runs = st["by"], self.goal_runs.get(name, 0)
+        k = self.stalls.get(name)
+        if not off:
+            if k and k.get("stuck"):
+                self._event(out, "goal.unstuck", item=name, source=SOURCE,
+                            data={"value": y, "error": e, "why": "it is met" if not g.judged_while else
+                                  "it is met, or not judged now"})
+            self.stalls.pop(name, None)
+            return 0.0
+        if k is None:
+            self.stalls[name] = {"best": abs(e), "at": now, "runs": runs}
+            return 0.0
+        if k.get("stuck"):
+            moved = abs(y - k["y"]) >= by if by > 0 else y != k["y"]
+            if moved or r != k["r"]:
+                why = (f"its setpoint moved to {r:g}" if r != k["r"] else f"its reading moved from {k['y']:g} to {y:g}")
+                self._event(out, "goal.unstuck", item=name, source=SOURCE, data={"value": y, "error": e, "why": why})
+                self.stalls[name] = {"best": abs(e), "at": now, "runs": runs}
+                return 0.0
+            return 1.0
+        if (abs(e) <= k["best"] - by) if by > 0 else abs(e) < k["best"]:
+            k.update(best=abs(e), at=now, runs=runs)
+            return 0.0
+        n, secs = st.get("runs"), st.get("seconds")
+        read_after = self._read_at(g) >= self.goal_run_at.get(name, 0.0)
+        why = None
+        if n and runs - k["runs"] >= n and read_after:
+            why = f"missed, and its error has not improved by {by:g} in {runs - k['runs']} runs (stall: within {n})"
+        elif secs and now - k["at"] >= secs:
+            from ..durations import human
+            why = f"missed, and its error has not improved by {by:g} in {human(now - k['at'])} (stall: within {human(secs)})"
+        if why is None:
+            return 0.0
+        k.update(stuck=True, y=y, r=r, why=why)
+        self._event(out, "goal.stuck", item=name, source=SOURCE,
+                    data={"value": y, "setpoint": f"{g.hold.op} {r:g}", "error": e, "best": k["best"], "why": why,
+                          "runs": runs - k["runs"], "since": k["at"]})
+        self.say(f"goal {name}: stuck: {why}; its gates close until its reading moves")
+        return 1.0
+
+    def _read_at(self, g) -> float:
+        """When what a goal is about was last read (0: never)."""
+        t = self.spec.measured(g.of.kind).get(g.of.name)
+        return max((self.seen.get(x.series, 0.0) for x in (t.sensors.values() if t else ())), default=0.0)
+
+    def count_run(self, b: Block) -> None:
+        """A run of ``b`` ended (call with the lock held): counted for the goals it is gated by or acts for (their
+        ``stall:``) and for the sampled built-ins that step on its runs (``each: {runs: B}``)."""
+        now = time.time()
+        for g in set(b.goals) | self.served(b):
+            self.goal_runs[g] = self.goal_runs.get(g, 0) + 1
+            self.goal_run_at[g] = now
+        key = f"each.runs.{b.name}"
+        if key in self.sampling.keys():
+            self.signals[key] = self.signals.get(key, 0.0) + 1
+            self.dirty_keys.add(key)
+            self.poked = True
+
+    def fresh_gate(self, b: Block) -> bool:
+        """Whether a block gated with ``fresh: true`` may run: each such goal read after its last run ended (SPEC §9.3)."""
+        from .gates import fresh_goals
+        names = fresh_goals(b)
+        if not names:
+            return True
+        end = self.finished.get(b.name)
+        if end is None:
+            return True
+        return all(self._read_at(self.spec.goals[g]) > end for g in names if g in self.spec.goals)
 
     def _per(self, now: float, every: bool, changed) -> set[str]:
         """The goals held per item or group (SPEC §8, ``per:``) worked out again, before the pass takes its lock: each
@@ -457,6 +553,9 @@ class Engine:
                     keys |= self.observe(now, rows, events) | self.staleness(now, events, mono)
                     series |= changed
                     goals_set |= {g for k in keys for g in w["goals_of"].get(k, ())} | per_moved
+                    if tick:                                        # (a stall: within a time: judged by the clock too)
+                        goals_set |= {n for n in self.stalls if (self.spec.goals.get(n) and
+                                                                 (self.spec.goals[n].stall or {}).get("seconds"))}
                     keys |= self.goals(now, causes, crossed, only=goals_set, out=events)
                 out_keys, set_goals, late = self._builtins(now, None if full else keys, crossed, events, rows)
                 keys |= out_keys
@@ -592,7 +691,10 @@ class Engine:
             keys = {f"block.{r.name}" if r.kind == "block" else str(r) for r in b.reads()}
             if b.goal and b.goal in self.spec.goals:
                 g = self.spec.goals[b.goal]
-                keys |= {f"goal.{g.name}", f"goal.{g.name}.error", f"goal.{g.name}.off", str(g.of)}
+                keys |= {f"goal.{g.name}", f"goal.{g.name}.error", f"goal.{g.name}.off", f"goal.{g.name}.stuck", str(g.of)}
+            each = b.params.get("each")
+            if each is not None and b.type in ("filter", "difference", "sample"):
+                keys.add(f"block.{each.name}" if each.kind == "block" else str(each))
             for k in keys:
                 readers.setdefault(k, []).append(n)
             if every_pass(b):
@@ -847,6 +949,8 @@ class Engine:
         flows = [t.name for t in b.targets() if t.kind == "flow"]
         if any(s.series in self.reading for s in self.after_acting(flows)):
             return False                                        # its last effect is not read yet: never outrun its sensors
+        if not self.fresh_gate(b):
+            return False                                        # fresh: true: its goal not read since its last run ended
         if gap and time.time() - self.began.get(b.name, 0.0) < gap:
             return False                                        # paced: a commanded block runs at most every `every`
         return rising or self.fresh_for(b, flows) > self.finished.get(b.name, 0.0)
@@ -919,6 +1023,7 @@ class Engine:
                 self._read_moved(moved, run)                    # read after acting: the loop sees the effect now
                 self.running.discard(b.name)
                 self.finished[b.name] = time.time()
+                self.count_run(b)
         self.poke(b.name)
 
     def after_acting(self, flows, spec: Spec | None = None) -> list[Sensor]:
@@ -1994,7 +2099,8 @@ class Engine:
             if mono - last_sweep >= SWEEP:                       # the owner's messages: routed, finished work followed up
                 last_sweep = mono
                 threading.Thread(target=self._sweep, daemon=True).start()
-            for part, look in (("joins", self.joins.look), ("emit", self.emitter.look), ("triggers", self.triggers.look)):
+            for part, look in (("joins", self.joins.look), ("emit", self.emitter.look), ("triggers", self.triggers.look),
+                               ("sampling", self.sampling.look)):
                 try:                                             # joins: parents their children moved on; emit: what
                     look()                                       # projections publish, their outboxes recorded;
                     self.faults.ok(part)                         # triggers: blocks started by an event

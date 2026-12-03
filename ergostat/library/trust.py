@@ -186,7 +186,7 @@ BLOCK = {**COMMON, "type": (S, "one of the types below; any other is refused"), 
          "on-stale": (NO, "changes what the engine does when an input is stale")}
 BLOCK_TYPES = {      # computed by ergostat itself from its inputs: none runs, calls out, notifies or starts an action
     "onoff": {"goal": (S, "the setpoint it holds"), "until": (S, "a setpoint it stops at"),
-              "min-on": (S, "least time on"), "min-off": (S, "least time off")},
+              "min-on": (S, "least time on"), "min-off": (S, "least time off"), "when": (S, "on while missed, or met")},
     "compare": {"above": (S, "a threshold"), "below": (S, "a threshold"), "back-above": (S, "a threshold back"),
                 "back-below": (S, "a threshold back")},
     "proportional": {"goal": (S, "the setpoint"), "gain": (S, "its gain"), "min": (S, "its clamp"), "max": (S, "its clamp")},
@@ -198,6 +198,10 @@ BLOCK_TYPES = {      # computed by ergostat itself from its inputs: none runs, c
     "expr": {"expr": (S, "arithmetic on its inputs, read by ergostat's own parser (no names but its inputs)")},
     "timer": {"after": (S, "how long its input is on before its output is; it outputs a number and starts nothing")},
     "counter": {"reset": (S, "when its count goes back to 0")},
+    "filter": {"each": (S, "when it samples its input"), "last": (S, "how many samples it averages"),
+               "alpha": (S, "how far each sample moves it")},
+    "difference": {"each": (S, "when it samples its input"), "lag": (S, "how many samples back it differs from")},
+    "sample": {"each": (S, "when it samples and holds its input")},
     "alarm": {"above": (S, "a threshold"), "below": (S, "a threshold"),
               "for": (S, "how long past it before raised; raised, it outputs 1, shown on the page; it sends nothing")},
 }

@@ -178,7 +178,8 @@ def frozen(c, raw, what: str) -> Frozen | None:
 
 
 def pool(c, m, what: str) -> tuple[int, Ref | None, bool]:
-    """``pool: N``, or ``pool: {now: stock.S, most: N, exact: B}`` (read from S at each dispatch, never above N): the
+    """``pool: N``, or ``pool: {now: stock.S, most: N, exact: B}`` (read from S at each dispatch, never above N; S may
+    be an auxiliary, or a built-in block's output: a controller sets how many runs go at once, F10): the
     most, the stock (None for a number), and whether S is counted again before each lease (``exact``). Whether S exists
     and is measured is ``check``'s, after the stocks."""
     n = m.get("pool", 1)
@@ -194,7 +195,7 @@ def pool(c, m, what: str) -> tuple[int, Ref | None, bool]:
         if "now" not in raw:
             c.err(f"{what}.pool.now: the stock the pool is read from (now: stock.NAME)", m.at("pool"), "missing-key")
         else:
-            now = c.ref(raw["now"], raw.at("now"), f"{what}.pool.now", ("stock",))
+            now = c.ref(raw["now"], raw.at("now"), f"{what}.pool.now", ("stock", "auxiliary", "block"))
         n = raw.get("most")
         if isinstance(n, bool) or not isinstance(n, int) or n < 1:
             c.err(f"{what}.pool.most: a whole number, 1 or more (the most runs of it at once, whatever the stock says)",
@@ -212,6 +213,30 @@ def pool_now(c, spec: Spec, b) -> None:
     """A pool read from a stock: the stock exists and something reads its level (else it would never be read)."""
     r, what = b.pool_now, f"block {b.name}.pool.now"
     st = spec.stocks.get(r.name)
+    if r.kind == "block":                                # a controller's output: how many runs at once (graded action)
+        x = spec.blocks.get(r.name)
+        if x is None:
+            c.err(f"{what}: {r.name!r} is not a block" + c.suggest(r.name, spec.blocks), b.where, "unknown-ref")
+            b.pool_now = None
+        elif not x.builtin or x.type == "judge":
+            c.err(f"{what}: block {r.name} is a {x.type}: a pool is read from a built-in's output (an expr, a lookup, a "
+                  f"proportional, a limit ...)", b.where, "bad-ref")
+            b.pool_now = None
+        if b.pool_exact:
+            c.err(f"{what}: exact: true counts a stock's items again; a block's output is read as it is", b.where,
+                  "pool-exact-uncounted")
+            b.pool_exact = False
+        return
+    if r.kind == "auxiliary":
+        v = spec.auxiliaries.get(r.name)
+        if v is None:
+            c.err(f"{what}: {r.name!r} is not an auxiliary" + c.suggest(r.name, spec.auxiliaries), b.where, "unknown-ref")
+            b.pool_now = None
+        if b.pool_exact:
+            c.err(f"{what}: exact: true counts a stock's items again; an auxiliary is read as it is", b.where,
+                  "pool-exact-uncounted")
+            b.pool_exact = False
+        return
     if r.port:
         c.err(f"{what}: the stock's level (stock.{r.name}), not one of its sensors", b.where, "bad-ref")
         b.pool_now = None

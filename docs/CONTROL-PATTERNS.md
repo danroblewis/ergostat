@@ -24,6 +24,11 @@ Blocks view is in [MODELLING-WELL.md](MODELLING-WELL.md) §2.
 | [Cascade loops](#cascade-loops) | one slow loop doing a fast loop's work | a block whose `out:` is another goal (its setpoint) |
 | [Gain scheduling](#gain-scheduling) | one step size for every distance from the setpoint | a parameter `table:` (a lookup) in an auxiliary's equation, read by the block |
 | [Combining goals with gates](#combining-goals-with-gates) | two loops fighting, or one acting when another says not to | an `expr` block over `goal.NAME.off` and `goal.NAME.error` |
+| [Stall supervision](#stall-supervision) | a loop that acts for ever against a setpoint it cannot reach (windup) | a goal's `stall: {by, within}`: it reads stuck and closes its gates until its data changes |
+| [Conditional goals and several gates](#conditional-goals-and-several-gates) | a goal judged when it does not matter; a block that must wait for two goals, or for one to be met | `while-missed:` on a goal; `goal: {all: [...]}`, `{any: [...]}`, `{name: G, when: met}` on a block |
+| [Waiting for a fresh reading](#waiting-for-a-fresh-reading) | a second run before the sensor measured the first (dead time, one round of overshoot) | `goal: {name: G, fresh: true}` |
+| [Sampled filters](#sampled-filters) | windows over wall-clock time that change with machine load | `filter`, `difference`, `sample` blocks with `each: {event: T}`, `{runs: B}`, `{rise: S}` |
+| [A pool set by a controller](#a-pool-set-by-a-controller) | an on/off gate where the action should be graded (how many at once) | `pool: {now: block.X, most: N}` |
 
 ## Hysteresis
 
@@ -88,7 +93,8 @@ run. In velocity form a clamp does not wind up: the setting stops at its limit, 
 sign moves it back at once, with nothing stored to unwind. `max:` is a separate limit: the most one run may move.
 
 **A stall.** A loop that keeps acting and never gets the goal back is the commonest failure of a training loop (the
-model cannot reach 5%, so it trains for ever). Two things say so:
+model cannot reach 5%, so it trains for ever). A goal's `stall:` stops it ([Stall supervision](#stall-supervision));
+two more things say so:
 
 - A goal's `on-delay:` is how long it may miss its setpoint before that is a bad event: `goal.delayed` is recorded
   once a spell ("stuck for 3h, past its on-delay of 2h"), and the model query `goal model-good | alarms` lists it.
@@ -336,3 +342,234 @@ blocks:
   (the factory's own merge queue, SPEC §13, *A kept slot*).
 - A gate built only of `.off` has no hysteresis of its own: put the release points on the goals' blocks (above), or
   feed the gate from `onoff` blocks with `until:`.
+
+## Stall supervision
+
+`on-delay:` and an alarm say a loop has stalled; `stall:` on the goal also stops it. A goal that cannot be reached (8
+mislabelled flowers make "at most 5 wrong" impossible) otherwise keeps its training running for ever: integral windup
+against an infeasible setpoint. With `stall:`, a missed goal whose error has not improved by `by` in `within` runs of
+the blocks it gates (or over a time) reads **stuck**: `goal.stuck` is recorded with why, and every gate on it closes.
+It opens again only when its data changes: its reading moves by `by` (new flowers arrive, a label is fixed), its
+setpoint moves, or it is met (`goal.unstuck`, with why).
+
+```yaml
+name: stall
+stocks:
+  flowers-wrong:
+    unit: flowers
+    sensor: {run: "cat wrong.txt", every: 10s}
+flows:
+  flowers-arriving: {to: flowers-wrong, unit: flowers}
+  flowers-corrected: {from: flowers-wrong, unit: flowers}
+goals:
+  model-good:
+    stock: flowers-wrong
+    hold: "<= 6"
+    stall: {by: 1, within: 5}  # 5 training runs without 1 flower better: stuck, training stops
+blocks:
+  train:
+    type: program
+    run: python3 train.py
+    goal: model-good
+    until: "<= 2"
+    out: flow.flowers-corrected
+```
+
+- `within:` is a number of runs (`5`), a time (`2h`), or both (`{runs: 5, time: 2h}`, whichever comes first). Runs
+  are counted as each ends, and judged on a reading that came after the last of them, so a run's own effect is seen
+  before it counts against the goal.
+- `by:` is in the goal's unit: the least improvement that counts as progress, and the least move of the reading that
+  counts as new data. Make it wider than the noise in the reading.
+- Stuck is not met: the goal still reads missed (and its `on-delay:` still applies). A block may read
+  `goal.model-good.stuck` (1 while stuck) like `.off`: an `alarm` on it, or an escalation gated by it.
+
+## Conditional goals and several gates
+
+A goal judged only while another is missed (`while-missed:`): improving the population's spread matters only while
+the model is not good. A machine block may be gated by more than one goal (`goal: {all: [...]}` or `{any: [...]}`),
+and by a goal while it is **met** (`{name: G, when: met}`): publish only while the model is good.
+
+```yaml
+name: conditional-gates
+stocks:
+  flowers-wrong:
+    unit: flowers
+    sensor: {run: "cat wrong.txt", every: 10s}
+  labels-doubtful:
+    unit: flowers
+    sensor: {run: "cat doubtful.txt", every: 10s}
+  versions-waiting:
+    unit: versions
+    sensor: {run: "ls staged | wc -l", every: 10s}
+flows:
+  flowers-arriving: {to: flowers-wrong, unit: flowers}
+  flowers-corrected: {from: flowers-wrong, unit: flowers}
+  doubts-raised: {to: labels-doubtful, unit: flowers}
+  doubts-settled: {from: labels-doubtful, unit: flowers}
+  versions-staged: {to: versions-waiting, unit: versions}
+  versions-published: {from: versions-waiting, unit: versions}
+goals:
+  model-good:
+    stock: flowers-wrong
+    hold: "<= 6"
+  labels-trusted:
+    stock: labels-doubtful
+    hold: "<= 0"
+    while-missed: model-good   # doubtful labels matter only while the model is not good
+  published:
+    stock: versions-waiting
+    hold: "<= 0"
+blocks:
+  train:
+    type: program
+    run: python3 train.py
+    goal: model-good
+    out: flow.flowers-corrected
+  relabel:
+    type: person
+    ask: Look again at the flowers marked doubtful
+    goal: labels-trusted
+    out: flow.doubts-settled
+  publish:
+    type: program
+    run: python3 publish.py
+    goal:
+      all:                     # both gates open: a version waits, and the model is good
+        - published
+        - {name: model-good, when: met}
+    out: flow.versions-published
+```
+
+- `while-missed: G` (or a list): while none of them is missed, the goal reads met (`loop.holding` with `judged: false`)
+  and gates nothing.
+- Each gate is an `onoff` ergostat puts in front of the block (`keep-published`, `while-model-good-met`), joined by a
+  `select` (`gate-publish`: the least of them for `all`, the most for `any`; one unknown closes an `all`). They are
+  drawn on the Blocks view as implied, like `keep-GOAL`.
+- An `expr` over `goal.NAME.off` (below) still works for anything these do not say.
+
+## Waiting for a fresh reading
+
+A block gated by a goal can run again before the sensor has measured the effect of its last run (dead time), so it
+overshoots by one round: a fourth stump, condensing on a stale error. `fresh: true` holds it until the goal's part has
+a reading newer than the end of its own last run.
+
+```yaml
+name: fresh-reading
+stocks:
+  flowers-wrong:
+    unit: flowers
+    sensor: {run: "python3 evaluate.py", every: 1m}
+flows:
+  flowers-arriving: {to: flowers-wrong, unit: flowers}
+  flowers-corrected: {from: flowers-wrong, unit: flowers}
+goals:
+  model-good:
+    stock: flowers-wrong
+    hold: "<= 6"
+blocks:
+  add-stump:
+    type: program
+    run: python3 add_stump.py
+    goal: {name: model-good, fresh: true}   # never a second stump on the error the first one left unmeasured
+    out: flow.flowers-corrected
+```
+
+- A block that takes items with `fresh: true` takes one at a time, each on a newer reading.
+- A machine block already waits for its own flows' stocks to be read again after it acts; `fresh:` adds the goal's
+  part, read by whatever sensor reads it (an evaluation on its own clock).
+
+## Sampled filters
+
+A `filter`, `difference` or `sample` block is indexed by a count, not the clock: it samples its input when it starts
+and at each `each:`, an event of a type recorded (`{event: TYPE}`), a run of a block ended (`{runs: BLOCK}`), or a
+signal turning on (`{rise: goal.G.off}`). SQL windows over time change with how loaded the machine is; these do not.
+
+```yaml
+name: sampled
+stocks:
+  flowers-wrong:
+    unit: flowers
+    sensor: {run: "cat wrong.txt", every: 10s}
+flows:
+  flowers-arriving: {to: flowers-wrong, unit: flowers}
+  flowers-corrected: {from: flowers-wrong, unit: flowers}
+goals:
+  model-good:
+    stock: flowers-wrong
+    hold: "<= 6"
+blocks:
+  train:
+    type: program
+    run: python3 train.py
+    in: block.still-improving
+    out: flow.flowers-corrected
+  gained:
+    type: difference
+    in: stock.flowers-wrong
+    each: {runs: train}        # the change over the last 5 training rounds
+    lag: 5
+  smoothed:
+    type: filter
+    in: stock.flowers-wrong
+    each: {event: epoch.ended} # the mean at the end of the last 3 epochs
+    last: 3
+  at-miss:
+    type: sample
+    in: stock.flowers-wrong
+    each: {rise: goal.model-good.off}   # what it read when the goal was last missed
+  still-improving:
+    type: expr
+    in: {off: goal.model-good.off, d: block.gained}
+    expr: off * (d < 0)        # train while missed and the last 5 rounds took flowers off
+    out: block.train
+```
+
+- `difference` has no value until it has `lag + 1` samples; `filter` takes `last: N` (a moving mean) or `alpha: A`
+  (each sample moves it `A` of the way, an exponential filter).
+- Events are counted from when ergostat started, only those written since its last look: the record is never scanned.
+
+## A pool set by a controller
+
+`pool: {now: ...}` may read a built-in block's output, not only a stock: a controller says how many runs go at once
+(batch size, candidates per generation, labels asked per round). Its output is rounded down and held within 0 and
+`most`; 0 takes nothing new, so the same block is the gate, graded.
+
+```yaml
+name: graded-pool
+stocks:
+  flowers-wrong:
+    unit: flowers
+    sensor: {run: "cat wrong.txt", every: 10s}
+flows:
+  flowers-arriving: {to: flowers-wrong, unit: flowers}
+  flowers-corrected: {from: flowers-wrong, unit: flowers}
+goals:
+  model-good:
+    stock: flowers-wrong
+    hold: "<= 6"
+projections:
+  flower:
+    query: key.startswith('flower/')
+    fields:
+      state:
+        values: [unsure, labelled]
+    events:
+      unsure:
+        when: type == 'flower.unsure'
+        state: set('unsure')
+      labelled:
+        when: type == 'flower.labelled'
+        state: set('labelled')
+blocks:
+  labels-wanted:
+    type: proportional
+    goal: model-good
+    gain: 0.5                  # half a label per flower wrong past the setpoint
+    max: 8
+  ask-label:
+    type: program
+    run: python3 ask_label.py
+    takes: {projection: flower, at: unsure, to: [labelled]}
+    pool: {now: block.labels-wanted, most: 8}   # as many labels at once as the controller says
+    affects: [stock.flowers-wrong]
+```

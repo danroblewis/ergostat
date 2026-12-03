@@ -188,7 +188,8 @@ class Builtin:
 
 class OnOff(Builtin):
     """On while its goal is off; off again once the goal's value is back to ``until`` (or the goal
-    holds). ``min-on`` and ``min-off`` keep it from chattering."""
+    holds). ``min-on`` and ``min-off`` keep it from chattering. With ``when: met``, on while the goal is met instead.
+    A goal that reads stuck (its ``stall:``, SPEC §8) closes it at once, whatever its ``min-on``."""
 
     def keeps(self):
         return True
@@ -197,10 +198,19 @@ class OnOff(Builtin):
         g = self.spec.goals[self.b.goal]
         off = get(Ref("goal", g.name, "off"))
         y = get(g.of)                                      # (None while it is stale and seen as off: SPEC §9.6)
-        if off is None or (y is None and not off):
-            return None
         on = bool(self.out)
         held = now - self.changed_at if self.changed_at is not None else math.inf
+        if self.p.get("when") == "met":
+            if off is None:
+                return None
+            want = not off
+            if want == on or held >= (self.p.get("min-off" if want else "min-on") or 0):
+                return 1.0 if want else 0.0
+            return 1.0 if on else 0.0
+        if g.stall and get(Ref("goal", g.name, "stuck")):
+            return 0.0                                     # stuck: its gate closes until its reading moves
+        if off is None or (y is None and not off):
+            return None
         if not on:
             return 1.0 if off and held >= (self.p.get("min-off") or 0) else 0.0
         until: Setpoint | None = self.p.get("until")
@@ -234,6 +244,8 @@ class Proportional(Builtin):
         e = get(Ref("goal", self.b.goal, "error"))
         if e is None:
             return None
+        if self.spec.goals[self.b.goal].stall and get(Ref("goal", self.b.goal, "stuck")):
+            return 0.0                                     # stuck (its stall:): no correction until its reading moves
         u = float(self.p["gain"]) * abs(e)
         if self.p.get("max") is not None:
             u = min(u, float(self.p["max"]))
@@ -290,6 +302,8 @@ class Lookup(Builtin):
 class Select(Builtin):
     def compute(self, get, now):
         xs = [get(r) for r in self.b.inputs.values()]
+        if self.p.get("known") and any(x is None for x in xs):
+            return None                                    # (a gate joining several: one unknown, it is closed)
         xs = [x for x in xs if x is not None]
         if not xs:
             return None
@@ -432,9 +446,71 @@ class Budget(Builtin):
         return float(to)
 
 
+class Sampled(Builtin):
+    """A built-in indexed by a count, not the clock (SPEC §9.2, *Sampled*): it takes a sample of its input when it
+    starts and at each ``each:`` (an event of a type recorded, a run of a block ended, or a signal turning on), and works
+    on its samples only. ``sample`` holds the last; ``difference`` is the last less the one ``lag`` samples before;
+    ``filter`` is the mean of the last ``last``, or moves ``alpha`` of the way to each."""
+
+    def __init__(self, block, spec):
+        super().__init__(block, spec)
+        if block.type == "difference":
+            n = int(self.p.get("lag") or 1) + 1
+        elif block.type == "filter" and self.p.get("last"):
+            n = int(self.p["last"])
+        else:
+            n = 1
+        self.samples: deque = deque(maxlen=n)
+        self.count: float | None = None                    # the count it last sampled at (each.event, each.runs)
+        self.was: bool | None = None                       # its rise's signal, as last seen
+        self.level: float | None = None                    # an alpha filter's level
+        self.n = 0                                         # samples taken
+
+    def keeps(self):
+        return True
+
+    def due(self, get) -> bool:
+        r = self.p.get("each")
+        if r is None:
+            return False
+        v = get(r)
+        if r.kind == "each":
+            c = v or 0.0
+            if self.count is None or c != self.count:
+                self.count = c
+                return True
+            return False
+        on = bool(v)
+        was, self.was = self.was, on
+        return was is None or (on and not was)
+
+    def compute(self, get, now):
+        x = self.first(get)
+        if x is None:
+            return None
+        if not self.due(get) and self.n:
+            return self.value()
+        self.n += 1
+        self.samples.append(x)
+        a = self.p.get("alpha")
+        if self.b.type == "filter" and a:
+            self.level = x if self.level is None else self.level + float(a) * (x - self.level)
+        return self.value()
+
+    def value(self) -> float | None:
+        s = self.samples
+        if self.b.type == "sample":
+            return s[-1] if s else None
+        if self.b.type == "difference":
+            return s[-1] - s[0] if len(s) == s.maxlen else None
+        if self.p.get("alpha"):
+            return self.level
+        return sum(s) / len(s) if s else None
+
+
 TYPES = {"onoff": OnOff, "compare": Compare, "proportional": Proportional, "limit": Limit, "delay": Delay,
          "schedule": Schedule, "lookup": Lookup, "select": Select, "expr": Expr, "timer": Timer, "counter": Counter,
-         "alarm": Alarm, "budget": Budget}
+         "alarm": Alarm, "budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled}
 
 
 def make(block: Block, spec: Spec) -> Builtin:

@@ -1097,7 +1097,9 @@ class _Diagram:
         from .leases import poolnow
         if b.pool_now is None:
             return str(b.pool)
-        v = (self.snap.get("stocks") or {}).get(b.pool_now.name, {}).get("value")
+        table = self.snap.get({"stock": "stocks", "auxiliary": "auxiliaries"}.get(b.pool_now.kind, "blocks"))
+        row = table.get(b.pool_now.name) if isinstance(table, dict) else None
+        v = row.get("value") if isinstance(row, dict) else None
         return f"{'no reading' if poolnow.unread(v) else f'{poolnow.now(b, v)} now'}, at most {b.pool} ({b.pool_now})"
 
     def block_fn(self, n: str) -> dict:
@@ -1216,6 +1218,18 @@ class _Diagram:
             return {"role": role, "fn": {"name": n, "sketch": "saturation", "kind": "limit", "linear": False},
                     "says": "a saturation: its input, clamped.", "math": [eq(mi("u"), row(mt("sat"), mo("("), mi("x"),
                             mo(")")))], "rows": rows}
+        if b.type in ("filter", "difference", "sample"):
+            each = b.params.get("each")
+            on = (f"each {each.port} event" if each is not None and each.kind == "each" and each.name == "event" else
+                  f"each run of {each.port}" if each is not None and each.kind == "each" else
+                  f"each rise of {each}" if each is not None else "its trigger")
+            what = {"filter": (f"the mean of its last {b.params.get('last')} samples" if b.params.get("last") else
+                               f"its samples, smoothed (alpha {b.params.get('alpha')})"),
+                    "difference": f"its sample less the one {b.params.get('lag') or 1} before",
+                    "sample": "its input, held"}[b.type]
+            return {"role": role, "fn": {"name": n, "sketch": "static", "kind": b.type, "linear": False},
+                    "says": f"a sampled block: {what}, sampled at {on} (indexed by the count, not the clock).",
+                    "math": [eq(mi("u"), mt(what)), mt(f"sampled at {on}: a discrete-time block")], "rows": rows}
         if b.type in ("expr", "lookup", "select", "schedule", "counter"):
             what = {"expr": str(b.params.get("expr", "")), "lookup": "a table, linear between its points",
                     "select": f"the {b.params.get('pick', 'first')} of its inputs", "schedule": "a value by the clock (a table of times)",

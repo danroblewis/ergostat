@@ -10,7 +10,7 @@ from pathlib import Path
 from .load import Where
 
 BUILTIN = ("onoff", "compare", "proportional", "limit", "delay", "schedule", "lookup", "select", "expr", "timer",
-           "counter", "alarm", "budget", "judge")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
+           "counter", "alarm", "budget", "filter", "difference", "sample", "judge")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
 MACHINE = ("program", "ai", "person", "external")
 FORMATS = ("image", "markdown", "code", "text", "json", "claude-session")   # how a file an item names is shown
 SETPOINT = re.compile(r"^\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)\s*$")
@@ -1094,6 +1094,13 @@ class Goal:
     on_stale: str | None = None    # what it does while its reading is stale: act, hold or off (SPEC §9.6); None: not watched
     timed: bool = False            # what it holds is a time, in hours (its unit, or hold: written as a duration): shown so
     on_delay: float | None = None  # its on-delay (s): missed this long, ``goal.delayed`` is recorded (SPEC §8); None: as measured
+    # ``stall: {by: E, within: N | DURATION}`` (SPEC §8, *Stalled*): missed, and its error not better by E in N runs of
+    # the blocks it gates (``runs``) or over a time (``seconds``), it reads stuck and closes its gates until its reading
+    # moves. None: never judged stuck. Left out of its plain form while None.
+    stall: dict | None = field(default=None, metadata={"unset": None})
+    # ``while-missed: [G, ...]``: judged only while one of these goals is missed; else it reads met (SPEC §8). Left out
+    # of its plain form while empty.
+    judged_while: list = field(default_factory=list, metadata={"unset": []})
 
     def status(self, y: float, was_off: bool, r: float | None = None) -> str:
         """Off past the setpoint by more than the tolerance; once off, holding again only back
@@ -1186,11 +1193,18 @@ class Block:
     def targets(self) -> list[Ref]:
         return [r for refs in self.outputs.values() for r in refs]
 
+    @property
+    def goals(self) -> list[str]:
+        """Every goal that gates it: its ``goal:``, or each one of ``goal: {all: [...]}`` / ``{any: [...]}``."""
+        gates = self.params.get("gates")
+        if gates:
+            return list(dict.fromkeys(g["name"] for g in gates))
+        return [self.goal] if self.goal else []
+
     def reads(self) -> list[Ref]:
-        """Every signal it reads: its inputs, and its goal for the types that take one."""
+        """Every signal it reads: its inputs, and its goals for the types that take one."""
         out = list(self.inputs.values())
-        if self.goal:
-            out.append(Ref("goal", self.goal))
+        out += [Ref("goal", g) for g in self.goals]
         return out
 
 
