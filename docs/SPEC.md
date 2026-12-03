@@ -9038,6 +9038,31 @@ any judged change does), and a hand edit after the read leaves a verdict stamped
 then refuses ("the model has changed"). An edit that cannot be tried on the model there (a `TrialError`) leaves the
 change under test, its `undecided` naming the error. A pass on structure
 alone is the owner's to write, whatever `accept` says, and waits in the review queue with its scorecard beside it.
+
+**A change to the projections, simulated** (`numbers/projsim.py`). A change that adds, changes or removes projections
+and nothing the replay reads (its stocks, flows, auxiliaries and parameters, sensors and numbers the same:
+`judge.replayed`), whatever kind its maker gave it, is never judged by the replay nor by structure alone: the same
+events are folded through the projections as they are and as the change leaves them, side by side (the item index's
+own fold, `workbench.fold_all`, on the newest 20,000 events of the record, ergostat's own left out; never the whole
+record). Those recorded after the change was made are held out. It waits, as any change, for its hold-out of record
+after it was made, and then for 5 events held out that either side reads (at most until its horizon); a removal
+waits for none. The two sides are compared: objects **split** (an old object whose events several new ones hold) or
+**merged**, and of those one to one, the ones whose state or fields changed; events **no longer taken** (by the new
+side, and, checked one by one up to 2,000, by no other projection of the model) and **newly taken**; the **keyed
+share** of the events each side reads; **invariant breaks** (events refused, moves out of a finished state); the
+**held-out prediction** (the keyed share on the events held out, and moves between states there never seen before
+them; a new projection's own share held out against its share before); and **what each dependent would now read**:
+each stock's, flow's or auxiliary's sensor counting its objects and the goals on them, each block that takes them,
+each relation and each dashboard or page naming it, its reading on each side. It **fails** one that breaks more
+invariants (by more than 1% of the events read), keys fewer of the events it reads (by more than 2 points, on all
+of them or on those held out), leaves more than 2% of what it took taken by no projection, predicts the held-out
+moves worse, or leaves a dependent reading nothing where it read something, naming a state the projection no longer
+has, or naming a projection it removes. It **passes** one with none of that that takes or keys more, breaks less, is
+a removal whose events other projections take, or changes what the objects are (split, merged, states, fields). It is
+**inconclusive** when it changes nothing the events show, none of the events read is one it reads, or too few
+events were held out by its horizon. The verdict says `on: projections`, why, and the comparison as its evidence. A
+pass that removes a projection, or moves what a dependent reads (`moves_dependents`), is the owner's to write
+whatever `accept` says short of `all`.
 Each verdict keeps its windows (each one's span, and the scaled error
 before and after), its pooled estimate and bound, as its evidence, shown with the item in the review queue. Then, where `accept` says `auto` for a
 passed change's kind, it writes the oldest, one a pass, so each is measured alone (never one that removes

@@ -65,6 +65,24 @@ projection NAME, as one"), so a projection is not rewritten again and again.
 A new kind of object appears as a candidate after a few dozen of its events (the next key search: its family new
 with 30 events, or grown by a quarter), and as written once the judge passes it.
 
+## How a change to your projections is tried before it is written
+
+Every change to the projections that moves no stock (a projection added, rewritten, split, merged or removed; one
+modelling2 proposes, or one you or a block propose) is simulated by the judge before anything is written: the newest
+events of your record (never all of it) are folded through your projections as they are and as the change leaves
+them, side by side, and the objects compared. The verdict, with its reasons, is on the change in the Inbox:
+
+- **failed** when it would refuse more events or move objects out of a finished state, key fewer of the events it
+  reads, leave events no projection takes, predict the events that came after it was made worse, or leave a goal,
+  stock, block, dashboard or page reading nothing, or a state or projection that is no longer there;
+- **passed** when nothing gets worse and it takes or keys more, breaks less, removes a projection others cover, or
+  changes what the objects are (split, merged, other states);
+- **inconclusive** when the events show no difference, or too few came after it was made.
+
+It waits until events have come after the change was made (the judge's hold-out, ten minutes by default). A passed
+change that removes a projection, or changes what a goal, stock, block or page would read (the counts are in the
+verdict: "stock.x 2 -> 6"), always waits for you, unless `accept: all`.
+
 ## Going back
 
 Change `use: modelling2` back to `use: modelling` (and its settings). The projections modelling2 wrote stay in your

@@ -33,7 +33,8 @@ one whose bound's high end is below no change and that is worse by the threshold
 stock. One the bound holds within the threshold both ways is said **inconclusive** once it has three times the record
 it needs: the record tells it from the model as it is by less than that. One whose replay is the same as the model's
 (``compare``'s ``same``: both follow the same stocks and every reading is equal as a float, no tolerance; a NaN never
-is) is **judged by structure** (``unmoved.py``) once it has the record it needs and that record exercised a stock it
+is) is **judged by structure** (``unmoved.py``), unless it changes projections alone (then it is **simulated**,
+``projsim.py``: the same events folded through the projections as they are and as it leaves them, side by side), once it has the record it needs and that record exercised a stock it
 touches (read, and not quiet: ``exercised.py``; a stock with no readings, or a change touching none, never counts):
 the redesign scorecard of the model read from disk against the model it leaves, the fit counting only against it
 (``fit_counts`` off), and coherence that cannot be compared on a side never for it. Better is passed, mixed or worse
@@ -79,6 +80,7 @@ from ..durations import human as dur
 from ..spec.ir import JUDGE_PORTS, Spec
 from . import gate as gt
 from . import observe as ob
+from . import projsim as ps
 from . import proposals as pr
 from . import simulate as sim
 from . import trial as tr
@@ -593,6 +595,29 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 pr.event(p, x["id"], "superseded", {"why": f"its edit no longer applies ({e})"})
                 out["verdicts"].append({"id": x["id"], "verdict": "superseded", "why": str(e)})
                 continue
+            ch = ps.projection_change(spec, after)            # (whatever kind its maker gave it)
+            if ch is not None:                                # projections alone, no stock: simulated (projsim.py)
+                if x["state"] == "checked":
+                    pr.event(p, x["id"], "testing", {"testing": now, "hold_out": pol.hold_out, "judged_by": by,
+                                                      "judging": {"on": "projections", **ch}})
+                    out["testing"] += 1
+                held = now - since
+                if held < due(looked, pol.hold_out) or judged >= most:
+                    out["waiting"].append({"id": x["id"], "held": held, "needs": due(looked, pol.hold_out)})
+                    continue
+                judged += 1
+                verdict, why, ev = ps.judged(p, x, spec, after, ch, since, now, pol.hold_out, horizon(pol.hold_out))
+                if verdict is None:
+                    pr.event(p, x["id"], "testing", {"looked": held, "undecided": why, "more": None})
+                    out["waiting"].append({"id": x["id"], "held": held, "needs": due(held, pol.hold_out), "why": why})
+                    continue
+                ev["dependents"] = ev["dependents"][:ps.DEPENDENTS_KEPT]
+                pr.event(p, x["id"], verdict, {"verdict": {"verdict": verdict, "why": why, "at": now, "by": by, "held": held,
+                                                           "on": "projections", "evidence": ev}})
+                _review_next(p, spec, x, verdict)
+                out[verdict] += 1
+                out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
+                continue
             nd = needs(p, spec, after, x, since, pol.hold_out, pol.warm_up)
             if x["state"] == "checked":
                 pr.event(p, x["id"], "testing", {"testing": now, "hold_out": nd["needs"], "judged_by": by,
@@ -833,6 +858,11 @@ def owners(x: dict, accept: dict | None = None, everything: bool = False) -> boo
         return False
     if removes(x) or (x.get("kind") == REDESIGN and bool(x.get("control"))):
         return True
+    v = x.get("verdict") or {}
+    if v.get("on") == "projections":                 # simulated: one that removes a projection, or moves what a
+        ev = v.get("evidence") or {}                 # goal, a sensor, a block or a page reads, is the owner's
+        if (ev.get("change") or {}).get("removed") or ev.get("moves_dependents"):
+            return True
     mine = drafted(x) and (accept or {}).get(x.get("kind")) == "auto"
     if x.get("rewires") and not (mine and x.get("new_chain")):
         return True
