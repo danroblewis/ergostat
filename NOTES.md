@@ -434,3 +434,10 @@ a disturbance is added to the model.
 
 - **`demo_check` is removed** (2026-11-29, the owner's decision: "whatever demo_check is can be removed"), with
   `scripts/demo_up.py`, which imported it; a session walks a running page with `scripts/walk.py`.
+- **Pacing: the default stays `clock`** (2026-12-03; the owner wants `auto` the default where it is safe, rolled out in
+  stages: (a) ship `pacing:` with `clock` the default, (b) measure, (c) flip only if no worse on CPU and runs per hour
+  and better on gate latency). Stage (b), aws-sim with modelling2 (`accept: all`, AI off), 15 minutes each, in the
+  container: clock 686 s CPU (0.76 cores), auto 494 s (0.55); drift-checker's gate latency (a count move to its run)
+  p50 60 s to 29 s, p95 238 s to 118 s, its runs 32 to 48 an hour. But blocks whose pacing auto does not change (every:
+  10 s, so their spacing is their every:) differed as much between the two runs (candidate-writer 351 and 84 runs an
+  hour): one run each is the world's noise, not pacing's. Not flipped: repeated runs are wanted first.
