@@ -67,9 +67,14 @@ def check(c, spec) -> None:
         if b.type == "judge" and b.every is None:
             b.every = UNTRUSTED_EVERY
         _timing(c, what, b.every, b.cron, b.where)
-        if b.on is not None:
-            c.err(f"{what}.on: an untrusted library's block is never started by an event", b.where, CODE, about)
-        if b.type != "judge" and not (b.every or b.cron or b.takes):
+        level = b.on.level if b.on is not None else None
+        if b.on is not None and level is None:
+            c.err(f"{what}.on: an untrusted library's block is never started by an event (nor put off by after:); a level "
+                  f"trigger (on: {{stock: S, rises-by: N}}) is bounded as its every: is", b.where, CODE, about)
+        elif level is not None and level.at_most is not None and level.at_most < UNTRUSTED_EVERY:
+            c.err(f"{what}.on.at-most: at least {UNTRUSTED_EVERY:g}s ({UNTRUSTED_EVERY / 60:g}m) for a part an untrusted "
+                  f"library made (its level runs it no more often than that either)", b.where, CODE, about)
+        if b.type != "judge" and not (b.every or b.cron or b.takes or level is not None):
             c.err(f"{what}: an untrusted library's block needs every:, cron: or takes: (else it runs on every reading of "
                   f"its inputs)", b.where, CODE, about)
         if b.pool > UNTRUSTED_POOL:

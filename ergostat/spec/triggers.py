@@ -36,7 +36,9 @@ from .emit import types_of
 from .ir import Trigger
 from .items import matches
 
-TRIGGER_KEYS = {"event", "where", "emits", "max-age", "most", "missed"}
+TRIGGER_KEYS = {"event", "where", "emits", "max-age", "most", "missed", "after", "backoff",
+                "stock", "auxiliary", "rises-by", "falls-by", "crosses", "direction", "until", "deadband", "at-most"}
+LEVEL_KEYS = {"stock", "auxiliary", "rises-by", "falls-by", "crosses", "direction", "until", "deadband", "at-most"}
 TYPE = re.compile(r"^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*(\.\*)?$")
 OWN = (*OWN_TYPES, "block.", "person.")   # ergostat's own record: no block says these, none starts one
 DEPTH = 8              # the most triggered runs in a row, each caused by the one before
@@ -46,6 +48,9 @@ LIMIT = 100            # the most matching events one look takes for one block (
 MAX_AGE = 3600.0       # events older than this when looked at are passed over (on.max-age)
 MOST = 60              # triggered runs a minute that trip a block's breaker (on.most)
 CHAIN = 16             # the blocks kept in a run's chain (the newest)
+HEARTBEAT = 3600.0     # a send-on-delta trigger's at-most: when none is written (at-most: never: none)
+BACKOFF = (2.0, 3600.0)   # backoff: its factor and cap when not written
+PENDING = 1000         # the most delayed runs a block keeps waiting (the rest of its events wait in the record)
 SOURCE = "ergostat"
 
 
@@ -61,6 +66,12 @@ def compile_on(c, m, what: str) -> Trigger | None:
         return None
     else:
         c.keys(raw, TRIGGER_KEYS, f"{what}.on")
+    if any(k in raw for k in ("stock", "auxiliary")):
+        return compile_level(c, m, raw, what)
+    if bad := sorted(k for k in LEVEL_KEYS if k in raw):
+        c.err(f"{what}.on.{bad[0]}: a level trigger's (with stock: or auxiliary:, in place of event:)", m.at("on"),
+              "bad-trigger")
+        return None
     missed = raw.get("missed")
     if missed is not None:                       # a goal's miss (its loop.off): an emit block's (spec/emitblock.py)
         if raw.get("event") is not None or not isinstance(missed, str):
@@ -93,7 +104,146 @@ def compile_on(c, m, what: str) -> Trigger | None:
         from .load import Problem
         c.problems.append(Problem("finding", f"{what}.on: no emits: (the event types its runs say), so every event line "
                                   f"it prints is refused; list them", m.at("on"), "trigger-no-emits"))
-    return Trigger(types, dict(where), emits, age, most, goal=missed)
+    after, backoff = _after(c, m, raw, what)
+    return Trigger(types, dict(where), emits, age, most, goal=missed, after=after, backoff=backoff)
+
+
+def _dur(c, m, raw: dict, key: str, what: str, default=None):
+    """A duration in ``on:`` (the map as written, for its place), or ``default``."""
+    if raw.get(key) is None:
+        return default
+    if hasattr(m.get("on"), "at"):
+        return c.duration(m.get("on"), key, f"{what}.on", default)
+    from ..durations import DurationError, parse_duration
+    try:
+        return parse_duration(raw[key], f"{what}.on.{key}")
+    except DurationError as e:
+        c.err(f"{e} (like 30s, 5m, 2h)", m.at("on"), "bad-duration")
+        return default
+
+
+def _after(c, m, raw: dict, what: str) -> tuple[float | None, tuple | None]:
+    """``after: D`` (a delay, dead time) and ``backoff: {factor: F, cap: C}`` (its growth for the same item again)."""
+    after = _dur(c, m, raw, "after", what)
+    if after is not None and after <= 0:
+        c.err(f"{what}.on.after: a wait above 0 (2m): each event's run starts that long after it", m.at("on"),
+              "bad-duration")
+        after = None
+    bo = raw.get("backoff")
+    if bo is None:
+        return after, None
+    if after is None:
+        c.err(f"{what}.on.backoff: grows the wait of after:, so it needs after: (on: {{event: T, after: 1m, backoff: "
+              f"{{factor: 2, cap: 1h}}}})", m.at("on"), "bad-trigger")
+        return after, None
+    if isinstance(bo, bool) or isinstance(bo, int | float):
+        bo = {"factor": bo} if not isinstance(bo, bool) else ({} if bo else None)
+    if bo is None:
+        return after, None
+    if not isinstance(bo, dict) or set(bo) - {"factor", "cap"}:
+        c.err(f"{what}.on.backoff: a map, factor: (the wait multiplied by it each time, above 1: 2) and cap: (the "
+              f"longest wait: 1h)", m.at("on"), "bad-trigger")
+        return after, None
+    f = bo.get("factor", BACKOFF[0])
+    if isinstance(f, bool) or not isinstance(f, int | float) or f <= 1:
+        c.err(f"{what}.on.backoff.factor: a number above 1 (2: the wait doubled each time)", m.at("on"), "bad-number")
+        f = BACKOFF[0]
+    cap = BACKOFF[1]
+    if bo.get("cap") is not None:
+        from ..durations import DurationError, parse_duration
+        try:
+            cap = parse_duration(bo["cap"], f"{what}.on.backoff.cap")
+        except DurationError as e:
+            c.err(f"{e} (like 30m, 1h)", m.at("on"), "bad-duration")
+    if cap < after:
+        c.err(f"{what}.on.backoff.cap: at least after: ({after:g}s): the longest wait", m.at("on"), "bad-duration")
+        cap = after
+    return after, (float(f), float(cap))
+
+
+def compile_level(c, m, raw: dict, what: str) -> Trigger | None:
+    """``on: {stock: S, rises-by: N}`` and the rest (SPEC §9.3, *Started by a level*): a level trigger."""
+    from .ir import Level, Ref
+    for k in ("event", "missed", "where", "max-age", "after", "backoff"):
+        if raw.get(k) is not None:
+            c.err(f"{what}.on.{k}: an event trigger's; a level trigger (stock: or auxiliary:) runs on the level, not "
+                  f"on events", m.at("on"), "bad-trigger")
+            return None
+    if ("stock" in raw) == ("auxiliary" in raw):
+        c.err(f"{what}.on: one of stock: or auxiliary: (the level it watches), not both", m.at("on"), "bad-trigger")
+        return None
+    kind = "stock" if "stock" in raw else "auxiliary"
+    name = raw[kind]
+    if not isinstance(name, str) or not name or Ref.parse(f"{kind}.{name}") is None:
+        c.err(f"{what}.on.{kind}: the name of a {kind}", m.at("on"), "bad-ref")
+        return None
+    forms = [k for k in ("rises-by", "falls-by", "crosses") if raw.get(k) is not None]
+    if len(forms) != 1:
+        c.err(f"{what}.on: one of rises-by: N, falls-by: N (moved that much since its last run began) or crosses: "
+              f"LEVEL with direction: (passed that level)", m.at("on"), "bad-trigger")
+        return None
+    form = forms[0]
+    v = raw[form]
+    if isinstance(v, bool) or not isinstance(v, int | float) or (form != "crosses" and v <= 0):
+        c.err(f"{what}.on.{form}: a number" + (" above 0" if form != "crosses" else ""), m.at("on"), "bad-number")
+        return None
+    emits = _types(raw.get("emits", []), empty=True)
+    if emits is None:
+        c.err(f"{what}.on.emits: an event type (lowercase words joined by dots: ticket.opened), a list of them, or a "
+              f"prefix (ticket.*)", m.at("on"), "bad-type")
+        return None
+    most = raw.get("most", MOST)
+    if not isinstance(most, int) or isinstance(most, bool) or most < 1:
+        c.err(f"{what}.on.most: how many runs a minute trip its breaker (a whole number, 1 or more)", m.at("on"),
+              "bad-number")
+        most = MOST
+    if raw.get("at-most") == "never":
+        beat = None
+    else:
+        beat = _dur(c, m, raw, "at-most", what, HEARTBEAT if form != "crosses" else None)
+        if beat is not None and beat <= 0:
+            c.err(f"{what}.on.at-most: a wait above 0 (10m), or never", m.at("on"), "bad-duration")
+            beat = HEARTBEAT
+    lv = Level(Ref(kind, name), "up" if form == "rises-by" else "down" if form == "falls-by" else "", at_most=beat)
+    if form != "crosses":
+        for k in ("direction", "until", "deadband"):
+            if raw.get(k) is not None:
+                c.err(f"{what}.on.{k}: a crossing's (crosses: LEVEL); {form} says its direction", m.at("on"),
+                      "bad-trigger")
+        lv.by = float(v)
+    else:
+        lv.crosses = float(v)
+        d = raw.get("direction")
+        if d not in ("up", "down"):
+            c.err(f"{what}.on.direction: up (rising past the level) or down (falling past it)", m.at("on"),
+                  "bad-trigger")
+            return None
+        lv.direction = d
+        until, band = raw.get("until"), raw.get("deadband")
+        if until is not None and band is not None:
+            c.err(f"{what}.on: until: or deadband:, not both (each says where it is re-armed)", m.at("on"),
+                  "bad-trigger")
+            return None
+        if until is None and band is None:
+            c.err(f"{what}.on.crosses: a crossing needs hysteresis, or a level that wavers about it runs it at each "
+                  f"wave (chattering): until: (re-armed once back past it) or deadband: D (back past the level by D; "
+                  f"deadband: 0 when it cannot waver)", m.at("on"), "trigger-chatters")
+            return None
+        for k, x in (("until", until), ("deadband", band)):
+            if x is not None and (isinstance(x, bool) or not isinstance(x, int | float) or (k == "deadband" and x < 0)):
+                c.err(f"{what}.on.{k}: a number" + (" (0 or more)" if k == "deadband" else ""), m.at("on"), "bad-number")
+                return None
+        sign = 1 if d == "up" else -1
+        lv.until = float(until) if until is not None else lv.crosses - sign * float(band)
+        if sign * (lv.until - lv.crosses) > 0:
+            c.err(f"{what}.on.until: below the level for a crossing up ({lv.until:g} > {lv.crosses:g}), above it for "
+                  f"one down: where it is re-armed, back past it", m.at("on"), "bad-trigger")
+            return None
+    if not emits:
+        from .load import Problem
+        c.problems.append(Problem("finding", f"{what}.on: no emits: (the event types its runs say), so every event line "
+                                  f"it prints is refused; list them", m.at("on"), "trigger-no-emits"))
+    return Trigger([], {}, emits, MAX_AGE, most, level=lv)
 
 
 def _types(v, empty: bool = False) -> list[str] | None:
@@ -132,6 +282,13 @@ def check(c, spec) -> None:
         elif b.on.goal is not None and b.on.goal not in spec.goals:
             c.err(f"{what}.missed: {b.on.goal!r} is not a goal" + c.suggest(b.on.goal, spec.goals), b.where,
                   "unknown-ref")
+        elif b.on.level is not None and b.on.level.of.name not in getattr(spec, f"{'stocks' if b.on.level.of.kind == 'stock' else 'auxiliaries'}"):
+            table = spec.stocks if b.on.level.of.kind == "stock" else spec.auxiliaries
+            c.err(f"{what}.{b.on.level.of.kind}: {b.on.level.of.name!r} is not a {b.on.level.of.kind}"
+                  + c.suggest(b.on.level.of.name, table), b.where, "unknown-ref")
+        elif (b.on.level is not None or b.on.after) and b.mode == "advise":
+            c.err(f"{what}: an advised block is asked about each event as it comes; a level trigger or after: is not "
+                  f"advised (gate it with goal: instead)", b.where, "bad-trigger")
         elif own := [t for t in (b.on.events if b.on.goal is None else []) + b.on.emits
                      if any(overlap(t, x + "*") for x in OWN)]:
             c.err(f"{what}: {', '.join(own)} is ergostat's own record ({', '.join(x + '*' for x in OWN)}): no block says "
@@ -163,7 +320,8 @@ def loops(spec) -> list[list[str]]:
     """The cycles in the graph of blocks started by events (an edge from each to those its ``emits:`` can start;
     ``where:`` is not read, so any that might), one for each strongly connected part that has one, of any length."""
     on = {n: b.on for n, b in spec.blocks.items() if b.on is not None}
-    nxt = {a: [b for b in on if any(overlap(x, y) for x in on[a].emits for y in on[b].events)] for a in on}
+    starts = {n: t.events if t.level is None else sorted(fed_types(spec, t.level.of) or ()) for n, t in on.items()}
+    nxt = {a: [b for b in on if any(overlap(x, y) for x in on[a].emits for y in starts[b])] for a in on}
     colour: dict[str, int] = {}                  # 1: on the path; 2: done
     out: list[list[str]] = []
     for root in on:
@@ -183,6 +341,32 @@ def loops(spec) -> list[list[str]]:
                 path.append(n)
                 stack.append(iter(nxt[n]))
     return out
+
+
+def counted(spec, r) -> list:
+    """The item sensors (``sensor: {projection: ...}``) that count a stock or an auxiliary from events: read again as
+    the record is written (engine ``_begin``), so a level on it moves as the events arrive, not at its every:."""
+    table = spec.stocks if r.kind == "stock" else spec.auxiliaries if r.kind == "auxiliary" else {}
+    x = table.get(r.name)
+    return [s for s in (getattr(x, "sensors", None) or {}).values() if getattr(s, "items", None) is not None]
+
+
+def fed_types(spec, r, seen: frozenset = frozenset()) -> set[str] | None:
+    """The event types that move a level counted from events: those its projections name (``on:``, or ``type == 'x'``
+    in a kind of event's ``when``), through an auxiliary's equation too; None when none is known (a polled level, or a
+    projection that names none): no edge in the trigger graph, its runs bounded by the depth and the breaker alone."""
+    from ..modelquery.node import _types_of
+    out: set[str] = set()
+    for s in counted(spec, r):
+        out |= {t for t in _types_of(spec, s.items.get("kind")) if TYPE.match(t)}
+    x = spec.auxiliaries.get(r.name) if r.kind == "auxiliary" else None
+    eq = getattr(x, "equation", None)
+    for t in (getattr(eq, "refs", None) or ()) if str(r) not in seen else ():
+        from .ir import Ref
+        q = Ref.parse(t)
+        if q is not None and q.kind in ("stock", "auxiliary"):
+            out |= fed_types(spec, Ref(q.kind, q.name), seen | {str(r)}) or set()
+    return out or None
 
 
 def declared(b, t: str) -> bool:
@@ -220,7 +404,11 @@ class Triggers:
         self.lines: dict[str, tuple] = {}        # event id → (depth, chain, known) of what led to it (looked up once)
         self.recent: dict[str, deque] = {}       # block → when its latest triggered runs started (its breaker)
         self.tripped: set[str] = set()
+        self.pending: dict[str, list] = {}       # block with after: → its delayed runs waiting: [due, seq, event, delay]
+        self.tries: dict[tuple, tuple] = {}      # (block, the event's item) → (its attempt, its due): backoff:
+        self.lv: dict[str, dict] = {}            # block with a level trigger → base, armed, at (its last run began)
         self.top = -1
+        self.clock = time.time                   # (a test's own clock)
         self.lock = threading.Lock()             # the loop looks; answers and resets come from another thread
 
     def look(self) -> None:
@@ -230,7 +418,8 @@ class Triggers:
     def _look(self) -> None:
         e = self.e
         spec = e.spec                            # (its shard's blocks only: SPEC §9.8)
-        blocks = [b for b in spec.blocks.values() if b.on is not None and b.machine and e.own(f"block.{b.name}", spec)]
+        blocks = [b for b in spec.blocks.values() if b.on is not None and b.on.level is None and b.machine
+                  and e.own(f"block.{b.name}", spec)]
         if not blocks:
             return
         top = e.p.events.last_seq()
@@ -239,7 +428,7 @@ class Triggers:
         self.top = top
         for b in blocks:
             if b.name not in self.at:
-                self.at[b.name] = self.resume(b, top)
+                self.at[b.name] = self.resume_delayed(b, top) if b.on.after else self.resume(b, top)
             ask = self.asked.get(b.name)
             if ask and b.mode != "advise":
                 del self.asked[b.name]           # (no longer advised: what it asked about runs now)
@@ -249,12 +438,14 @@ class Triggers:
                 continue                         # waiting for its ask's answer
             at = self.at[b.name]
             cmd, _ = e.command_of(b)
-            if at >= top or b.name in self.tripped:
+            if at >= top or (b.name in self.tripped and not b.on.after):
                 continue
-            if b.name in e.running or b.name in e.held or e.stop.is_set() or (cmd is not None and not cmd):
+            if b.on.after:
+                pass                             # (delayed: put on the record now; the gates are read as it falls due)
+            elif b.name in e.running or b.name in e.held or e.stop.is_set() or (cmd is not None and not cmd):
                 self.top = -1                    # running, or gated off: its events wait for the next look
                 continue
-            end, old, now, n = min(top, at + WINDOW), [], time.time(), 0
+            end, old, now, n = min(top, at + WINDOW), [], self.clock(), 0
             for ev in e.p.events.query(n=None, type=",".join(b.on.events), item=b.on.goal, after_seq=at,
                                        before_seq=end + 1):
                 if not matches(SimpleNamespace(fields=ev.get("data") or {}), b.on.where):
@@ -269,6 +460,11 @@ class Triggers:
                 line = self.lineage(ev.get("causedby"))
                 if line[0] >= DEPTH:
                     self.stopped(b, ev, line)
+                    continue
+                if b.on.after:
+                    if not self.delay(b, ev):
+                        end = ev["seq"] - 1          # (as many waiting as it keeps: the rest wait in the record)
+                        break
                     continue
                 if self.trip(b):
                     end = ev["seq"] - 1
@@ -286,12 +482,186 @@ class Triggers:
             if end < top:
                 self.top = -1                    # more to look at: the next look reads on
 
-    def run(self, b, ev: dict, line: tuple, why: str) -> bool:
+    # ---- after: (a delay) and the level triggers, looked at on each round of the engine's loop
+
+    def timed(self) -> None:
+        """The delayed runs fallen due, and the level triggers: each round of the loop (it wakes at least every 0.2 s,
+        and at once on a write to the record or a pass). Nothing here runs a block that nothing moved: a delay runs only
+        for an event it put on the record, a level trigger only on a move of its level (or its heartbeat, when it moved
+        at all)."""
+        with self.lock:
+            self._due()
+            self._levels()
+
+    def _gated(self, b) -> bool:
+        e = self.e
+        cmd, _ = e.command_of(b)
+        return b.name in e.running or b.name in e.held or e.stop.is_set() or (cmd is not None and not cmd) \
+            or b.name in self.tripped
+
+    def delay(self, b, ev: dict) -> bool:
+        """One event's run, put off by ``after:`` (grown by ``backoff:`` for its item again), kept on the record
+        (``trigger.delayed``: when it falls due) so a restart resumes it. False: as many wait as it keeps."""
+        q = self.pending.setdefault(b.name, [])
+        if len(q) >= PENDING:
+            return False
+        key = str(ev.get("item") or ev["type"])
+        wait, attempt = float(b.on.after), 1
+        if b.on.backoff:
+            f, cap = b.on.backoff
+            prev = self.tries.get((b.name, key))
+            if prev is not None and ev["time"] - prev[1] <= cap:
+                attempt = prev[0] + 1            # the same item again, within its cap of its last: longer
+            wait = min(wait * f ** (attempt - 1), cap)
+            if len(self.tries) > 10000:
+                self.tries = {k: v for k, v in self.tries.items() if v[1] > ev["time"] - cap}
+            self.tries[(b.name, key)] = (attempt, ev["time"] + wait)
+        due = float(ev["time"]) + wait
+        d = {"after": wait, "due": due, **({"attempt": attempt, "key": key} if b.on.backoff else {})}
+        self.e.p.events.add("trigger.delayed", item=b.name, source=SOURCE, causedby=ev["id"],
+                            data={"event": ev["id"], "event_type": ev["type"], "event_seq": ev["seq"], **d})
+        q.append([due, ev["seq"], ev, d])
+        return True
+
+    def _due(self) -> None:
+        e, now = self.e, self.clock()
+        for name, q in list(self.pending.items()):
+            b = e.spec.blocks.get(name)
+            if b is None or b.on is None or not b.on.after or not b.machine:
+                del self.pending[name]           # (gone from the model, or no longer delayed: what waited goes)
+                continue
+            if not q:
+                continue
+            q.sort(key=lambda x: (x[0], x[1]))
+            due, _, ev, d = q[0]
+            if due > now or self._gated(b) or not e.own(f"block.{b.name}"):
+                continue
+            line = self.lineage(ev.get("causedby"))
+            if line[0] >= DEPTH:
+                self.stopped(b, ev, line)
+                q.pop(0)
+                continue
+            if self.trip(b):
+                continue
+            if self.run(b, ev, line, "delay", {"delay": d}):
+                q.pop(0)
+
+    def resume_delayed(self, b, top: int) -> int:
+        """Where a delayed block's events are read from when ergostat starts, and its delayed runs not yet run: from its
+        ``trigger.delayed`` (each event put off) and its runs' ``agent.started`` (each one run), read back."""
+        after = self.resume(b, top)
+        got = self.e.p.events.query(n=PENDING, item=b.name, type="trigger.delayed")
+        if not got:
+            return after
+        ran = {(x.get("data") or {}).get("event_seq")
+               for x in self.e.p.events.query(n=2 * PENDING, item=b.name, type="agent.started")}
+        q, cur = self.pending.setdefault(b.name, []), -1
+        for x in got:
+            d = x.get("data") or {}
+            seq = d.get("event_seq")
+            if not isinstance(seq, int):
+                continue
+            cur = max(cur, seq)
+            if d.get("key") is not None and d.get("attempt") is not None:
+                self.tries[(b.name, str(d["key"]))] = (int(d["attempt"]), float(d.get("due") or 0))
+            if seq in ran or any(y[1] == seq for y in q):
+                continue
+            ev = self.e.p.events.get(d.get("event") or "")
+            if ev is not None and ev.get("id") == d.get("event"):
+                q.append([float(d.get("due") or 0), seq, ev, {k: d[k] for k in ("after", "due", "attempt", "key")
+                                                              if k in d}])
+        return max(cur, after if after != top else -1) if cur >= 0 else after
+
+    def _levels(self) -> None:
+        e, now = self.e, self.clock()
+        from ..library import bounds
+        for b in e.spec.blocks.values():
+            lv = b.on.level if b.on is not None else None
+            if lv is None or not b.machine or not e.own(f"block.{b.name}"):
+                continue
+            v = e.get(lv.of)
+            if v is None:
+                continue                         # not measured yet: nothing to move from
+            st = self.lv.get(b.name)
+            if st is None:
+                st = self.lv[b.name] = self.level_resume(b, v, now)
+            sign = 1.0 if lv.direction == "up" else -1.0
+            why = None
+            if lv.by is not None:
+                if sign * (v - st["base"]) >= lv.by:
+                    why = "level"
+                elif lv.at_most is not None and now - st["at"] >= lv.at_most and v != st["base"]:
+                    why = "heartbeat"
+            else:
+                past = sign * (v - lv.crosses) >= 0
+                if not st["armed"] and sign * (v - lv.until) <= 0 and not (lv.until == lv.crosses and past):
+                    st["armed"] = True           # back past its re-arm point: the next crossing runs it
+                if st["armed"] and past:
+                    why = "level"
+                elif not st["armed"] and past and lv.at_most is not None and now - st["at"] >= lv.at_most:
+                    why = "heartbeat"            # still past it, that long after its run: again
+            if why is None or self._gated(b):
+                continue
+            if bounds.untrusted_block(e.spec, b.name, b.untrusted) and now - st["at"] < bounds.UNTRUSTED_EVERY:
+                continue                         # an untrusted library's: never more often than its floor
+            cause, line = self.level_cause(b)
+            info = {"of": str(lv.of), "value": v, "from": st["base"], "why": why}
+            if line[0] >= DEPTH:
+                e.p.events.add("trigger.stopped", item=b.name, source=SOURCE, causedby=cause,
+                               data={"level": info, "chain": line[1], "depth": line[0], "most": DEPTH})
+                e.say(f"{b.name}: not started by {lv.of} at {v:g}: {line[0]} triggered runs in a row led to it "
+                      f"({' → '.join(line[1])}), {DEPTH} at most")
+                st.update(base=v, armed=False if lv.crosses is not None else st["armed"], at=now)
+                continue
+            if self.trip(b):
+                continue
+            depth, chain, known = line
+            lin = {"depth": depth + 1, "chain": [*chain, b.name][-CHAIN:], **({} if known else {"unknown": True})}
+            if e.start(b, why, extra={"level": info, "lineage": lin}, cause=cause):
+                self.recent.setdefault(b.name, deque()).append(self.clock())
+                st.update(base=v, at=now, armed=False if lv.crosses is not None else st["armed"])
+
+    def level_resume(self, b, v: float, now: float) -> dict:
+        """A level trigger's state when ergostat starts: from its newest run's ``agent.started`` (the level it ran at,
+        when), else from now (a crossing armed: a level already past it when first seen runs it once)."""
+        last = self.resume_tripped(b)
+        if last is not None and isinstance((last.get("data") or {}).get("level"), dict):
+            d = last["data"]["level"]
+            base = d.get("value")
+            return {"base": float(base) if isinstance(base, int | float) else v, "at": float(last["time"]),
+                    "armed": False}
+        return {"base": v, "at": now, "armed": True}
+
+    def resume_tripped(self, b) -> dict | None:
+        last = self.e.p.events.query(n=1, item=b.name, type="trigger.tripped,trigger.reset")
+        if last and last[0]["type"] == "trigger.tripped":
+            self.tripped.add(b.name)
+        run = self.e.p.events.query(n=1, item=b.name, type="agent.started")
+        return run[0] if run else None
+
+    def level_cause(self, b) -> tuple[str | None, tuple]:
+        """What a level run is caused by, and the line of runs that led to it: the newest event of the types its
+        level is counted from (by an indexed lookup), so a loop through its own count is counted, as an event
+        trigger's is; a polled level, or one whose types are not known, begins afresh, as a measurement does (the
+        breaker still holds)."""
+        kept = self.e.spec.lookups().kept
+        k = f"triggers.fed.{b.name}"
+        if k not in kept:
+            kept[k] = sorted(fed_types(self.e.spec, b.on.level.of) or ())
+        types = kept[k]
+        if not types:
+            return None, (0, [], True)
+        got = self.e.p.events.query(n=1, type=",".join(types))
+        if not got:
+            return None, (0, [], True)
+        return got[0]["id"], self.lineage(got[0].get("causedby"))
+
+    def run(self, b, ev: dict, line: tuple, why: str, more: dict | None = None) -> bool:
         depth, chain, known = line
         lin = {"depth": depth + 1, "chain": [*chain, b.name][-CHAIN:], **({} if known else {"unknown": True})}
-        if not self.e.start(b, why, extra={"event": dict(ev), "lineage": lin}, cause=ev["id"]):
+        if not self.e.start(b, why, extra={"event": dict(ev), "lineage": lin, **(more or {})}, cause=ev["id"]):
             return False
-        self.recent.setdefault(b.name, deque()).append(time.time())
+        self.recent.setdefault(b.name, deque()).append(self.clock())
         return True
 
     def lineage(self, cid: str | None) -> tuple[int, list, bool]:
@@ -337,7 +707,7 @@ class Triggers:
     def trip(self, b) -> bool:
         """Its breaker: tripped by more than ``most`` triggered runs in a minute, recorded and asked about once."""
         q = self.recent.setdefault(b.name, deque())
-        while q and q[0] < time.time() - 60.0:
+        while q and q[0] < self.clock() - 60.0:
             q.popleft()
         if len(q) < b.on.most:
             return False

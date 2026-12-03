@@ -245,6 +245,9 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     if last is None and reviewed:                   # it acted (the changes say so), its runs not on the record
         return {**out, "stuck": False, "says": f"the {name} reviewed {reviewed} change{'s' if reviewed != 1 else ''}, "
                                                f"with no run of it on the record{on}"}
+    if last is None and b is not None and b.on is not None:   # started by its level or its events: waiting for them
+        from .spec.explain import trigger_words                 # (event-based sampling: nothing to run on yet)
+        return {**out, "stuck": False, "says": f"the {name} is waiting: it runs {trigger_words(spec, b)}"}
     if last is None:
         return {**out, "stuck": True, "says": f"the {name} has never run{on}"}
     data = last.get("data") or {}

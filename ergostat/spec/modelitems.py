@@ -129,7 +129,7 @@ def _agent_facts(spec, name: str) -> dict:
         return {}
     from ..durations import human
     when = ([f"every {human(b.every)}"] if b.every else []) + ([f"cron {b.cron}"] if b.cron else []) + \
-           ([f"on {', '.join(b.on.events)}"] if b.on else []) + ([f"takes {b.takes.kind}"] if b.takes and getattr(b.takes, "kind", None) else [])
+           ([f"on {', '.join(b.on.events)}" if b.on.level is None else f"on {b.on.level.of}"] if b.on else []) + ([f"takes {b.takes.kind}"] if b.takes and getattr(b.takes, "kind", None) else [])
     serves = sorted({str(r) for rs in b.outputs.values() for r in rs})
     reads = sorted({str(r) for r in b.inputs.values() if str(r).startswith("goal.")})
     out = {"type": b.type, "schedule": " · ".join(when) or ("its daemon" if b.params.get("daemon") else "on demand")}

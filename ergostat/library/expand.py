@@ -53,7 +53,8 @@ SECTION_OF = {"stock": "stocks", "flow": "flows", "goal": "goals", "block": "blo
 BARE = {("flows", "from"): "stocks", ("flows", "to"): "stocks", ("goals", "stock"): "stocks", ("goals", "flow"): "flows",
         ("goals", "auxiliary"): "auxiliaries", ("goals", "variable"): "auxiliaries", ("blocks", "goal"): "goals",
         ("blocks", "agent"): "agents", ("systems", "within"): "systems", ("blocks", "workspace"): "workspaces",
-        ("blocks", "actions"): "actions"}
+        ("blocks", "actions"): "actions", ("blocks", "stock"): "stocks", ("blocks", "auxiliary"): "auxiliaries"}
+# (blocks' stock: and auxiliary: are a level trigger's, on: {stock: S, rises-by: N}: SPEC §9.3)
 IN_SYSTEM = ("projections", "parameters", "auxiliaries", "stocks", "flows", "goals", "blocks")
 FALSE = {"", "false", "no", "0", "off", "none"}
 USE_KEYS = {"use", "with", "within", "description"}

@@ -1185,6 +1185,10 @@ class Block:
     lease: LeaseTerms = field(default_factory=lambda: LeaseTerms())   # its leases' terms, over its projection's and its tier's
     on_stale: str | None = None  # what it does while a reading it reads is stale: act, hold or off (SPEC §9.6); None: not watched
     on: Trigger | None = None    # the event types that start it, a run per event (SPEC §9.3, *Started by an event*)
+    # ``pacing: auto | clock``: auto, a block gated by a goal on a count from events re-checks its gate as the count
+    # moves, its every: the heartbeat (SPEC §9.3, *Pacing*); None: the default (PACING_DEFAULT). Left out of its plain
+    # form while None.
+    pacing: str | None = field(default=None, metadata={"unset": None})
     untrusted: bool = False      # made by an untrusted library's template: its runs bounded (library/bounds.py)
     law: KnownLaw | None = None  # an external block's declared law (``law: {kind: ...}``); None when it declares none
     # ``runs-on: POOL``: the compute pool its runs are for (SPEC §12k); None: here. Left out of its plain form while None,
@@ -1325,6 +1329,28 @@ class Trigger:
     max_age: float = 3600.0         # seconds: older events, when looked at, are passed over (trigger.skipped)
     most: int = 60                  # triggered runs a minute that trip its breaker (trigger.tripped)
     goal: str | None = field(default=None, metadata={"unset": None})   # ``missed: G``: G's misses (its loop.off) only
+    # ``after: D``: each event's run starts D after the event (dead time, e^(−sD)), kept on the record (trigger.delayed)
+    after: float | None = field(default=None, metadata={"unset": None})
+    # ``backoff: {factor: F, cap: C}``: after:'s wait multiplied by F for each event of the same item again, at most C
+    backoff: tuple | None = field(default=None, metadata={"unset": None})
+    # ``stock: S`` / ``auxiliary: A`` in place of event: a level trigger, send-on-delta or level-crossing (Level)
+    level: Level | None = field(default=None, metadata={"unset": None})
+
+
+@dataclass
+class Level:
+    """A level trigger (SPEC §9.3, *Started by a level*): event-based (Lebesgue) sampling of a stock or an auxiliary.
+    ``by`` with ``direction``: send-on-delta, a run once it has moved that much that way since its last run began;
+    ``crosses`` with ``direction``: level-crossing, a run as it passes the level that way, re-armed only back past
+    ``until`` (hysteresis). ``at_most``: the heartbeat, a run anyway after that long when it moved at all (by), or is
+    still past the level (crosses); None: none."""
+
+    of: Ref                         # stock.S or auxiliary.A
+    direction: str                  # up or down
+    by: float | None = None         # rises-by / falls-by
+    crosses: float | None = None    # crosses: LEVEL
+    until: float | None = None      # the re-arm point of a crossing (deadband: D, or until: written)
+    at_most: float | None = None    # the heartbeat (at-most:), seconds
 
 
 @dataclass

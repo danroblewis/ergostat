@@ -293,6 +293,8 @@ class Engine:
             got = {(kd, n) for kd, t in tables.items() for n in t if self.own(f"{kd}.{n}", spec)}
             refs = [g.of for n, g in spec.goals.items() if self.own(f"goal.{n}", spec)]
             refs += [r for n, b in spec.blocks.items() if self.own(f"block.{n}", spec) for r in b.reads()]
+            refs += [b.on.level.of for n, b in spec.blocks.items() if self.own(f"block.{n}", spec)
+                     and b.on is not None and b.on.level is not None]          # (a level trigger's level: SPEC §9.3)
             refs += [Ref.parse(t) for kd, n in sorted(got) if kd != "stock" and tables[kd][n].equation
                      for t in tables[kd][n].equation.refs]
             refs += [Ref("flow", f.name) for n in opted(spec).stocks if ("stock", n) in got for f in spec.flows_of(n)]
@@ -1368,6 +1370,7 @@ class Engine:
         data = {"trigger": why, "command": ctx.get("command"), "model": version,
                 **({"rung": r} if (r := rung_of(spec, b.name)) else {}),   # (its run's object shows it: SPEC §9.1)
                 **({"event_seq": ctx["event"].get("seq")} if isinstance(ctx.get("event"), dict) else {}),
+                **{k: ctx[k] for k in ("level", "delay") if isinstance(ctx.get(k), dict)},   # (SPEC §9.3: resumed from)
                 **self.triggers.of_run(b, ctx, cause),          # what led to it, carried (SPEC §9.3)
                 **({"timeout": b.timeout} if b.timeout else {}),
                 **({"item": item, "lease": fence} if item else {})}
@@ -2263,7 +2266,7 @@ class Engine:
                 last_sweep = mono
                 threading.Thread(target=self._sweep, daemon=True).start()
             for part, look in (("joins", self.joins.look), ("emit", self.emitter.look), ("triggers", self.triggers.look),
-                               ("sampling", self.sampling.look)):
+                               ("levels", self.triggers.timed), ("sampling", self.sampling.look)):
                 try:                                             # joins: parents their children moved on; emit: what
                     look()                                       # projections publish, their outboxes recorded;
                     self.faults.ok(part)                         # triggers: blocks started by an event

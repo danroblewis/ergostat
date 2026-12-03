@@ -140,8 +140,8 @@ class _Diagram:
                 if r.kind == "block" and r.name in B:
                     self.commands.add((r.name, b.name))
         commanded = {c for _, c in self.commands}
-        self.world = {n for n, b in B.items() if b.targets() and not b.reads() and n not in commanded
-                      and all(t.kind in ("flow", "auxiliary") for t in b.targets())}
+        self.world = {n for n, b in B.items() if b.targets() and not b.reads() and n not in commanded and b.on is None
+                      and all(t.kind in ("flow", "auxiliary") for t in b.targets())}   # (one on: is sampled: ours)
         self.control = [n for n in B if n not in self.world]
         self.collectors = sensing.collectors(s)       # kind -> the sensors that record its items
         self.moved: dict[str, tuple[str, str]] = {}    # "flow.x" / "auxiliary.x" -> (block, its port)
@@ -189,6 +189,11 @@ class _Diagram:
                 k = self._read_key(r)
                 if all(k != x for _, x in out):
                     out.append((port, k))
+            lv = b.on.level if b.on is not None else None
+            if lv is not None and lv.of.name in (s.stocks if lv.of.kind == "stock" else s.auxiliaries):
+                k = self._read_key(lv.of)                # the level it samples on delta, or at its crossing
+                if all(k != x for _, x in out):
+                    out.append(("on", k))
             if b.goal and b.goal not in implied_for.get(n, set()):
                 out.append(("goal", f"goal.{b.goal}.e"))
             for c in commanded_by.get(n, ()):
@@ -536,11 +541,71 @@ class _Diagram:
                                f"y_{gv.split('.', 1)[1]}.", part=gv,
                           rows=[["holds", ", ".join(f"{x}: {_hold(self.s.goals[x])}" for x in goals)], ["now", self.now(gv)]])
                 self.wire(gv, nid, self.port(nid, "in", gv))
+        self.samplers()
         self.cascades()
         self.buses()
         self.mark_loops()
         for n in self.control:
             self.one_input(f"blk:{n}")
+
+    def samplers(self) -> None:
+        """A block started by an event or a level (SPEC §9.3) is drawn behind an event-based sampler (Åström &
+        Bernhardsson's Lebesgue sampling: a sample when the signal has moved, not when a clock ticks), the level wired
+        into it; one with ``after:`` behind a dead time, e^(−sτ), after it. Existing kinds of node: a block, with its
+        function named (not linear), and a delay's transfer function."""
+        from .spec.explain import span, trigger_words
+        for n in self.control:
+            b = self.s.blocks[n]
+            t = b.on
+            nid = f"blk:{n}"
+            if t is None or nid not in self.nodes:
+                continue
+            system, lv = b.system, t.level
+            sid, into = f"evs:{n}", nid
+            if lv is not None:
+                label = (f"Δ = {lv.by:g}" if lv.by is not None else
+                         f"{'↑' if lv.direction == 'up' else '↓'} {lv.crosses:g}")
+                law = (f"x_k = y(t_k), t_k the first time |y − y(t_(k−1))| ≥ {lv.by:g} ({'up' if lv.direction == 'up' else 'down'})"
+                       if lv.by is not None else
+                       f"x_k = y(t_k), t_k the first time y passes {lv.crosses:g} {lv.direction}, re-armed past {lv.until:g}")
+                kind, what = ("send-on-delta" if lv.by is not None else "level-crossing"), f"{lv.of.kind} {lv.of.name}"
+            else:
+                label = "event" if t.goal is None else "miss"
+                law = f"x_k at each {' or '.join(t.events) if t.goal is None else 'miss of ' + t.goal} event"
+                kind, what = "event", ("the record" if t.goal is None else f"goal {t.goal}")
+            beat = f"; at most {span(lv.at_most)} apart (its heartbeat)" if lv is not None and lv.at_most else ""
+            self.node(sid, kind="block", role="sampler", system=system, label=label, loops=[],
+                      fn={"name": label, "kind": f"event-based sampler ({kind})", "linear": False},
+                      says=f"an event-based sampler: {n} runs {trigger_words(self.s, b)}. It samples {what} when it "
+                           f"moves, not on a clock{beat}. Not linear: left out of the loop's margins.",
+                      math=[mt(law)], rows=[["samples", what], ["when", trigger_words(self.s, b)], ["kind", kind]])
+            ins = [w for w in self.wires if w["target"] == nid and lv is not None
+                   and w["key"] == self._read_key(lv.of)]
+            for w in ins:                              # the level, into the sampler first
+                w["target"], w["targetPort"] = sid, self.port(sid, "in", w["key"])
+            key = f"evs:{n}"
+            self.produce(key, sid, "x[k]")
+            self.sig[key] = {"key": key, "sym": "x", "sub": "k", "what": "sampled"}
+            if t.after:
+                did = f"dly:{n}"
+                tau = span(t.after)
+                self.node(did, kind="block", role="delay", system=system, label="dead time", loops=[],
+                          fn={"sym": "D", "sub": n, "arg": "s", "expr": "e^(−sτ)", "linear": True, "kind": "dead time"},
+                          says=f"a dead time: each event's run of {n} starts {tau} after it" +
+                               (", longer for the same item again (its backoff)" if t.backoff else "") + ".",
+                          math=[eq(sym("D", n, "s"), ["msup", mi("e"), row(mo("−"), mi("s"), mi("τ"))]),
+                                eq(mi("τ"), mt(tau))],
+                          rows=[["delay", tau]] + ([["backoff", f"× {t.backoff[0]:g}, at most {span(t.backoff[1])}"]]
+                                                   if t.backoff else []))
+                self.wires.append({"key": key, "source": sid, "sourcePort": self.prod[key][1], "target": did,
+                                   "targetPort": self.port(did, "in", "x[k]")})
+                key = f"dly:{n}"
+                self.produce(key, did, "x[k − τ]")
+                self.sig[key] = {"key": key, "sym": "x", "sub": "k", "what": "sampled"}
+            self.wires.append({"key": key, "source": self.prod[key][0], "sourcePort": self.prod[key][1],
+                               "target": into, "targetPort": self.port(into, "in", key)})
+            n_ = self.nodes[nid]
+            n_["ins"] = [p for p in n_["ins"] if any(w["targetPort"] == p["id"] for w in self.wires)]
 
     def one_input(self, nid: str) -> None:
         """A transfer-function block has one input, and a discrete one meets the continuous world through a
@@ -1111,6 +1176,9 @@ class _Diagram:
             self.setting_of.get(n) or n in ctl else "actuator"
         T = b.every
         when = f"every {_dur(T)}" if T else ("on a cron schedule" if b.cron else "when commanded" if b.machine else "on every reading")
+        if b.on is not None:                              # sampled on events or its level, not by a clock (SPEC §9.3)
+            from .spec.explain import trigger_words
+            when = trigger_words(s, b)
         if b.type in ("integral", "anneal", "cusum"):     # stepped on its trigger (SPEC §9.2), on a log scale or not
             each = b.params.get("each")
             when = (f"once per {each.port if getattr(each, 'kind', '') == 'each' else each} event" if each else

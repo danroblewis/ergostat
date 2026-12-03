@@ -27,8 +27,65 @@ def _when(x) -> str:
     if getattr(x, "every", None):
         return f"every {human(x.every)}"
     if getattr(x, "on", None):
-        return f"on each {' or '.join(x.on.events)} event"
+        return trigger_words(None, x)
     return ""
+
+
+def span(sec: float) -> str:
+    """``600`` as ``10 minutes``: a wait as a sentence says it."""
+    for size, word in ((86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")):
+        if sec >= size or size == 1:
+            n = round(sec / size, 2)
+            return f"{n:g} {word}{'' if n == 1 else 's'}"
+    return ""
+
+
+def seen_words(spec, r: Ref) -> str:
+    """How soon a level is seen to move: as the events are recorded (counted from a projection), at its sensor's
+    reading (polled: no sooner), or as what its equation reads is."""
+    from .triggers import counted
+    if spec is None:
+        return ""
+    got = counted(spec, r)
+    if got:
+        kinds = ", ".join(dict.fromkeys(str(s.items.get("kind")) for s in got))
+        return f"{r.name} is counted from events (projection {kinds}), so it is seen as they are recorded"
+    x = spec.measured(r.kind).get(r.name) if r.kind in ("stock", "auxiliary") else None
+    sensors = list((getattr(x, "sensors", None) or {}).values())
+    if sensors:
+        s = sensors[0]
+        when = f"on cron {s.cron}" if s.cron else f"every {span(s.every)}" if s.every else "by hand" if s.manual else ""
+        return f"{r.name} is read {when}, so it is seen to move no sooner than its next reading" if when else ""
+    if getattr(x, "equation", None) is not None:
+        return f"{r.name} is worked out from its equation at each pass, so it moves as soon as what it reads does"
+    return ""
+
+
+def trigger_words(spec, b) -> str:
+    """A block's ``on:`` in one plain sentence (SPEC §9.3): an event, a delay after it, or a level."""
+    t = b.on
+    lv = t.level
+    if lv is not None:
+        up = lv.direction == "up"
+        what = f"{lv.of.kind} {lv.of.name}"
+        if lv.by is not None:
+            out = f"when {what} has {'risen' if up else 'fallen'} by {lv.by:g} since its last run began" + (
+                f", and at most {span(lv.at_most)} apart while it moves at all" if lv.at_most is not None else
+                " (no heartbeat, at-most: never: a level that moves less than that never runs it)")
+        else:
+            out = (f"when {what} {'rises past' if up else 'falls past'} {lv.crosses:g}, once a crossing (re-armed back "
+                   f"{'under' if up else 'over'} {lv.until:g})") + (
+                f", and again every {span(lv.at_most)} while it stays past it" if lv.at_most is not None else "")
+        seen = seen_words(spec, lv.of)
+        return out + (f"; {seen}" if seen else "")
+    types = " or ".join(t.events) if t.goal is None else f"miss of goal {t.goal}"
+    if not t.after:
+        return f"on each {types} event"
+    out = f"{span(t.after)} after each {types} event (a delay: nothing runs unless the event came)"
+    if t.backoff:
+        f, cap = t.backoff
+        out += f", the wait {'doubled' if f == 2 else f'multiplied by {f:g}'} for the same item again, at most {span(cap)}"
+    return out
 
 
 def _items(q: dict) -> str:
@@ -347,6 +404,9 @@ class Explainer:
             lines.append(f"  Runs while {said} (through {', '.join(c.name for c in cmd)}).")
         elif cmd:
             lines.append(f"  Commanded by {', '.join(c.name for c in cmd)}: it runs while that is nonzero, once per reading.")
+        elif b.machine and b.on is not None:
+            lines.append(f"  Started {'by its level' if b.on.level is not None else 'by events'}: it runs "
+                         f"{trigger_words(s, b)}.")
         elif b.machine and _when(b):
             lines.append(f"  Nothing commands it: it runs {_when(b)} (an open loop).")
         if b.inputs:
