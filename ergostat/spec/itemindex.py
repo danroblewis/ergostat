@@ -1526,12 +1526,33 @@ class Index:
         w, a = self._where(kind, states, until, words, pre)
         return self.db.execute(f"select count(*) from {self.rows(kind)}{w}", a).fetchone()[0]
 
-    @_reading
     def items(self, kind: str | None = None, states=None, until: float | None = None, n: int | None = None,
               offset: int = 0, moves: bool = True, ids=None, has: str | None = None, words=(),
-              pre: str | None = None) -> list[Item]:
+              pre: str | None = None, refs: bool = True) -> list[Item]:
         """Items, the latest first (by their last event): ``n`` of them from ``offset``, with their moves;
-        among ``ids``, with ``has`` in their id, holding every one of ``words``, or whose id begins ``pre``, when given."""
+        among ``ids``, with ``has`` in their id, holding every one of ``words``, or whose id begins ``pre``, when given.
+        Their computed fields that read another item worked out now (``itemrefs.py``; ``refs`` False: left out)."""
+        got = self._items(kind, states, until, n, offset, moves, ids, has, words, pre)
+        if refs and got:
+            from .itemrefs import fill, kinds_reading
+            late = kinds_reading(self.kinds)
+            if late:
+                fill(self, got, late)
+        return got
+
+    @_reading
+    def linked(self, kind: str, id: str, rel: str) -> list[str]:
+        """The ids item ``id`` of ``kind`` links to by relation ``rel`` (its links as kept: a field's, or made by
+        events), in the order they were made: one indexed read."""
+        r = self.known(rel)
+        if r == -1 or kind not in self.kinds:
+            return []
+        return [d for (d,) in self.db.execute(
+            f"select l.dst from links l join {self.rows(kind)} i on i.rid = l.rid where i.id = ? and l.rel = ? "
+            "order by l.rowid", (id, r))]
+
+    @_reading
+    def _items(self, kind, states, until, n, offset, moves, ids, has, words, pre) -> list[Item]:
         w, a = self._where(kind, states, until, words, pre)
         if has is not None:
             w = (w + " and " if w else " where ") + "instr(id, ?) > 0"

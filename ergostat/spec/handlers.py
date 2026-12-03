@@ -274,6 +274,13 @@ def event_texts(env: dict) -> list:
     return strings([env.get("type"), env.get("key"), env.get("source"), env.get("data")])
 
 
+REF = "@item"       # in an expression's names: it may call item('ID') (a computed field's, read when the item is read)
+
+
+class Items(list):
+    """The items ``item(LIST)`` read, each its fields: ``.FIELD`` of it is each one's field, in order."""
+
+
 class Each(list):
     """``each(LIST, 'field')`` in a key: the values that name the objects one event applies to (one event, several)."""
 
@@ -516,7 +523,7 @@ class Value:
     def __init__(self, text, literal=None, tree=None):
         self.text, self.literal, self.tree = text, literal, tree
         self.call = tree.func.id if isinstance(tree, ast.Call) and isinstance(tree.func, ast.Name) and \
-            tree.func.id not in HELPERS and tree.func.id not in ("each", "every", "has", *RANDOM) and not (
+            tree.func.id not in HELPERS and tree.func.id not in ("each", "every", "has", "item", *RANDOM) and not (
                 tree.func.id in ("min", "max") and len(tree.args) > 1) else None   # its fold function, at the top
 
     def __repr__(self):
@@ -640,12 +647,14 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
             raise BadExpr(f"{type(n.value).__name__} literals are not allowed")
     elif isinstance(n, ast.Name):
         if n.id not in names and n.id not in CONSTS:
-            raise BadExpr(f"{n.id} is not a name: write set('{n.id}') for the text (the names: {', '.join(names)})")
+            raise BadExpr(f"{n.id} is not a name: write set('{n.id}') for the text (the names: "
+                          f"{', '.join(x for x in names if x != REF)})")
     elif isinstance(n, ast.Attribute):
         if n.attr.startswith("_"):
             raise BadExpr(f".{n.attr}: a name starting with _ is not allowed")
         if not isinstance(n.value, (ast.Name, ast.Attribute, ast.Subscript)) and not (
-                isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id in HELPERS):
+                isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                and n.value.func.id in (*HELPERS, "item")):    # (item(): refused by its own check outside from:)
             raise BadExpr(f".{n.attr}: dotted access reads into the event's parts (data.detail.state), nothing else")
         _check(n.value, fns, names)
     elif isinstance(n, ast.Subscript):
@@ -688,6 +697,14 @@ def _check(n, fns: dict, names, top: bool = False) -> None:
         if not isinstance(n.func, ast.Name):
             raise BadExpr("only fold functions are called, by name: add(1), append(data.reason, 20)")
         name = n.func.id
+        if name == "item" and "item" not in fns:
+            if REF not in names:
+                raise BadExpr("item('ID') reads another item: only a computed field's from: reads one (worked out when "
+                              "the item is read, never folded)", "item-outside-computed")
+            if n.keywords or len(n.args) != 1 or isinstance(n.args[0], ast.Starred):
+                raise BadExpr("item(ID): one value, the id of the item read (item('model/iris').w0), or a list of ids")
+            _check(n.args[0], fns, names)
+            return
         if name == "has":
             if n.keywords or not 1 <= len(n.args) <= 2 or any(isinstance(a, ast.Starred) for a in n.args):
                 raise BadExpr("has('text'): some text of the event contains it (has(VALUE, 'text'): some text in VALUE)")
@@ -743,6 +760,8 @@ def _ev(n, env: dict):
         return CONSTS[n.id] if n.id in CONSTS else env.get(n.id)
     if isinstance(n, ast.Attribute):
         v = _ev(n.value, env)
+        if isinstance(v, Items):
+            return [x.get(n.attr) if isinstance(x, dict) else None for x in v]
         return v.get(n.attr) if isinstance(v, dict) else None
     if isinstance(n, ast.Subscript):
         v, i = _ev(n.value, env), _ev(n.slice, env)
@@ -801,6 +820,9 @@ def _ev(n, env: dict):
     if isinstance(n, ast.Call):
         name = n.func.id
         args = [_ev(a, env) for a in n.args]
+        if name == "item" and "item" not in (env.get("functions") or {}):
+            look = env.get("_items")
+            return look(args[0]) if look is not None else None
         if name == "each":
             return _each(*args)
         if name == "every":

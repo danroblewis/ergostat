@@ -2614,6 +2614,35 @@ fields:
 Two projections over the same events may each compute their own state from the fields they fold (a service's health,
 and its capacity: `'empty' if not running else 'full' if running >= desired else 'some'`).
 
+**A computed field that reads another item** (2026-12-02, feature request F4; `spec/itemrefs.py`). `item('ID')` is
+the item `ID`'s fields (with its `key` and `state`; null when there is none; a list of ids gives a list, and `.FIELD` of
+it each one's field), and `RELATION.FIELD` (or `RELATION['f']`) reads through a relation the projection declares:
+`model.w0` is `item(model).w0`. A relation to one item (`cardinality: 1:1` or `N:1`, or none written and it holds at
+most one link) reads as that item; to many (`N:M`, `1:N`, or several links) as the list. A relation made from events
+(`from: run.predicted`) is read from its links in the item index. Such a field, and any computed field that reads one,
+is **never folded**: what it reads changes with no event about this item, so a folded copy would go stale (the
+associations proposal: never copy one entity's data into another's fold). It is worked out each time the item is read
+from the item index (the item's page, the API, listings, `takes:`), and the dispatcher works it out again at each look,
+so a block's `takes: where:` on it follows the item it reads: when `model/iris` changes, the next look sees it. Cost:
+per read, one indexed lookup of each distinct item named (a relation's ids read in one query; a `from:` relation's links
+one query per item), never the record. Not seen by what reads the index's stored fields (SQL over `items`, a sensor's
+`where:`, `emit:`), nor by a fold. `item()` anywhere else (an event's value, `emit:`) is refused by `check`
+(`item-outside-computed`).
+
+```yaml
+projections:
+  flower:
+    fields:
+      x: number
+      guess: {type: number, from: "model.w0 * x"}              # through the relation
+      better: {type: boolean, from: "guess != None and guess > item('search/main').best"}   # by id
+    relations:
+      model: {projection: model, cardinality: N:1}
+blocks:
+  adopt:
+    takes: {projection: flower, at: waiting, where: {better: true}}   # ready when search/main changes
+```
+
 **Emitted events** (2026-11-28, the owner's design: "a projection might emit an event for 'this field has gone above
 its 500ms threshold'"; `spec/emit.py`). A projection publishes events from its own folded objects into the record, and
 blocks are started by them as by any other event (`on:`, section 9.3: one trigger mechanism). `emit:` maps a name to

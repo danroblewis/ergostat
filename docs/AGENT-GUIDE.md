@@ -1542,6 +1542,11 @@ since 1h ago; the record spans 3d`). An outside log replayed into the record is 
    moves as a mapped state's are, and no kind may also give it a value. Map a state when an event says it outright
    (EC2's `detail.state`): a computed one would only repeat it.
 
+   **Read another item in a computed field, never copy it** (SPEC §5a, *A computed field that reads another item*):
+   `guess: {from: "model.w0 * x"}` through a declared relation `model`, or `item('model/iris').w0` by id. It is worked
+   out when the item is read, so `takes: {where: {better: true}}` on such a field makes the item ready when the item it
+   reads changes, with no program copying that item's fields into an event about this one.
+
    **Start an agent on an object's transition or condition** (SPEC §5a, *Emitted events*): give the projection
    `emit:`, and start the block on the type it publishes, as on any event (§9.3). `state: transitions` publishes
    `instance.state-changed` (`data.from`, `data.to`) on each change of `state`; `slow: latency_ms > 500` publishes

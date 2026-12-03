@@ -1242,18 +1242,39 @@ class Compiler:
     def computed(self, declared: dict, raw, what: str, m: Map) -> list:
         """Its computed fields (``from:``, SPEC §5a, *Computed fields*), each's expression compiled over the object's
         fields and ``key`` (never the event's ``data``, ``time``...), in the order they are worked out: a field read by
-        another first. A cycle is said, naming it, and its fields are left out."""
+        another first. A cycle is said, naming it, and its fields are left out.
+
+        One that reads another item (``item('model/iris').w0``, or ``RELATION.FIELD``: ``model.w0`` is
+        ``item(model).w0``), or reads such a field, is worked out when the item is read (``spec/itemrefs.py``), never
+        folded: those are kept apart in ``self.computed_late`` (in order) and left out of what is returned."""
         import ast as _ast
-        from .handlers import BadExpr, compile_value
+        from .handlers import REF, BadExpr, compile_value
+        self.computed_late = []
         made = {f: d for f, d in declared.items() if d.expr}
         if not made:
             return []
         where = lambda f: (raw.at(f) if hasattr(raw, "at") else None) or m.at("fields") or m.where  # noqa: E731
-        scope = (*declared, "key")
+        rels = m.get("relations")
+        rels = [r for r in rels if isinstance(r, str)] if isinstance(rels, dict) else []
+        scope = (*declared, *(r for r in rels if r not in declared), "key", REF)
+
+        class _Follow(_ast.NodeTransformer):        # RELATION.FIELD (or RELATION['f']): item(RELATION).FIELD
+            def _at(self, n):
+                self.generic_visit(n)
+                if isinstance(n.value, _ast.Name) and n.value.id in rels:
+                    n.value = _ast.copy_location(_ast.Call(_ast.Name("item", _ast.Load()), [n.value], []), n.value)
+                return n
+            visit_Attribute = visit_Subscript = _at
+
+        def reads_items(tree) -> bool:
+            return any(isinstance(n, _ast.Call) and isinstance(n.func, _ast.Name) and n.func.id == "item"
+                       for n in _ast.walk(tree))
         deps: dict[str, list[str]] = {}
         for f, d in made.items():
             try:
                 v = compile_value(d.expr, {}, scope)
+                if v.tree is not None and rels:
+                    v.tree = _ast.fix_missing_locations(_Follow().visit(v.tree))
             except BadExpr as e:
                 msg = str(e)
                 if " is not a name" in msg:
@@ -1294,7 +1315,12 @@ class Compiler:
         dropped = set(deps) - set(order)
         for f in dropped:
             made[f].computed = None
-        return [(f, made[f].computed) for f in order]
+        late: set[str] = set()
+        for f in order:                                # (in order: a field read by another is seen first)
+            if reads_items(made[f].computed.tree) or late.intersection(deps.get(f, ())):
+                late.add(f)
+        self.computed_late = [(f, made[f].computed) for f in order if f in late]
+        return [(f, made[f].computed) for f in order if f not in late]
 
     def implied_id(self, name: str, m: Map, what: str, spec: Spec) -> str:
         """A projection's id when it writes none (SPEC §5a): its defined-in system's chain from the top level, its
@@ -1407,7 +1433,8 @@ class Compiler:
                         join=joins.compile_join(self, m, what), about=about, final={s: {} for s in final},
                         finished=list(done), lost=list(lost), moves_from={e: tuple(s) for e, s in only.items()},
                         if_unchanged=tuple(fenced), attention=attention, group=self.group(m, what), display=display,
-                        computed=list(getattr(self, "computed_order", None) or []), emit=emits)
+                        computed=list(getattr(self, "computed_order", None) or []),
+                        computed_late=list(getattr(self, "computed_late", None) or []), emit=emits)
         if emits:
             em.check(self, k, m.at("emit") or m.where)
             k.emit_version = em.version(k, getattr(spec, "functions_hash", ""))

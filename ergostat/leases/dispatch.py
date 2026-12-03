@@ -359,6 +359,11 @@ class Dispatcher:
         if where and any("${" in str(v) for v in where.values()):
             where = where_now(where, self.e.model_values())
         got = []
+        k = self.spec.items.get(b.takes.kind)
+        if getattr(k, "computed_late", None) and self.kept.ix is not None:   # (fields that read another item: read
+            from ..spec.itemrefs import fill                               # again at each look, so a change to that
+            fill(self.kept.ix, [i for i in every if i.state in b.takes.at and not held(i.fields)
+                                and i.id not in busy], {k.name: k})        # item is seen at the next look: F4)
         for i in every:
             if i.state not in b.takes.at or held(i.fields) or i.id in busy or not its.matches(i, where):
                 continue

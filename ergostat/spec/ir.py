@@ -1437,6 +1437,9 @@ class ItemKind:
     declared: dict = field(default_factory=dict)   # field → fields.Field: what an object is (its fields: section)
     own_time: object = None        # the event's own time (handlers.Value; ``time:``); None: the recorded time
     computed: list = field(default_factory=list, compare=False)   # (field, handlers.Value): its from: fields, in order
+    # its from: fields that read another item (item(ID), RELATION.FIELD), or read one of those: worked out when the
+    # item is read (spec/itemrefs.py), never folded; (field, handlers.Value), in order
+    computed_late: list = field(default_factory=list, compare=False)
     ignore: tuple = ()           # the event's paths known not to matter (``ignore:``): the workbench's, never folded
     emit: list = field(default_factory=list, compare=False)    # what it publishes from its objects (emit.Entry, ``emit:``)
     emit_version: str = field(default="", compare=False)       # its definition's version, as what it publishes says
