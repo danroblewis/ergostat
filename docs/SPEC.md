@@ -7676,7 +7676,9 @@ change only through the use's `with:`):
   at least. A flow that never moved is `not-exercised`, not this. It suggests a longer `over:`, merging it with its
   sibling flows, or treating each as an event that starts a decision;
 - **one-object-loop**: a goal (and the blocks it gates) holding a one-object stock; it suggests a goal on the count of
-  objects off target. What a goal holds is its owner's, so the request it raises is held for the owner (§12e).
+  objects off target. Its request goes the way of any craft note's (§12e): the modelling loop drafts the change, the
+  judge, its dry run and auto-revert apply, and the accept policy decides (under `accept: all` it is made by policy;
+  where the policy leaves model changes to the owner, it waits in the Inbox).
 
 None of the three ever proposes removing a part. `check`, the scorecard and the modelling requests say them on the
 record and the extreme conditions; a compile alone says the structure's.

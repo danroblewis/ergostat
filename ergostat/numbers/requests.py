@@ -50,8 +50,7 @@ AGAIN_AFTER = 6 * 3600.0       # a rule-tier request held for more record (a cha
 # reads (coherence.goal_read), so a chain follows a goal, never every projection (docs/proposals/associations.md 5)
 TAKEN_NOTES = {"projection-not-chained"}
 OWNER = {"queue-goal-tolerance": "a goal's setpoint and tolerance are what decides: the owner's to change",
-         "process-not-identified": "a loop's process is the owner's to declare or take out",
-         "one-object-loop": "what a goal holds is the owner's: a goal on the count off target is theirs to set"}   # held for the owner at once
+         "process-not-identified": "a loop's process is the owner's to declare or take out"}   # held for the owner at once
 NOT_MODELLING = {              # said by check, but no change to the model answers it: the owner's
     "no-modelling-loop", "template-stand-in", "template-library", "yaml-1.1", "where-typed", "deprecated-name",
     "used-twice", "not-exercised",

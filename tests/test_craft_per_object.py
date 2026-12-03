@@ -319,6 +319,20 @@ def test_the_scorecard_counts_a_change_that_aggregates_as_better(tmp_path):
     assert card["verdict"] == "better", card["why"]
 
 
+def test_a_one_object_loop_request_goes_through_the_accept_policy_like_any_craft_note(tmp_path):
+    from ergostat.numbers import requests as rq
+    write(tmp_path, DEPLOYMENT)
+    p = Project(mdl.load(tmp_path))
+    got = {r["code"]: r for r in rq.gather(p, p.model.spec, coherence=False, extremes=False)}
+    for code in ("one-object-loop", "one-object-stock"):
+        assert got[code]["source"] == "craft" and got[code]["tier"] == "ai"
+        assert code not in rq.OWNER                                   # never held for the owner of itself
+    for spec in (p.model.spec, write(tmp_path / "m", DEPLOYMENT.replace("name: deploys\n",
+                                                                     "name: deploys\nuses:\n  modelling: {use: modelling}\n"))[0]):
+        plain = {**got["one-object-loop"], "code": "no-description"}     # routed as any craft note is: the judge, the
+        assert rq.approvable(spec, got["one-object-loop"]) == rq.approvable(spec, plain)   # dry run, the accept policy
+
+
 def test_check_says_them_as_craft_notes(tmp_path, capsys, monkeypatch):
     from ergostat.cli import main
     write(tmp_path, DEPLOYMENT)
