@@ -21,7 +21,8 @@ reading: |
   law (an outflow in proportion to its source stock; arrivals from outside measured, a disturbance) fitted by least
   squares from sums, the order raised only while first-order predicts no better than persistence, and the stocks
   simulated over held-out time: dynamics-skill is the median 1 - SSE/SSE(persistence). Said on the candidate, with a
-  draft of its stocks and flows (dynamics_yaml), never written into the model by this template.
+  draft of its stocks and flows (dynamics_yaml); a written candidate's that beat persistence are proposed to the
+  judge as a structure change, replayed there against persistence on the record after it, and written by its policy.
   System dynamics: what the record holds that the model does not yet read, as stocks of work, each drained by a
   program on the program rung (no AI). The record's new events are folded on every reading of fields-waiting (a cursor
   over the record; the first fold starts backfill events from its end, never at its start): counters per field and
@@ -479,7 +480,7 @@ blocks:
   dynamics-fitter:
     type: program
     function: fit
-    description: "stage 2 - each due candidate's states as stocks and transitions as flows, each flow's law fitted by least squares (first-order: an outflow in proportion to its source stock; arrivals measured), the order raised only while first-order predicts no better than persistence, tested on held-out time; said on the candidate with a draft of its stocks and flows"
+    description: "stage 2 - each due candidate's states as stocks and transitions as flows, each flow's law fitted by least squares (first-order: an outflow in proportion to its source stock; arrivals measured), the order raised only while first-order predicts no better than persistence, tested on held-out time; said on the candidate with a draft of its stocks and flows, and a written candidate's that beat persistence proposed to the judge"
     goal: dynamics-current
     run: ${lib} modelling_least_squares dynamics
     every: 1m

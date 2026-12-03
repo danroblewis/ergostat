@@ -202,8 +202,36 @@ def unread_start(spec: Spec, d: Data, name: str) -> None:
         d.started[f"stock.{name}"] = (d.grid.since, float(st.initial))
 
 
-def measured(p, grid: Grid, spec: Spec | None = None) -> Data:
-    """The record on ``grid``, for the model as it is (or ``spec``: a change being tried)."""
+def folded_level(p, spec: Spec, q: dict, grid: Grid) -> tuple[list[float | None], list[float | None], float] | None:
+    """A stock counting a projection's items in a state (``{projection, state}``, a plain count) as the event record
+    says it stood at the end of each bucket of ``grid``: how many there were at its start (``in_states``) and every move
+    into or out of the state within it (``moved``: the index's moves for the span alone, never the whole record).
+    ``(values, times, at its start)``; None when the sensor is not such a count. For a stock no sampler has read yet
+    (one a change adds: ``measured``'s ``fold``), so the judge can replay it on the record after the change."""
+    if not q or q.get("kind") not in spec.items or q.get("entering") or q.get("leaving") or q.get("measure") not in (None, "count") \
+            or q.get("leased") or q.get("sum"):
+        return None
+    states = q.get("state")
+    states = [states] if isinstance(states, str) else list(states or [])
+    if not states:
+        return None
+    where = q.get("where") or {}
+    n0, _, _ = its.in_states(p.events, spec, q["kind"], states, where, until=grid.since)
+    moves = []
+    for st in states:
+        moves += [(t, 1.0) for t in its.moved(p.events, spec, q["kind"], "to", st, grid.since, grid.until, where,
+                                               at=grid.until) if t > grid.since]
+        moves += [(t, -1.0) for t in its.moved(p.events, spec, q["kind"], "from", st, grid.since, grid.until, where,
+                                                at=grid.until) if t > grid.since]
+    c = Counted.of(moves)
+    edges = grid.edges()
+    return [float(n0) + c.upto(edges[i + 1]) for i in range(grid.n)], edges[1:], float(n0)
+
+
+def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset = frozenset()) -> Data:
+    """The record on ``grid``, for the model as it is (or ``spec``: a change being tried). ``fold``: stocks counting
+    a projection's items that no sampler has read in the grid (a change adds them), read from the event record
+    instead (``folded_level``)."""
     spec = spec or p.model.spec
     d = Data(grid)
     g, w = grid, grid.width
@@ -220,6 +248,15 @@ def measured(p, grid: Grid, spec: Spec | None = None) -> Data:
             got = p.measurements.first(s.series, g.since, g.until)
             if got and (first is None or got[0] < first[0]):
                 first = got
+        if kind == "stock" and name in fold and all(v is None for v in vals):
+            got = next((x for s in spec.stocks[name].sensors.values() if s.items
+                        for x in [folded_level(p, spec, s.items, g)] if x), None)
+            if got is not None:
+                vals, when, n0 = got
+                first = (g.since, n0)
+                d.values[ref], d.at[ref], d.how[ref] = vals, when, "its projection's count, folded from the record"
+                d.started[ref] = first
+                continue
         d.values[ref], d.at[ref], d.how[ref] = vals, when, "measured"
         if first:
             d.started[ref] = first

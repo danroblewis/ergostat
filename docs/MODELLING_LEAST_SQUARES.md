@@ -126,8 +126,17 @@ Least squares is most at home here. For each validated or written candidate with
 
 Each fitted candidate carries its `dynamics` (each flow's law per hour, its order, the held-out skill, the balance's
 R²) and `dynamics_yaml`. That YAML drafts its stocks and flows as you would write them, with each flow's fitted law as
-its `equation:`, marked inferred. It is shown on the candidate. This template never writes it into your model; copy it
-into your model if you want it.
+its `equation:`, marked inferred. It is shown on the candidate.
+
+**Proposed to the judge.** Once the candidate is a written projection and its dynamics beat persistence on held-out
+time (skill above 0), the same stocks and flows go to the judge as an ordinary structure change (evidence
+`dynamics:ITEM`, the candidate). The judge replays them on the record that comes **after** the change was made against
+persistence: the new stocks with no flows, held where their record stood when the change was made (`judge.baseline`).
+The new stocks have no readings of their own yet, so their counts are folded from the projection's moves for the
+window alone (`observe.folded_level`). A change that is better near its stocks, and no worse elsewhere, passes; with
+`accept: all` (or `structure: auto`, since its stocks are its own) it is written, then scored again later
+(`verify.py`) and reverted if it regresses. One that is worse fails and nothing is written. A candidate has one such
+change at a time: it is proposed again only after a refit, once the last one failed, was inconclusive or regressed.
 
 **Example** (the bench's `single` case, an order's lifecycle): 6 stocks and 6 flows, first-order, held out over 80
 bins, skill 0.63 (NRMSE 0.27 against persistence's 0.44). On the `mix` case, of 15 candidates with dynamics, 8 beat

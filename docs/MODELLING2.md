@@ -51,6 +51,11 @@ Then `ergostat check`, and restart (or let the engine reload).
   `unexplained-share`, each held by a goal; the blocks `profiler`, `key-finder`, `candidate-finder`, `validator`,
   `candidate-writer`, `drift-checker` (each a program) and `judge`.
 - **The Inbox** (with `accept:` left as owner): each passed projection waits there, as a drafted projection does.
+- **Stocks and flows** (modelling_least_squares and modelling_kalman, stage 2): a written projection's states as stocks
+  and its transitions as flows go to the judge like any change. The judge replays them on the record after they were
+  made against persistence (the same stocks held still); with `accept: all` one that predicts the stocks better is
+  written, one that does worse fails and is never written (SPEC §12e, *Stocks and flows drafted from a projection's
+  states*).
 - **Your `ergostat.yaml`**: each written projection under `projections:`, stamped `# inferred: <change>` (inferred,
   not declared), in a system of its own when it needs one. `ergostat log`/the model's history has each change.
 

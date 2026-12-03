@@ -9068,13 +9068,34 @@ before and after), its pooled estimate and bound, as its evidence, shown with th
 passed change's kind, it writes the oldest, one a pass, so each is measured alone (never one that removes
 structure, nor one passed on structure alone: those wait for the owner, whatever the policy; the one exception, the
 owner's (NOTES.md, 2026-11-29), is what modelling drafted from the record under an explicit `auto` for its kind: a
-projection the drafter drafted or a chain the rule tier drafted of its own new stocks (`structure`), a goal it
+projection the drafter drafted, a chain the rule tier drafted of its own new stocks, or a projection's stocks and
+flows a modelling template's stage 2 drafted of its own new stocks (`structure`; *Stocks and flows drafted from a
+projection's states*, below), a goal it
 suggested on one (`control`, written only by `accept: {control: auto}`, never by plain `auto`), each written once the
 judge, and the reviewer when it reads that kind, passed it, even passed on structure alone or adding a chain; a
 removal, or a rewiring of a chain the model already has, still waits): Accept's way (section 12b), the
 smallest edit, refused and put back if `check` would then find an error, recorded as `.accepted` from the judge
 with its policy named (`applied.policy`: "by policy (accept: KIND: auto)", shown in the Inbox's history), and `ergostat.model.changed`. Accepting writes the YAML at once; ergostat never commits it:
 the owner does.
+
+### Stocks and flows drafted from a projection's states
+
+A modelling template's stage 2 (modelling_least_squares' dynamics fitter, `numbers/lsqdynamics.py`, its fitted laws
+better than persistence on held-out time, evidence `dynamics:ITEM`; modelling_kalman's flow finder,
+`numbers/projflows.py`, a strong, stable flow, evidence `discovery:ID`) proposes a written projection's states as
+stocks (`sensor: {projection, state}`) and its transitions as flows (measured as the objects entering their target
+state; an outflow's fitted law its `equation:`, an arrival from outside a measured input) as an ordinary structure
+change marked `dynamics` (2026-12-02). The judge replays it as any change, on the record after it was made, against
+**persistence** (`judge.baseline`): the model with the change's new stocks and none of its new flows, each new stock
+fed by a flow of `0`, so held where its record stood when the change was made. Both replays start there (no warm-up:
+the change's laws simulated on from that point, as the fitter's own held-out test does), and the noise's time scale is
+the laws' own time constant (persistence has none), so it needs twice that much record at least. The new stocks have
+no readings of their own (no sampler has read them yet), so for the judge their counts are folded from the
+projection's moves for the window alone (`observe.folded_level`: the count when the window starts, then each move into
+and out of the state). It is better near its stocks and no worse elsewhere: passed, and written by `accept: all`, or
+by `structure: auto` when every stock it joins is its own (`new_chain`); worse: failed, and nothing is written. Once
+written it is scored again (section 12f) and reverted when it regresses. The fitter keeps one such change a candidate
+at a time, and proposes again only after a refit once the last one failed, was inconclusive or regressed.
 
 ### Requests: what check finds is modelling's work
 

@@ -175,7 +175,8 @@ def dominant(p, spec: Spec, parts: list[str], until: float) -> float | None:
     key = (str(p.dir), replayed(spec), int(until // 600))
     tc = _TAU.get(key)
     if tc is None:                               # one replay for every change made against this model meanwhile
-        data = ob.measured(p, ob.reference(p, until, TAU_POINTS), spec)
+        data = ob.measured(p, ob.reference(p, until, TAU_POINTS), spec,       # (a stock a change adds: folded)
+                           frozenset(n for n in spec.stocks if n not in p.model.spec.stocks))
         tc = dict(sim.replay(spec, data).time_constants)
         if len(_TAU) > 256:
             _TAU.clear()
@@ -215,8 +216,9 @@ def compare(p, spec: Spec, after: Spec, since: float, until: float, warm_up: flo
     grid = ob.Grid(start, until, max(2, int(round((until - start) / width))))
     first = int((since - start) // grid.width)
     got = []
-    for s in (spec, after):
-        data = ob.measured(p, grid, s)
+    fold = frozenset(n for n in after.stocks if n not in p.model.spec.stocks)   # stocks the change adds: no sampler
+    for s in (spec, after):                                                      # read them; their projection's count
+        data = ob.measured(p, grid, s, fold)                                     # folded from the record instead
         run = sim.replay(s, data)
         got.append(readings(s, data, run, first) if run.valid else {})
     rb, ra = got
@@ -618,13 +620,19 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 out[verdict] += 1
                 out["verdicts"].append({"id": x["id"], "verdict": verdict, "why": why})
                 continue
-            nd = needs(p, spec, after, x, since, pol.hold_out, pol.warm_up)
+            base = baseline(spec, after) if x.get("dynamics") else spec    # drafted stocks and flows: against persistence
+            nd = needs(p, base, after, x, since, pol.hold_out, pol.warm_up)
+            if base is not spec:                              # both from the record where the change was made: the
+                nd["warm_up"] = 0.0                           # flows' laws simulated on from there, against persistence,
+                if not nd["tau"] and nd["tau_with_it"]:       # which has no time constant: the record's is the laws'
+                    nd["tau"] = nd["tau_with_it"]
+                    nd["needs"] = min(MAX_HOLD, max(nd["needs"], 2 * nd["tau"]))
             if x["state"] == "checked":
                 pr.event(p, x["id"], "testing", {"testing": now, "hold_out": nd["needs"], "judged_by": by,
                                                   "judging": {k: nd[k] for k in ("stocks", "goals", "tau", "warm_up", "needs")}})
                 out["testing"] += 1
             held = now - since
-            reach = recorded(p, spec, nd["stocks"], now)
+            reach = recorded(p, base, nd["stocks"], now)
             stalled = reach is not None and reach <= since + looked     # no reading of what it touches since the last look
             if stalled and held >= horizon(nd["needs"]):      # the record of what it touches stopped, and stayed so
                 why = (f"the record of what it touches stopped {dur(held - (reach - since))} ago, "
@@ -638,7 +646,7 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                                        **({"record": reach - since} if stalled else {})})
                 continue
             judged += 1
-            ev = compare(p, spec, after, since, now, nd["warm_up"], nd["stocks"], nd["goals"], (nd["tau"], nd["tau_with_it"]))
+            ev = compare(p, base, after, since, now, nd["warm_up"], nd["stocks"], nd["goals"], (nd["tau"], nd["tau_with_it"]))
             if ev["same"] and held + 1.0 >= nd["needs"] and un.exercised_now(p, spec, nd, since, now):
                 try:                                          # the replay cannot tell it: judged by structure
                     verdict, why, card, v = un.judged(p, x, spec, nd, since, now)
@@ -817,6 +825,29 @@ def write_redesign(p, x: dict, snap: dict, by: str, now: float, out: dict) -> bo
         return True
 
 
+HELD = "held-"                # a baseline's flow holding a new stock where its record starts (``baseline``)
+
+
+def baseline(spec: Spec, after: Spec) -> Spec:
+    """The model as it is, for stocks and flows modelling drafted from a projection's states (``dynamics``: its stage 2,
+    ``projflows``, ``lsqdynamics``): the change's new stocks with none of its new flows, each new stock integrated from
+    its first reading in the window at no rate at all (a flow of ``0`` into it, ``HELD``), so it is held where its
+    record starts: persistence, what a model without the flows says of the stocks. Its existing flows as they are. The
+    change is then judged as any other, on the record after it, by whether its flows replay the new stocks better than
+    persistence, near them (the new stocks are what it touches), and no worse elsewhere."""
+    import dataclasses
+
+    from ..spec import equation as eqn
+    from ..spec.ir import Equation, Flow
+    flows = {n: spec.flows[n] for n in after.flows if n in spec.flows}
+    zero = eqn.parse("0")
+    for s in after.stocks:
+        if s not in spec.stocks:
+            flows[f"{HELD}{s}"] = Flow(name=f"{HELD}{s}", target=s, unit=after.stocks[s].unit,
+                                      equation=Equation("0", zero, [], []))
+    return dataclasses.replace(after, flows=flows)
+
+
 def recorded(p, spec: Spec, stocks: list[str], now: float) -> float | None:
     """How far the record of these stocks reaches (their sensors' newest reading, up to ``now``); None when none of
     them is read by a sensor."""
@@ -871,9 +902,10 @@ def owners(x: dict, accept: dict | None = None, everything: bool = False) -> boo
 
 def drafted(x: dict) -> bool:
     """A change drafted by modelling from the record, of a kind auto may write once passed: a projection
-    (``unexplained.proposal_of``) or a chain (``chaindraft.draft``), structure; a goal suggested on a chain
+    (``unexplained.proposal_of``), a chain (``chaindraft.draft``) or a projection's stocks and flows (``dynamics``:
+    modelling's stage 2, judged against persistence, ``baseline``), structure; a goal suggested on a chain
     (``chaindraft.goals``), control."""
-    return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain") or x.get("grouping"))) or \
+    return (x.get("kind") == "structure" and bool(x.get("drafted") or x.get("chain") or x.get("grouping") or x.get("dynamics"))) or \
         (x.get("kind") == "control" and bool(x.get("goal")))
 
 

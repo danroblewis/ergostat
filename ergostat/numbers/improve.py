@@ -323,6 +323,20 @@ class Evidence:
         return {"says": f"{item}: {d.get('why') or 'drifting'}", "projection": d.get("projection"),
                 "version": d.get("version")}
 
+    def dynamics(self, item: str) -> str | None:
+        """What a modelling candidate's fitted stocks and flows say (its newest ``dynamics``, ``lsqdynamics``), when
+        they predict held-out time better than persistence (skill above 0); None otherwise."""
+        for e in reversed(self.p.events.query(n=20, type="ergostat.candidate.*", item=item) or []):
+            d = (e.get("data") or {}).get("dynamics")
+            if isinstance(d, dict):
+                sk = d.get("skill")
+                if not isinstance(sk, int | float) or sk <= 0:
+                    return None
+                return (f"{item}: its stocks and flows fitted by least squares (order {d.get('order')}) predict "
+                        f"held-out time better than persistence (skill {sk:.3g}, normalised error {d.get('nrmse')} "
+                        f"against {d.get('persistence_nrmse')})")
+        return None
+
     def residuals(self) -> dict:
         if self._residuals is None:
             from .. import state
@@ -343,6 +357,12 @@ class Evidence:
             if got is None:
                 raise ProposeError(f"{ev}: no candidate projection drifting by that item now")
             return got["says"]
+        if kind == "dynamics":                           # modelling's stage 2 (lsqdynamics): a candidate's fitted
+            got = self.dynamics(what)                    # stocks and flows, better than persistence on held-out time
+            if got is None:
+                raise ProposeError(f"{ev}: no candidate projection by that item whose fitted dynamics predict held-out "
+                                   f"time better than persistence")
+            return got
         if kind == "finding":
             got = self.findings()
             if what not in got:
@@ -401,7 +421,8 @@ class Evidence:
         raise ProposeError(f"{ev}: not evidence ergostat can check: a finding (finding:CODE@PART), a coherence mismatch "
                            f"(coherence:CODE@PART), a fit statistic "
                            f"(fit:total.nmse), a residual (residual:stock.NAME), a document or code line (path:LINE), a URL, "
-                           f"a modelling rule (rule:NAME), or a finding of the structure finder (discovery:ID)")
+                           f"a modelling rule (rule:NAME), a finding of the structure finder (discovery:ID), or a candidate's fitted "
+                           f"dynamics (dynamics:ITEM)")
 
     def supports(self, ev, near: set[str], answered: set[str], fit_after: dict | None) -> str | None:
         """Whether checked evidence supports the change, not only exists: None when it does, else why not. A finding
@@ -416,6 +437,8 @@ class Evidence:
         ev = str(ev).strip()
         kind, _, what = ev.partition(":")
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
+        if kind == "dynamics":                           # checked: its fitted dynamics beat persistence held out; the
+            return None                                  # judge replays them against persistence on the record after
         if kind == "drift":                              # the drifting projection itself, or its new version beside it
             got = self.drifting(what) or {}
             mine = {f"items.{got.get('projection')}", f"items.{got.get('version')}"} if got else set()
@@ -749,8 +772,9 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import structural as stc
         if stc.rewired(spec, after):                     # whoever made it: a chain rewired is the owner's to write
             x["rewires"] = True
-            if isinstance(raw.get("chain"), dict) and stc.adds_chain_only(spec, after):
-                x["new_chain"] = True                    # a drafted chain of its own stocks: auto may write it
+            if (isinstance(raw.get("chain"), dict) or isinstance(raw.get("dynamics"), dict)) and stc.adds_chain_only(spec, after):
+                x["new_chain"] = True                    # a drafted chain of its own stocks (or a projection's stocks and
+                #                                          flows, modelling's stage 2): auto may write it
         if kind == "rename":
             x["renames"] = renames
         if kind in ("description", "unit"):
@@ -776,7 +800,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         from . import unexplained as ux
         changed = x.get("projections_changed") or ux.changed_projections(spec, after)
         x["drafted"] = {str(n): str(b)[:20000] for n, b in raw["drafted"].items() if str(n) in changed}
-    for k in ("chain", "goal", "grouping", "widens", "heals"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
+    for k in ("chain", "goal", "grouping", "widens", "heals", "dynamics"):            # what a drafted chain, goal or grouping rests on (chaindraft.py,
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]
@@ -911,7 +935,7 @@ def _rung(spec: Spec, by: str) -> str | None:
 
 BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection
 BATCH_MOST = 4              # changes batched into one, at most
-CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping")   # what only one of the changes batched may carry
+CARRIED_ONE = ("widens", "heals", "chain", "goal", "grouping", "dynamics")   # what only one of the changes batched may carry
 
 
 def _projections_of(x: dict) -> set[str]:

@@ -120,8 +120,10 @@ finds the flows between the states, their rates, a stock nobody measures between
   its evidence (the log-likelihood the flow gains, its rate, the window).
 - A flow found by three searches in a row with a strong gain is proposed to the **judge** as a structure change: the
   two states' stocks (each measured from the projection: `sensor: {projection: NAME, state: STATE}`) where the model
-  lacks them, and the flow between them (measured as the objects entering its target state). It reaches your model
-  only as any change does, written as `accept` allows.
+  lacks them, and the flow between them (measured as the objects entering its target state). The judge replays it
+  on the record after it was made against persistence (the two stocks with no flow, held where they stood), their
+  counts folded from the projection's moves (SPEC §12e, *Stocks and flows drafted from a projection's states*). Better:
+  with `accept: all` it is written (scored again later, reverted if it regresses); worse: failed, never written.
 - On the diagrams: the stock `projections-unsearched` (written projections whose events grew by a quarter since their
   states were searched), held at zero by the goal `flows-searched` that the `flow-finder` block serves, and the stock
   `structure-found` (the standing findings) with its flows `structure-findings` and `structure-gone`.

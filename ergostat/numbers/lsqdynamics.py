@@ -255,11 +255,60 @@ def dynamics(moves: list[list[dict]], bins: int | None = None, top: int = 2) -> 
             "held_out": held_out(sr, got)}
 
 
+def _id(name: str, s: str) -> str:
+    from .projflows import stock_id
+    return stock_id(name, s)
+
+
+def proposal(name: str, dyn: dict, spec, item: str) -> dict | None:
+    """The fitted stocks and flows as a structure change for the judge (modelling_least_squares stage 2): each state's
+    stock the model lacks (measured from the projection), each kept flow the model lacks, an outflow with its fitted law
+    as its equation (per hour) and every flow measured as the objects entering its target state; arrivals from outside
+    stay measured inputs (no equation). The judge replays it on the record after it against persistence
+    (``judge.baseline``). None when its held-out skill is not above 0 (no better than persistence) or the model has it
+    all already. ``item``: the candidate's item, its evidence (``dynamics:ITEM``)."""
+    skill = (dyn.get("held_out") or {}).get("skill")
+    if not isinstance(skill, int | float) or skill <= 0:
+        return None
+    stocks = [{"name": _id(name, s), "set": {
+        "unit": "objects", "description": f"{name}'s objects in {s} (inferred by modelling_least_squares from the "
+                                          f"projection's states over time)",
+        "sensor": {"projection": name, "state": s}}} for s in dyn["states"] if _id(name, s) not in spec.stocks]
+    flows = []
+    for f in dyn["flows"]:
+        nm = _id(name, f"{f['from'] or 'new'}-to-{f['to']}")
+        if nm in spec.flows:
+            continue
+        body = {"to": _id(name, f["to"]), "description": (
+            f"{name}'s objects moving from {f['from']} to {f['to']}" if f["from"] else
+            f"{name}'s objects arriving in {f['to']} (from outside: measured, a disturbance)"),
+            "sensor": {"projection": name, "entering": f["to"], "over": "1h"}}
+        if f["from"]:
+            body["from"] = _id(name, f["from"])
+            terms = [f"{v:g} * stock.{_id(name, s)}" for s, v in f["k_per_hour"].items() if v]
+            if f["per_hour"]:
+                terms.insert(0, f"{f['per_hour']:g}")
+            body["equation"] = " + ".join(terms) or "0"
+        flows.append({"name": nm, "set": body})
+    if not flows:
+        return None
+    edit = []
+    if stocks:                                   # (one edit a section: two would each start a section of their own)
+        edit.append({"add": "stocks", **stocks[0], **({"more": stocks[1:]} if stocks[1:] else {})})
+    edit.append({"add": "flows", **flows[0], **({"more": flows[1:]} if flows[1:] else {})})
+    parts = [f"stock.{_id(name, s)}" for s in dyn["states"]]
+    return {"kind": "structure", "parts": parts, "title": f"{name}'s stocks and flows, fitted by least squares",
+            "edit": edit, "reasons": [{"says": f"{name}'s states as stocks and its transitions as flows, each outflow's "
+                                               f"law fitted by least squares, predict held-out time better than "
+                                               f"persistence (skill {skill:g})", "evidence": f"dynamics:{item}"}],
+            "confidence": 0.5, "dynamics": {"by": "modelling_least_squares", "projection": name, "skill": skill}}
+
+
 def yaml_of(name: str, dyn: dict) -> str:
     """A draft of the projection's stocks and flows as the owner would write them, each flow's fitted law its equation
-    (per hour), marked inferred: shown on the candidate, never written by this template."""
+    (per hour), marked inferred: shown on the candidate (``proposal`` is the same, as a change for the judge)."""
     def ident(s):
-        return f"{name}-{s}".replace("_", "-").replace(" ", "-").lower()
+        return _id(name, s)                      # the names its proposal gives them (``proposal``)
     lines = ["# inferred: modelling_least_squares stage 2 (a draft; held-out skill "
              f"{dyn['held_out'].get('skill')})", "stocks:"]
     for s in dyn["states"]:

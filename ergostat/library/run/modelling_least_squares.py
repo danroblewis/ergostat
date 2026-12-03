@@ -218,9 +218,44 @@ def fit_dynamics(p, path=None, most: int = 4) -> dict:
                          "balance_r2": {s: b["r2"] for s, b in d["balance"].items()}},
             "dynamics_yaml": x["dynamics_yaml"]})
         out["fitted"] += 1
+        if propose_dynamics(p, x, d, spec):
+            out["proposed"] = out.get("proposed", 0) + 1
     m2.saved(p, path, cands, before)
     out["skill"] = skill_of(cands)
     return out
+
+
+PROPOSED_AGAIN = ("failed", "inconclusive", "rejected", "dismissed", "refused", "regressed")   # a proposal's ends after
+#                                                                       which a refit (its evidence grown) proposes again
+
+
+def propose_dynamics(p, x: dict, d: dict, spec) -> bool:
+    """A written candidate's fitted stocks and flows, better than persistence held out, proposed to the judge as a
+    structure change (``lsqdynamics.proposal``): replayed there against persistence on the record after it, written by
+    its policy when it passes (``accept: all``). One a candidate at a time: proposed again only after a refit (its
+    evidence grown by a quarter) once the last one ended without being written; never while one waits or was written."""
+    import os
+
+    from ...numbers import improve as im
+    from ...numbers import lsqdynamics as ld
+    from ...numbers import proposals as pr
+    if p is None or spec is None or x["state"] == "validated" or x["name"] not in (spec.items or {}):
+        return False
+    last = x.get("dynamics_proposed")
+    if last:
+        st = (pr.stored(p).get(last) or {}).get("state")
+        if st is not None and st not in PROPOSED_AGAIN:
+            return False                         # waiting, or written: nothing more until it ends
+    raw = ld.proposal(x["name"], d, spec, f"{m2.CANDIDATE}/{x['item']}")
+    if raw is None:
+        return False
+    got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "dynamics-fitter", raw,
+                    run=os.environ.get("ERGOSTAT_RUN") or None)
+    if got.get("status") != "proposed":
+        note(f"dynamics: {x['name']}: not proposed: {got.get('why')}")
+        return False
+    x["dynamics_proposed"] = got.get("id")
+    return True
 
 
 def onward(p, a, path=None) -> dict:

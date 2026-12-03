@@ -9,7 +9,8 @@ fullest states are searched together (kalman_lna's filter, and with it its hidde
 boundary left to the search. What it finds (flows between states, a hidden stock between two, a drift) is recorded as
 items of ``ergostat.discovery`` (inferred: invariant 11), and a strong, stable flow is proposed to the judge as a
 change adding the two states' stocks (each measured from the projection) and the flow between them (measured as the
-objects entering its target state), never written any other way.
+objects entering its target state), never written any other way. The judge replays it on the record after it against
+persistence (``judge.baseline``: the new stocks with no flow) and its policy writes a passed one (``accept: all``).
 
 Standard library only."""
 
@@ -98,4 +99,7 @@ def proposal(x: dict, info: dict, spec) -> dict | None:
         "sensor": {"projection": name, "entering": states[b], "over": "10m"}}})
     return {"kind": "structure", "parts": [f"stock.{a}", f"stock.{b}"], "title": f"a flow from {a} to {b}",
             "edit": edit, "reasons": [{"says": x.get("says") or f"a flow from {a} to {b}",
-                                       "evidence": f"discovery:{x.get('id')}"}], "confidence": 0.5}
+                                       "evidence": f"discovery:{x.get('id')}"}], "confidence": 0.5,
+            # drafted stocks and flows: the judge replays them against persistence (judge.baseline) on the record
+            # after, and its policy writes a passed one (accept: all; or structure: auto when its stocks are new)
+            "dynamics": {"by": "modelling_kalman", "projection": name, "finding": x.get("id")}}
