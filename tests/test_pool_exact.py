@@ -51,7 +51,7 @@ def project(tmp_path, exact: bool) -> Project:
     return Project(mdl.load(tmp_path))
 
 
-def elected(p, slots=4, cands=10, settle=3.0, until=None) -> int:
+def elected(p, slots=4, cands=10, settle=3.0) -> int:
     for i in range(1, slots + 1):
         p.events.add("slot.opened", item=f"slot/{i}", source="t")
     for i in range(1, cands + 1):
@@ -60,7 +60,7 @@ def elected(p, slots=4, cands=10, settle=3.0, until=None) -> int:
     e.start_all()
     try:
         end = time.time() + settle
-        while time.time() < end and not (until and until(len(p.events.query(n=None, type=TAKEN)))):
+        while time.time() < end:
             time.sleep(0.1)
     finally:
         e.close()
@@ -71,8 +71,27 @@ def test_exact_takes_as_many_as_the_stock_wants(tmp_path):
     assert elected(project(tmp_path, True)) == 4
 
 
+def held_pool(p) -> int:
+    """The block's pool once its runs have filled every slot, the stock last read (4) before they did: the dispatcher's
+    own reading of it, with no run and no pass (so no timing): what it would take again now."""
+    for i in range(1, 5):
+        p.events.add("slot.opened", item=f"slot/{i}", source="t")
+        p.events.add("slot.filled", item=f"slot/{i}", source="t")
+    e = Engine(p, say=lambda s: None)
+    try:
+        e.signals["stock.open-slots"] = 4.0               # the reading taken before the runs: held (every: 1h)
+        e.measured = True
+        return e.dispatch.pool_now(p.model.spec.blocks["elect"])
+    finally:
+        e.close()
+
+
 def test_sample_and_hold_over_selects(tmp_path):
-    assert elected(project(tmp_path, False), settle=15.0, until=lambda n: n > 4) > 4, "the last reading (4) held while the runs filled the slots"
+    assert held_pool(project(tmp_path, False)) == 4, "the last reading (4) held after the runs filled the slots"
+
+
+def test_exact_counts_again_where_the_held_reading_over_selects(tmp_path):
+    assert held_pool(project(tmp_path, True)) == 0, "exact: counted again, none still wanted"
 
 
 def test_exact_needs_a_stock_that_counts_items(tmp_path):
