@@ -9,12 +9,13 @@ read: {class: key fields}, state: field | None}``: the event classes it takes by
 of several), the classes it takes as the objects they name (a join), the reading classes it keeps as infer found them
 (never moved), and the field its states are read from (None: its kinds of event).
 
-**The energy** of a structure is its description length, in bits an event of the sample (fewer is better): each
-kind's events coded under it (``score.code``: which object, its kind of event given its state, its values given the
-object, its states' transitions; a kind's stream at most ``MOST`` events, whole objects chosen by a hash of their
-key, scaled to all of its events), plus its prior (``score.prior``: the bits to write it down), plus ``violation``
-bits for each object breaking its own fit's constraints (born mid-life, born twice, moving after finished, an
-attribute changed), plus each class no kind takes coded raw, plus ``unexplained`` bits for each of its events.
+**The energy** of a structure is its description length, in bits an event of the sample (fewer is better):
+projinfer's shared score of a structure (``score.judge``, the one every strategy climbs: the window's events coded in
+one code, which object, its kind of event given its state, its values given the object; its prior, ``score.prior``;
+each event breaking an invariant, a key of few values, a constant, records, two lifecycles merged, objects born twice,
+kinds whose objects never meet, charged as unexplained and more, against infer's own structure as the reference),
+plus ``violation`` bits for each object breaking its own fit's constraints (born mid-life, born twice, moving after
+finished, an attribute changed), plus ``unexplained`` bits for each event no kind takes.
 
 **A step** proposes one random neighbour (one structural move: another key for a class, a field added to or dropped
 from a key, a class put apart as a kind of its own, two kinds merged, a class moved to another kind, another state
@@ -46,11 +47,9 @@ UNEXPLAINED = 2.0         # bits an event no kind takes costs, over its raw code
 VIOLATION = 8.0           # bits an object breaking its kind's constraints costs
 MOST = 6000               # events the energy is measured on at most (the sample's newest, the same for every structure)
 FIELDS = 48               # fields coded at most (the window's commonest)
-STATE = "\x00state"       # the field a kind's state is coded as
 KEY_MOST = 3              # fields of a key at most
 CANDS = 8                 # candidate key fields a class at most
 JOIN = 0.1                # kinds merged, or a class moved, only when this share of the fewer objects meet
-KEY_SHARE = 0.05          # a key's values take at least this share of its class's events' (else it merges objects)
 STATE_VALUES = 12         # values a state field has at most
 NOT_KEYS = frozenset({"id", "causedby", "seq", "time", "source", "type"})
 MOVES = ("key", "extend", "shrink", "split", "merge", "move", "state", "join", "unjoin", "drop", "cover")
@@ -90,6 +89,7 @@ class Context:
         self._window = None
         self._fields: list = []
         self.cache: dict = {}            # signature -> (bits, info)
+        self._ref = None
         self.evals = 0
 
     # ---- what can be chosen
@@ -132,14 +132,16 @@ class Context:
         return self._cands[c]
 
     def ok_key(self, c: str, key) -> bool:
-        """A key names many objects: its values (together) take ``KEY_SHARE`` of the class's events' or more, and five
-        or more (a field of few values, a host, a channel, merges objects: never a key, as infer's own tests say)."""
+        """A key worth proposing: ``score.FEW`` values or more (a field of three values is no key). Whether a key of
+        more but still few values (a host of six) merges objects is the score's to say (``score.judge``: its objects
+        born twice); a share of the events' values is not asked, since a few subscriptions living the whole record
+        are few objects of many events."""
         k = (c, tuple(key))
         got = self._ok.get(k)
         if got is None:
             look = inf.spread(self.cls.get(c) or [], 400)
             vs = {tuple(str(inf.scalar(self.rows[i].get(p))) for p in key) for i in look}
-            got = self._ok[k] = len(vs) >= max(5, KEY_SHARE * len(look))
+            got = self._ok[k] = len(vs) >= sc.FEW
         return got
 
     def state_cands(self, kind: dict) -> list:
@@ -225,11 +227,26 @@ class Context:
                             if f not in sc.SKIP][:FIELDS]
         return self._window
 
+    def reference(self) -> dict:
+        """What infer's own structure (the seed) shows a structure must not break (``score.reference``): the classes
+        that come once an object, and each class's lifecycle."""
+        if self._ref is None:
+            win = self.window()
+            inside = set(win)
+            ents = []
+            for n, k in enumerate(seed_of(self)[0]):
+                for i, o, named in self.kind(_plain(k))[0]:
+                    if i in inside and o is not None:
+                        ents.append(sc.entry(i, self.times[i], inf.cls_of_row[i], n, o))
+            self._ref = sc.reference(ents)
+        return self._ref
+
     def energy(self, struct: list) -> float:
-        """Bits an event of the sample, under the structure: the window's events coded together (``score.code``),
-        each about the object its kind names (an event about objects of two kinds coded once for each), the others
-        raw; the kinds' priors; ``violation`` bits an object breaking its fit's constraints; ``unexplained`` bits an
-        event no kind takes."""
+        """Bits an event of the sample, under the structure: projinfer's shared score of a structure (``score.judge``:
+        the window's events coded together, each about the object its kind names, an event about objects of two kinds
+        coded once with its first, the others raw; the kinds' priors; each event breaking an invariant, or of a kind
+        predicting nothing of its new objects, charged as unexplained and more), plus ``violation`` bits an object
+        breaking its fit's constraints and ``unexplained`` bits an event no kind takes."""
         key = json.dumps(sorted(sig(k) for k in struct))
         got = self._energy.get(key)
         if got is not None:
@@ -237,49 +254,39 @@ class Context:
         self.evals += 1
         win = self.window()
         inside = set(win)
-        entries = []
+        ents = []
         taken: set = set()
+        covered: set = set()
         pri = 0.0
         for n, k in enumerate(struct):
             mem, _ = self.kind(k)
             sf = k["state"]
             keys = {p for v in k["own"].values() for p in v} | {p for v in k["via"].values() for p in v}
             states = set()
-            for i, o, named in mem:
+            last: dict = {}
+            for i, o, named in sorted(mem, key=lambda x: (self.times[x[0]], x[0])):
                 if o is not None:
                     taken.add(i)
-                if i in inside:
-                    entries.append((i, None if o is None else (n,) + o, named, sf))
-                    if sf is not None and o is not None and self.rows[i].get(sf) is not None:
-                        states.add(str(self.rows[i][sf]))
+                if i not in inside:
+                    continue
+                st = None
+                if o is not None:
+                    covered.add(i)
+                    if sf is not None:
+                        x = self.rows[i].get(sf)
+                        st = str(x) if x is not None and not isinstance(x, tuple) else last.get(o)
+                        last[o] = st
+                        if st is not None:
+                            states.add(st)
+                ents.append(sc.entry(i, self.times[i], inf.cls_of_row[i], n, o, st, self.vals(i), named))
             pri += sc.prior(1, len(k["own"]) + len(k["via"]), len(keys) + (sf is not None), len(states),
                             len(self.cls), self.n_fields)
-        covered = {i for i, o, _, _ in entries if o is not None}
-        entries += [(i, None, (), None) for i in win if i not in covered]
-        last: dict = {}
-        stream = []
-        for i, o, named, sf in sorted(entries, key=lambda x: (self.times[x[0]], x[0], str(x[1]))):
-            v = self.vals(i)
-            st = None
-            if o is not None:
-                # (the fields naming its object are coded when it is new, never again once it is named; a state field
-                # coded by its transitions)
-                if o in last:
-                    v = {f: x for f, x in v.items() if f not in named}
-                if sf is not None:
-                    st = v.get(sf) or last.get(o)
-                    v = {f: x for f, x in v.items() if f != sf}
-                    if st is not None:
-                        v[STATE] = st
-                last[o] = st
-            stream.append((self.times[i], o, inf.cls_of_row[i], st, v))
-        got = sc.code(stream, state_field=STATE, fields=self._fields + [STATE])
-        if not got["events"]:
-            got = sc.code(stream, state_field=STATE, fields=self._fields + [STATE], fit=0.0)
-        per = got["bits"] * len(stream) / max(1, len(win)) / max(1, got["events"])   # (an event coded twice: once)
+        ents += [sc.entry(i, self.times[i], inf.cls_of_row[i], vals=self.vals(i)) for i in win if i not in covered]
+        got = sc.judge(ents, pri, self.reference(), fields=self._fields, most=None)
         broke = sum(got.get("constraints", {}).values())
-        left = sum(len(self.cls[c]) for c in self.classes) - len({i for i in taken})
-        e = (per + pri / self.n + self.violation_bits * broke / max(1, got["events"])
+        left = sum(len(self.cls[c]) for c in self.classes) - len(taken)
+        per = max(1, got["scored"])
+        e = ((got["bits"] - pri) / per + pri / self.n + self.violation_bits * broke / per
              + self.unexplained_bits * max(0, left) / self.n)
         self._energy[key] = e
         return e

@@ -10043,6 +10043,29 @@ states, as without the guard). **Across candidates**, at once: of two validated 
 half the fewer's events with half the fewer's key values, the one saving fewer bits an event is the same projection
 again, and is rejected (two naming one id but taking other events, a CI run and the rollout named by it, are two).
 
+**The score of a whole structure** (`score.judge`; 2026-12-02). The one number every structure search over modelling2's
+parts climbs (annealing, cross-entropy, (1+1), evolution strategies, adaptive gain, gradient, SPSA, Kiefer-Wolfowitz),
+in place of each one's own sum of codes and local guards. A structure is its events as entries (`score.entry`: the
+event, its class, the kind of object and the object it is about, its state, its values, the fields naming the object);
+the reference (`score.reference`) is modelling2's own structure on the same sample: the classes that come once an
+object (nine objects in ten, ten objects at least, in every kind holding them) and each class's lifecycle (a kind of
+two classes or more). Its parts: the **prior** (`score.prior`); **one code** of every event (the newest
+`score.MOST`, 6000) together (`score.code`, so a kind cut in two shares the tables), each object's id coded once when
+it is new beside the fields naming it, those fields left out of its later events only where their value is the
+object's id (a field called a key that the object does not hold is coded still), an event about several objects coded
+with its first; the **blunt invariants** (`score.blunt`, as events: a kind of one object, of one event an object at
+95% or more, or of fewer than five objects each of ten events or more with no class of a lifecycle; else its keyless
+events, its classes whose objects never meet (30% of the fewer's objects shared) and half the events of objects a
+join names in one class only, its objects born twice, the events of the smaller lifecycles merged into it, and the
+events of a lifecycle cut from it into a kind whose objects are its own; plus the code's constraints other than
+"unborn"); and the **held-out prediction** (per kind, the bits an event saved over raw on objects first seen after
+the fit; twenty such events or more saving nothing make the kind's events bad). Each bad event costs its raw code
+(the same events with every one left raw: the null, computed once a sample) plus `score.BAD` (3) bits instead of its
+code under the kind. Returned: `bits`, `blunt` (the share of events unexplained or bad), `predict`, `parts` (events by
+reason). Measured (`research/projection-inference/bench/traps.py`, every synthetic case but logtext at seeds 101 and
+202, names and blind): of 184 true structures with one known mistake made, 64 scored fewer bits than the truth by the
+codes alone, none by `judge`. modelling2's own choices do not use it: its benchmark rows are unchanged.
+
 **Writing.** A validated candidate is proposed (`improve.submit`, made by `candidate-writer`, program rung) as a
 drafted projection (`unexplained.proposal_of`, stamped `# inferred:` with the change's id: invariant 11) citing the
 unexplained events it takes; the judge judges it on them (`unexplained.judged`: passed only when they become

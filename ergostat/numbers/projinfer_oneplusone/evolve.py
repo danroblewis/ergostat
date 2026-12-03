@@ -12,12 +12,14 @@ a field of a key, split a family off a kind, merge two kinds, join a family whos
 again, change the state field, adopt a family no kind takes, drop a kind). Child and parent are scored on the same
 evaluation set (``Scorer``):
 
-- **bits**: the description length (projinfer's Bayesian score, ``score.code``): the prior of writing the kinds down,
-  and each kind's events coded prequentially after one common time ``T`` (fitted before it, scored after it), the
-  events no kind takes coded raw. Fewer is better.
-- **blunt**: the share of the evaluation set's events left unexplained or breaking an invariant: no key; a kind of one
-  object (a constant key) or of one event an object (records, not objects); objects born where none start, born twice,
-  moved out of a finished state, or merged (an attribute changing within one), as ``score.code`` counts them.
+- **bits**: projinfer's shared score of a structure (``score.judge``, the one every strategy climbs): the prior of
+  writing the kinds down, every event coded prequentially in one code after one common time ``T`` (fitted before it,
+  scored after it), the events no kind takes coded raw, and each event breaking an invariant (or of a kind predicting
+  nothing of its new objects) charged as unexplained and more. Fewer is better.
+- **blunt**: the share of the evaluation set's events left unexplained or breaking an invariant (``score.blunt``): no
+  key; a kind of one object (a constant key), of one event an object (records), of a few objects each of many events
+  (a coarse key); classes whose objects never meet, a join naming nothing; objects born twice; two of the search's
+  lifecycles merged, or one cut; objects moved out of a finished state, or merged (an attribute changing within one).
 
 The child replaces the parent when its bits are no worse **and** its blunt share is no worse (``SLACK``): the lesson of
 iris_one_plus_one, where the smooth loss fell while the errors rose (the score rewarded hedging), so a child that
@@ -60,9 +62,6 @@ MOST_FIELDS = 3            # fields in a key at most
 OVERLAP = 0.3              # the share of the smaller side's values found in the other's: a join
 VALUES = 2000              # values kept of a (family, path), for the joins
 OWN = frozenset({"id", "causedby", "type", "source", "seq", "time"})   # the event's own, never an object's key
-COARSE = 24                # objects fewer than this, each ten events or more, in a kind of several families: coarse
-RECORDS = 0.95
-KEY = "\x00key"            # the field an explained event's key is coded under             # objects of one event each at this share or more of a kind's keyed events: records
 
 
 def fam_of(e: dict) -> str:
@@ -157,51 +156,29 @@ class Ctx:
         self.statep[f] = sorted(states)
 
 
-# ---- the two measures
+# ---- the two measures (projinfer's shared score: ``score.judge``, its bits; ``score.blunt``, its blunt share)
 
-
-def apart(by_fam: dict, per: Counter, ctx: Ctx, k: dict) -> float:
-    """The events of a kind of several families that are not one kind of object: the families joined only where their
-    objects are one another's (``OVERLAP`` of the fewer's), the events of every family outside the largest such
-    component, and in it the events of objects only one family names while most of their family's objects are named
-    by another (a join that names nothing)."""
-    fams = sorted(by_fam)
-    parent = {f: f for f in fams}
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-    for i, a in enumerate(fams):
-        for b in fams[i + 1:]:
-            if _overlap(by_fam[a], by_fam[b]) >= OVERLAP:
-                parent[find(a)] = find(b)
-    size = Counter()
-    ev_of = {f: sum(per[o] for o in by_fam[f]) for f in fams}
-    for f in fams:
-        size[find(f)] += ev_of[f]
-    main = max(size, key=lambda r: (size[r], r))
-    bad = sum(ev_of[f] for f in fams if find(f) != main)
-    inside = [f for f in fams if find(f) == main]
-    if len(inside) >= 2:
-        seen_in = Counter(o for f in inside for o in by_fam[f])
-        bad += sum(per[o] for f in inside for o in by_fam[f] if seen_in[o] == 1) * 0.5
-    return bad
+WHY = {"one object": "one object: its key is a constant of these events",
+       "records": "one event each: records, not objects",
+       "coarse key": "a coarse key: a few objects each taking many events (a host, a channel)"}
 
 
 class Scorer:
-    """The bits and the blunt share of a genome on one evaluation set. The bits are one code of the whole set
-    (``score.code``: every event's object the kind's and its key's, its state the kind's state field's value or its
-    kind of event; an event no kind takes, none), so every alternative codes the same events with the same tables, and
-    cutting the events into kinds is never cheaper by itself. Each kind's fold (its events' objects and states, its
-    blunt count) is cached by its form, each genome's total by its form."""
+    """The bits and the blunt share of a genome on one evaluation set, both projinfer's shared score
+    (``score.judge``: one code of the whole set, every event's object the kind's and its key's, its state the kind's
+    state field's value or its kind of event, an event no kind takes coded raw; the blunt invariants and the held-out
+    prediction, an event breaking one charged as unexplained; the search's lifecycles and its steps that come once an
+    object, ``ctx.lives`` and ``ctx.once``, the reference). Each kind's fold (its events' objects and states) is cached
+    by its form, each genome's total by its form."""
 
     def __init__(self, ctx: Ctx):
         self.ctx = ctx
         self.kinds: dict = {}
         self.totals: dict = {}
         self.evals = 0
+
+    def ref(self) -> dict:
+        return {"once": sorted(self.ctx.once), "lives": dict(self.ctx.lives)}
 
     def kind(self, k: dict) -> dict:
         key = kjson(k)
@@ -211,10 +188,8 @@ class Scorer:
         ctx = self.ctx
         idx = sorted(i for f in k["fams"] for i in ctx.by_fam.get(f, ()))
         sp = k.get("state")
-        keyless, objs, per, last = 0, set(), Counter(), {}
-        by_fam: dict = defaultdict(set)
+        keyless, objs, last = 0, set(), {}
         at = {}
-        first, times_ = {}, Counter()
         for i in idx:
             row = ctx.rows[i]
             v = tuple(inf.scalar(row.get(p)) for p in k["fams"][ctx.fam[i]])
@@ -223,8 +198,6 @@ class Scorer:
                 continue
             obj = "/".join(map(str, v))
             objs.add(obj)
-            per[obj] += 1
-            by_fam[ctx.fam[i]].add(obj)
             state = None
             if sp is not None:
                 x = inf.scalar(row.get(sp))
@@ -232,33 +205,11 @@ class Scorer:
                     last[obj] = str(x)
                 state = last.get(obj, "")
             at[i] = (obj, state, k["fams"][ctx.fam[i]])
-            first.setdefault(obj, ctx.fam[i])
-            times_[(obj, ctx.fam[i])] += 1
-        n = len(idx)
-        kd = n - keyless
-        why = None
-        if n and len(objs) < 2:
-            why, bad = "one object: its key is a constant of these events", n
-        elif n >= 20 and len(objs) >= RECORDS * max(1, kd):
-            why, bad = "one event each: records, not objects", n
-        elif len(by_fam) >= 2 and len(objs) < COARSE and kd >= 10 * len(objs):
-            why, bad = "a coarse key: a few objects each taking many kinds' events (a host, a region)", n
-        else:
-            bad = keyless + (apart(by_fam, per, ctx, k) if len(by_fam) >= 2 else 0)
-            # born twice: objects with two events or more of a family that happens once an object under the key the
-            # search found (``once``: an order opened, a ticket closed): a key that merges objects (a number
-            # restarting in each organisation, keyed by the organisation alone)
-            bad += sum(per[o] for o in objs if any(times_[(o, f)] >= 2 for f in by_fam if f in ctx.once))
-            # two lifecycles the search kept apart (each two kinds of event or more: a run and its rollout, named by
-            # the same number) in one kind: the smaller's events broken (a merge hides births and shortens the code
-            # of which object moves, so the bits alone reward it)
-            life = Counter()
-            for f in k["fams"]:
-                if f in ctx.lives:
-                    life[ctx.lives[f]] += len(ctx.by_fam.get(f, ()))
-            if len(life) >= 2:
-                bad += sum(life.values()) - max(life.values())
-        out = {"events": n, "keyless": keyless, "objects": len(objs), "why": why, "bad": min(n, bad), "at": at,
+        # (what makes the kind no kind of object at all, by the shared score's blunt invariants)
+        ents = [sc.entry(i, ctx.times[i], ctx.fam[i], 0, at[i][0] if i in at else None) for i in idx]
+        parts = sc.blunt(ents, self.ref())["parts"] if ents else {}
+        why = next((WHY[w] for w in WHY if parts.get(w)), None)
+        out = {"events": len(idx), "keyless": keyless, "objects": len(objs), "why": why, "at": at,
                "states": len(set(last.values())) if sp else len({ctx.typ[i] for i in idx})}
         self.kinds[key] = out
         return out
@@ -272,42 +223,23 @@ class Scorer:
         ctx = self.ctx
         ks = [self.kind(k) for k in g["kinds"]]
         where: dict = defaultdict(list)
-        for n_, s in enumerate(ks):
-            if s["why"]:
-                continue                     # (records, or one object: coded as unexplained, never cheaper than it)
-            for i, (obj, state, paths) in s["at"].items():
-                where[i].append((f"{n_}|{obj}", state, paths))
-        stream = []
+        for n_, (k, s) in enumerate(zip(g["kinds"], ks)):
+            for i in sorted(i for f in k["fams"] for i in ctx.by_fam.get(f, ())):
+                obj, state, paths = s["at"].get(i, (None, None, ()))
+                where[i].append((n_, obj, state, paths))
+        ents = []
         for i in range(ctx.N):
-            got_ = where.get(i) or [(None, None, ())]
-            for j, (obj, state, paths) in enumerate(got_):
-                # (an event about several objects, an assignment's order, courier and vehicle: its values coded once,
-                # with its first object; each other object it names coded as that object's next event. Its key's
-                # values are coded as the object's id, KEY, whatever fields hold them: one id under another field on
-                # each kind of event is the same id, cheap once its object is named)
-                if j:
-                    vals = {}
-                elif obj is None:
-                    vals = ctx.vals[i]
-                else:
-                    vals = {p: v for p, v in ctx.vals[i].items() if p not in paths}
-                    vals[KEY] = obj.split("|", 1)[1]
-                stream.append((ctx.times[i], obj, ctx.typ[i], state, vals))
-        got = sc.code(stream, fields=ctx.fields + [KEY]) if stream else {"bits": 0.0, "objects": 0, "constraints": {}}
+            for n_, obj, state, paths in where.get(i) or [(None, None, None, ())]:
+                ents.append(sc.entry(i, ctx.times[i], ctx.fam[i], n_, obj, state, ctx.vals[i], paths))
         live = [(k, s) for k, s in zip(g["kinds"], ks) if s["events"]]
         named = sum(len(k["fams"]) * len(next(iter(k["fams"].values()))) + (k.get("state") is not None) for k, _ in live)
         pri = sc.prior(len(live), sum(len(k["fams"]) for k, _ in live), named, sum(s["states"] for _, s in live),
                        len(ctx.by_fam), ctx.npaths)
-        covered = sum(len(ctx.by_fam.get(f, ())) for f in {f for k in g["kinds"] for f in k["fams"]})
-        # (objects born twice, moved out of a finished state, or merged; not "unborn", born where none starts: merging
-        # two kinds' objects into one hides their births, so counting it would reward a merge)
-        cons = {c: v for c, v in (got.get("constraints") or {}).items() if c != "unborn"}
-        broke = min(1.0, sum(cons.values()) / max(1, got["objects"])) if got["objects"] else 0.0
-        bad = sum(s["bad"] for s in ks)          # (an event two kinds take, as an assignment's order and courier, is
-        bad += sum(s["events"] - s["bad"] for s in ks) * broke + (ctx.N - covered)   # counted by each: kept under N)
-        out = {"bits": round(pri + got["bits"], 3), "blunt": round(min(1.0, bad / max(1, ctx.N)), 6),
-               "prior": round(pri, 1), "unexplained": round((ctx.N - covered) / max(1, ctx.N), 6), "kinds": len(live),
-               "constraints": got.get("constraints") or {}}
+        j = sc.judge(ents, pri, self.ref(), fields=ctx.fields, most=None) if ents else \
+            {"bits": pri, "blunt": 0.0, "unexplained": 0.0, "constraints": {}, "parts": {}, "predict": None}
+        out = {"bits": j["bits"], "blunt": j["blunt"], "prior": round(pri, 1), "unexplained": j["unexplained"],
+               "kinds": len(live), "constraints": j.get("constraints") or {}, "parts": j.get("parts") or {},
+               "predict": j.get("predict")}
         self.totals[key] = out
         return out
 

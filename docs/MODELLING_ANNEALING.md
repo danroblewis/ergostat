@@ -76,17 +76,18 @@ The first structure is the one modelling2's greedy search finds.
 - a join added or dropped;
 - a class dropped (left unexplained), or a class taken back.
 
-Two guards hold every structure to what infer itself requires. A key must name many objects: its values must be
-five or more, and at least 5% of the class's events. Kinds merge, and a class moves to another kind, only when their
-objects meet (the same values under their keys).
+A key is proposed only when it has five values or more. Kinds merge, and a class moves to another kind, only when
+their objects meet (the same values under their keys). Everything else (a key of six hosts, a number that restarts,
+two kinds merged) is the energy's to judge.
 
 **The energy** of a structure is its description length in bits per event (fewer is better). The window holds the
-sample's newest 6,000 events, the same for every structure. Its events are coded together under the structure with
-modelling2's own score (`score.code`). The code pays for which object each event is about, its kind of event given
-the object's state, its values given the object, and the state's transitions. The energy adds four things to that
-code:
+sample's newest 6,000 events, the same for every structure. It is projinfer's shared score of a structure
+(`score.judge`, the one every strategy climbs: [MODELLING2.md](MODELLING2.md#the-score-every-strategy-climbs)): the
+events coded together, which object each is about, its kind of event given the object's state, its values given the
+object; each kind's prior; and each event breaking an invariant (a key of few values, a constant, records, objects
+born twice, two of infer's lifecycles merged, kinds whose objects never meet) charged as unexplained and more. The
+energy adds two things to that score:
 
-- each kind's prior (`score.prior`);
 - `violation-bits` for each object breaking its fit's constraints (born mid-life, born twice, moving after finished);
 - `unexplained-bits` for each event no kind takes.
 
@@ -108,7 +109,8 @@ is folded afresh (`infer.fold`: attributes, start and finished states), with the
 `number` alone as the key of `ticket.closed`. That merges four orgs' tickets into one object: the code of which
 object, and of the values given the object, grows, so `dE > 0`. At `T = 0.2` the move might still be taken. Cooling
 makes such moves rarer, and the best structure keeps `(org, number)`. Now say a step proposes `host` (three values) as
-a key. The key guard refuses it before it is scored.
+a key. It is never proposed: a key needs five values. A host of six values is proposed, and the energy charges every
+ticket event under it as unexplained and more, since each host's "object" is opened again and again (born twice).
 
 ## How it differs from modelling2
 
@@ -123,8 +125,9 @@ a key. The key guard refuses it before it is scored.
 Known limits, as measured on the benchmark's synthetic cases (`research/projection-inference/bench`,
 `methods_annealing.py`):
 
-- The energy treats a second kind of object named by the same id (a CI rollout named by its run's number) as steps of
-  the first kind's objects. It may merge the two where modelling2 keeps them apart.
+- Before 2026-12-02 the energy treated a second kind of object named by the same id (a CI rollout named by its
+  run's number) as steps of the first kind's objects, and could merge the two. The shared score now charges two of
+  infer's lifecycles merged into one kind.
 - The energy can take a field of few values that changes within objects (a host) as a state.
 - Each run of the annealer repeats infer's pass over the sample before it walks.
 

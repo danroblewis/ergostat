@@ -16,6 +16,7 @@ in ergostat was changed.
 | `blind.py` | the name-blind transform for events and their answer key |
 | `scorer.py` | the method's output format, the matching rules, the metrics and the summary table |
 | `methods.py` | the methods: `modelling2` (ergostat's own inference, the baseline) and `blob` (a floor) |
+| `traps.py` | the known traps of the shared structure score (`score.judge`): each synthetic case's true structure against it with one known mistake made (a key of few values, a constant, records, two kinds sharing an id merged, two that never meet merged, a restarting number as the key, a lifecycle cut, a field left uncoded), scored by the codes alone and by `judge` (`uv run python traps.py --suite all`) |
 | `bench.py` | makes the datasets and runs a method on a suite |
 | `compare.py` | every modelling method on the same datasets at the same budget and seed, one table (below) |
 

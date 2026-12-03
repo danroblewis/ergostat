@@ -102,8 +102,9 @@ elite find the cheaper structure and it is written instead.
 | new measures | | `structure-entropy`, `decisions-open`, goal `structure-settled`, block `structure-search` |
 
 On the bench's synthetic cases it agrees with modelling2 (the inference's own structure is the best it finds), at
-about two to three times the time. The search's own score alone (without `doubt` and the relation invariant) prefers
-coarse keys and merged relations; they keep it honest.
+about two to three times the time. Its score is projinfer's shared score of a structure ([the score every strategy climbs](MODELLING2.md#the-score-every-strategy-climbs)), which charges
+coarse keys and merged relations as unexplained and more; `doubt` and the relation invariant stay as the inference's
+own evidence.
 
 ## The bench
 

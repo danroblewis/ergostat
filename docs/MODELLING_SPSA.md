@@ -55,10 +55,13 @@ its events a projection must take). Here each of those is a real number, a *weig
 
 So 10 to 25 weights. At the start they round to modelling2's own structure exactly. The **loss** of a set of weights is
 the bounded sample's description length, in bits an event, under its rounding: modelling2's search run on the sample
-with those thresholds and choices, each projection it finds costing its prior and its *prequential* code (fitted on
-the first half of its events' time, scored window by window after: `score.code`), each event no projection takes its
-raw code, and each object breaking an invariant (two starts, events after a finished state, a transition seen once, an
-attribute changing; constraints broken on held-out time) 4 bits. It is minus the Bayesian score, with penalties.
+with those thresholds and choices, scored by projinfer's shared score of a structure ([the score every strategy climbs](MODELLING2.md#the-score-every-strategy-climbs), `score.judge`):
+each projection it finds costing its prior, every event coded in one *prequential* code (fitted on the first half of
+the events' time, scored window by window after), each event no projection takes its raw code, each event breaking an
+invariant (a key of few values, records, objects born twice, two of modelling2's lifecycles merged, kinds whose objects
+never meet, constraints broken on held-out time) charged as unexplained and more; plus 4 bits for each of
+`infer.validate`'s violations (two starts, events after a finished state, a transition seen once, an attribute
+changing).
 
 **A step** draws a random sign for every weight, scores the two structures `theta + c_k delta` and `theta - c_k delta`
 (two runs of the search on the sample, whatever the number of weights), estimates the whole gradient from the
@@ -72,7 +75,8 @@ benchmark's `shared` case), the 21 weights are the 5 thresholds, the 2 switches,
 rollout's progress with a run's end). In the smoke run its third step found a structure with the join of a rollout's
 progress and a run's end left out (kept in modelling2) and the key test's false discovery rate down, 0.3% shorter on
 the sample. Written, it scored worse on the benchmark (the rollouts merged into their runs: event F1 1.00 -> 0.86);
-under the 1% margin it is not written, and modelling2's structure stays.
+under the 1% margin it is not written, and modelling2's structure stays. (That was before 2026-12-02: the shared score
+now charges the rollouts' events, two lifecycles merged, as unexplained and more, so that structure scores worse.)
 
 **When the data changes** (the record read grew by a quarter since the schedule started), the schedule restarts:
 `k = 0` (the gains back at `a` and `c`), a new bounded sample, the weights carried over. Robbins-Monro decay suits a

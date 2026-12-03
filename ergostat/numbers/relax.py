@@ -20,10 +20,14 @@ The *rounded* structure (``config``) is what is run and, in the end, written: mo
 thresholds and choices, then its candidates, validator, writer and judge, unchanged.
 
 **The loss** (``loss``): the bounded sample's description length in bits an event under the rounded structure, minus
-the Bayesian score of ``projinfer/score.py``: each kept projection's prior (``score.prior``) and its prequential code
-(``score.code``: fitted on the first part of its events' time, scored on the later windows), every event no projection
-takes at its raw code, plus penalties for broken invariants (``infer.validate``'s violations: two starts, events after
-a finished state, a transition seen once, an attribute changing; and ``score.code``'s constraints on held-out time).
+projinfer's shared score of a structure (``score.judge``, the one every strategy climbs): each kept projection's prior
+(``score.prior``), every event's prequential code in one code (fitted on the first part of the events' time, scored on
+the later windows), every event no projection takes at its raw code, each event breaking an invariant (a key of few
+values, a constant, records, objects born twice, two of modelling2's lifecycles merged or one cut, kinds whose objects
+never meet, a constraint of the fit broken) or of a kind predicting nothing of its new objects charged as unexplained
+and more, against modelling2's own structure at the defaults; plus ``VIOLATION_BITS`` for each of
+``infer.validate``'s violations (two starts, events after a finished state, a transition seen once, an attribute
+changing).
 Projections short of the fitness threshold, of readings, or of one object are left out, their events unexplained. It
 is normalised by the same loss at modelling2's defaults (the anchor): 1.0 is modelling2, under 1.0 better.
 
@@ -73,7 +77,6 @@ KEYS_MOST = 4              # classes whose key choice is a coordinate, at most (
 OPTIONS_MOST = 3           # options a key choice has, at most (the search's own and the commonest others that passed)
 JOINS_MOST = 4             # joins that are coordinates, at most (those nearest the overlap threshold)
 VIOLATION_BITS = 4.0       # bits an object breaking an invariant costs (infer.validate)
-CONSTRAINT_BITS = 4.0      # bits an object breaking a constraint on held-out time costs (score.code)
 SAMPLE = 3000              # events of the bounded sample the loss is measured on, at most
 HISTORY = 400              # points of the anytime curve kept
 
@@ -319,19 +322,20 @@ def applied(cfg: dict):
 # ---- the loss
 
 
-def loss(sample: Sample, cfg: dict) -> dict:
-    """The sample's description length in bits an event under the rounded structure ``cfg`` (module docstring)."""
+def _structure(sample: Sample, cfg: dict) -> dict:
+    """The rounded structure ``cfg`` run on the sample: its events as ``score.judge`` reads them (each kept projection's
+    events about its objects, every other event raw), its prior, and its counts."""
     from .projinfer import infer as inf
     from .projinfer import score as sc
-    t0 = time.perf_counter()
     with applied(cfg):
         res = inf.infer(sample.times, sample.rows, sample.vc, sample.profiles, sample.window)
     cls_of = list(inf.cls_of_row)
     fitness = cfg["thresholds"].get("fitness", 0.95)
     taken: set = set()
-    total, kept, dropped, viol, cons = 0.0, 0, 0, 0, 0
+    ents = []
+    prior, kept, dropped, viol = 0.0, 0, 0, 0
     nclasses = max(1, len(res["classes"]))
-    for pj in res["projections"]:
+    for n, pj in enumerate(res["projections"]):
         life = [c for c, v in pj["classes"].items() if not v["reading"]]
         if not life or pj["items"] < 2:
             continue
@@ -344,26 +348,36 @@ def loss(sample: Sample, cfg: dict) -> dict:
         if len(rows) / max(1, fam_n) < fitness:
             dropped += 1
             continue
-        keys = sorted({p for c in pj["classes"].values() for p in (c.get("key") or [])})
-        stream = [(sample.times[i], key_of_row[i], cls_of[i], None, sample.vals[i]) for i in rows]
-        got = sc.code(stream, key_fields=keys)
-        if not got["events"]:
-            dropped += 1
-            continue
-        v = sum((pj.get("validation") or {}).get("violations", {}).values())
-        k_ = sum((got.get("constraints") or {}).values())
+        keys = tuple(sorted({p for c in pj["classes"].values() for p in (c.get("key") or [])}))
+        ents += [sc.entry(i, sample.times[i], cls_of[i], n, key_of_row[i], None, sample.vals[i], keys) for i in rows]
+        viol += sum((pj.get("validation") or {}).get("violations", {}).values())
         named = len(keys) + len(pj.get("attributes") or []) + (1 if pj.get("state_field") else 0)
-        prior = sc.prior(1, len(pj["classes"]), named, 0, nclasses, sample.nfields)
-        total += got["bits"] / got["events"] * len(rows) + prior + VIOLATION_BITS * v + CONSTRAINT_BITS * k_
-        viol, cons, kept = viol + v, cons + k_, kept + 1
+        prior += sc.prior(1, len(pj["classes"]), named, 0, nclasses, sample.nfields)
+        kept += 1
         taken.update(rows)
-    rest = [i for i in range(sample.n) if i not in taken]
-    if rest:
-        got = sc.code([(sample.times[i], None, cls_of[i], None, sample.vals[i]) for i in rest])
-        per = got["bits"] / got["events"] if got["events"] else sc.literal("x" * 8)
-        total += per * len(rest)
-    return {"bits": round(total / max(1, sample.n), 5), "projections": kept, "dropped": dropped, "violations": viol,
-            "constraints": cons, "explained": round(len(taken) / max(1, sample.n), 4),
+    ents += [sc.entry(i, sample.times[i], cls_of[i], vals=sample.vals[i]) for i in range(sample.n) if i not in taken]
+    return {"entries": ents, "prior": prior, "projections": kept, "dropped": dropped, "violations": viol,
+            "explained": len(taken)}
+
+
+def loss(sample: Sample, cfg: dict) -> dict:
+    """The sample's description length in bits an event under the rounded structure ``cfg`` (module docstring):
+    projinfer's shared score of a structure (``score.judge``) against modelling2's own structure at the defaults (the
+    reference: its steps that come once an object, its lifecycles), plus ``VIOLATION_BITS`` an object
+    ``infer.validate`` finds breaking an invariant."""
+    from .projinfer import score as sc
+    t0 = time.perf_counter()
+    got = _structure(sample, cfg)
+    ref = getattr(sample, "ref", None)
+    if ref is None:
+        base = got if key_of(cfg) == key_of(defaults()) else _structure(sample, defaults())
+        ref = sample.ref = sc.reference(base["entries"])
+    j = sc.judge(got["entries"], got["prior"], ref)
+    total = (j["bits"] - got["prior"]) / max(1, j["scored"]) * sample.n + got["prior"] \
+        + VIOLATION_BITS * got["violations"]
+    return {"bits": round(total / max(1, sample.n), 5), "projections": got["projections"], "dropped": got["dropped"],
+            "violations": got["violations"], "constraints": sum((j.get("constraints") or {}).values()),
+            "blunt": j["blunt"], "explained": round(got["explained"] / max(1, sample.n), 4),
             "seconds": round(time.perf_counter() - t0, 3)}
 
 

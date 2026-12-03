@@ -88,6 +88,42 @@ It waits until events have come after the change was made (the judge's hold-out,
 change that removes a projection, or changes what a goal, stock, block or page would read (the counts are in the
 verdict: "stock.x 2 -> 6"), always waits for you, unless `accept: all`.
 
+## The score every strategy climbs
+
+modelling2 chooses each projection by its own tests. The strategies built on it (`modelling_annealing`,
+`modelling_crossentropy`, `modelling_oneplusone`, `modelling_evolution_strategies`, `modelling_adaptive_gain`,
+`modelling_gradient`, `modelling_spsa`, `modelling_kiefer_wolfowitz`) search for a better *whole structure* (which
+kinds of object, keyed by what, joined how), and each compares structures by one number: projinfer's shared score
+(`score.judge`, SPEC §12e2). Fewer bits is better. It has three parts:
+
+- **The code**: every event of the sample coded together in one prequential code (fitted on the earlier half, scored
+  on the later): which object it is about, its kind of event given the object's state, its values given the object's
+  last. An object's id is coded once, when the object is new, beside the fields that name it; after that, a field is
+  left out only when its value is the object's id (a field merely *called* part of the key is coded still). An event
+  no kind takes is coded raw. Cutting a lifecycle into two kinds is never cheaper by itself, since both pieces share
+  one code.
+- **The blunt invariants**: events that cannot be right, whatever they cost to code. A kind of one object (a constant
+  key); a kind of one event an object (records); a kind of fewer than five objects each of many events with no
+  lifecycle (a key of few values: a host, a channel); events with no key; classes of one kind whose objects never
+  meet, or a join naming nothing; objects born twice (a step that comes once an object under modelling2's own key, an
+  order created, coming twice: a key that merges objects); two of modelling2's lifecycles merged into one kind (a CI
+  run and the rollout named by its number), or one cut over kinds whose objects are one another's; an object moving
+  out of a finished state, or an attribute changing in one object.
+- **The held-out prediction**: for each kind, how well it codes the events of objects it first sees after the fit.
+  A kind that codes its new objects no better than raw predicts nothing held out.
+
+An event that breaks an invariant, or of a kind that predicts nothing held out, is charged as though no kind took it,
+and 3 bits more: a structure that breaks one is never cheaper than leaving its events unexplained. Each strategy also
+sees the **blunt share** (events unexplained or breaking an invariant); `modelling_oneplusone` keeps a child only when
+both its bits and its blunt share are no worse.
+
+What this changed, measured on the synthetic benchmark (`research/projection-inference/bench/traps.py`: every
+synthetic case at both seeds, with names and name-blind, each case's true structure against the same structure with
+one known mistake): before, 64 of 184 mistakes scored better than the truth (a key of few values, a constant, records,
+a run merged with its rollout, issues merged with pull requests, a ticket keyed by a number that restarts, a lifecycle
+cut, a field left uncoded by calling it a key); now none does. modelling2's own choices do not use this score, and its
+benchmark results are the same as before, row for row.
+
 ## Going back
 
 Change `use: modelling2` back to `use: modelling` (and its settings). The projections modelling2 wrote stay in your

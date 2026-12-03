@@ -81,20 +81,24 @@ parent. A change is one of these:
 
 It then scores the parent and the child on the same newest sampled events (at most 4,000) with two measures:
 
-- **bits**: projinfer's description length (`score.code`). This is the prior cost of writing the kinds down, plus
+- **bits**: projinfer's shared score of a structure (`score.judge`). This is the prior cost of writing the kinds down, plus
   the whole evaluation set coded in one prequential pass: fitted before a common time, scored after it. Each event's
   object is its kind's and key's, and an event that no kind takes is coded raw. Because every alternative codes the
   same events with the same tables, cutting the events into kinds is never cheaper in itself. Three more rules keep
   the score fair:
   - A key's values are coded as the object's id, whichever field holds them, so a join by another field pays off.
   - An event about several objects has its values coded once.
-  - A kind of records, of one object, or with a coarse key is coded as unexplained, so it is never cheaper than
-    leaving its events unexplained.
-- **blunt share**: the share of events that are unexplained or break an invariant. These events count against it:
+  - An event breaking an invariant (below), or of a kind that codes its new objects no better than raw, is coded as
+    unexplained and 3 bits more, so it is never cheaper than leaving its events unexplained.
+- **blunt share**: the share of events that are unexplained or break an invariant (projinfer's shared
+  `score.blunt`; the bits above are its `score.judge`, the score every strategy climbs, in which each such event is
+  charged as unexplained and more: [MODELLING2.md](MODELLING2.md#the-score-every-strategy-climbs)). These events count
+  against it:
   - events with no key;
   - a kind with one object (a constant key);
   - a kind with one event per object (records);
-  - a kind with a coarse key: fewer than 24 objects, each taking ten or more events of several families;
+  - a kind with a coarse key: fewer than five objects, each taking ten or more events, and no step of a lifecycle
+    (a few subscriptions living the whole record are a lifecycle's objects; a host's are each born many times);
   - families of one kind that name none of each other's objects (a join that joins nothing);
   - two lifecycles that the search kept apart, put into one kind;
   - objects born twice: two events of a family that happens once per object under the search's key;

@@ -7,18 +7,19 @@ A **structure** is one answer to every choice:
 - ``j:A|B`` - whether two keyed classes are one kind of object (``on``/``off``): every pair ``infer`` put in one kind
   (a star from the kind's first class), and every pair whose key values the join tests found related beyond chance.
 
-Its **score** is the bits it codes the sample in (fewer is better), ``projinfer.score``'s description length: the prior
-(``score.prior``: each kind, each class it takes, each field it names) plus, per kind of object, the windowed
-prequential code of its events (``score.code``: fitted on the earlier events, scored on the later), plus ``PENALTY``
-bits for each object breaking what the fit showed (born mid-life, born twice, moving after it finished, an attribute
-taking two values: ``code``'s constraints), plus ``doubt`` bits for each event a choice moves away from the
+Its **score** is the bits it codes the sample in (fewer is better): projinfer's shared score of a structure
+(``score.judge``, the one every strategy climbs): the prior (``score.prior``: each kind, each class it takes, each field
+it names) plus the windowed prequential code of every event in one code (fitted on the earlier events, scored on the
+later; the newest ``score.MOST`` events), each event breaking an invariant (a key of few values, a constant, records,
+objects born twice, two of the inference's lifecycles merged or one cut, kinds whose objects never meet, a constraint
+of the fit broken) or of a kind predicting nothing of its new objects charged as unexplained and more, plus ``doubt``
+bits for each event a choice moves away from the
 inference's own (its key tests and join tests are evidence the code alone does not see: a relation named by the same
 value as its parent codes shorter merged, as one object, than as two; the prior keeps that evidence). A class left
 unexplained is coded raw. Field names are never read: a key
 is a path whose values name objects; two classes are one kind by their values alone.
 
-Each kind of object's code is kept by what it holds (its classes and their keys), so a structure sampled again, or
-one sharing kinds with another, costs nothing more. Standard library only."""
+Each structure's score is kept, so a structure sampled again costs nothing more. Standard library only."""
 
 from __future__ import annotations
 
@@ -29,7 +30,6 @@ from ..projinfer import score as sc
 from ..projinfer.infer import scalar
 
 DOUBT = 8.0                 # bits an event costs for each choice about it moved away from the inference's own
-PENALTY = 8.0               # bits an object breaking a constraint costs (a structure's invariants, as a penalty)
 OPTIONS = 6                 # keys a class may take at most (its chosen one and the none included)
 UNTESTED = 2                # fields its key search tried and did not pass, offered still (the score decides)
 EDGES = 200                 # pairs of classes whose joining is a choice, at most
@@ -106,7 +106,9 @@ class Space:
                 self.vals[i] = v
         self.fields = have
         self.n_fields = len({f for fs in have.values() for f in fs})
+        self.all_fields = [f for f, _ in Counter(f for fs in have.values() for f in fs).most_common()][:sc.FIELDS]
         self.cache: dict = {}
+        self._ref = None
         self.evaluations = 0
         self.doubt = doubt
         self.weight = {}                # the events a choice is about: its class's, or the smaller of its pair's
@@ -141,54 +143,52 @@ class Space:
             out[find(c)].append(c)
         return [sorted(cs) for _, cs in sorted(out.items())]
 
-    def _kind(self, sig: tuple) -> float:
-        """The bits one kind of object (``sig``: its ``(class, key)`` pairs; one pair with key ``""``: a class left
-        unexplained) codes its events in, with its constraints' penalty."""
-        got = self.cache.get(sig)
-        if got is not None:
-            return got
-        stream = []
-        fields: list[str] = []
-        key_fields: set | None = None
-        for c, opt in sig:
-            parts = opt.split("+") if opt else []
-            # (a key's fields are not coded again once the object is named: only those every class keys by, so that
-            # naming a field a key in one class never frees it from its code in another)
-            key_fields = set(parts) if key_fields is None else key_fields & set(parts)
-            for f in self.fields[c]:
-                if f not in fields:
-                    fields.append(f)
-            for i in self.idx[c]:
-                obj = None
-                if parts:
+    def _entries(self, s: dict) -> tuple[list, list]:
+        """The structure's events as ``score.judge`` reads them (each about its kind's object, by its class's key; a
+        class left unexplained, or an event its key names nothing in, raw), and its kinds."""
+        gs = self.groups(s)
+        ents = []
+        seen: set = set()
+        for n, cs in enumerate(gs):
+            for c in cs:
+                parts = (s.get("k:" + c, self.default["k:" + c]) or "").split("+")
+                for i in self.idx[c]:
                     r = self.rows[i]
                     vs = [scalar(r.get(p)) for p in parts]
-                    if all(v is not None for v in vs):
-                        obj = tuple(str(v) for v in vs)
-                stream.append((self.times[i], obj, c, None, self.vals[i]))
-        r = sc.code(stream, key_fields=key_fields or (), fields=fields[:sc.FIELDS])
-        bits = r["bits"] + PENALTY * sum((r.get("constraints") or {}).values())
-        self.cache[sig] = bits
-        return bits
+                    obj = tuple(str(v) for v in vs) if all(v is not None for v in vs) else None
+                    ents.append(sc.entry(i, self.times[i], c, n, obj, None, self.vals[i], parts))
+                seen.add(c)
+        for c in self.classes:
+            if c not in seen:
+                ents += [sc.entry(i, self.times[i], c, vals=self.vals[i]) for i in self.idx[c]]
+        return ents, gs
+
+    def reference(self) -> dict:
+        """What the inference's own structure shows a structure must not break (``score.reference``)."""
+        if self._ref is None:
+            self._ref = sc.reference(self._entries({})[0])
+        return self._ref
+
+    def judged(self, s: dict) -> dict:
+        """A structure's shared score (``score.judge``), kept by the structure."""
+        key = tuple(sorted((d, s.get(d, self.default[d])) for d in self.decisions))
+        got = self.cache.get(key)
+        if got is None:
+            ents, gs = self._entries(s)
+            keyed = {c for cs in gs for c in cs}
+            named = sum(len({p for c in cs for p in (s.get("k:" + c, self.default["k:" + c]) or "").split("+")})
+                        for cs in gs)
+            pri = sc.prior(len(gs), len(keyed), named, len(keyed), len(self.classes), self.n_fields)
+            got = self.cache[key] = sc.judge(ents, pri, self.reference(), fields=self.all_fields)
+        return got
 
     def bits(self, s: dict) -> float:
-        """A structure's score: its prior and its kinds' codes, in bits (fewer is better)."""
+        """A structure's score: projinfer's shared score of a structure (its prior, every event's code together, the
+        blunt invariants and the held-out prediction), plus ``doubt`` bits an event a choice moves from the
+        inference's own, in bits (fewer is better)."""
         self.evaluations += 1
-        gs = self.groups(s)
-        total = 0.0
-        keyed = set()
-        named = 0
-        for cs in gs:
-            sig = tuple((c, s.get("k:" + c, self.default["k:" + c])) for c in cs)
-            total += self._kind(sig)
-            keyed |= set(cs)
-            named += len({p for _, k in sig for p in k.split("+")})
-        for c in self.classes:
-            if c not in keyed:
-                total += self._kind(((c, ""),))
         moved = sum(self.weight[d] for d in self.decisions if s.get(d, self.default[d]) != self.default[d])
-        return (total + sc.prior(len(gs), len(keyed), named, len(keyed), len(self.classes), self.n_fields)
-                + self.doubt * moved)
+        return self.judged(s)["bits"] + self.doubt * moved
 
     def choose(self, s: dict) -> dict:
         """A structure as ``infer``'s ``choose``: each class's key, and the kinds of object."""

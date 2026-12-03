@@ -66,11 +66,12 @@ option of each choice gets a number (a logit), its weight that number through a 
 The **rounded** structure takes each choice's heaviest option. Started at the inference's own options (logit +2, the
 others -2), it rounds to what modelling2 would write, so an untouched search changes nothing.
 
-**The loss** of a structure is minus its Bayesian score on the bounded sample, in bits: the prior (each kind of
-object, each class and field it names) plus each kind's prequential code of its events (fitted on the earlier,
-scored on the later), plus 64 bits for every object breaking an invariant (born mid-life, born twice, moving after
-it finished, an attribute changing, a step of a lifecycle coming twice in one object). Field names are never read:
-everything compared is values.
+**The loss** of a structure is minus projinfer's shared score of it on the bounded sample ([the score every strategy climbs](MODELLING2.md#the-score-every-strategy-climbs),
+`score.judge`), in bits: the prior (each kind of object, each class and field it names) plus every event's
+prequential code in one code (fitted on the earlier, scored on the later), each event breaking an invariant (a key of
+few values, records, objects born twice: a step of a lifecycle coming twice in one object, two of the inference's
+lifecycles merged, kinds whose objects never meet, a constraint of the fit broken) or of a kind predicting nothing of
+its new objects charged as unexplained and more. Field names are never read: everything compared is values.
 
 **A generation.** Draw `pairs` directions `e` (a normal number per parameter). For each, score the structure
 `theta + sigma e` rounds to and the one `theta - sigma e` rounds to: their fitness is minus their loss. Rank the
@@ -94,8 +95,9 @@ generations with no better structure, and the key finder's next run (the sample 
 
 **Thresholds** (`thresholds: 1`): one mirrored pair a run on the inference's own thresholds (the key search's false
 discovery rate and gains, the joins' and the domains' levels, each a logit mapped into its range), each side a whole
-inference scored by the loss of the structure it chooses. Off by default: on the bench the score alone prefers
-thresholds that join kinds sharing values (a CI run and the rollout named by its number), which loses a kind.
+inference scored by the loss of the structure it chooses. Off by default: on the bench the score then preferred
+thresholds that join kinds sharing values (a CI run and the rollout named by its number), which loses a kind (measured
+before 2026-12-02; the shared score now charges two lifecycles merged, not yet measured with thresholds on).
 
 **An example.** A shop's order events (`order.created`, `paid`, `shipped`) carry `order_id`, a customer and a host
 of three values. The inference keys each kind by `order_id`. The relaxation also offers each kind's key as `host`

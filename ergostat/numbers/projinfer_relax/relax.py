@@ -22,15 +22,16 @@ gains, the joins' and the domains' levels), each a real number ``z`` mapped into
 (``threshold_values``). A change of them is judged by running the inference again with them (``thresholds``) and scoring
 the structure it chose: expensive, so a search spends few evaluations on them.
 
-**The loss** (``Relaxation.loss``): minus the Bayesian score of the rounded structure, in bits, on the bounded sample:
-the prior (``score.prior``: each kind of object, each class it takes, each field it names) plus, per kind of object,
-the windowed prequential code of its events (``score.code``: fitted on the earlier, scored on the later), plus
-``PENALTY`` bits for each object breaking an invariant (born mid-life, born twice, moving after it finished, an
-attribute taking two values: ``code``'s constraints; and a step of a lifecycle coming again in one object: a class
-that comes once in nine objects in ten under the inference's own key, coming twice in an object of the structure, is
-objects merged: a key too coarse). The code alone prefers a coarse key (one host naming many orders codes them in
-fewer bits), so the penalty is large: a merge is never worth it. A class left unexplained is coded raw. Each kind's code is kept by
-what it holds, so a structure scored again costs nothing.
+**The loss** (``Relaxation.loss``): minus projinfer's shared score of the rounded structure (``score.judge``, the one
+every strategy climbs), in bits, on the bounded sample: the prior (``score.prior``: each kind of object, each class it
+takes, each field it names) plus the windowed prequential code of every event in one code (fitted on the earlier,
+scored on the later), each event breaking an invariant charged as unexplained and more: a key of few values, a
+constant, records, objects born twice (a class that comes once in nine objects in ten under the inference's own key,
+``once``, coming twice in an object of the structure: a key too coarse), two of the inference's lifecycles merged or
+one cut, kinds whose objects never meet, a constraint of the fit broken, a kind predicting nothing of its new objects.
+The code alone prefers a coarse key (one host naming many orders codes them in fewer bits); the shared score never
+does. A class left unexplained is coded raw. Each structure's score is kept, so a structure scored again costs
+nothing.
 
 **The inference with a structure** (``patched``): ``infer.infer`` run with its join step wrapped, each class's key put
 in place first and the kinds of object made from the structure's joins after: what is drafted from it is drafted as
@@ -46,7 +47,6 @@ from contextlib import contextmanager
 from ..projinfer import score as sc
 from ..projinfer.infer import scalar
 
-PENALTY = 64.0              # bits an object breaking an invariant costs (a merge it makes is never worth it)
 OPTIONS = 6                 # keys a class may take at most (the inference's own and none included)
 EDGES = 200                 # pairs of classes whose joining is a choice, at most
 FIELDS = 12                 # fields of a class coded at most (its commonest)
@@ -325,7 +325,9 @@ class Relaxation:
                     per[k] += 1
             if per and sum(1 for n in per.values() if n == 1) >= ONCE * len(per):
                 self.once.add(c)
+        self.all_fields = [f for f, _ in Counter(f for fs in self.fields.values() for f in fs).most_common()][:sc.FIELDS]
         self.cache: dict = {}
+        self._ref = None
         self.evaluations = 0
 
     def _obj(self, i: int, parts) -> tuple | None:
@@ -420,58 +422,57 @@ class Relaxation:
         ch = "s:" + c
         return s.get(ch, self.options[ch][0]) if ch in self.options else ""
 
-    def _kind(self, sig_: tuple) -> tuple[float, int]:
-        got = self.cache.get(sig_)
-        if got is not None:
-            return got
-        stream, fields, key_fields = [], [], set()
-        state = None
-        repeats = 0
-        for c, opt, st in sig_:
-            parts = opt.split("+") if opt else []
-            key_fields |= set(parts)
-            if st and state is None:
-                state = st
-            for f in self.fields[c]:
-                if f not in fields:
-                    fields.append(f)
-            again = Counter()
-            for i in self.idx[c]:
-                obj = self._obj(i, parts)
-                if obj is not None and c in self.once:
-                    again[obj] += 1
-                stream.append((self.times[i], obj, c, None, self.vals[i]))
-            repeats += sum(n - 1 for n in again.values() if n > 1)
-        fs = fields[:sc.FIELDS]
-        if state is not None and state not in fs:
-            state = None
-        r = sc.code(stream, key_fields=key_fields, state_field=state, fields=fs)
-        broken = sum((r.get("constraints") or {}).values()) + repeats
-        got = (r["bits"] + PENALTY * broken, broken)
-        self.cache[sig_] = got
-        return got
-
-    def score(self, s: dict) -> dict:
-        """A structure's loss in bits (fewer is better: minus its Bayesian score) and the invariants it breaks."""
-        self.evaluations += 1
+    def _entries(self, s: dict) -> tuple[list, list, int, int]:
+        """The structure's events as ``score.judge`` reads them, its kinds, the fields it names and its state fields."""
         gs = self.groups(s)
-        total, broken, named, states = 0.0, 0, 0, 0
-        keyed = set()
-        for cs in gs:
+        ents, seen = [], set()
+        named = states = 0
+        for n, cs in enumerate(gs):
             big = max(cs, key=lambda c: (len(self.idx[c]), c))
             st = self.state_of(s, big)
-            sig_ = tuple((c, s.get("k:" + c, self.options["k:" + c][0]), st if c == big else "") for c in cs)
-            b, k = self._kind(sig_)
-            total += b
-            broken += k
-            keyed |= set(cs)
-            named += len({p for _, k_, _ in sig_ for p in k_.split("+")}) + (1 if st else 0)
+            keys = set()
+            last: dict = {}
+            for c in cs:
+                parts = (s.get("k:" + c, self.options["k:" + c][0]) or "").split("+")
+                keys |= set(parts)
+                for i in self.idx[c]:
+                    obj = self._obj(i, parts)
+                    state = None
+                    if st and c == big and obj is not None:
+                        state = self.vals[i].get(st) or last.get(obj)
+                        last[obj] = state
+                    ents.append(sc.entry(i, self.times[i], c, n, obj, state, self.vals[i], parts))
+                seen.add(c)
+            named += len(keys) + (1 if st else 0)
             states += 1 if st else 0
         for c in self.all:
-            if c not in keyed:
-                total += self._kind(((c, "", ""),))[0]
-        prior = sc.prior(len(gs), len(keyed), named, states, len(self.all), self.n_fields)
-        return {"bits": total + prior, "broken": broken, "kinds": len(gs)}
+            if c not in seen:
+                ents += [sc.entry(i, self.times[i], c, vals=self.vals[i]) for i in self.idx[c]]
+        return ents, gs, named, states
+
+    def reference(self) -> dict:
+        """What the inference's own structure shows a structure must not break (``score.reference``): its classes that
+        come once an object (``once``) and each class's lifecycle."""
+        if self._ref is None:
+            got = sc.reference(self._entries(self.own())[0])
+            got["once"] = sorted(set(got["once"]) | self.once)
+            self._ref = got
+        return self._ref
+
+    def score(self, s: dict) -> dict:
+        """A structure's loss in bits (fewer is better: minus projinfer's shared score of a structure, ``score.judge``)
+        and the events breaking an invariant (``broken``)."""
+        self.evaluations += 1
+        key = key_of(s)
+        got = self.cache.get(key)
+        if got is None:
+            ents, gs, named, states = self._entries(s)
+            keyed = {c for cs in gs for c in cs}
+            prior = sc.prior(len(gs), len(keyed), named, states, len(self.all), self.n_fields)
+            j = sc.judge(ents, prior, self.reference(), fields=self.all_fields)
+            got = self.cache[key] = {"bits": j["bits"], "broken": round(j["blunt"] * j["events"]), "kinds": len(gs),
+                                     "blunt": j["blunt"], "parts": j["parts"]}
+        return got
 
     def loss(self, s: dict) -> float:
         return self.score(s)["bits"]

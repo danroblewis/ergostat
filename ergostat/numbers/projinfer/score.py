@@ -121,7 +121,7 @@ NEW = "\x00new"
 
 
 def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fields=None, fit: float = FIT,
-         windows: int = WINDOWS) -> dict:
+         windows: int = WINDOWS, detail: bool = False) -> dict:
     """The events' code length under a candidate. ``stream``: ``(time, object, kind, state, values)`` per event, in any
     order (sorted here by time): ``object`` the object it is about (None: unexplained), ``kind`` its kind of event,
     ``state`` the object's state after it (None: its kind), ``values`` ``{field: value}``. ``key_fields``: the fields
@@ -129,7 +129,12 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
     its transitions). ``fields``: the fields coded (default: the commonest ``FIELDS``).
 
     Returns ``{bits, events, raw, parts, objects, constraints}``: the scored events' bits, their number, the bits the
-    same events cost raw (no object: the null), the bits by part, the objects scored, the constraint counts."""
+    same events cost raw (no object: the null), the bits by part, the objects scored, the constraint counts.
+
+    An event may carry a sixth and a seventh element, the kind of object it is about and its index (``judge``'s
+    stream); with ``detail`` the result also holds ``scored`` (each scored event's ``(index, kind, bits, fresh)``:
+    fresh, its object first seen after the fit, the held-out prediction) and ``broken`` (each object breaking a
+    constraint other than "unborn", and its scored events)."""
     ev = sorted(stream, key=lambda x: x[0])
     if not ev:
         return {"bits": 0.0, "events": 0, "raw": 0.0, "parts": {}, "objects": 0, "constraints": {}}
@@ -172,12 +177,18 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
     attrs: set = set()
     cons: dict = {"unborn": set(), "second birth": set(), "after finished": set(), "merges": set()}
     edge = span * 0.02       # (an object first seen this near the read's start may have begun before it)
+    scored_ev: list = []     # (detail) each scored event's index, kind of object, bits, and whether its object is fresh
+    fresh: set = set()
+    per_obj: Counter = Counter()
 
     def flush_all():
         for t in (kinds, news, who, gaps, same, raw, trans, objs, how):
             t.flush()
 
-    for t, obj, kind, state, vals in ev:
+    for x in ev:
+        t, obj, kind, state, vals = x[:5]
+        pk = x[5] if detail and len(x) > 5 else None
+        ix = x[6] if detail and len(x) > 6 else None
         if w < 0 and t >= cut:
             flush_all()
             w = 0
@@ -205,6 +216,8 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
             b = r
             if scoring:
                 parts["unexplained"] += r
+                if detail:
+                    scored_ev.append((ix, pk, b, False))
         else:
             o = last.get(obj)
             if o is None:
@@ -246,6 +259,8 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                     continue
                 if o is not None and f in key_fields:
                     continue
+                if o is None and f == KEY:
+                    continue           # (a new object's id: its key fields are coded beside it, as values)
                 pv = o_vals.get(f)
                 if pv is None:
                     b_vals += raw.bits(f, v, literal(v))
@@ -308,6 +323,11 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
                 o[2][f] = v
             if state_field is not None and vals.get(state_field) is not None:
                 trans.add(ctx, vals[state_field])
+            if detail and scoring:
+                if ctx == NEW:
+                    fresh.add(obj)
+                per_obj[obj] += 1
+                scored_ev.append((ix, pk, b, obj in fresh))
             news.add(None, ctx == NEW)
             objs.add(None, obj)
             if ctx != NEW:
@@ -325,9 +345,13 @@ def code(stream: list[tuple], key_fields=(), state_field: str | None = None, fie
             rawbits += r
     if w < 0:                                      # (nothing after the fit: no window scored)
         return {"bits": 0.0, "events": 0, "raw": 0.0, "parts": {}, "objects": 0, "constraints": {}}
+    out_detail = {}
+    if detail:
+        out_detail = {"scored": scored_ev,
+                      "broken": {o: per_obj[o] for c, os_ in cons.items() if c != "unborn" for o in os_}}
     cons = {k: len(v) for k, v in cons.items() if v}
     bits = sum(parts.values())
-    return {"bits": bits, "events": scored, "raw": rawbits, "parts": {k: round(v, 1) for k, v in parts.items()},
+    return {**out_detail, "bits": bits, "events": scored, "raw": rawbits, "parts": {k: round(v, 1) for k, v in parts.items()},
             "objects": len(seen_obj), "constraints": cons, "starts": sorted(map(str, starts))[:20],
             "finished": sorted(map(str, finished))[:20], "attributes": sorted(attrs)[:40]}
 
@@ -355,6 +379,335 @@ def best(lengths: dict):
         return None, 0.0
     k = min(lengths, key=lambda x: (lengths[x], str(x)))
     return k, posterior(lengths)[k]
+
+
+# ---- the shared score of a whole structure (every strategy's: modelling_annealing, _crossentropy, _oneplusone,
+# _evolution_strategies, the relaxation's gradient, spsa and kiefer_wolfowitz): one code of every event, the blunt
+# invariants and the held-out prediction (docs/MODELLING2.md, "The score every strategy climbs")
+
+KEY = "\x00key"            # the field an explained event's object is coded under, whatever fields its class names it by
+FEW = 5                    # a kind of fewer objects than this, each ``COARSE_EVENTS`` events or more: a coarse key
+COARSE_EVENTS = 10
+RECORDS = 0.95             # objects of one event each at this share of a kind's keyed events or more: records
+OVERLAP = 0.3              # the share of the fewer objects two classes of a kind share, for them to meet
+ONCE = 0.9                 # a class coming once an object in this share of ten objects or more: a step of a lifecycle
+PREDICT_EVENTS = 20        # events of fresh objects a kind needs before its held-out prediction is read
+BAD = 3.0                # bits a scored event breaking an invariant costs over its raw code (dearer than unexplained)
+MOST = 6000                # events a structure is judged on at most (the newest: the same for every alternative)
+
+
+def entry(i: int, t: float, cls, kind=None, obj=None, state=None, vals: dict | None = None, key=()) -> tuple:
+    """One event as ``judge`` reads it: its index (the same event about several objects: one index), its time, its
+    class (kind of event), the kind of object and the object it is about (None, None: unexplained; a kind and no
+    object: a keyless event of that kind), its state (None: its class), its values and the fields its object is named
+    by in it (coded once, as the object's id, under ``KEY``)."""
+    return (i, t, cls, kind, obj, state, vals or {}, tuple(key))
+
+
+def reference(entries: list[tuple], lives: dict | None = None) -> dict:
+    """What the search's own structure (``entries`` under it) shows that a structure judged later must not break:
+    ``once``, the classes that come once an object in nine objects of ten (ten objects or more): a step of a lifecycle
+    (an order created, a ticket closed); ``lives``, each class of a kind of two classes or more: its lifecycle (two kept
+    apart, put in one kind, are two lifecycles merged). ``lives`` given (the search's own drafts) is taken as it is."""
+    n: Counter = Counter()
+    kinds: dict = defaultdict(set)
+    for e in entries:
+        if e[3] is None or e[4] is None:
+            continue
+        n[(e[2], e[3], e[4])] += 1
+        kinds[e[3]].add(e[2])
+    per: dict = defaultdict(list)
+    for (c, k, _), m in n.items():
+        per[(c, k)].append(m)
+    # (once an object in a kind of ten objects or more, and in every other kind that holds it: an event about an order
+    # and its courier is once an order, many times a courier)
+    ok: dict = {}
+    big: set = set()
+    for (c, _), ks in per.items():
+        ok[c] = ok.get(c, True) and sum(1 for m in ks if m == 1) >= ONCE * len(ks)
+        if len(ks) >= 10:
+            big.add(c)
+    once = sorted(c for c, v in ok.items() if v and c in big)
+    if lives is None:
+        homes = Counter(c for cs in kinds.values() for c in cs)
+        lives = {c: str(k) for k, cs in kinds.items() if len(cs) >= 2 for c in cs if homes[c] == 1}
+    return {"once": once, "lives": dict(lives)}
+
+
+def _apart(by_cls: dict, per: Counter) -> float:
+    """The events of a kind of several classes that are not one kind of object: classes joined where their objects
+    meet (``OVERLAP`` of the fewer's), the events of every class outside the largest such component (kinds whose
+    objects never meet), and in it half the events of objects only one class names (a join that names nothing)."""
+    cs = sorted(by_cls, key=str)
+    up = {c: c for c in cs}
+
+    def find(x):
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+    for i, a in enumerate(cs):
+        for b in cs[i + 1:]:
+            A, B = by_cls[a], by_cls[b]
+            if A and B and len(A & B) / min(len(A), len(B)) >= OVERLAP:
+                up[find(a)] = find(b)
+    ev = {c: sum(per[o] for o in by_cls[c]) for c in cs}
+    size: Counter = Counter()
+    for c in cs:
+        size[find(c)] += ev[c]
+    main = max(size, key=lambda r: (size[r], str(r)))
+    bad = float(sum(ev[c] for c in cs if find(c) != main))
+    inside = [c for c in cs if find(c) == main]
+    if len(inside) >= 2:
+        seen: Counter = Counter(o for c in inside for o in by_cls[c])
+        bad += 0.5 * sum(per[o] for c in inside for o in by_cls[c] if seen[o] == 1)
+    return bad
+
+
+def blunt(entries: list[tuple], ref: dict | None = None) -> dict:
+    """The invariants a structure breaks, as events: per kind of object, all of its events when it is one object (a
+    constant key), records (one event an object), or of a coarse key (fewer than ``FEW`` objects, each
+    ``COARSE_EVENTS`` events or more: a host, a channel); else its keyless events, its classes whose objects never meet
+    and its joins that name nothing (``_apart``), its objects born twice (a class of ``ref['once']`` twice in one
+    object: a key that merges objects), and the smaller lifecycles of ``ref['lives']`` merged into it (a run and its
+    rollout named by one number), or cut from it (a lifecycle split over kinds whose objects are one another's). And
+    every event no kind takes. Returns ``{bad: {kind: events}, parts: {why: events}, unexplained, events, by_kind}``."""
+    ref = ref or {}
+    once = set(ref.get("once") or ())
+    lives = ref.get("lives") or {}
+    ev_of: dict = defaultdict(set)          # kind -> its events' indices
+    keyless: Counter = Counter()
+    objs: dict = defaultdict(Counter)       # kind -> object -> its events
+    by_cls: dict = defaultdict(lambda: defaultdict(set))
+    times_: Counter = Counter()
+    cnt: dict = defaultdict(Counter)        # kind -> class -> its explained events
+    explained: set = set()
+    every: set = set()
+    for e in entries:
+        i, _, c, k, o = e[:5]
+        every.add(i)
+        if k is None:
+            continue
+        ev_of[k].add(i)
+        if o is None:
+            keyless[k] += 1
+            continue
+        explained.add(i)
+        objs[k][o] += 1
+        by_cls[k][c].add(o)
+        cnt[k][c] += 1
+        if c in once:
+            times_[(k, o, c)] += 1
+    parts: Counter = Counter()
+    bad: dict = {}
+    life_kinds: dict = defaultdict(Counter)   # lifecycle -> kind -> its events
+    for k in ev_of:
+        n = len(ev_of[k])
+        per = objs[k]
+        kd = sum(per.values())
+        for c, m in cnt[k].items():
+            if c in lives:
+                life_kinds[lives[c]][k] += m
+        # (a kind holding a step of one of the search's lifecycles is judged by its births instead: a few
+        # subscriptions living the whole record are few objects of many events, as a host is; a host's objects are
+        # each born many times)
+        life_ = any(c in lives or c in once for c in by_cls[k])
+        if n and len(per) < 2 and not life_:
+            parts["one object"] += n
+            bad[k] = n
+            continue
+        if n >= 20 and len(per) >= RECORDS * min(n, kd):
+            parts["records"] += n
+            bad[k] = n
+            continue
+        if len(per) < FEW and kd >= COARSE_EVENTS * len(per) and not life_:
+            parts["coarse key"] += n
+            bad[k] = n
+            continue
+        b = float(keyless[k])
+        parts["no key"] += keyless[k]
+        if len(by_cls[k]) >= 2:
+            a = _apart(by_cls[k], per)
+            parts["join naming nothing"] += a
+            b += a
+        twice = sum(per[o] for o in per if any(times_[(k, o, c)] >= 2 for c in by_cls[k] if c in once))
+        parts["born twice"] += twice
+        b += twice
+        life: Counter = Counter()
+        for c, m in cnt[k].items():
+            if c in lives:
+                life[lives[c]] += m
+        if len(life) >= 2:
+            # (the events of the lifecycles other than the largest)
+            m = sum(life.values()) - max(life.values())
+            parts["lifecycles merged"] += m
+            b += m
+        bad[k] = min(n, b)
+    # a lifecycle cut: one of the search's lifecycles split over kinds whose objects are one another's (its events
+    # coded twice as new objects, never as one object's next step): the smaller pieces' events
+    for lf, ks in life_kinds.items():
+        if len(ks) < 2:
+            continue
+        top = max(ks, key=lambda k: (ks[k], str(k)))
+        mine = set(objs[top])
+        for k in ks:
+            if k == top or not objs[k]:
+                continue
+            o = set(objs[k])
+            if len(o & mine) / max(1, min(len(o), len(mine))) >= OVERLAP:
+                cut = min(len(ev_of[k]) - bad.get(k, 0), ks[k])
+                if cut > 0:
+                    parts["lifecycle cut"] += cut
+                    bad[k] = bad.get(k, 0) + cut
+    unexplained = len(every - explained)
+    parts["unexplained"] += unexplained
+    return {"bad": bad, "parts": {w: round(v, 1) for w, v in parts.items() if v}, "unexplained": unexplained,
+            "events": len(every), "by_kind": {k: len(v) for k, v in ev_of.items()}}
+
+
+def judge(entries: list[tuple], prior_bits: float = 0.0, ref: dict | None = None, fields=None,
+          most: int | None = MOST) -> dict:
+    """The score every structure search climbs: one prequential code of every event together (``code``; a structure
+    cut into kinds codes the same events with the same tables, so cutting is never cheaper by itself), each explained
+    event's object named under ``KEY`` whatever fields its class names it by (a field a key in one class is coded as
+    any value in another), an event about several objects coded once with its first; plus the prior; plus the blunt
+    invariants (``blunt``) and the held-out prediction: a kind's events that break an invariant, or a kind that codes
+    its fresh objects (first seen after the fit) no shorter than raw (it predicts nothing held out), are charged as
+    unexplained (their bits under the kind replaced by their raw bits), so a structure that breaks one is never
+    cheaper than leaving its events raw, and the prior makes it dearer.
+
+    ``entries``: ``entry`` tuples. ``ref``: ``reference``'s (the search's own structure). Returns ``{bits, code,
+    prior, penalty, blunt, unexplained, predict, parts, kinds, constraints, objects, events}``: ``bits`` the total
+    (fewer is better), ``blunt`` the share of events unexplained or breaking an invariant (0 to 1), ``predict`` the
+    bits an event saved over raw on fresh objects (the held-out prediction; None when none were seen). Linear in the
+    entries (at most the newest ``most`` events)."""
+    entries = sorted(entries, key=lambda e: (e[1], e[0], str(e[3]), str(e[4])))
+    if most is not None:
+        ix = []
+        seen_i: set = set()
+        for e in reversed(entries):
+            if e[0] not in seen_i:
+                seen_i.add(e[0])
+                ix.append(e[0])
+        if len(ix) > most:
+            keep = set(ix[:most])
+            entries = [e for e in entries if e[0] in keep]
+    bl = blunt(entries, ref)
+    if fields is None:
+        # (the fields coded: the events' commonest, read from their own values, the same for every structure)
+        have = Counter(f for e in entries[:: max(1, len(entries) // 2000)] for f in e[6])
+        fields = [f for f, _ in have.most_common() if f not in SKIP and f != KEY][:FIELDS]
+    fields = [f for f in fields if f != KEY]
+    stream = []
+    done: set = set()
+    born: set = set()
+    for i, t, c, k, o, st, vals, key in entries:
+        if o is None:
+            if i in done:
+                continue
+            # (an event no kind explains, or one its kind has no key for, is coded raw, once)
+            done.add(i)
+            stream.append((t, None, c, None, vals, k, (i, True)))
+            continue
+        ok = "/".join(map(str, o)) if isinstance(o, tuple) else str(o)
+        if i in done:
+            v, first = {KEY: ok}, False
+        elif (k, o) not in born:
+            # (a new object: its key fields coded as values, its id beside them free)
+            v = dict(vals)
+            v[KEY] = ok
+            done.add(i)
+            first = True
+        else:
+            # (a key field is left out once its object is named, only when its value is the object's id or a part of
+            # it: a field called part of the key that the object does not hold is coded still)
+            toks = {ok, *ok.split("/"), *(map(str, o) if isinstance(o, tuple) else ())}
+            v = {p: x for p, x in vals.items() if p not in key or str(x) not in toks}
+            v[KEY] = ok
+            done.add(i)
+            first = True
+        born.add((k, o))
+        stream.append((t, (k, o), c, st, v, k, (i, first)))
+    fit = FIT
+    got = code(stream, fields=fields + [KEY], detail=True)
+    if not got["events"]:
+        fit = 0.0
+        got = code(stream, fields=fields + [KEY], fit=fit, detail=True)
+    nul = _raw_null(entries, fields, fit)
+    # each kind's scored events: their bits under it, and the same events' bits left raw (the null); the same of its
+    # fresh objects (first seen after the fit: the held-out prediction)
+    acc: dict = defaultdict(lambda: [0, 0.0, 0.0, 0, 0.0, 0.0])
+    for (i, first), k, b, fresh in got.get("scored") or ():
+        if k is None:
+            continue
+        a = acc[k]
+        n0 = nul.get(i, 0.0) if first else 0.0
+        a[0] += 1
+        a[1] += b
+        a[2] += n0
+        if fresh and first:     # (an event about several objects is predicted with the one its values are coded with)
+            a[3] += 1
+            a[4] += b
+            a[5] += n0
+    # the broken constraints (born twice, moving after finished, merges; not "unborn": a merge hides births): their
+    # objects' scored events, a share of each kind's
+    broke: Counter = Counter()
+    for (k, _), n in (got.get("broken") or {}).items():
+        broke[k] += n
+    penalty = 0.0
+    kinds = {}
+    predict_saved = predict_n = 0.0
+    parts = dict(bl["parts"])
+    for k, n in bl["by_kind"].items():
+        s = acc.get(k) or [0, 0.0, 0.0, 0, 0.0, 0.0]
+        share = bl["bad"].get(k, 0) / max(1, n)
+        if s[0] and broke[k]:
+            add = min(1.0 - share, broke[k] / s[0])
+            parts["constraints broken"] = round(parts.get("constraints broken", 0) + add * n, 1)
+            share += add
+        pred = None
+        if s[3]:
+            pred = (s[5] - s[4]) / s[3]
+            predict_saved += s[5] - s[4]
+            predict_n += s[3]
+            if s[3] >= PREDICT_EVENTS and pred <= 0 and share < 1.0:
+                parts["predicts nothing held out"] = round(parts.get("predicts nothing held out", 0)
+                                                           + n * (1 - share), 1)
+                share = 1.0
+        if s[0]:
+            penalty += share * (max(0.0, s[2] - s[1]) + BAD * s[0])
+        kinds[k] = {"events": n, "bad": round(share, 4), "predict": None if pred is None else round(pred, 3)}
+    N = max(1, bl["events"])
+    bad_events = bl["unexplained"] + sum(v["bad"] * v["events"] for v in kinds.values())
+    return {"bits": round(prior_bits + got["bits"] + penalty, 3), "code": round(got["bits"], 3),
+            "prior": round(prior_bits, 3), "penalty": round(penalty, 3),
+            "null": round(sum(nul.values()), 3),
+            "blunt": round(min(1.0, bad_events / N), 6), "unexplained": round(bl["unexplained"] / N, 6),
+            "predict": round(predict_saved / predict_n, 3) if predict_n else None,
+            "parts": {w: v for w, v in parts.items() if v}, "kinds": kinds,
+            "constraints": got.get("constraints") or {}, "objects": got.get("objects", 0), "events": bl["events"],
+            "scored": got.get("events", 0)}
+
+
+_NULLS: dict = {}          # the null of a set of events (each scored event's bits left raw), by the events and fields
+
+
+def _raw_null(entries: list[tuple], fields: list, fit: float) -> dict:
+    """Each scored event's bits with every event left raw (no object: the null, the same for every structure judged
+    on these events, so it is kept: a search judges hundreds of structures on one sample)."""
+    one: dict = {}
+    for e in entries:
+        one.setdefault(e[0], e)
+    key = (len(one), hash(tuple((i, e[1], e[2]) for i, e in one.items())), tuple(fields), fit)
+    got = _NULLS.get(key)
+    if got is None:
+        r = code([(e[1], None, e[2], None, e[6], None, (i, True)) for i, e in one.items()], fields=fields, fit=fit,
+                 detail=True)
+        got = {i: b for (i, _), _, b, _ in r.get("scored") or ()}
+        if len(_NULLS) >= 8:
+            _NULLS.pop(next(iter(_NULLS)))
+        _NULLS[key] = got
+    return got
 
 
 # ---- evidence of object-ness (step 5b): what an object's id has that a random field of the same values does not
