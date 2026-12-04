@@ -370,20 +370,24 @@ def next_moves(p, name: str, part: str | None = None, n: int | None = None) -> d
     rows, over = [], []
     for i, (op, args) in enumerate(cands):
         if i >= CANDIDATES:
-            over.append(" ".join([op, *args]))
+            over.append(mv.typed(op, args))
             continue
         try:
             made = mv.apply(d, op, args)
         except mv.MoveError as e:
-            rows.append({"id": " ".join([op, *args]), "move": op, "args": args, "said": f"{op} {' '.join(args)}",
+            rows.append({"id": mv.typed(op, args), "move": op, "args": args, "said": f"{op} {' '.join(args)}",
                          "kind": "design", "part": None, "verdict": "refused", "verdict_said": str(e), "verbs": []})
             continue
         r2, s2, _ = tried(made.design)
         if made.kind == "reality":
             word, said = "harder", "the test gets harder"
+        elif made.fresh:
+            word = "changed"
+            said = ("another goal is judged: a new epoch, not compared; on it: "
+                    + "; ".join((s2.get(k) or {}).get("said") or "" for k in ("missed", "offset") if s2.get(k)))
         else:
             word, said = sc.verdict(s2, now, r2 or res) if (r2 or res) is not None else ("", "")
-        rows.append({"id": " ".join([op, *args]), "move": op, "args": args, "said": made.said, "kind": made.kind,
+        rows.append({"id": mv.typed(op, args), "move": op, "args": args, "said": made.said, "kind": made.kind,
                      "part": made.part, "verdict": word, "verdict_said": said,
                      **{k: (s2.get(k) or {}).get("value") for k in sc.LOWER},
                      **{f"{k}_said": (s2.get(k) or {}).get("said") for k in sc.LOWER},
@@ -430,7 +434,7 @@ def auto(p, name: str, most: int = 3) -> list[dict]:
                 m = mv.apply(d, op, args)
             except mv.MoveError:
                 continue
-            if m.kind != "design":
+            if m.kind != "design" or m.fresh:             # (another goal judged: not comparable, never auto's)
                 continue
             r2, s2, _ = tried(m.design)
             if r2 is None:
@@ -488,11 +492,21 @@ def adopt_print(p, name: str, n: int | None = None) -> str:
                     else:
                         v[w] = theirs[w]
     out: dict = {}
-    for k in ("stocks", "flows", "goals", "blocks", "agents"):
+    changed: list[str] = []
+    for k in ("parameters", "stocks", "auxiliaries", "flows", "goals", "blocks", "agents"):
         mine = m.get(k) or {}
-        theirs = {"stocks": spec.stocks, "flows": spec.flows, "goals": spec.goals, "blocks": spec.blocks,
-                  "agents": spec.agents}[k]
-        new = {x: v for x, v in mine.items() if x not in theirs or (k == "blocks" and not _same_block(theirs[x], v))}
+        theirs = {"parameters": getattr(spec, "parameters", None) or {}, "stocks": spec.stocks,
+                  "auxiliaries": spec.auxiliaries, "flows": spec.flows, "goals": spec.goals,
+                  "blocks": spec.blocks, "agents": spec.agents}[k]
+        new = {}
+        for x, v in mine.items():
+            if x not in theirs:
+                new[x] = v
+            elif k == "blocks" and not _same_block(theirs[x], v):
+                new[x] = v
+            elif k in ("goals", "flows", "auxiliaries") and isinstance(v, dict) and (why := _changed(k, theirs[x], v)):
+                new[x] = v
+                changed.append(f"{k[:-1] if k != 'auxiliaries' else 'auxiliary'} {x} ({why})")
         if new:
             out[k] = new
     for si in (d.get("stand-ins") or {}):
@@ -510,8 +524,27 @@ def adopt_print(p, name: str, n: int | None = None) -> str:
                     f"its ask or program says so")
     if d.get("stand-ins"):
         warn.append(f"# left out, stand-ins (never adopted): {', '.join(d['stand-ins'])}")
+    if changed:
+        warn.append(f"# changed from the model's, to replace it: {', '.join(changed)}")
     head = f"# loop design {name}, step {cur['n']}: {cur.get('said')}. Not written: paste what you want into the model."
     return "\n".join([head, *warn, dump(out).rstrip()])
+
+
+def _changed(kind: str, theirs, mine: dict) -> str:
+    """How the design's goal, flow or auxiliary differs from the model's (empty: the same, words aside)."""
+    if kind == "goals":
+        part = next((f"{k}.{mine[k]}" for k in ("stock", "auxiliary", "flow") if mine.get(k)), None)
+        if part and part != str(theirs.of):
+            return f"now holds {part[part.index('.') + 1:]}"
+        if mine.get("hold") is not None and str(mine["hold"]).replace(" ", "") != str(theirs.hold).replace(" ", ""):
+            return f"hold {mine['hold']}"
+        return ""
+    if kind == "flows":
+        if (mine.get("sensor") or mine.get("sensors")) and not getattr(theirs, "sensors", None):
+            return "now measured: a sensor on it"
+        return ""
+    eq = theirs.equation.text if getattr(theirs, "equation", None) else None
+    return "its equation" if mine.get("equation") and str(mine["equation"]) != str(eq) else ""
 
 
 WORDS = ("description", "ask", "prompt", "instructions")      # a block's words: the model's kept when adopting

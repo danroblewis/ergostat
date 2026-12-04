@@ -190,6 +190,28 @@ def test_adopt_keeps_the_model_s_own_words(proj):
     assert "the controller: Kp" not in out and "Take from queue" not in out
 
 
+def test_adopt_prints_the_new_auxiliaries_parameters_and_changed_goals(proj):
+    import yaml
+    p = project(proj)
+    R.new(p, "t", "queue-short")
+    for op, args in (("add-integral", ["desk"]), ("add-cascade", []), ("add-sensor", ["arrivals", "mix=sum"])):
+        R.step(p, "t", op, args)
+    out = R.adopt_print(p, "t")
+    got = yaml.safe_load(out)
+    assert "served-rate" in got["auxiliaries"] and "queue-mixed" in got["auxiliaries"]
+    assert got["goals"]["queue-short"]["auxiliary"] == "queue-mixed"
+    assert "arrivals-ahead" in got["parameters"]
+    assert "goal queue-short (now holds queue-mixed)" in out
+    # pasted into the model, it compiles
+    m = yaml.safe_load((proj / "ergostat.yaml").read_text())
+    for k, v in got.items():
+        m.setdefault(k, {}).update(v)
+    (proj / "ergostat.yaml").write_text(yaml.safe_dump(m, sort_keys=False))
+    from ergostat import spec as S
+    spec, problems = S.read(proj / "ergostat.yaml", extremes=False)
+    assert not [x for x in problems if x.level == "error"], [x.message for x in problems if x.level == "error"]
+
+
 def test_a_block_that_decides_and_acts_stays_one_part(proj):
     (proj / "ergostat.yaml").write_text("""\
 name: triage

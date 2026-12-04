@@ -13,8 +13,10 @@ The moves, in the CLI's own words (the page and the MCP tools take the same):
 - ``tune-simc [tc=D]``: SIMC for an integrating process with dead time (Skogestad 2003): the queue taken as an
   integrator of gain k = 1 (one item per item-an-hour), θ = the valve's dead time + half the test's period; P only,
   Kc = 1/(k(τc + θ)); with an integral, τI = 4(τc + θ), its gain = ±Kc·T/τI a reading;
-- ``add-integral BLOCK [ti=D]``: a setting stock, its two-way flow, an ``integral`` on the same goal (no leak, its
-  limits [0, M]: no wind-up), and an ``expr`` Σ adding it to BLOCK's output;
+- ``add-integral BLOCK [ti=D] [relax=D]``: a setting stock, its two-way flow, an ``integral`` on the same goal (its
+  limits [0, M]: no wind-up; on a one-sided goal a leak, so it relaxes back over ``relax`` (1h) while the goal is met,
+  since a ceiling's error is never negative and the integral could otherwise only grow), and an ``expr`` Σ adding it
+  to BLOCK's output;
 - ``add-limit BLOCK max=N [rate=R] [name=N]``, ``add-delay BLOCK delay=D [name=N]``: a block after BLOCK;
 - ``use-onoff [until=V] [capacity=C]``: the controller replaced by a relay with hysteresis, times a capacity;
 - ``remove BLOCK``: the block out, what it read joined to what it commanded;
@@ -84,8 +86,10 @@ def context(d: dict) -> Context:
     if spec is None:
         raise MoveError("the design does not compile: " + "; ".join(errors[:3]))
     plan = plan_of(d, spec)
+    from .test import kept_stock
     valve, vflow = valve_of(spec, plan.goal, plan.stock)
-    return Context(spec, plan.goal, plan.every, valve, vflow, plan.stock)
+    stock = plan.stock if plan.stock in spec.stocks else (kept_stock(spec, plan.goal) or plan.stock)
+    return Context(spec, plan.goal, plan.every, valve, vflow, stock)
 
 
 def parse(words: list[str] | str) -> tuple[str, list[str]]:
@@ -103,6 +107,15 @@ def parse(words: list[str] | str) -> tuple[str, list[str]]:
     if op not in OPS:
         raise MoveError(f"no move {op!r}: the moves are {', '.join(OPS)}")
     return op, words[1:]
+
+
+def typed(op: str, args: list[str]) -> str:
+    """A move as it is typed back (``add-outer-loop wait hold="<= 2"``): a value with a space or a < or > quoted."""
+    out = [op]
+    for x in args:
+        k, eq, v = x.partition("=")
+        out.append(f'{k}="{v}"' if eq and any(c in v for c in ' <>|&;') else x)
+    return " ".join(out)
 
 
 def _kv(args: list[str]) -> tuple[list[str], dict[str, str]]:
@@ -135,7 +148,8 @@ def _num(v, what: str) -> float | int:
 
 
 def _name(d: dict, base: str) -> str:
-    taken = set(d.get("blocks") or {}) | set(d.get("stocks") or {}) | set(d.get("flows") or {}) | set(d.get("goals") or {})
+    taken = (set(d.get("blocks") or {}) | set(d.get("stocks") or {}) | set(d.get("flows") or {}) | set(d.get("goals") or {})
+             | set(d.get("auxiliaries") or {}) | set(d.get("parameters") or {}))
     if base not in taken:
         return base
     i = 2
@@ -335,15 +349,21 @@ def add_integral(d: dict, ctx: Context, args: list[str]) -> Made:
     stock, flow = _name(out, f"{name}-base"), None
     flow = _name(out, f"{stock}-moves")
     integ, total = _name(out, f"{name}-i"), _name(out, f"{name}-sum")
-    unit = (out.get("stocks") or {}).get(ctx.spec.goals[ctx.goal].of.name, {}).get("unit") or "items"
-    out.setdefault("stocks", {})[stock] = {"unit": unit, "initial": 0,
+    unit = (out.get("stocks") or {}).get(ctx.stock, {}).get("unit") or "items"
+    sided = ctx.spec.goals[ctx.goal].hold.op in ("<=", "<", ">=", ">")
+    relax = seconds(kv["relax"], "relax") if kv.get("relax") else 3600.0
+    leak = round(min(1.0, ctx.every / relax), 4) if sided and relax > 0 else 0
+    out.setdefault("stocks", {})[stock] = {"unit": f"{unit}/h", "initial": 0,
                                            "description": f"the steady part of what {name} asks for (an hour), set by {integ}"}
     out.setdefault("flows", {})[flow] = {"to": stock, "two-way": True, "description": f"each step {integ} makes"}
     out["blocks"][integ] = {"type": "integral", "goal": ctx.goal, "gain": gain, "limits": [0, most], "deadband": 0,
-                            "out": f"flow.{flow}",
-                            "description": f"integral action: each reading, adds its gain × the error (no leak; within "
-                                           f"[0, {most:g}], so it never winds up; no deadband, so it brings the stock "
-                                           f"back to the setpoint itself)"}
+                            **({"leak": leak} if leak else {}), "out": f"flow.{flow}",
+                            "description": f"integral action: each reading the goal is off, adds its gain × the error "
+                                           f"(within [0, {most:g}], so it never winds up; no deadband, so it brings the "
+                                           f"stock back to the setpoint itself)"
+                                           + (f"; each reading it is met, relaxes {leak:.0%} of the way back to 0 (a "
+                                              f"one-sided goal's error is 0 while it is met, so without it the integral "
+                                              f"could only grow)" if leak else "")}
     _insert_after(out, name, total, {"type": "expr", "in": {"p": f"block.{name}", "i": f"stock.{stock}"}, "expr": "p + i",
                                      "description": f"Σ: {name}'s correction plus the steady part"})
     said = (f"added integral action to {name} ({integ}): integral time {human(ti * 3600)} ({abs(gain):g} a reading), "
@@ -351,6 +371,9 @@ def add_integral(d: dict, ctx: Context, args: list[str]) -> Made:
     notes = [f"P leaves an offset under a steady load (y = r + d/Kp); integral action removes it. Its deadband is 0: "
              f"with the goal's tolerance as its deadband (the default) it would stop inside the band, but past the "
              f"setpoint, and a goal once off stays off until back to its setpoint",
+             *([f"the goal is one-sided: while it is met its error is 0, so an integral alone never unwinds and the "
+                f"valve would stay at what the worst moment needed (the stock drained, the load unseen); its leak "
+                f"relaxes it back over about {human(relax)} while the goal is met (relax=D to change it)"] if leak else []),
              f"its gain = Kc·T/τI = {kc:g} × {human(T * 3600)} / {human(ti * 3600)} = {abs(gain):g} a reading (written "
              f"{gain:g}: {'negative because more of the valve lowers the stock' if gain < 0 else 'positive'}; the sign "
              f"is its direction, its size its strength)"]
@@ -542,7 +565,7 @@ def add_filter(d: dict, ctx: Context, args: list[str]) -> Made:
     out = copy.deepcopy(d)
     aux = _name(out, f"{held}-seen")
     _remeasure(out, ctx, aux, {"unit": _unit(d, ctx), "equation": f"SMOOTH({kind}.{held}, {tau / 3600:.4g})",
-                               "sensor": {"manual": True},
+                               "driven-by": [f"+{kind}.{held}"], "sensor": {"manual": True},
                                "description": f"{held} as the controller sees it: smoothed over {human(tau)} (a first-order "
                                               f"filter on the sensor)"})
     return Made("add-filter", args, "design", f"filtered the measurement of {held}: smoothed over {human(tau)} before "
@@ -564,26 +587,44 @@ def add_sensor(d: dict, ctx: Context, args: list[str]) -> Made:
     if second == f"{kind}.{held}":
         raise MoveError(f"{part} is what the goal already measures")
     first = f"{kind}.{held}"
-    w = _num(kv["weight"], "weight") if kv.get("weight") else (0.5 if second.startswith("flow.") else 1)
-    if mix == "sum":
-        eq = f"{first} {'-' if w < 0 else '+'} {abs(w):g} * {second}"
-        how = f"a summer: {held} {'−' if w < 0 else '+'} {abs(w):g} × {part}"
-    elif mix == "mean":
-        eq, how = f"({first} + {second}) / 2", f"their mean"
-    else:
-        eq, how = f"{mix.upper()}({first}, {second})", f"the {'larger' if mix == 'max' else 'smaller'} of the two"
+    rate = second.startswith("flow.")
+    w = _num(kv["weight"], "weight") if kv.get("weight") else (0.5 if rate else 1)
+    if w == 0:
+        raise MoveError("add-sensor weight=0 measures nothing")
+    # (a rate is weighted in every mix, so like is mixed with like: items an hour × a parameter in hours is items)
     out = copy.deepcopy(d)
+    if rate:
+        pname = _name(out, f"{part}-ahead")
+        out.setdefault("parameters", {})[pname] = {
+            "value": abs(w), "unit": "h",
+            "description": f"how far ahead the second sensor looks: {part} × {human(abs(w) * 3600)} is what "
+                           f"{'arrives' if w > 0 else 'leaves'} in that time"}
+        scaled = f"{pname} * {second}"
+    else:
+        scaled = f"{abs(w):g} * {second}" if w != 1 and abs(w) != 1 else second
+    said2 = f"{abs(w):g} × {part}" if (rate or abs(w) != 1) else part
+    if mix == "sum":
+        eq = f"{first} {'-' if w < 0 else '+'} {scaled}"
+        how = f"a summer: {held} {'−' if w < 0 else '+'} {said2}"
+    elif mix == "mean":
+        eq, how = f"({first} + {scaled}) / 2", f"their mean: ({held} + {said2}) / 2"
+    else:
+        eq, how = (f"{mix.upper()}({first}, {scaled})",
+                   f"the {'larger' if mix == 'max' else 'smaller'} of {held} and {said2}")
+    sign = "-" if (w < 0 and mix == "sum") else "+"
     if second.startswith("flow."):                    # (a second sensor: the flow measured)
         f = out["flows"][part]
         if not f.get("sensor") and not f.get("sensors"):
             f["sensor"] = {"manual": True}
     aux = _name(out, f"{ctx.stock}-mixed")
-    _remeasure(out, ctx, aux, {"unit": _unit(d, ctx), "equation": eq, "sensor": {"manual": True},
+    _remeasure(out, ctx, aux, {"unit": _unit(d, ctx), "equation": eq, "driven-by": [f"+{first}", f"{sign}{second}"],
+                               "sensor": {"manual": True},
                                "description": f"what the controller reads: {held} and {part} mixed by {how}"})
     notes = [f"the goal now holds {aux} = {eq}; the scores still judge {ctx.stock} itself"]
-    if mix == "sum" and second.startswith("flow."):
-        notes.append(f"a rate summed with a level: {part} × {abs(w):g} h is what {'arrives' if w > 0 else 'leaves'} in "
-                     f"the next {human(abs(w) * 3600)}, so the controller acts before the {held} grows (anticipation)")
+    if rate:
+        notes.append(f"a rate mixed with a level: {part} × {abs(w):g} h is what {'arrives' if w > 0 else 'leaves'} in "
+                     f"the next {human(abs(w) * 3600)} (items, like {held}), so the controller acts before the "
+                     f"{held} grows (anticipation)")
     return Made("add-sensor", args, "design", f"added a second sensor on {part}, mixed with {held} by {how} ({aux})",
                 out, notes, part="sensor")
 
@@ -657,7 +698,7 @@ def add_cascade(d: dict, ctx: Context, args: list[str]) -> Made:
     hold = _name(out, f"{ctx.valve}-ask")
     most = _most(d, ctx, (d.get("blocks") or {}).get(_controller(d, ctx)) or {})
     out.setdefault("auxiliaries", {})[rate] = {"unit": f"{_unit(d, ctx)}/h", "equation": f"flow.{vf}",
-                                               "sensor": {"manual": True},
+                                               "driven-by": [f"+flow.{vf}"], "sensor": {"manual": True},
                                                "description": f"the inner loop's measurement: the rate {vf} goes at"}
     out["goals"][goal] = {"auxiliary": rate, "hold": "== 0", "tolerance": 0.25,
                           "description": f"the inner loop: {vf} at the rate the outer controller sets"}
@@ -701,10 +742,13 @@ def add_outer_loop(d: dict, ctx: Context, args: list[str]) -> Made:
     out["goals"][goal] = {kind: part, "hold": f"{op} {v:g}", "tolerance": round(max(abs(v) * 0.1, 0.01), 4),
                           "description": f"the outer loop: {part} {op} {v:g}"}
     g = _num(kv["gain"], "gain") if kv.get("gain") else round(0.2 * r_in / (abs(v) or 1.0), 4)
+    leak = round(min(1.0, ctx.every / 3600.0), 4) if op != "==" else 0
     out["blocks"][ctl] = {"type": "integral", "goal": goal, "gain": g, "limits": [0, round(r_in * 2, 4)],
-                          "start": r_in, "deadband": 0, "out": f"goal.{ctx.goal}",
+                          "start": r_in, "deadband": 0, **({"leak": leak, "base": r_in} if leak else {}),
+                          "out": f"goal.{ctx.goal}",
                           "description": f"the outer controller: moves goal {ctx.goal}'s setpoint by {g:g} × how far "
-                                         f"{part} is from {v:g}, each reading"}
+                                         f"{part} is from {v:g}, each reading it is off"
+                                         + (f"; while it is met, relaxes {leak:.0%} a reading back to {r_in:g}" if leak else "")}
     t = out.setdefault("test", {})
     t["goal"] = goal
     if isinstance(t.get("setpoint"), dict):
@@ -714,7 +758,9 @@ def add_outer_loop(d: dict, ctx: Context, args: list[str]) -> Made:
     t.pop("watch", None)
     return Made("add-outer-loop", args, "design", f"added an outer loop: {goal} ({part} {op} {v:g}) whose controller "
                 f"{ctl} sets {ctx.goal}'s setpoint", out,
-                [f"the test now judges the outer goal {goal}: a new epoch, since another goal is judged",
+                [f"the test now judges the outer goal {goal}: a new epoch, since another goal is judged; its test steps "
+                 f"{goal}'s own setpoint (from {v:g} to {round(v * (0.6 if op != '>=' else 1.4), 6):g} a quarter of the "
+                 f"way in), as every goal's test does",
                  f"{ctx.goal}'s setpoint starts at {r_in:g} and moves within [0, {r_in * 2:g}]"], part=ctl, fresh=True)
 
 
@@ -840,7 +886,7 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
             seen.add(k)
             uniq.append((op, args))
     if part:
-        uniq = [(op, a) for op, a in uniq if _about(op, a, ctx, d) == part]
+        uniq = [(op, a) for op, a in uniq if part in _abouts(op, a, ctx, d)]
     return uniq
 
 
@@ -868,6 +914,55 @@ def _structural_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]
     if ctx.valve and not any(isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out")))
                              for b in blocks.values()):
         out.append(("add-cascade", []))
+    out += _outer_candidates(d, ctx)
+    return out
+
+
+def _outer_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]:
+    """An outer loop on each auxiliary the kept stock drives that no goal holds and no move made (a wait by Little's
+    law): its ceiling 80% of its median over the test now (a floor 120% of it), so the outer loop has work to do."""
+    if any(isinstance(b, dict) and b.get("type") == "integral" and f"goal.{ctx.goal}" in refs(b.get("out"))
+           for b in (d.get("blocks") or {}).values()):
+        return []                                         # (it has one)
+    held = {str(g.get("auxiliary")) for g in (d.get("goals") or {}).values() if isinstance(g, dict)}
+    made = ("-seen", "-mixed", "-rate")
+    parts = [a for a, x in (d.get("auxiliaries") or {}).items() if isinstance(x, dict) and a not in held
+             and not any(a.endswith(m) or f"{m}-" in a for m in made) and f"stock.{ctx.stock}" in str(x.get("equation"))]
+    if not parts:
+        return []
+    from .test import run
+    try:
+        res = run(d)
+    except Exception:                                      # noqa: BLE001 (a test that cannot run offers no outer loop)
+        return []
+    op = ctx.spec.goals[ctx.goal].hold.op
+    out = []
+    for a in parts:
+        xs = sorted(v for v in (res.aux.get(a) or []) if v is not None and v == v and v > 0)
+        if not xs:
+            continue
+        med = xs[len(xs) // 2]
+        v = _round(med * (1.2 if op in (">=", ">") else 0.8))
+        v = float(f"{v:.2g}")
+        out.append(("add-outer-loop", [a, f"hold={'>=' if op in ('>=', '>') else '<='} {v:g}"]))
+    return out
+
+
+def _abouts(op: str, args: list[str], ctx: Context, d: dict) -> set[str]:
+    """Every part a candidate is about: the one ``_about`` names, and what else it touches (a feedforward and a
+    second sensor are about the disturbance they measure, a sensor's lag and an outer loop about the stock)."""
+    out = {_about(op, args, ctx, d)}
+    pos, kv = _kv(args)
+    if op == "add-feedforward":
+        out.add(kv.get("from") or "")
+    if op == "add-sensor" and pos:
+        out.add(pos[0])
+    if op in ("sensor-lag", "add-filter", "add-outer-loop", "add-cascade"):
+        out.add(ctx.stock)
+    if op == "add-outer-loop" and pos:
+        out.add(pos[0])
+    out.discard(None)
+    out.discard("")
     return out
 
 
@@ -890,6 +985,8 @@ def _about(op: str, args: list[str], ctx: Context, d: dict) -> str | None:
         return "sensor"
     if op in ("add-feedforward", "add-cascade"):
         return ctx.valve
+    if op == "add-outer-loop":
+        return args[0] if args else None
     return None
 
 

@@ -49,7 +49,7 @@ def test_each_move_compiles_and_runs(op, args):
 def test_add_integral_wires_a_setting_and_a_sum_and_tune_simc_matches_simc():
     made = M.apply(d0(), "add-integral", ["desk"])
     b = made.design["blocks"]
-    assert b["desk-i"]["type"] == "integral" and "leak" not in b["desk-i"] and b["desk-i"]["limits"] == [0, 30.0]
+    assert b["desk-i"]["type"] == "integral" and b["desk-i"]["leak"] == 0.0833 and b["desk-i"]["limits"] == [0, 30.0]
     assert b["desk-i"]["gain"] < 0                       # the valve drains the queue: e < 0 asks for more
     assert b["desk-sum"]["in"] == {"p": "block.desk", "i": "stock.desk-base"} and b["desk-sum"]["out"] == "block.reviewer"
     assert "out" not in b["desk"]

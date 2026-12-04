@@ -222,6 +222,7 @@ class Result:
     valve_said: str
     most: float | None = None
     one_sided: bool = True
+    aux: dict = field(default_factory=dict)      # each auxiliary's value over the test
 
     @property
     def valid(self) -> bool:
@@ -234,12 +235,30 @@ class Result:
                 "length": self.plan.length, "untested": self.plan.untested}
 
 
+def kept_stock(spec, goal: str, depth: int = 0) -> str | None:
+    """The stock a goal's loop keeps: its own, else (an outer loop's goal on an auxiliary) the stock of the goal whose
+    setpoint its controller sets, else the stock its auxiliary is driven by."""
+    g = spec.goals[goal]
+    if g.of.kind == "stock":
+        return g.of.name
+    if depth < 4:
+        for b in spec.blocks.values():
+            if b.goal == goal or any(r.kind == "goal" and r.name == goal for r in b.reads()):
+                for t in b.targets():
+                    if t.kind == "goal" and t.name in spec.goals and t.name != goal:
+                        got = kept_stock(spec, t.name, depth + 1)
+                        if got:
+                            return got
+    a = spec.auxiliaries.get(g.of.name) if g.of.kind == "auxiliary" else None
+    return next((r.name for r in (a.driven_by if a else []) if r.kind == "stock"), None)
+
+
 def valve_of(spec, goal: str, stock: str | None = None) -> tuple[str | None, str | None]:
     """The goal's valve: the machine block that moves a flow of its stock (the loop's first actuator), and that flow.
     ``stock``: the stock the loop keeps when its goal holds a measurement of it (an auxiliary: a filter's, a mix's);
     with a cascade the valve is the inner loop's, found by the stock's flows."""
     g = spec.goals[goal]
-    stock = stock or (g.of.name if g.of.kind == "stock" else None)
+    stock = stock if stock in spec.stocks else kept_stock(spec, goal)
     if stock and stock in spec.stocks:
         for f in spec.flows_of(stock):
             b = spec.actuator_of(f.name)
@@ -331,7 +350,14 @@ def run(d: dict, spec=None) -> Result:
     series = dict(ctl.rec)
     series["v"] = list(got.values.get(f"flow.{vflow}") or [None] * n) if vflow else [None] * n
     levels = {s: list(got.values.get(f"stock.{s}") or []) for s in spec.stocks}
-    invalid = list(got.invalid)
+    # (an auxiliary nothing in the loop reads, a wait kept for an outer loop to hold, may run away when what it divides
+    # by is near 0: said, never what makes the run invalid)
+    read = {str(g.of) for g in spec.goals.values()}
+    read |= {str(r) for b in spec.blocks.values() for r in b.inputs.values()}
+    read |= {r for x in (*spec.auxiliaries.values(), *spec.flows.values()) if x.equation for r in x.equation.refs}
+    unread = tuple(f"auxiliary.{a} " for a in spec.auxiliaries if f"auxiliary.{a}" not in read)
+    invalid = [x for x in got.invalid if not x.startswith(unread)] if unread else list(got.invalid)
+    aside = [x.replace(": the run blew up there", " (nothing in the loop reads it)") for x in got.invalid if x not in invalid]
     for k in ("y", "u"):
         bad = next((i for i, v in enumerate(series[k]) if v is not None and (v != v or abs(v) > 1e12)), None)
         if bad is not None:
@@ -359,15 +385,17 @@ def run(d: dict, spec=None) -> Result:
     notes += [f"{r[6:]}: read {human(s)} late (a first-order lag)" for r, s in lag.items()]
     notes += [f"{r[5:]}: noisy, ±{s:.0%} a reading (seed {seed})" for r, (s, seed) in noise.items()]
     notes += plan.said + [f"not tested: {u}" for u in plan.untested]
-    notes += [x for x in got.notes if "equation failed" in x or "clamped" in x]
+    notes += [x for x in got.notes if ("equation failed" in x or "clamped" in x) and not x.startswith(unread or ("\0",))]
+    notes += aside
     notes.append(f"missed is the share of the test goal {plan.goal} is off as the engine judges it: off once past its "
                  f"setpoint by more than its tolerance, and off until back within its setpoint")
     sided = plan.op in ("<=", "<", ">=", ">")
     if sided:
         notes.append(f"one-sided: the controller acts only {'above the ceiling' if plan.op in ('<=', '<') else 'below the floor'}; "
                      f"{'below' if plan.op in ('<=', '<') else 'above'} it the valve is off")
+    aux = {a: list(got.values.get(f"auxiliary.{a}") or []) for a in spec.auxiliaries}
     return Result(plan, times, series, levels, list(ctl.off.get(plan.goal) or []), notes, invalid, valve, valve_said,
-                  m.most if m is not None and m.form == "command" else None, sided)
+                  m.most if m is not None and m.form == "command" else None, sided, aux)
 
 
 def _kind_word(spec, block: str) -> str:

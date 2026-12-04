@@ -24,9 +24,26 @@ from .file import goal_of, refs
 
 MACHINE = ("person", "ai", "program", "external", "emit")
 _SMOOTH = re.compile(r"^\s*SMOOTH3?\(\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*,\s*([\d.]+)\s*\)\s*$")
-_SUM = re.compile(r"^\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*([+-])\s*([\d.]+)\s*\*\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*$")
-_MEAN = re.compile(r"^\s*\(\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*\+\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*\)\s*/\s*2\s*$")
-_MAXMIN = re.compile(r"^\s*(MAX|MIN)\(\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*,\s*((?:stock|auxiliary|flow)\.[a-z0-9-]+)\s*\)\s*$")
+_P = r"(?:stock|auxiliary|flow)\.[a-z0-9-]+"
+_W = r"(?:([\d.]+|[a-z][a-z0-9-]*)\s*\*\s*)?"          # a weight: a number, or a parameter's name
+_SUM = re.compile(rf"^\s*({_P})\s*([+-])\s*{_W}({_P})\s*$")
+_MEAN = re.compile(rf"^\s*\(\s*({_P})\s*\+\s*{_W}({_P})\s*\)\s*/\s*2\s*$")
+_MAXMIN = re.compile(rf"^\s*(MAX|MIN)\(\s*({_P})\s*,\s*{_W}({_P})\s*\)\s*$")
+
+
+def _weight(d: dict, w: str | None) -> float:
+    """A mix's weight as written: a number, a parameter's value, or none (1)."""
+    if not w:
+        return 1.0
+    try:
+        return float(w)
+    except ValueError:
+        p = (d.get("parameters") or {}).get(w)
+        v = p.get("value") if isinstance(p, dict) else p
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return 1.0
 
 
 def _name(ref: str) -> str:
@@ -69,13 +86,15 @@ def sensor_of(d: dict, goal: str) -> dict:
             ref = m.group(1)
         elif (m := _SUM.match(eq)) and out["mix"] is None:
             out["mix"] = {"name": name, "fn": "sum", "with": _name(m.group(4)), "sign": m.group(2),
-                          "weight": float(m.group(3))}
+                          "weight": _weight(d, m.group(3))}
             ref = m.group(1)
         elif (m := _MEAN.match(eq)) and out["mix"] is None:
-            out["mix"] = {"name": name, "fn": "mean", "with": _name(m.group(2)), "sign": "+", "weight": 0.5}
+            out["mix"] = {"name": name, "fn": "mean", "with": _name(m.group(3)), "sign": "+",
+                          "weight": _weight(d, m.group(2))}
             ref = m.group(1)
         elif (m := _MAXMIN.match(eq)) and out["mix"] is None:
-            out["mix"] = {"name": name, "fn": m.group(1).lower(), "with": _name(m.group(3)), "sign": "+", "weight": 1.0}
+            out["mix"] = {"name": name, "fn": m.group(1).lower(), "with": _name(m.group(4)), "sign": "+",
+                          "weight": _weight(d, m.group(3))}
             ref = m.group(2)
         else:
             break

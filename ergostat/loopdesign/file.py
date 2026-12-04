@@ -66,7 +66,7 @@ _Dumper.add_representer(dict, _short)
 
 
 def dump(d: dict, head: str | None = None) -> str:
-    order = [TOP, "stocks", "auxiliaries", "flows", "goals", "agents", "blocks", *DESIGN_ONLY]
+    order = [TOP, "parameters", "stocks", "auxiliaries", "flows", "goals", "agents", "blocks", *DESIGN_ONLY]
     out = {k: d[k] for k in order if k in d} | {k: v for k, v in d.items() if k not in order}
     text = yaml.dump(out, Dumper=_Dumper, sort_keys=False, width=118, allow_unicode=True, default_flow_style=None)
     return (f"# {head}\n" if head else "") + text

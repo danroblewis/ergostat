@@ -144,7 +144,10 @@ def scores(res) -> dict:
 def thresholds(res) -> dict:
     pl = res.plan
     small = pl.tolerance / 5 if pl.tolerance else max(abs(pl.r0) * 0.05, 0.05) / 5
-    return {"missed": 0.02, "offset": small, "peak": small, "settles": pl.every, "recovers": pl.every, "rebound": 0.05,
+    # (missed: more than one reading's share apart is a difference; the test is the same run each time, so a smaller
+    # one is the same, and one a reading or more apart is never called the same)
+    n = max(1, len(res.times or []))
+    return {"missed": 1.0 / n + 1e-9, "offset": small, "peak": small, "settles": pl.every, "recovers": pl.every, "rebound": 0.05,
             "swings": 1, "effort": None}
 
 
@@ -195,7 +198,9 @@ def verdict(now: dict, before: dict | None, res) -> tuple[str, str]:
     if up and down:
         return "mixed", ("mixed: " + "; ".join(now[k]["said"] for k in up[:2]) + ", but " +
                          "; ".join(now[k]["said"] for k in down[:2]))
-    return "the same", "the same, as far as the test can tell"
+    a, b = (now.get("missed") or {}).get("value"), (before.get("missed") or {}).get("value")
+    nums = f" (missed {a:.0%}, was {b:.0%})" if a is not None and b is not None else ""
+    return "the same", "the same, as far as the test can tell" + nums
 
 
 def key(s: dict) -> tuple:

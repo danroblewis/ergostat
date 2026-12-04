@@ -115,6 +115,7 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
                     valve: body_valve},
          "test": {"length": human(EVERY * 144), "every": human(EVERY)},
          "reality": {}}
+    _auxiliaries(d, spec)
     from .test import plan_of
     from .file import compile_design
     sp, errors, _ = compile_design(d)
@@ -200,7 +201,29 @@ def reduced(name: str, spec, goal: str, stand_in: bool = False) -> tuple[dict, l
         d["blocks"][valve] = vy
         if path:
             notes.append("left out, to put back by expand: " + ", ".join(f"{a[-1][5:]} ({op[4:]})" for op, a in path))
+    _auxiliaries(d, spec)
     return d, path, notes
+
+
+def _auxiliaries(d: dict, spec) -> None:
+    """The model's auxiliaries worked out from the design's own parts (a wait by Little's law from the queue and what
+    is served): kept in the design, so an outer loop can hold one (``add-outer-loop wait hold="<= 2"``); one naming a
+    part the design has not is left out."""
+    have = {f"stock.{x}" for x in d.get("stocks") or {}} | {f"flow.{x}" for x in d.get("flows") or {}}
+    aux = {}
+    for name, a in spec.auxiliaries.items():
+        if a.equation is None or not a.equation.refs or not set(a.equation.refs) <= have:
+            continue
+        body = {"unit": a.unit or "", "equation": a.equation.text}
+        if a.driven_by:
+            body["driven-by"] = [f"{'-' if a.polarity.get(str(r), 1) < 0 else '+'}{r}" for r in a.driven_by]
+        if a.description:
+            body["description"] = a.description
+        aux[name] = body
+    if aux:
+        d["auxiliaries"] = aux
+    else:
+        d.pop("auxiliaries", None)
 
 
 def _chain(spec, ctl: str, valve: str) -> list[str]:
