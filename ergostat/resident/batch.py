@@ -39,11 +39,15 @@ class Batch:
     items: list = field(default_factory=list)        # {id, state, fields, new: [events], unhandled, waiting, fresh}
     more: int = 0                                    # items beyond MOST_ITEMS
     other: list = field(default_factory=list)        # events that woke it about none of its items
+    session: str | None = None                       # a session of many: its item (it is given only what it holds)
+    slot: str | None = None                          # ... and its name for its key (login, login-2)
+    info: list = field(default_factory=list)         # messages answered by another session already: for its information
 
     @property
     def news(self) -> bool:
         """Something it has not been given: a message, an answer, an item new to it or moved since its last turn."""
-        return bool(self.messages or self.answers or any(i["new"] or i["fresh"] for i in self.items))
+        return bool(self.messages or self.answers or any(i["new"] or i["fresh"] or i.get("members_new")
+                                                         for i in self.items))
 
     def summary(self) -> dict:
         return {"turn": self.turn, "why": self.why, "seq": self.seq, "items": [i["id"] for i in self.items],
@@ -78,8 +82,9 @@ def _ev(e: dict) -> dict:
             "source": e.get("source"), "data": {k: v for k, v in d.items() if k not in SKIP_FIELDS} if isinstance(d, dict) else d}
 
 
-def answers_since(p, name: str, seq: int) -> list[dict]:
-    """The owner's answers to its asks recorded after ``seq``, each with the question it answers."""
+def answers_since(p, name: str, seq: int, session: str | None = None) -> list[dict]:
+    """The owner's answers to its asks recorded after ``seq``, each with the question it answers; ``session``: only
+    the answers to that session's own asks (a resident of many sessions: asks carry their session)."""
     evs = p.events.query(n=50, item=item_of(name), type=f"{ASKED},{ANSWERED}", after_seq=seq)
     asked = {(e.get("data") or {}).get("ask"): e.get("data") or {} for e in
              p.events.query(n=200, item=item_of(name), type=ASKED)}
@@ -89,14 +94,20 @@ def answers_since(p, name: str, seq: int) -> list[dict]:
             continue
         d = e.get("data") or {}
         q = asked.get(d.get("ask")) or {}
+        if session is not None and q.get("session") != session:
+            continue
         out.append({"ask": d.get("ask"), "item": q.get("item"), "question": q.get("question"), "verdict": d.get("verdict"),
                     "note": d.get("note") or "", "by": d.get("by") or e.get("source"), "time": e.get("time")})
     return out
 
 
-def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = None) -> Batch:
+def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = None, holds: list | None = None,
+            session: str | None = None) -> Batch:
     """The batch for a turn of resident block ``b``, from its run's input ``ctx``. ``before``: its object's fields
-    (``prior``)."""
+    (``prior``). A session of many (``holds``, ``session``): ``before`` is the session item's own fields, and it is
+    given only the items it holds, each with its members (``with:``) and its mark."""
+    if holds is not None:
+        return compose_session(p, b, ctx, before or {}, holds, session)
     from ..spec import items as its
     spec, r = p.model.spec, b.resident
     before = prior(p, b.name) if before is None else before
@@ -123,6 +134,92 @@ def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = Non
     return out
 
 
+MOST_MEMBERS = 12          # members of one held item given
+MOST_MEMBER_NEW = 3        # events since its last turn shown for one member
+MARKS = {"new": "NEW to you", "back": "BACK to you", "ended": "FROM an ended session", "failed": "FROM a failed session"}
+
+
+def members_of(p, spec, b, it, seq: int) -> list[dict]:
+    """A held item's members (its ``with:`` relations, either way): each one's id, relation, state, brief fields, and
+    what happened to it since ``seq``."""
+    from ..spec import items as its
+    from .config import relations_of
+    r = b.resident
+    if not r.with_:
+        return []
+    k = spec.items.get(r.projection)
+    got = its.related(p.events, spec, it, k) or {}
+    known = relations_of(spec, r.projection)
+    out = []
+    for name in r.with_:
+        way = (known.get(name) or ("out",))[0]
+        ids = (got.get(way) or {}).get(name) or []
+        for mid in ids[:MOST_MEMBERS]:
+            m = its.one(p.events, spec, mid)
+            if m is None:
+                continue
+            new = [_ev(e) for e in p.events.query(n=MOST_MEMBER_NEW, item=mid, after_seq=seq)] if seq else []
+            out.append({"id": mid, "relation": name, "state": m.state, "fields": _brief(m.fields), "new": new})
+    return out
+
+
+def compose_session(p, b, ctx: dict, before: dict, holds: list, session: str | None) -> Batch:
+    """A session's batch: its own items (``holds``), since its own last turn (its ``seq``), with their members, its
+    own turns unhandled and waits, what it said of each last, and each item's mark (new to it, back, from an ended or
+    failed session); the owner's messages for it (``ctx["messages"]``, already shared out) and the answers to its own
+    asks."""
+    from ..spec import items as its
+    spec = p.model.spec
+    seq = int(before.get("seq") or 0)
+    top = p.events.last_seq()
+    unhandled = before.get("unhandled") if isinstance(before.get("unhandled"), dict) else {}
+    waiting = before.get("waiting") if isinstance(before.get("waiting"), dict) else {}
+    said = before.get("said_of") if isinstance(before.get("said_of"), dict) else {}
+    marks = before.get("marks") if isinstance(before.get("marks"), dict) else {}
+    out = Batch(turn=int(before.get("turns") or 0) + 1, why=str(ctx.get("trigger") or ""), seq=top,
+                messages=list(ctx.get("messages") or []), info=list(ctx.get("info") or []),
+                answers=answers_since(p, b.name, seq, session) if seq and session else [],
+                goals=dict(ctx.get("goals") or {}), session=session, slot=before.get("slot"))
+    for iid in list(holds)[:MOST_ITEMS]:
+        it = its.one(p.events, spec, iid)
+        if it is None:
+            continue
+        new = [_ev(e) for e in p.events.query(n=MOST_NEW, item=iid, after_seq=seq)] if seq else []
+        members = members_of(p, spec, b, it, seq)
+        mark = marks.get(iid) if isinstance(marks.get(iid), dict) else None
+        out.items.append({"id": iid, "state": it.state, "fields": _brief(it.fields), "new": new,
+                          "unhandled": int(unhandled.get(iid) or 0), "waiting": waiting.get(iid),
+                          "fresh": mark is not None, "mark": mark, "said": said.get(iid),
+                          "members": members, "members_new": sum(len(m["new"]) for m in members)})
+    out.more = max(0, len(holds) - MOST_ITEMS)
+    return out
+
+
+def _mark_words(p, i: dict) -> str:
+    """An item's mark as the session reads it, with what was known of it before."""
+    m = i.get("mark") or {}
+    words = MARKS.get(m.get("mark") or "", "")
+    if not words:
+        return ""
+    if m.get("mark") == "back" and i.get("said"):
+        words += f" (you worked this before; you last said: {_said(i['said'])})"
+    elif m.get("mark") in ("ended", "failed") and m.get("from") and p is not None:
+        from ..spec import items as its
+        old = its.one(p.events, p.model.spec, m["from"])
+        f = old.fields if old is not None else {}
+        last = (f.get("said_of") or {}).get(i["id"]) if isinstance(f.get("said_of"), dict) else None
+        words += f" ({m['from']}" + (f" last said: {_said(last)}" if last else "") + \
+            (f"; its last note: {str(f['note'])[:600]}" if f.get("note") else "") + ")"
+    return words
+
+
+def _said(rec) -> str:
+    if not isinstance(rec, dict):
+        return str(rec)[:300]
+    return f"{rec.get('is')}" + (f" on {rec['on']}" if rec.get("on") else "") + \
+        (f", {rec['state']}" if rec.get("state") else "") + (f" ({rec['says']})" if rec.get("says") else "")
+
+
 def _when(t) -> str:
     try:
         return time.strftime("%H:%M:%S", time.localtime(float(t)))
@@ -130,13 +227,19 @@ def _when(t) -> str:
         return "?"
 
 
-def text(batch: Batch, name: str) -> str:
+def text(batch: Batch, name: str, p=None) -> str:
     """The batch as the session reads it: one user message."""
-    lines = [f"Turn {batch.turn} of {name} (woken by: {batch.why or 'its schedule'})."]
+    who = f"{name}, the {batch.slot} session" if batch.slot else name
+    lines = [f"Turn {batch.turn} of {who} (woken by: {batch.why or 'its schedule'})."]
     if batch.messages:
         lines += ["", "## From the owner (first: answer each with an {\"answer\": ...} line)"]
         for m in batch.messages:
             lines.append(f"- {m.get('id')} from {m.get('by') or 'owner'} at {_when(m.get('sent'))}: {m.get('text')}")
+    if batch.info:
+        lines += ["", "## From the owner, already answered by another session (for your information: do not answer it)"]
+        for m in batch.info:
+            lines.append(f"* {m.get('id')} from {m.get('by') or 'owner'}, answered by {m.get('answered_by') or 'another session'}: "
+                         f"{m.get('text')}")
     if batch.answers:
         lines += ["", "## Answers to your questions (from the Inbox)"]
         for a in batch.answers:
@@ -160,11 +263,18 @@ def text(batch: Batch, name: str) -> str:
             w = i["waiting"]
             head += f"; you said last: {w.get('is')}" + (f" on {w['on']}" if w.get("on") else "") + \
                 (f" ({w['says']})" if w.get("says") else "")
+        if i.get("mark") is not None:
+            head = head.replace(" NEW to you", "") + " " + _mark_words(p, i)
         lines.append(head)
         lines.append(f"  fields: {json.dumps(i['fields'], default=str)}")
         for e in i["new"]:
             lines.append(f"  since your last turn: {_when(e['time'])} {e['type']} from {e['source']}"
                          + (f" {json.dumps(e['data'], default=str)[:400]}" if e.get("data") else ""))
+        for m in i.get("members") or []:
+            lines.append(f"  with ({m['relation']}): {m['id']} [{m['state']}] {json.dumps(m['fields'], default=str)[:400]}")
+            for e in m["new"]:
+                lines.append(f"    since your last turn: {_when(e['time'])} {e['type']} from {e['source']}"
+                             + (f" {json.dumps(e['data'], default=str)[:300]}" if e.get("data") else ""))
     if batch.other:
         lines += ["", "## Also happened"]
         for e in batch.other:

@@ -91,6 +91,8 @@ def started(p, b, ctx: dict) -> dict:
     runs in, None until one starts), ``turn`` (its number) and ``saw`` (what the turn is given, bounded: its items and
     what is new for them; the owner's messages are given after, in its context)."""
     from . import batch as bt
+    if b.resident.many:
+        return started_many(p, b)
     try:
         before = bt.prior(p, b.name)
         got = bt.compose(p, b, ctx, before)
@@ -100,3 +102,20 @@ def started(p, b, ctx: dict) -> dict:
     return {"session": before.get("session") or None, "turn": got.turn,
             "saw": {"items": s["items"][:20], "new": s["new"], "answers": s["answers"],
                     **({"more": len(s["items"]) - 20 + got.more} if len(s["items"]) > 20 or got.more else {})}}
+
+
+def started_many(p, b) -> dict:
+    """A round's ``agent.started`` (a resident of many sessions): ``sessions``, the live sessions holding items as the
+    round begins (``session`` the first of them, for what reads one), and ``saw``: the items in its states."""
+    from ..spec import items as its
+    from ..spec.ir import SESSION
+    try:
+        _, _, got = its.in_states(p.events, p.model.spec, SESSION, ["running"], where={"role": b.name}, items=True)
+        live = sorted(i.id for i in got if i.fields.get("slot") and i.fields.get("holds"))
+        r = b.resident
+        _, _, items = its.in_states(p.events, p.model.spec, r.projection, list(r.states) or None, items=True)
+        ids = sorted(i.id for i in items)
+    except Exception as e:                       # (never a reason for a run not to start)
+        return {"saw": {"error": f"{type(e).__name__}: {e}"[:300]}}
+    return {"session": live[0] if live else None, "sessions": live,
+            "saw": {"items": ids[:20], **({"more": len(ids) - 20} if len(ids) > 20 else {})}}

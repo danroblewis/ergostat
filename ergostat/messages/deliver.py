@@ -66,6 +66,7 @@ def awaiting(p, since: float | None = None) -> list[dict]:
 def _brief(m: dict) -> dict:
     return {"id": m["id"], "text": m.get("text"), "by": m.get("by"), "sent": m.get("sent"), "about": m.get("about") or [],
             "items": sorted({t["item"] for t in m.get("routed_to") or [] if t.get("item")}),
+            "sessions": sorted({t["session"] for t in m.get("routed_to") or [] if t.get("session")}),
             "matched": m.get("matched")}
 
 

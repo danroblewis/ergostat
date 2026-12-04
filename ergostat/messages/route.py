@@ -131,7 +131,7 @@ def running(p, spec: Spec, now: float | None = None) -> list[dict]:
                 now - s["time"] > ((b.timeout if b else (s.get("data") or {}).get("timeout")) or RUN_FOR) + 60:
             continue
         r = {"run": s["id"], "block": s["item"], "started": s["time"], "items": [], "session": None, "session_id": None,
-             "live": False}
+             "live": False, "sessions": [x for x in (s.get("data") or {}).get("sessions") or [] if isinstance(x, str)]}
         cmd = (s.get("data") or {}).get("command") or {}
         if isinstance(cmd, dict) and isinstance(cmd.get("item"), str):
             r["items"].append(cmd["item"])
@@ -143,12 +143,36 @@ def running(p, spec: Spec, now: float | None = None) -> list[dict]:
             if "/" not in it or it.startswith("ergostat."):
                 continue
             d = e.get("data") or {}
-            if d.get("session_id"):                       # the run's own session, not the work it does
-                r["session"], r["session_id"], r["live"] = it, d["session_id"], bool(d.get("live"))
+            if d.get("session_id") or it.startswith("session/"):   # the run's own session(s), not the work it does
+                if it not in r["sessions"]:
+                    r["sessions"].append(it)
+                if d.get("session_id") and r["session"] is None:
+                    r["session"], r["session_id"], r["live"] = it, d["session_id"], bool(d.get("live"))
             elif it not in r["items"]:
                 r["items"].append(it)
         out.append(r)
     return out
+
+
+def holder_of(p, spec: Spec, item: str) -> tuple[str, str] | None:
+    """(the resident block, its session) for a session of a resident of many, or an item one of them holds now
+    (docs/proposals/re-entrant-residents.md 6.2); None otherwise."""
+    from ..spec import items as its
+    from ..spec.ir import SESSION
+    blocks = [b for b in spec.blocks.values() if getattr(b, "resident", None) is not None and b.resident.many]
+    if not blocks or SESSION not in spec.items:
+        return None
+    if item.startswith(SESSION + "/"):
+        it = its.one(p.events, spec, item, SESSION)
+        role = (it.fields.get("role") if it is not None else None)
+        return (role, item) if any(b.name == role for b in blocks) and it.fields.get("slot") else None
+    if not any(spec.items[b.resident.projection].matches(item) for b in blocks if b.resident.projection in spec.items):
+        return None
+    _, _, got = its.in_states(p.events, spec, SESSION, ["running"], items=True)
+    for s in got:
+        if item in (s.fields.get("holds") or []) and any(b.name == s.fields.get("role") for b in blocks):
+            return s.fields["role"], s.id
+    return None
 
 
 def acting_on(spec: Spec, ref: str) -> list[str]:
@@ -282,6 +306,12 @@ def targets(p, spec: Spec, its: list[str], parts: list[str], items: dict[str, di
         it = items.get(i)
         if it is not None and it["finished"]:
             finished.append(i)
+            continue
+        held = holder_of(p, spec, i)                 # a resident's session: the one that holds it, or the session it is
+        if held is not None:
+            on = [r for r in runs if r["block"] == held[0]]
+            for r in on or [None]:
+                out.append({"item": i, "block": held[0], "session": held[1], **({"run": r["run"]} if r else {})})
             continue
         on = [r for r in runs if i in r["items"] or r["session"] == i]   # the work on it, or the session it is
         if not on:

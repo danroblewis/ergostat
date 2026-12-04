@@ -11,7 +11,13 @@ blocks:
       handoff: 120000           # context tokens at which it writes its state and a fresh session takes over
       gap: 20s                  # the least time between turns (default 10s)
       turns-an-hour: 40         # the most turns in an hour (default 60): a breaker on a resident that spins
-```"""
+```
+
+``sessions:`` shares its items out between sessions (docs/proposals/re-entrant-residents.md, SPEC §9.3): ``by: one``
+(none: the one session, as built), ``item`` (a session each) or a field its projection declares (a session per value:
+affinity), at most ``most`` sessions holding items, ``items-each`` items in each, an idle process kept ``warm``, a
+session holding nothing ``idle`` long ended, and taken up again for its items within ``keep``. ``with:`` under
+``items:`` names relations of the projection whose items each held item is given with (its members)."""
 
 from __future__ import annotations
 
@@ -23,8 +29,14 @@ from dataclasses import dataclass
 
 from . import daemon_of
 
-KEYS = {"items", "handoff", "gap", "turns-an-hour", "description"}
-ITEM_KEYS = {"projection", "states"}
+KEYS = {"items", "handoff", "gap", "turns-an-hour", "description", "sessions"}
+ITEM_KEYS = {"projection", "states", "with"}
+SESSION_KEYS = {"by", "most", "items-each", "warm", "idle", "keep"}
+WARM = 240.0                # seconds an idle process is kept open (the prompt cache lives about 5 minutes)
+IDLE = 1800.0               # seconds a session holding nothing lives on
+KEEP = 7 * 86400.0          # seconds an ended session may be taken up again for its items
+ONE_EACH = 40               # by: one: what one session holds (the batch's own limit)
+DEFAULTS = {"one": (1, ONE_EACH), "item": (4, 1)}   # by → (most, items-each); a field: (4, 5)
 HANDOFF = 150_000           # context tokens, by default
 GAP = 10.0                  # seconds between turns, at least
 TURNS_AN_HOUR = 60
@@ -38,7 +50,25 @@ class Resident:
     handoff: int = HANDOFF
     gap: float = GAP
     turns_an_hour: int = TURNS_AN_HOUR
+    by: str = "one"                      # one | item | a field of the projection
+    most: int = 1                        # sessions holding items at once
+    items_each: int = ONE_EACH           # items one session holds at once
+    warm: float = WARM
+    idle: float | None = None            # by: one never ends for being idle
+    keep: float = KEEP
+    with_: tuple = ()                    # relations whose items come with each held item
 
+    @property
+    def many(self) -> bool:
+        """Shared out between sessions (``sessions:`` with ``by`` other than ``one``)."""
+        return self.by != "one"
+
+    def caption(self) -> str:
+        """Its sessions in words (the Blocks view's caption, the agent page's head): a session per topic, at most 3."""
+        if not self.many:
+            return ""
+        what = "item" if self.by == "item" else self.by
+        return f"a session per {what}, at most {self.most}"
 
 def command(name: str, version: str) -> str:
     """Its wrapper's command: the version is its block's definition, so a change to the block restarts the wrapper
@@ -101,9 +131,110 @@ def section(c, spec) -> None:
             c.err(f"{what}.turns-an-hour: a whole number, 1 or more", b.where, "bad-number")
             most = TURNS_AN_HOUR
         gap = c.duration(raw, "gap", what, GAP) if hasattr(raw, "at") else float(raw.get("gap") or GAP)
-        b.resident = Resident(str(proj) if proj else None, tuple(str(s) for s in states), handoff, float(gap or 0), most)
+        with_ = _with(c, b, spec, items, proj, what)
+        shared = _sessions(c, b, spec, raw, proj, what)
+        b.resident = Resident(str(proj) if proj else None, tuple(str(s) for s in states), handoff, float(gap or 0), most,
+                              **shared, with_=with_)
         version = hashlib.sha1(json.dumps({k: v for k, v in b.params.items() if k != "daemon"}, sort_keys=True,
                                           default=str).encode()).hexdigest()[:10]
         name = daemon_of(b.name)
         spec.daemons[name] = Daemon(name, command(b.name, version), concurrency=1, where=b.where)
         b.params["daemon"] = name
+    holding(spec)
+
+
+def holding(spec) -> None:
+    """The session projection's relations, for a model with a resident of many sessions (docs/proposals/
+    re-entrant-residents.md 5.1): ``holds`` (the items a session holds now, folded whole by replace; its kinds the
+    residents' projections, its inverse ``held_by`` on each) and ``parent`` (a session's parent session, its inverse
+    ``subagents``; declared only). A model with none compiles the session kind as before."""
+    from ..spec.ir import SESSION, Relation
+    kinds = sorted({b.resident.projection for b in spec.blocks.values()
+                    if getattr(b, "resident", None) is not None and b.resident.many and b.resident.projection})
+    k = spec.items.get(SESSION)
+    if not kinds or k is None:
+        return
+    k.relations = {**k.relations, "holds": Relation("holds", kinds, inverse="held_by"),
+                   "parent": Relation("parent", [SESSION], inverse="subagents")}
+    for f in ("holds", "held"):
+        k.fold.pop(f, None)                      # (replace: each hold event carries the whole list)
+    for f in ("key", "holds"):
+        if f not in k.show:
+            k.show.append(f)
+
+
+def _with(c, b, spec, items: dict, proj, what: str) -> tuple:
+    """``items.with``: relations of the projection, either way (a field it declares as a relation, or the inverse of
+    another projection's relation to it)."""
+    raw = items.get("with")
+    if raw is None:
+        return ()
+    names = [raw] if isinstance(raw, str) else raw
+    if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
+        c.err(f"{what}.items.with: a list of relations of its projection", b.where, "bad-resident")
+        return ()
+    if not proj:
+        c.err(f"{what}.items.with: needs items.projection", b.where, "bad-resident")
+        return ()
+    known = relations_of(spec, str(proj))
+    bad = [x for x in names if x not in known]
+    if bad:
+        c.err(f"{what}.items.with: {', '.join(bad)} is no relation of {proj} either way"
+              + (f" (it has: {', '.join(sorted(known))})" if known else " (it has none)"), b.where, "bad-resident")
+    return tuple(x for x in names if x in known)
+
+
+def relations_of(spec, proj: str) -> dict[str, tuple[str, str, str]]:
+    """A projection's relations both ways: name → (out | in, the projection declaring it, its field)."""
+    out: dict[str, tuple[str, str, str]] = {}
+    k = spec.items.get(proj)
+    for r in (k.relations if k else {}):
+        out[r] = ("out", proj, r)
+    for other in spec.items.values():
+        for r, rel in (other.relations or {}).items():
+            if rel.inverse and proj in rel.kinds and rel.inverse not in out:
+                out[rel.inverse] = ("in", other.name, r)
+    return out
+
+
+def _sessions(c, b, spec, raw: dict, proj, what: str) -> dict:
+    """``sessions:``, checked: the Resident's ``by``, ``most``, ``items_each``, ``warm``, ``idle`` and ``keep``."""
+    s = raw.get("sessions")
+    if s is None:
+        return {}
+    w = f"{what}.sessions"
+    if not isinstance(s, dict):
+        c.err(f"{w}: a map: by, most, items-each, warm, idle, keep", b.where, "bad-resident")
+        return {}
+    if hasattr(s, "at"):
+        for k in s:
+            if k not in SESSION_KEYS:
+                c.err(f"{w}: unknown key {k!r} (known: {', '.join(sorted(SESSION_KEYS))})", s.at(k), "bad-resident")
+    if not proj:
+        c.err(f"{w}: needs items: (nothing to share out)", b.where, "bad-resident")
+        return {}
+    by = str(s.get("by") or "one")
+    if by not in ("one", "item"):
+        k = spec.items.get(str(proj))
+        declared = set(getattr(k, "declared", {}) or {}) if k else set()
+        if by not in declared:
+            c.err(f"{w}.by: {by} is not a field {proj} declares in fields: (one, item, or a declared field; a field "
+                  f"reached only through '...': data is not declared)", b.where, "bad-resident")
+            return {}
+    most_d, each_d = DEFAULTS.get(by, (4, 5))
+    out = {"by": by}
+    for key, field, default in (("most", "most", most_d), ("items-each", "items_each", each_d)):
+        v = s.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            c.err(f"{w}.{key}: a whole number, 1 or more", b.where, "bad-number")
+            v = default
+        out[field] = v
+    if by == "item" and out["items_each"] != 1:
+        c.err(f"{w}.items-each: with by: item a session holds its one item (1)", b.where, "bad-resident")
+        out["items_each"] = 1
+    if by == "one":
+        out["most"] = 1
+    for key, default in (("warm", WARM), ("idle", None if by == "one" else IDLE), ("keep", KEEP)):
+        v = c.duration(s, key, w, default) if hasattr(s, "at") else (s.get(key) if s.get(key) is not None else default)
+        out[key] = float(v) if v is not None else None
+    return out

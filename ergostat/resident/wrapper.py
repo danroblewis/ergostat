@@ -38,6 +38,7 @@ from pathlib import Path
 from . import ASKED, HANDOFF, STARTED, STOPPED, TURN, TURNED, item_of, write_live
 from . import batch as bt
 from . import protocol
+from .rounds import TICK, Rounds
 
 HEARTBEATS = ("heartbeat", "schedule")   # a wake that gives again what stays unhandled, nothing new needed
 STARTUP = 120.0             # seconds a turn waits for the session's first line before it is taken for dead
@@ -221,11 +222,17 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
     return lines, statuses, asks
 
 
-class Wrapper:
-    def __init__(self, name: str):
+class Wrapper(Rounds):
+    def __init__(self, name: str, p=None, now=None):
         from ..session import open_project
         self.name = name
-        self.p = open_project()
+        self.p = p if p is not None else open_project()
+        self.now = now or time.time             # its clock (a test moves it): warm, idle, keep, waits
+        self.lanes: dict = {}                    # a resident of many: each session's process (rounds.Lane)
+        self.lost: set[str] = set()              # sessions whose conversation could not be taken up
+        self.put_off: set[str] = set()           # sessions whose turn was put off last round: first next round
+        self.recent_slot: dict[str, list] = {}   # each key's turns (its share of turns-an-hour)
+        self.processes_seen = 0                  # the most Claude processes it had open at once
         self.claude: Claude | None = None
         self.kept = None                         # its session's item (sessionlog.Kept)
         self.sid: str | None = None
@@ -384,6 +391,8 @@ class Wrapper:
             self.live("ready", waiting=round(wait, 1))
             if self.cancel.wait(wait):
                 return 1
+        if r.many:                                       # a resident of many sessions: a round (rounds.py)
+            return self.round(run, ctx, env)
         now = time.time()
         while self.recent and self.recent[0] < now - 3600:
             self.recent.popleft()
@@ -503,6 +512,15 @@ class Wrapper:
     def serve(self, inp=None) -> int:
         inp = inp or sys.stdin
         worker: threading.Thread | None = None
+        ticking = threading.Event()
+
+        def ticks():
+            while not ticking.wait(TICK):
+                try:
+                    self.tick()
+                except Exception as e:
+                    log(f"its timer: {type(e).__name__}: {e}")
+        threading.Thread(target=ticks, daemon=True, name="resident-tick").start()
         for line in inp:
             try:
                 m = json.loads(line)
@@ -520,8 +538,12 @@ class Wrapper:
                 self.cancel.set()
                 if self.claude is not None:
                     self.claude.kill()
+                for lane in list(self.lanes.values()):
+                    if lane.busy and lane.claude is not None:
+                        lane.claude.kill()
             elif op == "stop":
                 break
+        ticking.set()
         if worker is not None:
             worker.join(30)
         self.close("its wrapper stopped (ergostat stopping, or its block changed)")
@@ -532,6 +554,11 @@ class Wrapper:
             self.claude.close()
         if self.kept is not None and self.kept._stop is not None:
             self.kept._stop()
+        for lane in list(self.lanes.values()):          # its sessions stay: resumed when it starts again
+            if lane.claude is not None:
+                lane.claude.close()
+            if lane.kept is not None and lane.kept._stop is not None:
+                lane.kept._stop()
         self.live("stopped", why=why)
         try:
             self.add(STOPPED, {"why": why})

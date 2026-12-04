@@ -102,6 +102,9 @@ class Server:
         if name not in (self.cfg.get("actions") or []):
             return _text(f"no action {name!r} for this session", error=True)
         spec = self.spec()
+        refused = self.not_held(spec, args or {})
+        if refused:
+            return _text(refused, error=True)
         ctx = {k: self.cfg.get(k) for k in ("block", "run", "item", "workdir", "branch", "lease")}
         ctx["session"] = self.session
         try:
@@ -114,6 +117,21 @@ class Server:
             a = gt.wait(p, spec, a["id"], spec.actions[a["action"]].wait)
         return self.say(a, full and {"full": {**gt.result(full), "note": f"{full['action']} is held for the owner as "
                                               f"{full['id']}; {a['action']} was asked for in its place"}})
+
+    def not_held(self, spec, args: dict) -> str | None:
+        """A session of a resident of many (its sandbox names its ``holds``): an action whose arguments name an item
+        of the resident's projection it does not hold is refused (docs/proposals/re-entrant-residents.md 4.3). Items
+        of other projections pass: the valves the owner granted decide what may change them."""
+        holds = self.cfg.get("holds")
+        proj = self.cfg.get("projection")
+        k = spec.items.get(proj) if proj and holds is not None else None
+        if k is None:
+            return None
+        for v in args.values():
+            if isinstance(v, str) and k.matches(v.strip()) and v.strip() not in holds:
+                return (f"refused: {v.strip()} is held by another session of {self.cfg.get('resident')}, not this one "
+                        f"(you hold: {', '.join(holds) or 'nothing'}); act only on the items you hold")
+        return None
 
     def handle(self, msg: dict) -> dict | None:
         mid, method = msg.get("id"), msg.get("method", "")
