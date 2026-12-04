@@ -758,7 +758,10 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
             if kind == "transcript":
                 row = pg.locator(f".panel-kind-table tr[data-row='{item}']")
                 row.wait_for(timeout=WAIT)
-                assert pg.locator(".panel-kind-transcript").count() == 0      # (no transcript beside the list)
+                # (no transcript beside the list: the chat panel, quiet, is drawn while its query is asked and gone once
+                # it answers nothing, which may be after the sessions table's row; it must go, and stay gone)
+                pg.wait_for_selector(".panel-kind-transcript", state="detached", timeout=WAIT)
+                assert pg.locator(".panel-kind-transcript").count() == 0
                 row.locator("td").last.click()
                 pg.wait_for_url(f"**/{item}", timeout=WAIT)
                 pg.wait_for_selector(".panel-kind-transcript :text('no key in the events')", timeout=WAIT)
@@ -851,7 +854,11 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
         assert R.steps_of(p, "tonight")[-1]["by"] == "the owner"
         pg.wait_for_selector("text=step 2, the newest", timeout=WAIT)      # the whole page asked again: the head
         pg.wait_for_selector('button[data-answer="make"]', timeout=WAIT)  # Make offered again from the new step
-        pg.locator('button[data-answer="back"]').last.click()               # Back on step 0's row
+        # (a row is clicked where it is drawn: the steps table first holds every step, newest first, so no row moves
+        # under the click when its answer comes after the head's)
+        steps = pg.locator("article[data-panel='steps']")
+        steps.locator("tr[data-row='2']").wait_for(timeout=WAIT)
+        steps.locator("tr[data-row='0'] button[data-answer='back']").click()  # Back on step 0's row
         for _ in range(50):
             if len(R.steps_of(p, "tonight")) == 4:
                 break
@@ -859,7 +866,8 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
         assert R.steps_of(p, "tonight")[-1]["said"].startswith("back to step 0")
         pg.wait_for_selector("text=step 3, the newest", timeout=WAIT)
         assert "var-version" not in pg.url
-        pg.locator("td", has_text="raised desk's gain from 2 to 8").first.click()   # a step's row: the head says so
+        steps.locator("tr[data-row='3']").wait_for(timeout=WAIT)
+        steps.locator("tr[data-row='1'] td", has_text="raised desk's gain from 2 to 8").click()   # a step's row: the head says so
         pg.wait_for_selector("text=an earlier step", timeout=WAIT)
         assert settled(pg) == []
         pg.close()
