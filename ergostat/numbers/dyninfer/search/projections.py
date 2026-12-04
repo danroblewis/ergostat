@@ -34,6 +34,7 @@ import math
 from collections import Counter, defaultdict
 
 from ...projinfer import score as sc
+from ...projinfer.infer import keyable
 
 OVERLAP = 0.5           # two fields name one kind of object when this share of the fewer's values are the other's
 CATEGORICAL = 40        # a field of at most this many values may be a state field
@@ -223,10 +224,12 @@ class Profiles:
             # (whole numbers recurring all along the record are counts, not names: a desired count; a ticket's number
             # lives a while and is done)
             lvl = lvl or (spans[len(spans) // 2] >= 0.5 and _whole(list(c)))
+            # (what could name an object at all: projinfer's rule, never a time, a quantity with its unit, a fraction)
+            named = sum(1 for v in list(c)[:200] if keyable(v)) / min(200, d)
             self.profile[(f, path)] = {"share": n / max(1, nf), "uniq": d / max(1, n), "multi": multi,
                                        "coverage": len(carry[path]) / max(1, len(fams)),
                                        "span": spans[len(spans) // 2], "n": n, "distinct": d, "measured": frac,
-                                       "level": lvl}
+                                       "level": lvl, "keyable": named}
 
     def vector(self, k) -> list[float]:
         p = self.profile[k]
@@ -300,7 +303,9 @@ class Prototypes:
 
     What may be a key at all is a rule, not a vote: values that recur across kinds of event (an object's lifecycle
     crosses them), on fewer than every family (a field every event carries is the record's: a host, a request id), not
-    a measurement (a number with a fraction) nor a level (``_level``: a count read again and again), at least
+    a measurement (a number with a fraction) nor a level (``_level``: a count read again and again), what could name
+    an object at all (``projinfer.infer.keyable``: never a time, a quantity with its unit; aws-sim's readings of one
+    minute share their ``data.time`` across kinds of event, and were keyed by it), at least
     ``LEAST_OBJECTS`` of them. The prototypes order the candidates (the cheapest evidence
     first) and learn which pay."""
 
@@ -325,7 +330,7 @@ class Prototypes:
     def eligible(self, k) -> bool:
         p = self.prof.profile[k]
         return (p["distinct"] >= LEAST_OBJECTS and p["n"] >= 2 * LEAST_OBJECTS and p["multi"] >= 0.5
-                and p["coverage"] < 0.99 and p["measured"] < 0.5 and not p["level"])
+                and p["coverage"] < 0.99 and p["measured"] < 0.5 and not p["level"] and p["keyable"] >= 0.5)
 
     def keyness(self, k) -> float:
         """The share of the ``K`` nearest prototypes that are keys (0 to 1)."""

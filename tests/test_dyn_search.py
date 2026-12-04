@@ -220,3 +220,20 @@ def test_challenger_roots_change_the_projections(data, monkeypatch):
     monkeypatch.setattr(mv.Rekey, "apply_projections", lambda self, projs_, ctx_: None)
     got = schedule.challenge(ctx, [], ctx.score(ctx.system([])), schedule.Budget(None))
     assert got["challengers"] == [] and got["winner"] is None
+
+
+def test_a_time_never_keys_a_projection():
+    """Readings of one minute share their time across kinds of event (aws-sim's lb.metrics, app.metrics, load.minute):
+    a time recurs across families as a key's values do, but names no object (projinfer's ``keyable``); an id does."""
+    evs = []
+    for m in range(30):
+        t = f"2026-11-20T08:{m:02d}:00Z"
+        for fam in ("lb.metrics", "app.metrics"):
+            evs.append({"id": f"{fam}{m}", "time": 1.7e9 + 60 * m, "source": "s", "type": fam,
+                        "data": {"time": t, "pod": f"p{m % 5}"}})
+        evs.append({"id": f"h{m}", "time": 1.7e9 + 60 * m, "source": "s", "type": "heartbeat", "data": {"up": 1}})
+    ev = pj.Events(evs)
+    prof = pj.Profiles(ev)
+    proto = pj.Prototypes(prof, [], ev)
+    assert not proto.eligible(("s/lb.metrics", "data.time"))
+    assert proto.eligible(("s/lb.metrics", "data.pod"))
