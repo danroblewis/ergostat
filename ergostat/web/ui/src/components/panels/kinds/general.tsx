@@ -535,7 +535,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
         return (<>
           <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.x === "elapsed" ? "series" : d.range} styles={d.series} x={d.x}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
-            legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
+            legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} head={d.head} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
             hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
             onBrush={def.on?.drag === "window" ? setRange : undefined}

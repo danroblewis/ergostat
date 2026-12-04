@@ -237,6 +237,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                         "readout said as durations from it (0, 3h, 6h), the range its series' own (none: clock times)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
                              "its last; none"),
+        "head": ("choice", "with split: series, where each pane's head (its series' name) is said: above (none) or "
+                           "below: under its chart, a caption (small multiples: a loop design's every step); a series "
+                           "of role r is then drawn in every pane as the setpoint, a muted dash"),
         "y": ("data", "the scale: {min, max, clip, same} (same: true, every pane one scale: small multiples; clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
                       "read: a backfill recorded at once) or a number; a value above it cut, with a break, and "
                       "named under the chart)"),
@@ -447,7 +450,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
                    "range": ("window", "series"),
                    "stack": ("none", "stacked", "percent"), "nulls": ("gap", "connect", "zero"), "points": ("auto", "always"),
                    "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr"),
-                   "x": ("elapsed",)},
+                   "x": ("elapsed",), "head": ("above", "below")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},

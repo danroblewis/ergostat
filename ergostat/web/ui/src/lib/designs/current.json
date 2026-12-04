@@ -6112,21 +6112,35 @@
      "name": "3b  Every step",
      "size": "full",
      "fit": true,
-     "note": "the queue y on the same test at each step, oldest first, each step's move over its chart and every chart on one scale: scroll down to see the behaviour change as each part was added",
-     "query": {
-      "model": "all | simulate steps | as series",
-      "design": "$item",
-      "version": "$version"
-     },
+     "note": "the queue y on the same test at each step, oldest first, each step's move under its chart, the setpoint r dashed and the test's moments marked, every chart on one scale: scroll down to see the behaviour change as each part was added",
+     "query": [
+      {
+       "id": "steps",
+       "model": "all | simulate steps | as series",
+       "design": "$item",
+       "version": "$version"
+      },
+      {
+       "id": "marks",
+       "model": "all | simulate | marks | as table",
+       "design": "$item",
+       "version": "$version"
+      }
+     ],
      "draw": {
       "x": "elapsed",
       "split": "series",
+      "head": "below",
       "y": {
        "min": 0,
        "same": true
       },
       "style": "line",
       "legend": "none",
+      "marks": {
+       "query": "marks",
+       "label": "said"
+      },
       "empty": "Not tried: no step runs on its test."
      }
     },

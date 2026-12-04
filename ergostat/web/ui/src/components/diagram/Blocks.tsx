@@ -502,8 +502,9 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
   const ffAt = blocks.findIndex((b) => b.kind === "sum" && b.ff);
   const intAt = row.integral ? blocks.findIndex((b) => b.kind === "sum" && b.below === "integral") : -1;
   const lift = !compact && ffAt >= 0 ? 76 : 0;
-  const under = !compact && (intAt >= 0 || blocks.some((b) => b.kind === "inner")) ? 88 : 0;
-  const mixRoom = !compact && row.sensor?.mix ? 60 : 0;
+  const innerB = blocks.find((b) => b.kind === "inner");
+  const under = compact ? 0 : Math.max(intAt >= 0 || innerB ? 88 : 0, innerB ? innerLayout(innerB).bottom + 40 + RB.H / 2 - RB.LOW : 0);
+  const mixRoom = !compact && row.sensor?.mix ? 120 : 0;
   const xsAt = ws.map((_, i) => x0 + ws.slice(0, i).reduce((a, w) => a + w + RB.SLOT - RB.W, 0));
   const xl = xsAt[n - 1] + ws[n - 1];                 // the last actuator's right edge
   const pw = boxW(row.process?.mark);
@@ -549,7 +550,7 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
       {blocks.map((b, i) => {
         const x = xsAt[i], bw = ws[i], last = i === n - 1;
         const next = last ? cx2 - RB.SUM / 2 : xsAt[i + 1];
-        const wire = <Wire pts={[[x + bw, RB.Y], [next, RB.Y]]} dashed={b.kind === "none"} />;
+        const wire = <Wire pts={[[x + bw, RB.Y], [next, RB.Y]]} dashed={b.kind === "none"} head={!(last && oneIn)} />;
         const after = (sym: string, value: string, title: string) =>
           !compact && <Sig x={x + bw + (last ? 28 : 24)} y={RB.Y - 10} sym={sym} value={value} show={values} title={title} />;
         if (b.kind === "none") return (
@@ -596,7 +597,9 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
         : <circle cx={cx2} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />}
       {!compact && row.v && <text x={cx2 - 24} y={RB.Y - 8} className="lr-sign">{sign(row.v.sign)}</text>}
       {!compact && row.d && (
-        <g className="lr-dist" data-sig="d">
+        <g className={`lr-dist${pick ? " lr-pickable" : ""}${chosen === row.d.names[0] ? " lr-chosen" : ""}`} data-sig="d"
+          data-part={row.d.names[0]} onClick={pick ? () => pick(row.d.names[0]) : undefined} role={pick ? "button" : undefined}
+          aria-label={pick ? `Narrow the next moves to ${row.d.names[0]}` : undefined}>
           <title>{`d, what no valve controls (${row.d.names.join(", ")}): ${dv}`}</title>
           <Wire pts={[[cx2, 26], [cx2, RB.Y - RB.SUM / 2]]} light />
           <text x={cx2 + 8} y={RB.Y - 20} className="lr-sign">{row.d.signs.every((x: number) => x < 0) ? "−" : row.d.signs.every((x: number) => x > 0) ? "+" : "±"}</text>
@@ -635,7 +638,7 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
           <Box x={xs} y={low - RB.H / 2} w={boxW(sen.mark)} mark={sen.mark} fn={sen.fn} part="sensor" heavy={marked("sensor")} word={marked("sensor") ? mark!.says : undefined}
             tone={marked("sensor") ? tone : null}
             cap={sen.name} sub={[sen.rung, sen.every].filter(Boolean).join(", ")} to={null} pick={pick} chosen={chosen} />
-          {sen.mix ? <Mixed mix={sen.mix} x={Math.round((cx1 + xs) / 2)} low={low} from={xs} to={cx1} />
+          {sen.mix ? <Mixed mix={sen.mix} x={Math.round((cx1 + xs) / 2)} low={low} from={xs} to={cx1} pick={pick} chosen={chosen} />
             : <Wire pts={[[xs, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />}
           <Sig x={sen.mix ? Math.round(cx1 + ((cx1 + xs) / 2 - cx1) / 2) : Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}
             value={row.ym?.value == null ? "none yet" : `${num(row.ym.value)} at ${clock(row.ym.at)}`}
@@ -679,8 +682,9 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
 
 /** A second sensor mixed on the return path: a summer with its signs (sum), else a small block saying how (mean, max,
  *  min); the second measurement from below. */
-function Mixed({ mix, x, low, from, to }: { mix: any; x: number; low: number; from: number; to: number }) {
+function Mixed({ mix, x, low, from, to, pick, chosen }: { mix: any; x: number; low: number; from: number; to: number; pick?: Pick; chosen?: string | null }) {
   const sum = mix.fn === "sum", hw = sum ? RB.SUM / 2 : 22;
+  const k = mix.weight === 1 ? "1" : `${mix.weight} h`, sy = low + 44;
   return (
     <g className="lr-mix" data-part={mix.name}>
       <title>{`${mix.name}: ${mix.fn === "sum" ? `a summer, ${mix.sign === "-" ? "−" : "+"}${mix.weight} × ${mix.with}` : `the ${mix.fn} of the two`}`}</title>
@@ -689,55 +693,121 @@ function Mixed({ mix, x, low, from, to }: { mix: any; x: number; low: number; fr
         : <g className="lr-block"><rect x={x - hw} y={low - 14} width={hw * 2} height={28} /><text x={x} y={low + 4} textAnchor="middle" className="lr-fn">{mix.fn}</text></g>}
       {sum && <text x={x + 14} y={low - 8} className="lr-sign">+</text>}
       {sum && <text x={x + 7} y={low + 28} className="lr-sign">{mix.sign === "-" ? "−" : "+"}</text>}
-      <Wire pts={[[x, low + 52], [x, low + (sum ? RB.SUM / 2 : 14)]]} />
-      <text x={x + 10} y={low + 50} className="lr-val">{sum ? `${mix.with} × ${mix.weight}` : mix.with}</text>
+      {/* the second sensor: its own block (it reads the disturbance and weights it), from below */}
+      <Box x={x - RB.W / 2} y={sy} fn={`× ${k}`} part={mix.with} cap={`${mix.with}, measured`} sub="second sensor" to={null}
+        pick={pick} chosen={chosen} />
+      <Wire pts={[[x, sy], [x, low + (sum ? RB.SUM / 2 : 14)]]} />
       <Wire pts={[[x - hw, low], [to, low], [to, RB.Y + RB.SUM / 2]]} />
     </g>
   );
 }
 
-/** A cascade's inner loop, where it sits in the outer row: its summer, its controller, the blocks after it, its valve
- *  (and its process, when it keeps another stock), its own return, in a dashed frame named by its goal. */
+/** A cascade's inner loop, where it sits in the outer row: its summer, its controller (its integral its own block
+ *  under it, its Σ a circle), the blocks after it, its valve (and, when it keeps the stock, the stock's summer with d
+ *  from above and the process 1/s), its own return through its sensor, in a dashed frame named by its goal. */
 function innerLayout(b: any) {
-  const wc = boxW(b.controller?.mark), between = (b.between || []).map((x: any) => boxW(x.mark));
-  const sumC = 14 + RB.SUM / 2;
+  const wc = boxW(b.controller?.mark), items = (b.between || []).map((x: any) => (x.kind === "sum" ? RB.SUM : boxW(x.mark)));
+  const sumC = 52;
   let at = sumC + RB.SUM / 2 + 28;
   const ctl = at; at += wc + 28;
-  const mids = between.map((w: number) => { const x = at; at += w + 28; return x; });
-  const valve = at; at += RB.W;
+  const mids = items.map((w: number) => { const x = at; at += w + 28; return x; });
+  const wv = boxW(b.valve_mark);
+  const valve = at; at += wv;
+  let dsC = 0, proc = 0;
+  if (b.process) { at += 40; dsC = at + RB.SUM / 2; at += RB.SUM + 32; proc = at; at += RB.W; }
   const pick = at + 16;
-  return { w: pick + 14, sumC, ctl, wc, mids, between, valve, pick };
+  const top = RB.Y - RB.H / 2;
+  const iy = b.integral ? top + RB.H + 44 : 0;
+  const back = (b.integral ? iy + RB.H : top + RB.H) + 44 + RB.H / 2;
+  const bottom = back + RB.H / 2 + 40;
+  return { w: pick + 14, sumC, ctl, wc, mids, items, valve, wv, dsC, proc, pick, iy, back, bottom };
 }
 
 function InnerLoop({ b, x, compact, pick, chosen }: { b: any; x: number; compact?: boolean; pick?: Pick; chosen?: string | null }) {
-  const L = innerLayout(b), top = RB.Y - RB.H / 2, back = RB.Y + 80, cs = x + L.sumC;
+  const L = innerLayout(b), top = RB.Y - RB.H / 2, back = L.back, cs = x + L.sumC;
   const ctl = b.controller || {};
+  const ends = [L.ctl + L.wc, ...L.mids.map((m: number, k: number) => m + L.items[k])];
+  const intAt = (b.between || []).findIndex((it: any) => it.kind === "sum" && it.below === "integral");
+  const sx = x + (L.mids.length ? L.mids[L.mids.length - 1] : 0);
+  const mid = Math.round((cs + x + L.pick) / 2), sen = b.sensor || { name: b.measures, fn: "read" };
+  const pr = b.process;
   return (
     <g className="lr-inner" data-goal={b.goal}>
-      <rect x={x} y={top - 26} width={L.w} height={back + 12 - (top - 26)} className="lr-frame" />
-      {!compact && <text x={x + 6} y={back + 28} className="lr-cap">inner loop: <tspan className="lr-name">{b.goal}</tspan></text>}
+      <rect x={x} y={top - 26} width={L.w} height={L.bottom - (top - 26)} className="lr-frame" />
+      {!compact && <text x={x + 6} y={top - 32} className="lr-cap">inner loop: <tspan className="lr-name">{b.goal}</tspan></text>}
       <Wire pts={[[x, RB.Y], [cs - RB.SUM / 2, RB.Y]]} />
-      {!compact && <text x={x + 4} y={RB.Y - 22} className="lr-sym">r<tspan baselineShift="sub" className="lr-subs">i</tspan></text>}
-      {!compact && <text x={cs - 22} y={RB.Y - 8} className="lr-sign">+</text>}
+      {!compact && <text x={x + 8} y={RB.Y - 10} className="lr-sym">r<tspan baselineShift="sub" className="lr-subs">i</tspan></text>}
+      {!compact && <text x={cs - 22} y={RB.Y - 14} className="lr-sign">+</text>}
       <circle cx={cs} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
       {!compact && <text x={cs + 7} y={RB.Y + 28} className="lr-sign">−</text>}
       <Wire pts={[[cs + RB.SUM / 2, RB.Y], [x + L.ctl, RB.Y]]} />
       <Box x={x + L.ctl} y={top} w={L.wc} mark={ctl.mark} fn={ctl.fn || ""} part={ctl.block || "inner"} cap={ctl.block}
         sub={rungWords(ctl)} to={null} compact={compact} pick={pick} chosen={chosen} />
-      {[...L.mids.map((m: number, k: number) => [m, L.between[k], b.between[k]] as const)].map(([m, w, blk], k) => (
-        <g key={k}>
-          <Wire pts={[[x + (k ? L.mids[k - 1] + L.between[k - 1] : L.ctl + L.wc), RB.Y], [x + m, RB.Y]]} />
-          <Box x={x + m} y={top} w={w} mark={blk.mark} fn={blk.fn || ""} part={blk.block} cap={blk.block} sub={rungWords(blk)}
-            to={null} compact={compact} pick={pick} chosen={chosen} />
-        </g>
-      ))}
-      <Wire pts={[[x + (L.mids.length ? L.mids[L.mids.length - 1] + L.between[L.between.length - 1] : L.ctl + L.wc), RB.Y], [x + L.valve, RB.Y]]} />
-      <Box x={x + L.valve} y={top} fn={b.valve_fn || "act"} part={b.valve || "valve"} cap={b.valve} sub={`valve, ${RUNG[b.valve_rung] || b.valve_rung || ""}`}
+      {(b.between || []).map((blk: any, k: number) => {
+        const m = x + L.mids[k], w = L.items[k];
+        const wire = <Wire pts={[[x + ends[k], RB.Y], [m, RB.Y]]} />;
+        if (blk.kind === "sum") return (
+          <g key={k} data-part={blk.block} className="lr-dsum">
+            <title>{`${blk.block}: a summer`}</title>
+            {wire}
+            <circle cx={m + RB.SUM / 2} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+            {!compact && <text x={m - 10} y={RB.Y - 8} className="lr-sign">+</text>}
+            {blk.ff && <>
+              <Wire pts={[[m + RB.SUM / 2, top - 40], [m + RB.SUM / 2, RB.Y - RB.SUM / 2]]} light />
+              <text x={m + RB.SUM / 2 + 6} y={top - 30} className="lr-val">{`${blk.ff}, measured`}</text>
+            </>}
+          </g>
+        );
+        return (
+          <g key={k}>
+            {wire}
+            <Box x={m} y={top} w={w} mark={blk.mark} fn={blk.fn || ""} part={blk.block} cap={blk.block} sub={rungWords(blk)}
+              to={null} compact={compact} pick={pick} chosen={chosen} />
+          </g>
+        );
+      })}
+      {intAt >= 0 && b.integral && (() => {
+        const it = b.integral, wi = boxW(it.mark), cy = L.iy + RB.H / 2, px = x + L.ctl - 14;
+        const tx = x + L.mids[intAt] + RB.SUM / 2;
+        return (
+          <g className="lr-integral" data-part={it.block}>
+            <circle cx={px} cy={RB.Y} r={3} className="lr-dot" />
+            <Wire pts={[[px, RB.Y], [px, cy], [x + L.ctl, cy]]} />
+            <Box x={x + L.ctl} y={L.iy} w={wi} mark={it.mark} fn="" part={it.block} cap={it.block} sub="integral action, rule"
+              to={null} compact={compact} pick={pick} chosen={chosen} />
+            <Wire pts={[[x + L.ctl + wi, cy], [tx, cy], [tx, RB.Y + RB.SUM / 2]]} />
+            <text x={tx + 6} y={RB.Y + 28} className="lr-sign">+</text>
+          </g>
+        );
+      })()}
+      <Wire pts={[[x + ends[ends.length - 1] + (L.mids.length && b.between[b.between.length - 1].kind === "sum" ? 0 : 0), RB.Y], [x + L.valve, RB.Y]]} />
+      <Box x={x + L.valve} y={top} w={L.wv} mark={b.valve_mark} fword={b.valve_word} fn={b.valve_mark ? "" : b.valve_fn || "act"}
+        part={b.valve || "valve"} cap={b.valve} sub={`valve, ${RUNG[b.valve_rung] || b.valve_rung || ""}`}
         to={null} compact={compact} pick={pick} chosen={chosen} />
-      <Wire pts={[[x + L.valve + RB.W, RB.Y], [x + L.w, RB.Y]]} head={false} />
+      {pr ? <>
+        <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.dsC - RB.SUM / 2, RB.Y]]} />
+        {!compact && <text x={x + L.dsC - 24} y={RB.Y - 8} className="lr-sign">{pr.v_sign > 0 ? "+" : "−"}</text>}
+        <circle cx={x + L.dsC} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+        {!compact && pr.d?.length > 0 && (
+          <g className={`lr-dist${pick ? " lr-pickable" : ""}${chosen === pr.d[0] ? " lr-chosen" : ""}`} data-sig="d" data-part={pr.d[0]}
+            onClick={pick ? () => pick(pr.d[0]) : undefined} role={pick ? "button" : undefined}>
+            <title>{`d, what no valve controls: ${pr.d.join(", ")}`}</title>
+            <Wire pts={[[x + L.dsC, top - 56], [x + L.dsC, RB.Y - RB.SUM / 2]]} light />
+            <text x={x + L.dsC + 8} y={RB.Y - 20} className="lr-sign">{pr.d_signs.every((v: number) => v < 0) ? "−" : "+"}</text>
+            <text x={x + L.dsC - 12} y={top - 34} textAnchor="middle" className="lr-sym lr-light">d</text>
+            <text x={x + L.dsC + 8} y={top - 50} className="lr-val">{pr.d.join(", ")}</text>
+          </g>
+        )}
+        <Wire pts={[[x + L.dsC + RB.SUM / 2, RB.Y], [x + L.proc, RB.Y]]} />
+        <Box x={x + L.proc} y={top} mark={pr.mark} fn="1/s" part="process" cap={pr.name} sub={pr.says} to={null} compact={compact}
+          pick={pick ? () => pick(pr.name) : undefined} chosen={chosen === pr.name ? "process" : null} />
+        <Wire pts={[[x + L.proc + RB.W, RB.Y], [x + L.w, RB.Y]]} head={false} />
+      </> : <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.w, RB.Y]]} head={false} />}
       <circle cx={x + L.pick} cy={RB.Y} r={3} className="lr-dot" />
-      <Wire pts={[[x + L.pick, RB.Y], [x + L.pick, back], [cs, back], [cs, RB.Y + RB.SUM / 2]]} />
-      {!compact && <text x={Math.round((cs + x + L.pick) / 2)} y={back - 6} textAnchor="middle" className="lr-val">{b.measures}</text>}
+      <Wire pts={[[x + L.pick, RB.Y], [x + L.pick, back], [mid + RB.W / 2, back]]} />
+      <Box x={mid - RB.W / 2} y={back - RB.H / 2} fn={sen.fn || "read"} part={`sensor:${sen.name}`} cap={sen.name} sub="sensor"
+        to={null} compact={compact} />
+      <Wire pts={[[mid - RB.W / 2, back], [cs, back], [cs, RB.Y + RB.SUM / 2]]} />
     </g>
   );
 }

@@ -39,6 +39,7 @@ class Plan:
     untested: list[str] = field(default_factory=list)
     said: list[str] = field(default_factory=list)
     ref: str = ""                 # what y is read from: the watched stock (``test.watch``), else the goal's own part
+    unit: str = "items"           # y's unit (a wait's: h)
 
     def __post_init__(self):
         self.ref = self.ref or f"stock.{self.stock}"
@@ -132,7 +133,9 @@ def plan_of(d: dict, spec) -> Plan:
     marks.sort(key=lambda m: m["at"])
     if watch and watch != g.of.name:
         said.append(f"y is {watch}, what the loop keeps; goal {goal} judges its measurement, {g.of.name}")
-    return Plan(goal, watched, op, r0, tol, every, length, setpoint, inputs, marks, untested, said, ref)
+    part = spec.stocks.get(watched) or spec.auxiliaries.get(watched)
+    return Plan(goal, watched, op, r0, tol, every, length, setpoint, inputs, marks, untested, said, ref,
+                (getattr(part, "unit", "") or "items"))
 
 
 class _NoRecord:

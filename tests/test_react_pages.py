@@ -844,6 +844,11 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
         pg.wait_for_selector("g.lr-chosen[data-part=desk]", timeout=WAIT)
         pg.locator("g.lr-block[data-part=desk]").first.click()             # a second click lets it go
         pg.wait_for_selector("[data-chosen=part]", state="detached", timeout=WAIT)
+        pg.wait_for_selector("[data-head-below]", timeout=WAIT)             # every step: its move under its chart
+        pg.locator("g.lr-dist[data-part=arrivals] text").first.click(force=True)   # the disturbance narrows too
+        pg.wait_for_selector("[data-chosen=part]", timeout=WAIT)
+        pg.locator("g.lr-dist[data-part=arrivals] text").first.click(force=True)
+        pg.wait_for_selector("[data-chosen=part]", state="detached", timeout=WAIT)
         pg.wait_for_selector('button[data-answer="make"]', timeout=WAIT)
         pg.locator('button[data-answer="make"]').first.click()
         for _ in range(50):

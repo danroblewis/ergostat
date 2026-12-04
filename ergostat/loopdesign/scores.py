@@ -25,10 +25,14 @@ WORDS = {"missed": "missed", "offset": "offset", "settles": "settles in", "rebou
          "recovers": "recovers in", "swings": "swings", "effort": "effort"}
 
 
-def _n(x: float) -> str:
-    """An amount of items in words: "1 item", "2.4 items"."""
+def _n(x: float, unit: str = "items") -> str:
+    """An amount in y's unit, in words: "1 item", "2.4 items"; a time kept in hours as the duration it is ("38m")."""
+    if unit.strip().lower() in ("h", "hour", "hours"):
+        return human(x * 3600)
     v = f"{x:.2g}"
-    return f"{v} item" if v == "1" else f"{v} items"
+    if unit in ("item", "items"):
+        return f"{v} item" if v == "1" else f"{v} items"
+    return f"{v} {unit}"
 
 
 def _past(op: str, y: float, r: float, tol: float) -> float:
@@ -81,7 +85,7 @@ def scores(res) -> dict:
     inside = pl.op != "==" and stays_off and pl.tolerance and offset <= pl.tolerance + 1e-9
     out["offset"] = {"value": round(offset, 3),
                      "said": ("settles within its band" if offset < 1e-6 else
-                              f"settles {_n(offset)} {word}" + (f" (inside its tolerance of {pl.tolerance:g}, but the "
+                              f"settles {_n(offset, pl.unit)} {word}" + (f" (inside its tolerance of {pl.tolerance:g}, but the "
                                                                 f"goal went off and stays off until back to "
                                                                 f"{rs[-1]:g})" if inside else ""))}
     sp = [m for m in pl.marks if m["kind"] == "setpoint"]
@@ -106,7 +110,7 @@ def scores(res) -> dict:
         a = idx(load[0]["at"])
         b = idx(next((m["at"] for m in load[1:]), pl.length + 1))
         pk = max(past[a:b], default=0.0)
-        out["peak"] = {"value": round(pk, 3), "said": "holds through the load" if pk < 1e-6 else f"peaks {_n(pk)} past its band"}
+        out["peak"] = {"value": round(pk, 3), "said": "holds through the load" if pk < 1e-6 else f"peaks {_n(pk, pl.unit)} past its band"}
         rc = _for_good(ts, past, a, n)
         out["recovers"] = {"value": None if rc is None else round(rc, 1),
                            "said": "does not recover" if rc is None else ("never leaves its band" if rc == 0 else

@@ -383,8 +383,10 @@ def next_moves(p, name: str, part: str | None = None, n: int | None = None) -> d
             word, said = "harder", "the test gets harder"
         elif made.fresh:
             word = "changed"
+            ok = (s2.get("valid") or {}).get("value", True)
             said = ("another goal is judged: a new epoch, not compared; on it: "
-                    + "; ".join((s2.get(k) or {}).get("said") or "" for k in ("missed", "offset") if s2.get(k)))
+                    + ("; ".join((s2.get(k) or {}).get("said") or "" for k in ("missed", "offset") if s2.get(k)) if ok
+                       else "it does not run to the end: " + str((s2.get("valid") or {}).get("said"))))
         else:
             word, said = sc.verdict(s2, now, r2 or res) if (r2 or res) is not None else ("", "")
         rows.append({"id": mv.typed(op, args), "move": op, "args": args, "said": made.said, "kind": made.kind,

@@ -200,6 +200,11 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
         chain.append({"kind": "inner", "block": f"goal.{inner}", **r["inner"]})
         valve_block = r["inner"].get("valve")
     r["chain"] = chain
+    if inner and r["inner"].get("process"):
+        # (an outer loop over a loop that keeps the stock: the process, its valve and d are inside the inner frame; what
+        # the outer goal holds is worked out from it, drawn as its own function after the frame)
+        _outer_process(spec, r, goal)
+        return r
 
     # the valve, the process (the stock kept), the disturbance
     if stock and stock in spec.stocks:
@@ -241,15 +246,43 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
     return r
 
 
+def _outer_process(spec, r: dict, goal: str) -> None:
+    """The outer row's process when the inner loop holds the stock: the outer goal's auxiliary as a function of it (a
+    wait by Little's law), or the stock itself (an outer loop on the same stock: 1)."""
+    from ..marks import F, mk
+    of = spec.goals[goal].of
+    for k in ("valve", "v", "d"):
+        r.pop(k, None)
+    if of.kind == "auxiliary" and of.name in spec.auxiliaries:
+        a = spec.auxiliaries[of.name]
+        eq = a.equation.text if a.equation else ""
+        r["process"] = {"fn": "f(·)", "identified": True, "part": f"auxiliary.{of.name}", "name": of.name,
+                        "says": f"auxiliary{', ' + a.unit if a.unit not in ('', '1', None) else ''}",
+                        "mark": mk("auxiliary", F, "declared", f"{of.name} = {eq}")}
+        r["y"] = {**(r.get("y") or {}), "part": f"auxiliary.{of.name}", "unit": a.unit or ""}
+    else:
+        r["process"] = {"fn": "1", "identified": True, "part": str(of), "name": of.name,
+                        "says": "the inner loop's stock, as it is"}
+
+
 def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None) -> dict:
     """A cascade's inner loop, summed up for its frame: its goal, its controller's mark, the blocks between it and its
     valve, its valve, and its process when it keeps another stock than the outer loop's."""
-    from ..modelquery.control import _block, loop_row
+    from ..modelquery.control import _block, loop_row, marks_of
     spec = a.spec
     r = by_goal.get(goal) or loop_row(a, g, goal)
     blocks = d.get("blocks") or {}
     ctl = (r.get("controller") or {}).get("block")
-    out: dict = {"goal": goal, "keeps": r.get("keeps"), "controller": r.get("controller"), "between": [], "valve": None}
+    marks = marks_of(spec, a.snap)
+    out: dict = {"goal": goal, "keeps": r.get("keeps"), "controller": dict(r.get("controller") or {}), "between": [],
+                 "valve": None}
+    # (its integral as its own block under its controller, as the outer row draws one; its Σ a circle)
+    integ = next((n for n, b in blocks.items() if isinstance(b, dict) and b.get("type") == "integral"
+                  and b.get("goal") == goal and n != ctl), None)
+    setting = None
+    if integ:
+        st = next((_name(x) for x in refs(blocks[integ].get("out")) if x.startswith("flow.")), None)
+        setting = st and ((d.get("flows") or {}).get(st) or {}).get("to")
     cur = ctl
     for _ in range(16):
         nx = _next(blocks, cur, d) if cur else None
@@ -257,16 +290,40 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None) -> 
             break
         n = nx[6:]
         b = blocks.get(n) or {}
+        ins = refs(b.get("in"))
         if b.get("type") in MACHINE:
             out["valve"] = n
             got = _block(spec, g, a.snap, n, "actuator")
             out["valve_rung"], out["valve_fn"] = got["rung"], got["fn"]
+            out["valve_mark"], out["valve_word"] = got.get("mark"), got.get("word")
             break
-        if not (b.get("type") == "expr" and str(b.get("expr") or "").strip() in ("i", "p")):   # (a pass-through: not drawn)
+        if b.get("type") == "expr" and setting and f"stock.{setting}" in ins:
+            out["between"].append({"kind": "sum", "block": n, "signs": ["+", "+"], "below": "integral"})
+        elif b.get("type") == "expr" and any(x.startswith("flow.") for x in ins):
+            out["between"].append({"kind": "sum", "block": n, "signs": ["+", "+"], "ff": next(
+                _name(x) for x in ins if x.startswith("flow."))})
+        elif not (b.get("type") == "expr" and str(b.get("expr") or "").strip() in ("i", "p")):   # (a pass-through)
             out["between"].append(_block(spec, g, a.snap, n, "actuator"))
         cur = n
+    if integ and any(x.get("below") == "integral" for x in out["between"]):
+        out["integral"] = {"block": integ, "mark": marks.get(integ), "rung": "rule"}
+        out["controller"]["also"] = [x for x in (out["controller"].get("also") or []) if x.get("block") != integ]
     of = spec.goals[goal].of
     out["measures"] = of.name
-    if of.kind == "stock" and of.name != outer_stock:
-        out["process"] = of.name
+    kept = of.name if of.kind == "stock" else None
+    if kept is None and of.kind == "auxiliary":            # (a measurement of the stock: a filter's, a mix's)
+        kept = (d.get("test") or {}).get("watch") if goal == goal_of(d) else None
+    if kept and kept in spec.stocks:
+        from .test import inputs_of
+        ds = [n for n in inputs_of(spec) if kept in (spec.flows[n].source, spec.flows[n].target)]
+        vflow = next((f.name for f in spec.flows_of(kept) if (m := spec.actuator_of(f.name)) is not None
+                      and m.name == out["valve"]), None)
+        unit = spec.stocks[kept].unit or ""
+        from ..marks import ONE_OVER_S, mk
+        out["process"] = {"name": kept, "says": f"stock{', ' + unit if unit not in ('', '1') else ''}",
+                          "mark": mk("stock", ONE_OVER_S, "structural", "a stock: an integrator of its flows", linear=True),
+                          "v_sign": (1 if vflow and spec.flows[vflow].target == kept else -1), "flow": vflow,
+                          "d": ds, "d_signs": [1 if spec.flows[n].target == kept else -1 for n in ds]}
+    t = spec.measured(of.kind).get(of.name)
+    out["sensor"] = {"name": of.name, "fn": "read" if t is not None and t.sensors else "measure"}
     return out

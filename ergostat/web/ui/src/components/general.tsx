@@ -1208,9 +1208,10 @@ export function stackedOn(series: TSeries[], isStacked: (s: TSeries) => boolean,
 }
 
 /** `split: series`: a pane's head, its series' name, unit and value now ("round · count · now 2"). */
-const seriesHead = (s: TSeries) => {
+const seriesHead = (s: TSeries, elapsed = false) => {
   const last = numbers(s.values).slice(-1)[0];
-  return [s.name, s.unit === "s" ? null : s.unit, last != null ? `now ${inUnitSaid(last, s.unit)}` : null].filter(Boolean).join(" · ");
+  // (x: elapsed, a test's run: no "now", its last value is where the test ended, not a reading now)
+  return [s.name, s.unit === "s" ? null : s.unit, last != null && !elapsed ? `now ${inUnitSaid(last, s.unit)}` : null].filter(Boolean).join(" · ");
 };
 
 /** `range: series`: the times its series hold, from the first to the last (a bar's half step beyond each end, so
@@ -1253,6 +1254,8 @@ interface ChartProps {
   x?: string;
   /** same: every pane one scale (small multiples read against each other: a loop design's every step) */
   legend?: string; y?: { min?: number; max?: number; clip?: unknown; same?: boolean };
+  /** `split: series`: each pane's head over it (the default) or `below` it (small multiples: a caption under each) */
+  head?: string;
   band?: Band | null; marks?: Mark[]; delta?: boolean;
   limits?: string; exclude?: { first?: number; at?: number[]; say?: string };
   /** when the controller ran (response mode's effort bar) */
@@ -1344,13 +1347,15 @@ export function TimeChartView(given: ChartProps) {
   // (another query's y or u: a step before, drawn beside it in the same pane, in its own ink: its `series` style)
   const also = (rl: string, one?: TSeries) => p.series.filter((s) => s.role === rl && s !== one);
   const e = role("e") ?? (y ? { ...y, role: "e", name: "e", values: errorOf(y, r) } : undefined);
+  // (split: series with a series of role r: the setpoint, drawn in every pane as a muted dash where it stepped)
+  const spr = p.split === "series" && !response ? r : undefined;
   const drawnAll: PaneDraw[] = response
     ? [
       ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r, ...also("y", y)].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
       ...(u ? [{ key: "u", head: "u", height: elapsed ? 64 : 52, series: [u, ...(elapsed ? also("u", u) : [])], kind: elapsed ? "level" : "count", unit: "", role: "u" }] : []),
     ]
-    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
+    : panes(p.series.filter((s) => s !== spr), p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0], elapsed)
         : p.split === "unit" ? unitWord(pn.unit)
         : [pn.unit && pn.unit !== "s" ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
@@ -1395,7 +1400,7 @@ export function TimeChartView(given: ChartProps) {
     const cut = lim ? null : clipTop(vals, p.y?.clip);
     const bandOn = d.key === bandPane && p.band ? p.band : null;
     const rBand = d.role === "yr" ? r?.band : undefined;
-    const extra = [...sameAll, ...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
+    const extra = [...sameAll, ...(spr ? numbers(spr.values) : []), ...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
       ...(bandOn?.lo != null && bandOn?.hi != null ? [bandOn.lo, bandOn.hi] : [])];
     const sc = scaleOf(lim ? kept : vals.filter((v) => cut == null || v <= cut), p.y, extra, lim ? Math.max(lim.hi, ...kept) * 1.08 : cut);
     const Y = (v: number) => base - ((base - top) * (Math.max(sc.lo, Math.min(sc.hi, v)) - sc.lo)) / (sc.hi - sc.lo || 1);
@@ -1431,7 +1436,7 @@ export function TimeChartView(given: ChartProps) {
     }
     const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
     // (elapsed: a test's setpoint steps, so r is drawn as it moved, a muted dash stepping where it changed)
-    const rMoved = elapsed && d.role === "yr" && r && new Set(numbers(r.values)).size > 1;
+    const rMoved = elapsed && (d.role === "yr" || !!spr) && r && new Set(numbers(r.values)).size > 1;
     if (rMoved) {
       const pts = r!.times.map((t, i) => [t, r!.values[i]] as const).filter(([, v]) => v != null) as [number, number][];
       const dd = pts.map(([t, v], i) => (i ? `H ${X(t)} V ${Y(v)}` : `M ${X(t)} ${Y(v)}`)).join(" ") + ` H ${G + plotW}`;
@@ -1636,9 +1641,10 @@ export function TimeChartView(given: ChartProps) {
     if (drag && Math.abs(drag.b - drag.a) > 4) parts.push(<rect key="brush" className="tc-brushing" data-brushing x={Math.min(drag.a, drag.b)} y={0} width={Math.abs(drag.b - drag.a)} height={H} />);
     return (
       <div key={d.key} className="tc-pane" data-pane={d.key} data-kind={d.kind}>
-        {!d.role && <p className="tc-head small muted">{d.head}</p>}
+        {!d.role && p.head !== "below" && <p className="tc-head small muted">{d.head}</p>}
         {lim && <p className="tc-head small" data-limits>mean {fmt(lim.mean)}{d.unit ? ` ${d.unit}` : ""} · limits {fmt(lim.lo)} to {fmt(lim.hi)}</p>}
         <svg role="img" aria-label={`${p.label}: ${d.head}`} width={width} height={H} viewBox={`0 0 ${width} ${H}`}>{parts}</svg>
+        {!d.role && p.head === "below" && <p className="tc-head tc-head-below small muted" data-head-below>{d.head}</p>}
       </div>
     );
   });

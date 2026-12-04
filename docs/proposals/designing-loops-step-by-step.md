@@ -716,7 +716,7 @@ stocks:
   queue: {unit: items, initial: 4, sensor: {manual: true}, description: "items waiting for review"}
   backlog: {unit: items, initial: 2, sensor: {manual: true}, description: "items waiting to be filed away"}
 auxiliaries:
-  wait: {unit: h, equation: "ZIDZ(stock.queue, flow.served)", driven-by: [+stock.queue, -flow.served],
+  wait: {unit: h, equation: "stock.queue / MAX(flow.served, 0.5)", driven-by: [+stock.queue, -flow.served],
          description: "how long an item waits, by Little's law"}
 flows:
   arrivals: {to: queue, rate: 4, description: "items arriving for review, about 4 an hour"}

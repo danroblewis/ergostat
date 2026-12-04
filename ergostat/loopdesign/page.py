@@ -207,7 +207,18 @@ def steps_rows():
             ys = res.series["y"]
             r[n] = None if i >= len(ys) or ys[i] is None else round(float(ys[i]), 6)
         rows.append(r)
-    return Rows("simulate", cols, rows, doc={"label": "every step", "steps": names, "result": runs[-1]})
+    return Rows("simulate", cols, rows, doc={"label": "every step", "steps": names, "result": runs[-1],
+                                            "unit": _unit_of(load_text(shown[-1]["yaml"]), runs[-1])})
+
+
+def _unit_of(d: dict, res) -> str:
+    """The unit of what the test watches (y): its stock's or auxiliary's, as the design writes it."""
+    name = res.plan.stock
+    for k in ("stocks", "auxiliaries"):
+        x = (d.get(k) or {}).get(name)
+        if isinstance(x, dict) and x.get("unit"):
+            return str(x["unit"])
+    return "items"
 
 
 def as_series(rows, shown: list[str] | None) -> dict:
@@ -217,8 +228,13 @@ def as_series(rows, shown: list[str] | None) -> dict:
         return {"shape": "series", "times": [], "step": 0, "series": [], "unit": "", "empty": doc.get("empty") or "no run"}
     if doc.get("steps"):                                     # (simulate steps: a level series a step, its words its name)
         times = [r["time"] for r in rows.rows]
-        out = [{"name": n, "values": [r[n] for r in rows.rows], "kind": "level", "reading": "y", "unit": "items"}
+        unit = doc.get("unit") or "items"
+        out = [{"name": n, "values": [r[n] for r in rows.rows], "kind": "level", "reading": "y", "unit": unit}
                for n in doc["steps"]]
+        res = doc.get("result")                              # (the setpoint r of the newest step's test, in every pane)
+        if res is not None:
+            out.append({"name": "r", "values": [None if v is None else round(float(v), 6) for v in res.series["r"]][
+                :len(times)], "role": "r", "kind": "level", "reading": "r", "unit": unit})
         return {"shape": "series", "times": times, "step": times[1] - times[0] if len(times) > 1 else 0, "series": out,
                 "unit": "", "x": "elapsed"}
     times = [r["time"] for r in rows.rows]

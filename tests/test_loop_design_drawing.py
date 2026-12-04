@@ -81,10 +81,13 @@ def test_simulate_steps_answers_a_series_a_step_oldest_first(live):
     got = ask(live, {"text": "all | simulate steps | as series", "design": "c"},
               {"text": "all | simulate steps | as series", "design": "c", "version": "2"},
               {"text": "all | simulate steps | as series"})
-    names = [s["name"] for s in got["0"]["series"]]
+    names = [s["name"] for s in got["0"]["series"] if s.get("role") != "r"]
     assert len(names) == 6 and names[0].startswith("step 0: ") and names[1].startswith("step 1: added integral action")
     assert got["0"]["x"] == "elapsed" and got["0"]["times"][-1] == 12 * 3600
-    assert len(got["1"]["series"]) == 3                            # as far as the step shown
+    r = [s for s in got["0"]["series"] if s.get("role") == "r"]   # the setpoint, drawn in every step's chart
+    assert len(r) == 1 and r[0]["values"][0] == 10 and r[0]["values"][-1] == 6
+    assert all(s["unit"] == "items" for s in got["0"]["series"])
+    assert len(got["1"]["series"]) == 3 + 1                        # as far as the step shown, and r
     assert got["2"]["series"] == [] and "needs a loop design" in got["2"]["empty"]
 
 
