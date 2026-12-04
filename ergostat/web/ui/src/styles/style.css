@@ -1422,3 +1422,9 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .sg-scroll.more-left::before { left: 0; z-index: 1; background: linear-gradient(to left, transparent, var(--bg)); }
 .sg-scroll .sg-more { position: absolute; right: 0; bottom: 0; z-index: 2; font-size: var(--text-sm); color: var(--accent);
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-menu); padding: 0 var(--sp-1); cursor: pointer; }
+/* a loop design's row (loopdesign/drawing.py): a cascade's inner loop in a dashed frame; a part a click narrows the
+   next moves to, chosen in the accent (interaction only, invariant 13) */
+svg.lr .lr-frame { fill: none; stroke: var(--ink-2-line); stroke-width: 1; stroke-dasharray: 5 4; }
+svg.lr .lr-pickable { cursor: pointer; }
+svg.lr .lr-pickable:hover rect { stroke-width: 2.5; }
+svg.lr .lr-chosen rect { stroke: var(--accent); stroke-width: 2.5; }

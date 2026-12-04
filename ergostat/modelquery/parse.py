@@ -689,8 +689,9 @@ class _Parser:
                 a["names"].append(self.value("a relation's name"))
         elif name == "field":
             a["path"] = self.value("the field, and its part (field review.findings)")
-        elif name == "simulate":                      # a loop design's test (loopdesign/page.py): simulate [before]
+        elif name == "simulate":                      # a loop design's test (loopdesign/page.py): simulate [before | steps]
             a["before"] = self.word("before")
+            a["steps"] = not a["before"] and self.word("steps")
         elif name == "candidates":                    # ... and its next moves: candidates [PART] (none, or empty: all)
             if self.tok.kind in ("word", "string", "var") and not self.member_ends():
                 a["part"] = self.value("a block of the design")

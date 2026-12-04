@@ -835,6 +835,12 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
         pg.wait_for_selector(".time-chart[data-mode=response]", timeout=WAIT)
         pg.wait_for_selector("[data-ink=light]", timeout=WAIT)              # the step before, beside now
         assert "3h" in pg.locator(".tc-xaxis").first.inner_text()           # x: elapsed, said as durations
+        pg.wait_for_selector("text=step 0: the canonical loop", timeout=WAIT)  # every step: a chart a step
+        pg.locator("g.lr-block[data-part=desk]").first.click()             # a click on a block narrows the next moves
+        pg.wait_for_selector("[data-chosen=part]", timeout=WAIT)
+        pg.wait_for_selector("g.lr-chosen[data-part=desk]", timeout=WAIT)
+        pg.locator("g.lr-block[data-part=desk]").first.click()             # a second click lets it go
+        pg.wait_for_selector("[data-chosen=part]", state="detached", timeout=WAIT)
         pg.wait_for_selector('button[data-answer="make"]', timeout=WAIT)
         pg.locator('button[data-answer="make"]').first.click()
         for _ in range(50):
@@ -853,7 +859,7 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
         assert R.steps_of(p, "tonight")[-1]["said"].startswith("back to step 0")
         pg.wait_for_selector("text=step 3, the newest", timeout=WAIT)
         assert "var-version" not in pg.url
-        pg.get_by_text("raised desk's gain from 2 to 8").first.click()      # a step's row: the head says so
+        pg.locator("td", has_text="raised desk's gain from 2 to 8").first.click()   # a step's row: the head says so
         pg.wait_for_selector("text=an earlier step", timeout=WAIT)
         assert settled(pg) == []
         pg.close()

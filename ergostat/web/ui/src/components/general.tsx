@@ -1245,7 +1245,8 @@ interface ChartProps {
   styles?: Record<string, { style?: string; dash?: string; ink?: string }>;
   /** `elapsed`: the times are seconds from a start (a loop design's test), the axis and readout said as durations */
   x?: string;
-  legend?: string; y?: { min?: number; max?: number; clip?: unknown };
+  /** same: every pane one scale (small multiples read against each other: a loop design's every step) */
+  legend?: string; y?: { min?: number; max?: number; clip?: unknown; same?: boolean };
   band?: Band | null; marks?: Mark[]; delta?: boolean;
   limits?: string; exclude?: { first?: number; at?: number[]; say?: string };
   /** when the controller ran (response mode's effort bar) */
@@ -1359,6 +1360,9 @@ export function TimeChartView(given: ChartProps) {
   const hows = p.series.filter((s) => s.how && !s.how.startsWith("measured by") && numbers(s.values).length);
   if (hows.length) said.push({ key: "how", text: hows.map((s) => `${s.name}: ${s.how}`).join("; ") });
 
+  // y: {same: true}: one scale for every pane, from all their values in the span (small multiples compared by eye)
+  const sameAll = p.y?.same ? numbers(drawn.flatMap((d) => d.series.flatMap((sr) => sr.values.filter((_v, i) =>
+    sr.times[i] == null || (sr.times[i] >= t0 && sr.times[i] <= t1))))) : [];
   const toneUsed = new Map<string, string>();              // a stacked series' grey, by its name (the legend's key)
   const panesDrawn = drawn.map((d, di) => {
     const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);
@@ -1385,7 +1389,7 @@ export function TimeChartView(given: ChartProps) {
     const cut = lim ? null : clipTop(vals, p.y?.clip);
     const bandOn = d.key === bandPane && p.band ? p.band : null;
     const rBand = d.role === "yr" ? r?.band : undefined;
-    const extra = [...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
+    const extra = [...sameAll, ...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
       ...(bandOn?.lo != null && bandOn?.hi != null ? [bandOn.lo, bandOn.hi] : [])];
     const sc = scaleOf(lim ? kept : vals.filter((v) => cut == null || v <= cut), p.y, extra, lim ? Math.max(lim.hi, ...kept) * 1.08 : cut);
     const Y = (v: number) => base - ((base - top) * (Math.max(sc.lo, Math.min(sc.hi, v)) - sc.lo)) / (sc.hi - sc.lo || 1);

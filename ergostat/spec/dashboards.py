@@ -237,7 +237,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                         "readout said as durations from it (0, 3h, 6h), the range its series' own (none: clock times)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
                              "its last; none"),
-        "y": ("data", "the scale: {min, max, clip} (clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
+        "y": ("data", "the scale: {min, max, clip, same} (same: true, every pane one scale: small multiples; clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
                       "read: a backfill recorded at once) or a number; a value above it cut, with a break, and "
                       "named under the chart)"),
         "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
@@ -2152,7 +2152,7 @@ def _time_chart(c, v: dict, what: str, w) -> bool:
     """A Time chart's own words: what its band, marks, u and exclude take, and limits drawn of a chart, not a response."""
     takes = {"band": {"query", "value", "values", "on", "style", "label"},
              "marks": {"query", "label", "delta", "emphasis"},
-             "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip"}}
+             "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip", "same"}}
     for k, keys in takes.items():
         if isinstance(v.get(k), dict) and (extra := sorted(set(v[k]) - keys)):
             c.err(f"{what}.draw.{k}: {extra[0]!r} is not one of its words ({', '.join(sorted(keys))})", w, "bad-dashboard")

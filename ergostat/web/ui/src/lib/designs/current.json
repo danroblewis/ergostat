@@ -5903,6 +5903,11 @@
      "values": "none",
      "default": "none",
      "title": "Step"
+    },
+    "part": {
+     "values": "none",
+     "default": "none",
+     "title": "Part"
     }
    },
    "panels": [
@@ -5957,7 +5962,7 @@
      "name": "1  The loop",
      "size": "full",
      "fit": true,
-     "note": "the design at the step chosen (Step): the controller, the valve with its agent's kind, the process, the sensor",
+     "note": "the design at the step chosen (Step), drawn as the textbook draws it: summers as circles with their signs, the integral its own block, a cascade's inner loop in its frame; a click on a block narrows 4 What you could do next to its moves",
      "query": {
       "model": "all | as control",
       "design": "$item",
@@ -5967,6 +5972,12 @@
       "layout": "row",
       "values": "none",
       "empty": "The design does not draw at this step."
+     },
+     "on": {
+      "click": {
+       "set": "part",
+       "from": "part"
+      }
      }
     },
     {
@@ -6011,7 +6022,7 @@
      "name": "3  What it does on the test",
      "size": "full",
      "fit": true,
-     "note": "the same test every step is tried on: the setpoint r and the stock y, the error e, and what the controller commands u, over the test's elapsed time; the step before in a lighter ink",
+     "note": "the same test every step is tried on: the setpoint r and the stock y, the error e, and what the controller commands u, over the test's elapsed time; the step before drawn over it in a lighter ink",
      "query": [
       {
        "id": "now",
@@ -6048,13 +6059,37 @@
      }
     },
     {
+     "kind": "time-chart",
+     "id": "every",
+     "name": "3b  Every step",
+     "size": "full",
+     "fit": true,
+     "note": "the queue y on the same test at each step, oldest first, each step's move over its chart and every chart on one scale: scroll down to see the behaviour change as each part was added",
+     "query": {
+      "model": "all | simulate steps | as series",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "x": "elapsed",
+      "split": "series",
+      "y": {
+       "min": 0,
+       "same": true
+      },
+      "style": "line",
+      "legend": "none",
+      "empty": "Not tried: no step runs on its test."
+     }
+    },
+    {
      "id": "next",
      "name": "4  What you could do next",
      "size": "full",
      "fit": true,
-     "note": "each move of the catalogue that applies (and, for a design reduced from the model, the next part to put back), already tried on the test, with its verdict against now; Make records it as the next step, by you",
+     "note": "each move of the catalogue that applies (or, with a part clicked in 1 The loop, that part's), already tried on the test, with its verdict against now; Make records it as the next step, by you",
      "query": {
-      "model": "all | candidates | as table",
+      "model": "all | candidates $part | as table",
       "design": "$item",
       "version": "$version"
      },
@@ -6096,7 +6131,7 @@
         "title": "what it would change"
        }
       ],
-      "empty": "No move left in the catalogue for this design."
+      "empty": "No move left in the catalogue for this design (or for the part chosen)."
      }
     },
     {

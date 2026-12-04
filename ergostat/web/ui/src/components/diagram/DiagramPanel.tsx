@@ -78,6 +78,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const rowValues = rowChosen ?? draw.values === "live";
   const rowToggle = () => { setRowChosen(!rowValues); keptSet(rowKey, !rowValues); };
   const acts = useGridActs(def, got.data);
+  const rowPick = useRowPick(def);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
   const [q] = useSearchParams();
@@ -90,7 +91,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
         : row ? (got.data ? <>
             {!def.compact && <div className="lr-values"><button type="button" className="diagram-values" aria-pressed={rowValues}
               onClick={rowToggle} title={rowValues ? "Hide each signal's value now: the symbols alone" : "Show each signal's value now under its symbol"}>Values</button></div>}
-            <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
+            <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system}
+              pick={rowPick.pick} chosen={rowPick.chosen} />
           </>
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
@@ -116,6 +118,18 @@ function marksIn(data: any): Set<string> {
   for (const n of data?.nodes || []) if (n?.mark?.key) out.add(n.mark.key);
   for (const r of data?.rows || []) for (const b of [r?.controller, ...(r?.chain || [])]) if (b?.mark?.key) out.add(b.mark.key);
   return out;
+}
+
+/** What a click on a loop row's block does (the panel's `on: {click: {set: VARIABLE, from: part}}`, as the Process
+ *  grid's): the dashboard's variable set to the part clicked (a loop design's: its next moves narrowed to it), drawn in
+ *  the accent; a second click lets it go. */
+function useRowPick(def: PanelDef): { pick?: (part: string) => void; chosen: string | null } {
+  const scope = useScope();
+  const click = def.on?.click;
+  const set = click && typeof click === "object" && (click as { from?: string }).from === "part" ? (click as { set: string }) : null;
+  if (!set) return { chosen: null };
+  const now = scope.chosen(set.set);
+  return { chosen: typeof now === "string" ? now : null, pick: (part: string) => scope.set(set.set, now === part ? null : part) };
 }
 
 /** What a click does on the Process map's grid (the panel's `on:`): `{set: VARIABLE, from: state}` sets the dashboard's

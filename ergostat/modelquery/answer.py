@@ -1161,7 +1161,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError(f"{s.name} follows the design's goal ($slice, with design: NAME), not rows", s.at)
         if s.name == "simulate":
-            st.rows = ldp.simulate_rows(bool(s.args.get("before")))
+            st.rows = ldp.steps_rows() if s.args.get("steps") else ldp.simulate_rows(bool(s.args.get("before")))
         else:
             v = s.args.get("part")
             part = None

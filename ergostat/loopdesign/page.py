@@ -173,11 +173,54 @@ def simulate_rows(before: bool = False):
     return Rows("simulate", cols, rows, doc={"label": label, "result": res, "before": before, "unit": res.plan.stock})
 
 
+STEPS_MOST = 24
+
+
+def steps_rows():
+    """``simulate steps``: every step's y on the test (the newest 24), oldest first, a column a step named by its words
+    (``step 2: added integral action ...``), so a chart a step shows the behaviour change as the design grew (the
+    Every-step view: small multiples, ``split: series`` with ``y: {same: true}``)."""
+    from ..modelquery.rows import COMPUTED, Rows, col
+    from .record import tried
+    b = bound.get()
+    cols = [col("time", "number", cls=COMPUTED, unit="s")]
+    if not isinstance(b, Binding):
+        return Rows("simulate", cols, [], doc={"empty": f"simulate steps {NEEDS}" if b in (None, NEEDS) else str(b)})
+    shown = [s for s in b.steps if s["n"] <= b.n][-STEPS_MOST:]
+    runs, names = [], []
+    for s in shown:
+        res, _, _ = tried(load_text(s["yaml"]))
+        if res is None:
+            continue
+        v = s.get("verdict") or ""
+        names.append(f"step {s['n']}: {s.get('said') or ''}" + (f" ({v})" if v and s["n"] else "")
+                     + (f", by {s.get('by')}" if s.get("rung") not in (None, "person") else ""))
+        runs.append(res)
+    if not runs:
+        return Rows("simulate", cols, [], doc={"empty": "no step runs on its test"})
+    cols += [col(n, "number", cls=COMPUTED) for n in names]
+    times = runs[-1].times
+    rows = []
+    for i, t in enumerate(times):
+        r = {"time": t}
+        for n, res in zip(names, runs, strict=True):
+            ys = res.series["y"]
+            r[n] = None if i >= len(ys) or ys[i] is None else round(float(ys[i]), 6)
+        rows.append(r)
+    return Rows("simulate", cols, rows, doc={"label": "every step", "steps": names, "result": runs[-1]})
+
+
 def as_series(rows, shown: list[str] | None) -> dict:
     """``simulate | show r, y, e, u | as series``: elapsed seconds on the x axis, each series with its role."""
     doc = rows.doc or {}
     if not rows.rows:
         return {"shape": "series", "times": [], "step": 0, "series": [], "unit": "", "empty": doc.get("empty") or "no run"}
+    if doc.get("steps"):                                     # (simulate steps: a level series a step, its words its name)
+        times = [r["time"] for r in rows.rows]
+        out = [{"name": n, "values": [r[n] for r in rows.rows], "kind": "level", "reading": "y", "unit": "items"}
+               for n in doc["steps"]]
+        return {"shape": "series", "times": times, "step": times[1] - times[0] if len(times) > 1 else 0, "series": out,
+                "unit": "", "x": "elapsed"}
     times = [r["time"] for r in rows.rows]
     names = shown or ["r", "y", "e", "u"]
     res = doc.get("result")

@@ -491,7 +491,7 @@ def reality(d: dict, ctx: Context, op: str, args: list[str]) -> Made:
             "ramp": f"reality: {part} changes its pace at most {words} an hour per hour",
             "sensor-lag": f"reality: {part} is read {words} late",
             "noise": f"reality: {part} is noisy, ±{val if isinstance(val, str) else format(val, '.0%')}"}[op]
-    return Made(op, args, "reality", said, out, part=part)
+    return Made(op, args, "reality", said, out, part="sensor" if op == "sensor-lag" else part)
 
 
 # ---- the structural moves: a filter, a second sensor, a feedforward, a cascade, an outer loop
@@ -808,7 +808,8 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
                 out += [("tune", [f"{n}.gain={_round(g * 2)}"]), ("tune", [f"{n}.gain={_round(g / 2)}"])]
         inner = t == "integral" and any(isinstance(x, dict) and f"goal.{b.get('goal')}" in refs(x.get("out"))
                                         for x in blocks.values())
-        if t in ("limit", "delay", "integral") and not inner:
+        ff = t == "expr" and any(r.startswith("flow.") for r in refs(b.get("in")))      # (a feedforward's summer)
+        if (t in ("limit", "delay", "integral") and not inner) or ff:
             out.append(("remove", [n]))
     if any(isinstance(b, dict) and b.get("type") == "proportional" and b.get("goal") == ctx.goal for b in blocks.values()):
         out.append(("use-onoff", []))
@@ -874,6 +875,8 @@ def _about(op: str, args: list[str], ctx: Context, d: dict) -> str | None:
             return _controller(d, ctx)
         except MoveError:
             return None
+    if op == "sensor-lag":
+        return "sensor"
     if op in REALITY:
         return args[0].split("=", 1)[0]
     if op in ("add-filter", "add-sensor"):

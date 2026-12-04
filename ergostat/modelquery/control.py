@@ -314,4 +314,10 @@ def loop_rows(a, g, goals: list[str] | None, system: str | None, top: bool = Fal
         stuck = stuck_of(a)          # (a goal there only because the system needs it: a row only while stuck)
         goals = [n for n in spec.goals if here is None or system in ("all", "*")
                  or shown(spec, here if spec.systems else "", n, stuck) or not spec.systems]
-    return [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]
+    rows = [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]
+    from ..loopdesign import page as ldp
+    b = ldp.bound.get()
+    if isinstance(b, ldp.Binding):                     # (a loop design: drawn from its own wiring, a cascade nested)
+        from ..loopdesign.drawing import design_rows
+        rows = design_rows(a, g, rows, b.design)
+    return rows
