@@ -126,7 +126,7 @@ TYPE_KEYS = {
     "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "emit", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
                                             "read-only", "network"},
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
-                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network"},
+                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident"},
     "person": MACHINE_COMMON | LAW_KEYS | {"ask", "goal", "until", "review"},
     "external": {"agent", "identify", "law"},
     "judge": {"every", "accept", "threshold", "hold-out", "windows", "warm-up", "reviewed",              # judge: model (SPEC §12e)
@@ -2111,8 +2111,13 @@ class Compiler:
             spec.items[ALARM] = alarm_kind()                 # built in, when there are any: each alarm's raisings (§9.2)
         from ..leases import compile as leases
         leases.section(self, spec)                           # leases: each tier's terms (SPEC §9.5)
+        from ..resident import config as resident
+        resident.section(self, spec)                         # resident: one session fills an ai block (SPEC §9.3)
         from ..daemons import config as daemons
         daemons.section(self, spec)                          # daemons: the long-lived runners (SPEC §9.7)
+        if any(getattr(b, "resident", None) is not None for b in spec.blocks.values()):
+            from ..resident import RESIDENT, kind as resident_kind
+            spec.items[RESIDENT] = resident_kind()           # built in, when there are any: each resident (SPEC §9.3)
         if spec.daemons:
             from ..daemons.objects import DAEMON, kind as daemon_kind
             spec.items[DAEMON] = daemon_kind()               # built in, when there are any: each daemon (SPEC §9.7)

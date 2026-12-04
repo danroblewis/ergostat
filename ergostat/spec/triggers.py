@@ -274,7 +274,8 @@ def check(c, spec) -> None:
         what = f"block {b.name}.on"
         if b.type not in ("program", "ai"):
             c.err(f"{what}: only a program or an ai block is started by an event", b.where, "bad-trigger")
-        elif b.every or b.cron or b.takes:
+        elif (b.every and getattr(b, "resident", None) is None) or b.cron or b.takes:   # (a resident's every: is its
+            #                                                         heartbeat: a turn on what stays unhandled)
             c.err(f"{what}: a block started by an event is started by it alone, not also by "
                   f"{'takes:' if b.takes else 'every: or cron:'}", b.where, "bad-trigger")
         elif b.on.goal is not None and b.params.get("emit") is None:
@@ -438,6 +439,8 @@ class Triggers:
         self.tripped: set[str] = set()
         self.pending: dict[str, list] = {}       # block with after: → its delayed runs waiting: [due, seq, event, delay]
         self.tries: dict[tuple, tuple] = {}      # (block, the event's item) → (its attempt, its due): backoff:
+        self.rat: dict[str, int] = {}            # resident block → the seq its own wakes were looked for up to
+        self.rwaiting: dict[str, dict] = {}      # resident block → a wake that came while it ran (it runs after)
         self.lv: dict[str, dict] = {}            # block with a level trigger → base, armed, at (its last run began)
         self.top = -1
         self.clock = time.time                   # (a test's own clock)
@@ -446,6 +449,62 @@ class Triggers:
     def look(self) -> None:
         with self.lock:
             self._look()
+            self._residents()
+
+    # ---- a resident's own wakes: the owner's message routed to it, the Inbox's answer to its question
+
+    WAKES = "ergostat.message.routed,ergostat.resident.answered"
+
+    def _residents(self) -> None:
+        """A resident (``resident:``) is woken by the owner's words as by its triggers: a message routed to it, or an
+        answer to its ask, starts a run (``chat``, ``answer``) once it is not running or gated; what else waits is
+        given in the same turn. Looked for only when the record grew or one is waiting."""
+        e = self.e
+        rs = [b for b in e.spec.blocks.values() if getattr(b, "resident", None) is not None and b.machine
+              and e.own(f"block.{b.name}")]
+        if not rs:
+            return
+        top = e.p.events.last_seq()
+        for b in rs:
+            at = self.rat.get(b.name)
+            if at is None:                       # from its last run's start: what came while it was stopped wakes it
+                last = e.p.events.query(n=1, item=b.name, type="agent.started")
+                at = self.rat[b.name] = last[0]["seq"] if last else top
+            if at >= top and b.name not in self.rwaiting:
+                continue
+            if self._gated(b):
+                if at < top:
+                    hit = self._resident_hit(b, at, top)
+                    self.rat[b.name] = top
+                    if hit is not None:
+                        self.rwaiting[b.name] = hit
+                continue
+            hit = self.rwaiting.pop(b.name, None) or (self._resident_hit(b, at, top) if at < top else None)
+            self.rat[b.name] = top
+            if hit is None:
+                continue
+            if b.on is not None and self.trip(b):
+                self.rwaiting[b.name] = hit
+                continue
+            why = "chat" if hit["type"] == "ergostat.message.routed" else "answer"
+            if self.e.start(b, why, extra={"event": dict(hit)}, cause=hit["id"]):
+                self.recent.setdefault(b.name, deque()).append(self.clock())
+            else:
+                self.rwaiting[b.name] = hit
+
+    def _resident_hit(self, b, at: int, top: int) -> dict | None:
+        from ..resident import item_of
+        mine = item_of(b.name)
+        got = None
+        for ev in self.e.p.events.query(n=None, type=self.WAKES, after_seq=at, before_seq=top + 1):
+            d = ev.get("data") or {}
+            if ev["type"] == "ergostat.resident.answered" and ev.get("item") == mine:
+                got = ev
+            elif ev["type"] == "ergostat.message.routed" and any(
+                    isinstance(t, dict) and t.get("block") == b.name and not t.get("finished")
+                    for t in d.get("routed_to") or []):
+                got = ev
+        return got
 
     def _look(self) -> None:
         e = self.e
@@ -478,6 +537,7 @@ class Triggers:
                 self.top = -1                    # running, or gated off: its events wait for the next look
                 continue
             end, old, now, n = min(top, at + WINDOW), [], self.clock(), 0
+            batch: list = []                     # a resident's: every event waiting, one run (resident/)
             for ev in e.p.events.query(n=None, type=",".join(b.on.events), item=b.on.goal, after_seq=at,
                                        before_seq=end + 1):
                 if not matches(SimpleNamespace(fields=ev.get("data") or {}), b.on.where):
@@ -498,6 +558,9 @@ class Triggers:
                         end = ev["seq"] - 1          # (as many waiting as it keeps: the rest wait in the record)
                         break
                     continue
+                if getattr(b, "resident", None) is not None and b.mode != "advise":
+                    batch.append((ev, line))     # (taken together below, as one run)
+                    continue
                 if self.trip(b):
                     end = ev["seq"] - 1
                 elif b.mode == "advise":
@@ -506,6 +569,12 @@ class Triggers:
                 else:
                     end = ev["seq"] if self.run(b, ev, line, "event") else ev["seq"] - 1
                 break
+            if batch:                            # a resident: what waited since its last run, as one turn
+                ev, line = batch[-1]
+                if self.trip(b):
+                    end = batch[0][0]["seq"] - 1
+                elif not self.run(b, ev, line, "event", {"events": [dict(x) for x, _ in batch]}):
+                    end = batch[0][0]["seq"] - 1
             if old:
                 e.p.events.add("trigger.skipped", item=b.name, source=SOURCE,
                                data={"events": len(old), "first": old[0], "last": old[-1], "max_age": b.on.max_age})

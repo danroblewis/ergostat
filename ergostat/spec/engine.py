@@ -1428,6 +1428,10 @@ class Engine:
             data["saw"] = traces.saw_of(ctx)
         except Exception as e:                                   # (a trace never stops a run)
             self.say(f"{b.name}: its trace: {type(e).__name__}: {e}")
+        if getattr(b, "resident", None) is not None:             # a resident's turn: its session, number, and its batch as saw
+            from .. import resident
+            got = resident.started(self.p, b, ctx)
+            data.update({**got, "saw": {**(data.get("saw") or {}), **got.get("saw", {})}})
 
         def write(more: dict | None = None) -> dict:
             return ev.add("agent.started", item=b.name, source=SOURCE, id=run_id, causedby=cause, data={**data, **(more or {})})
@@ -1518,8 +1522,8 @@ class Engine:
         cwd = ready.workdir if ready.workdir and "run" not in b.params else spec.root
         note, code, resources = "", None, None
         session = None                                           # claude -p itself: its session kept as an item (SPEC §12h)
-        if b.type == "ai" and "run" not in b.params and costs_ai.is_claude(cmd) \
-                and not re.search(r"\s--(session-id|resume)\b", cmd):
+        if b.type == "ai" and "run" not in b.params and not b.params.get("daemon") and costs_ai.is_claude(cmd) \
+                and not re.search(r"\s--(session-id|resume)\b", cmd):   # (a resident's session is its wrapper's)
             from .. import sessionlog
             try:
                 session = sessionlog.Kept(self.p, f"session/{b.name}-{sessionlog.tag_of(begun['id'])}", b.name,

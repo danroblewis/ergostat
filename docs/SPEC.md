@@ -6115,7 +6115,7 @@ declare one (SECURITY.md).
 | Type | What it runs | Key fields |
 |---|---|---|
 | `program` | a shell command | `run`, `parse`; or `daemon` instead of `run` (a long-lived process its runs are handed to, section 9.7) |
-| `ai` | a prompt, given to a model | `prompt` (text or a file), `model` (when it has no agent), `run` (an optional wrapper command), `workdir` or `workspace` (where its session works), `read`, `tools` and `actions` (what it may use; section 12k) |
+| `ai` | a prompt, given to a model | `prompt` (text or a file), `model` (when it has no agent), `run` (an optional wrapper command), `workdir` or `workspace` (where its session works), `read`, `tools` and `actions` (what it may use; section 12k), `resident` (one long-lived session fills it: *A resident*, below) |
 | `person` | a request to a person | `ask` (what they are asked to do); they report with `ergostat block NAME --done ...` |
 | `external` | nothing: observed only | none |
 
@@ -6399,6 +6399,69 @@ block may say what it did, `{"claim": {"says": "tests pass", "about": ...}}`: er
 against the record and the world, never taking the block's word (section 12g). And any block may answer a message the
 owner sent, `{"answer": {"message": ID, "says": ...}}`; a classifier answers where one goes with `route` lines (section
 12h).
+
+### A resident: one long-lived session fills an `ai` block
+
+`resident:` on an `ai` block (2026-12-04, the owner's idea; docs/proposals/resident-agents.md) has one Claude Code
+session fill the role continuously, like a teammate who stays, instead of a fresh session per run: a controller with
+state. Each run of the block is a **turn** of that session.
+
+```yaml
+blocks:
+  integrator:
+    type: ai
+    agent: integrator-ai
+    prompt: prompts/integrator.md       # its role: the session's appended system prompt, once
+    resident:
+      items: {projection: change, states: [requested, ready, failed]}   # unhandled while in these
+      handoff: 60000                    # context tokens at which it hands off (default 150000; 10000 at least)
+      gap: 15s                          # the least time between turns (default 10s)
+      turns-an-hour: 40                 # the most turns in an hour (default 60)
+    on: {event: [change.requested, change.ready, change.failed], emits: []}
+    every: 10m                          # its heartbeat: a turn on what stays unhandled
+    actions: [merge, send-back, reject, message, spawn-builder]
+    affects: goal.ready-merged
+```
+
+- **Its runner** is a daemon ergostat adds, `resident.NAME` (section 9.7: supervised, restarted, given up), running
+  `python -m ergostat.resident.wrapper NAME`, which keeps one `claude -p --input-format stream-json --output-format
+  stream-json --verbose` process (`--session-id` when it starts one, `--resume` when it takes one up again; gated by its
+  `tools:` and `actions:` as any `ai` block's session, section 12k; `$ERGOSTAT_CLAUDE` names another program, the tests'
+  stand-in). `check` (`bad-resident`): `resident:` on another type, or with `run:`, `takes:` or `pool:`; `items:` naming
+  no projection or states it does not have; `handoff:` under 10000; `turns-an-hour:` under 1.
+- **One turn at a time; the record is the queue.** A turn is a run (`agent.started`, `agent.ran`, its claims checked),
+  so while one is under way (busy) what wakes it waits in the record; the next run takes all of it as one batch. For a
+  resident, an event trigger takes every event waiting since its last run in one run (`events` in its input); an owner's
+  message routed to the block (`POST /api/message`, `ergostat message --about block.NAME`) and the Inbox's answer to its
+  question wake it too (`trigger`: `chat`, `answer`). `every:` beside `on:` is allowed for a resident alone: its
+  heartbeat.
+- **Its batch is the state of its work** (level-triggered): the owner's messages first, the Inbox's answers, its goals,
+  then each item of its projection in its states with its fields, what happened to it since the last turn, how many
+  turns it stayed unhandled and what it said of it last; then what else woke it. A wake with nothing it has not been
+  given is no turn (a decision; nothing spent), unless it is its heartbeat and items stay unhandled.
+- **Each turn ends with a status line per item**: `{"status": {"item": I, "is": "done" | "waiting" | "declined",
+  "state": S, "on": W, "says": ...}}`. A status naming a `state` is a claim about I with `check: {state: S}` (section
+  12g), checked after the run; one naming none is a decision. `{"ask": {"item": I, "question": Q}}` (or waiting `on:
+  owner`) is an Inbox entry of kind `resident` (a question: approve is yes, deny is no, with a note; never answered by
+  `accept: all`); the answer is given in its next turn. Its claims and answers carry its session.
+- **Handoff.** A turn that ends with its context (the last request's input and cache tokens) at or past `handoff:` asks
+  the session, in the same run, to write its state for a successor; the state is recorded
+  (`ergostat.resident.handoff`, `note`) and the next turn starts a fresh session from it. A wrapper started again
+  resumes the same session; a session that cannot be resumed is replaced, in the same turn, by a fresh one from the
+  last state written.
+- **What it records.** Its session is an item (`session/NAME-ID`, its transcript folded as an `ai` block's is). Each
+  turn's `agent.started` carries `session`, `turn` and `saw` (its batch, bounded); its `agent.ran` its `ai`, the turn's
+  own cost (Claude Code reports the process's running total: the wrapper gives the difference). The resident's object
+  `ergostat.resident/NAME` (built-in projection `ergostat.resident`, sealed) folds `ergostat.resident.started`, `.turn`,
+  `.turned` (its statuses, `unhandled`, `waiting`, cost, context), `.handoff`, `.asked`, `.answered` and `.stopped`,
+  each caused by its run; its live state (busy, ready, the run, since, the batch) is `<state>/residents/NAME.json`.
+- **Bounded** as every `ai` block: the day's budget (each turn is a charged run; no `--max-budget-usd` on the session,
+  which Claude Code applies to its running total), the AI hold, the run guard, the breaker, its timeout per turn,
+  `turns-an-hour:` and `gap:`.
+- **Read** by `GET /api/resident/NAME` (its state, live, queue, object, session, conversation, goals, asks), and in the
+  model query: a block's readings `resident`, `turn state`, `busy since`, `batch`, `queued`, `turn`, `session`, `state
+  item`, and the step `queue` after a resident block (rows `arrived`, `kind`, `type`, `item`, `text`, `from`, `id`,
+  `priority`, `block`). Example: examples/resident-integrator.
 
 ### 9.4 Roles
 

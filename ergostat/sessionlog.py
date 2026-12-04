@@ -41,13 +41,22 @@ def scrub(text: str, secret: list[str]) -> str:
 class Copy:
     """Claude Code's file, copied as it grows: whole lines only, the secrets scrubbed, at most ``cap`` bytes."""
 
-    def __init__(self, src: Path, dest: Path, secret: list[str], cap: int = CAP):
+    def __init__(self, src: Path, dest: Path, secret: list[str], cap: int = CAP, keep: bool = False):
+        """``keep``: a session resumed (a resident's, after its wrapper started again): its copy is added to from where
+        its file is now, never written afresh."""
         self.src, self.dest, self.secret, self.cap = src, dest, secret, cap
         self.offset = self.size = self.lines = 0
         self.cut = False
         self.lock = threading.Lock()
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(b"")
+        if keep and dest.exists():
+            self.size = dest.stat().st_size
+            try:
+                self.offset = src.stat().st_size
+            except OSError:
+                self.offset = 0
+        else:
+            dest.write_bytes(b"")
 
     def step(self) -> int:
         """The new complete lines copied; how many."""
@@ -133,14 +142,15 @@ class Kept:
     """One ``claude -p`` session a run starts, kept as an item: ``started`` before it starts, ``ended`` after."""
 
     def __init__(self, p, item: str, role: str, *, model: str | None = None, run: str | None = None,
-                 block: str | None = None, cwd: str | None = None, env: dict | None = None):
+                 block: str | None = None, cwd: str | None = None, env: dict | None = None, sid: str | None = None,
+                 keep: bool = False):
         from .session import display_path, transcript_of
         self.p, self.item, self.role, self.model, self.run, self.block = p, item, role, model, run, block
-        self.sid = str(uuid.uuid4())
+        self.sid = sid or str(uuid.uuid4())
         self.cwd = cwd or os.getcwd()
         self.src = transcript_of(self.sid, self.cwd, env=env)
         self.dest = p.dir / "sessions" / f"{item.split('/', 1)[-1]}.jsonl"
-        self.copy = Copy(self.src, self.dest, secrets(env))
+        self.copy = Copy(self.src, self.dest, secrets(env), keep=keep)
         self.shown = "file:" + display_path(self.dest, p)
         self.began = time.time()
         self._stop = None

@@ -2287,6 +2287,30 @@
           "items": {"type": "string"},
           "description": "A read-only block: the hosts a re-run of a repair's fix may reach, through the sandbox's proxy, for GET and HEAD only (SPEC §12r)"
         },
+        "resident": {
+          "description": "An ai block filled by one long-lived Claude Code session, each run a turn (SPEC §9.3, A resident): true, or what it is responsible for and its bounds",
+          "anyOf": [
+            {"type": "boolean"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "projection": {"type": "string"},
+                    "states": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+                  }
+                },
+                "handoff": {"type": "integer", "minimum": 10000, "description": "Context tokens at which it hands off"},
+                "gap": {"type": ["string", "number"], "description": "The least time between turns"},
+                "turns-an-hour": {"type": "integer", "minimum": 1},
+                "description": {"type": "string"}
+              }
+            }
+          ]
+        },
         "takes": {
           "$ref": "#/$defs/takes"
         },

@@ -93,7 +93,7 @@ def section(c, spec) -> None:
                   f"under daemons: ({top})", x.where, "bad-daemon")
         if own.startswith("block."):
             x.params["daemon"] = name
-            if x.type != "program" or x.params.get("run"):
+            if (x.type != "program" or x.params.get("run")) and getattr(x, "resident", None) is None:
                 c.err(f"{what}: daemon: is a program block's, instead of run:", x.where, "bad-daemon")
         else:
             x.daemon = name

@@ -1,0 +1,95 @@
+"""A resident as the page reads it: its readings on its block (the model query's ``resident``, ``turn state``, ``busy
+since``, ``batch``, ``queued``, ``turn``, ``session``, ``state item``), what waits for its next turn (``queue``), and
+``GET /api/resident/NAME`` (all of it at once, with its conversation's latest lines). The owner talks to it through
+``POST /api/message`` (``about: block.NAME``, or its bare name): an ``ergostat.message`` routed to the block, which
+wakes it and is first in its next turn."""
+
+from __future__ import annotations
+
+import time
+
+from . import item_of, read_live
+from . import batch as bt
+
+CONVERSATION = 60           # the latest lines of its conversation GET /api/resident/NAME carries
+
+
+def block_of(spec, name: str):
+    b = spec.blocks.get(name) if spec is not None else None
+    return b if b is not None and getattr(b, "resident", None) is not None else None
+
+
+def reading(p, spec, name: str, what: str):
+    """One reading of a resident block (None for a block that is not one)."""
+    b = block_of(spec, name)
+    if what == "resident":
+        return b is not None
+    if b is None:
+        return None
+    if what == "state item":
+        return item_of(name)
+    live = read_live(p.dir, name)
+    if what == "turn state":
+        return live.get("state") or "stopped"
+    if what == "busy since":
+        return live.get("since") if live.get("state") == "busy" else None
+    if what == "batch":
+        got = live.get("batch") if live.get("state") == "busy" else None
+        return len(got.get("items") or []) + len(got.get("messages") or []) if isinstance(got, dict) else None
+    if what == "turn":
+        return live.get("turn") or (bt.prior(p, name).get("turn"))
+    if what == "session":
+        return live.get("session") or bt.prior(p, name).get("session") or None
+    if what == "queued":
+        return len(bt.queue(p, b))
+    return None
+
+
+READINGS = ("resident", "turn state", "busy since", "batch", "queued", "turn", "session", "state item")
+TYPES = {"resident": "bool", "turn state": "text", "busy since": "time", "batch": "number", "queued": "number",
+         "turn": "number", "session": "text", "state item": "text"}
+QUEUE_COLUMNS = (("arrived", "time"), ("kind", "text"), ("type", "text"), ("item", "text"), ("text", "text"),
+                 ("from", "text"), ("id", "text"), ("priority", "text"))
+
+
+def queue_rows(p, spec, names) -> list[dict]:
+    """``queue``: what waits for the next turn of each resident named, the owner's words first, each with its block."""
+    out = []
+    for n in names:
+        b = block_of(spec, n)
+        if b is not None:
+            out += [{**r, "block": n} for r in bt.queue(p, b)]
+    return out
+
+
+def get(p, name: str) -> tuple[int, dict]:
+    """``GET /api/resident/NAME``: its live state, its queue, its object, its goals, its questions waiting, and its
+    conversation's latest lines."""
+    from .. import sessionlog
+    from ..spec import items as its
+    from . import inbox
+    spec = getattr(p.model, "spec", None)
+    b = block_of(spec, name)
+    if b is None:
+        return 404, {"error": f"no resident block {name!r} (a block of type ai with resident:)"}
+    live = read_live(p.dir, name)
+    it = its.one(p.events, spec, item_of(name))
+    fields = dict(it.fields) if it is not None else {}
+    session = live.get("session") or fields.get("session") or None
+    goals = {}
+    for g in sorted({b.goal} - {None} | {r.name for r in b.reads() if r.kind == "goal"}
+                    | {r.name for r in getattr(b, "affects", None) or [] if getattr(r, "kind", "") == "goal"}):
+        if g in spec.goals:
+            goals[g] = {"keeps": f"{spec.goals[g].hold.op} {spec.goals[g].hold.value:g}", "of": str(spec.goals[g].of)}
+    r = b.resident
+    return 200, {
+        "name": name, "item": item_of(name), "rung": "ai", "resident": True,
+        "config": {"projection": r.projection, "states": list(r.states), "handoff": r.handoff, "gap": r.gap,
+                   "turns_an_hour": r.turns_an_hour},
+        "state": live.get("state") or "stopped", "live": live,
+        "queue": bt.queue(p, b), "object": {"state": it.state if it else None, "fields": fields},
+        "session": session, "goals": goals,
+        "asks": [e for e in inbox.entries(p, spec, time.time()) if e.get("block") == name],
+        "conversation": sessionlog.conversation(p.events, session, CONVERSATION) if session else [],
+        "chat": {"post": "/api/message", "body": {"text": "...", "about": f"block.{name}"}},
+    }

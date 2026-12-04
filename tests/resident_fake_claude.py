@@ -1,0 +1,147 @@
+"""A scripted stand-in for Claude Code in streaming mode (``claude -p --input-format stream-json --output-format
+stream-json``), for the resident tests: never a real model. ``ERGOSTAT_CLAUDE="python3 tests/resident_fake_claude.py"``.
+
+It reads user messages on standard input and answers each as a turn: a ``system/init`` line, an ``assistant`` line
+(its usage: the context grows by ``context_step`` tokens a turn), then a ``result`` (``total_cost_usd`` the process's
+running total, as Claude Code reports it). It keeps a transcript where Claude Code would. What it says is ruled by the
+JSON file ``$FAKE_RULES``:
+
+- ``rules``: by an item's id, else its state: ``{"act": ACTION, "args": {...}, "status": {...}, "ask": "..."}``; an
+  action is called through the session's own MCP server (``--mcp-config``), as a real session's tool call is;
+  ``{item}`` in a value is the item's id;
+- ``sleep``: seconds a turn takes; ``fail_resume``: a ``--resume`` ends at once, as one Claude Code cannot find;
+- ``note``: what it writes when asked to hand off.
+
+Each message it took is appended to ``$FAKE_LOG`` (JSON lines: the session, whether resumed, the text)."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+
+def flag(args, name):
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+
+
+ARGS = sys.argv[1:]
+RULES = json.loads(Path(os.environ["FAKE_RULES"]).read_text()) if os.environ.get("FAKE_RULES") else {}
+SID = flag(ARGS, "--resume") or flag(ARGS, "--session-id") or str(uuid.uuid4())
+RESUMED = "--resume" in ARGS
+MODEL = flag(ARGS, "--model") or "fake"
+BASE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+TRANSCRIPT = BASE / "projects" / re.sub(r"[^A-Za-z0-9-]", "-", os.path.realpath(os.getcwd())) / f"{SID}.jsonl"
+
+if RESUMED and (RULES.get("fail_resume") or not TRANSCRIPT.exists()):
+    print(f"No conversation found with session ID: {SID}", file=sys.stderr)
+    sys.exit(1)
+TRANSCRIPT.parent.mkdir(parents=True, exist_ok=True)
+
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def keep(kind, content):
+    rec = {"type": kind, "uuid": str(uuid.uuid4()), "sessionId": SID,
+           "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+           "message": {"role": kind, "content": content, **({"model": MODEL} if kind == "assistant" else {})}}
+    with open(TRANSCRIPT, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+class Mcp:
+    """The session's actions server, started as Claude Code starts it from ``--mcp-config``."""
+
+    def __init__(self):
+        self.proc = None
+        raw = flag(ARGS, "--mcp-config")
+        if not raw:
+            return
+        conf = json.loads(raw)["mcpServers"]["actions"]
+        self.proc = subprocess.Popen([conf["command"], *conf["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     text=True, env={**os.environ, **conf.get("env", {})})
+        self.n = 0
+        self.ask("initialize", {"protocolVersion": "2025-06-18"})
+
+    def ask(self, method, params):
+        self.n += 1
+        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}) + "\n")
+        self.proc.stdin.flush()
+        while True:
+            d = json.loads(self.proc.stdout.readline())
+            if d.get("id") == self.n:
+                return d
+
+    def call(self, name, args):
+        if self.proc is None:
+            return "no actions server"
+        got = self.ask("tools/call", {"name": name, "arguments": args})
+        return ((got.get("result") or {}).get("content") or [{}])[0].get("text") or json.dumps(got)
+
+
+MCP = Mcp()
+SYSTEM = flag(ARGS, "--append-system-prompt") or ""
+TOKENS = 0 if RESUMED or "predecessor" in SYSTEM else int(RULES.get("context_start", 5000))
+COST = 0.0
+TURNS = 0
+
+
+def fill(v, item):
+    return v.replace("{item}", item) if isinstance(v, str) else v
+
+
+def answer(text):
+    """The turn's reply: its tool calls made, its status lines said."""
+    if text.startswith("Your context has grown"):
+        return RULES.get("note", "I was tracking the integration queue. Nothing waits on anyone.")
+    lines, said = [], []
+    for m in re.finditer(r"^- (ergostat\.message/\w+) from", text, re.M):
+        lines.append(json.dumps({"answer": {"message": m.group(1), "says": "heard: " + RULES.get("heard", "ok")}}))
+    for m in re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M):
+        item, state = m.group(1), m.group(2)
+        rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
+        if not rule:
+            lines.append(json.dumps({"status": {"item": item, "is": "declined", "says": "no rule for it"}}))
+            continue
+        if rule.get("act"):
+            said.append(MCP.call(rule["act"], {k: fill(v, item) for k, v in (rule.get("args") or {}).items()}))
+        if rule.get("ask"):
+            lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
+        if rule.get("status"):
+            lines.append(json.dumps({"status": {k: fill(v, item) for k, v in {"item": item, **rule["status"]}.items()}}))
+    return "\n".join([*(f"(tool said: {s[:200]})" for s in said), *lines]) or "nothing to do"
+
+
+for raw in sys.stdin:
+    try:
+        msg = json.loads(raw)
+    except ValueError:
+        continue
+    content = (msg.get("message") or {}).get("content")
+    text = content if isinstance(content, str) else json.dumps(content)
+    if os.environ.get("FAKE_LOG"):
+        with open(os.environ["FAKE_LOG"], "a") as f:
+            f.write(json.dumps({"session": SID, "resumed": RESUMED, "text": text, "at": time.time()}) + "\n")
+    t0 = time.time()
+    out({"type": "system", "subtype": "init", "session_id": SID, "model": MODEL, "tools": []})
+    keep("user", text)
+    time.sleep(float(RULES.get("sleep", 0)))
+    reply = answer(text)
+    TURNS += 1
+    TOKENS += int(RULES.get("context_step", 1000)) + len(text) // 4
+    COST += float(RULES.get("cost_step", 0.01))
+    usage = {"input_tokens": 3, "cache_read_input_tokens": TOKENS, "cache_creation_input_tokens": 100,
+             "output_tokens": 50}
+    keep("assistant", [{"type": "text", "text": reply}])
+    out({"type": "assistant", "session_id": SID, "message": {"model": MODEL, "content": [{"type": "text", "text": reply}],
+                                                             "usage": usage}})
+    out({"type": "result", "subtype": "success", "is_error": False, "result": reply, "session_id": SID,
+         "num_turns": 1, "duration_ms": int((time.time() - t0) * 1000), "total_cost_usd": round(COST, 6),
+         "usage": usage})

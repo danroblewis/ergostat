@@ -72,6 +72,11 @@ class Server:
         return _text(r, error=a["state"] in ("failed", "denied"))
 
     def call(self, name: str, args: dict) -> dict:
+        if self.cfg.get("resident") and self.cfg.get("file"):   # a resident's session outlives its runs: the run
+            try:                                                # asking is the one its wrapper wrote for this turn
+                self.cfg = {**sb.load(self.cfg["file"]), "file": self.cfg["file"]}
+            except (OSError, ValueError):
+                pass
         p = self.project()
         if name == "action_status":
             a = rec.get(p, str(args.get("id") or ""))

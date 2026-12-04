@@ -1486,6 +1486,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return control(live, p, snap, one("goal") or "")
     if head == "loop-scope":
         return series.scope(p, snap, one("goal") or "", int(one("points") or series.POINTS))
+    if head == "resident" and name:               # a resident agent: busy or ready, its queue, its state (SPEC §9.3)
+        from ..resident.api import get as resident
+        return resident(p, unquote(name))[1]
     if head == "messages":                        # the owner's messages, about one item or all (SPEC §12h)
         from .messages_api import listing
         return listing(p, one("item") or None)

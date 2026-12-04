@@ -180,6 +180,23 @@ def _runs_today(a: Asker, n: Node) -> int | None:
     return got[1][0][0] if got and got[1] else None
 
 
+from ..resident.api import TYPES as _RESIDENT
+
+
+def _resident(a: Asker, n: Node, what: str):
+    from ..resident.api import reading
+    return reading(a.p, a.spec, n.name, what)
+
+
+def queue(a: Asker, names) -> Rows:
+    """``queue``: what waits for the next turn of the resident blocks selected (resident/batch.py), the owner's words
+    first: ``arrived``, ``kind`` (message, answer, event, item), ``type``, ``item``, ``text``, ``from``, ``id``,
+    ``priority``, ``block``. Worked out from the record now (computed: no query text)."""
+    from ..resident.api import QUEUE_COLUMNS, queue_rows
+    cols = [col(c, t, cls=COMPUTED) for c, t in QUEUE_COLUMNS] + [col("block", "text", cls=COMPUTED)]
+    return Rows("queue", cols, queue_rows(a.p, a.spec, names))
+
+
 def _running_since(a: Asker, n: Node) -> float | None:
     """When the block's newest run begun and not ended began (its ``ergostat.run`` object in ``running``: an id range of
     the index), none when no run of it is open."""
@@ -1436,7 +1453,10 @@ READINGS: dict[str, dict[str, tuple]] = {
               "cpu in window": (COMPUTED, "duration", lambda a, n: _use(a, n).get("cpu")),
               "peak memory": (COMPUTED, "number", lambda a, n: _mb(_use(a, n).get("memory_peak"))),
               "prompt": (LITERAL, "text", _prompt),
-              "log": (COMPUTED, "text", _log)},
+              "log": (COMPUTED, "text", _log),
+              # a resident agent's (resident/api.py): one session filling the block, busy or ready, what waits
+              **{w: (LITERAL if w in ("resident", "state item") else COMPUTED, t,
+                     (lambda w: lambda a, n: _resident(a, n, w))(w)) for w, t in _RESIDENT.items()}},
     "budget": {"cap": (LITERAL, "number", lambda a, n: n.props.get("cap")),
                "spent": (COMPILED, "number", lambda a, n: a.now(_spend(n.props.get("covers") or ["-"]))),
                "covers": (LITERAL, "list", lambda a, n: list(n.props.get("covers") or []))},

@@ -70,6 +70,9 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
                 said = ladder.answer(p, spec, e, verb, n, note, by=by)
             except MoveError as x:
                 raise AnswerError(str(x)) from None
+        elif kind == "resident":                         # a resident agent's question (resident/inbox.py)
+            from ..resident import inbox as resident
+            said = resident.answer(p, e, verb, note, by)
         elif kind == "breaker":                          # a block started by events, reset (SPEC §9.3)
             p.events.add("trigger.reset", item=e["block"], source=by, data={"note": note or "", "tripped": e["seq"]})
             said = "reset: its events start it again"

@@ -102,6 +102,8 @@ def owners(p, spec, e: dict) -> str | None:
         return str(e["owners"])
     if k == "person":
         return "accept: all leaves it to you: only you know what was done"
+    if k == "resident":
+        return "accept: all leaves it to you: a resident agent asked it of you"
     if k == "ai":
         return "accept: all leaves it to you: only you know whether the limit still applies; it lifts by itself at the reset"
     if k == "breaker":

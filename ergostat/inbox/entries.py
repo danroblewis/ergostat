@@ -17,7 +17,7 @@ import time
 
 from ..spec.ir import MODELLING_REQUEST
 
-KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai")
+KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai", "resident")
 _CACHE: dict = {}
 
 
@@ -50,6 +50,7 @@ LABELS = {                                       # what each verb does, by kind:
     "change": {"approve": "Accept the change", "deny": "Dismiss it"},
     "request": {"approve": "Hand it back to modelling", "deny": "Stop asking"},
     "person": {"done": "Done"},
+    "resident": {"approve": "Yes", "deny": "No"},
 }
 
 
@@ -65,7 +66,7 @@ def shaped(e: dict) -> dict:
 # what kind of decision each entry is, in the owner's words (2026-11-29): a change to the model, an action to let
 # through, a question only a person answers, a step of a loop's identification
 TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "ai": "action", "person": "question",
-        "request": "question", "steptest": "step"}
+        "request": "question", "resident": "question", "steptest": "step"}
 MOST_DIFF = 20_000              # characters of a change's diff kept on its entry (the rest: on its item's page)
 
 
@@ -484,6 +485,12 @@ def _ladder(p, spec, now: float) -> list[dict]:
     return ladder.entries(p, spec, now)
 
 
+def _residents(p, spec, now: float) -> list[dict]:
+    """A resident agent's questions for the owner (resident/inbox.py)."""
+    from ..resident import inbox as resident
+    return resident.entries(p, spec, now)
+
+
 def entries(p, spec=None, now: float | None = None) -> list[dict]:
     """Everything waiting on a person, oldest first, each with its age. Worked out again when the record changes."""
     spec = spec if spec is not None else getattr(p.model, "spec", None)
@@ -495,7 +502,7 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
     got = _CACHE.get(key)
     if got is None:
         got = []
-        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold):
+        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold, _residents):
             try:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others
