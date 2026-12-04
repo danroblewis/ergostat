@@ -140,6 +140,26 @@ def binned(times: list[float], qty: list[float] | None, t0: float, step: float, 
     return out
 
 
+def kinds_of(events: list[dict], projections: list[dict]) -> dict:
+    """``{event id: "projection.kind"}`` for the events of a family (source and type) the model's projections read as
+    several kinds of event (``kinds``: an event's kind, as the projection's fold took it): Kubernetes' one watch stream
+    holds its pods, its Deployments, its autoscalers and the controllers' Events, and a controller's decisions (an
+    autoscaler's rescales) are a family of their own only when told from the rest. A family read as one kind, or none,
+    is left whole. The kinds are the model's own, never a field's name read here."""
+    label: dict = {}
+    for p in projections:
+        for eid, k in (p.get("kinds") or {}).items():
+            if k:
+                label.setdefault(eid, f"{p.get('name')}.{k}")
+    if not label:
+        return {}
+    seen: dict = {}
+    for e in events:
+        seen.setdefault((e.get("source"), e.get("type")), set()).add(label.get(e["id"]))
+    split = {f for f, ks in seen.items() if len(ks) >= 2}
+    return {e["id"]: label[e["id"]] for e in events if e["id"] in label and (e.get("source"), e.get("type")) in split}
+
+
 class Record:
     """The events (time order), their families and numbers, and the projections' objects' moves.
 
@@ -153,9 +173,12 @@ class Record:
         self.when: dict[str, float] = {}
         self.nums: dict[str, dict[str, float]] = {}
         self.by_fam: dict[tuple, list[str]] = {}
+        sub = kinds_of(evs, projections)
         for e in evs:
             eid, t = e["id"], float(e["time"])
             f = (e.get("source"), e.get("type"))
+            if sub.get(eid):
+                f = (*f, sub[eid])
             self.times.append(t)
             self.fam[eid] = f
             self.when[eid] = t

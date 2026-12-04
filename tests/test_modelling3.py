@@ -822,3 +822,29 @@ def test_a_sensor_is_served_by_one_long_lived_process(tmp_path):
     assert one["request"] == "a" and "error" in one
     t = (Path(__file__).resolve().parent.parent / "ergostat/library/templates/modelling3/template.yaml").read_text()
     assert "run: ${lib} modelling3 fold" not in t and "serve fold --backfill" in t
+
+
+def test_a_family_the_models_projections_read_as_several_kinds_is_told_apart(tmp_path):
+    """aws-sim (2026-12-04): Kubernetes' one watch stream holds the pods, the ReplicaSets, the autoscalers and the
+    controllers' Events; read as one family, no controller's decisions stood out, and the structure finder found no
+    loop at all. dyninfer reads such a family as the model's projections' kinds of event (``record.kinds_of``), a
+    family read as one kind left whole; loopjudge reads a loop's records of a kind by the model's projection."""
+    from ergostat.numbers.dyninfer.record import Record, kinds_of
+    evs = [{"id": f"e{i}", "time": 1.7e9 + i, "source": "k8s", "type": "watch", "data": {"kind": k, "name": f"x{i % 3}"}}
+           for i, k in enumerate(["Pod", "ReplicaSet", "Pod", "ReplicaSet"] * 5)]
+    evs += [{"id": f"j{i}", "time": 1.7e9 + i, "source": "farm", "type": "job.started", "data": {"job": f"j{i}"}}
+            for i in range(5)]
+    projs = [{"name": "pod", "members": {}, "kinds": {e["id"]: "pod" for e in evs if e["data"].get("kind") == "Pod"}},
+             {"name": "rs", "members": {}, "kinds": {e["id"]: "set" for e in evs if e["data"].get("kind") == "ReplicaSet"}},
+             {"name": "job", "members": {}, "kinds": {e["id"]: "started" for e in evs if e["source"] == "farm"}}]
+    sub = kinds_of(evs, projs)
+    assert sub["e0"] == "pod.pod" and sub["e1"] == "rs.set" and "j0" not in sub
+    rec = Record(evs, projs)
+    assert {("k8s", "watch", "pod.pod"), ("k8s", "watch", "rs.set"), ("farm", "job.started")} == set(rec.by_fam)
+    p = project(tmp_path, JOBS + "  other:\n    query: source == 'farm' and type == 'job.other'\n    key: [job]\n    fields: {job: text}\n"
+                "    events:\n      one: {when: data.n == 1, job: data.job}\n      two: {when: data.n == 2, job: data.job}\n")
+    for i in range(6):
+        p.events.add("job.other", source="farm", data={"job": f"j{i}", "n": 1 + i % 2})
+    got = lj.records(p, p.model.spec, ["farm", "job.other", "other.two"], 0)
+    assert [e["data"]["n"] for e in got] == [2, 2, 2]
+    assert len(lj.records(p, p.model.spec, ["farm", "job.other"], 0)) == 6

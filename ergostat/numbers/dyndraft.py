@@ -90,14 +90,19 @@ def every_projection(spec) -> dict:
 
 
 def projections(spec, evs: list[dict], every: bool = False) -> list[dict]:
-    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}}`` (those of
-    two states or more; with ``every``, all of the model's own)."""
+    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}, "kinds":
+    {event id: the kind of event that took it}}`` (those of two states or more; with ``every``, all of the model's own;
+    the rest with their kinds alone, so that dyninfer tells a family's kinds apart: ``record.kinds_of``)."""
     from ..spec import workbench as wb
     out = []
-    for name, kind in (every_projection(spec) if every else theirs(spec)).items():
+    folded = every_projection(spec) if every else theirs(spec)
+    for name, kind in every_projection(spec).items():
         try:
-            items, by_key, *_ = wb.fold_all(kind, evs, history=False)
+            items, by_key, took, *_ = wb.fold_all(kind, evs, history=False)
         except Exception:                                   # noqa: BLE001  (one that cannot fold is left out)
+            continue
+        if name not in folded:                              # (its kinds of event alone: a family told apart by them)
+            out.append({"name": name, "members": {}, "kinds": took})
             continue
         members: dict = {}
         for k, es in by_key.items():
@@ -108,7 +113,7 @@ def projections(spec, evs: list[dict], every: bool = False) -> list[dict]:
                 if e["id"] in moved:
                     state = moved[e["id"]]
                 members.setdefault(e["id"], {})[str(k)] = state
-        out.append({"name": name, "members": members})
+        out.append({"name": name, "members": members, "kinds": took})
     return out
 
 

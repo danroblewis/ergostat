@@ -223,7 +223,7 @@ def match_loops_by_behaviour(truth: dict, got: dict, ts: float) -> dict:
     pairs = []
     for n, x in got["loops"].items():
         dec = str(x.get("decides") or "")
-        typ = dec.split("/", 1)[-1]
+        typ = (dec.split("/") + [""])[1]               # (source/type, or source/type/projection.kind)
         for l, y in truth["loops"].items():
             if typ and typ in (y.get("shows") or []):
                 s = 1.0

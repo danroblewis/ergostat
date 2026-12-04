@@ -46,11 +46,33 @@ def _series(spec, stock: str) -> str | None:
     return next(iter(st.sensors.values())).series
 
 
+def records(p, spec, fam, since: float, until: float | None = None, n: int = MOST) -> list[dict]:
+    """The controller's records: its family's events (``[source, type]``), or those of them the model's projection
+    reads as its kind (``[source, type, "projection.kind"]``: a family dyninfer told apart by the model's kinds,
+    ``record.kinds_of``)."""
+    got = p.events.query(n=n if len(fam) == 2 else n * 20, source=fam[0], type=fam[1], since=since, until=until) or []
+    if len(fam) == 2:
+        return got
+    proj, _, kind = str(fam[2]).partition(".")
+    k = (spec.items or {}).get(proj)
+    if k is None:
+        return []
+    out = []
+    for e in got:
+        try:
+            ek = k.kind_of(e) if k.reads(e) else None
+        except Exception:                            # noqa: BLE001  (an event its fold cannot read: not its kind)
+            ek = None
+        if ek is not None and ek.name == kind:
+            out.append(e)
+    return out[:n]
+
+
 def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     """The loop's decisions on ``[since, until]``, its fit's held-out skill on them: ``{n, skill, slope, why}``."""
     fam = loop.get("decides")
     fit = loop.get("fit")
-    if not isinstance(fam, list) or len(fam) != 2 or not fit:
+    if not isinstance(fam, list) or len(fam) not in (2, 3) or not fit:
         return {"n": 0, "skill": None, "why": "its fit was not kept (an outer loop, or too few decisions before)"}
     a, b = float(fit[0]), float(fit[1])
     ser = _series(spec, str(loop.get("sensor")))
@@ -58,10 +80,10 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
         return {"n": 0, "skill": None, "why": f"stock {loop.get('sensor')} has no sensor in the model"}
     lag = float(loop.get("lag_s") or 0.0)
     win = window(loop)
-    recs = p.events.query(n=MOST, source=fam[0], type=fam[1], since=since, until=until) or []
+    recs = records(p, spec, fam, since, until)
     marks = []
     for (f, sign) in loop.get("valve_types") or []:
-        for e in p.events.query(n=MOST * 4, source=f[0], type=f[1], since=since, until=until + win) or []:
+        for e in records(p, spec, list(f), since, until + win, n=MOST * 4):
             marks.append((float(e["time"]), float(sign)))
     marks.sort()
     ts = [t for t, _ in marks]
@@ -133,7 +155,7 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
     since = float(x.get("made") or x.get("created") or time.time())
     if loop.get("outer"):                      # its decisions are a setpoint handed on: its inner loop is judged by
         fam = loop.get("decides")              # its valves; this one passes once its records go on, and is the owner's
-        n = len(p.events.query(n=LEAST, source=fam[0], type=fam[1], since=since) or []) if isinstance(fam, list) else 0
+        n = len(records(p, spec, fam, since, n=LEAST)) if isinstance(fam, list) else 0
         if n < LEAST:
             return None, f"an outer loop: {n} of its records since it was made, {LEAST} wanted", {"n": n}
         return "passed", (f"an outer loop: its records go on ({n} since it was made), and the inner goal it sets is in "
