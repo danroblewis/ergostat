@@ -37,21 +37,27 @@ The truth is `truth.json` beside this file. In words:
 
 ## How long
 
-Measured once (2026-12-03, in the dev container, its first 45 minutes), from the first event:
+Measured live on the host (2026-12-03, an hour each, `--speed` as in the column; minutes from the first event), before
+(main at a7c1b8a1b) and after the judge's conservation test, dyninfer's thresholds on the record's own clock and the
+loop fitted on the decisions the backlog did not cap:
 
-| after | what |
-|---|---|
-| 5 minutes | the job projection drafted, judged on the events it takes, and written (`/ergostat.candidate`, then `/job`) |
-| 6 minutes | rendering found as a stock and proposed (`/ergostat.structure`); the backlog is not a stock yet: jobs wait under a minute until the arrivals' peak builds one |
-| 13 minutes | the backlog found too: a second draft with both stocks |
-| 16 minutes | the rendering stock written, once the judge had held it out for ten minutes |
-| 10 to 45 minutes | the dispatcher's loop found, waiting for the backlog's stock and the admit flow it acts through |
+| what | speed 1 before | speed 1 after | speed 4 before | speed 4 after | speed 10 before | speed 10 after |
+|---|---:|---:|---:|---:|---:|---:|
+| the job projection written | 5 | 5 | 1.4 | 1.4 | 0.5 | 0.6 |
+| the first stock written | 16 (rendering) | 16 (both) | 15 (rendering) | 12 (both) | none in the hour | 11 (both) |
+| both stocks written | none in the hour | 16 | 29 | 12 | none in the hour | 11 |
+| the dispatcher's loop proposed | 17 | 17 | none in the hour | 13 | none in the hour | 12 |
+| the loop written (a program) | none in the hour | 39 | none in the hour | none in the hour | none in the hour | none in the hour |
 
-From there (not reached in those 45 minutes; expect an hour to an hour and a half in all): the backlog's stock and
-the admit flow written after their own ten minutes held out, then the loop proposed and written once 12 of the
-dispatcher's decisions after it follow rendering as its fit said. A change the judge cannot tell from persistence (a
-stock that barely moves in its ten minutes) waits longer; under `accept: owner` (leave `accept: all` out) each waits
-for you in the Inbox instead.
+At speed 1 the loop was written at 39 minutes: fitted as 20 less rendering (a setpoint of 20), its 13 decisions held
+out that the backlog did not cap followed rendering with a skill of 0.97 (the trough's empty backlog caps the rest, so
+it waits for 12 it did not). That run wrote its goal `<= 20`: the direction was read off the action dyninfer
+chose (the level the dispatcher's records carry, read before 20 of them make it a reading); it is now read off the
+fitted line, and a loop waits until 8 of its decisions were not capped (`>= 20`). At speeds 4 and 10 it is fitted as well (a held-out skill of 0.99 on the farm's record)
+but turned down live: the job projection modelling2 drafts never takes `job.failed` (one job in fifty fails, none
+before it is drafted), so every failed job stays rendering, the stock creeps above what the dispatcher sees (23 to 28
+against its 15 to 20 at speed 10), and held out its decisions follow the stock badly. Under `accept: owner` (leave
+`accept: all` out) each change waits for you in the Inbox instead.
 
 While it works, the header may say a goal is stuck: `events-covered` is modelling2's, and the dispatcher's decisions
 and the electricity price are records and readings, not objects, so part of the record stays unexplained. That is

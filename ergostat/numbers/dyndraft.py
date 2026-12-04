@@ -502,6 +502,8 @@ def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float,
             kept.append(row)
     out.sort()
     kept.sort()
+    if free == "only":                              # (the uncapped ones alone, however few; none when no source caps it)
+        return kept if srcs else out
     return kept if free and len(kept) >= CAPPED_LEAST else out
 
 
@@ -601,7 +603,20 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             d["unexpressed"] = "the model has this loop already"
             out.append(d)
             continue
-        hold = ">=" if lp["sign"] < 0 else "<="
+        pts = decisions(m, lp, free=True) if not inner else []
+        if not inner:
+            free = [q for q in decisions(m, lp, free="only") if q[0] <= rec.cut]
+            if len(free) < CAPPED_LEAST:
+                d["unexpressed"] = (f"{len(free)} of its decisions so far moved less than its valves' sources held "
+                                    f"({CAPPED_LEAST} wanted): the rest took all there was, and say nothing of the level; "
+                                    f"drafted again as the record grows")
+                out.append(d)
+                continue
+        fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
+        # (the way it holds: its signed action, by its valves' effect on what it senses, against the level: more
+        #  filling the lower it is, >=; else <=. The fit says it where there is one: dyninfer's sign is of the action it
+        #  chose, which may be a number its records carry, such as the level it read)
+        hold = ">=" if (fit[1] < 0 if fit and abs(fit[1]) > 1e-9 else lp["sign"] < 0) else "<="
         tol = max(1.0, round(abs(sp) * 0.1, 3))
         g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
              "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions"}
@@ -625,8 +640,6 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                 link = -signs[v]                          # a balancing loop: less sensed, more filled toward it
                 edit.append({"part": f"flow.{flow_names[v]}",
                              "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
-        pts = decisions(m, lp, free=True) if not inner else []
-        fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
         fm = (m.get("controllers") or {}).get(decides) or {}
         raw = {"kind": "control", "parts": [f"stock.{sensor}", *(f"flow.{v}" for v in valves)],
                "title": f"{decides}: an observed loop on {sensor}" + (" (the outer loop of a cascade)" if inner else ""),

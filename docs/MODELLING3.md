@@ -72,13 +72,27 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
 
 - **Projections**: within minutes of enough events (modelling2's steps, each judged on the events it takes).
 - **Stocks and flows**: proposed as soon as the projections are written, **written no sooner than ten minutes later**:
-  the judge holds each out on the record after it (`improve.hold-out`, 10 minutes). While the stocks barely move in
-  that time it says "it waits for record in which it moves" and waits up to three hold-outs, then calls it
-  inconclusive; it is found again once the record has grown by a quarter. A quiet system (versions that change once an
-  hour) can take an hour or more, or never: nothing in its record says the stocks are right.
+  the judge holds each out on the record after it (`improve.hold-out`, 10 minutes) and passes it when its flows replay
+  the stocks better than persistence. A stock held at its limit (a pool kept full) barely moves, so persistence is as
+  good as anything on it: such a draft is passed on what it claims instead, at the same first look, when replayed from
+  its flows alone its stocks follow their record (a scaled error of 0.01 at most), the flows moved, and the model it
+  leaves passes the extreme-conditions tests (`judge.conserves`). Flows that count an arrival twice do not conserve,
+  and are never passed so.
+- **On the system's own clock**: dyninfer's thresholds in seconds (a state held under a minute is no stock, a
+  valve's events within 10 s of its controller's record, the lags) are set for work that waits minutes; on a faster
+  system they scale with its slowest median dwell (over five minutes, never above 1), and a valve's window is at most
+  a tenth of its controller's period. The farm run ten times faster keeps its rendering stock and its loop.
 - **Loops**: proposed once their stocks and flows are written, and **written after 12 of the controller's decisions**
   follow the stock as their fit said (12 minutes for a controller deciding every minute, an hour for one deciding every
-  five).
+  five). The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
+  `min(backlog, 20 - rendering)` says nothing of rendering while the backlog is short), so at the farm's trough it
+  waits for decisions the backlog did not cap.
+
+Measured on `examples/modelling3-farm` (2026-12-03, live on the host, an hour each, minutes from the first event; the
+README there has the table): with these, both stocks written in 16, 12 and 11 minutes at `--speed` 1, 4 and 10;
+before them, rendering alone in 16 (the backlog not in the hour), both in 29, and none in the hour at 10. The
+dispatcher's loop was written at 39 minutes at speed 1 (none in the hour before); at 4 and 10 it is turned down
+while the projection lacks `job.failed` (its failed jobs stay rendering: the farm's README).
 
 Waiting for the judge is not stuck: `structures-proposed` counts what waits, and no goal reads off for it.
 
