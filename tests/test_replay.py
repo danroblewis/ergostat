@@ -80,6 +80,5 @@ def test_the_farm_replayed_drafts_its_projection_in_simulated_minutes(tmp_path):
     p, took = replay(root, rec)
     assert p.returncode == 0, p.stdout + p.stderr
     assert "replay: " in p.stdout and "events recorded" in p.stdout
-    spec = mdl.load(root).spec
-    assert "job" in spec.projections, p.stdout
+    assert "\nprojections:\n  job:\n" in (root / "ergostat.yaml").read_text(), p.stdout
     assert took < 7 * 60
