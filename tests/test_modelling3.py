@@ -374,3 +374,76 @@ def test_a_projection_the_search_re_keys_goes_through_modelling2s_path_and_retir
         with st.opened(p) as c:
             sup = st.meta(c, "superseded", {})
     assert sup["job"]["by"] == "job-v2" and sup["job"]["change"] == change
+
+def _held_full(tmp_path: Path, extra: str = "") -> tuple[Project, float, float]:
+    """The farm (a pool of 20 kept full: rendering barely moves) recorded for a day, a change made at its middle."""
+    import time as _t
+    now = _t.time()
+    p = project(tmp_path, JOBS + textwrap.dedent(extra))
+    evs = farm(days=1.0, t0=now - 86400)
+    p.events.add_many([{"type": e["type"], "source": e["source"], "at": e["time"], "data": e["data"]} for e in evs
+                       if e["time"] <= now])
+    return p, now - 43200, now
+
+
+def _judged(tmp_path: Path, p: Project, raw: dict, made: float, key: str) -> dict:
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import judge as jd
+    from ergostat.numbers import proposals as pr
+    m3.put(p, key, "found", {"what": "stocks", "says": "drafted"})
+    got = im.submit(p, "structure-writer", raw, at=made)
+    assert got["status"] == "proposed", got
+    for h in (0.25, 0.5, 1.0, 2.0):
+        jd.run(Project(mdl.load(tmp_path)), "judge", at=made + h * 3600)
+        x = pr.stored(Project(mdl.load(tmp_path)))[got["id"]]
+        if x["state"] not in ("checked", "testing"):
+            break
+    return x
+
+
+def test_a_pool_held_full_is_passed_on_its_flows_conservation_not_held_back_for_not_moving(tmp_path):
+    """A stock held at its limit (the farm's 20 rendering) barely moves, so persistence replays it as well as its flows
+    do and the record cannot tell them apart; the judge passes the draft on what it claims: its flows conserve its
+    stocks on the record held out, and the model passes the extreme-conditions tests. At its first look (the
+    hold-out), not after three hold-outs and an inconclusive."""
+    p, made, now = _held_full(tmp_path)
+    m, _ = dd.infer(None, p.model.spec, evs=[e for e in farm(days=1.0, t0=now - 86400) if e["time"] <= made])
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    x = _judged(tmp_path, p, st["raw"], made, st["key"])
+    why = (x.get("verdict") or {}).get("why") or ""
+    assert x["state"] in ("accepted", "verified") and "conserve" in why and "extreme-conditions" in why, (x["state"], why)
+    assert float((x.get("verdict") or {}).get("held") or 0) <= 0.25 * 3600 + 1
+
+
+def test_flows_that_count_an_arrival_twice_do_not_conserve_and_are_never_passed_so(tmp_path):
+    """The owner's farm before a7c1b8a1b: a second flow into rendering beside the first counts each arrival twice;
+    replayed from its flows the stock runs away from its record: no pass on conservation."""
+    p, made, _ = _held_full(tmp_path, """\
+        stocks:
+          job-started:
+            unit: objects
+            sensor: {projection: job, state: started}
+        flows:
+          job-new-to-started:
+            to: job-started
+            sensor: {projection: job, entering: started, over: 1h}
+          job-started-to-finished:
+            from: job-started
+            sensor: {projection: job, entering: finished, over: 1h}
+        """)
+    key = dd.key_of("stocks", "job", "started", "submitted")
+    sensor = lambda st: {"projection": "job", "entering": st, "over": "1h"}       # noqa: E731
+    raw = {"kind": "structure", "parts": ["stock.job-submitted", "stock.job-started"], "confidence": 0.5,
+           "title": "job's stocks and flows, inferred by modelling3",
+           "edit": [{"add": "stocks", "name": "job-submitted",
+                     "set": {"unit": "objects", "sensor": {"projection": "job", "state": "submitted"}}},
+                    {"add": "flows", "name": "job-new-to-submitted", "set": {"to": "job-submitted",
+                                                                             "sensor": sensor("submitted")},
+                     "more": [{"name": "job-submitted-to-started", "set": {
+                         "from": "job-submitted", "to": "job-started", "sensor": sensor("started")}}]}],
+           "reasons": [{"says": "drafted", "evidence": f"structure:ergostat.structure/{key}"}],
+           "dynamics": {"by": "modelling3", "projection": "job", "skill": None}}
+    x = _judged(tmp_path, p, raw, made, key)
+    why = (x.get("verdict") or {}).get("why") or x.get("undecided") or ""
+    assert x["state"] not in ("passed", "accepted", "verified") and "conserve" not in why, (x["state"], why)

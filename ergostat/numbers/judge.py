@@ -682,6 +682,10 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
             f = x.get("findings") or {}
             verdict, why, more = decide(ev, pol.threshold, len(f.get("answered") or []), len(f.get("new") or []), held,
                                         nd["needs"], simpler=complexity(after) < complexity(spec))
+            if verdict in (None, "inconclusive") and base is not spec and held + 1.0 >= nd["needs"]:
+                cv, cwhy = conserves(ev, spec, after, held, nd["needs"])    # a stock held at its limit: persistence
+                if cv is not None:                                          # cannot tell it; its flows conserve it
+                    verdict, why = cv, cwhy
             q = quiet_held(p, spec, x, since, now) if verdict in ("kept", None) else None
             if q is not None:                                 # it does not vouch for what the record has not exercised
                 verdict, why = (None, q) if held < GIVE_UP * nd["needs"] else ("inconclusive", q)
@@ -850,6 +854,51 @@ def write_redesign(p, x: dict, snap: dict, by: str, now: float, out: dict) -> bo
 
 
 HELD = "held-"                # a baseline's flow holding a new stock where its record starts (``baseline``)
+
+
+CONSERVE = 0.01               # a drafted stock's replay from its flows within this scaled error of its record conserves it
+EXTREMES_S = 20.0             # seconds the extreme-conditions tests of a conserving draft may run
+
+
+def conserves(ev: dict, spec: Spec, after: Spec, held: float, needs: float) -> tuple[str | None, str]:
+    """Stocks and flows drafted from a projection's states (``dynamics``) whose stocks barely move (a pool held full at
+    its limit: rendering kept at 20) cannot be told from persistence: persistence is as good as anything on a level that
+    holds. They are judged instead on what they claim: that the flows **conserve** the stocks (the stocks replayed from
+    nothing but their flows, from where their record starts, follow their record within ``CONSERVE``, its scaled error:
+    a tenth of the level's root mean square), on the record held out after the change, with the flows moving there
+    (the replay is not persistence's: something flowed), and that the model they leave behaves under extreme conditions
+    (``extremes.py``: no stock drained below empty, no outflow from an empty stock, nothing made from nothing, among
+    the parts it adds). ``("kept", why)``; ``("dropped", why)`` on a failure under extreme conditions; ``(None, why)``
+    when it cannot say (its flows do not conserve, did not move, or the record is too short)."""
+    if held + 1.0 < needs or not ev.get("near"):
+        return None, "too little record"
+    got = [_effect(rows) for rows in ev["near"].values() if rows]
+    if not got:
+        return None, "no readings of what it touches"
+    worst = max(g[1] for g in got)                  # (each stock's scaled error replayed from its flows)
+    moved = any(g[3] for g in got)
+    sc = ev.get("scored") or []
+    where = ", ".join(sc[:4]) + (f" and {len(sc) - 4} more" if len(sc) > 4 else "")
+    if not moved:
+        return None, "its flows did not move in the record held out"
+    if worst > CONSERVE:
+        return None, (f"its flows do not conserve {where}: replayed from them alone, the worst stock's scaled error is "
+                      f"{worst:.3g} (at most {CONSERVE:g})")
+    from . import extremes as xt
+    new = set(after.stocks) - set(spec.stocks) | {f"flow.{n}" for n in set(after.flows) - set(spec.flows)}
+    mine = {f"stock.{n}" for n in new if not n.startswith("flow.")} | {n for n in new if n.startswith("flow.")}
+    try:
+        was = set(xt.failures(spec, budget=EXTREMES_S))
+        bad = [(r, w) for (r, w) in xt.failures(after, budget=EXTREMES_S) if (r, w) not in was and r in mine]
+    except Exception as e:                          # noqa: BLE001 - a model the tests cannot run is not passed on them
+        return None, f"its extreme-conditions tests could not run ({type(e).__name__}: {e})"
+    if bad:
+        return "dropped", (f"its flows conserve {where} on the record held out, but under extreme conditions "
+                           f"{'; '.join(f'{r}: {w}' for r, w in bad[:3])}")
+    return "kept", (f"its flows conserve {where}: replayed from them alone over {dur(held)} held out, the worst "
+                    f"stock's scaled error is {worst:.3g} (at most {CONSERVE:g}), where the record could not tell them from "
+                    f"persistence (a level held still); and it passes the extreme-conditions tests (nothing drained "
+                    f"below empty, no outflow from an empty stock, nothing made from nothing)")
 
 
 def baseline(spec: Spec, after: Spec) -> Spec:

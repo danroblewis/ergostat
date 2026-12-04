@@ -157,6 +157,8 @@ class Shadow:
     own = en.Engine.own
     _gates_on = en.Engine._gates_on                         # (a stall: judged while a gate on its goal is open)
     _drift_watch = en.Engine._drift_watch                   # (every goal asks: a drift: goal's cusum block)
+    _integral_first = en.Engine._integral_first             # (an adapt: setting's integral block: from its start)
+    _integral_out = en.Engine._integral_out                 # ... and the stock its step sets
     shard = None                                           # the whole model (SPEC §9.8)
 
     def __init__(self, spec: Spec, signals: dict, start: Start | None = None, setpoints: dict | None = None):
