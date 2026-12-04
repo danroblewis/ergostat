@@ -189,6 +189,12 @@ a disturbance is added to the model.
   | 5 | rule |
   | 6 | gone: the role is **retired**, the work designed out |
 
+- **A rule is named by its mechanism** (2026-12-04, the owner, on `type: program` with `emit:` and no `run:`: "it
+  tripped me up with the `type: program`, because there's no `run` and I can't tell what the program is"). The
+  built-ins (`expr`, `onoff`, `compare`, `select`, `lookup`, ...) are *signal rules*, a signal in and a signal out; a
+  block that only says an event is `type: emit`, an *event rule*, an event (or a taken item, or a goal's miss) in and
+  one event out. Its rung is always rule, whatever agent it names. The old form is still read, with a note, and
+  migrated. Other types whose names mislead: docs/proposals/block-type-names.md.
 - **Filling a role** (who does it) is different from **adding a role** (designing the factory). A
   role stays the same while the agent filling it changes.
 - **The refactor path**: start with the universal agent, the AI agent, filling every role, then
