@@ -36,7 +36,7 @@ def test_what_it_tried_and_why_each_panel_is_where_it_is_are_kept_on_its_questio
     assert tried[COUNT]["kept"] and tried[COUNT]["why"] == "panel 1: question 1"
     assert tried[GOOD]["kept"] and tried[GOOD]["shape"] == "table" and tried[GOOD]["size"] == "3 rows"
     one, two = got["placed"]
-    assert one == {"panel": "How many", "order": 1, "answers": "how many are open",
+    assert one == {"panel": "How many", "order": 1, "answers": "how many are open", "glance": 1,
                    "rule": "the answer above the fold: one number", "said": "1st, the answer above the fold: one number",
                    "first": True}
     assert two["answers"] == "which they are" and two["said"].startswith("2nd, ") and two["first"]
@@ -57,6 +57,7 @@ def test_the_layout_rules_place_a_drafted_page_when_it_says_nothing():
         "3rd, the detail: full width, after the answer and its evidence",
         "4th, the detail: full width, after the answer and its evidence"]
     assert [x["answers"] for x in got] == ["where it stops", "why", "", ""]
+    assert [x["glance"] for x in got] == [1, 2, None, None]
     assert pd.first_screen(panels) == [True, True, False, False]        # 432 + 24 + 288 > 650: the third below the fold
     small = [{"panel": "stat", "size": "s"}] * 3 + [{"panel": "table", "size": "m"}] * 2
     assert pd.first_screen(small) == [True] * 5                          # 192 + 24 + 288: a row of stats and a row of tables

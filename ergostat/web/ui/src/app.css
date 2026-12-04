@@ -29,6 +29,30 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-yaml { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; margin: var(--sp-1) 0 0; }
 .query-page .query-recent { list-style: none; padding: 0; margin: var(--sp-1) 0 0; }
 .query-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+/* building a dashboard on the Query page (story 12): the keep line under the answer (its handle in the accent, as the
+   editor's), held at the top while the canvas below scrolls under it; the canvas below at full width, beside the box
+   only above 1600 wide; no boxes, a hairline between the halves (invariant 13) */
+.query-page .query-keep { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: var(--sp-1) 0;
+  border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); }
+.query-page .query-top { display: contents; }     /* (the keep line held over the canvas: one containing block) */
+.query-page .query-keep.is-held { position: sticky; top: calc(-1 * var(--sp-5)); z-index: 4; background: var(--bg); }
+.query-page .query-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
+.query-page .query-keep-name input { width: 22rem; max-width: 60vw; }
+.query-page .query-keep-query { flex: 1 1 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.query-page .query-keep-more { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
+.query-page .query-keep .dash-grab:disabled { color: var(--muted); cursor: default; }
+.query-page .query-changing { margin: 0 0 var(--sp-1); }
+.query-page .query-canvas { margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: var(--hair) solid var(--line-strong); }
+.query-page .query-canvas-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-2); }
+.query-page .query-canvas-head .dash-actions { margin-left: auto; }
+.query-page .query-canvas-choose { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.query-page .query-canvas-slice { margin: 0 0 var(--sp-2); }
+@media (min-width: 1600px) {
+  .query-page.has-canvas .query-halves { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--sp-6); align-items: start; }
+  .query-page.has-canvas .query-top { display: block; position: sticky; top: 0; max-height: calc(100vh - var(--sp-7) * 2); overflow: auto; }
+  .query-page.has-canvas .query-canvas { margin: 0; padding: 0 0 0 var(--sp-6); border-top: 0; border-left: var(--hair) solid var(--line-strong); }
+  .query-page.has-canvas .query-keep.is-held { position: static; }
+}
 .goal-form { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
 @media (max-width: 720px) {
   .query-page .query-answer-row { flex-direction: column; }

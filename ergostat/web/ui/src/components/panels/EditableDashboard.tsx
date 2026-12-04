@@ -5,17 +5,18 @@ import { apiSend, isPublic } from "../../lib/api";
 import { dropAt, heightened, moved, nearestTall, nearestWidth, rowBlock, rowPlaced, rowRemoved, rowStepped, steppedInRows, widened,
   widthOf, WIDTH_WORDS } from "../../lib/arrange";
 import { asDesign, kindOf, levelWords, PAGE_WORDS } from "../../lib/designs";
-import { answerWords, usePageDraft, type Asking, type PageAnswer } from "../../lib/draftPage";
+import { answerWords, usePageDraft, type Asking, type PageAnswer, type Placed, type Tried } from "../../lib/draftPage";
 import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
 import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
+import { DataTable } from "../Table";
 import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
-import { filled, flatten, isRow, nest } from "./normalize";
+import { filled, flatten, isRow, kindOfQuery, nest } from "./normalize";
 import type { DashboardDef, PanelDef } from "./types";
 
 /* Every page that is a dashboard is edited where it is drawn (SPEC §4f, *Editing in place*): Edit, then move, remove,
@@ -69,11 +70,21 @@ const sizeSaid = (d: PanelDef) => `${titleOf(d)}: ${WIDTH_WORDS[widthOf(d)]}${d.
 
 export { filled };
 
+/** Words joined as a sentence says them: "1, 2 and 3". */
+const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
 /** A panel as it is saved: its declaration alone (the page's id, its handlers and what it chose are the page's). */
 const plainOf = (d: PanelDef) => Object.fromEntries(Object.entries(d)
   .filter(([k, v]) => k !== "id" && k !== "selected" && typeof v !== "function" && v !== undefined)) as PanelDef;
-/** The dashboard's panels as they are saved: each row holding its own (normalize.ts `nest`). */
-const savedOf = (ps: PanelDef[]) => nest(ps, plainOf);
+/** A panel in the new form (docs/proposals/model-algebra.md 13.1, D16): `name:` its heading, `kind:` left out where
+ *  its model query's `as` says it; one with no name stays as it was written (`panel:`), as a name is what it needs. */
+export function namedOf(d: PanelDef): Record<string, unknown> {
+  const { title, panel, ...rest } = d;
+  if (!title || !panel || panel === "row") return d;
+  return { name: title, ...(kindOfQuery(rest.query) === panel ? {} : { kind: panel }), ...rest };
+}
+/** The dashboard's panels as they are saved: each row holding its own (normalize.ts `nest`); `named`: in the new form. */
+const savedOf = (ps: PanelDef[], named = false) => nest(ps, named ? (d) => namedOf(plainOf(d)) as PanelDef : plainOf);
 
 const withIds = (ps: PanelDef[]) => {
   const seen = new Set<string>();
@@ -106,7 +117,23 @@ export type Editing = {
   /** where the panels are drawn while they are arranged (the drop line is drawn in it), and that line */
   area: RefObject<HTMLDivElement>;
   arranging: ReactNode;
+  /** a panel not in the draft yet, dragged in from outside the grid (the Query page's keep line, a bare slice's
+   *  section: docs/stories/12-building-a-dashboard-on-the-query-page.md, G4): the pointer followed from `e`; let go over
+   *  the grid, `make`'s panels are put where the hairline is, each its kind's size; elsewhere, nothing */
+  dragIn: (make: () => PanelDef[], e: ReactPointerEvent<HTMLElement>) => void;
+  /** panels put at the end of the draft (Put on the dashboard), editing begun when it was not */
+  putIn: (defs: PanelDef[]) => void;
+  /** a panel of the draft changed in its place (Into the box's Run): its query, kind and options */
+  replace: (id: string, f: (d: PanelDef) => PanelDef) => void;
+  /** a panel of the draft by its id */
+  find: (id: string) => PanelDef | undefined;
 };
+
+/** The grid's width a panel of a kind is put in at first (story 12): a diagram two thirds, a stat a third, the rest
+ *  half. */
+export const sizeOfKind = (kind: string): "s" | "m" | "l" => (kind === "diagram" ? "l" : kind === "stat" ? "s" : "m");
+
+const FIRST_SCREEN = 650;    // px of panels on the first screen at 1280x900, under the page's head (page-design.md)
 
 /** Editing a dashboard where it is drawn. `base`: what is drawn when nothing is being edited (its panels as declared,
  *  `$WORD`s and all); `saved`: it is the model's own, and ergostat has a page of its own there (so it can be reset);
@@ -114,7 +141,7 @@ export type Editing = {
  *  under. With no `target` (or on a public, read-only name) nothing is editable. `before`: what Save writes first (a
  *  projection's definition, edited beside its list); with it, the dashboard is saved only when its panels changed. */
 export function useEditing({ base, target, saved = false, bind, start = false, onDone, onCancel, before, level, investigate,
-  hint, drafting: draftFirst = false }: {
+  hint, drafting: draftFirst = false, named = false, onTried }: {
   base: DashboardDef | null; target: SaveTarget | null; saved?: boolean; bind?: Record<string, string>; start?: boolean;
   onDone?: (name: string, reset: boolean) => void; onCancel?: () => void; before?: () => Promise<void>;
   /** a page drawn from a default: Save offers its two levels (PageLevel) */
@@ -125,6 +152,10 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   hint?: { source: string; query: string };
   /** opened to draft: the Draft with AI box focused */
   drafting?: boolean;
+  /** Save writes the panels in the new form (`name:`, the kind inferred from the `as`: namedOf) */
+  named?: boolean;
+  /** a query the drafter tried, clicked in its Tried list (the Query page: put into its box) */
+  onTried?: (source: string, query: string) => void;
 }): Editing {
   const { refresh, pages } = useDashboards();
   const { design, setDesign } = useDesign();
@@ -149,6 +180,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   // the page's own words, and `$slice`: its address, the query the server resolves it to (docs/proposals/model-algebra.md 12.6)
   const bound = useMemo(() => ({ ...(bind || {}), slice: bind?.slice ?? location.pathname }), [bind, location.pathname]);
   const aiIds = useRef<Set<string>>(new Set());
+  const placedBy = useRef<Map<string, Placed>>(new Map());   // why each drafted panel is where it is (G6), by its id
   const askedHere = useRef(false);
   const lastAsk = useRef<Asking>({});
   const [question, setQuestion] = useState("");
@@ -190,6 +222,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     if (askedHere.current) asker.dropped();             // a page proposed and left unsaved
     askedHere.current = false;
     aiIds.current = new Set();
+    placedBy.current = new Map();
     setDraft(null); setOpen(null); setError(null); setDrop(null); setFocus(null); onCancel?.();
   };
   /** An answer's panels put in the edit in place of the last answer's (the owner's own stay), unsaved. */
@@ -198,6 +231,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     const ps = (a.panels || []).map((d, i) => ({ ...d, id: `ai-${a.of.slice(-6)}-${i + 1}` }));
     const old = aiIds.current;
     aiIds.current = new Set(ps.map((d) => d.id));
+    placedBy.current = new Map(ps.flatMap((d, i) => (a.placed?.[i] ? [[d.id, a.placed[i]] as [string, Placed]] : [])));
     // a question asked is answered with a whole page (the owner, 2026-11-30: "I wanted a whole page, big page"), from
     // this page's panels or a new idea; only an investigation adds its panels after the page's own (the four parts)
     setDraft((prev) => a.from_page || !lastAsk.current?.investigate ? ps
@@ -271,37 +305,43 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", cancelled);
   };
+  /** Where a panel let go at the pointer goes among `rest` (the draft without it), and the hairline drawn there; none
+   *  when the draft has nothing drawn to place it by. */
+  const whereAt = (ev: PointerEvent, rest: PanelDef[]): { at: number; inRow?: string; line: CSSProperties | null } | undefined => {
+    const at = area.current?.getBoundingClientRect();
+    if (!at) return undefined;
+    const heads = rest.filter(isRow).map((x) => ({ id: x.id!, r: headOf(x.id!)?.getBoundingClientRect() }))
+      .filter((x): x is { id: string; r: DOMRect } => !!x.r);
+    const rects = rest.filter((x) => !isRow(x))
+      .map((x) => ({ id: x.id!, r: boxOf(x.id!)?.getBoundingClientRect() }))
+      .filter((x): x is { id: string; r: DOMRect } => !!x.r);
+    const all = [...heads, ...rects].map((x) => x.r);
+    if (!all.length) return undefined;
+    const top = Math.min(...all.map((r) => r.top)), bottom = Math.max(...all.map((r) => r.bottom));
+    const head = heads.find((h) => ev.clientY >= h.r.top && ev.clientY <= h.r.bottom);
+    if (head) {                                      // onto a row's heading: into that row, at its end
+      const inside = rest.filter((x) => x.inRow === head.id);
+      const last = inside[inside.length - 1];
+      return { at: rest.findIndex((x) => x.id === (last ?? rest.find((y) => y.id === head.id))!.id) + 1, inRow: head.id,
+        line: across(head.r.bottom) };
+    }
+    if (ev.clientY < top) return { at: 0, line: across(top) };                     // above everything: first, in no row
+    if (ev.clientY > bottom + 8) return { at: rest.length, line: across(bottom) };  // below: last, in none
+    const got = dropAt(ev.clientX, ev.clientY, rects);
+    if (!got) return undefined;
+    const near = rest.findIndex((x) => x.id === got.near);
+    const grid = area.current?.querySelector(".panel-grid");
+    const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) || 0 : 0;
+    return { at: near + (got.after ? 1 : 0), inRow: rest[near]?.inRow,                  // beside a panel: in its row
+      line: { left: got.line.x - at.left + (got.after ? gap / 2 : -gap / 2), top: got.line.top - at.top, height: got.line.height } };
+  };
   const grab = (id: string) => (e: ReactPointerEvent<HTMLElement>) => {
     let to: { at: number; inRow?: string } | undefined;
     follow(e, (ev) => {
-      const at = area.current?.getBoundingClientRect();
-      if (!at) return;
-      const rest = latest.current.filter((x) => x.id !== id);
-      const heads = rest.filter(isRow).map((x) => ({ id: x.id!, r: headOf(x.id!)?.getBoundingClientRect() }))
-        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
-      const rects = rest.filter((x) => !isRow(x))
-        .map((x) => ({ id: x.id!, r: boxOf(x.id!)?.getBoundingClientRect() }))
-        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
-      const all = [...heads, ...rects].map((x) => x.r);
-      if (!all.length) return;
-      const top = Math.min(...all.map((r) => r.top)), bottom = Math.max(...all.map((r) => r.bottom));
-      const head = heads.find((h) => ev.clientY >= h.r.top && ev.clientY <= h.r.bottom);
-      if (head) {                                      // onto a row's heading: into that row, at its end
-        const inside = rest.filter((x) => x.inRow === head.id);
-        const last = inside[inside.length - 1];
-        to = { at: rest.findIndex((x) => x.id === (last ?? rest.find((y) => y.id === head.id))!.id) + 1, inRow: head.id };
-        setDrop(across(head.r.bottom));
-        return;
-      }
-      if (ev.clientY < top) { to = { at: 0 }; setDrop(across(top)); return; }       // above everything: first, in no row
-      if (ev.clientY > bottom + 8) { to = { at: rest.length }; setDrop(across(bottom)); return; }   // below: last, in none
-      const got = dropAt(ev.clientX, ev.clientY, rects);
-      if (!got) return;
-      const near = rest.findIndex((x) => x.id === got.near);
-      to = { at: near + (got.after ? 1 : 0), inRow: rest[near]?.inRow };             // beside a panel: in its row
-      const grid = area.current?.querySelector(".panel-grid");
-      const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) || 0 : 0;
-      setDrop({ left: got.line.x - at.left + (got.after ? gap / 2 : -gap / 2), top: got.line.top - at.top, height: got.line.height });
+      const w = whereAt(ev, latest.current.filter((x) => x.id !== id));
+      if (!w) return;
+      to = w;
+      setDrop(w.line);
     }, (ok) => {
       setDrop(null);
       if (!ok || to === undefined) return;
@@ -344,6 +384,100 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       } else one(id, (d) => heightened(d, nearestTall(h0 + ev.clientY - y0, h0, tall0)));
     }, () => { const d = latest.current.find((x) => x.id === id); if (d) setSaid(sizeSaid(d)); });
   };
+  /** New panels' ids, none of the draft's. */
+  const idsFor = (defs: PanelDef[], list: PanelDef[]): PanelDef[] => {
+    const taken = new Set(list.map((x) => x.id));
+    let n = list.length + 1;
+    return defs.map((d) => {
+      while (taken.has(`p${n}`)) n++;
+      taken.add(`p${n}`);
+      return { ...d, id: `p${n}` };
+    });
+  };
+  const inserted = (defs: PanelDef[], at: number, inRow?: string) => {
+    const list = latest.current;
+    const made = idsFor(defs, list).map((d) => (inRow ? { ...d, inRow } : (({ inRow: _r, ...x }) => x)(d) as PanelDef));
+    const i = Math.max(0, Math.min(list.length, at));
+    change(() => [...list.slice(0, i), ...made, ...list.slice(i)]);
+    const row = inRow ? list.find((x) => x.id === inRow) : undefined;
+    setSaid(`${made.map(titleOf).join(", ")}: put ${i + 1} of ${list.length + made.length}${row ? `, in the row ${titleOf(row)}` : ""}, unsaved`);
+  };
+  /** Follows the pointer to the page's edge too: past the bottom or the top, the page scrolls under it. */
+  const scrolled = (ev: PointerEvent) => {
+    let el: HTMLElement | null = area.current;
+    while (el && !(el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    const by = ev.clientY > window.innerHeight - 48 ? 24 : ev.clientY < 48 ? -24 : 0;
+    if (by) (el ?? document.scrollingElement)?.scrollBy?.(0, by);
+  };
+  const dragIn = (make: () => PanelDef[], e: ReactPointerEvent<HTMLElement>) => {
+    if (!editing) return;
+    let to: { at: number; inRow?: string } | undefined;
+    follow(e, (ev) => {
+      scrolled(ev);
+      const at = area.current?.getBoundingClientRect();
+      const inside = !!at && ev.clientX >= at.left - 16 && ev.clientX <= at.right + 16 && ev.clientY >= at.top - 48 && ev.clientY <= at.bottom + 96;
+      const w = inside ? whereAt(ev, latest.current) : undefined;
+      if (inside && !w && at) {                     // an empty draft: anywhere over it, the first panel
+        to = { at: 0 };
+        setDrop({ left: 0, top: 0, width: at.width, height: 0, borderLeft: 0, borderTop: "var(--hair) solid var(--accent)" });
+        return;
+      }
+      to = w;
+      setDrop(w ? w.line : null);
+    }, (ok) => {
+      setDrop(null);
+      if (!ok || to === undefined) return;
+      const defs = make();
+      if (defs.length) inserted(defs, to.at, to.inRow);
+    });
+  };
+  const pending = useRef<PanelDef[]>([]);
+  const putIn = (defs: PanelDef[]) => {
+    if (!defs.length) return;
+    if (draft == null) {                             // editing begun first; put in once its draft is there
+      pending.current = [...pending.current, ...defs];
+      begin();
+      return;
+    }
+    inserted(defs, latest.current.length);
+  };
+  useEffect(() => {
+    if (draft == null || !pending.current.length) return;
+    const defs = pending.current;
+    pending.current = [];
+    inserted(defs, draft.length);
+  }, [draft == null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const replace = (id: string, f: (d: PanelDef) => PanelDef) => change((ps) => ps.map((x) => (x.id === id ? f(x) : x)));
+
+  // the first screen (G7): how many panels lie whole in the first 650 px of panels (page-design.md, *Above the fold*),
+  // measured as drawn, and which of the drafter's questions are answered there
+  const [screen, setScreen] = useState<{ first: number; all: number; questions: number[] } | null>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (!editing || !el) { setScreen(null); return; }
+    const measure = () => {
+      const top = el.getBoundingClientRect().top;
+      const ps = latest.current.filter((x) => !isRow(x));
+      let first = 0;
+      const questions = new Set<number>(), out = new Set<number>();
+      for (const d of ps) {
+        const r = boxOf(d.id!)?.getBoundingClientRect();
+        const whole = !!r && r.bottom - top <= FIRST_SCREEN;
+        if (whole) first++;
+        const p = placedBy.current.get(d.id!);
+        if (p?.glance) (whole ? questions : out).add(p.glance);
+      }
+      const q = [...questions].filter((n) => !out.has(n)).sort((a, b) => a - b);
+      setScreen((s) => (s && s.first === first && s.all === ps.length && s.questions.join() === q.join() ? s
+        : { first, all: ps.length, questions: q }));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    const t = window.setInterval(measure, 1000);      // (panels grow as their answers come)
+    return () => { ro?.disconnect(); window.clearInterval(t); };
+  }, [editing, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const keyed = (id: string) => (e: KeyboardEvent<HTMLElement>) => {
     const k = e.key;
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(k)) return;
@@ -404,7 +538,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
       : { projection: target.projection, role: target.role };
     const body = reset ? where : {
       ...where, title: isNew ? name : base?.title || undefined,       // (its name as written: never "Sre fleet" for sre-fleet)
-      description: base?.description || undefined, since: base?.since ?? undefined, panels: savedOf(draft || []),
+      description: base?.description || undefined, since: base?.since ?? undefined, panels: savedOf(draft || [], named),
       variables: base?.variables && Object.keys(base.variables).length ? base.variables : undefined,
     };
     try {
@@ -526,6 +660,10 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
           aria-label={`Edit ${t}`}>Edit</Button>
         <Button variant="ghost" onClick={() => change((ps) => ps.filter((x) => x.id !== def.id))} aria-label={`Remove ${t}`}>Remove</Button>
       </span>
+      {placedBy.current.has(id) && (() => {             // why the drafter put it here (G6): one muted line, never saved
+        const p = placedBy.current.get(id)!;
+        return <span className="muted small dash-placed" data-testid="placed" title={p.answers ? `It answers: ${p.answers}` : undefined}>{p.said}</span>;
+      })()}
       </>
     );
   };
@@ -570,6 +708,20 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
           {cur.plan.panels.length > 0 && <><p className="small muted">The panels</p>
             <ol>{cur.plan.panels.map((t, i) => <li key={i}>{t}</li>)}</ol></>}
         </details>)}
+      {!asker.busy && cur?.tried && cur.tried.length > 0 && (
+        <details className="dash-draft-tried" data-testid="draft-tried">
+          <summary>Tried: {cur.tried.length} {cur.tried.length === 1 ? "query" : "queries"}, {cur.tried.filter((x) => x.kept).length} kept</summary>
+          <DataTable<Tried> caption="The queries the drafter tried" className="sub" rows={cur.tried} rowKey={(_, i) => String(i)}
+            columns={[
+              { key: "query", header: "query", render: (x) => (onTried
+                ? <button type="button" className="dash-tried-query" title="Put it in the query box above"
+                    onClick={() => onTried(x.source, x.query)}><code>{x.query}</code></button>
+                : <code>{x.query}</code>) },
+              { key: "shape", header: "its answer", className: "muted", render: (x) => `${x.shape}${x.size ? `, ${x.size}` : ""}` },
+              { key: "why", header: "kept?", render: (x) => (x.kept ? `kept: ${x.why}`
+                : <span className="muted">{x.shape === "slice" ? x.why : `dropped: ${x.why}`}</span>) },
+            ]} />
+        </details>)}
     </div>
   );
 
@@ -610,7 +762,15 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     arranging: editing && <>
       {drop && <div className="dash-drop" style={drop} aria-hidden="true" />}
       <p className="sr-only" aria-live="polite">{said}</p>
+      {screen && screen.all > 0 && <p className="muted small dash-density" data-testid="first-screen">
+        first screen: {screen.questions.length ? `question${screen.questions.length === 1 ? "" : "s"} ${andWords(screen.questions.map(String))} whole, ` : ""}
+        {screen.first} {screen.first === 1 ? "panel" : "panels"}{screen.questions.length ? "" : " whole"} · {screen.all} {screen.all === 1 ? "panel" : "panels"} in all
+        {screen.all > 12 ? " (more than twelve: a second page?)" : ""}</p>}
     </>,
+    dragIn,
+    putIn,
+    replace,
+    find: (id) => latest.current.find((x) => x.id === id),
   };
 }
 

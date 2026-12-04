@@ -117,6 +117,16 @@
 .dash-edge-y { left: 0; right: var(--sp-2); bottom: 0; height: var(--sp-2); cursor: ns-resize; border-bottom: var(--hair) dashed var(--line-strong); }
 .dash-edge:hover, .dash-edge:active { border-color: var(--accent); border-style: solid; }
 .dash-drop { position: absolute; z-index: 3; width: 0; border-left: var(--hair) solid var(--accent); pointer-events: none; }
+/* the Query page's canvas (story 12): why a drafted panel is where it is, one muted line under its title row while
+   editing (never saved); the first screen's count under the grid; the queries the drafter tried, each a link-like
+   button that puts it in the box */
+.dash-arrange.is-editing .panel-head { flex-wrap: wrap; }
+.dash-placed { order: 99; flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-density { margin: var(--sp-2) 0 0; }
+.dash-draft-tried { margin: var(--sp-2) 0 0; }
+.dash-draft-tried summary { cursor: pointer; font-weight: 600; }
+.dash-draft-tried code { white-space: pre-wrap; }
+.dash-tried-query { padding: 0; border: 0; background: transparent; color: var(--accent); text-align: left; cursor: pointer; }
 .page-edit { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
 /* Edit in the head's row, at the page's right (not a row of its own above it); while editing, the bar a row of its own */
 .page:has(> .page-edit) { position: relative; }

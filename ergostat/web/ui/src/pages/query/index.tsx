@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { stringify } from "yaml";
 import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
 import { viewOfQuery } from "../../components/diagram/model";
 import { PanelBox, type PanelDef } from "../../components/panels";
+import { sizeOfKind } from "../../components/panels/EditableDashboard";
+import { KINDS } from "../../components/panels/kinds";
+import { kindOfQuery, withKind } from "../../components/panels/normalize";
 import { AnswerLine, AnswerRows, ComponentDrawForm, DrawForm, EDITOR, EditorFrame, KindHead, kindChanged, PLACEHOLDER, SOURCES,
   drawnBy, fittingKind, isComponent, namedKind, whyNot, type Held, type Kinds, type Src } from "../../components/panels/editor/PanelEditor";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
@@ -15,6 +18,9 @@ import { makes, useDraft } from "../../lib/draft";
 import { recordRan } from "../../lib/use";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
+import { Canvas, type Changing } from "./Canvas";
+import { CanvasDragContext, choiceOf, choiceText, guessName, slicePanels, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
+import { KeepLine, type Kept } from "./KeepLine";
 
 /* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
    without its dashboard, like an explorer. A source (the model query first, SQL, PromQL, the record's events), its
@@ -90,15 +96,15 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   /** "Make a goal…": what the action row draws for the query asked (none: nothing is drawn there) */
   goalAction?: (asked: Asked) => ReactNode }) {
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { table } = useDashboards();
   const source: Src = isSrc(params.get("source")) ? (params.get("source") as Src) : "model";
   const text = params.get("q") || "";
   const kind = params.get("kind") || KINDS_FIRST[source];
   const drawRaw = params.get("draw");
   const draw = useMemo(() => drawOf(drawRaw), [drawRaw]);
   const log = source === "events" && kind === "log";
-  const bind = useMemo(() => ({ system }), [system]);
+  // a canvas panel taken into the box (story 12, Into the box): its page's `$slice` is the box's too while it is there
+  const [changing, setChanging] = useState<(Changing & { loaded: string }) | null>(null);
+  const bind = useMemo(() => ({ system, ...(changing?.slice ? { slice: changing.slice } : {}) }), [system, changing?.slice]);
   const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
   const schema = kinds.data?.[kind];
 
@@ -110,6 +116,20 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const [said, setSaid] = useState("");
   const [adding, setAdding] = useState(false);
   const [recent, setRecent] = useState<Recent[]>(recentRead);
+  // the canvas (story 12): a dashboard of this system below, in edit mode, chosen in the address (canvas=)
+  const choice = choiceOf(params.get("canvas"));
+  const canvasApi = useRef<CanvasApi | null>(null);
+  const [queued, setQueued] = useState<PanelDef[]>([]);
+  const [hint, setHint] = useState<{ source: string; query: string } | undefined>(undefined);
+  const openCanvas = (c: CanvasChoice) => setParams((p) => { const n = new URLSearchParams(p); n.set("canvas", choiceText(c)); return n; }, { replace: true });
+  const closeCanvas = () => {
+    setChanging(null);
+    setParams((p) => { const n = new URLSearchParams(p); n.delete("canvas"); return n; }, { replace: true });
+  };
+  const drag: CanvasDrag = {
+    drag: (make, e) => canvasApi.current?.dragIn(make, e),
+    put: (defs) => { if (canvasApi.current) canvasApi.current.putIn(defs); else { setQueued((q) => [...q, ...defs]); openCanvas({ kind: "page", page: "overview" }); } },
+  };
 
   const panel = useMemo(() => panelOf(source, text, kind, draw), [source, text, kind, draw]);
   const asked: Asked = { source, text, kind, draw, system, panel };
@@ -120,6 +140,15 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log ? [{ ...entryOf(source, text, false), id: "q" }] : [] } as PanelDef,
     bind), id: "query-answer" });
   const result = answers.by.get("q");
+  // the keep line (story 12, G2): its name guessed from the query, anew for each query run
+  const [kept, setKept] = useState<Kept & { for: string; sized?: boolean }>({ name: "", says: "", empty: "", size: "m", for: "" });
+  const keyNow = `${source}\u0000${text}`;
+  useEffect(() => {
+    if (kept.for === keyNow) return;
+    setKept({ name: text.trim() ? guessName(source, text, kind, system) : "", says: "", empty: "", size: sizeOfKind(kind), for: keyNow });
+  }, [keyNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  // its size follows its kind (a diagram two thirds, a stat a third) until the owner chooses one
+  const keptNow: Kept = kept.sized ? kept : { ...kept, size: sizeOfKind(kind) };
 
   const change = (set: Record<string, string | null>, push: boolean) => setParams((p) => {
     const n = new URLSearchParams(p);
@@ -187,6 +216,46 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     const d = v && typeof v === "object" ? v as Record<string, unknown> : {};
     change({ draw: Object.keys(d).length ? JSON.stringify(d) : null }, false);
   };
+  /** The panel being built as it is put on the dashboard: named, its caption, its words when empty, its size. */
+  const keptPanel = (): PanelDef => {
+    const d = { ...(panel.draw as Record<string, unknown> | undefined || {}), ...(kept.empty.trim() ? { empty: kept.empty.trim() } : {}) };
+    const { draw: _d, ...rest } = panel;
+    return { ...rest, title: kept.name.trim(), size: keptNow.size, ...(Object.keys(d).length ? { draw: d } : {}),
+      ...(kept.says.trim() ? { says: [kept.says.trim()] } : {}) } as PanelDef;
+  };
+  const named = source === "model" ? kindOfQuery({ model: text }) : undefined;
+  const asWord = source === "model" ? /\|\s*as\s+([a-z-]+)\s*$/.exec(text.replace(/#[^\n]*/g, "").trim())?.[1] : undefined;
+  const kindWords = `drawn by ${(KINDS[kind]?.label || kind).replace(/\s*\(.*\)$/, "")}${named === kind && asWord ? `, from as ${asWord}` : source === "model" ? "" : `, its kind: ${kind}`}`;
+  const sliceAnswer = (result as { shape?: string } | undefined)?.shape === "slice";
+  // a kind chosen that the query's `as` does not name: `as KIND` written into the query, the one place it is chosen
+  const onKindChosen = (k: string) => {
+    if (source === "model" && text.trim() && k !== kind) {
+      const t = withKind(text, k);
+      if (t !== text) { setTyped(t); change({ q: t }, false); }
+    }
+    onKind(k);
+  };
+  // Into the box: a canvas panel's query, kind and options in the box; Run (and a kind or an option changed) redraws it
+  // in its place on the canvas, unsaved; Done lets it go
+  const intoBox = (d: PanelDef, c: Changing) => {
+    const q = (d.query || {}) as Record<string, unknown>;
+    const s: Src = q.source === "events" ? "events" : (["model", "sql", "promql", "events"] as Src[]).find((x) => typeof q[x] === "string") || "model";
+    const t = String(q.source === "events" ? q.text : q[s] ?? "");
+    const dr = d.draw && typeof d.draw === "object" ? JSON.stringify(d.draw) : null;
+    setChanging({ ...c, loaded: `${s}\u0000${t}\u0000${d.panel}\u0000${dr ?? ""}` });
+    setTyped(t);
+    followed.current = t;                            // (its kind is the panel's: not followed from its as again)
+    change({ source: s, q: t, kind: d.panel === KINDS_FIRST[s] ? null : d.panel, draw: dr }, true);
+  };
+  // (once its answer is here and is not an error: a query that cannot be answered leaves the panel as it was)
+  useEffect(() => {
+    if (!changing || !canvasApi.current || !text.trim() || (!log && (!result || result.error || answers.loading))) return;
+    const now = `${source}\u0000${text}\u0000${kind}\u0000${drawRaw ?? ""}`;
+    if (now === changing.loaded) return;
+    const k = (source === "model" && kindOfQuery({ model: text })) || kind;
+    canvasApi.current.replace(changing.id, (d) => ({ ...d, panel: k, query: entryOf(source, text, k === "log"),
+      ...(Object.keys(draw).length ? { draw } : { draw: undefined }) }));
+  }, [source, text, kind, drawRaw, result, answers.loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
@@ -201,13 +270,22 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const empty = !text.trim() && !log;
 
   return (
-    <Page className="query-page" title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
+    <CanvasDragContext.Provider value={drag}>
+    <Page className={`query-page${choice ? " has-canvas" : ""}`} title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
       actions={<>
         {makes(typed) && <span className="muted small query-drafts" data-testid="query-drafts">Run drafts a query with AI</span>}
         <Button className="primary" onClick={() => run()} disabled={drafter.busy}
           title={makes(typed) ? "Draft the query with AI (⌘↵): the line ending !!make says what" : "Run the query (⌘↵)"}>
           {drafter.busy ? "Drafting…" : "Run"} <span className="muted">⌘↵</span></Button>
       </>}>
+      <div className="query-halves">
+      <div className="query-top">
+      {changing && (
+        <p className="query-changing" role="status" data-testid="query-changing">
+          Changing {changing.title}, on {changing.on}{" "}
+          <Button onClick={() => setChanging(null)} title="Let it go: the box is an ordinary query again (the change stays on the dashboard, unsaved)">Done</Button>
+        </p>
+      )}
       <fieldset className="query-box" onKeyDownCapture={keys}>
         <legend>
           Source:{" "}
@@ -245,7 +323,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
             </p>)}
           <ErrorNote error={answers.error} />
         </div>
-        <KindHead kind={kind} schema={schema} onKind={onKind} results={answers.results}
+        <KindHead kind={kind} schema={schema} onKind={onKindChosen} results={answers.results}
           draw={draw} query={panel.query} />
       </div>
       {schema?.draw && (
@@ -260,6 +338,10 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       <section className="query-drawn" aria-label="The answer drawn">
         {empty || result?.error ? null : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
       </section>
+      {!empty && !result?.error && (sliceAnswer
+        ? <WholeSlice answer={result} text={text} system={system} open={!!choice} />
+        : !cant && <KeepLine kept={keptNow} setKept={(k) => setKept({ ...k, for: keyNow, sized: kept.sized || k.size !== keptNow.size })} kindWords={kindWords}
+            takesEmpty={!!schema?.draw && "empty" in (schema.draw as object)} make={keptPanel} query={text} canvasOpen={!!choice} />)}
 
       <div className="query-folds">
         <details>
@@ -285,16 +367,49 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
 
       <div className="query-actions">
         <Button onClick={() => setAdding(true)} disabled={empty}>Add to a dashboard…</Button>
-        <Button disabled={empty} title="A new dashboard, its Draft with AI box ready: say what you want to know, and this query is given the drafter as a hint"
-          onClick={() => navigate(`${(table?.scopes[system]?.path || "/").replace(/\/$/, "") || "/"}?new=dashboard`,
-            { state: { newDashboard: Date.now(), hint: { source, query: text } } })}>Make a dashboard of this…</Button>
+        <Button disabled={empty} title="A new dashboard below, this panel on it and its Draft with AI box ready: say what you want to know, and this query is given the drafter as a hint"
+          onClick={() => {
+            setHint({ source, query: text });
+            if (kept.name.trim()) setQueued([keptPanel()]);
+            openCanvas({ kind: "new" });
+          }}>Make a dashboard of this…</Button>
+        {!choice && <Button disabled={empty} onClick={() => openCanvas({ kind: "page", page: "overview" })}
+          title="A dashboard of this system below, in edit mode: drag this panel onto it, arrange it, Save it">Open a dashboard here</Button>}
         <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }}>Copy YAML</Button>
         <Button onClick={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Button>
         {goalAction?.(asked)}
         {said && <span className="muted small" role="status">{said}</span>}
       </div>
       {adding && <AddToDashboard panel={panel} system={system} onDone={(w) => { setAdding(false); if (w) setSaid(""); }} />}
+      </div>
+      {choice && <Canvas system={system} choice={choice} onChoice={openCanvas} api={canvasApi} queued={queued} onQueued={() => setQueued([])}
+        onIntoBox={intoBox} hint={hint} onClose={closeCanvas}
+        onTried={(s, q) => { if (!isSrc(s)) return; setChanging(null); setTyped(q); change({ source: s, q, kind: null, draw: null }, true); }}
+        onSlice={(q) => { setChanging(null); setTyped(q); change({ source: "model", q, kind: null, draw: null }, true); }} />}
+      </div>
     </Page>
+    </CanvasDragContext.Provider>
+  );
+}
+
+/** A bare slice's answer (story 11): no keep line, as a panel draws one rendering (D6); the whole slice dragged on
+ *  instead, one panel a section that has data, in its order (Q7). Each section's own handle is story 11's heading's
+ *  (SectionHandle). */
+function WholeSlice({ answer, text, system, open }: { answer: unknown; text: string; system: string; open: boolean }) {
+  const drag = useContext(CanvasDragContext);
+  const make = () => slicePanels(answer, text, system);
+  const n = make().length;
+  if (!drag || !n) return null;
+  return (
+    <div className="query-keep" role="group" aria-label="Keep the whole slice" data-testid="keep-slice">
+      <div className="query-keep-row">
+        <button type="button" className="dash-grab" aria-label="Drag the whole slice onto the dashboard" disabled={!open}
+          title={open ? "Drag every section onto the dashboard below, a panel each" : "Open a dashboard below, then drag it there"}
+          onPointerDown={(e) => drag.drag(make, e)}>⠿</button>
+        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each</span>
+        <Button onClick={() => drag.put(make())}>Put them all on the dashboard</Button>
+      </div>
+    </div>
   );
 }
 

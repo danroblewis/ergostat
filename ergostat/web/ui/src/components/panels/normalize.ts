@@ -21,6 +21,23 @@ export function kindOfQuery(q: unknown): string | undefined {
   return AS_KINDS.includes(m[1]) ? m[1] : FIRST_KIND[m[1]];
 }
 
+/** The word `as` takes to draw a model query with `kind` (the first shape whose first component it is, or the kind
+ *  itself where `as` may name it); none for a kind `as` cannot name alone (the Diagram draws three shapes). */
+export function asWordFor(kind: string): string | undefined {
+  if (AS_KINDS.includes(kind)) return kind;
+  if (kind === "diagram") return undefined;
+  return Object.keys(FIRST_KIND).find((s) => FIRST_KIND[s] === kind);
+}
+
+/** A model query with its last `as` naming `kind` (`| as bars`), or `| as KIND` added where it has none; the text as it
+ *  was when `as` cannot name that kind, or already does. */
+export function withKind(text: string, kind: string): string {
+  const word = asWordFor(kind);
+  if (!word || kindOfQuery({ model: text }) === kind) return text;
+  const m = /\|\s*as\s+[a-z-]+\s*$/.exec(text);
+  return m ? `${text.slice(0, m.index)}| as ${word}` : `${text.replace(/\s+$/, "")} | as ${word}`;
+}
+
 export function normalizePanel(x: any, i = 0): PanelDef {
   const p: PanelDef = { ...x };
   // named panels (docs/proposals/model-algebra.md 13, D16): `name:` its heading, `kind:` its kind, inferred from its

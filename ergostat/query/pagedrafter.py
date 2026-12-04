@@ -405,7 +405,7 @@ def _rule_of(n: int, x: dict, panels: list, first: bool) -> str:
 
 
 def placements(panels: list, plan: dict | None, given: dict | None = None) -> list[dict]:
-    """Why each panel is where it is: ``{panel, order, answers, rule, said, first}``: the question it answers (the
+    """Why each panel is where it is: ``{panel, order, answers, glance, rule, said, first}``: the question it answers (the
     drafter's ``answers``, a number of its plan's glance or words, else the glance line of its place), its place in the
     reading order, and the rule that put it there (the drafter's ``why``, else the layout rule it follows), said in
     one line ("1st, the answer above the fold: a diagram first")."""
@@ -416,14 +416,14 @@ def placements(panels: list, plan: dict | None, given: dict | None = None) -> li
         g = (given or {}).get(x.get("title")) or {}
         ans = g.get("answers")
         if isinstance(ans, int) and 1 <= ans <= len(glance):
-            question = glance[ans - 1]
+            question, number = glance[ans - 1], ans
         elif isinstance(ans, str) and ans.strip():
-            question = ans.strip()[:200]
+            question, number = ans.strip()[:200], None
         else:
-            question = glance[n - 1] if n <= len(glance) else ""
+            question, number = (glance[n - 1], n) if n <= len(glance) else ("", None)
         rule = str(g.get("why") or "").strip()[:200] or _rule_of(n, x, panels, shown[n - 1])
         order = ORDINALS[n - 1] if n <= len(ORDINALS) else f"{n}th"
-        out.append({"panel": str(x.get("title") or ""), "order": n, "answers": question, "rule": rule,
+        out.append({"panel": str(x.get("title") or ""), "order": n, "answers": question, "glance": number, "rule": rule,
                     "said": f"{order}, {rule}", "first": shown[n - 1]})
     return out
 

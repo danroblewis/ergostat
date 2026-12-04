@@ -24,7 +24,19 @@ export interface PageAnswer {
   session?: string | null; turns?: number; cost_usd?: number; error?: string;
   /** the AI rung's self-check against the design guide's checklist: the panels it revised, and its words */
   checked?: { revised: number; words: string } | null;
+  /** each query it tried (story 12, G6): its shape and size, kept or dropped and why */
+  tried?: Tried[];
+  /** why each panel is where it is, in the panels' order: the question it answers, the rule that put it there, said in
+   *  one line (`said`), and whether it is whole on the first screen at 1280x900 */
+  placed?: Placed[];
 }
+
+/** A query the drafter tried (ergostat.question.tried). */
+export interface Tried { source: string; query: string; shape: string; size: string; kept: boolean; why: string }
+/** Why a drafted panel is where it is (ergostat.question.placed). */
+export interface Placed { panel: string; order: number; answers: string;
+  /** the number of the plan's glance line it answers (none: it answers words of its own, or none) */
+  glance?: number | null; rule: string; said: string; first: boolean }
 
 /** A question, or an Inbox entry or a goal investigated (its own question, or `question` of it: one its role's
  *  candidate proposed, `suggested` naming it: ergostat/assist.py). */

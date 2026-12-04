@@ -1,0 +1,278 @@
+"""Building a dashboard on the Query page (docs/stories/12-building-a-dashboard-on-the-query-page.md): the panel being
+built named on its keep line (the kind said from its `as`) and dragged onto a dashboard drawn below in edit mode (the
+canvas), where it lands at the hairline at its kind's size; a drop let go away from the canvas puts nothing; Put on
+the dashboard opens one when none is open; a bare slice dragged on whole, a panel a section; Into the box takes a
+canvas panel's query into the box and Run redraws it in its place; Save writes the dashboard as its own Save does, in
+the new form (name:, no kind: where the as says it); the page drafter, on the same canvas, places its panels and says
+why each is where it is, and lists the queries it tried. No AI is spent: tests/fake_ai.py answers as scripted."""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import json
+import re
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
+
+import pytest
+import yaml
+
+from ergostat import model as mdl
+from ergostat import web
+from ergostat.store import Project
+from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
+                                                   reason="the React page is not built")]
+
+ROOT = Path(__file__).resolve().parent
+BOARD = """
+dashboards:
+  desk:
+    title: The desk
+    nav: Desk
+    panels:
+      - {panel: document, title: Alpha, size: m, draw: {text: The first.}}
+      - {panel: document, title: Beta, size: m, draw: {text: The second.}}
+      - {panel: document, title: Gamma, size: s, draw: {text: The third.}}
+"""
+GOALS = "all | where kind = goal | show name, state | as table"
+BARE = "all | where kind = goal"
+
+
+@pytest.fixture
+def desk(tmp_path):
+    p = project_with_items(tmp_path / EXAMPLE)
+    p.model.path.write_text(p.model.path.read_text() + BOARD)
+    p = Project(mdl.load(p.model.path.parent))
+    server, url = web.serve(p, 0)
+    try:
+        yield p, url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def query_page(browser, url: str, q: str, canvas: str | None = "dashboard:desk"):
+    pg = opened(browser, f"{url}/query?q={quote(q)}" + (f"&canvas={quote(canvas)}" if canvas else ""))
+    if canvas:
+        pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
+        pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
+    return pg
+
+
+def titles(pg) -> list[str]:
+    return pg.get_by_test_id("canvas").locator("article.panel").evaluate_all(
+        "(xs) => xs.map((x) => x.getAttribute('aria-label'))")
+
+
+def drag(pg, handle, x: float, y: float, release: bool = True):
+    """The pointer down on ``handle``, moved to (x, y) in steps, let go there."""
+    h = handle.bounding_box()
+    pg.mouse.move(h["x"] + h["width"] / 2, h["y"] + h["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(x, y, steps=10)
+    if release:
+        pg.mouse.up()
+
+
+def beside(pg, title: str, after: bool = True) -> tuple[float, float]:
+    """A point over a canvas panel: past its middle (after it), or before it."""
+    box = pg.get_by_test_id("canvas").locator(f".panel[aria-label='{title}']")
+    box.scroll_into_view_if_needed()
+    r = box.bounding_box()
+    return r["x"] + r["width"] * (0.8 if after else 0.2), r["y"] + r["height"] / 2
+
+
+def saved_desk(p) -> list[dict]:
+    return yaml.safe_load(p.model.path.read_text())["dashboards"]["desk"]["panels"]
+
+
+def save(pg):
+    pg.get_by_test_id("canvas").locator("button[data-save=one]").click()
+    pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(state="detached", timeout=WAIT)
+
+
+def test_the_panel_being_built_is_named_dragged_onto_the_canvas_and_saved_in_the_new_form(browser, desk):
+    p, url = desk
+    pg = query_page(browser, url, GOALS)
+    keep = pg.get_by_test_id("keep-line")
+    name = keep.get_by_label("Its name")
+    name.wait_for(timeout=WAIT)
+    assert name.input_value() == "Everything: its goals"                    # guessed from its focus and what it shows
+    assert keep.get_by_test_id("keep-kind").inner_text() == "drawn by Table, from as table"
+    name.fill("The goals")
+    x, y = beside(pg, "Alpha")
+    drag(pg, keep.get_by_label("Drag it onto the dashboard"), x, y, release=False)
+    assert pg.locator(".dash-drop").count() == 1                            # the hairline where it would land
+    pg.mouse.up()
+    canvas = pg.get_by_test_id("canvas")
+    canvas.locator(".panel[aria-label='The goals'] tbody tr").first.wait_for(timeout=WAIT)   # drawn live, unsaved
+    assert titles(pg) == ["Alpha", "The goals", "Beta", "Gamma"]
+    assert "panel-m" in canvas.locator(".panel[aria-label='The goals']").get_attribute("class")   # a table: half
+    assert saved_desk(p)[1]["title"] == "Beta"                              # nothing written until Save
+    save(pg)
+    got = saved_desk(p)
+    assert got[1] == {"name": "The goals", "query": {"model": GOALS}, "size": "m"}          # no kind: as table says it
+    assert got[0]["name"] == "Alpha" and got[0]["kind"] == "document" and "panel" not in got[0]
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_drop_away_from_the_canvas_puts_nothing_and_put_on_the_dashboard_opens_one(browser, desk):
+    p, url = desk
+    pg = query_page(browser, url, GOALS)
+    keep = pg.get_by_test_id("keep-line")
+    keep.get_by_label("Its name").wait_for(timeout=WAIT)
+    q = pg.locator(".query-box").bounding_box()
+    drag(pg, keep.get_by_label("Drag it onto the dashboard"), q["x"] + 40, q["y"] + 20)    # let go over the box
+    pg.wait_for_timeout(300)
+    assert titles(pg) == ["Alpha", "Beta", "Gamma"] and pg.locator(".dash-drop").count() == 0
+    # the keyboard's way: Put on the dashboard puts it at the end (and, with none open, opens one)
+    keep.get_by_role("button", name="Put on the dashboard").click()
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its goals']").wait_for(timeout=WAIT)
+    assert titles(pg)[-1] == "Everything: its goals"
+    pg.get_by_test_id("canvas").get_by_role("button", name="Close").click()
+    pg.get_by_test_id("canvas").wait_for(state="detached", timeout=WAIT)
+    keep.get_by_role("button", name="Put on the dashboard").click()           # none open: its Overview, it at the end
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its goals']").wait_for(timeout=WAIT)
+    assert parse_qs(urlparse(pg.url).query)["canvas"] == ["page:overview"]
+    assert settled(pg) == []
+    pg.close()
+
+
+def _bare_slice(route):
+    """The answer of the bare slice as story 11's page asks it (a slice: its sections), for this test, until the page
+    asks one bare itself."""
+    url = urlparse(route.request.url)
+    raw = (parse_qs(url.query).get("q") or [""])[0]
+    try:
+        asked = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4), altchars=b"-_"))
+    except ValueError:
+        return route.continue_()
+    ids = [q.get("id") for q in asked.get("queries") or [] if q.get("text") == BARE]
+    if not ids:
+        return route.continue_()
+    got = route.fetch().json()
+    for r in got.get("results") or []:
+        if r.get("id") in ids:
+            r.clear()
+            r.update({"id": ids[0], "shape": "slice", "parts": 3, "sections": [
+                {"section": "parts", "query": f"{BARE}\n| as table", "shape": "table", "rows": [], "columns": []},
+                {"section": "events", "query": f"{BARE}\n| events | first 50 | as log", "shape": "log", "events": []}]})
+    route.fulfill(json=got)
+
+
+def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
+    p, url = desk
+    pg = opened(browser, "about:blank")
+    pg.route(re.compile(r".*/api/query\?.*"), _bare_slice)
+    pg.goto(f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
+    whole = pg.get_by_test_id("keep-slice")
+    whole.get_by_text("The whole slice: 2 sections, a panel each").wait_for(timeout=WAIT)
+    assert pg.get_by_test_id("keep-line").count() == 0                    # a panel draws one rendering (D6): no keep line
+    x, y = beside(pg, "Gamma", after=False)
+    drag(pg, whole.get_by_label("Drag the whole slice onto the dashboard"), x, y)
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its events']").wait_for(timeout=WAIT)
+    assert titles(pg) == ["Alpha", "Beta", "Everything: its parts", "Everything: its events", "Gamma"]
+    save(pg)
+    got = saved_desk(p)
+    assert got[2] == {"name": "Everything: its parts", "query": {"model": f"{BARE} | as table"}, "size": "m"}
+    assert got[3] == {"name": "Everything: its events", "query": {"model": f"{BARE} | events | first 50 | as log"}, "size": "m"}
+    pg.close()
+
+
+def test_into_the_box_changes_a_canvas_panel_in_its_place(browser, desk):
+    p, url = desk
+    pg = query_page(browser, url, GOALS)
+    keep = pg.get_by_test_id("keep-line")
+    keep.get_by_label("Its name").fill("The goals")
+    keep.get_by_role("button", name="Put on the dashboard").click()
+    canvas = pg.get_by_test_id("canvas")
+    canvas.locator(".panel[aria-label='The goals'] tbody tr").first.wait_for(timeout=WAIT)
+    canvas.get_by_role("button", name="Into the box: The goals").click()
+    assert pg.get_by_test_id("query-changing").inner_text().startswith("Changing The goals, on The desk")
+    assert pg.locator(".query-box .cm-content").inner_text().strip() == GOALS
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.press("ControlOrMeta+a")
+    pg.keyboard.type("all | where kind = goal | show name | as table")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("ControlOrMeta+Enter")
+    pg.wait_for_function("() => [...document.querySelectorAll(\"[data-testid=canvas] .panel[aria-label='The goals'] th\")]"
+                         ".map((x) => x.textContent.trim()).join(',') === 'id,name'", timeout=WAIT)
+    assert titles(pg) == ["Alpha", "Beta", "Gamma", "The goals"]           # in its place
+    pg.get_by_test_id("query-changing").get_by_role("button", name="Done").click()
+    assert pg.get_by_test_id("query-changing").count() == 0
+    save(pg)
+    assert saved_desk(p)[3]["query"] == {"model": "all | where kind = goal | show name | as table"}
+    assert settled(pg) == []
+    pg.close()
+
+
+_SPEC = importlib.util.spec_from_file_location("story1_build", ROOT / "fixtures" / "story1" / "build.py")
+story1 = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(story1)
+
+STUCK = "all | where kind = goal and state = stuck | show name, why | as table"
+EVERY = "all | where kind = goal | show name, state, keeps, value | as table"
+PLAN = {"plan": {"problem": "Which goals are stuck, and how each reads now.",
+                 "glance": ["which goals are stuck", "how every goal reads now"],
+                 "panels": ["Which goals are stuck: a table", "Each goal as it reads now: a table"]}}
+DRAFT = {"dashboard": {"title": "Goals now", "panels": [
+    {"title": "Which goals are stuck", "source": "model", "kind": "table", "size": "m", "query": STUCK, "answers": 1,
+     "why": "the answer above the fold"},
+    {"title": "Each goal as it reads now", "source": "model", "kind": "table", "size": "m", "query": EVERY, "answers": 2}]}}
+
+
+@pytest.fixture
+def chirp(tmp_path, monkeypatch):
+    p = story1.build(tmp_path / "chirp", time.time(), held=True, pages=True)
+    script = tmp_path / "answers.json"
+    monkeypatch.setenv("ERGOSTAT_AI", str(ROOT / "fake_ai.py"))
+    monkeypatch.setenv("ERGOSTAT_FAKE_AI", str(script))
+    server, url = web.serve(p, 0)
+    try:
+        yield p, url, script
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_drafter_on_the_canvas_places_its_panels_says_why_and_lists_what_it_tried(browser, chirp):
+    p, url, script = chirp
+    script.write_text(json.dumps([PLAN, {"try": {"source": "model", "query": "all | where kind = goal"}},
+                                  {"try": {"source": "model", "query": STUCK}}, DRAFT, {"confirmed": "the answer first"}]))
+    pg = opened(browser, f"{url}/query?q={quote(EVERY)}&canvas=new")
+    box = pg.get_by_test_id("page-draft")
+    box.get_by_label("The question this page should answer").fill("which of my goals are stuck?")
+    box.get_by_role("button", name="Draft", exact=True).click()
+    canvas = pg.get_by_test_id("canvas")
+    stuck = canvas.locator("article.panel[aria-label='Which goals are stuck']")
+    stuck.wait_for(timeout=WAIT)
+    # why each is where it is: one muted line under its title row, while editing
+    assert stuck.get_by_test_id("placed").inner_text() == "1st, the answer above the fold"
+    every = canvas.locator("article.panel[aria-label='Each goal as it reads now']")
+    assert every.get_by_test_id("placed").inner_text().startswith("2nd, ")
+    assert every.get_by_test_id("placed").get_attribute("title") == "It answers: how every goal reads now"
+    pg.get_by_test_id("first-screen").get_by_text(re.compile(r"first screen: questions 1 and 2 whole, 2 panels · 2 panels in all"))\
+        .wait_for(timeout=WAIT)
+    # what it tried: each query, kept or dropped and why; a click puts it in the box
+    tried = box.get_by_test_id("draft-tried")
+    tried.locator("summary").click()
+    assert tried.locator("summary").inner_text() == "Tried: 3 queries, 2 kept"
+    rows = tried.locator("tbody tr").all_inner_texts()
+    assert "explored: its sections are the members to choose from" in rows[0] and "slice" in rows[0]
+    assert "kept: panel 1: question 1" in rows[1]
+    tried.get_by_role("button", name=STUCK).click()
+    pg.wait_for_function(f"() => document.querySelector('.query-box .cm-content')?.innerText.trim() === {json.dumps(STUCK)}",
+                         timeout=WAIT)
+    # kept on its question's item
+    (q,) = [e["item"] for e in p.events.query(n=None, type="ergostat.question.asked")]
+    placed = [e["data"] for e in p.events.query(n=None, item=q, type="ergostat.question.placed")]
+    assert [x["panel"] for x in placed] == ["Which goals are stuck", "Each goal as it reads now"]
+    assert len(p.events.query(n=None, item=q, type="ergostat.question.tried")) == 3
+    assert settled(pg) == []
+    pg.close()
