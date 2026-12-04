@@ -62,3 +62,16 @@ def test_the_layout_rules_place_a_drafted_page_when_it_says_nothing():
     small = [{"panel": "stat", "size": "s"}] * 3 + [{"panel": "table", "size": "m"}] * 2
     assert pd.first_screen(small) == [True] * 5                          # 192 + 24 + 288: a row of stats and a row of tables
     assert pd.bare("all | goal x") and pd.bare("all | goal x | runs") and not pd.bare("all | goal x | as control")
+
+
+def test_a_drafted_page_may_open_with_a_diagram_of_a_model_query(tmp_path):
+    p = project(tmp_path)
+    live = Live(p)
+    got, line = pd.check_panel(live, p, {"title": "Its stocks and flows", "source": "model", "kind": "diagram",
+                                         "query": "all | as dynamics", "size": "l"}, "", 3600, {})
+    assert got == {"panel": "diagram", "title": "Its stocks and flows", "size": "l", "query": {"model": "all | as dynamics"}}
+    no, why = pd.check_panel(live, p, {"title": "Not a drawing", "source": "model", "kind": "diagram",
+                                       "query": "all | as table"}, "", 3600, {})
+    assert no is None and "as dynamics, as control or as process" in why
+    no, why = pd.check_panel(live, p, {"title": "SQL", "source": "sql", "kind": "diagram", "query": COUNT}, "", 3600, {})
+    assert no is None and "not a kind it may choose" in why

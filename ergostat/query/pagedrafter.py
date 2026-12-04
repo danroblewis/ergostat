@@ -204,12 +204,14 @@ def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict |
     title = str(x.get("title") or "").strip()[:120]
     if not title:
         return None, "it has no title: say what it answers"
-    if kind not in qd.KINDS:
-        return None, f"{kind!r} is not a kind it may choose ({', '.join(qd.KINDS)})"
+    if kind not in qd.KINDS and not (kind == "diagram" and src == "model"):
+        return None, f"{kind!r} is not a kind it may choose ({', '.join(qd.KINDS)}, or diagram for a model query)"
     res = qd.run_query(live, p, src, q, system, window, bind)
     if answers is not None:
         answers[title] = res
-    no = qd.draws(kind, res)
+    no = qd.draws(kind, res) if kind != "diagram" else None if res.get("shape") in DIAGRAMS and not res.get("error") \
+        else (f"it answered an error: {res['error']}" if res.get("error") else
+              "a diagram draws a model query that ends as dynamics, as control or as process")
     if no is not None:
         return None, no
     if rows is not None:
@@ -268,6 +270,7 @@ def _said(text: str) -> dict | None:
 
 # ---- what it tried and why each panel is where it is (docs/stories/12-building-a-dashboard-on-the-query-page.md, G6)
 
+DIAGRAMS = ("dynamics", "control", "process")   # the shapes the Diagram draws (invariant 9: a page's drawings first)
 TRIED_MOST = 40              # queries kept as tried in one draft, at most
 FIRST_SCREEN = 650           # px of panels on the first screen at 1280x900, under the page's head (page-design.md, *Above the fold*)
 HEIGHTS = {"diagram": 432, "stat": 192, "document": 240}   # px a panel is tall, by its kind (styles/panels.css), else
@@ -307,6 +310,9 @@ def sized(r: dict) -> tuple[str, str]:
     n = lambda k, one, many: f"{len(r.get(k) or [])} {one if len(r.get(k) or []) == 1 else many}"   # noqa: E731
     if shape == "slice":
         return shape, n("sections", "section", "sections")
+    if shape in DIAGRAMS:
+        k = r["parts"] if isinstance(r.get("parts"), int) else len(r.get("nodes") or [])
+        return shape, f"{k} {'part' if k == 1 else 'parts'}"
     if shape == "log" or isinstance(r.get("events"), list):
         return shape, n("events", "event", "events")
     if isinstance(r.get("rows"), list):

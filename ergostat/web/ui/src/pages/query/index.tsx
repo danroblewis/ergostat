@@ -203,7 +203,10 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   // (the kind a model query names after its `as`, as stat: followed once a text, so a kind chosen after it is kept)
   const followed = useRef<string | null>(null);
   useEffect(() => {
-    const named = namedKind(answers.results, panel.query);
+    // (else the kind its `as` names, D16: `as table` from a diagram is the Table, never the next kind in the list)
+    const inferred = source === "model" && answers.results && !answers.results[0]?.error ? kindOfQuery({ model: text }) : undefined;
+    const named = namedKind(answers.results, panel.query)
+      ?? (inferred && !whyNot(inferred, answers.results, {}, panel.query) ? inferred : null);
     if (named && followed.current !== text) {
       followed.current = text;
       if (named !== kind) { onKind(named); return; }

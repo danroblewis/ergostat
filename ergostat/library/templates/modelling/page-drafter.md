@@ -86,6 +86,10 @@ SOURCES
 
 KINDS
 
+- `diagram`: the stock-and-flow diagram, the block diagram or the process map of a model query that ends
+  `as dynamics`, `as control` or `as process` (its loop, where it stops). A page about part of the model opens with
+  its drawing (invariant 9). No options needed.
+
 `size`: `s` a third of the row, `m` half, `l` two thirds, `full` the row. The draw options are optional; give only
 those you are sure of.
 

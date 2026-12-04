@@ -97,7 +97,7 @@ const SECTION_WORDS: Record<string, string> = { parts: "its parts", dynamics: "i
 /** What a model query is about: the last thing it names (`goal X`: X), else what it starts from. */
 function focusOf(text: string, system: string): string {
   const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
-  const ones = [...plain.matchAll(/\b(?:goal|block|projection|item|agent|stock|flow)\s+([^\s|()]+)/g)];
+  const ones = [...plain.matchAll(/(?:^|\|)\s*(?:goal|block|projection|item|agent|stock|flow)\s+([^\s|()]+)/g)];   // (a step, | goal X)
   if (ones.length) return ones[ones.length - 1][1].replace(/^\$/, "");
   const start = plain.split("|")[0].trim();
   if (!start || start === "all") return system || "Everything";
