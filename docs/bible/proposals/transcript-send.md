@@ -66,7 +66,7 @@ draw:
 
 What it draws, in the textbook look (invariant 13):
 
-- Under the conversation (`order: oldest`; above it with `order: newest`): a plain textarea the panel's width, two
+- Under the conversation (always: `send:` makes the transcript a chat, oldest first, section 3a): a plain textarea the panel's width, two
   lines growing to six, the page's border token, no fill; under it, at the right, a plain **Send** button; at the
   left, grey, "⌘↵ sends". Enter is a new line; Cmd or Ctrl+Enter sends. The accent colour only for focus.
 - On send: the box empties and keeps focus; one grey line under it says what the write answered ("Sent: waiting for
@@ -79,6 +79,24 @@ What it draws, in the textbook look (invariant 13):
 
 Its options are declared in `DRAW` for the editor (`send: {about, placeholder, when}`), and `check` refuses a `send`
 whose `about` names a word the page does not have (as a query's `$WORD` is refused).
+
+## 3a. With `send:`, the transcript is a chat (proposed 2026-12-04, with [dialogs.md](dialogs.md))
+
+The owner, 2026-12-04: *"I would rather see a chat interface as a fixed-height box and a send message thing at the
+bottom. It will be better in a dialog."* The same shape and rendering with a different scroll and box placement: an
+option, turned on by `send:` (dialogs.md section 6 has it in full, and the dialogs review's issue 6):
+
+- oldest at the top, newest at the bottom; `check` refuses `order: newest` with `send:` (undoing 3905a107e's
+  newest-first with the box above, on the agent page's `chat`);
+- a fixed-height scroll box (`height:`, 560 by default on a page; the sheet's height in a dialog; `fit` ignored), the box
+  pinned under it, outside the scroller;
+- opened at the newest; follows new turns only while within 48 px of the bottom, else one line "N new turns ↓" jumps
+  there; the *Follow* control goes; following measures the scroll box, not the window;
+- a second query, `queue` (story 13's G4), its owner's messages still waiting drawn grey after the last turn, "waiting
+  for its next turn · 1 ahead of it", until each is a turn (a sent message lands there at once);
+- a resident's harness prompt folded to one line ("woken by 2 events · your message"), the batch a click away;
+- Escape in a non-empty box blurs it first; one polite live region says "N new turns below";
+- inert in the panel editor's preview ("sends when on the page"): today a word typed there is sent.
 
 ## 4. Two uses
 

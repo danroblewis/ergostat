@@ -1,15 +1,31 @@
-# Proposal: dialogs (a panel opened over the page, with no path of its own)
+# Proposal: dialogs (one panel opened beside the page, with no path of its own)
 
-> **Status: PROPOSED (2026-12-04)**, a document only; nothing here is built. By the Bible's 4.4: what a dialog is, what
-> was tried, the recommendation, its uses, its cost. It adds **no data shape and no component to section 3's list**: it
-> adds one behaviour (B12, *open over*) and one frame that holds an ordinary panel (`components/Dialog.tsx`, a new
-> `.tsx` under `components/`, hence this proposal: 4.2's rule 2). Waiting for a reviewer who did not write it (section
-> 11), then the owner (section 12).
+> **Status: PROPOSED, revision 2 (2026-12-04)**, a document only; nothing here is built. Revision 1 (4cd958b3a) was
+> reviewed "approve with changes" (section 11, 734a20c5c, kept as written); this revision makes each of the review's
+> eight changes (the table under this note says where) and adds the owner's chat layout, the rule set for dialog, page
+> and side panel, both placements for the owner to choose between, and a first build. By the Bible's 4.4 it adds **no
+> data shape, no component to section 3's list and no new behaviour**: it gives B3 (*open beside*) a second form that
+> draws a panel instead of the side panel's code, one frame for it (`components/Dialog.tsx`, a new `.tsx` under
+> `components/`, hence this proposal: 4.2's rule 2), and one option on C18 (the chat). Waiting for the owner (section
+> 12).
+
+| The review's change | Where it is made |
+|---|---|
+| 1. B3 with a panel (`{beside: ID}`, a column's `beside:`); "dialog" the word; no B12 | sections 2, 5, 9 |
+| 2. One panel for every use; the chat's queue a second query of the chat panel, drawn at its bottom | sections 2, 6 |
+| 3. The rule set and its examples table first | section 3 |
+| 4. Push once, replace on a second open, × and Escape replace unless this page pushed; `dialog=` checked; nothing broken when it does not resolve | section 4 |
+| 5. A landmark in DOM order; focus to the title (the box only for *Open its chat*, wide); back to the opener; one Escape order; Escape in a non-empty box blurs first; widths 420/560/50%, 560 px kept for the page; no textarea focus on a phone | section 7 |
+| 6. The chat layout (oldest first, a fixed-height scroller, the box pinned under it, auto-follow at the bottom, "N new turns ↓", the harness's prompt folded); the agent page's `chat` to `order: oldest` with `height:` | sections 6, 8.1; transcript-send.md section 3a |
+| 7. Inline `dialogs:`, the panel-id list, `place: centre`, the `← integrator` link and the rule's own use cut; "why does it think this" as B2 on the item page and by reference elsewhere | sections 8.3, 10 |
+| 8. Both placements of the chat shown for the owner's choice; the risk tests in the cost | sections 8.1, 9 |
 
 The owner, 2026-12-04: *"It makes sense here, because it's specifically a 'chat' or 'process stdout/stderr' or 'rules
 output', and that makes sense as an ephemeral dialog that isn't a URL path. It would make sense for a dialog box to be
 defined as 'a single panel' with a model query to it. It might make sense for a dialog box to have two or more panels,
-I'm not sure. But this is the idea here. We haven't decided this or discussed this."*
+I'm not sure. But this is the idea here. We haven't decided this or discussed this."* Since: *"I would rather see a
+chat interface as a fixed-height box and a send message thing at the bottom. It will be better in a dialog."* And:
+*"Figure out what situations we would use dialog boxes vs redirects."*
 
 The trigger: a resident's block on the Blocks view opens the side panel, whose first link is *Open its chat* (story
 13, built with story 14's line). It navigates to the agent page at `#chat`, and the diagram the owner was reading is
@@ -19,384 +35,419 @@ gone. The owner would rather the chat open over the diagram.
 
 A copy of examples/aws-sim (AI off, the router's free stand-in) and the resident test project with its scripted fake
 (tests/resident_fake_claude.py), each in its own `ERGOSTAT_HOME`, one VictoriaMetrics of their own on a spare port,
-screenshotted at 1280x900. What is dialog-like now:
+screenshotted at 1280x900 (the reviewer saw the resident example again, at 1280 and 390 wide). What is dialog-like now:
 
 | What | Where | How it behaves |
 |---|---|---|
 | **The side panel** (`aside.detail`, components/Detail.tsx; its content components/diagram/PartDetail.tsx) | a diagram's part, a goal, a row with `on: {click: beside}` (B3) | a column of its own at the right (`--detail-w`, 420 px), on the tinted surface, a hairline left; it takes the page's width, never covers it; one at a time; closed by ×, Escape or going to another page; no address. Its content is code, not panels. For a block (story 14): *Open its chat · Now · Its turns · Its page* and one grey line of its now |
-| **The panel editor** (components/panels/editor/PanelEditor.tsx `EditorFrame`) | Edit, then a panel's Edit | the one real dialog: a portal on the body, `role="dialog" aria-modal="true"`, the page dimmed under it (`--scrim`), the box 1000 px wide from the viewport's top, a hairline and the menus' radius, no shadow; Escape cancels. The frame neither moves focus into itself, keeps it there, nor gives it back |
+| **The panel editor** (components/panels/editor/PanelEditor.tsx `EditorFrame`) | Edit, then a panel's Edit | the one real dialog: a portal on the body, `role="dialog" aria-modal="true"`, the page dimmed under it (`--scrim`), 1000 px from the viewport's top, a hairline and the menus' radius, no shadow; Escape cancels. It neither moves focus into itself, keeps it there, nor gives it back. Its preview draws C18's live send box, so a word typed there is sent |
 | **Menus** (components/Menu.tsx) | the header's selects, `···` | under their button, a hairline, no shadow; Escape or a click outside closes |
-| **`window.confirm`** | EditableDashboard.tsx, once: *Revert to the design's* | the browser's own box, outside the page's look |
-| **The Inbox's entries** (C12) | `/inbox` | decisions on a page, flat between hairlines: not dialogs, and not to become them |
-| **A run's trace** (story 14, built) | `/…/run/ID` (an `ergostat.run` item's page) | a page: head, *Woken by*, *Saw*, *Did*, *Its conditions* (a rule's), *Its output* (a program's, `log-tail`), *Produced*, *Its loop*, *Its work log* |
-| **The resident's conversation** | the agent page's `chat` panel: C18 with `send:` | a panel of a page; reaching it from the diagram leaves the diagram |
-
-(The stylesheet still holds the vanilla page's split-pane rules, `body.split-on`; no React code sets them.)
+| **Escape** | Detail.tsx, Menu.tsx, the editor's frame | three document-level listeners, all firing on one key |
+| **`window.confirm`** | EditableDashboard.tsx, once: *Revert to the design's* | the browser's own box |
+| **The Query page's canvas** | `/query` | kept in the address as `canvas=`, written with `replace`: the precedent for `dialog=` |
+| **A run's trace** (story 14, built) | an `ergostat.run` item's page | a page: head, *Woken by*, *Saw*, *Did*, *Its conditions*, *Its output*, *Produced*, *Its loop*, *Its work log* |
+| **The resident's conversation** | the agent page's `chat` panel: C18 with `send:`, `order: newest`, the box above (3905a107e) | a panel of a page, `fit: true`: three fake turns made it about 1,500 px tall, so the box and the newest turn are never on one screen; inside a turn the harness's prompt (2,000 characters of fields) reads down while the turns read up |
 
 So the side panel answers "what is this part", the panel editor is a modal tool, and everything with a query lives on
-a page. Nothing shows a panel over another page.
+a page. Nothing shows a panel beside a page without leaving it.
 
 ## 2. What a dialog is
 
-**A dialog is one panel, shown over the page you are on, without leaving it.** It is exactly a panel (Bible 4.3: a
-name, a query, a kind inferred from its `as`, `draw:` options, `says:`, `live:`), in a frame with a title, a close and
-a link to where it lives for good. It has no path of its own: the page under it keeps its address, its window and its
-words, and the dialog reads them.
+**A dialog is one panel of a page, shown in the right-hand column of the page you are on, without leaving it.** It is
+exactly that page's panel (Bible 4.3: a name, a query or a list of them, a kind, `draw:`, `says:`, `live:`), bound as
+that page binds it, in a frame with a title, *Open as a page* and ×. It has no path of its own: the page under it keeps
+its address, its window and its words.
 
-Two ways to name what it shows:
+- **Always by reference.** A dialog names a panel a page already has, by its `id`: *Open its chat* is the agent page's
+  `chat`, a run's `did` cell the run page's `did`. Nothing is configured twice, and *Open as a page* is the link that
+  already goes there (`/t/agents/integrator#chat`). Panels written only for a dialog (revision 1's inline `dialogs:`)
+  are cut (section 10).
+- **It is B3, *open beside*, with a panel.** The side panel and the dialog take the same place on screen and behave
+  alike (one at a time at the right edge, the page narrowed, never covered); B3 today draws a part's side panel (code),
+  and its second form draws a panel there. The owner's word **dialog** is the thing on screen and in the address
+  (`dialog=`); there is no new behaviour (no B12).
+- In the model algebra's terms ([model-algebra.md](../../proposals/model-algebra.md), 9.8, 12.8): a page is a slice and
+  a curated fork of renderings; **a dialog is one member of another page's fork, drawn beside this page.** A panel draws
+  one rendering (D6), so a dialog does.
 
-1. **By reference (the main form): a panel of another page.** *Open its chat* opens the agent page's `chat` panel,
-   bound as that page would bind it (`$agent = integrator`), over the diagram. Nothing is configured twice: the chat is
-   the agent page's panel, the output is the run page's `output` panel, and "open it for good" is the link that
-   already goes there (`/agents/integrator#chat`, story 13's G2).
-2. **Inline: a panel written where it is opened**, for an answer no page has as a panel (section 7's "why does it think
-   this?" is one field's lineage, one row of the item page's table). Its durable place is the Query page with its query.
+### One panel, or several?
 
-In the model algebra's terms ([model-algebra.md](../../proposals/model-algebra.md), 9.8 and 12.8): a page is a slice and
-a curated fork of renderings; **a dialog is one member of some slice's fork, drawn without its slice's address.** By
-reference, the slice is the target page's (`all | block integrator`); inline, the opener's.
-
-### One panel, or a small fork?
-
-| | One panel | A small fork (two to four panels of one slice) |
+| | One panel | Two to four panels of one slice |
 |---|---|---|
-| The chat | C18 with `send:`; its `says:` (the map form, a query of its own) gives the line "busy 4m on a batch of 3 · 2 waiting" | the transcript and story 13's queue table side by side: needs 900 px or more, which hides the diagram |
-| A program run's output | `output` (`log-tail`, live) | the trace's five parts: that is the run's page, which exists |
-| A rule's evaluation | `conditions`, its `says:` the branch | the same: the run's page |
-| "Why does it think this?" | one fields document: value, set by (block, rung), event, run, when, why that block does it | the lineage and the run's *Did*: two hops, the second is a link |
-| What it costs | the frame holds one PanelBox; its size is the panel's | a layout inside the frame (rows, widths), a second dashboard grid, and a reason to make dialogs into hidden pages |
+| The chat | C18 with `send:`, its two queries (`transcript`, `queue`): what waits drawn grey at the conversation's bottom (section 6); its `says:` line "busy 4m on a batch of 3 · 2 waiting" | the transcript and story 13's queue table side by side: 900 px or more, the diagram gone |
+| A program run's output, a rule's evaluation | the run page's `did`, which already draws by rung (output, conditions, prediction, state before and after) | the trace's five parts: that is the run's page, which exists |
+| A field's lineage | that item page's `lineage` (a row per field, who set it), its row chosen | the lineage and the run's *Did*: the second is a link |
+| What it costs | the frame holds one PanelBox | a layout inside the frame, a second dashboard grid: a page without an address, which CLAUDE.md *The page* rules out |
 
-**Recommended: one panel.** Each of the owner's cases (a chat, a process's stdout and stderr, a rule's output) is one
-rendering of one thing. When one panel is not enough, the thing has a page and the dialog's *Open as a page* goes there;
-a dialog that wants a fork is a page that has not been written yet. The frame's head line is the panel's own `says:`,
-so the one number that would have been a second panel ("2 waiting") is a sentence over it.
+**One panel, for every use.** The one real second panel (story 13's *Waiting for its next turn*: the owner must see
+their message land) goes inside the chat panel as its second query, where a chat shows it anyway. A thing that needs
+more than one panel has a page, one click away.
 
-## 3. When to use a dialog, and when not
+## 3. Dialog, page or side panel: the rules
 
-**Use a dialog to keep what you are reading in view** while you look at one more thing about a part of it:
+The owner asked when a dialog and when a redirect. One test, applied in this order:
 
-- over a **diagram** (invariant 9: the diagram is primary; leaving it to read a chat or a log loses the place, the zoom
-  and the values the owner was following);
-- from **one value** on any page (a field, a cell, a state), for the one panel that says where that value came from.
+1. **A page** (navigate; B1) when you are **going to a thing**: you click its name or its row; it is an object (an id,
+   a history); you might come back to it or share it; or it needs more than one panel. **Lists of objects always
+   navigate.**
+2. **The side panel** (B3, as today) when you ask **what is this part of the diagram**: its kind, definition, loops,
+   links. Code, one per click on a shape. It is where dialogs on a diagram are opened from.
+3. **A dialog** (B3 with a panel) only when **all three** hold:
+   - (a) **one panel** of some page answers it;
+   - (b) the place you are reading **holds state you would lose** and still matters while you look (a diagram's pan,
+     zoom and live values; the Query page's result; a long table scrolled to a row);
+   - (c) it is **about one value or one part** on that place (a cell, a node, a field), not the place's main subject.
 
-**Not a dialog:**
+   Fail any one: navigate. And never a dialog of a panel **on the page it is opened from**: that is a missing variable
+   (B2), not a dialog (`check` refuses it).
+4. **Never a dialog:** a decision (the Inbox: the owner answers decisions on the page and never approves by hand), a
+   confirmation (none new), editing configuration (the panel editor is a modal tool, a separate thing), a list of
+   objects, anything you would bookmark.
+5. **Always a way out:** Cmd, Ctrl or Shift click navigates instead; every dialog's head has *Open as a page*.
 
-| Instead | When |
-|---|---|
-| **A page** | anything you would link to, come back to, or read for more than one panel: an object (CLAUDE.md, *The page*: what the owner cares about is an object with a page, a history and a query). A run, an episode, a session, an item, an agent each has its page; a dialog only ever shows a panel of one, or a query |
-| **The side panel** (B3) | "what is this part": its kind, its definition, its loops, its links. It stays the first thing a diagram's click opens, and the dialog is opened from it |
-| **A row's link** (B1) | a list of runs, sessions or items: a row opens its page. The owner, 2026-11-29: a table of a block's sessions opens the session's page, *never a Transcript beside the list* (Bible C18). This proposal keeps that rule |
-| **The Inbox** (C12) | a decision. Never a dialog that asks the owner something: "for you" is decisions on the Inbox, and the owner never wants to approve or retry by hand |
-| **A panel on the page** | something the page should always show. A dialog that is opened from the same page every visit is a missing panel |
-| **Hover detail** (B10) | a value's few words (a reading, its age): no click, nothing opens |
+| Where | Click | Opens | Rule |
+|---|---|---|---|
+| Blocks, Dynamics, Process | a node, a valve, a stock | the side panel | 2: what is this part |
+| a resident's side panel | *Open its chat* | **dialog**: the agent page's `chat` | 3: one panel; the diagram is the state; about this node |
+| the side panel | *Its page*, *Now*, *Its runs* | page | 1: going to the agent; *Now* is its page's first screen |
+| the agent page | its own `chat` panel | in place (a panel) | 3: never a dialog of the page's own panel |
+| a block's runs table | the row, its time | page (the run's trace) | 1: an object; its trace is several panels |
+| a block's runs table | the `did` cell | **dialog**: the run page's `did` | 3: one panel about one value; the list keeps its scroll |
+| a run's or an episode's trace | *Woken by*'s commander, *Produced*'s items | page | 1: following a chain of objects; Back walks it |
+| a run's *Its output* | *Show all 212 lines* | in place (B6 fold) | more of the same panel |
+| an item's page | a field's value | B2: sets a variable the page's `lineage` table (*Each field, and who set it*) filters by | 3: the panel is on this page already |
+| a table of items elsewhere (a projection's, the Query page's) | a field's value | **dialog** (later): that item page's `lineage`, its row chosen | 3: one panel, about one value; the table is the state |
+| the Inbox | an entry's verbs | in place (C12 answers) | 4: a decision is never a dialog |
+| the Inbox | an entry's evidence (*its loop*) | **dialog** (later): the goal page's `loop` | 3: one panel, looked at beside the question |
+| the Query page | an id in the result | page | 1: the query is in the address (`q=`); Back restores it |
+| a table of sessions (any page) | a row | page (the session) | 1: the owner, 2026-11-29: never a transcript beside the list |
 
-**Confirmations.** Ergostat has one (`window.confirm` before *Revert to the design's*). A confirmation has no query and
-no panel, so it is not this proposal's dialog. Recommended: no new confirmations; when the frame exists, that one uses
-it (`place: centre`, below) so it looks like the page; better still, the revert says what it does on its button and is
-undone by its own *Revert*.
+The browser tests name the rule each use follows.
 
-### Durability: promoting a dialog
+## 4. The address
 
-- **Open as a page** (always, in the frame's head): by reference, the target page at the panel (`…#chat`); inline, the
-  Query page with the dialog's query and words. Following it closes the dialog and navigates, as a link does.
-- **Keep as a panel** (edit mode only, inline dialogs): the panel copied onto the page under it, as *Copy as a custom
-  panel* copies a compiled query today (not linked; D5). By reference there is nothing to keep: the panel is already
-  on its page.
+The owner's words are "isn't a URL path"; the trade-off is Back, refresh and sharing.
 
-### Does it get an address?
-
-The owner's words are "isn't a URL path", and the trade-off is Back, refresh and sharing:
-
-| | No trace in the address | A query string, `?dialog=…` (recommended) | A path of its own |
+| | No trace in the address | A query string, `dialog=` (recommended) | A path of its own |
 |---|---|---|---|
 | Refresh | closes it | reopens it | reopens it |
-| A copied link | opens the page without it | opens the page with it open | opens something that is not a page |
-| Back | leaves the page (the dialog with it) | closes the dialog, then leaves the page | the page under it is lost |
-| The page under it | yours | yours | gone: it is navigation again |
+| A copied link | the page without it | the page with it open | something that is not a page |
+| Back | leaves the page | closes the dialog, then leaves the page | the page under it is lost |
 
-**Recommended: a query string, not a path.** Opening a dialog pushes one history entry with `dialog=` added to the
-address (`/t/diagrams?view=blocks&dialog=/t/agents/integrator%23chat`); Back closes it, closing it goes back, refresh and
-a shared link reopen it over the same page. This is how the address already keeps a table's sort (`sort=`), a variable
-(`var-NAME=`) and a scroll (`#chat`): state of the page, not a page. An inline dialog's value is its name and its bound
-words (`dialog=why&row=species`), never query text. Opening a second dialog replaces the first (section 5) and pushes
-again, so Back steps back through them without any stacking on screen.
+**A query string, never a path**, as the Query page keeps its canvas (`canvas=`) and a table its sort (`sort=`):
+`/t/diagrams?view=blocks&dialog=/t/agents/integrator%23chat`. The rules:
 
-## 4. How it is configured
+- **The first open pushes one history entry**, marked in its history state (`{dialogPushed: true}`); **a second open
+  while one is open replaces it**. Back always closes the dialog in one step, then leaves the page, as phones expect.
+- **× and Escape** go back when this page pushed the entry, and otherwise (a shared or refreshed link, where the dialog
+  is the tab's first entry) remove `dialog=` with `replace`. Closing never leaves the page.
+- **Its value is checked**: an in-app path the router resolves to a known page whose design has that panel `id`.
+  Anything else (another origin, an unknown page or id, a design without it after the Design select changed) opens
+  nothing and says one grey line in the page's notice place ("that conversation is not on this design's agent page"),
+  never an error state. Tested.
+- **No other word** goes into the address: the target page's words are in its path.
 
-Everything in the YAML a dashboard already holds (designs' JSON, an owner's `dashboards:`, a project's `pages:`).
+## 5. How it is configured
 
-**B12, open over**, one new behaviour beside B1 (link) and B3 (beside):
+**In code**: the side panel's *Open its chat* (PartDetail.tsx `BlockLine`) opens its target `#chat` beside instead of
+going there; the Dynamics view's valve panel says the same. Ordinary reviewed code.
+
+**In YAML** (designs' JSON, an owner's `dashboards:`, a project's `pages:`), B3's second form:
 
 ```yaml
-# a table's row: its page's panel `output` over this page, its words the row's page's ($item = the run)
-on: {click: {dialog: output}}
+# a table's row: the panel `did` of the row's page, beside this page (the row's page's words: $item = the run)
+on: {click: {beside: did}}
 
-# a link column: the link opens over the page instead of going (Shift or Cmd click still goes)
+# a column: its cell opens beside (a link drawn in the accent, saying what it opens on hover); the row still navigates
 draw:
   columns:
-    - {name: run, format: link, to: item, dialog: did}
+    - {name: did, format: link, to: item, beside: did}
 ```
 
-`{dialog: ID}` names a panel by its `id` on the page the row or link goes to (lib/hrefs.ts builds that page, as B1
-does); `check` refuses an id that page's design does not have (`bad-dashboard`, naming the page and its panel ids).
+`{beside: ID}` names a panel by its `id` on the page the row or link goes to (lib/hrefs.ts builds that page, as B1
+does, and gives its words without navigating). `check` refuses an id that page's design does not have, and an id of a
+panel on the page it is opened from (`bad-dashboard`, naming the page and its panel ids). The frame's size is the
+target panel's (`s` 420 px; `m` 560 px; `l` and `full` half the width at most); nothing else is configured.
 
-**Inline dialogs**, declared on the dashboard beside `variables:` and opened by name:
+## 6. The chat (the owner's layout): an option on C18, turned on by `send:`
 
-```yaml
-dialogs:
-  why:                                     # a panel, every key as a panel's (4.3), plus the frame's
-    name: "Why {field} is {value}"         # a template of the bound row, as says: is
-    query: {model: "all | item $item | items | lineage | where field = $row | as document"}
-    draw: {format: fields}
-    size: s
-panels:
-  - name: Fields
-    query: {model: "all | item $item | items | fields | as table"}
-    draw:
-      columns:
-        - {name: field, format: code}
-        - {name: value, dialog: {name: why, with: {row: field}}}   # the cell opens it, $row the row's field
+Same shape (S10, *transcript* profile), same rendering; a different scroll and box placement. That is an option (4.2),
+not a component. In Transcript.tsx and [transcript-send.md](transcript-send.md) (its section 3a), and wherever the
+panel is drawn (the agent page or the dialog):
+
+- **With `send:`, the transcript is a chat:** oldest at the top, newest at the bottom. `check` refuses `order: newest`
+  with `send:`; the agent page's `chat` panel goes back to `order: oldest` (undoing 3905a107e's newest-first, box-above).
+- **A fixed-height scroll box**, the conversation scrolling inside it, the box **pinned under it**, outside the
+  scroller: on a page `height: 560` by default (a `height:` draw option; the panel's `fit` ignored for a chat); in the
+  dialog the sheet's height less its head and the box.
+- **Opened at the newest**, scrolled to the bottom on its first draw. It **follows new turns only while the reader is
+  within 48 px of the bottom**; scrolled up, one line pinned at the scroller's bottom, **"2 new turns ↓"**, jumps to
+  the latest. The *Follow* toggle goes. Following measures the scroll box, not the window (today's `atEnd` reads
+  `window.innerHeight` and would never follow in a sheet).
+- **What waits is at the bottom, in grey.** The chat panel has two queries, each with an id: `transcript` (as today)
+  and `queue` (`all | where kind = block and name = $agent and resident | queue | as table`, story 13's G4). After the
+  last turn, each message from the owner still waiting is drawn grey, its words and "waiting for its next turn · 1
+  ahead of it"; a sent message lands there at once, and becomes its turn when the turn starts. Waiting is grey, never
+  amber (it is not a warning). A C18 option reading a second query by id, as C1's sparkline column and `says:`'s `from`
+  do.
+- **The harness's turn prompt folds to one line**: "woken by 2 events · your message", the owner's own words quoted
+  under *you*, the batch a click away. The owner's messages and the agent's answers are the conversation; the batch is
+  context.
+- **The live region** says "N new turns below" politely, never the turns themselves.
+- **Escape in a non-empty box blurs it** (the draft kept); a second Escape closes the dialog.
+- **In the panel editor's preview the box is inert**: "sends when on the page". Built before the chat appears in more
+  places.
+- Without `send:`, C18 is unchanged.
+
+## 7. Look and behaviour (invariant 13)
+
+**The side sheet (recommended; built).** At the right edge, under the header, the full height of the page's area, on
+the tinted surface with a hairline at its left: the side panel's look, wider. It **takes the width and never covers
+the page**: the canvas narrows, keeps its zoom (no re-fit), stays live, pannable and zoomable, and pans the opener into
+view (the browser test asserts the opener's box is inside the canvas). No shadow, no scrim, no radius, no coloured
+stripe; *busy* and *ready* are words, never dots; the accent only for *Open as a page*, links and focus. Tokens only,
+light and dark.
+
+- **Its head**: the kind small and grey (*Conversation*, *What a run did*), the panel's name at 17/600, its `says:`
+  line grey under it; at the right *Open as a page* and ×. Then the panel, scrolling inside the sheet.
+- **Widths**: the panel's size, `s` 420 (the side panel's), `m` 560 (the chat's), `l` half the width at most; the page
+  always keeps 560 px. A narrower window, and a phone (under 760 px), gets the whole width under the header; Back
+  closes it.
+- **One thing at the right edge.** The dialog replaces the side panel; a click on another part opens that part's side
+  panel in its place (Back reopens the dialog). No dialog on a dialog: a `beside:` inside one replaces it, a page link
+  closes it and goes. × returns to the page; a click on the part reopens its side panel (no back link: it could not
+  survive a refresh).
+- **A landmark, not a modal.** `<aside role="complementary" aria-labelledby=TITLE>`, like `aside.detail`, in DOM order
+  right after the page's main region (no portal), so Tab reaches it from the page and back; no focus trap.
+- **Focus**: on open, to the sheet's title (`tabindex="-1"`); to the box only when the opener was *Open its chat* on a
+  wide screen (on a phone the keyboard would cover the conversation). On close, back to the opener, or to the diagram's
+  canvas when the opener is gone (a refreshed link).
+- **One Escape order for the app**, innermost first, each handler stopping the rest: an open menu or completion
+  popup, then a modal (the panel editor), then a non-empty send box (blurs), then the dialog, then the side panel.
+  Replaces the three document-level listeners; tested.
+- **Over it**: the header's menus and the window select; the panel editor over everything. The narrowed diagram's
+  hover detail draws inside the canvas, never under the sheet.
+- **Live**: the panel's own `live:` and the window of the page under it (the same moment as the diagram); it stops
+  asking when closed (unmounted) and shares the window's tick.
+
+**The centred box (shown for the owner's choice, section 8.1; not built).** A box over the middle of the diagram,
+640 px wide, the chat's height, a hairline and the menus' 6 px radius, no shadow and no scrim, the diagram visible and
+live around it but covered where the box is. It would be a different behaviour from B3 (it covers), so it would be
+named B12 and need its own focus rule (non-modal over content, or a modal that traps focus).
+
+## 8. Mockups (text, 1280 wide)
+
+### 8.1 The resident's chat over the Blocks diagram: the two placements
+
+Blocks, its integrator clicked, then *Open its chat*. The address in both:
+`/t/diagrams?view=blocks&dialog=/t/agents/integrator%23chat`.
+
+**A. The side sheet (recommended).** 560 px; the diagram keeps 720 px, narrowed, nothing under the sheet, the
+integrator panned into view.
+
+```
+ergostat  System t v   Overview  Diagrams  Query  Inbox  Goals  Agents                    [Since start v]  Auto
+────────────────────────────────────────────────────────────────────┬────────────────────────────────────────────────
+ Dynamics · Blocks · Process        Everything v   ···              │ Conversation         Open as a page   ×   (A)
+                                                                    │ Its conversation
+   r ─►(Σ)─ e ─►[ C integrator ]─ u ─►[ P 1/s ]──┬── y ►            │ busy 4m on a batch of 3 · 2 waiting       (B)
+         −▲      AI agent, resident               │                 │ ┌──────────────────────────────────────────┐
+          └──────────[ H ready-changes ]◄─────────┘                 │ │ events  woken by 1 event (change/1) ›  1 │ (C)
+                                                                    │ │ integrator  Waiting on the owner's hold. │
+   [ the rest of the diagram, live, pannable, zoom kept ]           │ │ events  woken by 1 event (change/2) ›  2 │
+                                                                    │ │ integrator  Both held.                   │
+                                                                    │ │ you     hold merges until the flaky …  3 │
+                                                                    │ │ integrator  Holding merges to main.      │
+                                                                    │ │ you     merge change/2 when it is green  │ (D)
+                                                                    │ │         waiting for its next turn ·      │
+                                                                    │ │         1 ahead of it          (grey)    │
+                                                                    │ │                       2 new turns ↓      │ (E)
+                                                                    │ └──────────────────────────────────────────┘
+                                         −  Fit  +  Values          │ ┌──────────────────────────────────────────┐
+                                                                    │ │ Say something to integrator              │ (F)
+                                                                    │ └──────────────────────────────────────────┘
+                                                                    │ ⌘↵ sends                             Send
+────────────────────────────────────────────────────────────────────┴────────────────────────────────────────────────
 ```
 
-**The side panel's links are code** (PartDetail.tsx `BlockLine`, ordinary reviewed code): *Open its chat* opens its
-target `#chat` over the diagram instead of going there; *Now* and *Its runs* stay links to the page (they are the page's
-first screen). The Dynamics view's valve panel says the same.
-
-**The frame's own keys** (nothing else; every other key is the panel's):
-
-| Key | Words | Default |
-|---|---|---|
-| `size` | `s` (420 px, the side panel's width), `m` (640 px), `l` (min(960 px, 60% of the width)) | the target panel's: `s`, `m`, `l`, `full` read as `s`, `m`, `l`, `l` |
-| `place` | `side`, `centre` | `side`; `centre` only for a confirmation |
-
-## 5. Look and behaviour (invariant 13)
-
-**A side sheet, in the side panel's place.** It opens at the right edge, under the header, the full height of the
-page's area, on the tinted surface with a hairline at its left: the side panel's look, wider. Like the side panel, it
-**takes the width, never covers the page**: the diagram's canvas narrows and stays live, pannable and zoomable; hover
-detail still works on it. The part it was opened from is kept in view (the canvas pans it into what is left, never
-re-laid out). No shadow, no scrim, no radius on the sheet (it is a column of the page, not a card on it).
-
-- **Its head**: the kind in small grey (as the side panel's: *Conversation*, *Output of a run*), the panel's name at
-  17/600, the panel's `says:` line under it in grey; at the right, *Open as a page* (a link, the accent) and ×. Then the
-  panel as a PanelBox draws it, at the sheet's width, scrolling inside the sheet.
-- **One thing at the right edge.** The dialog replaces the side panel it was opened from; its head says *← integrator*
-  (back to that side panel). A click on another part of the diagram opens that part's side panel in its place (the
-  dialog closes; Back reopens it).
-- **No dialog on a dialog.** A dialog link inside a dialog replaces it (and pushes, so Back returns); a page link closes
-  it and goes. The one exception: a `centre` confirmation may sit over a side sheet, since it is answered at once.
-- **Non-modal.** The page stays usable beside it, so there is no focus trap: on open, focus moves into the sheet (its
-  first control: the send box of a chat, else its title); Escape closes it from anywhere in it and gives focus back to
-  what opened it; Tab leaves it for the page as from any column; `role="dialog"`, `aria-labelledby` its title,
-  `aria-modal` false.
-- **`place: centre`** (a confirmation only): modal, the page dimmed by `--scrim` (the panel editor's), the box centred
-  at 480 px with a hairline and the menus' 6 px radius, no shadow (the scrim separates it, as it does the editor); focus
-  trapped, Escape is its *Cancel*, focus given back.
-- **Live**: the panel's own `live:` (B11) and the page's window: a dialog asks with the window of the page under it,
-  so a log or a conversation reads the same moment as the diagram. The window select still works while it is open.
-- **Narrow** (under 760 px): the sheet is the whole screen under the header (a full-screen sheet), its head the same;
-  Back closes it, as phones expect.
-- **Light and dark**: the tokens only; nothing in the frame writes a colour. The accent for its links and focus alone.
-- **Motion**: the side panel's 0.14 s slide, none under `prefers-reduced-motion`.
-
-## 6. Its words: the context it was opened from
-
-A dialog's query reads words as a page's does (5.2), **bound from where it was opened, over the page's**:
-
-- **By reference**: the target page's words, from the link (`$agent` for an agent page, `$item` for a run, an episode
-  or any item, `$goal` for a goal), exactly as navigating there would bind them, plus the window of the page under it.
-  Inside the dialog these replace the page's own words of the same name; outside it nothing changes.
-- **Inline**: the page's words, plus `$row` (and the row's other columns by name) from `with:`, as a repeated panel
-  binds them (B9). A diagram part's id is not a word today; an inline dialog opened from a diagram reads `$agent` or
-  `$goal` (a block or a goal), the only parts with pages.
-
-No new word is needed for the four uses below; `$part` and `$run` are not proposed (a run is an item: `$item`).
-
-## 7. Mockups (text, 1280 wide)
-
-### 7.1 The resident's chat over the Blocks diagram
-
-Blocks, its integrator clicked, then *Open its chat* (story 13's first ask). The sheet at `size: m` (640 px), the
-diagram on the left 640 px, the integrator still in view.
+**B. A centred box (for comparison; not recommended).** 640 px, over the diagram's middle, no scrim; the diagram
+around it live, but the loop under it hidden until the box is moved or closed.
 
 ```
-ergostat  System t v   Overview  Diagrams  Query  Inbox  Goals  Agents                       [Since start v]  Auto
-─────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────────
- Dynamics · Blocks · Process        Everything v   ···   │ ← integrator                    Open as a page   ×  (A)
-                                                         │ Conversation
-   r ─►(Σ)─ e ─►[ C integrator ]─ u ─►[ P 1/s ]──┬── y ► │ Its conversation
-         −▲      AI agent, resident               │      │ busy 4m on a batch of 3 · 2 waiting              (B)
-          └──────────[ H ready-changes ]◄─────────┘      │                                        turn  cost
-                                                         │ events     change.ready change/1          1  $0.01  (C)
-   [ the rest of the diagram, live, pannable ]           │ assistant  Waiting on the owner's hold.  1
-                                                         │ events     change.ready change/2          2  $0.02
-                                                         │ assistant  Both held.                     2
-                                                         │ you        hold merges until the flaky…   3
-                                                         │ assistant  Holding merges to main.        3  $0.01
-                                                         │ ┌───────────────────────────────────────────────┐
-                                     −  Fit  +  Values   │ │ Say something to integrator                   │ (D)
-                                                         │ └───────────────────────────────────────────────┘
-                                                         │ ⌘↵ sends                                     Send
-─────────────────────────────────────────────────────────┴──────────────────────────────────────────────────────────
- address: /t/diagrams?view=blocks&dialog=%2Ft%2Fagents%2Fintegrator%23chat
+ergostat  System t v   Overview  Diagrams  Query  Inbox  Goals  Agents                    [Since start v]  Auto
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Dynamics · Blocks · Process        Everything v   ···
+                  ┌─────────────────────────────────────────────────────────────┐
+   r ─►(Σ)─ e ─►[ │ Conversation                         Open as a page   ×     │ ──┬── y ►
+         −▲       │ Its conversation                                            │   │
+          └───────│ busy 4m on a batch of 3 · 2 waiting                         │───┘
+                  │ ┌─────────────────────────────────────────────────────────┐ │
+   [ the diagram, │ │ … the same conversation, oldest first, the waiting       │ │  partly hidden ]
+     live around  │ │   message grey at the bottom, "2 new turns ↓" …          │ │
+     the box ]    │ └─────────────────────────────────────────────────────────┘ │
+                  │ ┌─────────────────────────────────────────────────────────┐ │
+                  │ │ Say something to integrator                             │ │
+                  │ └─────────────────────────────────────────────────────────┘ │
+                  │ ⌘↵ sends                                              Send  │
+                  └─────────────────────────────────────────────────────────────┘
+                                         −  Fit  +  Values
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ```
+
+**Why the sheet:** it hides nothing of the diagram (invariant 9: the diagram is primary), so the loop the resident
+holds stays readable, live, beside its conversation; it is where a click on the diagram already opens things, so a
+person who has used the side panel knows where to look; and it needs no new behaviour (B3). The centred box is what
+"dialog" usually means and puts the conversation in the middle of the eye, but it covers the part being talked about,
+and a box that covers yet does not dim is neither modal nor beside (its focus rule would be new). The choice is open
+question 1.
 
 | Box | What | Configuration | Exists? |
 |---|---|---|---|
-| A head | back to the side panel, the kind word, *Open as a page* (`/t/agents/integrator#chat`), × | the frame | **new** (the frame) |
-| B the line | the panel's `says:`, its map form with a query of its own (`… and resident \| show now \| as table`) | a `says:` added to the agent page's `chat` panel | `says:` yes; the reading `now` yes (story 14) |
-| C | the agent page's `chat` panel: C18, `live`, `order: oldest`, `follow` | none: by reference | yes |
-| D | C18's `send:` | none | yes (minimal, transcript-send.md) |
+| A head | the kind word, *Open as a page* (`/t/agents/integrator#chat`), × | the frame | **new** (the frame) |
+| B the line | the chat panel's `says:`, its map form with a query of its own (`… and resident \| show now \| as table`) | a `says:` added to the agent page's `chat` | `says:` and `now` yes |
+| C the conversation | the agent page's `chat`: C18, `live`, oldest first, a fixed-height scroller, the harness's prompt folded to a line | none: by reference; the chat layout (section 6) | C18 yes; the layout **new** (an option) |
+| D what waits | the panel's `queue` query, drawn grey at the bottom | a second query on `chat` | `queue` yes (story 13's G4); its drawing **new** (the option) |
+| E the jump | "2 new turns ↓", while scrolled up | the option | **new** |
+| F the box | C18's `send:`, pinned under the scroller | none | yes (minimal) |
 
-The side panel's *Open its chat* opens `{dialog: chat}` on its target, in code (`BlockLine`).
+### 8.2 What a run did, from a block's runs
 
-### 7.2 A program run's output, from the agent page's runs
-
-`train` (a program block, story 14's 2a). On its page, *Its runs*; the `did` cell of a row opens the run's `output`
-panel over the agent page, `size: l`. The row itself still opens the run's page (B1).
+`train` (a program block, story 14's 2a). On its page, *Its runs*; the row opens the run's page (B1), the `did` cell
+the run page's `did` panel beside, `m`. For a program it draws its output; for a rule its conditions and the branch; for
+narrow AI its prediction; for a controller its state before and after: the run page's own rung alternatives, one panel.
 
 ```
- train                                     │ ← its runs                          Open as a page   ×
- program · farm · serves model-good        │ Output of a run
- Now  running for 2m 10s …                 │ Its output
- History ▕█▏ ▕██▏  ▕█▏ ▕▒▒                 │ 13:41, took 3m, ran · 212 lines, the last 40
-  started took woken by      did           │ ───────────────────────────────────────────────────────
-  14:03    —   keep-good on  running       │ epoch 5/5  loss 0.088
-  13:41    3m  keep-good on  [retrained…]◄─┤ corrected flower/f-101 (setosa -> versicolor)
-  12:58   41s  keep-good on  error: no …   │ …
-                                           │ retrained on 7, wrong 7 -> 1
-                                           │ Show all 212 lines
+ train                                       │ What a run did             Open as a page   ×
+ program · farm · serves model-good          │ Did
+ Now  running for 2m 10s …                   │ 13:41, took 3m, ran · its output, the last 40 of 212 lines
+ History ▕█▏ ▕██▏  ▕█▏ ▕▒▒                   │ ───────────────────────────────────────────────────
+  started took woken by      did             │ epoch 5/5  loss 0.088
+  14:03    —   keep-good on  running         │ corrected flower/f-101 (setosa -> versicolor)
+  13:41    3m  keep-good on  [retrained…] ◄──┤ …
+  12:58   41s  keep-good on  error: no …     │ retrained on 7, wrong 7 -> 1
+                                             │ Show all 212 lines
 ```
 
 ```yaml
 - id: its-runs                                   # the agent page's, as today, one column changed
   draw:
     columns:
-      - {name: did, format: link, to: item, dialog: output}   # the run page's `output` panel
+      - {name: did, format: link, to: item, beside: did}   # the run page's `did` panel
 ```
 
-The frame's line is the run page's `output` panel's `says:` (added there: `"{started|time}, took {took|duration},
-{outcome} · {lines} lines, the last 40"`), so the page gains it too.
+A rule's run shows the same panel drawing its conditions (term, value, branch): no use of its own.
 
-### 7.3 A rule's evaluation
+### 8.3 "Why does it think this?" from an item's field
 
-`train-when` (a rule, story 14's 2b). The same column opens the run page's `conditions` panel (C1: term, value,
-branch), `size: s`; its `says:` the branch taken.
-
-```
- │ ← its runs                          Open as a page   ×
- │ Evaluation of a rule
- │ Its conditions
- │ max took its first argument: 1
- │ term                         value   branch
- │ fb                               1
- │ arriving                         3
- │ min(1, arriving)                 1
- │ max(fb, min(1, arriving))        1   first
-```
-
-A run of a block of another rung has no `conditions`; the column's `dialog:` may be a list, the first panel the target
-page draws (not quiet) opened: `dialog: [output, conditions, did]`. So one column serves every rung, as the run
-page's quiet alternatives do.
-
-### 7.4 "Why does it think this?" from an item's state
-
-An item's page (`flower/f-117`); its *Fields*' value cell opens the inline dialog `why` of section 4, `size: s`,
-bound `$row = species`.
+**On the item's own page it is not a dialog** (rule 3: the panel is on this page). The *Fields* table's value cell sets
+a variable, `on: {click: {set: which, from: field}}`, with `which: {values: none}` (not `field`, a word the page
+binds), and the page's *Each field, and who set it* (`lineage`) table filters by it (`where field = $which`, all while
+none is chosen), the chosen field said in its head with × (B2, built).
 
 ```
- flower/f-117 · versicolor                        │ ← flower/f-117                 Open as a page   ×
- Fields                                           │ Lineage of a field
-  species      versicolor   ◄─────────────────────┤ Why species is versicolor
-  checked      true                               │ set 13:43 by a run of train
-  petal width  1.4                                │ value     versicolor (was setosa)
-                                                  │ set by    train, program block
-                                                  │ event     flower.corrected  9c1e…
-                                                  │ run       run of train 13:41          (a link: its page)
-                                                  │ why       train corrects flowers model-good says are wrong
+ flower/f-117 · versicolor
+ Fields                                         Each field, and who set it          which species ×
+  species    [versicolor]  ◄── click             field    value       set by          rung     event             run
+  checked     true                               species  versicolor  train           program  flower.corrected  run of train 13:41
+  petal width 1.4
 ```
 
-The run link inside goes to the run's page (and closes the dialog); `dialog: did` on it would replace this
-dialog with that run's *Did* instead. *Open as a page* opens the Query page with
-`all | item flower/f-117 | items | lineage | where field = species | as document`.
+**From a table of items elsewhere** (a projection's list, the Query page's result), later: the value cell opens that
+item page's `lineage` beside, with its row chosen (the target page's variable in the dialog's path,
+`/t/flower/f-117?var-which=species#lineage`).
 
-## 8. What is new, exactly (4.4's step 1)
+## 9. What is new, exactly (4.4's step 1)
 
 **Tried first:**
 
 | | Would it do? | Why not |
 |---|---|---|
 | C1 to C18 | each draws what goes inside | none is a frame; a dialog draws no shape of its own |
-| B3, the side panel | the right place, at the right edge | its content is code (PartDetail), 420 px, and no panel or query is drawn in it; making the side panel a dashboard is a larger change (section 9) |
+| B3, the side panel | the right place and behaviour | its content is code (PartDetail), no panel drawn in it: this proposal gives B3 the panel form |
 | B1, a link | today's *Open its chat* | leaves the diagram: the owner's complaint |
-| `EditorFrame` | a dialog frame that exists | modal, dims and hides the page, 1000 px, no address: the opposite of what a dialog over a diagram needs |
+| `EditorFrame` | a dialog frame that exists | modal, dims and hides the page, no address, no focus handling |
 | a `#ID` link (story 13's G2) | reaches the panel | still navigation |
 
 **New:**
 
-1. **`components/Dialog.tsx`**, the frame: the side sheet and the centred box, its head, focus in and back, Escape,
-   sizes, narrow widths, the address (`dialog=`, one history entry), and a PanelBox inside it. About 200 lines and its
-   CSS (tokens only). It is not a component in section 1's sense (it draws no shape), so it is recorded beside *Not a
-   component: actions are not queries* as **Not a component: the dialog frame**, and the panel editor's `EditorFrame`
-   moves onto it later (`place: centre`, a size of its own).
-2. **B12, open over**: `on: {click: {dialog: ID}}` (C1's rows, C5's spans, C11's states: those whose click already
-   links), and a column's `dialog: ID | [IDs] | {name, with: {NAME: COLUMN}}` on C1 (a column key, not the old `open`, which `on:` replaced) and a fields document's
-   links; in spec/dashboards.py `ON_EVENTS` and the column keys, offered to the editor by `GET /api/panel-kinds`.
-3. **`dialogs:`** on a dashboard (inline dialogs, at most 8, each a panel's keys plus `size` and `place`), checked as
-   panels are; `check` refuses a reference to a panel id the target page has not.
-4. In code: `BlockLine`'s *Open its chat* opens over (ordinary reviewed code).
+1. **`components/Dialog.tsx`**, the frame: the side sheet, its head, focus in and back, sizes, narrow widths, the
+   address (`dialog=`, push once, replace), and a PanelBox inside it. About 200 lines and its CSS (tokens only). Not a
+   component in section 1's sense (it draws no shape): recorded beside *Not a component: actions are not queries* as
+   **Not a component: the dialog frame**.
+2. **B3's panel form**: `on: {click: {beside: ID}}` (C1's rows, C5's spans) and a C1 column's `beside: ID`, in
+   spec/dashboards.py `ON_EVENTS` and the column keys, offered by `GET /api/panel-kinds`; `check` refuses an unknown id
+   and a panel on the opening page.
+3. **One Escape order** for the app (Detail, Menu, the editor, the send box, the frame).
+4. **C18's chat layout**, turned on by `send:` (section 6): its `queue` query, `height:`, the jump line, the folded
+   prompt, the inert preview.
+5. In code: `BlockLine`'s *Open its chat* opens beside.
 
-**Not new:** no shape, no section 3 component, no endpoint (the panel inside asks `/api/query` as any panel does), no
-query word.
+**Not new:** no shape, no section 3 component, no behaviour number, no endpoint (the panel asks `/api/query` as any
+panel does), no query word.
 
-**Uses today** (4.4 asks two): the resident's chat over Blocks (story 13), a run's output or conditions from a block's
-runs (story 14, 2a and 2b), a field's lineage (story 14, mockup 4).
+**Uses** (4.4 asks two): the resident's chat over Blocks and Dynamics (story 13); what a run did, from a block's runs
+(story 14, 2a and 2b); later, a field's lineage from a table elsewhere, and the Inbox's evidence.
 
-**Replaces:** navigating away from a diagram to read a chat; `window.confirm`'s one use (later); the editor's own frame
-(later).
+**Cost and tests:** the frame and its CSS; B3's form in spec/dashboards.py and the editor; lib/hrefs.ts giving a
+target page's words without navigating; the chat option. Tests:
+- unit: `check` refusing a dangling `beside:` id and one on the opening page, and `order: newest` with `send:`;
+- browser, the fake resident: Blocks, the integrator, *Open its chat*, the sheet with the diagram drawn and the
+  opener's box inside the canvas; send, the message grey at the bottom, then a turn; scrolled up, "N new turns ↓";
+  Escape in a non-empty box blurs, a second closes, focus back on the opener; Back closes in one step; refresh reopens;
+  × on a refreshed link stays on the page; a bad `dialog=` opens nothing and says so in grey;
+- browser, aws-sim: a run's `did` from *Its runs*; a row click outside the cell still navigates;
+- the risks: an agent page opening another agent's chat (`$agent` bound to the dialog's, the page's untouched); the
+  sheet's panel stops asking once closed; the editor preview's box is inert;
+- all at 1280 in light and dark, and at 390 wide.
 
-**Cost:** the frame and its CSS; B12 and `dialogs:` in spec/dashboards.py and the editor's form; lib/hrefs.ts giving a
-target page's words without navigating; tests: a unit test of `check` (a dangling `dialog:` id, an inline dialog's
-keys), a browser test with the fake resident (Blocks, the integrator, *Open its chat*, the sheet with the diagram still
-drawn, send, Escape gives focus back, Back closes, refresh reopens), one with aws-sim (a run's output from *Its runs*),
-both at 1280 in light and dark and at 390 wide.
-
-## 9. Alternatives considered
+## 10. Alternatives considered, and what is cut
 
 - **Navigation only (today).** Back works and every view has a page; but the diagram, its zoom and its values are lost
-  for every look at a chat or a log. Kept for lists (B1) and for everything with more than one panel.
-- **Widen the side panel and put panels in it.** The same place on screen, and the side panel could later be panels
-  itself (a part's page panels, quiet). But it would make the side panel two things (what a part is, and any panel
-  about it), and it is code today. Recommended later, as convergence: the side panel drawn as a dialog of the part's
-  page's head panels, once the frame exists.
-- **A bottom drawer** (as browsers' developer tools). Keeps the diagram's width, but takes the height a 1280x900 diagram
-  and a conversation both need; a transcript reads down, not across.
-- **A centred modal for everything.** Hides the diagram under a scrim: the opposite of the ask. Kept for confirmations.
-- **A popover at the node.** Too small for a conversation or a log; hover detail (B10) already gives a value's words.
-- **A split view** (two pages side by side, as the vanilla page's `split-on` once did). Heavier: each pane a page with
-  its own header and words; the owner asked for one thing over the diagram, not two pages.
+  for every look at a chat or a log. Kept for lists and everything with more than one panel (rule 1).
+- **A centred box** (section 8.1 B). The owner's choice; recommended against (it covers the diagram; a new behaviour).
+- **A new behaviour, B12 "open over".** Revision 1's; the sheet opens beside, which is B3 (the review's issue 1).
+- **A bottom drawer.** Takes the height a diagram and a conversation both need; a transcript reads down.
+- **A popover at the node.** Too small for a conversation; hover detail (B10) gives a value's words.
+- **A split view of two pages.** Heavier: two headers, two sets of words.
 - **A fork of panels in the dialog.** Section 2: a fork is a page.
 
-## 10. Open questions for the owner
+**Cut from revision 1** (the review's issue 8): inline `dialogs:` on a dashboard (hidden configuration; its one use is
+B2 on the item page, or by reference elsewhere; re-proposed only with two uses no page's panel answers); the list of
+fallback panel ids (`did` already draws by rung); `place: centre`, and moving `window.confirm` and `EditorFrame` onto
+the frame (when the editor moves, it moves to a modal that traps focus); the `← integrator` back link; the rule's
+conditions as a use of their own.
 
-1. **One panel, or a small fork?** Recommended: one panel; its `says:` line carries the one number a second panel
-   would. A thing that needs more has a page, one click away.
-2. **In the address?** Recommended: a query string (`dialog=`), one history entry: Back closes it, refresh and a shared
-   link reopen it, and the path stays the page under it. Never a path.
-3. **By reference, inline, or both?** Recommended: both, reference first: a dialog normally shows a panel a page already
-   has, so nothing is configured twice and *Open as a page* always has somewhere to go. Inline only for an answer no
-   page has as a panel, its durable place the Query page.
-4. **A side sheet that takes the width, or one over the diagram?** Recommended: it takes the width, as the side panel
-   does: nothing of the diagram is hidden, only narrowed, and the opened part is kept in view.
-5. **Lists keep their links.** The owner's 2026-11-29 rule (a sessions table opens the session's page, never a
-   transcript beside it) stays: a row opens its page; only a single cell (`did`, a field's value) opens over.
-   Recommended: yes.
-6. **Confirmations.** Recommended: none new; the one `window.confirm` moves onto the frame's `centre` when it is built,
-   and no dialog ever asks the owner a decision (that is the Inbox).
-7. **Which uses first.** Recommended: the resident's chat over Blocks and Dynamics (the ask), then the runs table's `did`
-   cell (output, conditions); "why does it think this?" when story 14's G8 (`set by`) is on every field.
-8. **The side panel as a dialog later.** Recommended: yes, once the frame exists: the side panel becomes the frame
-   (`size: s`) drawing a part's head panels, so there is one thing at the right edge in one look.
+## 10a. The first build
+
+**Built first:**
+
+1. **The frame** (side sheet only), with `dialog=` (push once, replace, checked), the landmark, focus in and back, the
+   widths and the phone's full width.
+2. **The chat over Blocks and Dynamics**: *Open its chat* in the side panel (and the valve panel) opens the agent
+   page's `chat` beside; the chat layout of section 6 on C18 with `send:`, on the agent page too (`order: oldest`,
+   `height: 560`), its `queue` drawn grey at the bottom, "N new turns ↓", the harness's prompt folded.
+3. **The runs table's `did` cell**: a C1 column's `beside: did` on the agent page's *Its runs*.
+4. **The one Escape order** across the app.
+5. **The inert preview**: C18's box in the panel editor's preview says "sends when on the page" and posts nothing
+   (first of all: it is a live write today).
+
+**Not built** (cut, or later with a use): inline `dialogs:`; panel-id lists; the centred box (unless the owner
+chooses it: then it replaces 1's sheet and is named B12); moving the panel editor or `window.confirm` onto the frame;
+the side panel drawn as a dialog of a part's panels; the Inbox's evidence and a lineage from other tables beside.
+
+## 10b. Open questions for the owner
+
+1. **The side sheet or a centred box** (section 8.1, A and B)? Recommended: the sheet: it hides none of the diagram and
+   needs no new behaviour.
+2. **In the address?** Recommended: `dialog=` in the query string, one history entry (section 4); never a path.
+3. **One panel always?** Recommended: yes; the chat's queue inside the chat panel, at the bottom.
+4. **The rule set** (section 3)? Recommended: adopt it as written, into DESIGNING-PAGES.md beside the page's look, and
+   the browser tests naming the rule each use follows.
+5. **The chat layout on the agent page too** (oldest first, fixed height, the box under it), undoing 3905a107e's
+   newest-first? Recommended: yes; one chat, the same wherever it is drawn.
+6. **The harness's prompt folded to one line** in a resident's chat? Recommended: yes, the batch a click away.
+7. **The side panel as this frame later**, drawing a part's head panels? Recommended: yes, once the frame is built, so
+   there is one thing at the right edge in one look.
 
 ## 11. Review
 
