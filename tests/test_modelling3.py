@@ -267,3 +267,56 @@ def test_a_projection_whose_states_are_its_last_event_gets_no_stocks(tmp_path):
     (tmp_path / "f").mkdir()
     m2_, _ = dd.infer(None, project(tmp_path / "f", JOBS).model.spec, evs=farm())
     assert dd.lifecycle(m2_, "job")[0]                               # a render job's states are its lifecycle
+
+
+def test_each_waiting_state_of_a_lifecycle_from_its_event_types_is_a_stock(tmp_path):
+    """A projection whose states are the kinds of its events (submitted, started, finished), with work waiting in
+    each between them, gets a stock for each state its objects wait in, the flows between them, the finished state a
+    cloud."""
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    assert st["raw"] is not None and set(st["stocks"]) == {"job-submitted", "job-started"}, st
+    assert set(st["flows"]) == {"job-new-to-submitted", "job-submitted-to-started", "job-started-to-finished"}
+
+
+def test_a_state_found_later_re_points_the_flow_it_feeds_never_a_second_flow(tmp_path):
+    """The owner's farm (2026-12-03): rendering was written first, its arrivals a flow from outside (the backlog not a
+    stock yet); once the backlog is found, its stock is added and the flow into rendering re-pointed from it, never a
+    second flow into rendering beside the first (each arrival counted twice, the draft failed and the loop, waiting on
+    it, never drafted)."""
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    first = JOBS + textwrap.dedent("""\
+        stocks:
+          job-started: {unit: objects, sensor: {projection: job, state: started}}
+        flows:                              # (as the structure writer writes them)
+          job-new-to-started:
+            to: job-started
+            sensor: {projection: job, entering: started, over: 1h}
+          job-started-to-finished:
+            from: job-started
+            sensor: {projection: job, entering: finished, over: 1h}
+        """)
+    p = project(tmp_path, first)
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    got = dd.drafts(m, p.model.spec)
+    st = next(d for d in got if d["what"] == "stocks")
+    raw = st["raw"]
+    adds = [x["name"] for e in raw["edit"] if e.get("add") == "flows" for x in [e, *e.get("more", [])]]
+    assert "job-submitted-to-started" not in adds and "job-new-to-submitted" in adds, raw["edit"]
+    assert {"part": "flow.job-new-to-started", "set": {"from": "job-submitted", "description": raw["edit"][-1]["set"][
+        "description"]}} in raw["edit"]
+    assert "job-new-to-started" in st["flows"] and "job-submitted-to-started" not in st["flows"]
+    m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
+    out = im.submit(p, "structure-writer", raw)
+    assert out["status"] == "proposed", out
+    # written: one flow into rendering, from the backlog; the loop's valve is that flow
+    from ergostat.numbers import yamledit as ye
+    for f, t in ye.apply_together(im.edits(p.model.spec, raw["edit"])).items():
+        Path(f).write_text(t)
+    p = Project(mdl.load(tmp_path))
+    into = [n for n, f in p.model.spec.flows.items() if f.target == "job-started"]
+    assert into == ["job-new-to-started"] and p.model.spec.flows["job-new-to-started"].source == "job-submitted"
+    loop = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "loop")
+    assert loop["valves"] == ["job-new-to-started"] and not loop.get("waits"), loop

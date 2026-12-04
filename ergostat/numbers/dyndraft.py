@@ -211,6 +211,43 @@ def flow_name(proj: str, a: str | None, into: str) -> str:
     return stock_id(proj, f"{a or 'new'}-to-{into}")
 
 
+def _model_flows(spec, proj: str) -> dict:
+    """``state entered -> [(flow name, the stock it leaves or None)]`` of the model's flows sensed as ``proj``'s
+    objects entering a state."""
+    out: dict = {}
+    for n, f in spec.flows.items():
+        for s in f.sensors.values():
+            it = getattr(s, "items", None) or {}
+            if it.get("kind") == proj and it.get("entering"):
+                ent = it["entering"]
+                for z in (ent if isinstance(ent, list | tuple) else [ent]):
+                    out.setdefault(str(z), []).append((n, f.source))
+    return out
+
+
+def model_flow(spec, proj: str, a: str | None, into: str, names: dict, have: dict | None = None) -> tuple[str, bool]:
+    """The model's name for dyninfer's flow of ``proj``'s objects from state ``a`` (None: from outside) into ``into``,
+    and whether the model's flow of that name is to be re-pointed (``from:`` set) to ``a``'s stock: a flow the model
+    has entering ``into`` from the stock of ``a``, or from outside while ``a`` was no stock when it was written (a
+    state found to hold work later: its arrivals now come from that stock, never a second flow beside them, which
+    would count each arrival twice); else the name a new flow gets."""
+    have = _model_flows(spec, proj) if have is None else have
+    src = names.get(f"{proj}:{a}") if a is not None else None
+    there = have.get(str(into)) or []
+    for n, fr in there:
+        if fr is not None and fr == src:
+            return n, False
+    if a is None:
+        for n, fr in there:
+            if fr is None:
+                return n, False
+    if src is not None:
+        clouds = [n for n, fr in there if fr is None]
+        if len(clouds) == 1 and len(there) == 1:
+            return clouds[0], True
+    return flow_name(proj, a, into), False
+
+
 def _state(n: str | None, proj: str) -> str | None:
     return n.split(":", 1)[1] if n and n.startswith(f"{proj}:") else None
 
@@ -262,12 +299,14 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             into[z] = into.get(z, 0) + 1
         skill = held_out_skill(m, sts)
         lawful = isinstance(skill, int | float) and skill > 0
-        flows, said_laws = [], []
+        flows, said_laws, repoint, named = [], [], [], []
+        have = _model_flows(spec, proj)
         for n, f in fl:
             a, z = _state(f["from"], proj), _state(f["to"], proj)
             sink = f.get("sink") if z is None else None
             if z is None and sink is None:
                 continue
+            mname, re_point = model_flow(spec, proj, a, z or sink, names, have)
             body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
             if a is not None and into.get(z or sink, 0) > 1:
                 body["measured_from"] = a
@@ -291,7 +330,12 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             if dz.get("dormant"):
                 what += "; dormant (it moves only when something fails): kept"
             body["description"] = what + (f"; {'; '.join(words)}" if words else "") + " (inferred by modelling3)"
-            flows.append(body)
+            named.append(mname)
+            if re_point:                                  # its arrivals now leave a stock: the model's flow re-pointed
+                repoint.append({"part": f"flow.{mname}", "set": {"from": names[f"{proj}:{a}"],
+                                                                 "description": body["description"]}})
+            elif mname not in spec.flows:
+                flows.append(body)
         dormant = [n for n in sts if m["stocks"][n].get("dormant")]
         dyn = {"states": states, "flows": flows, "held_out": {"skill": skill}, "unit": "objects"}
         says = (f"{proj}'s states its objects leave as stocks ({', '.join(states)}), its transitions as flows that "
@@ -302,9 +346,21 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         key = key_of("stocks", proj, *sorted(states))     # (a new set of states found later is a draft of its own)
         raw = ld.proposal(proj, dyn, spec, f"{STRUCTURE}/{key}", by="modelling3", gated=False, said=says,
                           evidence=f"structure:{STRUCTURE}/{key}")
+        if repoint:
+            if raw is None:                               # (no flow to add: the new stocks, and the flows re-pointed)
+                new = [{"name": names[n], "set": {
+                    "unit": "objects", "description": f"{proj}'s objects in {_state(n, proj)} (inferred by modelling3 "
+                                                      f"from the projection's states over time)",
+                    "sensor": {"projection": proj, "state": _state(n, proj)}}} for n in sts if names[n] not in spec.stocks]
+                raw = {"kind": "structure", "parts": [f"stock.{names[n]}" for n in sts],
+                       "title": f"{proj}'s stocks and flows, inferred by modelling3",
+                       "edit": ([{"add": "stocks", **new[0], **({"more": new[1:]} if new[1:] else {})}] if new else []),
+                       "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}], "confidence": 0.5,
+                       "dynamics": {"by": "modelling3", "projection": proj, "skill": skill}}
+            raw["edit"] = list(raw["edit"]) + repoint
+            raw["parts"] = sorted(set(raw.get("parts") or []) | {r["part"] for r in repoint})
         out.append({"key": key, "what": "stocks", "projection": proj, "says": says, "skill": skill, "raw": raw,
-                    "stocks": [names[n] for n in sts], "flows": [flow_name(proj, f["from"], f["to"] or f["into"])
-                                                                 for f in flows],
+                    "stocks": [names[n] for n in sts], "flows": named,
                     "unexpressed": None if raw is not None else "the model has these stocks and flows already"})
     return out
 
@@ -468,7 +524,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         proj = f.get("projection")
         if proj and f.get("kind") == "count":
             a, z = _state(f["from"], proj), _state(f["to"], proj)
-            flow_names[n] = flow_name(proj, a, z or f.get("sink"))
+            flow_names[n] = model_flow(spec, proj, a, z or f.get("sink"), names)[0]
     loops = m.get("loops") or {}
     goal_of = {ln: name_of(names.get(lp["sensor"], lp["sensor"]), "held") for ln, lp in loops.items()}
     out = []
