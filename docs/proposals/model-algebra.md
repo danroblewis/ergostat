@@ -1365,6 +1365,20 @@ after a pipe (D9 to D11), then the last six (D12 to D17), with where each now li
 
 ## 20. Ready to build
 
+**Built in place, not from scratch (2026-12-03, phases 1, 2 and 5, with the type check, groups and the fork).** The
+engine is today's `ergostat/modelquery`, grown: `parse.py` reads 20.1's grammar (and holds `WIDENING`, `FIXED`,
+`WALKING` and `ALGEBRA = 4`), `analyse.py` is the one analyser (the model its symbol table, diagnostics with a
+severity) that `check`, the editor's `problem` and `answer` all ask, `algebra.py` holds the new steps (nouns and their
+words, the singulars, `loops through`, `in (…)`, `drop (…)`, groups at the start and after a pipe with `via`, time,
+`unexplained`, `overlap` and `shared` through `coupling.py`), and `answer.py`'s `evaluate` runs them beside the old
+ones over a `Selection` grown into the slice (`restriction`, `windowed`, `focus`, `members`). Why not from scratch:
+the conversions (rows.py, node.py, associations.py, about 5,000 lines) are where the answers are, every caller (the
+Query page, `GET /api/query`, the 369 design panels, the drafter, goalfrom) and the 400 goldens depend on them answering
+as they do, and the algebra changes what a step *selects* far more than what a conversion *reads*. A new engine would
+have had to call those conversions through the same `Selection` anyway, so it would have been this refactor with a
+second copy of the grammar beside it. `answer(..., bare=True)` is the bare slice (12); every current caller leaves it
+off until the Query page draws it, and the corpus asks through `ergostat.modelquery.answer:algebra`.
+
 What an implementer needs, and whether this doc gives it:
 
 | needed | where | state |

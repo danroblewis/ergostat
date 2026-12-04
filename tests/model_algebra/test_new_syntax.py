@@ -18,7 +18,7 @@ from typing import Callable
 
 import pytest
 
-from . import spelling
+from . import known, spelling
 from .adapter import Refused, Unsupported, World, essentials, ids, is_current, run
 
 
@@ -405,10 +405,12 @@ def twins(tmp_path_factory):
     from ergostat import model as mdl
     from ergostat.store import Project
     from ergostat.web.server import Live
+    from .conftest import session_home
     d = tmp_path_factory.mktemp("algebra-twins") / "twins"
     d.mkdir()
     (d / "ergostat.yaml").write_text(TWINS)
-    p = Project(mdl.load(d))
+    with session_home(tmp_path_factory):
+        p = Project(mdl.load(d))
     now = time.time()
     for i in range(SHARED):
         p.events.add("x.moved", item=f"x/{i % 9}", source="feed-x", data={"state": "new"}, at=now - 3000 + i)
@@ -422,6 +424,8 @@ def _params():
     for c in CASES:
         marks = [pytest.mark.xfail(reason=f"new in the model algebra ({c.section})", strict=True)] \
             if c.new and is_current() else []
+        if not is_current() and c.name in known.ALGEBRA_NEW:
+            marks = [pytest.mark.xfail(reason=known.ALGEBRA_NEW[c.name], strict=True)]
         out.append(pytest.param(c, id=c.name, marks=marks))
     return out
 

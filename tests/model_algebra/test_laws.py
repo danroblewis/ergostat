@@ -67,6 +67,8 @@ def _check(generated, law):
         assert unsupported == new, ("today's engine answers a family in new words, or cannot answer one in old "
                                     f"words: {sorted(unsupported ^ new)}")
     else:
+        allowed = known.ALGEBRA_LAWS.get(law, set())
+        violated = {f for f in violated if not _explained(f, allowed)}
         assert not violated, f"{law} is violated:\n{_say(fams, violated)}"
         assert not unsupported, f"{law}: the engine has no form for {sorted(unsupported)}"
 

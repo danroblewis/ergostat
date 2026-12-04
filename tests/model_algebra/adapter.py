@@ -55,8 +55,17 @@ class World:
     facts: Any = None                     # the generator's facts, for a generated model
 
 
+ALGEBRA = "ergostat.modelquery.answer:algebra"     # the model algebra's engine, grown in place (doc section 20)
+
+
 def engine_name() -> str:
-    return os.environ.get(ENV, "current").strip() or "current"
+    """The engine asked: ``ALGEBRA_ENGINE``; unset, the model algebra's own once the installed parser speaks it
+    (``parse.ALGEBRA``), else today's (``current``)."""
+    got = os.environ.get(ENV, "").strip()
+    if got:
+        return got
+    parse = importlib.import_module("ergostat.modelquery.parse")
+    return ALGEBRA if getattr(parse, "ALGEBRA", None) else "current"
 
 
 def is_current() -> bool:
