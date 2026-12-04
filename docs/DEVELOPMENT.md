@@ -144,8 +144,9 @@ bad shot name are refused with 2 before Chromium starts. Chromium gets no proxy 
 
 Seeing what modelling does live takes the record's own time: the render farm (`examples/modelling3-farm`) needs half an
 hour or more before its control loop is written. `ergostat run --replay FILE` runs the whole engine on a virtual clock
-instead, with a recording's events in place of the daemons and collectors (which do not run), and stops when the
-recording ends:
+instead, with a recording's events in place of the collectors (a program block's daemon, which does not run), and
+stops when the recording ends. A sensor's daemon does run (modelling3's sensors are each one, `modelling3 serve`),
+and the clock stands still while a reading it was asked for is awaited (`vclock.hold`), as for a child process:
 
 ```sh
 # a recording: the farm's first hour, at once (farm_stream.py's --record), or any home's world events
@@ -202,8 +203,8 @@ took and bounds searches by wall time.
 **What replay cannot test**: real-time behaviour. A program that takes 20 s takes none (`--fast`) or its own real
 time against a clock X times faster (`--speed`); a timeout that only a slow program meets, a host asleep, a disk or a
 network slower than usual, two runs racing in wall time, and an engine restarted mid-run (a restart starts the
-replay again) do not happen. Neither do the daemons, journals, transcripts and remotes, which are the world's and not
-read; nor a block that collects from the world on a schedule (its events are in the recording, and it runs again in the
+replay again) do not happen. Neither do the collectors' daemons, journals, transcripts and remotes, which are the
+world's and not read; nor a block that collects from the world on a schedule (its events are in the recording, and it runs again in the
 replay: leave it out of the copy of the model). `datetime.now()` and non-Python programs read the real clock.
 
 **How fast**: as fast as the work. Under `--fast` the wall time is what the programs cost: modelling3's sensors read

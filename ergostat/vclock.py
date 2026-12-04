@@ -113,6 +113,30 @@ def child() -> _Child:
     return _Child()
 
 
+def hold():
+    """An answer awaited from outside the clock (a sensor's reading asked of a daemon, which answers on a thread that
+    reads its output, apart from the clock): under ``--fast`` the clock stands still until the returned ``release`` is
+    called (once; later calls do nothing), as it does while a child process works, so the reading is taken at the time
+    it was asked. Elsewhere a no-op."""
+    c = CLOCK
+    if c is None or not (c.lead and c.fast):
+        return lambda: None
+    with c.L:
+        c.pending += 1
+        c.moves += 1
+    done = []
+
+    def release() -> None:
+        with c.L:
+            if done:
+                return
+            done.append(1)
+            c.pending -= 1
+            c.moves += 1
+            c._advance()
+    return release
+
+
 def sleep_until(at: float) -> None:
     left = at - time.time()
     if left > 0:

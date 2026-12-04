@@ -19,6 +19,10 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
     modelling3 fold | profile | keys-due | keys | candidates | validate | write | drift | health | unexplained |
               coverage | violations | changes | churn
         modelling2's, on this template's state
+    modelling3 serve COMMAND [ARGS...]
+        a sensor's daemon (SPEC §9.7): each reading asked on standard input answered by COMMAND run in this one
+        long-lived process, the project kept loaded while its files are unchanged, instead of a process started a
+        reading (a tenth of a second or more of start-up and loading, every ten seconds, for each of its sensors)
 
 Each prints its reading (a sensor's) or nothing on standard output, and a line for the log on standard error. Nothing
 here spends money or starts an AI."""
@@ -349,7 +353,81 @@ def propose(p, submit: bool = True) -> dict:
     return out
 
 
+def _files_key(p) -> tuple:
+    """The model's files as they are (each one's path, size and time written): the kept project is loaded again when
+    any of them changes."""
+    from pathlib import Path
+    files = {str(Path(p.model.path).resolve())} | {str(Path(f).resolve()) for f in getattr(p.model.spec, "files", None)
+                                                   or ()}
+    out = []
+    for f in sorted(files):
+        try:
+            st = os.stat(f)
+            out.append((f, st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((f, None, None))
+    return tuple(out)
+
+
+def serve(argv: list[str]) -> int:
+    """``modelling3 serve COMMAND ...`` (the module's words): JSON lines in (``{"op": "read", "sensor", "request"}``,
+    ``{"op": "stop"}``), each reading answered as ``{"reading": V, "request": ID}`` (or ``{"error": WHY, ...}``) and
+    what COMMAND observed besides it tagged with the sensor (SPEC §9.7, *The protocol*)."""
+    import io
+    import json
+    import sys
+    from . import common
+    from ...spec.engine import number_in, observations
+    kept: dict = {}
+    load = common.project
+
+    def loaded():
+        p = kept.get("p")
+        if p is None or _files_key(p) != kept.get("key"):
+            p = kept["p"] = load()
+            kept["key"] = _files_key(p)
+        return p
+    out = sys.stdout
+    say = lambda obj: (out.write(json.dumps(obj, default=str) + "\n"), out.flush())   # noqa: E731
+    for line in sys.stdin:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(msg, dict) or msg.get("op") == "stop":
+            if isinstance(msg, dict):
+                break
+            continue
+        if msg.get("op") != "read":
+            continue
+        req, sensor = msg.get("request"), msg.get("sensor")
+        buf = io.StringIO()
+        try:
+            for mod in (common, m2, sys.modules[__name__]):
+                mod.project = loaded
+            with contextlib.redirect_stdout(buf):
+                main(list(argv))
+        except SystemExit:
+            pass
+        except Exception as e:                       # noqa: BLE001 - one reading's fault answered, the daemon goes on
+            say({"error": f"{type(e).__name__}: {e}"[:300], "request": req})
+            kept.clear()
+            continue
+        finally:
+            for mod in (common, m2, sys.modules[__name__]):
+                mod.project = load
+        text = buf.getvalue()
+        seen, _refused = observations(text)
+        for o in seen:
+            say({**o, "sensor": sensor})
+        v, why = number_in(text, None)
+        say({"reading": v, "request": req} if v is not None else {"error": why or "no number", "request": req})
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if argv and argv[0] == "serve":
+        return serve(argv[1:])
     mine = ("dynamics-due", "dynamics", "propose", "follow")
     if argv and argv[0] in mine:
         ap = argparse.ArgumentParser(prog="modelling3")

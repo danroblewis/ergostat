@@ -165,7 +165,7 @@ stocks:
     unit: inferences
     description: 1 while the record's dynamics are to be inferred again (never inferred, the projections or the structure changed, or the record grown by regrow), else 0
     sensor:
-      run: ${lib} modelling3 dynamics-due --regrow ${regrow}
+      daemon: {run: '${lib} modelling3 serve dynamics-due --regrow ${regrow}'}   # (one process its readings: SPEC §9.7)
       every: 1m
   structures-found:
     unit: drafts
@@ -178,7 +178,7 @@ stocks:
     unit: drafts
     description: structure drafts proposed to the judge, waiting for its verdict and the change pipeline (the judge holds each out on the record after it, ten minutes at least for stocks and flows, 12 of a loop's decisions for a loop)
     sensor:
-      run: ${lib} modelling3 follow
+      daemon: {run: '${lib} modelling3 serve follow'}
       every: ${every}
       description: each proposed draft followed to written or turned down as its change is (the judge's verdict, read)
   structures-written:
@@ -223,14 +223,14 @@ stocks:
     unit: fields
     description: fields with new evidence since they were last profiled (enough events, or a quarter more)
     sensor:
-      run: ${lib} modelling3 fold --backfill ${backfill} --regrow ${regrow}
+      daemon: {run: '${lib} modelling3 serve fold --backfill ${backfill} --regrow ${regrow}'}
       every: ${every}
       description: the record's new events folded into the counters and the sample (never a rescan)
   keys-due:
     unit: families
     description: families of events (source and type) new, or grown by a quarter, since their key was searched
     sensor:
-      run: ${lib} modelling3 keys-due --regrow ${regrow}
+      daemon: {run: '${lib} modelling3 serve keys-due --regrow ${regrow}'}
       every: ${every}
   candidates-folded:
     unit: candidates
@@ -261,14 +261,14 @@ stocks:
       projection: ergostat.unexplained
       state: [unexplained, judging, reviewing, sent-back, waiting, held]
     sensor:
-      run: ${lib} modelling3 unexplained --backfill ${backfill}
+      daemon: {run: '${lib} modelling3 serve unexplained --backfill ${backfill}'}
       every: 1m
       description: the record's new events read for what no projection takes
   violations:
     unit: violations
     description: violations the written projections have on the newest sampled events (no key, refusals, rare transitions, splits)
     sensor:
-      run: ${lib} modelling3 violations
+      daemon: {run: '${lib} modelling3 serve violations'}
       every: 1m
   projections-drifting:
     unit: candidates
@@ -283,14 +283,14 @@ auxiliaries:
     description: the cost of the structural changes written and undone in the last day (an additive repair cheap, a split, merge or re-key more, a delete most)
     driven-by: [+flow.changes-landed, +flow.changes-undone]
     sensor:
-      run: ${lib} modelling3 churn
+      daemon: {run: '${lib} modelling3 serve churn'}
       every: 1m
   projection-shortfall:
     unit: "1"
     description: 'how far the worst written projection''s score on its newest window of the sample is under its level (its score when written, following it slowly while it holds); 0 or less while every one holds'
     driven-by: [{cause: -flow.projections-healed, instant: true}]   # a repair written brings its score back
     sensor:
-      run: ${lib} modelling3 health
+      daemon: {run: '${lib} modelling3 serve health'}
       every: 1m
       timeout: 5m
       description: 'each written projection re-scored on the sample''s events since its last window (50 or more), its violations counted; ergostat.heal.scored once a window'
@@ -299,7 +299,7 @@ auxiliaries:
     description: the share of the events read that no projection takes
     driven-by: [+stock.unexplained-events]
     sensor:
-      run: ${lib} modelling3 coverage
+      daemon: {run: '${lib} modelling3 serve coverage'}
       every: 1m
 flows:
   record-grew:

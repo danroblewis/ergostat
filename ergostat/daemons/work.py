@@ -141,8 +141,16 @@ class Hands:
         if p is None:
             answer(None, f"its daemon {s.daemon} is {slot.state if slot else 'not running'}")
             return True
+        from .. import vclock
+        release = vclock.hold()                         # (a replay's clock waits for the answer, as for a child)
+
+        def answered(v, why, answer=answer):
+            try:
+                answer(v, why)
+            finally:
+                release()
         req = uuid.uuid4().hex[:16]
-        p.ask(req, Handle(answer=answer, deadline=time.monotonic() + s.timeout),
+        p.ask(req, Handle(answer=answered, deadline=time.monotonic() + s.timeout),
               {"op": "read", "sensor": f"{s.of.name}.{s.name}", "request": req})
         return True
 

@@ -164,3 +164,27 @@ def test_without_the_variable_time_is_real():
                        env={k: v for k, v in os.environ.items() if not k.startswith("ERGOSTAT_VCLOCK")},
                        capture_output=True, text=True, check=True)
     assert p.stdout.split() == ["False", "True"]
+
+
+def test_a_held_answer_keeps_the_clock_still_until_it_comes(tmp_path):
+    """A sensor's reading asked of a daemon is answered on a thread apart from the clock (it reads the daemon's pipe):
+    held (vclock.hold), the clock stands still until the answer, so the reading is taken at the time it was asked and
+    a sleep due later waits for it; a second release does nothing."""
+    got, _ = run("""
+        from ergostat import vclock
+        T0, out = 1_790_000_000.0, []
+        release = vclock.hold()
+        def answer():
+            vclock.apart()
+            vclock._REAL["sleep"](0.3)
+            out.append(("answered", time.time() - T0))
+            release()
+            release()
+        threading.Thread(target=answer).start()
+        time.sleep(10)
+        out.append(("slept", time.time() - T0))
+        time.sleep(5)
+        out.append(("again", time.time() - T0))
+        print(json.dumps({"out": out}))
+    """, tmp=tmp_path)
+    assert got["out"] == [["answered", 0.0], ["slept", 10.0], ["again", 15.0]]

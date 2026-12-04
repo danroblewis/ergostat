@@ -10493,7 +10493,10 @@ projections (declared or inferred, of two states or more) are folded over them a
 learns from the first three quarters of their span and is observed over all of it. **When**: the sensor
 `dynamics-due` (`${lib} modelling3 dynamics-due`) reads 1 when it never ran, the model's projections or structure
 changed since (a draft written), or the record grew by `regrow` since; the goal `dynamics-current` holds it at 0 and
-gates the `structure-finder` (fresh).
+gates the `structure-finder` (fresh). Each of modelling3's own `run`-style sensors is a daemon of its own (section
+9.7, `${lib} modelling3 serve COMMAND`): one process answers its readings, the project kept loaded while the model's
+files are unchanged, where a process a reading cost a fifth of a second every ten seconds; in a replay a sensor's
+daemon runs, and the clock waits for its answer.
 
 **What it drafts.** Each thing found is an object of the built-in projection `ergostat.structure` (present under
 `use: modelling3`; states `found`, `waiting`, `proposed`, `written`, `turned-down`, `unexpressed`; fields `what`,

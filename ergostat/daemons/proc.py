@@ -174,6 +174,8 @@ class Process:
     # ---- out
 
     def _read(self) -> None:
+        from .. import vclock
+        vclock.apart()                               # (it blocks on the pipe, outside a replay's clock)
         fd = self.proc.stdout.fileno()
         while True:
             try:

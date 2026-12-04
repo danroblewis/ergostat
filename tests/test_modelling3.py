@@ -86,7 +86,8 @@ def test_it_loads_brings_its_parts_and_never_sits_beside_modelling2(tmp_path):
         assert spec.blocks[n].type == "program" and "modelling3" in str(spec.blocks[n].params.get("run")), n
     assert {"dynamics-current", "structures-placed", "events-covered"} <= set(spec.goals)
     assert "structures-decided" not in spec.goals         # waiting on the judge's held-out record is no one's stall
-    assert "modelling3 follow" in str(spec.stocks["structures-proposed"].sensors["main"].run)
+    s = spec.stocks["structures-proposed"].sensors["main"]      # (a daemon of its own: one process its readings)
+    assert s.run is None and "modelling3 serve follow" in spec.daemons[s.daemon].run
     f = tmp_path / "two" / "ergostat.yaml"
     f.parent.mkdir()
     f.write_text("name: t\nuses:\n  a: {use: modelling2}\n  b: {use: modelling3}\n")
@@ -795,3 +796,29 @@ def test_a_stocks_change_carried_over_a_widening_is_redrafted_held_out_since_it_
     new = next(x for x in pr.stored(p).values() if x["id"] != out["id"])
     assert new["made"] == 1000.0 and new["created"] > 1000.0
     assert "found again" in json.dumps(new["edit"])
+
+
+def test_a_sensor_is_served_by_one_long_lived_process(tmp_path):
+    """modelling3's sensors are daemons (SPEC §9.7): ``modelling3 serve COMMAND`` answers each reading asked on its
+    standard input by COMMAND in the one process, the project kept loaded while its files are unchanged (a reading a
+    process cost a fifth of a second every ten seconds a sensor, and most of a replay's time)."""
+    import json
+    import os
+    import subprocess
+    import sys
+    project(tmp_path, JOBS)
+    asks = [{"op": "read", "sensor": "keys-due.sensor", "request": "a"},
+            {"op": "read", "sensor": "keys-due.sensor", "request": "b"}, {"op": "stop"}]
+    env = {**os.environ, "ERGOSTAT_HOME": str(tmp_path / "home")}
+    env.pop("ERGOSTAT_STATE_DIR", None)
+    p = subprocess.run([sys.executable, "-m", "ergostat.library.run", "modelling3", "serve", "keys-due", "--regrow",
+                        "1.25"], input="".join(json.dumps(a) + "\n" for a in asks), capture_output=True, text=True,
+                       cwd=tmp_path, env=env, timeout=60)
+    got = [json.loads(x) for x in p.stdout.splitlines()]
+    assert got == [{"reading": 0.0, "request": "a"}, {"reading": 0.0, "request": "b"}], p.stderr
+    p = subprocess.run([sys.executable, "-m", "ergostat.library.run", "modelling3", "serve", "no-such"],
+                       input=json.dumps(asks[0]) + "\n", capture_output=True, text=True, cwd=tmp_path, env=env, timeout=60)
+    (one,) = [json.loads(x) for x in p.stdout.splitlines()]
+    assert one["request"] == "a" and "error" in one
+    t = (Path(__file__).resolve().parent.parent / "ergostat/library/templates/modelling3/template.yaml").read_text()
+    assert "run: ${lib} modelling3 fold" not in t and "serve fold --backfill" in t
