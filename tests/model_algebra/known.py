@@ -1,4 +1,4 @@
-"""What today's engine (``ERGOSTAT_ALGEBRA_ENGINE=current``) is known to fail, so the corpus passes on main while
+"""What today's engine (``ALGEBRA_ENGINE=current``) is known to fail, so the corpus passes on main while
 saying exactly where today's language breaks the algebra. Each entry names the doc's section. An implementer takes an
 entry out as the engine stops failing it (the tests say when: a law that now holds for a family fails until it is
 taken out). Against any other engine these lists are not used: every law must hold.

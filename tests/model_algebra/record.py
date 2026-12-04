@@ -41,8 +41,11 @@ def querying_values(text: str, w) -> dict:
     return {"item": ENTRY} if "about $item" in text else {}
 
 
+CLOCKED = ("series",)          # which series have readings in the window depends on when it is read: never golden
+
+
 def _stable(a: dict, b: dict) -> tuple[dict, list[str]]:
-    keep = {k: v for k, v in a.items() if b.get(k) == v}
+    keep = {k: v for k, v in a.items() if b.get(k) == v and k not in CLOCKED}
     return keep, sorted(k for k in a if k not in keep)
 
 

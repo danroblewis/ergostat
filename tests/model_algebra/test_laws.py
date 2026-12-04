@@ -1,11 +1,11 @@
 """The laws of the model algebra (docs/proposals/model-algebra.md 8.1) as property tests on generated models (8.2),
 and the guard on the widening steps (6.1, L8).
 
-Each law runs on ``ERGOSTAT_ALGEBRA_MODELS`` models (50 by default; the doc's full run is 200, by hand), seeds from
-``ERGOSTAT_ALGEBRA_SEED`` (0). A failure prints the seed, each violating pair of queries and the model's YAML is
+Each law runs on ``ALGEBRA_MODELS`` models (50 by default; the doc's full run is 200, by hand), seeds from
+``ALGEBRA_SEED`` (0). A failure prints the seed, each violating pair of queries and the model's YAML is
 rebuilt by ``python -m tests.model_algebra.show SEED``.
 
-Against today's engine (``ERGOSTAT_ALGEBRA_ENGINE=current``) a law's violations must be exactly ``known.LAWS_TODAY``:
+Against today's engine (``ALGEBRA_ENGINE=current``) a law's violations must be exactly ``known.LAWS_TODAY``:
 the doc's phase 0 criterion, "the failures are exactly 5.4's list". A law that today's language cannot even say
 (groups, sub-queries, forks) is xfail(strict) there. Against any other engine, a law holds with no violation and no
 query unsupported."""
@@ -20,8 +20,8 @@ import pytest
 from . import known, laws
 from .adapter import is_current
 
-MODELS = int(os.environ.get("ERGOSTAT_ALGEBRA_MODELS", "50"))
-SEED = int(os.environ.get("ERGOSTAT_ALGEBRA_SEED", "0"))
+MODELS = int(os.environ.get("ALGEBRA_MODELS", "50"))
+SEED = int(os.environ.get("ALGEBRA_SEED", "0"))
 
 
 def _findings(generated, law: str):
@@ -105,7 +105,7 @@ def test_conversions_read_only_the_slices_cover(story1):
 
 
 # ---- L8: only listed steps widen (6.1): the lists live in parse.py beside the grammar (20.2), never restated here
-PARSE = os.environ.get("ERGOSTAT_ALGEBRA_PARSE", "ergostat.modelquery.parse")
+PARSE = os.environ.get("ALGEBRA_PARSE", "ergostat.modelquery.parse")
 
 
 @pytest.mark.xfail(is_current(), reason="parse.py has no WIDENING, FIXED or WALKING yet (20.2)", strict=True)

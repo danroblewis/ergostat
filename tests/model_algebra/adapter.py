@@ -1,7 +1,7 @@
 """The one place the corpus touches an engine: ``run(text, world, values)`` answers a model query written in the new
 words (docs/proposals/model-algebra.md, revision 4, 20.1) on a world (a project, its live view, a window).
 
-Which engine answers is chosen by ``ERGOSTAT_ALGEBRA_ENGINE``:
+Which engine answers is chosen by ``ALGEBRA_ENGINE``:
 
 - ``current`` (the default): today's ``ergostat.modelquery.answer.answer``. The query is first spelled in today's words
   (``spelling.downgrade``); a construct today's language has no form for raises ``Unsupported``.
@@ -31,7 +31,7 @@ from typing import Any
 from . import spelling
 from .spelling import Unsupported
 
-ENV = "ERGOSTAT_ALGEBRA_ENGINE"
+ENV = "ALGEBRA_ENGINE"
 
 
 class Refused(Exception):
@@ -144,7 +144,7 @@ def row_ids(a: dict) -> list:
 
 
 def series_names(a: dict) -> list[str]:
-    return sorted(f"{s.get('part') or s.get('name')}:{s.get('reading', '')}" for s in a.get("series") or []
+    return sorted(f"{s.get('part') or ''}:{s.get('name') or ''}:{s.get('reading', '')}" for s in a.get("series") or []
                   if isinstance(s, dict))
 
 

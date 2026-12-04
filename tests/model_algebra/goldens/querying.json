@@ -138,19 +138,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "stock.tasks-activating:level",
-     "stock.tasks-deactivating:level",
-     "stock.tasks-deprovisioning:level",
-     "stock.tasks-pending:level",
-     "stock.tasks-provisioning:level",
-     "stock.tasks-running:level",
-     "stock.tasks-stopped:level",
-     "stock.tasks-stopping:level"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | stocks | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -510,15 +502,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 4,
-    "series": [
-     "block.ebs-feed:recorded",
-     "block.ec2-feed:recorded",
-     "block.ecs-feed:recorded",
-     "block.rds-feed:recorded"
-    ]
+    "parts": 4
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | blocks | where system = '' | events | as series",
    "rules": [
     "where kind = X -> the plural noun (the rest a where)"
@@ -699,14 +687,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "goal.tasks-running-held:r",
-     "goal.tasks-running-held:u",
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | goal tasks-running-held | show r, y, u | as series",
    "rules": [],
    "verdict": "keeps",
@@ -719,10 +704,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 0,
-    "series": []
+    "parts": 0
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | block triage | show agreement share | as series",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
@@ -737,18 +723,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 20,
-    "series": [
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items"
-    ]
+    "parts": 20
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | projection task | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
@@ -761,14 +740,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 20,
-    "series": [
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items"
-    ]
+    "parts": 20
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | projection task | states | show stage, items | as series",
    "rules": [],
    "verdict": "keeps",
@@ -1417,12 +1393,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 83,
-    "series": [
-     "modelling:spend"
-    ]
+    "parts": 83
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "modelling | costs | as series",
    "rules": [],
    "verdict": "changes",
@@ -4306,19 +4281,11 @@
    "kind": "runs",
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "stock.tasks-activating:level",
-     "stock.tasks-deactivating:level",
-     "stock.tasks-deprovisioning:level",
-     "stock.tasks-pending:level",
-     "stock.tasks-provisioning:level",
-     "stock.tasks-running:level",
-     "stock.tasks-stopped:level",
-     "stock.tasks-stopping:level"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "chirp | stocks | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -4528,7 +4495,7 @@
    "query": "chirp | where kind = stock | where name > 3 | as table",
    "kind": "fails",
    "today": {
-    "error": "name is not a number or a duration ('tasks-pending'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
+    "error": "name is not a number or a duration ('tasks-deprovisioning'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
    },
    "unstable": [],
    "rewrite": "chirp | stocks | where name > 3 | as table",

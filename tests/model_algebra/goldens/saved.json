@@ -204,12 +204,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 54,
-    "series": [
-     "chirp:cpu"
-    ]
+    "parts": 54
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | costs | show cpu | as series",
    "rules": [],
    "verdict": "keeps",
@@ -224,12 +223,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 54,
-    "series": [
-     "chirp:memory"
-    ]
+    "parts": 54
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | costs | show memory | as series",
    "rules": [],
    "verdict": "keeps",
@@ -244,12 +242,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 54,
-    "series": [
-     "chirp:spend"
-    ]
+    "parts": 54
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | costs | show spend | as series",
    "rules": [],
    "verdict": "keeps",
@@ -443,10 +440,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 0,
-    "series": []
+    "parts": 0
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | drop internal | blocks daemon | events | as series",
    "rules": [
     "drop where internal -> drop internal",
@@ -528,12 +526,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 2,
-    "series": [
-     "block.stopper:recorded"
-    ]
+    "parts": 2
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | drop internal | blocks | events | as series",
    "rules": [
     "drop where internal -> drop internal",
@@ -620,20 +617,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "flow.tasks-activating-to-running:rate",
-     "flow.tasks-arrived:rate",
-     "flow.tasks-deactivating-to-stopping:rate",
-     "flow.tasks-deprovisioning-to-stopped:rate",
-     "flow.tasks-pending-to-activating:rate",
-     "flow.tasks-pending-to-deprovisioning:rate",
-     "flow.tasks-provisioning-to-pending:rate",
-     "flow.tasks-running-to-deactivating:rate",
-     "flow.tasks-stopping-to-deprovisioning:rate"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | drop internal | flows | as series",
    "rules": [
     "drop where internal -> drop internal",
@@ -751,19 +739,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "stock.tasks-activating:level",
-     "stock.tasks-deactivating:level",
-     "stock.tasks-deprovisioning:level",
-     "stock.tasks-pending:level",
-     "stock.tasks-provisioning:level",
-     "stock.tasks-running:level",
-     "stock.tasks-stopped:level",
-     "stock.tasks-stopping:level"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | drop internal | stocks | as series",
    "rules": [
     "drop where internal -> drop internal",
@@ -880,20 +860,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "flow.tasks-activating-to-running:rate",
-     "flow.tasks-arrived:rate",
-     "flow.tasks-deactivating-to-stopping:rate",
-     "flow.tasks-deprovisioning-to-stopped:rate",
-     "flow.tasks-pending-to-activating:rate",
-     "flow.tasks-pending-to-deprovisioning:rate",
-     "flow.tasks-provisioning-to-pending:rate",
-     "flow.tasks-running-to-deactivating:rate",
-     "flow.tasks-stopping-to-deprovisioning:rate"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | flows | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -1346,19 +1317,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "stock.tasks-activating:level",
-     "stock.tasks-deactivating:level",
-     "stock.tasks-deprovisioning:level",
-     "stock.tasks-pending:level",
-     "stock.tasks-provisioning:level",
-     "stock.tasks-running:level",
-     "stock.tasks-stopped:level",
-     "stock.tasks-stopping:level"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "$system | stocks | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -1613,10 +1576,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 0,
-    "series": []
+    "parts": 0
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | about $item | goals | show r, y | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -1779,12 +1743,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "budget.ai-daily:spent"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | budget ai-daily | as series",
    "rules": [],
    "verdict": "keeps",
@@ -1984,15 +1947,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "goal.tasks-running-held:e",
-     "goal.tasks-running-held:r",
-     "goal.tasks-running-held:u",
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | show r, y, e, u | as series",
    "rules": [],
    "verdict": "keeps",
@@ -2230,13 +2189,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 2,
-    "series": [
-     "flow.tasks-activating-to-running:rate",
-     "flow.tasks-running-to-deactivating:rate"
-    ]
+    "parts": 2
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | flows | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -2410,12 +2367,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "goal.tasks-running-held:e"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | goals | show e | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -2534,13 +2490,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "goal.tasks-running-held:r",
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | goals | show r, y | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -2728,12 +2682,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "goal.tasks-running-held:u"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | goals | show u | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -2750,12 +2703,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $goal | goals | show y | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -2897,13 +2849,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "goal.tasks-running-held:r",
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $row | show r, y | as series",
    "rules": [],
    "verdict": "keeps",
@@ -2919,15 +2869,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "goal.tasks-running-held:e",
-     "goal.tasks-running-held:r",
-     "goal.tasks-running-held:u",
-     "goal.tasks-running-held:y"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | goal $row | show r, y, e, u | as series",
    "rules": [],
    "verdict": "keeps",
@@ -3301,13 +3247,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "run-requested:",
-     "state-changed:"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | item $item | items | buckets | as series",
    "rules": [],
    "verdict": "keeps",
@@ -3581,10 +3525,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": []
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | item $item | items | numbers | as series",
    "rules": [],
    "verdict": "keeps",
@@ -4328,12 +4273,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "block.stopper:recorded"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | keep $row | events | as series",
    "rules": [],
    "verdict": "keeps",
@@ -4858,14 +4802,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 20,
-    "series": [
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items"
-    ]
+    "parts": 20
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | projection $projection | states | show stage, items | as series",
    "rules": [],
    "verdict": "keeps",
@@ -4921,18 +4862,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 20,
-    "series": [
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items"
-    ]
+    "parts": 20
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | projection $projection | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
@@ -4996,12 +4930,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "projection.task:arrivals"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | projection $projection | projections | show arrivals | as series",
    "rules": [
     "where kind = X -> the plural noun"
@@ -5187,13 +5120,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "projection.ergostat.agent:items",
-     "projection.ergostat.agent:items"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | projection ergostat.agent | states | where not finished | show items | as series",
    "rules": [],
    "verdict": "keeps",
@@ -5967,14 +5898,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "projection.task:items",
-     "projection.task:items",
-     "projection.task:items"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | keep $row | states | show stage, items | as series",
    "rules": [
     "where id = $V -> keep $V"
@@ -6138,10 +6066,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 0,
-    "series": []
+    "parts": 0
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | blocks | where ladder | show agreement share | as series",
    "rules": [
     "where kind = X -> the plural noun (the rest a where)"
@@ -6255,12 +6184,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "block.drafter:recorded"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | block $agent | events | as series",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
@@ -6399,12 +6327,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "block.drafter:agreement share"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | block $agent | show agreement share | as series",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
@@ -7321,20 +7248,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "flow.tasks-activating-to-running:rate",
-     "flow.tasks-arrived:rate",
-     "flow.tasks-deactivating-to-stopping:rate",
-     "flow.tasks-deprovisioning-to-stopped:rate",
-     "flow.tasks-pending-to-activating:rate",
-     "flow.tasks-pending-to-deprovisioning:rate",
-     "flow.tasks-provisioning-to-pending:rate",
-     "flow.tasks-running-to-deactivating:rate",
-     "flow.tasks-stopping-to-deprovisioning:rate"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | flows in $system | as series",
    "rules": [
     "where kind = X -> the plural noun and its qualities"
@@ -8117,12 +8035,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 1,
-    "series": [
-     "stock.unexplained-events:level"
-    ]
+    "parts": 1
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | keep stock.unexplained-events | as series",
    "rules": [
     "where kind = X and name = V -> keep X.V"
@@ -8167,20 +8084,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 9,
-    "series": [
-     "auxiliary.oldest-task-running:value",
-     "stock.tasks-activating:level",
-     "stock.tasks-deactivating:level",
-     "stock.tasks-deprovisioning:level",
-     "stock.tasks-pending:level",
-     "stock.tasks-provisioning:level",
-     "stock.tasks-running:level",
-     "stock.tasks-stopped:level",
-     "stock.tasks-stopping:level"
-    ]
+    "parts": 9
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "all | stocks, auxiliaries in $system | as series",
    "rules": [
     "where kind = X -> the plural noun and its qualities"
@@ -8293,19 +8201,11 @@
    ],
    "today": {
     "shape": "series",
-    "parts": 8,
-    "series": [
-     "stock.accepted-changes:level",
-     "stock.answered-requests:level",
-     "stock.changes-testing:level",
-     "stock.model-error:level",
-     "stock.passed-changes:level",
-     "stock.pending-changes:level",
-     "stock.unanswered-requests:level",
-     "stock.unexplained-events:level"
-    ]
+    "parts": 8
    },
-   "unstable": [],
+   "unstable": [
+    "series"
+   ],
    "rewrite": "modelling | stocks | as series",
    "rules": [
     "where kind = X -> the plural noun"

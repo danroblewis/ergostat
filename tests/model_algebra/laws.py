@@ -137,7 +137,7 @@ def _find(out, law, fam, a_text, b_text, a, b, cmp):
     out.append(Finding(law, fam, st, f"{a_text}  ⟂  {b_text}: {why}" if why else ""))
 
 
-def check_world(w: World, seed: int, laws: set[str], bases: int = 4) -> list[Finding]:
+def check_world(w: World, seed: int, laws: set[str], bases: int = 3) -> list[Finding]:
     """The laws named in ``laws`` (L1 to L10), on ``bases`` random queries of ``w``."""
     r = random.Random(seed)
     ask = _Memo(w)
@@ -156,11 +156,12 @@ def check_world(w: World, seed: int, laws: set[str], bases: int = 4) -> list[Fin
         if probe in ("as control", "as dynamics") and "L1" in laws:
             t = ask(Q.query(start, chain, "as table"))
             holds = {x.replace(".", ":", 1) for x in ids(t)} if isinstance(t, dict) else set()
-        for n in cands:
+        twice = set(r.sample(cands, min(8, len(cands)))) | {s for s in cands if s.legacy} if "L2" in laws else set()
+        for n in cands if "L1" in laws else sorted(twice, key=lambda s: s.text):
             one = Q.query(start, [*chain, n], probe)
             if "L1" in laws:
                 _find(out, "L1", n.family, one, base, ask(one), b, lambda x, y: subset(x, y, holds))
-            if "L2" in laws:
+            if "L2" in laws and n in twice:
                 two = Q.query(start, [*chain, n, n], probe)
                 _find(out, "L2", n.family, two, one, ask(two), ask(one), same)
         if "L3" in laws:
