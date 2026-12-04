@@ -206,3 +206,67 @@ What blocks each case now:
 - **aws**: stage 1 finds a loop on the ReplicaSet's records over two hours of the replay (offline), but the joint
   search's moves (re-keys) and its inner hold-out lose it; the Deployment and pod-ip projections still take event
   kinds as states (modelling2's draft).
+
+## After (2026-12-04, round 3, the host, replays)
+
+The same replays before (github main at 6530510f4) and after each fix, on the host, AI off, each its own home and
+VictoriaMetrics. The workqueue's 20 simulated hours, aws-sim's first 120 minutes of the batch recording, the farm's
+60.
+
+| run | case | code | stocks R | flows R | loops R | t loop prop / wr | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| wq-base | dyn-workqueue | main | 4/5 | 6/8 | 0/1 | - / - | 916 s | 45.5 | fail |
+| wq-a1 | dyn-workqueue | + the gauge never a key | 4/5 | 6/8 | 0/1 | 656 / - (on the roster) | 1369 s | 68.4 | fail |
+| wq-a2 | dyn-workqueue | + the agents' phase | 5/5 | 7/8 | 0/1 | 694 / failed (missing feedback) | 872 s | 43.2 | fail |
+| wq-a10 | dyn-workqueue | all of round 3 | 5/5 | 7/8 | 1/1 (sign right, setpoint 0 off, lag x2.7) | 759 / 931 | 941 s | 47.1 | fail (lag only) |
+| aws-base | aws | main | - | - | 0/9 | - / - | 2150 s | 1092 | fail |
+| aws-a9 | aws | round 3 but the last draft fix | - | - | 0/9 (the ReplicaSet loop found, waiting) | - / - | 1393 s | 715 | fail |
+| farm-a10 | farm | all of round 3 | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39 | 84 s | 92.6 | PASS |
+
+No regression: dynbench (dyn-tuning, names, time split) the same line for line; the search on dyn-tuning the same
+scores (stocks R 0.78, flows R 0.73, loops R 0.48) with loops P 0.64 to 0.77 and 15% less time a case; modelling2 on
+tuning the same (key 0.82, ev F1 0.95). The farm's replay passes throughout (its loop now proposed at 17 minutes,
+not 23, and written at 39, not 42).
+
+What changed:
+
+- **A whole number read again and again never keys a projection** (`search/projections.py`): one read fewer than 20
+  times in its family is not taken as a name yet; one that repeats over a small range from nought or one, most of it
+  taken, counts something; one whose readings move as a level does (von Neumann's ratio under 1) is a level. The
+  workqueue's depth gauge, read every 15 minutes, was keyed with the depth each staffing decision logs by a record of 9
+  to 19 readings, and that projection took the controller's records.
+- **A phase its objects cycle within** (`dyninfer/record.phase`): the agent projection takes the item events naming
+  the agent (each item started and done once, each agent again and again); the states only those set (started, done)
+  are the agent's activity in the phase it came on in. One stock over on, started and done (`agent-on-done-started`,
+  `state: [on, done, started]`), its flows sensed by the projection's own states (`entering: on, from: called`, one a
+  way in where there are several). agents_on follows the truth (r 0.95 with no `off` in the projection, 1.0 with it).
+- **The search keeps the model's kinds of event** (`search/system.Context`): it dropped the kinds the model's
+  projections fold a family into, so the ReplicaSet records (a kind of the watch stream) were no family in any search,
+  and stage 1's loop on them was lost whatever the search changed. And a loop stage 1 finds that the search's result
+  lacks is kept (`search.keep_loops`: the changes that lost it left out).
+- **A loop's sensor is never an echo of its decisions** (`dyninfer/loops`): a stock its valves fill (at once or after
+  a delay: the agents on shift) that its decisions rise with, one they drain that its decisions rise as it falls, and
+  one only its own valves move once it decides (the roster) are what it acts on. The workqueue's loop went to the
+  roster, then to the agents on shift; it is on the waiting items now.
+- **Its decision a number its records carry** (`dyndraft.decided_field`, `loopjudge`): the staffing decision's
+  desired count, fitted and judged as it is; its calls (5 in 20 hours) say nothing held out. Not a number equal to
+  what its valves moved (an amount, capped as they are), nor the level it senses one for one (what it read).
+- **Its feedback declared** (`affects:` on the observed block) where its valves move other stocks than the one it
+  senses (calls, then agents on, then items taken): `check` found missing feedback and failed the loop.
+- **A loop never waits for a valve whose projection's stocks cannot be said** (an attribute log): it is drafted on its
+  other valves.
+- **Incremental builds** (`structure.gauged`'s memo, one a search): each family's terms and each reading's selection
+  are kept across a search's builds (two thirds of a build on aws-sim: 16.8 s to 4.8 s for every build after the
+  first); aws-sim's searches over its 28 passes a median of 16.4 s (at most 432) before, 4.3 s (at most 49) after; CPU a simulated hour 1092 to 715, wall 2150 to 1393 s.
+
+What blocks each case now:
+
+- **dyn-workqueue**: the staffing loop is written with its sign and setpoint right, its lag 3669 s against the truth's
+  1350 s: the sensor's lag fitted on 50 decisions at the 759th minute is 2400 s (on the whole 20 hours it is 900 s,
+  within x2). More record, or the lag judged and refitted when written, would pass it.
+- **aws**: the ReplicaSet controller's loop is found by the structure finder in the engine (on `pod-ip`'s target
+  state, sign -1, setpoint 50), and waits for the pod-ip stocks, which the judge fails ("the scaled error rises by
+  88081%"): modelling2 drafts pod-ip (and the Deployment) with their kinds of event as states (`pod`, `target`), set by
+  every watch MODIFIED, so their flows do not conserve. The next fix: modelling2's drafts with no state, or the state
+  a field of the object says (a pod's phase), where the kinds of event are re-reads of one object; then the per-
+  Deployment loop (spec.replicas the setpoint the HPA hands it).
