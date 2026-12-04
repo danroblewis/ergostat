@@ -18,7 +18,8 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     time       = "during" ( duration | variable ) | "since" ( "start" | moment ) | "between" moment "and" moment
                | "as" "of" moment ;                              (* "of" is reserved: never a shape *)
     data       = "unexplained" | "shared" ;
-    expand     = EXPAND | "feedback" | "follow" name | "with" names | "field" path | "overlap" ;
+    expand     = EXPAND | "feedback" | "follow" name | "with" names | "field" path | "overlap"
+               | "against" ( duration "ago" | "(" query ")" ) ;
     shape      = "where" cond | "show" columns | "sort" order | "first" int ;
     lens       = "fold" systems | "open" systems | "drop" "edges" kinds ;
     render     = "as" ( SHAPE | KIND | "(" rendering { SEP rendering } ")" ) ;   (* the fork: a list of renderings *)
@@ -68,7 +69,8 @@ NOUNS = tuple(NOUN_KIND)
 SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system")   # a name, or in (Q): a submodel (7.2)
 TIME = ("during", "since", "between")                  # and "as of": the slice's window (section 11)
 DATA = ("unexplained", "shared")                       # narrow the data only (section 10)
-STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as", *NOUNS, "in", *TIME, *DATA)
+COMPARE = ("against",)                                 # a slice with itself at another time (9.9, D11)
+STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as", *NOUNS, "in", *TIME, *DATA, *COMPARE)
 # the steps that take a slice and give a slice (the analyser's and the evaluator's word for them)
 SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME, "as of", *DATA)
 
@@ -602,6 +604,16 @@ class _Parser:
                     break
         elif name == "first":
             a["n"] = self.whole("first", MOST_FIRST)
+        elif name == "against":                       # against 1d ago (9.9); against (Q): two slices, later
+            if self.tok.kind == "sym" and self.tok.text == "(":
+                a["sub"] = self.sub("against (…)")
+            else:
+                t2 = self.tok
+                if not (t2.kind == "var" or t2.kind == "word" and t2.text[:1].isdigit()):
+                    self.fail(f"against: {DURATION}, then ago (against 1d ago), goes here")
+                a["span"] = self.value(DURATION)
+                if not self.word("ago"):
+                    self.fail("against 1d ago: ago goes here")
         elif name == "during":
             t2 = self.tok
             if t2.kind == "var" or t2.kind == "word" and t2.text[:1].isdigit():

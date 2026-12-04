@@ -822,6 +822,18 @@ all | goal tasks-running-held | against 1w ago | as control   # proposed, later:
 - **`against (Q)`** compares two slices at one time. It shares its sets with `overlap` (10.3) and is built after it.
 - **Cost:** two reads of the same bounded query, at two times. `as of` (section 11) comes first.
 
+**Built (2026-12-03, `modelquery/against.py`).** `Q | against D ago | as X` is asked as `Q | as X` twice through the
+engine, over the page's window and over the window `D` earlier read as it was then (`past`: today's model over the data
+as it was, as `as of` reads it). `as table` gives a row an id (or a name), each column now and `C then`, and `change`
+(`added`, `removed`, `changed: C, …`, empty for the same); `as series` each series and beside it the earlier one,
+time-shifted onto the current window (`NAME (D ago)`, `against: then`); `as dynamics`, `as control`, `as process`
+today's drawing with each node marked (`against: {change: added}` or `{change: changed, then: its readings}`), the
+parts drawn then and not now under `against.removed`, and a control drawing's loops (`against.loops`: each goal's word
+and r, y, e, u now and then). Another `as`, no `as`, or a second `against` is refused. **Not built:** `against (Q)`, two
+slices at one time, which waits for `overlap`'s count table (the analyser says so). Today's limit: items are listed as
+they are now (the item index keeps no past), so a table of items compares their columns, not their states then; the
+answer says so. The Diagram does not draw the marks yet: they are in the answer for the page to draw.
+
 ### 9.10 What it costs in the parser and the evaluator
 
 parse.py's grammar today is `query = start { "|" step }`, and its tokenizer drops all whitespace. The whole grammar

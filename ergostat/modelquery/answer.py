@@ -2753,6 +2753,11 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     q = parse(text_)
     from .analyse import analyse_parsed
     analyse_parsed(getattr(p, "model", None), q).raise_first()
+    ag = next((s for s in q.steps if s.name == "against"), None)
+    if ag is not None:                               # (against 1d ago: asked twice, compared: 9.9)
+        from .against import compare
+        return compare(lambda t, s0, u0, then: answer(live, p, t, values, s0, u0, points, deadline, past or then, agg),
+                       text_, q, ag, values, since, until)
     last = q.steps[-1] if q.steps else None
     if last is not None and last.name == "as" and last.args.get("fork"):
         return _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0)

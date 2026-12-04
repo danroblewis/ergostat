@@ -17,7 +17,7 @@ from .parse import (EXPAND, NOUN_KIND, SELECT, SINGULAR, TIME, Group, Query, Que
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 # the errors that stop an answer before anything is read: the shape of the query itself (9.6, 9.7, 9.8, 11, 12.5)
-STRUCTURAL = ("member", "time", "fork-in-panel", "panel-needs-as", "data")
+STRUCTURAL = ("member", "time", "fork-in-panel", "panel-needs-as", "data", "against")
 
 
 @dataclass
@@ -184,6 +184,13 @@ class _Typer:
                         self.say(ERROR, MEMBER_ROWS, m[-1].at, "member")
                     if any(x.name == "with" for x in m):
                         self.say(WARNING, "this group widens: a member holds with (6.1)", s.at, "widening")
+                continue
+            if s.name == "against":                   # (9.9: the same type it is given, read at two times)
+                if s.args.get("sub") is not None:
+                    self.say(ERROR, "against (Q), two slices at one time, is a later phase (after overlap's count "
+                             "table, 9.9); against 1d ago compares this slice with itself", s.at, "against")
+                if any(x.name == "against" for x in steps[:steps.index(s)]):
+                    self.say(ERROR, "one against a query", s.at, "against")
                 continue
             if s.name in ("nouns", "quals"):
                 continue                               # (on a slice, its parts; on rows, those of the kinds named)

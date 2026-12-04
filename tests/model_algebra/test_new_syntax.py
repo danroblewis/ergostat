@@ -360,6 +360,17 @@ CASES: list[Case] = [
          lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 170 and len(s.get("rows")) == 50
                                   for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 170'"),
          section="12.3"),
+    # ---- 9.9, D11: against, a slice with itself at another time (the run began 900 s ago: 10m ago differs)
+    Case("against: a table keyed by id, now, then and change", "all | goals | show state | against 10m ago | as table",
+         lambda w, g: _against_table(w, g), section="9.9, D11"),
+    Case("against: the earlier window overlaid, time-shifted", "all | stocks | against 10m ago | as series",
+         lambda w, g: _against_series(g), section="9.9, D11"),
+    Case("against: one drawing, its changes marked", f"all | goal {G} | against 10m ago | as control",
+         lambda w, g: _against_drawing(w, g), section="9.9, D11"),
+    Case("against needs a rendering", "all | goals | against 1d ago", refused("against draws one rendering"),
+         section="9.9"),
+    Case("against two slices waits", "all | goals | against (all | stocks) | as table",
+         refused("against (Q), two slices at one time, is a later phase"), section="9.9"),
     # ---- 4.5, 5.4 item 4: all covers all the data, a consumer the model no longer has too
     Case("all's costs keep a block that is gone", "all | costs | as table",
          lambda w, g: _cost_names(g, {"feed-x", "gone"}), world="twins", section="4.5, 5.4 item 4"),
@@ -368,6 +379,35 @@ CASES: list[Case] = [
     Case("a system's costs hold only what it covers", "a | costs | as table",
          lambda w, g: _cost_names(g, {"feed-x"}), world="twins", section="5.4 item 4"),
 ]
+
+
+def _against_table(w, got) -> None:
+    g = _ok(got)
+    names = [c["name"] for c in g["columns"]]
+    assert names == ["id", "state", "state then", "change"], names
+    now = _ok(ask(w, "all | goals | show state | as table"))
+    assert [r[0] for r in g["rows"]] == [r[0] for r in now["rows"]]
+    assert all(r[-1] in ("", "added", "removed") or str(r[-1]).startswith("changed: ") for r in g["rows"])
+    assert all((r[-1] == "") == (r[1] == r[2]) for r in g["rows"]), g["rows"]
+
+
+def _against_series(got) -> None:
+    g = _ok(got)
+    now = [s for s in g["series"] if s.get("against") == "now"]
+    then = [s for s in g["series"] if s.get("against") == "then"]
+    assert now and len(then) == len(now) and all(s["name"].endswith("(10m ago)") for s in then)
+    assert all(len(s["values"]) == len(g["times"]) for s in g["series"])
+    # (the run began 900 s ago: 10 minutes earlier, the window's first part holds no reading yet)
+    assert any(t["values"][i] is None and n["values"][i] is not None for n, t in zip(now, then)
+               for i in range(len(g["times"]))), "the earlier window differs nowhere"
+
+
+def _against_drawing(w, got) -> None:
+    g = _ok(got)
+    now = _ok(ask(w, f"all | goal {G} | as control"))
+    assert [n["id"] for n in g["nodes"]] == [n["id"] for n in now["nodes"]]
+    assert g["against"]["added"] == [] and g["against"]["removed"] == []     # (today's model, at both times)
+    assert "loops" in g["against"]
 
 
 def _cost_names(got, want: set) -> None:
