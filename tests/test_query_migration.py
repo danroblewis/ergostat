@@ -113,9 +113,10 @@ def test_what_is_left_is_listed_with_why(tmp_path, capsys):
 
 
 def test_the_shipped_designs_dry_run(capsys):
-    """ergostat's own designs and presets: shown, none written (the switch is made when the new engine lands)."""
+    """ergostat's own designs and presets: shown, none written. They are switched to the new words (written from
+    $slice, 2026-12-04); what is left is on the pages another story owns (the agent's, a run's and an episode's)."""
     assert main(["check", "--migrate-queries", "--shipped", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)
     changed = [x for x in got["queries"] if x["rules"]]
-    assert len(changed) >= 150 and not any(x["written"] for x in got["queries"])
+    assert not any(x["written"] for x in got["queries"])
     assert all(x["line"] for x in changed), [x for x in changed if not x["line"]][:3]

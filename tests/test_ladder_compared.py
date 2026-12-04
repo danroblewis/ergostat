@@ -72,7 +72,7 @@ def test_the_ladder_list_says_each_roles_rung_candidate_phase_and_next_step_and_
     run(p)
     lists = json.loads((DESIGNS / "current.json").read_text())["lists"]["ergostat.ladder"]
     (x,) = [x for x in lists["panels"] if x["id"] == "roles"]
-    got = rows(p, x["query"]["model"])
+    got = rows(p, x["query"]["model"], {"slice": "/ergostat.ladder"})       # (the list's page: its address its $slice)
     (r,) = [r for r in got if r["name"] == "sorter"]
     assert r["moving to"] == "sorter-rule" and r["ladder phase"] == "shadow" and r["agreement said"].startswith("matched 1 of")
     assert r["ladder next"] == "approval of every one of sorter-rule's actions"

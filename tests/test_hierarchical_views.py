@@ -9,6 +9,7 @@ nothing)."""
 from __future__ import annotations
 
 import json
+import re
 import os
 import tempfile
 from pathlib import Path
@@ -42,7 +43,9 @@ def panel(dashboard: str, pid: str) -> str:
                 yield from walk(v)
     got = list(walk(DESIGN["pages"][dashboard]))
     assert got, (dashboard, pid)
-    return got[0]
+    # (its $slice, the page's own query, written out in the page's words: what the page's address resolves to)
+    from ergostat.modelquery.slices import page_slice
+    return re.sub(r"\$slice\b", page_slice(dashboard), got[0])
 
 
 @pytest.fixture
