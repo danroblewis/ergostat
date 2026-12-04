@@ -12,6 +12,7 @@ answered, messages, reports, model changes, modelling requests and model request
 
 from __future__ import annotations
 
+import gc
 import random
 import shutil
 import time
@@ -157,7 +158,8 @@ def test_a_status_request_makes_no_segment_query_and_answers_in_100_ms(record, m
     p = record
     p.events.add("probe.tick", item="probe", source="test")
     reads = _reads(monkeypatch)
-    t0 = time.perf_counter()
+    gc.collect()        # (the worker's heap, other tests' leftovers in a full run, collected before and not timed:
+    t0 = time.perf_counter()   # a full collection of it falling inside the call took 76-83 ms of a 117-127 ms answer)
     state.snapshot(p)
     took = time.perf_counter() - t0
     assert reads == [] and took < 0.1, (len(reads), took)
