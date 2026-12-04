@@ -41,7 +41,9 @@ PER_STEP_BUILT = 12     # ... of them projection changes at most (each builds th
 CHALLENGE_STEPS = 6     # steps a challenger is improved before it is compared whole
 
 
-WORK = 10_000           # the search's work a pass (``Budget``): units of ``Context.stats["work"]``
+WORK = 5_000            # the search's work a pass (``Budget``): units of ``Context.stats["work"]``, about 25 s of
+                        # the bench machine (the farm and the dyn cases converge within a tenth of it; aws-sim's
+                        # passes over 3,500 events spent 10,000 of the units at a build a tenth of events in 90 s)
 CAP_S = 600.0           # its safety ceiling in seconds of wall time (never meant to bind: the work stops it first)
 
 

@@ -27,9 +27,9 @@ from . import projections as pj
 
 HOLD_OUT = 0.3           # the newest share of the training record's span the search holds out to judge its moves
 MATERIALISED = 48        # projection sets kept built
-BUILD_EVENTS = 10        # a projection set's layers built cost a unit of work for each this many training events (a
-                         # system scored costs one: measured on aws-sim's record, a build reads every event and costs
-                         # about what a hundred scores do on a thousand of them, five hundred on four thousand)
+BUILD_EVENTS = 5         # a projection set's layers built cost a unit of work for each this many training events (a
+                         # system scored costs one: measured on aws-sim's replayed record, a score takes about 6 ms
+                         # and a build 2.7 s on 2,500 training events: a unit is about 5 ms of the bench machine)
 
 
 class Context:
