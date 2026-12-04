@@ -547,38 +547,15 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | items | show role, model, turns, cost_usd, state | as document"
+      "sql": "select 'session' as kind, substr(l.id, 9) as name, max(case when f.field in ('block', 'role') then f.value end) as block, max(case when f.field = 'model' then f.value end) as model, max(case when f.field = 'turns' then f.value end) as turns, max(case when f.field = 'cost_usd' then '$' || round(f.value, 2) end) as cost, l.state, max(case when f.field = 'run' then f.value end) as run from item_list l join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "empty": "Nothing is recorded about this session yet.",
-      "crumbs": "address",
-      "kind": "session",
-      "name": "{id}",
-      "columns": [
-       {
-        "name": "role",
-        "title": "block"
-       },
-       {
-        "name": "model"
-       },
-       {
-        "name": "turns",
-        "format": "number"
-       },
-       {
-        "name": "cost_usd",
-        "title": "cost",
-        "format": "number",
-        "unit": "USD"
-       },
-       {
-        "name": "state"
-       }
-      ]
-     }
+      "crumbs": "address"
+     },
+     "why": "SQL: the page's head, a row of words the model query cannot make: the session's own id without its projection's, its cost said in dollars, its block from role or block"
     },
     {
      "id": "transcript",

@@ -28,12 +28,13 @@ import { Workbench, WorkbenchYaml } from "./workbench/Workbench";
    (POST /api/projections/save) and then the list dashboard if its panels changed; Cancel forgets both. A new
    projection (the nav bar's + after the projections, `creating`) opens here in edit mode with a starting definition. */
 
-/** A panel whose model queries are about this projection (`projection $projection`, or its name), each asked of the
+/** A panel whose model queries are about this projection (`projection $projection`, its name, or `$slice`: this page's
+ *  slice is the projection, docs/proposals/model-algebra.md 12.6), each asked of the
  *  draft while it is edited (`draft` beside the query: its graph of states, its states over time, its stays draw the
  *  draft's states and moves, not the recorded ones; the owner, 2026-11-29: "the draft's states"). Others as they are. */
 function drafted(d: PanelDef, projection: string, draft: string): PanelDef {
   const name = projection.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const about = new RegExp(`\\bprojection\\s+(\\$projection|${name})(?![\\w.-])`);
+  const about = new RegExp(`\\bprojection\\s+(\\$projection|${name})(?![\\w.-])|\\$slice\\b`);
   const one = (e: any) => (e && typeof e === "object" && typeof e.model === "string" && about.test(e.model) ? { ...e, draft } : e);
   const q = d.query;
   const query = Array.isArray(q) ? q.map(one) : one(q);

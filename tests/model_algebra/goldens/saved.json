@@ -3443,37 +3443,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | items | show role, model, turns, cost_usd, state | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > session > panels > query"
-   ],
-   "page": "session",
-   "today": {
-    "shape": "document",
-    "parts": 0,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "role",
-     "model",
-     "turns",
-     "cost_usd",
-     "state"
-    ],
-    "ids": [
-     "dev"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | items | show role, model, turns, cost_usd, state | as document",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "$slice | items | show source, type, state, count, round, why, first | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: items > ergostat.unexplained > panels > query"
