@@ -507,6 +507,12 @@ def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_p
     aux = edits["auxiliaries"][0]
     assert aux["name"] == "aws-rds-cpuutilization-average-reading"   # (the series' own name is its collector's)
     assert aux["set"]["exogenous"] is True and 'ergostat_sensor="rds-feed"' in aux["set"]["sensor"]["query"]["promql"]
+    ebs = [{**e, "id": "x" + e["id"], "source": "ebs-feed"} for e in evs if e["source"] == "rds-feed"]
+    (two,) = dd.record_drafts(p.model.spec, evs + ebs, {("lb-feed", "lb.access"): "records"},
+                              {**series, "ebs-feed": ["aws_ebs_volume_read_ops_sum"]})   # one type, two sources
+    assert set(two["flows"]) == {"lb-access", "aws-metricstream-readings", "rds-feed-aws-metricstream-readings"}
+    m3.put(p, two["key"], "found", {"what": two["what"], "says": two["says"]})
+    assert im.submit(p, "structure-writer", two["raw"])["status"] == "proposed"
     m3.put(p, one["key"], "found", {"what": one["what"], "says": one["says"]})
     out = im.submit(p, "structure-writer", one["raw"])
     assert out["status"] == "proposed", out

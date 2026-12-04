@@ -724,7 +724,7 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
             continue
         x["n"] += 1
         x["measured"] += ux.measurement(e)
-    out, by_source = [], {}
+    out, by_source, used = [], {}, set()
     for (src, typ), x in sorted(fams.items()):
         if not x or x["n"] < RECORDS_LEAST or not src:
             continue
@@ -736,7 +736,7 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
         key = key_of("records", src, typ)
         says = (f"{typ} from {src}: records, one event an occurrence ({x['n']} read, none an object's), counted: a "
                 f"flow of them an hour into their running total")
-        parts = counted(spec, src, typ, "records")
+        parts = counted(spec, src, typ, "records", used)
         if parts is None:
             out.append({"key": key, "what": "records", "says": says, "raw": None, "families": [[src, typ]],
                         "unexpressed": "the model has these parts already"})
@@ -762,8 +762,9 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
         auxes = []
         for s in names[:READINGS_MOST]:
             a = name_of(s.replace("_", "-"), "reading")     # (never the series' own name: the model's metrics take it)
-            if a in spec.auxiliaries or a in spec.stocks or a in spec.flows:
+            if a in spec.auxiliaries or a in spec.stocks or a in spec.flows or a in used:
                 continue
+            used.add(a)
             auxes.append({"name": a, "set": {
                 "unit": "1", "exogenous": True,
                 "description": f"{s}, a reading {src} sends (a metric stream: measured, not counted from objects; "
@@ -774,7 +775,7 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
                 f"changes state), read as {len(auxes)} of its collector's metric series, its deliveries counted")
         stocks, flows = [], []
         for t, _ in typs:
-            got = counted(spec, src, t, "readings")
+            got = counted(spec, src, t, "readings", used)
             if got is not None:
                 stocks.append(got[2][0])
                 flows.append(got[2][1])
@@ -825,16 +826,18 @@ def together(drafts: list[dict]) -> list[dict]:
     return [one] + [d for d in drafts if not d.get("raw")]
 
 
-def counted(spec, src: str, typ: str, what: str):
+def counted(spec, src: str, typ: str, what: str, used: set | None = None):
     """A family's events counted: a flow of them an hour into their running total (a cumulative stock), both sensed by
     PromQL over ``ergostat_events_total`` for the family (what makes the coverage measure count it explained,
     ``unexplained.read_as``). ``(stock, flow, [stock entry, flow entry])``; None when the model has them."""
+    used = set() if used is None else used
     flow = name_of(typ, "readings" if what == "readings" else "")
-    if flow in spec.flows or flow in spec.stocks:
-        flow = name_of(src, typ, "readings" if what == "readings" else "")
+    if flow in spec.flows or flow in spec.stocks or flow in used:
+        flow = name_of(src, typ, "readings" if what == "readings" else "")   # (one type from several sources)
     stock = name_of(flow, "recorded")
-    if stock in spec.stocks or flow in spec.flows:
+    if stock in spec.stocks or flow in spec.flows or flow in used:
         return None
+    used |= {flow, stock}
     sel = f'ergostat_events_total{{source="{_promql_str(src)}",type="{_promql_str(typ)}"}}'
     kind = "readings" if what == "readings" else "records"
     return stock, flow, [
