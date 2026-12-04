@@ -192,34 +192,38 @@ sh ai-design.sh                      # (ERGOSTAT=/path/to/ergostat when it is no
 ergostat loop-design play ai-desk    # its steps, by designer (ai), each with its why
 ```
 
-The run of 2026-12-04 (haiku; 15 turns, 22 s; **$0.02**), its tool calls and words:
+The run of 2026-12-04, late afternoon, after round 3's fixes (haiku; 15 turns, 30 s; **$0.02**), its tool calls and
+words:
 
 ```
 → loop_design_list {}
-→ loop_design_new {"name": "ai-desk", "goal": "queue-short"}
-→ loop_design_step {"name": "ai-desk", "move": "dead-time", "args": ["reviewer=15m"]}
+→ loop_design_new {"name": "ai-desk", "goal": "queue-short", "by": "designer"}
+→ loop_design_step {"move": "dead-time", "args": ["reviewer=15m"], "why": "Put the truth in first: reviewers take 15
+    minutes to start on what they are told. Later steps are compared only with steps in this epoch."}
 → loop_design_next {"name": "ai-desk"}
-AI: The best feedback move on the list is add-integral (missed 38%, settles in 50m, down from 85% and never settling).
-    I'm taking that as step 2 and leaving add-feedforward for last, since it needs measured arrivals.
-→ loop_design_step {"name": "ai-desk", "move": "add-integral", "args": ["desk"]}
+AI: The feedback options are not yet good enough, so I'll take the best feedback move: integral action on the desk.
+→ loop_design_step {"move": "add-integral", "args": ["desk"], "why": "... cuts the missed share from 85% to 54%.
+    Feedback first; feedforward saved for last."}
 → loop_design_next {"name": "ai-desk"}
-AI: Integral action is in and the queue now settles in 50 minutes. Among the feedback moves, doubling the integral
-    gain has the lowest miss share (16%), so that is step 3.
-→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.1428"]}
+AI: Integral action is in and the missed share is down to 54%. The best remaining feedback move is the cascade (39%
+    missed), so I'll take that next.
+→ loop_design_step {"move": "add-cascade", "why": "Lowest missed share among feedback moves (39% vs 54%) ... It still
+    swings and rebounds, so the next step should address that."}
 → loop_design_next {"name": "ai-desk"}
-→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.2856"]}
+AI: Only one feedback move is rated "better" now: a summer that mixes a second sensor on arrivals with the queue. It
+    leaves the missed share unchanged (39%) but cuts the peak from 4.2 to 1.1 items past the band and recovers in 55m.
+→ loop_design_step {"move": "add-sensor", "args": ["arrivals", "mix=sum", "weight=0.5"], "why": "..."}
+→ loop_design_next {"name": "ai-desk", "part": "arrivals-ff"}
 → loop_design_next {"name": "ai-desk"}
-→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.5712"]}
-AI: The feedback loop is now at 10% missed with no offset. Last, the feedforward, which the brief puts at the end
-    because it needs measured arrivals.
-→ loop_design_step {"name": "ai-desk", "move": "add-feedforward", "args": ["from=arrivals"]}
+AI: The feedforward is the last step the brief asks for, and it is rated better: missed share falls from 39% to 3%.
+→ loop_design_step {"move": "add-feedforward", "args": ["from=arrivals"], "why": "..."}
 → loop_design_play {"name": "ai-desk"}
-AI: I built a PI-style loop on the reviewer desk: the proportional desk plus an integral term, with the integral gain
-    raised twice more after the first step. On the 12-hour test, with the 15-minute reviewer dead time in place, the
-    queue missed the ceiling 10% of the time, down from 85% for the bare controller, and it settles within its band in
-    20 minutes without swinging. I left the feedforward from measured arrivals as the last step, because it brings
-    misses to 0% and removes the rebound, but it only works if the real desk can measure arrivals, which the owner
-    needs to confirm. Nothing was adopted; the design exists only as the simulation record `ai-desk`.
+AI: I built `ai-desk` for queue-short: integral action on the desk, a cascade holding the reviewers' rate, and a summer
+    mixing a second arrivals sensor with the queue, with the feedforward from arrivals added last. ... Feedback alone
+    left 39% of the test over the ceiling and the loop swung six times before settling, and the feedforward cut that to
+    3% and settled at once. The feedforward and the summer both need arrivals measured, which the real desk may not
+    have, so without that measurement the design falls back to the 39% feedback-only result. Nothing is adopted; that
+    is the owner's decision.
 ```
 
 The design it left (`loop-design play ai-desk`, each step *by designer (ai)*):
@@ -228,11 +232,10 @@ The design it left (`loop-design play ai-desk`, each step *by designer (ai)*):
 |---|---|---|---|
 | 0 | the canonical loop (P, the reviewers, the queue, a sensor) | | 85% |
 | 1 | reality: the reviewers take 15m to start | the test got harder | 85% |
-| 2 | add-integral desk (integral time 2h20m) | better | 38% |
-| 3 | desk-i's integral action ×2 | mixed (rebounds 90% of the step) | 16% |
-| 4 | desk-i's integral action ×2 | better | 14% |
-| 5 | desk-i's integral action ×2 | better | 10% |
-| 6 | add-feedforward from arrivals | better | 0% |
+| 2 | add-integral desk (integral time 2h20m) | better | 54% |
+| 3 | add-cascade (an inner loop on the reviewers' rate) | mixed (keeps swinging) | 39% |
+| 4 | add-sensor arrivals mix=sum weight=0.5 | better (peaks 1.1 items past its band) | 39% |
+| 5 | add-feedforward from arrivals (into the inner setpoint) | better | 3% |
 
 **The same with no AI**: ergostat's program designer makes only a move judged better on every score, best first,
 recorded *by ergostat loop-design auto (program)*:
