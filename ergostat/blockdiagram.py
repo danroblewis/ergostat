@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from . import rates, sensing
 from .library.untrusted import Shown
-from .spec.ir import KIND_OF_TYPE, Ref, Spec, modelling_systems
+from .spec.ir import Ref, block_rung, Spec, modelling_systems
 
 WORLD_NOTE = "a block that reads nothing and is commanded by nothing: the world, from the control system's side"
 
@@ -1154,15 +1154,7 @@ class _Diagram:
     def tier(self, n: str) -> str | None:
         """Who fills the block, on the ladder (SPEC §9.5): its agent's kind, else a built-in's rung (a rule, or a judge's),
         else its type's; an external block with no agent says nothing of who it is."""
-        b = self.s.blocks[n]
-        a = self.s.agents.get(b.agent or "")
-        if b.event_rule:                                  # an emit block: an event rule, always a rule
-            return "rule"
-        if a is not None and a.kind:
-            return a.kind
-        if b.ruled:
-            return b.builtin_rung
-        return None if b.type == "external" else KIND_OF_TYPE.get(b.type)
+        return block_rung(self.s, n)
 
     def pool_row(self, b) -> str:
         """``M``, or ``N now, at most M (stock.S)`` from the snapshot's level of S (``no reading`` without one)."""

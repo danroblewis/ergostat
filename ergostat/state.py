@@ -931,7 +931,7 @@ def ladder_hints(project, snap: dict) -> list[dict]:
                                         f"while {down} is off (its controller can read {down_stock}, or listen for loop.holding@{down})"})
     for c in m.controllers.values():
         a = m.agents.get(c.agent or "")
-        if a is None or a.rung > 3:
+        if a is None or a.rung is None or a.rung > 3:
             continue
         d = decisions(project, c.name, since, snap["at"])
         if d["count"] >= LADDER_MIN and d["kinds"][0][1] / d["count"] >= LADDER_SHARE:

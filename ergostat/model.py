@@ -184,7 +184,7 @@ class Agent:
 
     @property
     def rung(self) -> int:
-        return RUNG[self.kind]
+        return RUNG.get(self.kind)       # None: not known (an external block with no agent of a declared kind)
 
 
 @dataclass

@@ -58,7 +58,10 @@ def _who(a: Asker, w: str | None) -> dict:
     b = (getattr(spec, "blocks", None) or {}).get(w) if w else None
     if b is not None:
         agent = (getattr(a.model, "agents", None) or {}).get(w)
-        rung = getattr(agent, "kind", None) or b.type
+        rung = getattr(agent, "kind", None) if agent is not None else None
+        if agent is None and hasattr(spec, "agents"):
+            from ..spec.ir import block_rung
+            rung = block_rung(spec, w)
         daemon = bool((b.params or {}).get("daemon")) or w in (getattr(spec, "daemons", None) or {})
         goal = getattr(b, "goal", None)
         why = b.description or None

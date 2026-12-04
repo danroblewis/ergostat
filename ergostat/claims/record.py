@@ -29,17 +29,10 @@ def item_of(cid: str) -> str:
 
 
 def rung_of(spec: Spec, block: str) -> str | None:
-    """The block's rung: its agent's kind when it has one, else its type's."""
-    b = spec.blocks.get(block)
-    if b is None:
-        return None
-    if b.event_rule:                             # an emit block (an event rule): a rule, whatever agent it names
-        return "rule"
-    if b.agent in spec.agents and spec.agents[b.agent].kind:
-        return spec.agents[b.agent].kind
-    if b.ruled:                                  # a built-in
-        return b.builtin_rung
-    return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
+    """The block's rung: its agent's kind when it has one, else its type's (``spec.ir.block_rung``: None for an
+    external block with no agent of a declared kind)."""
+    from ..spec.ir import block_rung
+    return block_rung(spec, block)
 
 
 def model_of(spec: Spec, block: str, raw: dict) -> str | None:

@@ -45,7 +45,8 @@ def _block(spec, g, snap: dict, name: str, role: str) -> dict:
     b = spec.blocks.get(name)
     node = g.nodes.get(f"block.{name}")
     props = node.props if node is not None else {}
-    rung = props.get("rung") or (b.builtin_rung if b is not None and b.ruled else "program")
+    from ..spec.ir import block_rung
+    rung = props.get("rung") if node is not None else (block_rung(spec, name) if b is not None else "program")
     ag = (snap.get("agents") or {}).get(name) or {}
     said = getattr(b, "function", None)
     fn = said or LAWS.get(getattr(b, "type", ""), "") or verb(name)

@@ -4,15 +4,13 @@ is still allowed to run silent."""
 
 from __future__ import annotations
 
-from ..spec.ir import KIND_OF_TYPE, LEASE_ATTEMPTS, LEASE_TTL, Block, Spec
+from ..spec.ir import LEASE_ATTEMPTS, block_rung, LEASE_TTL, Block, Spec
 
 
 def tier_of(spec: Spec, b: Block) -> str:
-    """The rung a block runs on: its agent's kind, else its type's."""
-    a = spec.agents.get(b.agent or "")
-    if a is not None and a.kind:
-        return a.kind
-    return KIND_OF_TYPE.get(b.type, "program")
+    """The rung a block runs on (``block_rung``): its agent's kind, else its type's. None for an external block with no
+    agent of a declared kind; its terms are then the program's defaults."""
+    return block_rung(spec, b.name)
 
 
 def terms(spec: Spec, b: Block) -> dict:

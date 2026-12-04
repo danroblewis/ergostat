@@ -8,9 +8,8 @@ disturbance; every block is the agent filling its own role (a built-in is a rule
 from __future__ import annotations
 
 from .. import model as mdl
-from .ir import Spec, sign_text
+from .ir import Spec, block_rung, sign_text
 
-KIND = {"program": "program", "ai": "ai", "person": "person", "external": "program"}
 
 
 def sensor_name(stock_or_flow: str, sensor: str) -> str:
@@ -48,8 +47,7 @@ def to_model(spec: Spec, problems) -> mdl.Model:
                                                                implied=s.of.kind == "auxiliary" and s.name == "set"
                                                                and not s.measured and not s.manual)
     for b in spec.blocks.values():
-        kind = "rule" if b.event_rule else spec.agents[b.agent].kind if b.agent in spec.agents and \
-            spec.agents[b.agent].kind else b.builtin_rung if b.ruled else KIND[b.type]   # (an emit block: always a rule)
+        kind = block_rung(spec, b.name)     # (an emit block: always a rule; an external one with no agent: not known)
         command = b.params.get("run") or (f"daemon {b.params['daemon']}" if b.params.get("daemon") else "")
         if not command and isinstance(b.params.get("emit"), dict):     # says one event, no process (emitblock.py)
             command = f"emit {b.params['emit'].get('event')}"

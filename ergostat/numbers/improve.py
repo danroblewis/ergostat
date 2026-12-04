@@ -973,16 +973,8 @@ def not_proposed(p) -> list[dict]:
 
 
 def _rung(spec: Spec, by: str) -> str | None:
-    b = spec.blocks.get(by)
-    if b is None:
-        return None
-    if b.event_rule:                             # an emit block (an event rule): a rule, whatever agent it names
-        return "rule"
-    if b.agent in spec.agents and spec.agents[b.agent].kind:
-        return spec.agents[b.agent].kind
-    if b.ruled:
-        return b.builtin_rung
-    return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
+    from ..spec.ir import block_rung
+    return block_rung(spec, by)
 
 
 BATCH_SMALL = 40            # a change of at most this many lines changed is small: batched with others on its projection

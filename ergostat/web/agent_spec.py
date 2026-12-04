@@ -226,8 +226,10 @@ def _rung_why(spec, b) -> str:
         return f"its agent {a.name} is declared {a.kind} (agents: {a.name})"
     if b.builtin:
         return f"a built-in {b.type} block, computed by ergostat: a {b.builtin_rung}"
-    from ..spec.legacy import KIND
-    return f"a {b.type} block with no agent of a declared kind: its type's rung, {KIND[b.type]}"
+    from ..spec.ir import KIND_OF_TYPE
+    if b.type not in KIND_OF_TYPE:
+        return f"an {b.type} block with no agent of a declared kind: its rung is not known (give it an agent with a kind)"
+    return f"a {b.type} block with no agent of a declared kind: its type's rung, {KIND_OF_TYPE[b.type]}"
 
 
 def _decisions(project, m, snap: dict, name: str) -> dict | None:

@@ -6118,7 +6118,7 @@ declare one (SECURITY.md).
 | `program` | a shell command | `run`, `parse`; or `daemon` instead of `run` (a long-lived process its runs are handed to, section 9.7) |
 | `ai` | a prompt, given to a model | `prompt` (text or a file), `model` (when it has no agent), `run` (an optional wrapper command), `workdir` or `workspace` (where its session works), `read`, `tools` and `actions` (what it may use; section 12k), `resident` (one long-lived session fills it: *A resident*, below) |
 | `person` | a request to a person | `ask` (what they are asked to do); they report with `ergostat block NAME --done ...` |
-| `external` | nothing: observed only | none |
+| `external` | nothing: observed only; its rung is its agent's kind, and with no agent of a declared kind it has none ("not known": the run records, the model query, the Blocks view and its page say so alike; its leases take the program's default terms) | `agent` (an agent `external: true` with a `kind:`, so its rung is shown: invariant 4) |
 | `emit` | nothing: ergostat says one event itself (an *event rule*: *Saying an event*, below); its rung is always rule | `emit` (the event it says); never `run`, `daemon`, `prompt` or `ask` |
 
 No key declares a narrow AI's specification or a decision's answers: a narrow AI's specification is its block's

@@ -1287,7 +1287,26 @@ TIERS = ("person", "ai", "narrow-ai", "decision", "program", "rule")   # the lad
 LEASE_TTL = {"person": 8 * 3600.0, "ai": 40 * 60.0, "narrow-ai": 10 * 60.0, "decision": 2 * 60.0, "program": 5 * 60.0,
              "rule": 60.0}               # how long a run may be silent before its lease expires, by tier (SPEC §9.5)
 LEASE_ATTEMPTS = 3                  # counted attempts before an item is a dead letter
-KIND_OF_TYPE = {"program": "program", "ai": "ai", "person": "person", "external": "program", "emit": "rule"}   # a block's rung by its type
+KIND_OF_TYPE = {"program": "program", "ai": "ai", "person": "person", "emit": "rule"}   # a block's rung by its type
+# (an ``external`` block has none: what acts outside is known only by its agent's kind, SPEC §9.5)
+
+
+def block_rung(spec: "Spec", name: str) -> str | None:
+    """A block's rung (SPEC §9.5), the one answer the run records, the model query, the diagrams and the pages give: an
+    event rule's is a rule; else its agent's kind; else a built-in's (a rule, or a judge's); else its type's. An
+    ``external`` block with no agent of a declared kind has none (None, "not known"): it stands for something acting
+    outside, and nothing says who that is."""
+    b = spec.blocks.get(name)
+    if b is None:
+        return None
+    if b.event_rule:                             # an emit block (an event rule): a rule, whatever agent it names
+        return "rule"
+    a = spec.agents.get(b.agent or "")
+    if a is not None and a.kind:
+        return a.kind
+    if b.builtin:
+        return b.builtin_rung
+    return KIND_OF_TYPE.get(b.type)
 
 
 @dataclass
