@@ -65,6 +65,42 @@ real change to the query surface (a query binding, four model-query steps, a wri
 >   candidates say why there are none; the steps and the YAML panels are full width and long sentences are in one
 >   flex column; a design's loop is never said "unmeasured" (it is simulated).
 
+> **Round 2 (2026-12-04, evening): the owner's core ask, built as a prototype ahead of approval; the owner decides.**
+>
+> - **See the plots change as each part is added.** The design's page has **3b Every step**: the queue on the same test
+>   at every step, oldest first, each step's move and verdict over its chart, every chart on one scale (C3's
+>   `split: series` and a new option `y: {same: true}`, over the model-query form `all | simulate steps | as series`).
+>   **3 What it does on the test** draws the shown step over the step before in a lighter ink (round 1). Considered
+>   first and not taken: a panel repeated by `{by: QUERY}` binding `version: $row` (each copy its own scale and request).
+> - **The moves the owner named** (`moves.py`, each compiled, tried on the test, judged and recorded like every move,
+>   offered by `next` and narrowed by part): `add-filter [tau=D]`; `add-sensor PART [mix=sum|mean|max|min]
+>   [weight=W]` (a second sensor mixed by a summer with its sign, or their mean, max, min); `add-feedforward
+>   [from=FLOW] [gain=K]` (the measured disturbance added to the command before the valve, or to a cascade's inner
+>   setpoint); `add-cascade` (an inner loop on the valve: the outer controller sets its setpoint, an inner integral holds
+>   the valve's flow at it); `add-outer-loop PART hold="<= V"` (an outer goal whose integral sets this loop's setpoint;
+>   a new epoch, since another goal is judged). The test runs a goal on an auxiliary and watches the stock the loop keeps
+>   (`test.watch`; y the stock, the measurement apart).
+> - **The block diagram redrawn textbook-style** for a design (`loopdesign/drawing.py`): summers as circles with their
+>   signs; **the integral its own block** (`Kᵢz/(z − 1)`, marks.py) under the controller, the error picked off to both;
+>   the feedforward's `K_ff` above its summer; a cascade's inner loop nested in a dashed frame; a filter's `1/(τs + 1)`
+>   in the sensor's box and a second sensor's summer on the return path.
+> - **A click on a block narrows the next moves to it** (`on: {click: {set: part, from: part}}`, the Process grid's
+>   way; `candidates $part`), the block in the accent, *Part desk ×* to let it go.
+> - **An AI agent designing through the same steps**: `examples/loop-design/ai-design.sh` runs one Claude session
+>   (`claude -p`, haiku, a $0.50 budget, only the `loop_design_*` MCP tools) on *keep the queue under 10 with this
+>   reviewer's 15-minute dead time* (`AGENT.md`); each step recorded as *designer (AI)*, replayed by `play`. The live run
+>   (15 turns, $0.02) and the design it left are in the example's README, beside `auto` (no AI) on the same task, and a
+>   cascade walk-through (start primitive, add the integral, a cascade, a second sensor, compare).
+> - The Bible proposal's section 8 says what was added to C3 and C9.
+>
+> **Not built in round 2:** `add-cascade on=process` (an inner loop on a stock between the valve and the process: the
+> review desk has none); the inner loop's own process box inside the frame for `add-outer-loop` (the outer row draws
+> the outer goal's part as its process, P); the summers' second sign on the inner loop's left (r_i is written there);
+> the setpoint r on each small multiple (each pane is y alone, on one scale); a typed move box on the page and `auto`
+> on the page (still the CLI's and MCP's). The cascade shows little on the ideal valve (the inner loop has nothing to
+> correct while the reviewers do exactly what they are told): its benefit needs a valve whose gain is uncertain, a
+> reality move not built.
+
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
 Big-O. What is missing is a way to **experience designing** a control system: start from the canonical loop, see what

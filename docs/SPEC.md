@@ -13073,7 +13073,13 @@ under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, 
   **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed, offset, swings,
   rebound, effort. Offset is judged as missed is: past the band while the goal is on, past the setpoint once it is
   off.
-- **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`, the reality moves,
+- **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`; the structural
+  moves (round 2): `add-filter [tau=D]` (the goal moved onto a SMOOTH of its measurement, the stock still watched:
+  `test.watch`), `add-sensor PART [mix=sum|mean|max|min] [weight=W]` (a second sensor mixed into the measurement),
+  `add-feedforward [from=FLOW] [gain=K]` (an `expr` summer before the valve, or into a cascade's inner setpoint),
+  `add-cascade` (an inner loop on the valve: the outer chain's `out: goal.INNER`, an inner integral on the valve's
+  flow), `add-outer-loop PART hold="OP V"` (an outer goal whose integral sets this loop's setpoint; the test then
+  judges the outer goal: a new epoch); the reality moves,
   `edit` (one that changes `test:` or `reality:` starts an epoch; one that changes nothing is refused), `back-to`
   (step N's loop on the test as it is now, in this epoch); `reduce` (`new --reduce`) and `expand` on the model's own
   loop (also `next`'s first candidate while a part is left out); `auto`, the program designer (design moves only,

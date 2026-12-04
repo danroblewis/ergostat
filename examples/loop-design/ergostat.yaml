@@ -11,6 +11,8 @@ flows:
   served: {from: queue, description: "items reviewed"}
   filed: {to: backlog, rate: 3, description: "items to file, about 3 an hour"}
   cleared: {from: backlog, description: "items filed away"}
+agents:
+  designer: {kind: ai, model: haiku, description: "an AI agent designing loops through the MCP loop_design_* tools (ai-design.sh); it fills no role in the model"}
 goals:
   queue-short: {stock: queue, hold: "<= 10", tolerance: 1, description: "at most 10 waiting"}
   backlog-low: {stock: backlog, hold: "<= 5", tolerance: 1, description: "at most 5 to file"}

@@ -81,7 +81,8 @@ ergostat run --foreground --port $WEB_PORT
 From top to bottom: the design's head (its goal, which step is shown, who made it, the verdict); **1 The loop** as a
 block diagram; **2 How good it is**, each score in words beside the step before; **3 What it does on the test**: y and
 the setpoint r, the error e and the command u over the test's 12 hours, the step before in a lighter line, the test's
-moments marked (the ceiling lowered at 3h, arrivals doubled at 6h, back at 9h); **4 What you could do next**, each
+moments marked (the ceiling lowered at 3h, arrivals doubled at 6h, back at 9h); **3b Every step**, the queue at
+every step on one scale, oldest first, each step's move over its chart; **4 What you could do next**, each
 move already tried (its verdict, the share missed, the offset and the swings it would give), with a **Make** button
 that records it as your step (the page shows the new step at once; for a reduced design the first row is *put back
 the next part*); **5 The steps**, newest first, each with **Back** (that step's loop made the newest step); a click
@@ -110,7 +111,111 @@ step comes back); **6 The design at this step**, its YAML; and, folded, its stoc
 The test assumes they review at once, at the rate they are told. `reality:` makes that harder (they start 15 minutes
 late; they do at most 9 an hour; they change pace slowly). The page, the CLI and every run's notes say so.
 
+## A cascade, step by step: start primitive, add the integral, add a cascade, add a second sensor, compare
+
+Each move is the textbook's, tried on the same test before it is recorded; the page redraws the block diagram as the
+textbook draws it at each step, and **3b Every step** shows the queue at every step on one scale, so scrolling down
+shows the behaviour change as each part was added.
+
+```sh
+ergostat loop-design new walk --goal queue-short                          # step 0: r → Σ → Kp → reviewer → Σ ← d → 1/s → y
+ergostat loop-design step walk add-integral desk                          # 1: Kᵢz/(z − 1) its own block under Kp, a summer adding them
+ergostat loop-design step walk add-cascade                                # 2: an inner loop on the reviewers, nested in a dashed frame
+ergostat loop-design step walk add-sensor arrivals mix=sum weight=0.5     # 3: a second sensor, mixed on the return path: queue + 0.5 × arrivals
+ergostat loop-design step walk ramp reviewer=6                            # 4: a truth: the reviewers change pace at most 6 an hour per hour
+ergostat loop-design step walk add-filter tau=15m                         # 5: the measurement smoothed: 1/(τs + 1) in the sensor's box
+ergostat loop-design play walk                                            # every step, in words, with a sketch of the queue
+```
+
+What it said, run on 2026-12-04 (the numbers are the prototype's own):
+
+```
+walk: step 1: added integral action to desk (desk-i): integral time 20m (0.5 a reading), within [0, 30]
+  better: missed 11% of the test (over its ceiling); settles within its band; settles in 25m
+walk: step 2: added a cascade: an inner loop holds served at the rate desk-sum sets (served-at, by reviewer-loop, 0.5 of the error a reading)
+  better: rebounds 40% of the step
+walk: step 3: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
+  better: settles at once; no rebound
+walk: step 4: reality: reviewer changes its pace at most 6 an hour per hour
+  the test got harder: missed 17% of the test (over its ceiling)
+walk: step 5: filtered the measurement of queue-mixed: smoothed over 15m before the controller reads it (queue-mixed-seen)
+  worse: missed 21% of the test (over its ceiling); settles in 30m; rebounds 47% of the step
+```
+
+Read it as: integral action takes P's offset away (85% missed to 11%); the cascade changes little while the reviewers
+do exactly what they are told (an ideal valve: the inner loop has nothing to correct), and its rebound is the price of
+the second integrator; the arrivals summed into the measurement make the controller act before the queue grows
+(anticipation), so it settles at once; once the reviewers change pace slowly the test gets harder, and a filter on the
+measurement only adds lag (worse). `ergostat loop-design back walk 4` takes the filter back out, as a new step.
+
+The other structural moves: `add-feedforward [from=arrivals] [gain=1]` (the measured disturbance added to the command,
+or to a cascade's inner setpoint: K_ff above the summer before the valve), `add-sensor PART mix=mean|max|min`,
+`add-outer-loop PART hold="<= V"` (an outer goal on PART whose integral sets this loop's setpoint; the test then judges
+the outer goal: a new epoch). On the page, a click on a block of **1 The loop** narrows **4 What you could do next**
+to that part's moves (a click on the sensor: the filter, a second sensor, its lag); *Part reviewer ×* lets it go.
+
 ## An AI agent designing
 
-`AGENT.md` is a brief for an AI agent designing through ergostat's MCP tools (`loop_design_new`, `loop_design_next`,
-`loop_design_step`, `loop_design_show`, `loop_design_play`). Its steps are recorded as an AI agent's, with its rung.
+The task, in `AGENT.md`: **keep the queue under 10 with this reviewer's 15-minute dead time.** `ai-design.sh` runs one
+Claude session (`claude -p`, haiku by default, a budget of $0.50) that may use only the MCP tools `loop_design_*`
+(`ergostat mcp`), passing `by: designer`: the model declares `designer` as an AI agent, so each step is recorded as
+*designer (AI)*, with its rung, and `play` replays them. Its whole transcript is kept in `ai-design.jsonl`.
+
+```sh
+sh ai-design.sh                      # (ERGOSTAT=/path/to/ergostat when it is not on the PATH)
+ergostat loop-design play ai-desk    # its steps, by designer (ai), each with its why
+```
+
+The run of 2026-12-04 (haiku; 15 turns, 22 s; **$0.02**), its tool calls and words:
+
+```
+→ loop_design_list {}
+→ loop_design_new {"name": "ai-desk", "goal": "queue-short"}
+→ loop_design_step {"name": "ai-desk", "move": "dead-time", "args": ["reviewer=15m"]}
+→ loop_design_next {"name": "ai-desk"}
+AI: The best feedback move on the list is add-integral (missed 38%, settles in 50m, down from 85% and never settling).
+    I'm taking that as step 2 and leaving add-feedforward for last, since it needs measured arrivals.
+→ loop_design_step {"name": "ai-desk", "move": "add-integral", "args": ["desk"]}
+→ loop_design_next {"name": "ai-desk"}
+AI: Integral action is in and the queue now settles in 50 minutes. Among the feedback moves, doubling the integral
+    gain has the lowest miss share (16%), so that is step 3.
+→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.1428"]}
+→ loop_design_next {"name": "ai-desk"}
+→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.2856"]}
+→ loop_design_next {"name": "ai-desk"}
+→ loop_design_step {"name": "ai-desk", "move": "tune", "args": ["desk-i.gain=-0.5712"]}
+AI: The feedback loop is now at 10% missed with no offset. Last, the feedforward, which the brief puts at the end
+    because it needs measured arrivals.
+→ loop_design_step {"name": "ai-desk", "move": "add-feedforward", "args": ["from=arrivals"]}
+→ loop_design_play {"name": "ai-desk"}
+AI: I built a PI-style loop on the reviewer desk: the proportional desk plus an integral term, with the integral gain
+    raised twice more after the first step. On the 12-hour test, with the 15-minute reviewer dead time in place, the
+    queue missed the ceiling 10% of the time, down from 85% for the bare controller, and it settles within its band in
+    20 minutes without swinging. I left the feedforward from measured arrivals as the last step, because it brings
+    misses to 0% and removes the rebound, but it only works if the real desk can measure arrivals, which the owner
+    needs to confirm. Nothing was adopted; the design exists only as the simulation record `ai-desk`.
+```
+
+The design it left (`loop-design play ai-desk`, each step *by designer (ai)*):
+
+| step | move | verdict | missed |
+|---|---|---|---|
+| 0 | the canonical loop (P, the reviewers, the queue, a sensor) | | 85% |
+| 1 | reality: the reviewers take 15m to start | the test got harder | 85% |
+| 2 | add-integral desk (integral time 2h20m) | better | 38% |
+| 3 | desk-i's integral action ×2 | mixed (rebounds 90% of the step) | 16% |
+| 4 | desk-i's integral action ×2 | better | 14% |
+| 5 | desk-i's integral action ×2 | better | 10% |
+| 6 | add-feedforward from arrivals | better | 0% |
+
+**The same with no AI**: ergostat's program designer makes only a move judged better on every score, best first,
+recorded *by ergostat loop-design auto (program)*:
+
+```sh
+ergostat loop-design new auto-desk --goal queue-short
+ergostat loop-design step auto-desk dead-time reviewer=15m
+ergostat loop-design auto auto-desk --steps 5
+```
+
+It takes the feedforward at once (missed 85% → 0%, better on every score) and then stops: *no move is better than now
+on every score*. The AI, told to design the feedback first, took the longer way and said why at each step.

@@ -60,7 +60,8 @@ def test_back_records_the_old_design_as_a_new_step(proj):
 
 
 def test_makers_are_derived_never_claimed(proj):
-    (proj / "ergostat.yaml").write_text((proj / "ergostat.yaml").read_text() + "agents:\n  helper: {kind: ai}\n")
+    text = (proj / "ergostat.yaml").read_text()          # (the example declares designer, the AI that designs by MCP)
+    (proj / "ergostat.yaml").write_text(text.replace("agents:\n", "agents:\n  helper: {kind: ai}\n", 1))
     p = project(proj)
     spec = p.model.spec
     assert R.maker_cli(spec, None) == R.OWNER
@@ -257,3 +258,24 @@ def test_an_ai_designs_through_the_mcp_tools(proj, monkeypatch):
     assert bad.get("isError")
     assert "step 1" in call("loop_design_play", name="ai")
     assert not any(t["name"] == "loop_design_adopt" for t in __import__("ergostat.mcp", fromlist=["TOOLS"]).TOOLS)
+
+
+def test_the_example_s_designer_designs_the_dead_time_task_through_mcp(proj):
+    """examples/loop-design/AGENT.md's task as a scripted AI would make it (ai-design.sh runs a real one): the truth
+    first, then design moves, each recorded as designer's, rung AI, and played back."""
+    s = Server(proj)
+
+    def call(tool, **a):
+        got = s.call(tool, {**a, "by": "designer"})
+        assert not got.get("isError"), got
+        t = got["content"][0]["text"]
+        return json.loads(t) if t[:1] in "[{" else t
+    call("loop_design_new", name="ai-desk", goal="queue-short")
+    assert call("loop_design_step", name="ai-desk", move="dead-time", args=["reviewer=15m"])["verdict"] == "harder"
+    for move, args in (("add-integral", ["desk"]), ("add-cascade", []), ("add-feedforward", ["from=arrivals"])):
+        got = call("loop_design_step", name="ai-desk", move=move, args=args, why=f"{move}: the brief's order")
+        assert got["by"] == "designer (AI)"
+    st = call("loop_design_show", name="ai-desk")["steps"]
+    assert [x["rung"] for x in st] == ["ai"] * 5 and st[-1]["epoch"] == 2
+    played = call("loop_design_play", name="ai-desk")
+    assert "by designer (ai)" in played and "add-feedforward: the brief's order" in played

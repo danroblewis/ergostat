@@ -119,3 +119,32 @@ Built on 2026-12-04 as section 3 says, with three differences found while buildi
 is bound to the design's goal; the show page's head and steps read `$slice | items` (the item page's own); and
 `definition` with a binding answers the design's YAML (no new step for the C8 box). `ink: light` is a lighter grey
 of the same ink (`--ink-2`), and in `mode: response` a second query's `y` and `u` are drawn in the same panes.
+
+## 8. Round 2 (2026-12-04, evening): built as a prototype ahead of approval, owner's instruction 2026-12-04; the owner decides
+
+The owner's core ask, *see the plots change as each component is added*, and the structural moves. Reuse first: no new
+component, no new shape, no new endpoint. What was added, each ordinary reviewed code on an existing component:
+
+- **C3, a new option `y: {same: true}`**: every pane of the chart drawn on one scale (its values over all panes), so
+  small multiples read against each other. With `split: series` (built) and the new model-query form `simulate steps`
+  (every step's y on the test, oldest first, a series a step named by its move and verdict: S1 with a numeric x, as
+  `simulate`'s) it is the **Every step** panel (`3b Every step` on the design's page). Considered first: a panel
+  repeated by `{by: QUERY}` with `version: $row` (B9, built): it draws the same, but each copy is its own chart with
+  its own scale and a copy per step (at most 24 requests), and C3 has no way to share one scale between copies;
+  `split: series` is one query and one chart. The shown step over the step before (light ink) was built in round 1.
+- **C9 (the Blocks diagram's `layout: row`), the row of a loop design**: while a query is bound to a design
+  (`loopdesign/drawing.py`), the row is drawn from the design's own wiring: the integral its own block under the
+  controller (marks.py's `Kᵢz/(z − 1)`), the error picked off to both, their outputs added by a summer; every summer of
+  the design a circle with its signs (never a box saying f(·)); a feedforward's `K_ff` above the summer before the
+  valve, fed from the measured disturbance in the lighter line; a cascade's inner loop (its summer, controller, valve
+  and return) in a dashed frame where the outer controller's output becomes its setpoint (the inner goal not drawn as
+  a row apart); a filter's `1/(τs + 1)` in the sensor's box and a second sensor's summer (or a small block saying mean,
+  max, min) on the return path. A goal's page draws its rows as before (a test says so). New marks: `filter`,
+  `feedforward` (marks.py's `mk`, monochrome).
+- **C9's `on: {click: {set: VARIABLE, from: part}}`** on the row, as the Process grid's `{set, from: state}`: a click
+  on a block sets the dashboard's variable to its part (`desk`, `desk-i`, `sensor`, the stock), the block drawn in the
+  blue accent (interaction only, invariant 13), a second click lets it go; the panels that read it say *Part desk ×*
+  (the panel frame's, built). The design's page declares `part` (values none) and asks `all | candidates $part`.
+
+Cost: one C3 option, one loop-row branch (only for a bound design), one row click, one query form. The owner decides;
+undoing it is deleting the `3b Every step` panel and the `on:` of `1 The loop`.
