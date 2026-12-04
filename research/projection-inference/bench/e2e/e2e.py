@@ -51,12 +51,15 @@ def free_port() -> int:
 
 
 def start_vm(d: Path) -> tuple[subprocess.Popen, str]:
-    """The run's own VictoriaMetrics, on a free port, its data in ``d``."""
+    """The run's own VictoriaMetrics, on a free port, its data in ``d``. Its retention is a century: a replay's
+    readings are stamped on the recording's clock (the farm's and dyngen's recordings are months in the past), and a
+    sample older than the retention is dropped as it arrives, so a 7-day one kept no reading at all and every judge
+    that reads a stock's series (a loop's decisions held out) waited for ever (docs/DEVELOPMENT.md, *Replaying*)."""
     port = free_port()
     d.mkdir(parents=True, exist_ok=True)
     log = open(d.parent / "vm.log", "w")
     p = subprocess.Popen([VM_BIN, f"-httpListenAddr=127.0.0.1:{port}", f"-storageDataPath={d}",
-                          "-retentionPeriod=7d", "-loggerLevel=ERROR"], stdout=log, stderr=log,
+                          "-retentionPeriod=100y", "-loggerLevel=ERROR"], stdout=log, stderr=log,
                          start_new_session=True)
     url = f"http://127.0.0.1:{port}"
     for _ in range(100):

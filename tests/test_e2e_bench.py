@@ -297,3 +297,26 @@ def test_the_cases_and_the_dyn_stream(tmp_path, capsys):
     lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
     assert lines and all(not x["event"].startswith("agent.") for x in lines)
     assert any(x["event"] == "staff.agent.rostered" and x["source"] == "staff" for x in lines)
+
+
+def test_a_runs_victoria_keeps_a_replays_past_readings(tmp_path, monkeypatch):
+    """A replay's readings are stamped on its recording's clock, months back for the farm's and dyngen's: the run's
+    own VictoriaMetrics keeps them (a 7-day retention dropped every one, and a loop's judge read no decision)."""
+    import e2e
+    got = {}
+
+    class P:
+        pid = 0
+
+        def kill(self):
+            pass
+
+    def popen(argv, **_kw):
+        got["argv"] = argv
+        return P()
+
+    monkeypatch.setattr(e2e.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e.urllib.request, "urlopen", lambda *a, **k: type("R", (), {"read": lambda s: b""})())
+    e2e.start_vm(tmp_path / "vm")
+    ret = next(a.split("=", 1)[1] for a in got["argv"] if a.startswith("-retentionPeriod="))
+    assert ret.endswith("y") and int(ret[:-1]) >= 10
