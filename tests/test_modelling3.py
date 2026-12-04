@@ -848,3 +848,21 @@ def test_a_family_the_models_projections_read_as_several_kinds_is_told_apart(tmp
     got = lj.records(p, p.model.spec, ["farm", "job.other", "other.two"], 0)
     assert [e["data"]["n"] for e in got] == [2, 2, 2]
     assert len(lj.records(p, p.model.spec, ["farm", "job.other"], 0)) == 6
+
+
+def test_a_law_reading_a_stock_another_draft_adds_is_measured_not_written(tmp_path, monkeypatch):
+    """aws-sim (2026-12-04): a projection's stocks were drafted with a law reading the level of a stock that only
+    another draft (still waiting) adds, and the change was refused: the model it leaves does not compile. Such a law is
+    left out, its flow measured and said so."""
+    from types import SimpleNamespace
+    p = project(tmp_path, JOBS)
+    spec = p.model.spec
+    m, _ = dd.infer(None, spec, evs=farm())
+    names = dd.stock_names(m, spec)
+    monkeypatch.setattr(dd, "stock_names", lambda m_, s_: {**names, "other:x": "other-x"})
+    laws_, step = dd.laws(m)
+    fake = {n: SimpleNamespace(w=[0.1, 0.2], feats=["level:other:x"]) for n in laws_}
+    st = next(d for d in dd.stock_drafts(m, spec, fake, step) if d["what"] == "stocks")
+    sets = [x["set"] for e in st["raw"]["edit"] for x in [e, *e.get("more", [])]]
+    assert st["raw"] is not None and not any("other-x" in str(x.get("equation") or "") for x in sets), sets
+    assert "which another draft adds" in str(st["raw"]["edit"])

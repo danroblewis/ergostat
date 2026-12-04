@@ -340,6 +340,9 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             words = []
             if a is not None and law is not None:
                 c, ks, lost = law_terms(law, step, names)
+                mine = {f"stock.{names[n]}" for n in sts} | {f"stock.{x}" for x in spec.stocks}
+                if [r for r in ks if r not in mine]:       # (a level of another draft's stock, not in the model yet)
+                    lost = lost + [f"{', '.join(sorted(r for r in ks if r not in mine))}, which another draft adds"]
                 if lawful and not lost and ks:
                     body.update(per_hour=round(c, 4), k_per_hour={k: round(v, 4) for k, v in ks.items()}, measured=False)
                     said_laws.append(n)
