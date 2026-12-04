@@ -1465,3 +1465,27 @@ def test_two_kinds_of_object_named_alike_are_told_apart_by_their_own_uids():
            "b": {"": {"web": "web", "api": "api"}, "u": {"web": "3333-cccc", "api": "4444-dddd"}},
            "c": {"": {"web": "web", "api": "api"}, "v": {"web": "1111-aaaa", "api": "2222-bbbb"}}}
     assert jn.identity(ids, "a", "b") is False and jn.identity(ids, "a", "c") is True and jn.identity(ids, "a", "z") is None
+
+
+def test_a_family_of_readings_of_its_objects_is_never_healed_in_as_a_kind_of_event():
+    """aws-sim (2026-12-04): the Deployment projection drifted when its pods' metrics, a minute each, named it by their
+    app label; the healer added them as a kind of event, and the Deployment's state became the kind of its last
+    event (metrics, minute, deployment). A family whose events are readings of the objects they name (each one's at a
+    steady interval) is no kind of event of their lives: never added; one that is not still is."""
+    from ergostat.numbers.projinfer import heal
+    body = heal.body_of("query: (source == 'k8s' and type == 'deployment')\nkey: name\nfields: {name: null}\n"
+                        "events:\n  deployment: {when: source == 'k8s' and type == 'deployment', name: data.name}\n")
+    evs, k = [], 0
+    for m in range(30):
+        for app in ("web", "api", "search"):
+            k += 1
+            evs.append({"id": f"m{k}", "time": 1.7e9 + 60 * m + 59, "source": "k8s", "type": "pod.metrics",
+                        "data": {"labels": {"app": app}, "cpu": 0.1 * m}})
+    h = {"orphans_by": {"k8s\x1fpod.metrics": {"n": 90, "fields": {"data.labels.app": 90}}}}
+    assert heal.new_kind(body, h, set(), None, evs) is None
+    assert heal.new_kind(body, h, set(), None)["families"] == [["k8s", "pod.metrics"]]   # (without the window: as before)
+    rng = random.Random(1)
+    evs2 = [{"id": f"r{i}", "time": 1.7e9 + rng.uniform(0, 1800), "source": "ci", "type": "rollout.started",
+             "data": {"deployment": rng.choice(["web", "api", "search"])}} for i in range(12)]
+    h2 = {"orphans_by": {"ci\x1frollout.started": {"n": 12, "fields": {"data.deployment": 12}}}}
+    assert heal.new_kind(body, h2, set(), None, evs2)["families"] == [["ci", "rollout.started"]]

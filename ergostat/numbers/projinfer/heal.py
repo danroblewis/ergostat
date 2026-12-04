@@ -357,9 +357,30 @@ def _with_kind(body: dict, src, typ, e: str, state: tuple | None = None) -> tupl
     return b, kn
 
 
-def new_kind(body: dict, h: dict, known: set, kin: dict | None = None) -> dict | None:
+def readings_of(evs: list[dict], src, typ, path: str, memo: dict | None = None) -> bool:
+    """Whether a family's events in the window are readings of the objects they name under ``path`` (each object's
+    events at a steady interval: ``infer.is_reading``), a metric series about them, never a kind of event of their
+    lives: a pod's metrics a minute naming its Deployment by its app label, a service's load a minute by its name."""
+    memo = {} if memo is None else memo
+    rows, times, per = [], [], defaultdict(list)
+    for e in evs:
+        if (e.get("source"), e.get("type")) != (src, typ):
+            continue
+        row = _flat(e, memo)
+        for x in _scalars(row.get(path)):
+            per[str(x)].append(len(rows))
+        rows.append(row)
+        times.append(float(e.get("time") or 0.0))
+    return bool(per) and inf.is_reading(rows, times, per)
+
+
+def new_kind(body: dict, h: dict, known: set, kin: dict | None = None, evs: list[dict] | None = None,
+             memo: dict | None = None) -> dict | None:
     """A family the projection does not read whose events name its objects under one field: added (with its state as
-    the lifecycle shows, ``kin_state``, when its evidence across windows, ``kin``, says it)."""
+    the lifecycle shows, ``kin_state``, when its evidence across windows, ``kin``, says it). Never a family of
+    readings of its objects (``readings_of``, on the window's events ``evs``): their metric series is no kind of event
+    of their lives, and as a state it would cut every life into the minutes it was read in (aws-sim's Deployments were
+    healed with their pods' metrics, the Deployment's state then the kind of its last event)."""
     keys = key_fields(body)
     if len(keys) != 1:
         return None
@@ -373,6 +394,9 @@ def new_kind(body: dict, h: dict, known: set, kin: dict | None = None) -> dict |
             continue
         e = _expr(p)
         if e is None or "each(" in e:
+            continue
+        if evs is not None and readings_of(evs, None if src == "None" else src, None if typ == "None" else typ, p,
+                                           memo):
             continue
         if best is None or x["n"] > best[3]:
             best = (src if src != "None" else None, typ if typ != "None" else None, e, x["n"], p)
@@ -719,7 +743,7 @@ def repairs(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, m
             kin: dict | None = None) -> list[dict]:
     """The repairs to try, the cheapest first: the additive ones, then the breaking."""
     out = []
-    for fn in (lambda: new_kind(body, h, known, kin), lambda: renamed(body, h, evs, ref, known, memo),
+    for fn in (lambda: new_kind(body, h, known, kin, evs, memo), lambda: renamed(body, h, evs, ref, known, memo),
                lambda: new_states(body, kind, h)):
         r = fn()
         if r is not None:
