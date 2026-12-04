@@ -1427,6 +1427,46 @@ after a pipe (D9 to D11), then the last six (D12 to D17), with where each now li
 | D16 | panels' keys | (the same) | `name:` required and `kind:` optional, inferred from the `as`; `title:` and `panel:` read for one release; the Bible's 4.3 amended | 13 |
 | D17 | the bare slice's limits and budget | (the same) | as 12.3 and 12.4 (50 rows, 20 items in each of 6 projections, 12 series, 50 events, 20 runs, 120 drawn parts; 1 s for bare `all`), tuned later from `ergostat.ask` | 12.3, 12.4 |
 
+### 19.1 Proposed, for the owner: the corpus's five conflicts (2026-12-03)
+
+The corpus (tests/model_algebra) asks two things of five queries that cannot both hold. Each is listed in
+tests/model_algebra/known.py, and the engine is unchanged for them until the owner decides. Each is written here as a
+proposed decision, numbered after D17, with a recommendation.
+
+- **P18. The old `loops` before a drawing (known.py `ALGEBRA_LAWS`, L1 and L2).** It is kept for one release as the
+  alias of migrate.py's rewrite, `start | loops through (Q)`: every loop through the parts, read from the start, which
+  widens (6.2). The laws read it as a narrowing step, so L1 and L2 fail for it. *Recommended:* keep the alias for its
+  one release (the owner's rule: no word takes a new meaning in the release it is renamed), list it in `WIDENING` as
+  "the old loops before a drawing", so the guard counts it and the analyser warns "widened by loops (the old form of
+  loops through)" where the query is written; take it out of the laws by that list, not by known.py. After the
+  release, `loops` before a drawing is an error naming `loops through (…)`, and `loops` as a listing waits one more
+  release for `feedback` (16). No saved query uses the widening form (16), so nothing a page draws changes.
+- **P19. The focus for a table of its own row (known.py `ALGEBRA_NEW`).** `all | projection P | show name, title | as
+  table` is P's submodel (about 20 parts), while the case expects P's one row, as `where kind = projection and name =
+  P` gave. *Recommended:* a singular selects its submodel (7.2), and only a one-row rendering (`as document`), a
+  reading (`as series`) or a step that reads only the focus hands it the focus (16); `as table` stays the submodel's
+  parts, so the case is changed to expect the submodel, and one row is written `projection P | as document` or
+  `projections | where name = P | as table`. migrate.py keeps leaving the 5 saved tables in their old words (D13
+  keeps that form an alias for good), so no page changes. Making `as table` a focus rendering would make `goal X | as
+  table` one row instead of the loop the Goals page lists, which 12.8's `parts | table` member relies on.
+- **P20. `chirp | keep where kind = stock` (known.py `ALGEBRA_GOLDENS`).** A parse error in today's grammar and in
+  20.1 (`keep` names parts), while the golden's verdict expects the bare slice. *Recommended:* the golden is wrong:
+  a query that cannot be read is never the bare slice. Keep the error and make it say the fix ("keep names parts
+  (stock.NAME); to keep a kind, write | stocks"), and change the golden's verdict to that error.
+- **P21. `all | fold tasks | as dynamics` (known.py `ALGEBRA_GOLDENS`).** Since 5.4 item 9, `all` is opened in all
+  three views, so folding `tasks` leaves `modelling` open; the verdict reads `fold` as a narrowing and expects the old
+  drawing, with `modelling` folded. *Recommended:* `fold` is a lens (5.3, 20.2), not a narrowing: it changes how the
+  slice is drawn, never what it holds, so the laws do not apply to it. Keep 5.4 item 9 (one meaning of `all` in every
+  view) and change the verdict to the drawing with `tasks` folded and `modelling` open; a page that wants modelling
+  folded says `fold modelling` (the Diagrams page's own default already writes its folds out).
+- **P22. `all | where kind = block and name = triage | show agreement share | as series` (known.py
+  `ALGEBRA_GOLDENS`).** Rewritten to the singular `block triage`, a name the model does not have is an error (5.4 item
+  3: the model is the symbol table, analyse.py), while the old `where` answered empty. *Recommended:* keep the error
+  for a singular, the one place a name is a reference, and keep `where name = …` a filter that may answer empty;
+  change the verdict to the error, and have migrate.py, when it is given the model (`check --migrate-queries` on an
+  owner's project), leave a `where kind = X and name = V` whose V the model does not have, said as "left: the model
+  has no X V", so a saved panel that answers empty today is not turned into one that errors.
+
 ## 20. Ready to build
 
 **Built in place, not from scratch (2026-12-03, phases 1, 2 and 5, with the type check, groups and the fork).** The
