@@ -265,7 +265,7 @@ def _outer_process(spec, r: dict, goal: str) -> None:
                         "says": "the inner loop's stock, as it is"}
 
 
-def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None) -> dict:
+def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None, depth: int = 0) -> dict:
     """A cascade's inner loop, summed up for its frame: its goal, its controller's mark, the blocks between it and its
     valve, its valve, and its process when it keeps another stock than the outer loop's."""
     from ..modelquery.control import _block, loop_row, marks_of
@@ -286,6 +286,14 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None) -> 
     cur = ctl
     for _ in range(16):
         nx = _next(blocks, cur, d) if cur else None
+        if nx is not None and nx.startswith("goal.") and depth < 3 and nx[5:] in spec.goals:
+            # (a cascade inside this loop: its frame nested in this one, its valve this loop's)
+            sub = _inner(a, g, nx[5:], d, by_goal, outer_stock, depth + 1)
+            out["between"].append({"kind": "inner", "block": nx, **sub})
+            out["valve"], out["through"] = sub.get("valve"), True
+            for k in ("valve_rung", "valve_fn", "valve_mark", "valve_word"):
+                out[k] = sub.get(k)
+            break
         if nx is None or not nx.startswith("block."):
             break
         n = nx[6:]
@@ -312,7 +320,15 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None) -> 
     out["measures"] = of.name
     kept = of.name if of.kind == "stock" else None
     if kept is None and of.kind == "auxiliary":            # (a measurement of the stock: a filter's, a mix's)
-        kept = (d.get("test") or {}).get("watch") if goal == goal_of(d) else None
+        at = [of.name]
+        for _ in range(4):                                 # (through a filter of a mix: driven by what it smooths)
+            ds = [r for x in at for r in (spec.auxiliaries[x].driven_by if x in spec.auxiliaries else [])]
+            kept = next((r.name for r in ds if r.kind == "stock"), None)
+            at = [r.name for r in ds if r.kind == "auxiliary"]
+            if kept or not at:
+                break
+        if kept is None and goal == goal_of(d):
+            kept = (d.get("test") or {}).get("watch")
     if kept and kept in spec.stocks:
         from .test import inputs_of
         ds = [n for n in inputs_of(spec) if kept in (spec.flows[n].source, spec.flows[n].target)]

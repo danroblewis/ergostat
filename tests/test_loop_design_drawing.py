@@ -65,6 +65,32 @@ def test_the_design_is_one_row_with_its_integral_summers_and_the_inner_loop_nest
     assert s["mix"] == {"name": "queue-mixed", "fn": "sum", "with": "arrivals", "sign": "+", "weight": 0.5}
 
 
+def test_the_inner_loop_draws_its_return_through_a_sensor_and_its_valve_as_a_plain_row_does(live):
+    r = rows_of(ask(live, {"text": "all | as control", "design": "c"})["0"])[0]
+    inner = r["chain"][2]
+    assert inner["sensor"]["name"] == "served-rate" and inner["valve_mark"] is not None and "process" not in inner
+
+
+def test_an_outer_loop_nests_the_whole_loop_with_its_process_and_its_cascade(live):
+    p = live.p
+    R.step(p, "c", "add-outer-loop", ["wait", "hold=<= 1.3"])
+    r = rows_of(ask(live, {"text": "all | as control", "design": "c"})["0"])[0]
+    assert r["goal"] == "wait-held" and r["process"]["name"] == "wait" and r["process"]["fn"] == "f(·)"
+    assert "d" not in r and "valve" not in r                      # (inside the frame)
+    mid = r["chain"][-1]
+    assert mid["kind"] == "inner" and mid["goal"] == "queue-short" and mid["process"]["name"] == "queue"
+    assert mid["process"]["d"] == ["arrivals"] and mid["integral"]["block"] == "desk-i"
+    assert [x["kind"] for x in mid["between"]][-1] == "inner" and mid["through"] and mid["valve"] == "reviewer"
+    assert mid["between"][-1]["goal"] == "served-at"
+
+
+def test_sensor_of_unpicks_a_weight_by_its_parameter():
+    d = {"goals": {"g": {"auxiliary": "m"}}, "parameters": {"arrivals-ahead": {"value": 0.5, "unit": "h"}},
+         "auxiliaries": {"m": {"equation": "MAX(stock.queue, arrivals-ahead * flow.arrivals)"}}}
+    got = D.sensor_of(d, "g")["mix"]
+    assert got["fn"] == "max" and got["weight"] == 0.5 and got["with"] == "arrivals"
+
+
 def test_a_goal_page_s_row_is_not_redrawn(live):
     got = ask(live, {"text": "all | as control"})["0"]
     assert all(not r.get("design") for r in rows_of(got))
