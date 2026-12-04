@@ -8942,6 +8942,43 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | inbox | where state = waiting | sort asked | as decisions",
+   "sources": [
+    "ergostat/web/presets.yaml: inbox-decisions > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 171,
+    "of": "inbox",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/c9d2e1",
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | inbox | where state = waiting | sort asked | as decisions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | item $item | items | events | where not type ~ claude.* | as log",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
@@ -9402,6 +9439,32 @@
    },
    "unstable": [],
    "rewrite": "all | keep auxiliary.main-stalled-minutes, auxiliary.main-still-minutes, auxiliary.batch-runs, auxiliary.batch-first-green, auxiliary.crash-lost-minutes, auxiliary.gaps-landed-per-hour, auxiliary.suite-runs-per-merged-gap, auxiliary.merge-to-verified-hours, auxiliary.verify-escapes, auxiliary.verify-reverts, auxiliary.error-budget-left, auxiliary.check-level | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection $projection | definition | as document",
+   "sources": [
+    "ergostat/web/presets.yaml: projection-definition > query"
+   ],
+   "today": {
+    "shape": "document",
+    "parts": 20,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "query: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projection $projection | definition | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

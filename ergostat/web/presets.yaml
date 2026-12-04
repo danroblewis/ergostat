@@ -1,6 +1,6 @@
 # The presets (the Design Bible, appendix B; docs/DESIGN-BIBLE.md 4.3, 5.1): each a named, shipped configuration of
 # a component (panel:), the query it is drawn from, in SQL or PromQL text over the views (datasources/_itemviews.py),
-# and the component's options (draw:). A panel names one as its query (query: {preset: NAME}: the page's words it takes read from the page)
+# and the component's options (draw:). A model query (model:) wherever one says it; SQL where it cannot, and why: says why. A panel names one as its query (query: {preset: NAME}: the page's words it takes read from the page)
 # and may override any option; the editor copies one into a panel, never linked (D5). params: the page's words it is
 # asked with (query/parse.py PARAMS), bound as SQL parameters (:projection), never written into the text. A query of
 # several parts gives each an id (a table's rows and its caption's head).
@@ -11,6 +11,7 @@
 projection-schema:
   about: What a projection's objects are, field by field, its key first; each field's declared type and values, how
     many distinct values it takes, its share of nulls and how they spread (over its newest 2,000 objects).
+  why: the model query's as schema has no caption of the projection's own (its key, its id as routes write it, its objects) beside its rows
   panel: table
   params: [projection]
   title: Its schema
@@ -71,6 +72,7 @@ projection-schema:
 projection-stays:
   about: How long a projection's items stay in each state they left, the median solid and the 90th percentile lighter
     (over the moves of its newest 2,000 items).
+  why: over the moves of its newest 2,000 items, with the longest stay and the number of stays; the model query's states give each state's median and 90th percentile over every stay in the window, and no longest
   panel: bars
   params: [projection]
   title: Time in each state
@@ -96,6 +98,7 @@ projection-stays:
 projection-events:
   about: A projection's events per minute over the window, stacked by its type of event (the kind of event that took
     each, as its events say).
+  why: events per minute by the kind of event that took them; the model query counts events over time a line per block, never by kind
   panel: time-chart
   params: [projection]
   title: Events per minute, by type of event
@@ -112,6 +115,7 @@ projection-events:
 
 projection-arrivals:
   about: How many of a projection's items arrived and how many finished in each bucket of the window, side by side.
+  why: arrivals and finishes counted per bucket of the window; the model query's arrivals and finished an hour are rates, as readings over time
   panel: time-chart
   params: [projection]
   title: Arrived and finished
@@ -132,8 +136,8 @@ projection-definition:
   params: [projection]
   title: Its definition
   query:
-    sql: select source from model_projections where projection = :projection
-  draw: {format: yaml, column: source, fold: As the model defines it}
+    model: all | projection $projection | definition | as document
+  draw: {format: yaml, column: text, fold: As the model defines it}
 
 item-relations:
   about: One item's relations both ways, what it names and what names it, each a link to the other item (by its name)
@@ -171,12 +175,5 @@ inbox-decisions:
   params: []
   title: Waiting for you
   query:
-    sql: |
-      select l.id, (select json_group_object(field, json(case when json_valid(value) then value
-                                                               else json_quote(value) end))
-                    from item_fields f where f.id = l.id and f.projection = 'ergostat.inbox') as fields,
-             coalesce((select f.value from item_fields f where f.id = l.id and f.projection = 'ergostat.inbox'
-                       and f.field = 'asked'), l.first) as asked
-      from item_list l where l.projection = 'ergostat.inbox' and l.state = 'waiting'
-      order by asked, l.id
+    model: all | inbox | where state = waiting | sort asked | as decisions
   draw: {answer: inbox, empty: Nothing waits for you.}
