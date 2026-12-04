@@ -239,6 +239,15 @@ a disturbance is added to the model.
 - **Owner**: the principal. Adds roles and grants valves.
 - **Supervisor**: the agent that helps maintain ergostat, build it out, and improve the setup.
 
+## Loop design (a prototype, 2026-12-04, built ahead of approval; the owner decides)
+
+- **Loop design**: one loop being designed step by step on a fixed test: a goal, the parts that serve it, the test.
+  Simulation only; never an agent, never acts. **Step**: one change to it, with who made it and their rung.
+  **Move**: a kind of step, from a fixed catalogue. **The test**: the fixed run every step is tried on. **Reality**:
+  what the design assumes of the world (the valve's agent's dead time, most, ramp; the sensor's lag; noise), never
+  adopted. **Epoch**: the steps tried on the same test and reality. **Reduce** / **expand**: a loop stripped to
+  controller, valve, process and sensor, then put back one part at a time.
+
 ## Records
 
 - **Event**: something that happened. Append-only, never edited.

@@ -7,6 +7,31 @@ page's mockup (section 9) is **pending the owner's approval**. The Design Bible 
 [docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md): no new component and no new shape, but a
 real change to the query surface (a query binding, four model-query steps, a write endpoint) and two options on C3.*
 
+
+> **Status (2026-12-04, evening): built as a prototype ahead of approval, at the owner's instruction of 2026-12-04;
+> the owner decides.** What was built, by stage:
+>
+> - **1** the three fixes in `closedloop._Control` (the reading counter, setting stocks, sampled control: `every`),
+>   form `command` with `dead-time`, `most`, `ramp`; `loopdesign/file.py`, `test.py`, `scores.py`. No existing test's
+>   numbers moved.
+> - **2** `moves.py`: every prototype move of 5.2 and `candidates`.
+> - **3** the projection `ergostat.loop-design` (its events are named `ergostat.loop-design.started|stepped`, so the
+>   sealed projection takes them), `record.py`, `reduce.py` (declared values only), `ergostat loop-design
+>   new|list|show|next|step|back|expand|play|auto|adopt --print`, the MCP tools `loop_design_*` (no adopt).
+> - **4** the page as configuration (`/ergostat.loop-design`, `/item/ergostat.loop-design/NAME`): the `design:` /
+>   `version:` binding, the steps `simulate`, `simulate before`, `scores`, `marks`, `candidates` (and `definition`
+>   with a binding), C3's `x: elapsed` and `ink: light`, the action set `loop-design` with Make on each candidate.
+> - **5** `examples/loop-design/` (README, AGENT.md), run live; screenshots of the example and of a copy of aws-sim's
+>   reference model with one goal added (AI off).
+> - **6** SPEC §12t, NOTES.md's words, this status, the Bible proposal's.
+>
+> **Not built:** stage 7 (the linear check of 4.6; adopt as a model change: `adopt --print` only); the *Every step*
+> strip of small multiples (a repeat by `field steps` whose copies each bind `version: $row`: not tried); the page's
+> typed move box (the endpoint takes `step` with a typed move; no text box on the page: a new control); a click on a
+> block narrowing the candidates to its part (the diagram's click sets a variable only on the Process grid; the
+> candidates table lists every part, and `candidates PART` and `next --part` narrow); `edit` and `auto` on the page
+> (as 7 said). The page's mockup is still pending the owner's approval.
+
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
 Big-O. What is missing is a way to **experience designing** a control system: start from the canonical loop, see what

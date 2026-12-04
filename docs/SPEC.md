@@ -13055,6 +13055,34 @@ swept at all.
 
 (To be filled: `ergostat act`, `event --add`, `lease` and `item` from a run on a node, forwarded to the engine.)
 
+### 12t Designing a loop (a prototype, built ahead of approval on 2026-12-04; the owner decides)
+
+`ergostat loop-design` (docs/proposals/designing-loops-step-by-step.md; `ergostat/loopdesign/`) designs one loop step
+by step on a fixed **test**, simulation only: nothing in the model or the world changes. A **loop design** is an item
+of the built-in projection `ergostat.loop-design` (events `ergostat.loop-design.started` and `.stepped`, each step's
+YAML, move, maker and rung, epoch, scores and verdict), with a file `loop-designs/NAME.loop-design.yaml` (model YAML
+under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, never read as a model).
+
+- **The test** is the closed-loop projection (`numbers/closedloop.closed`) on a timeline from 0, the control sampled
+  once each `every` (default 5m), 144 passes long: the setpoint stepped toward its harder side at a quarter, each load
+  doubled at the half and back at three quarters (each overridable under `test:`). A machine block's flow is form
+  `command` (it follows the command's size, an assumption about its agent, said), or its flow's equation.
+- **Reality** (`reality: {PART: {dead-time, most, ramp, sensor-lag, noise, seed}}`) changes only the valve's model,
+  the sensor's reading and the inputs; a reality step starts a new **epoch** and its verdict is "the test got harder".
+- **Scores** per kind of goal (missed, offset, settles in, rebound, peak, recovers in, swings, effort); a step's
+  **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed, offset, swings,
+  rebound, effort.
+- **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`, the reality moves,
+  `edit`, `back-to`; `reduce` (`new --reduce`) and `expand` on the model's own loop; `auto`, the program designer
+  (design moves only).
+- **Makers**: the CLI's the owner (or `--by` a declared agent), MCP's the declared agent or "an AI agent
+  (undeclared)", the page's the person signed in, `auto`'s a program.
+- **The page**: `/ergostat.loop-design` and `/item/ergostat.loop-design/NAME` (lib/designs/current.json); a model
+  query takes `design:` and `version:` beside `model:`, and the steps `simulate`, `simulate before`, `scores`,
+  `marks` and `candidates` (docs/QUERYING.md); `POST /api/loop-design/NAME/VERB` (make, step, back, expand).
+- The closed-loop projection itself (every caller): an integral without `each:` steps once a reading of its goal's
+  measure, a setting stock holds what its integral set and its flow is never an input, and `every` samples the control.
+
 ## 13. Examples
 
 ### First loop: an inbox kept short (ergostat closes the loop)

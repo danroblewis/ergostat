@@ -1,6 +1,6 @@
 # Story 15: designing a loop step by step, and seeing what each step does
 
-Status: **proposed** (2026-12-04), to be built as a prototype ahead of approval at the owner's instruction of that day;
+Status: **built as a prototype ahead of approval** (2026-12-04), at the owner's instruction of that day;
 the mockup is **pending the owner's approval**. The feature:
 [docs/proposals/designing-loops-step-by-step.md](../proposals/designing-loops-step-by-step.md); its Design Bible
 additions: [docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md).

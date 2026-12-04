@@ -104,3 +104,9 @@ feature's section 9).
 ## 7. The owner's decision (4.4 step 4)
 
 *Pending. Built as a prototype ahead of approval at the owner's instruction of 2026-12-04.*
+
+Built on 2026-12-04 as section 3 says, with three differences found while building: the page's queries start from
+`all` (`all | simulate | ...`, `all | as control` with the binding: the design holds only its own loop), so no `$slice`
+is bound to the design's goal; the show page's head and steps read `$slice | items` (the item page's own); and
+`definition` with a binding answers the design's YAML (no new step for the C8 box). `ink: light` is a lighter grey
+of the same ink (`--ink-2`), and in `mode: response` a second query's `y` and `u` are drawn in the same panes.
