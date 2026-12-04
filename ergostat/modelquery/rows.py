@@ -805,7 +805,16 @@ def _serves(a: Asker, n: Node) -> list[str]:
     gs = [pl.get("goal"), *((r.get("goal") or (r.get("name") if r.get("kind") == "controller" else None))
                             for r in _agent(a, n).get("roles") or []),
           *((sp.get("decisions") or {}).get("controllers") or [])]
-    return [g for g in dict.fromkeys(gs) if g and g in loops]
+    out = [g for g in dict.fromkeys(gs) if g and g in loops]
+    from ..resident.api import block_of, sessions_of
+    rb = block_of(a.spec, n.name)                    # (a resident whose items are goals: it serves the goals it holds,
+    if rb is not None and rb.resident.projection == "ergostat.goal" and a.p is not None:   # working on their loops)
+        held = []
+        for x in sessions_of(a.p, n.name):
+            held += [str(i) for i in [*(x.get("holds") or []), x.get("key")] if i]
+        held = [g.split("/", 1)[1] if g.startswith("ergostat.goal/") else g for g in held]
+        out += [f"{g} (it holds the goal as its item)" for g in dict.fromkeys(held) if g in loops and g not in out]
+    return out
 
 
 def _engaged(a: Asker, n: Node) -> str:
@@ -3688,8 +3697,7 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
         r["memory"] = _mb(r.get("memory"))
         r["woke"] = traces.woke_words(trace.get(r["id"], {}).get("woke"))     # its trace's parts, a line each
         r["did"] = traces.did_words(trace.get(r["id"], {}).get("did"), r.get("said"))
-        said = [x for x in str(r.get("said") or "").splitlines() if x.strip()]
-        r["said"] = said[-1][:200] if said else None          # (its last line: the rest on the run's page)
+        r["said"] = traces.last_line(r.get("said"))      # (its last line, read for its words: the rest on the run's page)
     asked = _asked(a, [x["id"] for x in got.rows])
     for r in got.rows:
         r["asked"] = asked.get(r["id"], [])
@@ -4174,9 +4182,9 @@ def _run_rows(a: Asker, rows: list[dict]) -> list[dict]:
             d.update(e.get("data") or {})
         block = d.get("block") or (run_of(i) or ("", ""))[0]
         rung = d.get("rung") or getattr((getattr(a.model, "agents", None) or {}).get(block), "kind", None)
-        said = [x for x in str(d.get("said") or "").splitlines() if x.strip()]
+        from ..spec.traces import last_line
         data = {"block": block, "rung": rung, "outcome": d.get("outcome"), "seconds": d.get("seconds"),
-                "cost_usd": d.get("cost_usd"), "said": said[-1][:200] if said else None, "error": d.get("error"),
+                "cost_usd": d.get("cost_usd"), "said": last_line(d.get("said")), "error": d.get("error"),
                 "trigger": d.get("trigger"), "ended": d.get("ended"), "running": d.get("outcome") == "running"}
         out.append({"seq": evs[0].get("seq"), "id": f"run:{i}", "time": d.get("started") or evs[0]["time"], "type": "run",
                     "item": i, "source": block, "causedby": None, "data": data, "row": "run", "via": r.get("via"),

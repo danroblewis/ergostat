@@ -365,6 +365,51 @@ def woke_words(v) -> str | None:
     return f"{x.get('what')}" + (f" {_num(val)}" if val is not None and not isinstance(val, (dict, list)) else "") + more
 
 
+SAYS = ("says", "said", "summary", "answer", "decision", "why", "text")
+
+
+def _says(v) -> str | None:
+    """The words in a JSON line an agent printed (``{"status": {"says": ...}}``): its first ``says``-like string, else
+    its scalar fields as ``key value``."""
+    if isinstance(v, dict):
+        for k in SAYS:
+            if isinstance(v.get(k), str) and v[k].strip():
+                return v[k]
+        for x in v.values():
+            if (got := _says(x)) is not None:
+                return got
+        flat = [f"{k} {x}" for k, x in v.items() if isinstance(x, str | int | float) and not isinstance(x, bool)]
+        return ", ".join(flat) or None
+    if isinstance(v, list):
+        return next((g for x in v if (g := _says(x)) is not None), None)
+    return None
+
+
+def last_line(text, most: int = 200) -> str | None:
+    """An agent's last line, readable in a row: a JSON line read for its words (never shown cut mid-JSON), and a long
+    line cut at a word with an ellipsis."""
+    lines = [x.strip() for x in str(text or "").splitlines() if x.strip()]
+    if not lines:
+        return None
+    line = lines[-1]
+    if line[:1] in "[{":
+        try:
+            line = _says(json.loads(line)) or line
+        except ValueError:                           # (JSON cut before it reached us: its words, if any can be found)
+            import re
+            m = re.search(r'"(?:' + "|".join(SAYS) + r')"\s*:\s*"((?:[^"\\]|\\.)*)', line)
+            pairs = re.findall(r'"(\w+)"\s*:\s*"([^"]*)"', line)  # (else its whole fields, never the cut one)
+            if m:
+                line = m.group(1).replace('\\"', '"')
+            elif pairs:
+                line = ", ".join(f"{k} {x}" for k, x in pairs)
+    line = " ".join(line.split())
+    if len(line) <= most:
+        return line
+    cut = line[:most - 1]
+    return (cut[:cut.rfind(" ")] if " " in cut[most // 2:] else cut).rstrip(" ,;:") + "…"
+
+
 def did_words(v, said=None) -> str | None:
     """What it did, in a line, by rung: a prediction, a rule's whole term and its value, a controller's move, a
     session, its output's last line (else what it said)."""
@@ -388,13 +433,11 @@ def did_words(v, said=None) -> str | None:
             return f"session {v['session']}"
         out = v.get("output") if isinstance(v.get("output"), dict) else None
         if out:
-            lines = [x for x in str(out.get("tail") or out.get("head") or "").splitlines() if x.strip()]
-            if lines:
-                return lines[-1][:200]
+            if (got := last_line(out.get("tail") or out.get("head"))) is not None:
+                return got
         if v.get("exit") is not None:
             return f"exited {_num(v['exit'])}"
-    lines = [x for x in str(said or "").splitlines() if x.strip()]
-    return lines[-1][:200] if lines else None
+    return last_line(said)
 
 
 def produced_words(v) -> str | None:

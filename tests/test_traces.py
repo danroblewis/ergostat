@@ -239,3 +239,11 @@ def test_a_blocks_episodes_are_capped_in_the_index_and_a_trace_is_bounded(tmp_pa
     assert len(str(traces.clip({"x": "y" * 10_000, "l": list(range(10_000))}))) < traces.MOST_BYTES
     out = traces.output_of("a\n" * 5000, "b\n" * 5000, 20_000, 10_000)
     assert len(out["head"]) <= traces.OUTPUT_BYTES and len(out["tail"]) <= traces.OUTPUT_BYTES
+
+
+def test_a_runs_last_line_is_read_for_its_words_never_cut_mid_json():
+    from ergostat.spec.traces import last_line
+    assert last_line('x\n{"status": {"item": "ticket/3", "is": "done", "says": "fixed the login"}}') == "fixed the login"
+    assert last_line('{"status": {"item": "ticket/3", "is": "done", "state": "r') == "item ticket/3, is done"
+    long = last_line("word " * 80)
+    assert long.endswith("…") and len(long) <= 200 and "wor…" not in long

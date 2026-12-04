@@ -2307,7 +2307,7 @@
        "stops": "off"
       },
       "notes": "stuck",
-      "empty": "It is in no loop: nothing it moves is held to a setpoint."
+      "empty": "It is in no loop: nothing it moves is held to a setpoint (the goals it holds as items, if any, are under Its place)."
      }
     },
     {

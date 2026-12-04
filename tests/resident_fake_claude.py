@@ -174,15 +174,35 @@ def answer(text):
             continue
         for one in ([rule] if rule.get("act") else []) + list(rule.get("acts") or []):
             args = {k: fill(v, item) for k, v in (one.get("args") or {}).items()}
-            said.append(MCP.call(one["act"], args))
-            CALLS.append((one["act"], args, said[-1]))
+            got = MCP.call(one["act"], args)
+            said.append(f"(called {one['act']}: {briefly(got)})")
+            CALLS.append((one["act"], args, got))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
             lines.append(json.dumps({"status": {k: fill(v, item) for k, v in {"item": item, **rule["status"]}.items()}}))
     if RULES.get("prose"):          # (its calls kept in its transcript as a real session's are, not said)
         return "\n".join([RULES["prose"], *lines]) if lines else "nothing to do"
-    return "\n".join([*(f"(tool said: {s[:200]})" for s in said), *lines]) or "nothing to do"
+    return "\n".join([*said, *lines]) or "nothing to do"
+
+
+def briefly(got) -> str:
+    """What a tool said, in a few words (never its JSON cut mid-way): its words if it has some, else ok or its error."""
+    try:
+        v = json.loads(got)
+    except (TypeError, ValueError):
+        v = got
+    if isinstance(v, dict):
+        for k in ("error", "says", "said", "summary", "verdict"):
+            if isinstance(v.get(k), str) and v[k].strip():
+                text = v[k]
+                break
+        else:
+            return "ok"
+    else:
+        text = str(v)
+    text = " ".join(text.split())
+    return text if len(text) <= 120 else text[:text.rfind(" ", 0, 119)].rstrip(" ,;:") + "…"
 
 
 for raw in sys.stdin:
