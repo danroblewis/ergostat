@@ -265,7 +265,7 @@ def table(now: dict, before: dict | None) -> list[dict]:
     rows = []
     for k in LOWER:
         x = now.get(k)
-        if x is None:
+        if x is None or (k == "windup" and x.get("untested")):      # (a valve filling from outside: never empty)
             continue
         b = (before or {}).get(k) or {}
         rows.append({"score": WORDS[k], "now": x.get("value"), "said": x.get("said"), "before": b.get("said"),

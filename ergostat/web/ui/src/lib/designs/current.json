@@ -6288,7 +6288,7 @@
       "input": {
        "set": "move",
        "label": "Type a move",
-       "placeholder": "as the CLI takes it: tune desk.gain=4, add-cascade on=process, remove dl"
+       "placeholder": "as the CLI takes it: add-integral, tune BLOCK.KEY=N, add-cascade, remove BLOCK (Tab completes)"
       }
      }
     },
