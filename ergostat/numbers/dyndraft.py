@@ -293,7 +293,10 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         if n in names:
             by_proj.setdefault(s["of"]["projection"], []).append(n)
     out = []
+    many = theirs(spec)
     for proj, sts in sorted(by_proj.items()):
+        if proj in (spec.items or {}) and proj not in many:
+            continue                     # (a projection of one state: the search reads it for its keys, no stocks)
         states = [_state(n, proj) for n in sts]
         ok, why = lifecycle(m, proj)
         if not ok:
@@ -315,6 +318,8 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             if z is None and sink is None:
                 continue
             mname, re_point = model_flow(spec, proj, a, z or sink, names, have)
+            if mname in named:
+                continue                 # (two of dyninfer's flows the model would name alike: one flow)
             body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
             if a is not None and into.get(z or sink, 0) > 1:
                 body["measured_from"] = a
