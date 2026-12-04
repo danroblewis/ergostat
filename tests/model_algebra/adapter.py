@@ -93,11 +93,13 @@ def _engine():
     return getattr(importlib.import_module(mod), fn or "run")
 
 
-def run(text: str, w: World, values: dict | None = None) -> dict:
-    """The answer of ``text`` (the new words) on ``w``; ``Refused`` or ``Unsupported`` when there is none."""
+def run(text: str, w: World, values: dict | None = None, written: bool = False) -> dict:
+    """The answer of ``text`` (the new words) on ``w``; ``Refused`` or ``Unsupported`` when there is none.
+    ``written``: ask it as written, in today's words (a golden or a saved query), with no spelling between."""
     vals = {**w.values, **(values or {})}
+    fn = _direct if written and is_current() else _engine()
     try:
-        return _engine()(text, w, vals)
+        return fn(text, w, vals)
     except (Refused, Unsupported):
         raise
     except Exception as e:                  # (another engine's own refusal: anything with a reason)
@@ -106,10 +108,10 @@ def run(text: str, w: World, values: dict | None = None) -> dict:
         raise
 
 
-def outcome(text: str, w: World, values: dict | None = None) -> dict:
+def outcome(text: str, w: World, values: dict | None = None, written: bool = False) -> dict:
     """``essentials`` of the answer, or ``{"error": reason}``, or ``{"unsupported": why}``: never raises for a query."""
     try:
-        return essentials(run(text, w, values))
+        return essentials(run(text, w, values, written))
     except Refused as e:
         return {"error": e.reason}
     except Unsupported as e:

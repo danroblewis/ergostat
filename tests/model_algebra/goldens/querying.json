@@ -1,0 +1,4618 @@
+{
+ "about": "docs/QUERYING.md's queries on Story 1 (held=True), as today's engine answers them; written by python -m tests.model_algebra.record querying",
+ "queries": [
+  {
+   "query": "$system",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 54,
+    "nodes": [
+     "cloud:tasks-arrived:in",
+     "desired:tasks-provisioning-held",
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-arrived",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-deprovisioning-to-stopped",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-provisioning-to-pending",
+     "flow:tasks-running-to-deactivating",
+     "flow:tasks-stopping-to-deprovisioning",
+     "gap:tasks-provisioning-held",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "slice",
+   "why": "no as on a slice renders the whole slice, bounded, on the Query page (12, D8)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "parts",
+    "rows": 54,
+    "total": 54,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": {
+     "n": 54,
+     "sha1": "e26a59004c4b78cd"
+    }
+   },
+   "unstable": [],
+   "rewrite": "$system | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | where kind = goal | show state, keeps, value, how far | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "state",
+     "keeps",
+     "value",
+     "how far"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goals | show state, keeps, value, how far | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | goal tasks-running-held | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 9,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goal tasks-running-held | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | where kind = stock | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 8,
+    "series": [
+     "stock.tasks-activating:level",
+     "stock.tasks-deactivating:level",
+     "stock.tasks-deprovisioning:level",
+     "stock.tasks-pending:level",
+     "stock.tasks-provisioning:level",
+     "stock.tasks-running:level",
+     "stock.tasks-stopped:level",
+     "stock.tasks-stopping:level"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | stocks | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | states | show items now, median stay, p90 stay | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "states",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "state",
+     "items now",
+     "median stay",
+     "p90 stay"
+    ],
+    "ids": [
+     "activating",
+     "deactivating",
+     "dead",
+     "deprovisioning",
+     "leased",
+     "pending",
+     "provisioning",
+     "running",
+     "stopped",
+     "stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | states | show items now, median stay, p90 stay | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "items",
+    "rows": 19,
+    "total": 19,
+    "columns": [
+     "id",
+     "cluster",
+     "launch_type",
+     "entered"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/5d243edff9a1509dd2fb0aad42014ca1",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2c6da76a580e7c46ee5c971755f2bbf3",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/staging/92f8c0e8148851c8dc1ad3046e271a79",
+     "arn:aws:ecs:eu-west-1:222222222222:task/batch/22f70cfbcf45e49839bf1640e0f656d2",
+     "arn:aws:ecs:eu-west-1:222222222222:task/prod/04a361133f0fb6dcebb891fa9388a6c8",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/dabbf79b22030d3117acc019237b1440",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/28e88ea41b326603189f0e4988b46731",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/d970281778a589dd0753a3d7101a378a",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/ea8f3f4ab32a46b49c8b200dcb7a931b",
+     "arn:aws:ecs:us-east-1:111111111111:task/staging/c718c888aed0c6b1db66934d904412ad",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/51dbed62390f6bc635b8db0287e37729",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/fdcf6561d3c6bbd212a7153490784e90",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/825d083e00b6fb262a9fb9f9fc1a2909",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/b7cee030dc5dca7b362e51f45465496e",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/cd1ad0dded8588b2e07fd97be097cce7",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/d523d70a18945ef19fe6be5c44d15eea"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | items | where state = running | show cluster, launch_type, entered | sort entered | first 20 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.ecs-feed | events | first 50 | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 8698,
+    "events": 50
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.ecs-feed | events | first 50 | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep stock.tasks-running | loops | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 9,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | loops through stock.tasks-running | as control",
+   "rules": [
+    "keep X | loops (before a drawing) -> loops through X"
+   ],
+   "verdict": "changes",
+   "expect": "within",
+   "why": "loops before a drawing widens today; loops through narrows (5.4 item 1, 6.2)",
+   "rewrite_today": "unsupported: loops through (6.2)"
+  },
+  {
+   "query": "all | goal tasks-running-held | loops | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 10,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | loops through (all | goal tasks-running-held) | as control",
+   "rules": [
+    "Q | loops (before a drawing) -> loops through (Q)"
+   ],
+   "verdict": "changes",
+   "expect": "within",
+   "why": "loops before a drawing widens today; loops through narrows (5.4 item 1, 6.2)",
+   "rewrite_today": "unsupported: a sub-query (9.3, 9.4)"
+  },
+  {
+   "query": "$system | where kind = stock | show level over the window | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "parts",
+    "rows": 8,
+    "total": 8,
+    "columns": [
+     "id",
+     "level over the window",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-deprovisioning",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running",
+     "stock.tasks-stopped",
+     "stock.tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | stocks | show level over the window | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = goal | show state | as stat",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "state"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goals | show state | as stat",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection session | items | where id = $session | follow task | show state, cluster | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "cluster"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projection session | items | where id = $session | follow task | show state, cluster | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "model",
+     "turns",
+     "cost_usd"
+    ],
+    "ids": [
+     "session/dev-t1"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | with runs, sessions | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "projection",
+     "via",
+     "from",
+     "state",
+     "first",
+     "last"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | item $item | items | with runs, sessions | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | with runs, sessions | events | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 8,
+    "total": 7,
+    "events": 7
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | with runs, sessions | events | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.ecs-feed | events | where type = aws.eventbridge | first 20 | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 8698,
+    "events": 20
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.ecs-feed | events | where type = aws.eventbridge | first 20 | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block and system = '' | events | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 4,
+    "series": [
+     "block.ebs-feed:recorded",
+     "block.ec2-feed:recorded",
+     "block.ecs-feed:recorded",
+     "block.rds-feed:recorded"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | where system = '' | events | as series",
+   "rules": [
+    "where kind = X -> the plural noun (the rest a where)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | about $item | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 9,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | about $item | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "# the goals that are off, worst first\n$system\n  | where kind = goal and state != met\n  | show urgency, state, how far, stuck at\n  | sort -urgency\n  | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "urgency",
+     "state",
+     "how far",
+     "stuck at"
+    ],
+    "ids": [
+     "goal.tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goals not met | show urgency, state, how far, stuck at | sort -urgency | as table",
+   "rules": [
+    "where kind = X -> the plural noun and its qualities"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "items",
+    "rows": 19,
+    "total": 19,
+    "columns": [
+     "id",
+     "why",
+     "waiting",
+     "next"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/5d243edff9a1509dd2fb0aad42014ca1",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2c6da76a580e7c46ee5c971755f2bbf3",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/staging/92f8c0e8148851c8dc1ad3046e271a79",
+     "arn:aws:ecs:eu-west-1:222222222222:task/batch/22f70cfbcf45e49839bf1640e0f656d2",
+     "arn:aws:ecs:eu-west-1:222222222222:task/prod/04a361133f0fb6dcebb891fa9388a6c8",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/dabbf79b22030d3117acc019237b1440",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/28e88ea41b326603189f0e4988b46731",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/d970281778a589dd0753a3d7101a378a",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/ea8f3f4ab32a46b49c8b200dcb7a931b",
+     "arn:aws:ecs:us-east-1:111111111111:task/staging/c718c888aed0c6b1db66934d904412ad",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/51dbed62390f6bc635b8db0287e37729",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/fdcf6561d3c6bbd212a7153490784e90",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/825d083e00b6fb262a9fb9f9fc1a2909",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/b7cee030dc5dca7b362e51f45465496e",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/cd1ad0dded8588b2e07fd97be097cce7",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/d523d70a18945ef19fe6be5c44d15eea"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | items | where state = running | show why, waiting, next | first 20 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = goal and state != met | show state, how far, stuck at, root, who acts | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "state",
+     "how far",
+     "stuck at",
+     "root",
+     "who acts"
+    ],
+    "ids": [
+     "goal.events-explained",
+     "goal.model-fits",
+     "goal.tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | goals not met | show state, how far, stuck at, root, who acts | as table",
+   "rules": [
+    "where kind = X -> the plural noun and its qualities"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | goal tasks-running-held | show keeps, measured from, measured by, value, how far | as document",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "keeps",
+     "measured from",
+     "measured by",
+     "value",
+     "how far"
+    ],
+    "ids": [
+     "tasks-running ≤ 10"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goal tasks-running-held | show keeps, measured from, measured by, value, how far | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | goal tasks-running-held | show r, y, u | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 9,
+    "series": [
+     "goal.tasks-running-held:r",
+     "goal.tasks-running-held:u",
+     "goal.tasks-running-held:y"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goal tasks-running-held | show r, y, u | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block and name = triage | show agreement share | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 0,
+    "series": []
+   },
+   "unstable": [],
+   "rewrite": "all | block triage | show agreement share | as series",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+  },
+  {
+   "query": "$system | projection task | states | where not finished | show items | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 20,
+    "series": [
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | states | where not finished | show items | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | states | show stage, items | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 20,
+    "series": [
+     "projection.task:items",
+     "projection.task:items",
+     "projection.task:items"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | states | show stage, items | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "states",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "state",
+     "items now",
+     "median stay",
+     "p90 stay",
+     "arrivals"
+    ],
+    "ids": [
+     "activating",
+     "deactivating",
+     "dead",
+     "deprovisioning",
+     "leased",
+     "pending",
+     "provisioning",
+     "running",
+     "stopped",
+     "stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | states | show items now, median stay, p90 stay, arrivals | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | items | where state = stopped | show took | as distribution",
+   "kind": "runs",
+   "today": {
+    "shape": "distribution",
+    "parts": 20,
+    "of": "took",
+    "rows": 10,
+    "total": null,
+    "columns": [],
+    "ids": [
+     "1193.0",
+     "1490.5",
+     "1788.0",
+     "2085.5",
+     "2383.0",
+     "2680.5",
+     "3.0",
+     "300.5",
+     "598.0",
+     "895.5"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | items | where state = stopped | show took | as distribution",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | items | where took > 1h | show state, took | sort -took | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "state",
+     "took"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | items | where took > 1h | show state, took | sort -took | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | runs | show took | as distribution",
+   "kind": "runs",
+   "today": {
+    "shape": "distribution",
+    "parts": 17,
+    "of": "took",
+    "rows": 10,
+    "total": null,
+    "columns": [],
+    "ids": [
+     "106.8",
+     "133.0",
+     "159.2",
+     "185.4",
+     "2.0",
+     "211.6",
+     "237.79999999999998",
+     "28.2",
+     "54.4",
+     "80.6"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | runs | show took | as distribution",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | items | show events | as distribution",
+   "kind": "runs",
+   "today": {
+    "shape": "distribution",
+    "parts": 20,
+    "of": "events",
+    "rows": 10,
+    "total": null,
+    "columns": [],
+    "ids": [
+     "10.6",
+     "11.3",
+     "5.0",
+     "5.7",
+     "6.4",
+     "7.1",
+     "7.8",
+     "8.5",
+     "9.2",
+     "9.899999999999999"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | items | show events | as distribution",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | moves | as graph",
+   "kind": "runs",
+   "today": {
+    "shape": "graph",
+    "parts": 20
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | moves | as graph",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | as process",
+   "kind": "runs",
+   "today": {
+    "shape": "process",
+    "parts": 54,
+    "nodes": [
+     "p:task:$",
+     "p:task:^",
+     "p:task:activating",
+     "p:task:deactivating",
+     "p:task:deprovisioning",
+     "p:task:pending",
+     "p:task:provisioning",
+     "p:task:running",
+     "p:task:stopped",
+     "p:task:stopping"
+    ],
+    "projections": [
+     "task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | as process",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | runs | where outcome = failed | show block, started, error, item | sort -started | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 17,
+    "of": "runs",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "error",
+     "item"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | blocks | runs | where outcome = failed | show block, started, error, item | sort -started | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | show exception, exception why | where exception | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "exception",
+     "exception why"
+    ],
+    "ids": [
+     "block.fixer",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | show exception, exception why | where exception | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | lineage | show field, value, set by, rung, event, run, when, why | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "lineage",
+    "rows": 12,
+    "total": 12,
+    "columns": [
+     "field",
+     "value",
+     "set by",
+     "rung",
+     "event",
+     "run",
+     "when",
+     "why"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "cpu",
+     "group",
+     "launch_type",
+     "memory",
+     "region",
+     "requested_by",
+     "state",
+     "stop_code",
+     "taskArn",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | lineage | show field, value, set by, rung, event, run, when, why | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | readers | where now | show kind, name, why, state, stuck at | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "readers",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "why",
+     "state",
+     "stuck at"
+    ],
+    "ids": [
+     "auxiliary.oldest-task-running",
+     "block.stopper",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time",
+     "loop.tasks-activating",
+     "loop.tasks-pending",
+     "loop.tasks-provisioning",
+     "loop.tasks-running",
+     "loop.tasks-running-held",
+     "stock.tasks-running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | readers | where now | show kind, name, why, state, stuck at | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | neighbours | as graph",
+   "kind": "runs",
+   "today": {
+    "shape": "graph",
+    "parts": 8
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | neighbours | as graph",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | next | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "next",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "state",
+     "share",
+     "moves",
+     "finished",
+     "from"
+    ],
+    "ids": [
+     "deactivating"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | next | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | made | where projection != session | show title, projection, state, events, last, run | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "made",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "title",
+     "projection",
+     "state",
+     "events",
+     "last",
+     "run"
+    ],
+    "ids": [
+     "projection instance drafted",
+     "projection task drafted",
+     "projection volume drafted"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | made | where projection != session | show title, projection, state, events, last, run | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | made | where projection != session | show projection, n | as pivot",
+   "kind": "runs",
+   "today": {
+    "shape": "pivot",
+    "parts": 1,
+    "of": "made",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "projection",
+     "n"
+    ],
+    "ids": [
+     "ergostat.model-change"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | made | where projection != session | show projection, n | as pivot",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+  },
+  {
+   "query": "all | item $item | items | follow runs | show state, first, last | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "first",
+     "last"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | item $item | items | follow runs | show state, first, last | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | with runs, sessions | events | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 8,
+    "total": 7,
+    "events": 7
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | with runs, sessions | events | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | compare | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "compare",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "state",
+     "took",
+     "now",
+     "visits",
+     "p50",
+     "p90",
+     "stays",
+     "past"
+    ],
+    "ids": [
+     "activating",
+     "pending",
+     "provisioning",
+     "running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | compare | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | stays | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "stays",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "id",
+     "lane",
+     "start",
+     "end"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | stays | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "model",
+     "turns",
+     "cost_usd"
+    ],
+    "ids": [
+     "session/dev-t1"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | follow sessions | show state, model, turns, cost_usd | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | sessions | where id = $session | events | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 170,
+    "total": 6,
+    "events": 6
+   },
+   "unstable": [],
+   "rewrite": "all | sessions | where id = $session | events | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | show cost in window, tokens in window, runs in window | sort -cost in window | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 17,
+    "of": "parts",
+    "rows": 17,
+    "total": 17,
+    "columns": [
+     "id",
+     "cost in window",
+     "tokens in window",
+     "runs in window"
+    ],
+    "ids": [
+     "block.drafter",
+     "block.ebs-feed",
+     "block.ec2-feed",
+     "block.ecs-feed",
+     "block.fixer",
+     "block.improver",
+     "block.judge",
+     "block.keep-events-explained",
+     "block.keep-model-fits",
+     "block.keep-requests-handled",
+     "block.keep-tasks-running-held",
+     "block.model-reviewer",
+     "block.modeller",
+     "block.query-drafter",
+     "block.rds-feed",
+     "block.redesigner",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | show cost in window, tokens in window, runs in window | sort -cost in window | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "modelling | costs | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 83,
+    "series": [
+     "modelling:spend"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "modelling | costs | as series",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "within",
+   "why": "costs reads the blocks and daemons the slice covers, not the whole model (5.4 item 4)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "modelling | budget ai-daily | show spent, cap | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "spent",
+     "cap"
+    ],
+    "ids": [
+     "budget.ai-daily"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "modelling | budget ai-daily | show spent, cap | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | show recorded | sort -recorded | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 17,
+    "of": "parts",
+    "rows": 17,
+    "total": 17,
+    "columns": [
+     "id",
+     "recorded"
+    ],
+    "ids": [
+     "block.drafter",
+     "block.ebs-feed",
+     "block.ec2-feed",
+     "block.ecs-feed",
+     "block.fixer",
+     "block.improver",
+     "block.judge",
+     "block.keep-events-explained",
+     "block.keep-model-fits",
+     "block.keep-requests-handled",
+     "block.keep-tasks-running-held",
+     "block.model-reviewer",
+     "block.modeller",
+     "block.query-drafter",
+     "block.rds-feed",
+     "block.redesigner",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | show recorded | sort -recorded | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.ec2-feed | events | first 50 | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 4029,
+    "events": 50
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.ec2-feed | events | first 50 | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "question",
+     "place",
+     "state",
+     "rung",
+     "drafts",
+     "regenerations",
+     "cost_usd",
+     "level"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | projection ergostat.question | items | show question, place, state, rung, drafts, regenerations, cost_usd, level | sort -last | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | show rung, name, runs in window | as pivot",
+   "kind": "runs",
+   "today": {
+    "shape": "pivot",
+    "parts": 17,
+    "of": "parts",
+    "rows": 17,
+    "total": 17,
+    "columns": [
+     "rung",
+     "name",
+     "runs in window"
+    ],
+    "ids": [
+     "ai",
+     "program",
+     "rule"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | show rung, name, runs in window | as pivot",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | inbox | where state = waiting | sort -age | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 170,
+    "of": "inbox",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/c9d2e1",
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | inbox | where state = waiting | sort -age | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | goal tasks-running-held | inbox | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "inbox",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | goal tasks-running-held | inbox | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | kinds | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "kinds",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "kind",
+     "when",
+     "moves to",
+     "writes",
+     "events"
+    ],
+    "ids": [
+     "(the remainder)",
+     "run-requested",
+     "state-changed",
+     "stop-requested"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | kinds | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | projection task | as schema",
+   "kind": "runs",
+   "today": {
+    "shape": "schema",
+    "parts": 20,
+    "of": null,
+    "rows": 12,
+    "total": null,
+    "columns": [
+     "field",
+     "type",
+     "key",
+     "computed",
+     "declared",
+     "values",
+     "filled",
+     "distinct",
+     "empty",
+     "spread",
+     "commonest",
+     "fold",
+     "description",
+     "from",
+     "unit",
+     "holds",
+     "not its type"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "cpu",
+     "group",
+     "launch_type",
+     "memory",
+     "region",
+     "requested_by",
+     "state",
+     "stop_code",
+     "taskArn",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | projection task | as schema",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = sensor | show health, failing, last read | where failing | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "health",
+     "failing",
+     "last read"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | sensors | show health, failing, last read | where failing | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | loops | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "loops",
+    "rows": 9,
+    "total": 9,
+    "columns": [
+     "loop",
+     "name",
+     "polarity",
+     "closes",
+     "drawn",
+     "parts",
+     "goals",
+     "systems",
+     "link"
+    ],
+    "ids": [
+     "B1",
+     "B10",
+     "B11",
+     "B12",
+     "B13",
+     "B14",
+     "B15",
+     "B21",
+     "B9"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | feedback | as table",
+   "rules": [
+    "loops (a listing) -> feedback"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "loops as a listing is renamed feedback; the old word an alias for one release (D2, 16)",
+   "rewrite_today": "unsupported: feedback (new)"
+  },
+  {
+   "query": "all | keep block.stopper | definition",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "stopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.stopper | definition",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 54,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "dist:flow.tasks-arrived",
+     "mux:tasks",
+     "out:auxiliary.oldest-task-running",
+     "out:stock.tasks-provisioning",
+     "out:stock.tasks-running",
+     "proc:tasks",
+     "ref:tasks-provisioning-held",
+     "ref:tasks-running-held",
+     "ref:tasks-running-on-time",
+     "sen:auxiliary.oldest-task-running",
+     "sen:stock.tasks-provisioning",
+     "sen:stock.tasks-running",
+     "sum:tasks-provisioning-held",
+     "sum:tasks-running-held",
+     "sum:tasks-running-on-time"
+    ],
+    "loops": [
+     "tasks-provisioning-held",
+     "tasks-running-held",
+     "tasks-running-on-time"
+    ],
+    "rows": [
+     "tasks-provisioning-held",
+     "tasks-running-on-time",
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | inbox",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "inbox",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/c9d2e1",
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | inbox",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | where kind = projection | drop where internal | associations | as graph",
+   "kind": "runs",
+   "today": {
+    "shape": "graph",
+    "parts": 1
+   },
+   "unstable": [],
+   "rewrite": "$system | projections | drop internal | associations | as graph",
+   "rules": [
+    "where kind = X -> the plural noun",
+    "drop where internal -> drop internal"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 170,
+    "nodes": {
+     "n": 69,
+     "sha1": "cf5c5eb7fc6071d0"
+    },
+    "loops": [
+     "events-explained",
+     "model-fits",
+     "requests-handled",
+     "tasks-provisioning-held",
+     "tasks-running-held",
+     "tasks-running-on-time"
+    ],
+    "rows": [
+     "tasks-provisioning-held",
+     "tasks-running-on-time",
+     "requests-handled",
+     "events-explained",
+     "model-fits",
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | attention",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 170,
+    "of": "attention",
+    "rows": 8,
+    "total": 8,
+    "columns": [
+     "group",
+     "heading",
+     "level",
+     "word",
+     "what",
+     "about",
+     "link",
+     "says",
+     "stops at",
+     "stops at link",
+     "acting",
+     "diagnosis in",
+     "modelling",
+     "system",
+     "from"
+    ],
+    "ids": [
+     "correcting",
+     "housekeeping",
+     "stuck",
+     "waiting"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | attention",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | costs",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 170,
+    "of": "costs",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "name",
+     "kind",
+     "line",
+     "spend",
+     "cpu",
+     "memory",
+     "link"
+    ],
+    "ids": [
+     "drafter",
+     "stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | costs",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "within",
+   "why": "costs reads the blocks and daemons the slice covers, not the whole model (5.4 item 4)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | drop where internal | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 64,
+    "nodes": [
+     "blk:ebs-feed",
+     "blk:ec2-feed",
+     "blk:ecs-feed",
+     "blk:keep-tasks-running-held",
+     "blk:rds-feed",
+     "blk:stopper",
+     "demux:tasks",
+     "dist:flow.tasks-arrived",
+     "mux:tasks",
+     "out:auxiliary.oldest-task-running",
+     "out:stock.tasks-provisioning",
+     "out:stock.tasks-running",
+     "proc:tasks",
+     "ref:tasks-provisioning-held",
+     "ref:tasks-running-held",
+     "ref:tasks-running-on-time",
+     "sen:auxiliary.oldest-task-running",
+     "sen:stock.tasks-provisioning",
+     "sen:stock.tasks-running",
+     "sum:tasks-provisioning-held",
+     "sum:tasks-running-held",
+     "sum:tasks-running-on-time"
+    ],
+    "loops": [
+     "tasks-provisioning-held",
+     "tasks-running-held",
+     "tasks-running-on-time"
+    ],
+    "rows": [
+     "tasks-provisioning-held",
+     "tasks-running-on-time",
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | drop internal | as control",
+   "rules": [
+    "drop where internal -> drop internal"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "drop where internal is an alias of drop internal (7.5, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | fold tasks | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 170,
+    "nodes": [
+     "system:modelling",
+     "system:tasks"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | fold tasks | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | goal events-explained | funnel",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 12,
+    "of": "funnel",
+    "rows": 6,
+    "total": 6,
+    "columns": [
+     "step",
+     "says",
+     "changes",
+     "stopped by",
+     "link"
+    ],
+    "ids": [
+     "drafted",
+     "judge",
+     "reviewer",
+     "stopped",
+     "written",
+     "you"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | goal events-explained | funnel",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | goal model-fits | proposals",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 12,
+    "of": "proposals",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "kind",
+     "title",
+     "reason",
+     "diff",
+     "actions"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | goal model-fits | proposals",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | as process",
+   "kind": "runs",
+   "today": {
+    "shape": "process",
+    "parts": 8,
+    "nodes": [
+     "p:task:$",
+     "p:task:^",
+     "p:task:activating",
+     "p:task:deactivating",
+     "p:task:deprovisioning",
+     "p:task:pending",
+     "p:task:provisioning",
+     "p:task:running",
+     "p:task:stopped",
+     "p:task:stopping"
+    ],
+    "projections": [
+     "task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | as process",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "differs",
+   "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | assist",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "assist",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "role",
+     "candidate",
+     "rung",
+     "phase",
+     "state",
+     "said",
+     "decision",
+     "why",
+     "you",
+     "agree",
+     "agreement"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | assist",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | associations | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "associations",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "association",
+     "role",
+     "projection",
+     "way",
+     "count",
+     "cardinality",
+     "source",
+     "declared",
+     "item",
+     "said",
+     "state",
+     "facts",
+     "more",
+     "link"
+    ],
+    "ids": [
+     "runs · ergostat.run · 1 (field ergostat.run.item)",
+     "sessions · session · 1 (field session.task)"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | associations | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | buckets",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "buckets",
+    "rows": 14,
+    "total": 14,
+    "columns": [
+     "time",
+     "kind",
+     "events",
+     "size",
+     "total"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | item $item | items | buckets",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | caused",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "caused",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "item",
+     "projection",
+     "name",
+     "state",
+     "what",
+     "source",
+     "type",
+     "caused",
+     "events",
+     "hops",
+     "first",
+     "last",
+     "way",
+     "link"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | caused",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | causes",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "causes",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "item",
+     "projection",
+     "name",
+     "state",
+     "what",
+     "source",
+     "type",
+     "caused",
+     "events",
+     "hops",
+     "first",
+     "last",
+     "way",
+     "link"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | causes",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | compare",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "compare",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "state",
+     "took",
+     "now",
+     "visits",
+     "p50",
+     "p90",
+     "stays",
+     "past"
+    ],
+    "ids": [
+     "activating",
+     "pending",
+     "provisioning",
+     "running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | compare",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | events | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 8,
+    "total": 5,
+    "events": 5
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | events | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | fields | as document",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 8,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "taskArn",
+     "cluster",
+     "group",
+     "task_definition",
+     "launch_type",
+     "cpu",
+     "memory",
+     "stop_code",
+     "requested_by",
+     "account",
+     "region"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | fields | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | lineage",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "lineage",
+    "rows": 12,
+    "total": 12,
+    "columns": [
+     "field",
+     "value",
+     "set by",
+     "kind",
+     "rung",
+     "event",
+     "as",
+     "run",
+     "when",
+     "changes",
+     "why",
+     "declared",
+     "seen",
+     "link",
+     "declared by"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "cpu",
+     "group",
+     "launch_type",
+     "memory",
+     "region",
+     "requested_by",
+     "state",
+     "stop_code",
+     "taskArn",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | lineage",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | next",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "next",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "state",
+     "share",
+     "moves",
+     "finished",
+     "from"
+    ],
+    "ids": [
+     "deactivating"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | next",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | numbers",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "numbers",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "time",
+     "field",
+     "value",
+     "unit"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | numbers",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | placed",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "placed",
+    "rows": 6,
+    "total": 6,
+    "columns": [
+     "field",
+     "value",
+     "as",
+     "placed"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "group",
+     "region",
+     "requested_by",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | placed",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | readers",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "readers",
+    "rows": 14,
+    "total": 14,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "why",
+     "now",
+     "when",
+     "state",
+     "stuck at",
+     "system",
+     "link"
+    ],
+    "ids": [
+     "auxiliary.oldest-task-running",
+     "block.stopper",
+     "flow.tasks-activating-to-running",
+     "flow.tasks-arrived",
+     "flow.tasks-pending-to-activating",
+     "flow.tasks-provisioning-to-pending",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time",
+     "loop.tasks-activating",
+     "loop.tasks-pending",
+     "loop.tasks-provisioning",
+     "loop.tasks-running",
+     "loop.tasks-running-held",
+     "stock.tasks-running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | readers",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | refused",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "refused",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "time",
+     "type",
+     "form",
+     "why",
+     "event",
+     "link"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | refused",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | relations",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "relations",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "relation",
+     "rule",
+     "way",
+     "other",
+     "name",
+     "title",
+     "projection",
+     "state",
+     "done",
+     "waiting",
+     "waiting on",
+     "waits on"
+    ],
+    "ids": [
+     "sessions"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | relations",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | steps",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "steps",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "n",
+     "step",
+     "status",
+     "first",
+     "last",
+     "by",
+     "state"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | steps",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | with relations | spans",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "spans",
+    "rows": 8,
+    "total": 8,
+    "columns": [
+     "state",
+     "start",
+     "end",
+     "by",
+     "source",
+     "why",
+     "moved",
+     "event",
+     "item",
+     "via",
+     "bad"
+    ],
+    "ids": [
+     "activating",
+     "pending",
+     "provisioning",
+     "ran",
+     "running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | with relations | spans",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | with runs, sessions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "projection",
+     "via",
+     "from",
+     "state",
+     "first",
+     "last"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | item $item | items | with runs, sessions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | writers",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "writers",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "writer",
+     "kind",
+     "rung",
+     "types",
+     "events",
+     "moves",
+     "fields",
+     "runs",
+     "first",
+     "last",
+     "why",
+     "goal",
+     "declared",
+     "link"
+    ],
+    "ids": [
+     "ecs-feed",
+     "stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | writers",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | questions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "questions",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "question",
+     "link",
+     "by"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | questions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | sessions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "sessions",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost"
+    ],
+    "ids": [
+     "session/dev-t1"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | sessions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.drafter | sessions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "sessions",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost"
+    ],
+    "ids": [
+     "session/drafter-d7c1",
+     "session/drafter-e02b"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.drafter | sessions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.drafter, block.stopper | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "block.drafter",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.drafter, block.stopper | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.ecs-feed | events | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 8698,
+    "events": 200
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.ecs-feed | events | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.ecs-feed | events | where type = aws.eventbridge | as log",
+   "kind": "runs",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 8698,
+    "events": 200
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.ecs-feed | events | where type = aws.eventbridge | as log",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep goal.tasks-running-held | definition | as document",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "tasks-running-held:\n  stock: tasks-running\n  hold: \"<= 10\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks in running, at most 10\"\n  on-delay: 10m           # missed this long: goal.delayed, a bad event on an item's timeline (Story 5)"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | keep goal.tasks-running-held | definition | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | open all | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 170,
+    "nodes": {
+     "n": 71,
+     "sha1": "3d1aef88cb684b0c"
+    }
+   },
+   "unstable": [],
+   "rewrite": "all | open all | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "field",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "check",
+     "says"
+    ],
+    "ids": [
+     "time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projection ergostat.unexplained | items | where state = sent-back | follow change | field review.findings",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection session | items | follow task",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "first",
+     "last"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projection session | items | follow task",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | sessions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 170,
+    "of": "sessions",
+    "rows": 7,
+    "total": 7,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | sessions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | compared | where agreed = disagreed",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "compared",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "time",
+     "item",
+     "incumbent",
+     "candidate",
+     "agreed",
+     "differed",
+     "incumbent run",
+     "candidate run",
+     "role",
+     "by",
+     "phase"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | compared | where agreed = disagreed",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | made",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "made",
+    "rows": 5,
+    "total": 5,
+    "columns": [
+     "projection",
+     "item",
+     "name",
+     "title",
+     "about",
+     "state",
+     "events",
+     "first",
+     "last",
+     "run",
+     "block",
+     "n"
+    ],
+    "ids": [
+     "ergostat.model-change",
+     "session"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | made",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+  },
+  {
+   "query": "all | where kind = block | runs",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 17,
+    "of": "runs",
+    "rows": 9,
+    "total": 9,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "ended",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
+     "asked",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | blocks | runs",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = goal | sort name",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 6,
+    "of": "parts",
+    "rows": 6,
+    "total": 6,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "goal.events-explained",
+     "goal.model-fits",
+     "goal.requests-handled",
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | goals | sort name",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "changes",
+   "expect": "slice",
+   "why": "no as on a slice renders the whole slice, bounded, on the Query page (12, D8)",
+   "rewrite_today": "unsupported: a bare slice: no as (12)"
+  },
+  {
+   "query": "chirp | around stock.tasks-running within 1 | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 31,
+    "nodes": [
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-running-to-deactivating",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-running",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | around stock.tasks-running within 1 | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 54,
+    "nodes": [
+     "cloud:tasks-arrived:in",
+     "desired:tasks-provisioning-held",
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-arrived",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-deprovisioning-to-stopped",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-provisioning-to-pending",
+     "flow:tasks-running-to-deactivating",
+     "flow:tasks-stopping-to-deprovisioning",
+     "gap:tasks-provisioning-held",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | as process",
+   "kind": "runs",
+   "today": {
+    "shape": "process",
+    "parts": 54,
+    "nodes": [
+     "p:task:$",
+     "p:task:^",
+     "p:task:activating",
+     "p:task:deactivating",
+     "p:task:deprovisioning",
+     "p:task:pending",
+     "p:task:provisioning",
+     "p:task:running",
+     "p:task:stopped",
+     "p:task:stopping"
+    ],
+    "projections": [
+     "task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | as process",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | connecting stock.tasks-provisioning, stock.tasks-running | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 7,
+    "nodes": [
+     "flow:tasks-activating-to-running",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-provisioning-to-pending",
+     "stock:tasks-activating",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stub:cut:flow.tasks-arrived",
+     "stub:cut:flow.tasks-pending-to-deprovisioning",
+     "stub:cut:flow.tasks-running-to-deactivating"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | connecting stock.tasks-provisioning, stock.tasks-running | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | drop edges information | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 54,
+    "nodes": [
+     "cloud:tasks-arrived:in",
+     "desired:tasks-provisioning-held",
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-arrived",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-deprovisioning-to-stopped",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-provisioning-to-pending",
+     "flow:tasks-running-to-deactivating",
+     "flow:tasks-stopping-to-deprovisioning",
+     "gap:tasks-provisioning-held",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | drop edges information | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | drop where kind = parameter | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 46,
+    "nodes": [
+     "cloud:tasks-arrived:in",
+     "desired:tasks-provisioning-held",
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-arrived",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-deprovisioning-to-stopped",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-provisioning-to-pending",
+     "flow:tasks-running-to-deactivating",
+     "flow:tasks-stopping-to-deprovisioning",
+     "gap:tasks-provisioning-held",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | drop parameters | as dynamics",
+   "rules": [
+    "drop where kind = X -> drop X"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | alarms",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "alarms",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "time",
+     "alarm",
+     "by",
+     "cleared",
+     "link",
+     "bad"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "chirp | goal tasks-running-held | alarms",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | as control",
+   "kind": "runs",
+   "today": {
+    "shape": "control",
+    "parts": 9,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | as document",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "goal"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | as response",
+   "kind": "runs",
+   "today": {
+    "shape": "response",
+    "parts": 9
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | as response",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | crossings",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "crossings",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "time",
+     "crossing",
+     "value",
+     "how far",
+     "link"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "chirp | goal tasks-running-held | crossings",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | decisions",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "decisions",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "decision",
+     "count",
+     "link"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | decisions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | inbox",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "inbox",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "state",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
+     "title",
+     "verbs",
+     "root"
+    ],
+    "ids": [
+     "ergostat.inbox/change/d4e8a7"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | inbox",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | parts",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "n",
+     "kind",
+     "name",
+     "mode",
+     "agent",
+     "rung",
+     "filled",
+     "last",
+     "reading",
+     "stops",
+     "stop"
+    ],
+    "ids": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | parts",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | goal tasks-running-held | steps",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 9,
+    "of": "steps",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "step",
+     "says",
+     "stuck",
+     "first",
+     "stops",
+     "link",
+     "word"
+    ],
+    "ids": [
+     "block"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goal tasks-running-held | steps",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | keep stock.tasks-running, stock.tasks-pending | as points",
+   "kind": "runs",
+   "today": {
+    "shape": "points",
+    "parts": 2
+   },
+   "unstable": [],
+   "rewrite": "chirp | keep stock.tasks-running, stock.tasks-pending | as points",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | loop B1 | as dynamics",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 5,
+    "nodes": [
+     "flow:tasks-running-to-deactivating",
+     "stock:tasks-deactivating",
+     "stock:tasks-running",
+     "stub:cut:flow.tasks-activating-to-running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | loop B1 | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | loops",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "loops",
+    "rows": 9,
+    "total": 9,
+    "columns": [
+     "loop",
+     "name",
+     "polarity",
+     "closes",
+     "drawn",
+     "parts",
+     "goals",
+     "systems",
+     "link"
+    ],
+    "ids": [
+     "B1",
+     "B10",
+     "B11",
+     "B12",
+     "B13",
+     "B14",
+     "B15",
+     "B21",
+     "B9"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | feedback",
+   "rules": [
+    "loops (a listing) -> feedback"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "unsupported: feedback (new)"
+  },
+  {
+   "query": "chirp | path stock.tasks-provisioning to stock.tasks-running | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 7,
+    "of": "parts",
+    "rows": 7,
+    "total": 7,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "flow.tasks-activating-to-running",
+     "flow.tasks-pending-to-activating",
+     "flow.tasks-provisioning-to-pending",
+     "stock.tasks-activating",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | path stock.tasks-provisioning to stock.tasks-running | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | as process",
+   "kind": "runs",
+   "today": {
+    "shape": "process",
+    "parts": 20,
+    "nodes": [
+     "p:task:$",
+     "p:task:^",
+     "p:task:activating",
+     "p:task:deactivating",
+     "p:task:deprovisioning",
+     "p:task:pending",
+     "p:task:provisioning",
+     "p:task:running",
+     "p:task:stopped",
+     "p:task:stopping"
+    ],
+    "projections": [
+     "task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | as process",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "differs",
+   "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | as schema",
+   "kind": "runs",
+   "today": {
+    "shape": "schema",
+    "parts": 20,
+    "of": null,
+    "rows": 12,
+    "total": null,
+    "columns": [
+     "field",
+     "type",
+     "key",
+     "computed",
+     "declared",
+     "values",
+     "filled",
+     "distinct",
+     "empty",
+     "spread",
+     "commonest",
+     "fold",
+     "description",
+     "from",
+     "unit",
+     "holds",
+     "not its type"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "cpu",
+     "group",
+     "launch_type",
+     "memory",
+     "region",
+     "requested_by",
+     "state",
+     "stop_code",
+     "taskArn",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | as schema",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | counted | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "counted",
+    "rows": 33,
+    "total": 33,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "why",
+     "system",
+     "state",
+     "link",
+     "stuck at"
+    ],
+    "ids": [
+     "auxiliary.oldest-task-running",
+     "block.stopper",
+     "flow.tasks-activating-to-running",
+     "flow.tasks-arrived",
+     "flow.tasks-deactivating-to-stopping",
+     "flow.tasks-deprovisioning-to-stopped",
+     "flow.tasks-pending-to-activating",
+     "flow.tasks-pending-to-deprovisioning",
+     "flow.tasks-provisioning-to-pending",
+     "flow.tasks-running-to-deactivating",
+     "flow.tasks-stopping-to-deprovisioning",
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time",
+     "loop.tasks-activating",
+     "loop.tasks-deactivating",
+     "loop.tasks-deprovisioning",
+     "loop.tasks-pending",
+     "loop.tasks-pending via tasks-pending-to-deprovisioning",
+     "loop.tasks-provisioning",
+     "loop.tasks-running",
+     "loop.tasks-running-held",
+     "loop.tasks-stopping",
+     "state.dead",
+     "state.leased",
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-deprovisioning",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running",
+     "stock.tasks-stopped",
+     "stock.tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | counted | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | definition",
+   "kind": "runs",
+   "today": {
+    "shape": "document",
+    "parts": 20,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "query: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | definition",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | fields | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "fields",
+    "rows": 12,
+    "total": 12,
+    "columns": [
+     "field",
+     "type",
+     "key",
+     "distinct",
+     "empty"
+    ],
+    "ids": [
+     "account",
+     "cluster",
+     "cpu",
+     "group",
+     "launch_type",
+     "memory",
+     "region",
+     "requested_by",
+     "state",
+     "stop_code",
+     "taskArn",
+     "task_definition"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | fields | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | items | first 10",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "items",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "id",
+     "state",
+     "first",
+     "last"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/a33bbef71bd2b042b6056ad1df175be0",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/c3fdef3b713debc69447c87641952017",
+     "arn:aws:ecs:eu-west-1:222222222222:task/prod/7fcf45400ddfd5ec4c5e22f47bd71aa0",
+     "arn:aws:ecs:eu-west-1:222222222222:task/prod/b68359671aa8ccc9dd0574e9e50e117a",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/8d3ed655702260229b56e438b132afc3",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/021dcb88c30ad21a54645c7d2eadb0da",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/9892272c5ae57e2787ec7548bd625b31"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | items | first 10",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | kinds | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "kinds",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "kind",
+     "when",
+     "moves to",
+     "writes",
+     "events"
+    ],
+    "ids": [
+     "(the remainder)",
+     "run-requested",
+     "state-changed",
+     "stop-requested"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | kinds | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | moves | as graph",
+   "kind": "runs",
+   "today": {
+    "shape": "graph",
+    "parts": 20
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | moves | as graph",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | readers | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "readers",
+    "rows": 33,
+    "total": 33,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "why",
+     "now",
+     "when",
+     "state",
+     "stuck at",
+     "system",
+     "link"
+    ],
+    "ids": [
+     "auxiliary.oldest-task-running",
+     "block.stopper",
+     "flow.tasks-activating-to-running",
+     "flow.tasks-arrived",
+     "flow.tasks-deactivating-to-stopping",
+     "flow.tasks-deprovisioning-to-stopped",
+     "flow.tasks-pending-to-activating",
+     "flow.tasks-pending-to-deprovisioning",
+     "flow.tasks-provisioning-to-pending",
+     "flow.tasks-running-to-deactivating",
+     "flow.tasks-stopping-to-deprovisioning",
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time",
+     "loop.tasks-activating",
+     "loop.tasks-deactivating",
+     "loop.tasks-deprovisioning",
+     "loop.tasks-pending",
+     "loop.tasks-pending via tasks-pending-to-deprovisioning",
+     "loop.tasks-provisioning",
+     "loop.tasks-running",
+     "loop.tasks-running-held",
+     "loop.tasks-stopping",
+     "state.dead",
+     "state.leased",
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-deprovisioning",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running",
+     "stock.tasks-stopped",
+     "stock.tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | readers | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | states | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "states",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "state",
+     "step",
+     "stage",
+     "items now",
+     "median stay",
+     "p90 stay",
+     "arrivals",
+     "wip",
+     "stay",
+     "finished"
+    ],
+    "ids": [
+     "activating",
+     "deactivating",
+     "dead",
+     "deprovisioning",
+     "leased",
+     "pending",
+     "provisioning",
+     "running",
+     "stopped",
+     "stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | states | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | writers | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "writers",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "writer",
+     "kind",
+     "rung",
+     "types",
+     "events",
+     "moves",
+     "fields",
+     "runs",
+     "first",
+     "last",
+     "why",
+     "goal",
+     "declared",
+     "link"
+    ],
+    "ids": [
+     "ecs-feed",
+     "stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | writers | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = goal | show state | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "state"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | goals | show state | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock",
+   "kind": "runs",
+   "today": {
+    "shape": "dynamics",
+    "parts": 8,
+    "nodes": [
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "changes",
+   "expect": "slice",
+   "why": "no as on a slice renders the whole slice, bounded, on the Query page (12, D8)",
+   "rewrite_today": "unsupported: a bare slice: no as (12)"
+  },
+  {
+   "query": "chirp | where kind = stock | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 8,
+    "series": [
+     "stock.tasks-activating:level",
+     "stock.tasks-deactivating:level",
+     "stock.tasks-deprovisioning:level",
+     "stock.tasks-pending:level",
+     "stock.tasks-provisioning:level",
+     "stock.tasks-running:level",
+     "stock.tasks-stopped:level",
+     "stock.tasks-stopping:level"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | sort -level | show name | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "parts",
+    "rows": 8,
+    "total": 8,
+    "columns": [
+     "id",
+     "name"
+    ],
+    "ids": [
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-deprovisioning",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running",
+     "stock.tasks-stopped",
+     "stock.tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | sort -level | show name | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | as document",
+   "kind": "fails",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 8: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | as log",
+   "kind": "fails",
+   "today": {
+    "error": "as log draws the record's events: expand to them first (| events)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | as log",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | items | as dynamics",
+   "kind": "fails",
+   "today": {
+    "error": "as dynamics draws parts: it comes before the rows are expanded"
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | items | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | stays",
+   "kind": "fails",
+   "today": {
+    "error": "stays follows items: projection NAME | items | stays"
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | stays",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | show nope | as table",
+   "kind": "fails",
+   "today": {
+    "error": "nope is not a reading of these parts (level, unit)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | show nope | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where color = red | as table",
+   "kind": "fails",
+   "today": {
+    "error": "color is not a property of a part (kind, name, in, scope, internal, rung, daemon, inferred, state, system, id)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | where color = red | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | keep stock.nope | as table",
+   "kind": "fails",
+   "today": {
+    "error": "stock.nope is not a part of the model"
+   },
+   "unstable": [],
+   "rewrite": "chirp | keep stock.nope | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | keep where kind = stock",
+   "kind": "fails",
+   "today": {
+    "error": "keep names parts; a filter is its own step, where (revision 4), not 'where'"
+   },
+   "unstable": [],
+   "rewrite": "chirp | keep where kind = stock",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "slice",
+   "why": "no as on a slice renders the whole slice, bounded, on the Query page (12, D8)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | as blocks",
+   "kind": "fails",
+   "today": {
+    "error": "as blocks is as control now: as names a data shape"
+   },
+   "unstable": [],
+   "rewrite": "chirp | as blocks",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = goal | show state | as heatmap",
+   "kind": "fails",
+   "today": {
+    "error": "heatmap is a kind of panel that draws several shapes: write the one you want, as table, as points or as graph, and choose Heatmap to draw it"
+   },
+   "unstable": [],
+   "rewrite": "chirp | goals | show state | as heatmap",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | items | where events > soon",
+   "kind": "fails",
+   "today": {
+    "error": "< > <= >= compare a number or a duration (5, 1.5, 30s, 5m, 2h, 1d), not 'soon'"
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | items | where events > soon",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | where name > 3 | as table",
+   "kind": "fails",
+   "today": {
+    "error": "name is not a number or a duration ('tasks-pending'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | where name > 3 | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$nope | as table",
+   "kind": "fails",
+   "today": {
+    "error": "$nope has no value here: the page has no word nope and the dashboard no variable nope (the page's words: system, projection, item, agent, goal, session; or a variable)"
+   },
+   "unstable": [],
+   "rewrite": "$nope | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | keep block.$agent | as table",
+   "kind": "fails",
+   "today": {
+    "error": "a part goes here, its kind and its name (stock.NAME, flow.NAME, auxiliary.NAME, ...), not 'block.'"
+   },
+   "unstable": [],
+   "rewrite": "all | keep block.$agent | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block | events | where type = aws.eventbridge | as series",
+   "kind": "fails",
+   "today": {
+    "error": "as series counts each block's events whole: a where on them is not counted yet"
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | events | where type = aws.eventbridge | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | projection task | items | show cluster | as distribution",
+   "kind": "fails",
+   "today": {
+    "error": "as distribution spreads a number, and these rows hold none (id, cluster)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | projection task | items | show cluster | as distribution",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "chirp | where kind = stock | as points",
+   "kind": "fails",
+   "today": {
+    "error": "as points pairs two readings over the window, X then Y; these parts have 8 (keep two parts, or show two readings of one)"
+   },
+   "unstable": [],
+   "rewrite": "chirp | stocks | as points",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  }
+ ]
+}

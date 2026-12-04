@@ -24,7 +24,11 @@ def story1_world(dest: Path) -> World:
     p = story1.build(dest / "chirp", now, held=True)
     values = {"system": "chirp", "item": story1.worked_task(p), "session": story1.WORKED, "agent": "drafter",
               "goal": "tasks-running-held", "projection": "task"}
-    return World("story1", p, Live(p), now, now - 900, now + 5, values)
+    w = World("story1", p, Live(p), now, now - 960, now + 5, values)     # (the run started 900 s ago: none on the edge)
+    from .adapter import run
+    runs = run("all | goal tasks-running-held | runs | as table", w, written=True)["rows"]
+    w.values["run"] = max(runs, key=lambda r: r[2])[0]          # (the latest run: its id is the record's own)
+    return w
 
 
 def generated_world(seed: int, dest: Path) -> World | None:
