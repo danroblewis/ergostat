@@ -1,9 +1,11 @@
-# Story 15: designing a loop step by step, and seeing what each step does
+# Story 16: designing a loop step by step, and seeing what each step does
 
 Status: **built as a prototype ahead of approval** (2026-12-04), at the owner's instruction of that day;
 the mockup is **pending the owner's approval**. The feature:
 [docs/proposals/designing-loops-step-by-step.md](../proposals/designing-loops-step-by-step.md); its Design Bible
 additions: [docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md).
+
+Tests: tests/test_loop_design_moves.py, tests/test_loop_design_query.py, tests/test_loop_design_record.py, tests/test_loop_design_structure.py, tests/test_loop_design_test.py, tests/test_react_pages.py::test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step
 
 **Who:** the owner, at the CLI or on a loop design's page; an AI agent through MCP; ergostat's program designer when
 the owner runs it.
@@ -30,3 +32,19 @@ changes until the owner adopts. No new component.
 | 7 | `ergostat loop-design new backlog --goal backlog-low --reduce`, then `expand` twice | my own backlog loop stripped to its controller and valve, then its limit and its delay put back, each step's effect seen | What does each part of my real loop do? |
 | 8 | an AI agent designs `tonight-ai` through MCP | its steps on the page beside mine, each with its rung and why | Does an AI design as well as I do, and how? |
 | 9 | `ergostat loop-design adopt tonight --print` | the blocks to put in the model, without the test or the reality; a warning when the valve must read its rate | How do I take this into my model? |
+
+## What this asks of a model
+
+For modelling agents (`ergostat help stories 16`), so a structural change keeps `--reduce` and `adopt` possible:
+
+- **Each goal is held by one loop, with its setpoint and tolerance** (docs/MODELLING-WELL.md section 2, *One goal per
+  loop, with a clear setpoint and tolerance*), so `loop-design new NAME --goal G --reduce` finds the loop it reduces
+  and the test judges against the goal's own numbers.
+- **The blocks between the controller and the valve are built-ins written in order** (a limit, a delay), each with
+  `out:` (docs/MODELLING-WELL.md section 2, *Steps are actuators, each with `out:`*), so reduce takes them out and
+  `expand` puts them back one step at a time, with the model's own values.
+- **Each input flow has a declared `rate:`**, and a valve's flow its equation where it has one (docs/MODELLING-WELL.md
+  section 1, *Every flow gets an equation*): reduce reads declared values only, and says it when it falls back to 1
+  or to an ideal valve.
+- **A block that both decides and acts has a declared `law:`** when it can, so the test can run it; otherwise it needs
+  a stand-in, listed as one and never adopted (invariant 11).

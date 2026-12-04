@@ -4,7 +4,7 @@
 > (The owner, away until 6 pm on 2026-12-04, asked for a working prototype built completely; this proposal was written
 > and reviewed by the Bible's 4.4 before it is built (section 6), and stays a proposal until the owner decides.) The
 > feature: [docs/proposals/designing-loops-step-by-step.md](../../proposals/designing-loops-step-by-step.md); its story:
-> [docs/stories/15-designing-a-loop-step-by-step.md](../../stories/15-designing-a-loop-step-by-step.md).
+> [docs/stories/16-designing-a-loop-step-by-step.md](../../stories/16-designing-a-loop-step-by-step.md).
 >
 > **After the verifier's review (2026-12-04, later):** the item page's head is now asked of the design at the step
 > shown (`all | definition | show name, goal, shown, said, by, rung, verdict_said | as document`, with the binding:

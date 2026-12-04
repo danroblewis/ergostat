@@ -2,7 +2,7 @@
 
 *Proposal, 2026-12-04, revised the same day after two reviews (section 18 answers each finding). Status: **to be
 built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.** The user
-story is [docs/stories/15-designing-a-loop-step-by-step.md](../stories/15-designing-a-loop-step-by-step.md); the
+story is [docs/stories/16-designing-a-loop-step-by-step.md](../stories/16-designing-a-loop-step-by-step.md); the
 page's mockup (section 9) is **pending the owner's approval**. The Design Bible additions are written apart, in
 [docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md): no new component and no new shape, but a
 real change to the query surface (a query binding, four model-query steps, a write endpoint) and two options on C3.*
@@ -767,7 +767,7 @@ reading puts a goal off (stage 5 checks `ergostat run --foreground` starts clean
 | `ergostat/web/ui/src/lib/designs/current.json` | changed | the dashboards `loop-designs` and `loop-design` |
 | `ergostat/web/ui/src/lib/timechart.ts` and C3's series drawing | changed | `x: elapsed` (axis, readout, crosshair; `SHARED_AXIS` kept to panels of the same clock) and `ink: light` |
 | `docs/SPEC.md`, `NOTES.md` | changed | a section *Designing a loop*; the words of section 2, built as a prototype ahead of approval |
-| `docs/stories/15-designing-a-loop-step-by-step.md` | new (with this revision) | the user story |
+| `docs/stories/16-designing-a-loop-step-by-step.md` | new (with this revision) | the user story |
 | `examples/loop-design/` | new | section 12 |
 
 The engine itself does not change; `closedloop` does (4.2), and every closed-loop projection gains the fixes.
@@ -906,7 +906,7 @@ finding, and where it went.
 14. *The Bible proposal understates.* Agreed: elapsed time is S1's existing numeric x, drawn by a C3 option `x:
     elapsed`; the endpoint and query steps are named as a change to the query surface; the step before is drawn in a
     light ink, not dashed (Bible proposal, revised).
-15. *The page process.* Agreed: the story is written (docs/stories/15); the mockup is marked pending; screenshots on
+15. *The page process.* Agreed: the story is written (docs/stories/16); the mockup is marked pending; screenshots on
     the example and on an aws-sim copy (9.4).
 16. *Words collide.* Agreed: `loop-design` everywhere (2).
 17. *The file needs a guard.* Agreed: `loop-design:` in place of `name:`, a `.loop-design.yaml` suffix, a test that
