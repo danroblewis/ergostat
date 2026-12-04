@@ -233,13 +233,17 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
     for d in found:
         k = d["key"]
         was = drafts.get(k) or {}
-        if was.get("state") == "proposed" and d["what"] == "stocks" and d.get("raw") and not d.get("fitted") \
-                and not was.get("fitted") and _said(d.get("raw")) != _said(was.get("raw")) and _widened_under(p, was):
+        fitted = bool(d.get("fitted") or was.get("fitted"))
+        if was.get("state") == "proposed" and d["what"] == "stocks" and d.get("raw") and _widened_under(p, was) \
+                and (_shape(d.get("raw")) != _shape(was.get("raw")) if fitted else _said(d.get("raw")) != _said(was.get("raw"))):
+            # (one with a fitted law was fitted on record the change it replaces is held out on: it starts afresh, its
+            # own record held out from now; one that fits nothing is held out since the change it replaces was made)
             put(p, k, "found", {"what": d["what"], "says": d["says"], "projection": d.get("projection"),
                                 "why": "found again on its projection as another change widened it: redrafted, "
-                                       "held out since the change it replaces was made"})
+                                       + ("held out from now (its law fitted on the record)" if fitted else
+                                          "held out since the change it replaces was made")})
             drafts[k] = {**was, "state": "found", "says": d["says"], "raw": d["raw"], "seq": seq, "read": len(evs),
-                         "replaces": was.get("change")}
+                         "replaces": was.get("change"), "afresh": fitted, "fitted": d.get("fitted")}
             out["found"] += 1
             continue
         if was.get("state") in ("proposed", "written"):
@@ -282,6 +286,21 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
 def _said(raw) -> str:
     import json
     return json.dumps((raw or {}).get("edit"), sort_keys=True, default=str)
+
+
+def _shape(raw) -> str:
+    """What a stocks draft's edit adds, without its words or its laws' numbers: each part's section, name, ends and
+    sensor (a law refitted on more record is the same structure; a flow added or gone is another)."""
+    import json
+    out = []
+    for e in (raw or {}).get("edit") or []:
+        if not isinstance(e, dict):
+            continue
+        for x in [e, *(e.get("more") or [])]:
+            st = x.get("set") or {}
+            out.append((e.get("add"), x.get("name"), st.get("from"), st.get("to"),
+                        json.dumps(st.get("sensor"), sort_keys=True, default=str)))
+    return json.dumps(sorted(out, key=str), default=str)
 
 
 def _widened_under(p, draft: dict) -> bool:
@@ -334,18 +353,22 @@ def propose(p, submit: bool = True) -> dict:
             continue
         old = stored.get(str(d.get("replaces") or "").removeprefix(f"{pr.MODEL_CHANGE}/")) or {} \
             if d.get("replaces") else {}
-        since = old.get("made") if old.get("status") == "pending" and old.get("state") not in pr.JUDGED else None
+        live = old.get("status") == "pending" and old.get("state") not in pr.JUDGED
+        since = old.get("made") if live and not d.get("afresh") else None
         try:
             raw = several_raw(p, d, k) if d.get("proj") else d["raw"]
             got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "structure-writer", raw,
                             run=os.environ.get("ERGOSTAT_RUN") or None, held_since=since)
         except Exception as e:                           # noqa: BLE001 - one that cannot be made is said, the rest go on
             got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
-        if got.get("status") == "proposed" and since:    # the redraft held out since the one it replaces was made
-            pr.event(p, old["id"], "superseded", {"why": f"redrafted on its projection as it is now: "
-                                                         f"{pr.item_of(got['id'])}, held out since this was made",
+        if got.get("status") == "proposed" and live:     # the redraft (held out since the one it replaces was made,
+            pr.event(p, old["id"], "superseded", {"why": f"redrafted on its projection as it is now: "   # or afresh)
+                                                         f"{pr.item_of(got['id'])}, held out "
+                                                         + ("from now (its law refitted)" if not since else
+                                                            "since this was made"),
                                                   "replaced_by": got["id"]})
         d.pop("replaces", None)
+        d.pop("afresh", None)
         if got.get("status") == "proposed":
             put(p, k, "proposed", {"change": pr.item_of(got["id"]), "why": f"proposed to the judge: {got.get('title')}"})
             d.update(state="proposed", change=got["id"])

@@ -890,3 +890,47 @@ stocks:
     monkeypatch.setattr(ft, "pairs", lambda spec_, data, run, ref: [(i, 1.0, 1.0) for i in range(6)])
     run = SimpleNamespace(how=[f"stock.{n}" for n in spec.stocks])
     assert set(jd.readings(spec, None, run)) == {"stock.waiting-jobs"}
+
+
+def test_a_fitted_stocks_change_carried_over_a_widening_is_redrafted_afresh(tmp_path, monkeypatch):
+    """The farm live at 10x (2026-12-04, again): its stocks change had a fitted law, and the redraft passed it by; the
+    change carried over the heal that added job.cancelled and job.failed stayed undecided all run (66%, bound -326% to
+    459%), its replay drifting from the record by every job that left started for failed. Found again there with
+    another flow, a fitted draft replaces it held out from now (its law was fitted on the record the old change is
+    held out on); refitted alone (the same parts), it is left under test."""
+    import copy
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import proposals as pr
+    p = project(tmp_path, JOBS + "parameters:\n  elsewhere: {value: 3, unit: 1}\n")
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    st = {**st, "fitted": True}
+    m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
+    out = im.submit(p, "structure-writer", st["raw"], at=1000.0)
+    m3._keep(p, {st["key"]: {"state": "proposed", "says": st["says"], "raw": st["raw"], "what": "stocks",
+                             "projection": "job", "change": pr.item_of(out["id"]), "fitted": True}})
+    y = tmp_path / "ergostat.yaml"
+    y.write_text(y.read_text().replace("values: [submitted, started, finished]", "values: [submitted, started, finished, failed]")
+                 .replace("      finished: {when", "      failed: {when: type == 'job.failed', job: data.job, "
+                          "state: set('failed')}\n      finished: {when").replace("value: 3", "value: 4"))
+    p = Project(mdl.load(tmp_path))
+    assert pr.supersede(p, p.model.spec) == [] and pr.stored(p)[out["id"]]["widened"]
+    refit = copy.deepcopy(st)
+    refit["raw"]["edit"][0]["set"]["description"] += " (refitted)"
+    again = copy.deepcopy(st)
+    fl = next(e for e in again["raw"]["edit"] if e.get("add") == "flows")
+    fl.setdefault("more", []).append({"name": "job-started-to-failed", "set": {
+        "from": "job-started", "sensor": {"projection": "job", "entering": "failed", "over": "1h"}}})
+    monkeypatch.setattr(m3, "infer", lambda *a, **k: ({"stocks": {}}, [], None))
+    monkeypatch.setattr(dd, "summary", lambda m: {k: 0 for k in ("stocks", "flows", "loops", "cascades", "dormant", "bits")})
+    monkeypatch.setattr(dd, "record_drafts", lambda *a, **k: [])
+    monkeypatch.setattr(dd, "drafts", lambda m, spec: [refit])
+    assert m3.find(p, 1000, 1.25)["found"] == 0                  # refitted alone: the same structure, left under test
+    monkeypatch.setattr(dd, "drafts", lambda m, spec: [again])
+    assert m3.find(p, 1000, 1.25)["found"] == 1
+    assert m3.propose(p)["proposed"] == 1
+    was = pr.changes(p)[out["id"]][1]
+    assert pr.changes(p)[out["id"]][0] == "superseded" and "from now" in was["why"], was
+    new = next(x for x in pr.stored(p).values() if x["id"] != out["id"])
+    assert new["made"] > 1000.0
