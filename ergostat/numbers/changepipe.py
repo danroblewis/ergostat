@@ -117,11 +117,21 @@ def churn(p, now: float | None = None) -> float:
 # ---- its class and its cost
 
 def _key(k) -> tuple:
+    """Its key, and each kind of event's key: ``(key, {kind: key})``."""
     try:
         d = k.definition()
     except Exception:                                    # noqa: BLE001 - unreadable: nothing to compare
         return ()
-    return (str(d.get("key")), tuple(sorted((n, str(v.get("key"))) for n, v in (d.get("events") or {}).items())))
+    return (str(d.get("key")), {n: str(v.get("key")) for n, v in (d.get("events") or {}).items()})
+
+
+def _rekeyed(old, new) -> bool:
+    """Its key changed, or the key of a kind of event both have (a kind of event added is no re-key: its objects keep
+    their ids)."""
+    a, b = _key(old), _key(new)
+    if not a or not b:
+        return a != b
+    return a[0] != b[0] or any(b[1][n] != x for n, x in a[1].items() if n in b[1])
 
 
 def _extends(old, new) -> bool:
@@ -153,7 +163,7 @@ def classify(spec, after, x: dict) -> str:
         return "delete"
     if not changed and not removed:                      # new projections only
         return "additive"
-    rekeyed = any(_key(spec.items[n]) != _key(after.items[n]) for n in changed)
+    rekeyed = any(_rekeyed(spec.items[n], after.items[n]) for n in changed)
     olds, news = len(changed) + len(removed), len(changed) + len(added)
     if removed or added:
         if olds > news:

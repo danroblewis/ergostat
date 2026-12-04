@@ -253,3 +253,22 @@ def test_the_owners_own_changes_and_models_without_modelling2_are_not_piped(tmp_
     (tmp_path / "plain").mkdir()
     (tmp_path / "plain" / "ergostat.yaml").write_text("name: t\n")
     assert cp.settings(mdl.load(tmp_path / "plain").spec) is None
+
+
+def test_a_kind_of_event_added_is_additive_and_a_kinds_key_changed_a_rekey(tmp_path):
+    """A projection taking one more kind of event (a healer's rare kind: job.failed) keeps its objects' ids: additive,
+    no window in shadow; a kind it had keyed by another field is a re-key."""
+    p = project(tmp_path)
+    text = (tmp_path / "ergostat.yaml").read_text()
+
+    def after(old: str, new: str):
+        d = tmp_path / f"after{len(list(tmp_path.glob('after*')))}"
+        d.mkdir()
+        (d / "ergostat.yaml").write_text(text.replace(old, new))
+        return mdl.load(d).spec
+    added = after("        state: set('done')\n", "        state: set('done')\n      cancelled:\n"
+                  "        when: type == 'deploy.cancelled'\n        service: data.service\n        state: set('done')\n")
+    assert cp.classify(p.model.spec, added, {}) == "additive"
+    rekeyed = after("        when: type == 'deploy.finished'\n        service: data.service\n",
+                    "        when: type == 'deploy.finished'\n        service: data.svc\n")
+    assert cp.classify(p.model.spec, rekeyed, {}) == "rekey"

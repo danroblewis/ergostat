@@ -21,6 +21,21 @@ on each written projection.
   Only when none restores the score: a re-inference in shadow and a *breaking* change, proposed as a new version
   beside the old (the old retired later): ``breaking`` (here, a key whose format changed, read through a
   normalisation found by its values: the objects cut in two by the new format meet again).
+- **A rare kind of its objects' events** (``kin_see``, ``kin_found``, ``rare_kind``): not a drift. A kind of event
+  one object in fifty ends with (a render that fails) never moves the score past the slack, and never comes five to a
+  window, so neither the CUSUM nor the repair above ever sees it; and the re-inference never redrafts a projection
+  written. Its evidence is kept across windows instead, from the projection's reference sample on: each family the
+  projection does not take, each of its fields' values, which of them are its objects' keys, and which of those
+  objects were *live* when the event came (their last kind of event one objects go on after: not a kind no object
+  ever acted after). Key evidence, as joins.py has it: the field's values contained in its objects' keys (nine in
+  ten, ``ORPHAN_FIELD``), and beyond chance: the objects it names live more often than objects drawn at random from
+  its objects would be (``joins.tail``, the hypergeometric tail, at ``joins.Q``, the live ones most of those named,
+  ``joins.FLOOR``). A field colliding with its keys by chance names objects at any point of their lives (most of them
+  long finished), so it never passes, however much it collides; one whose values are mostly not its keys fails the
+  containment. A family that passes is added as a kind of event keyed by that field, with its own state: a
+  finished one (last) when no object it named acted again, else after the state its objects were in when it came.
+  Proposed by modelling2's healer through the judge, as the repairs above are, with no drift needed; the health
+  sensor counts each such family as a violation (goal no-drift), so the healer runs.
 
 Names never decide: a field is found by its values, as everywhere in projinfer. Standard library only; the projection
 language is read through a compiled kind (``compile(text) -> kind or None``) and ``spec.workbench.fold_all``."""
@@ -45,6 +60,9 @@ KEEP = 20_000         # its objects' keys kept (the newest)
 VALUES = 2_000        # values kept of each field it reads, when written
 ORPHAN_FIELD = 0.9    # orphans of a family naming its objects under one field, at least
 CONTAIN = 0.3         # a new field's values found among the old field's (or its objects' keys), at least
+KIN_FAMILIES = 200    # families it does not take whose evidence is kept (the most events kept, past this)
+KIN_VALUES = 500      # values of each of their fields kept, at most
+KIN_GROW = 1.25       # a rare kind turned away proposed again only once the objects it names grew by a quarter
 PATH = re.compile(r"\bdata(?:\.[A-Za-z_][A-Za-z0-9_]*|\[(?:'[^']*'|\"[^\"]*\")\])+")
 
 
@@ -290,8 +308,57 @@ def _lit(v) -> str:
     return dr.lit(v)
 
 
-def new_kind(body: dict, h: dict, known: set) -> dict | None:
-    """A family the projection does not read whose events name its objects under one field: added."""
+def _or_chain(q: str) -> bool:
+    """Whether query ``q`` is ``(A) or (B) or ...`` (as a draft's is): one more term is put on its end as it is."""
+    depth, top, quote = 0, [], None
+    for ch in q:
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+            continue
+        elif ch == ")":
+            depth -= 1
+            continue
+        if depth == 0:
+            top.append(ch)
+        elif depth < 0:
+            return False
+    rest = "".join(top).replace(" or ", "")
+    return bool(q) and q.startswith("(") and q.endswith(")") and depth == 0 and rest.strip() == ""
+
+
+def _with_kind(body: dict, src, typ, e: str, state: tuple | None = None) -> tuple[dict, str] | None:
+    """The projection with family ``(src, typ)`` read and a kind of event for it keyed by expression ``e``, its state
+    ``state`` (``(expression, the states' values)``) when given: ``(body, the kind's name)``; None when it reads the
+    family already."""
+    keys = key_fields(body)
+    cond = f"source == {_lit(src)} and type == {_lit(typ)}"
+    b = body_of(dump(body))
+    q = str(b.get("query") or "").strip()
+    if cond in q:
+        return None                                   # read already (taken by no kind: not this repair's)
+    b["query"] = f"{q} or ({cond})" if _or_chain(q) else f"({q}) or ({cond})" if q else f"({cond})"
+    evs = b.setdefault("events", {})
+    word = re.sub(r"[^a-z0-9]+", "-", str(typ or "event").rsplit(".", 1)[-1].lower()).strip("-") or "event"
+    kn, i = word, 2
+    while kn in evs:
+        kn, i = f"{word}-{i}", i + 1
+    from . import draft as dr
+    evs[kn] = {"when": cond, keys[0]: dr.texted(e) if any("str(" in str(v.get(keys[0], "")) for v in evs.values()
+                                                       if isinstance(v, dict)) else e}
+    if state is not None:
+        expr, values = state
+        evs[kn]["state"] = expr.format(kind=_lit(kn))
+        b["fields"]["state"]["values"] = [v if v != "{kind}" else kn for v in values]
+    return b, kn
+
+
+def new_kind(body: dict, h: dict, known: set, kin: dict | None = None) -> dict | None:
+    """A family the projection does not read whose events name its objects under one field: added (with its state as
+    the lifecycle shows, ``kin_state``, when its evidence across windows, ``kin``, says it)."""
     keys = key_fields(body)
     if len(keys) != 1:
         return None
@@ -311,23 +378,193 @@ def new_kind(body: dict, h: dict, known: set) -> dict | None:
     if best is None:
         return None
     src, typ, e, n, p = best
-    cond = f"source == {_lit(src)} and type == {_lit(typ)}"
-    b = body_of(dump(body))
-    q = str(b.get("query") or "").strip()
-    if cond in q:
-        return None                                   # read already (taken by no kind: not this repair's)
-    b["query"] = f"({q}) or ({cond})" if q else f"({cond})"
-    evs = b.setdefault("events", {})
-    word = re.sub(r"[^a-z0-9]+", "-", str(typ or "event").rsplit(".", 1)[-1].lower()).strip("-") or "event"
-    kn, i = word, 2
-    while kn in evs:
-        kn, i = f"{word}-{i}", i + 1
-    from . import draft as dr
-    evs[kn] = {"when": cond, keys[0]: dr.texted(e) if any("str(" in str(v.get(keys[0], "")) for v in evs.values()
-                                                       if isinstance(v, dict)) else e}
-    return {"what": "new-kind", "kind": "additive", "text": dump(b),
+    f = ((kin or {}).get("fams") or {}).get(f"{src}\x1f{typ}")
+    got = _with_kind(body, src, typ, e, kin_state(body, f) if f else None)
+    if got is None:
+        return None
+    b, kn = got
+    return {"what": "new-kind", "kind": "additive", "text": dump(b), "families": [[src, typ]],
             "why": f"{n} events of {src} {typ} name its objects under {p} and it does not read them: a kind of event "
                    f"its objects now have, added as {kn}"}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A rare kind of its objects' events: evidence kept across windows (module docstring), no drift needed
+
+
+def _kin(mem: dict) -> dict:
+    return mem.setdefault("kin", {"life": {}, "ends": {}, "fams": {}, "hit": {}})
+
+
+def terminal(kin: dict, kn: str) -> bool:
+    """Whether no object ever acted after an event of kind ``kn`` (seen ending ``LEAST`` objects or more)."""
+    n, after = (kin.get("ends") or {}).get(kn) or [0, 0]
+    return n >= LEAST and after == 0
+
+
+def kin_see(mem: dict, kind, evs: list[dict]) -> None:
+    """One window of events (or the reference sample) read for the families the projection does not take: in time
+    order, each of its objects' last kind of event (``life``), how often each kind is followed by another event of its
+    object (``ends``), and, for each family not taken, each field's values, those naming its objects (``hits``), and
+    those naming objects live then (``live``: their last kind one objects go on after), with the chance of a named
+    object being live then (``share``), the kinds the named objects were in (``before``) and how many acted again
+    (``again``). Kept in ``mem["kin"]``."""
+    from .infer import keyable
+    k_ = _kin(mem)
+    life, ends, fams, hit = k_["life"], k_["ends"], k_["fams"], k_["hit"]
+    items, by_key, took, _, _ = fold(kind, evs)
+    key_of: dict = defaultdict(list)
+    for k, es in by_key.items():
+        for e in es:
+            key_of[e["id"]].append(str(k))
+    known = names(set(life) | set(str(k) for k in items) | set(str(k) for k in mem.get("keys") or []))
+    live_n = sum(1 for k in life if not terminal(k_, life[k]))
+    share = live_n / len(life) if life else 1.0
+    memo: dict = {}
+    for e in sorted(evs, key=lambda x: (x.get("time") or 0.0, x.get("seq") or 0)):
+        ks = key_of.get(e["id"])
+        if ks:
+            kn = took.get(e["id"])
+            for k in ks:
+                prev = life.pop(k, None)
+                if prev is not None:
+                    ends.setdefault(prev, [0, 0])[1] += 1
+                f = hit.pop(k, None)
+                if f in fams:
+                    fams[f]["again"] += 1
+                ends.setdefault(kn, [0, 0])[0] += 1
+                life[k] = kn
+            continue
+        if e["id"] in took or str(e.get("type") or "").startswith("ergostat."):
+            continue                                   # (read and taken by a kind with no key: not a family it lacks)
+        fam = f"{e.get('source')}\x1f{e.get('type')}"
+        x = fams.get(fam)
+        if x is None:
+            x = fams[fam] = {"n": 0, "paths": {}, "before": {}, "again": 0, "named": 0}
+        x["n"] += 1
+        named = set()
+        for p, v in _flat(e, memo).items():
+            for val in _scalars(v):
+                s = str(val)
+                if not keyable(val):
+                    continue
+                y = x["paths"].setdefault(p, {"vals": [], "hits": [], "live": [], "share": 0.0, "k": 0})
+                if s not in y["vals"] and len(y["vals"]) < KIN_VALUES:
+                    y["vals"].append(s)
+                if s not in known or s not in y["vals"]:
+                    continue
+                if s not in y["hits"]:
+                    y["hits"].append(s)
+                    y["share"] += share
+                    y["k"] += 1
+                    if s in life and not terminal(k_, life[s]):
+                        y["live"].append(s)
+                named.add(s)
+        for s in named:
+            if s in life:
+                x["before"][life[s]] = x["before"].get(life[s], 0) + 1
+            if s not in hit:
+                x["named"] += 1
+            hit[s] = fam
+    for d in (life, hit):                              # (the newest kept: a dict keeps the order things came in)
+        for k in list(d)[:max(0, len(d) - KEEP)]:
+            del d[k]
+    if len(fams) > KIN_FAMILIES:
+        for f in sorted(fams, key=lambda f: fams[f]["n"])[:len(fams) - KIN_FAMILIES]:
+            del fams[f]
+
+
+def kin_found(mem: dict, body: dict) -> list[dict]:
+    """The families the projection does not read whose events name its objects beyond chance (the module docstring):
+    each ``{family, path, values, named, live, p, terminal, before, again}``, the most named first."""
+    from . import joins as jn
+    k_ = mem.get("kin") or {}
+    q = str(body.get("query") or "")
+    if len(key_fields(body)) != 1:
+        return []
+    K = len(k_.get("life") or {})
+    out = []
+    for fam, x in (k_.get("fams") or {}).items():
+        src, typ = fam.split("\x1f", 1)
+        if f"source == {_lit(src if src != 'None' else None)} and type == {_lit(typ if typ != 'None' else None)}" in q:
+            continue
+        best = None
+        for p, y in x["paths"].items():
+            n, hits, live = len(y["vals"]), len(y["hits"]), len(y["live"])
+            if live < 2 or hits < ORPHAN_FIELD * n or live < jn.FLOOR * hits:
+                continue
+            e = _expr(p)
+            if e is None or "each(" in e:
+                continue
+            chance = y["share"] / max(1, y["k"])
+            pv = jn.tail(live, max(K, hits), max(1, round(chance * max(K, hits))), hits)
+            if pv > jn.Q:
+                continue
+            if best is None or (hits, -pv, p) > (best["named"], -best["p"], best["path"]):
+                best = {"family": [None if src == "None" else src, None if typ == "None" else typ], "path": p,
+                        "values": n, "named": hits, "live": live, "p": pv, "chance": round(chance, 4),
+                        "terminal": x["again"] == 0, "before": dict(x["before"]), "again": x["again"],
+                        "objects": x["named"]}
+        if best is not None:
+            out.append(best)
+    return sorted(out, key=lambda f: (-f["named"], str(f["family"])))
+
+
+def kin_state(body: dict, f: dict) -> tuple | None:
+    """The state a rare kind gives its objects, as the projection says its others' (``state: set('KIND')``): a
+    finished one, last of its states, when no object it named acted again; else after the state its objects were in
+    when it came (the commonest). None when its kinds say no state so (a state field, or none)."""
+    evs = {kn: ev for kn, ev in (body.get("events") or {}).items() if isinstance(ev, dict)}
+    st = (body.get("fields") or {}).get("state")
+    if not evs or not isinstance(st, dict) or not isinstance(st.get("values"), list):
+        return None
+    sets = {}
+    for kn, ev in evs.items():
+        m = re.fullmatch(r"set\((['\"])(.*)\1\)", str(ev.get("state") or "").strip())
+        if not m:
+            return None
+        sets[kn] = m.group(2)
+    values = list(st["values"])
+    if f.get("terminal") or not f.get("before"):
+        return "set({kind})", values + ["{kind}"]
+    prev = max(f["before"].items(), key=lambda kv: (kv[1], kv[0]))[0]
+    at = values.index(sets[prev]) + 1 if sets.get(prev) in values else len(values)
+    return "set({kind})", values[:at] + ["{kind}"] + values[at:]
+
+
+def rare_kind(body: dict, mem: dict, tried: dict | None = None) -> dict | None:
+    """The families ``kin_found`` finds, each not proposed before (``tried``: family -> the objects it named then,
+    ``kin_tried``) unless it names a quarter more now, as one additive repair: each read, a kind of event keyed by its
+    field, its state as ``kin_state`` says. None with none."""
+    tried = tried or {}
+    b, fams, says, ev = body, [], [], []
+    for f in kin_found(mem, body):
+        fam = f"{f['family'][0]}\x1f{f['family'][1]}"
+        if fam in tried and f["named"] < KIN_GROW * tried[fam]:
+            continue
+        got = _with_kind(b, f["family"][0], f["family"][1], _expr(f["path"]), kin_state(b, f))
+        if got is None:
+            continue
+        b, kn = got
+        how = ("a finished state: no object it named acted again" if f["terminal"] else
+               f"its objects act again after it ({f['again']} of {f['objects']})")
+        fams.append(f["family"])
+        ev.append(f)
+        says.append(f"{f['named']} of the {f['values']} values of {f['path']} in {f['family'][0]} {f['family'][1]} "
+                    f"are its objects' keys, {f['live']} of them objects under way when it came (by chance "
+                    f"{f['chance']:.0%} would be: p {f['p']:.2g}): added as {kn} ({how})")
+    if not fams:
+        return None
+    return {"what": "new-kind", "kind": "additive", "text": dump(b), "families": fams, "evidence": ev,
+            "why": "kinds of event of its objects it did not read, however rare: " + "; ".join(says)}
+
+
+def kin_tried(tried: dict, repair: dict) -> dict:
+    """A rare kind proposed, said in ``tried`` (kept by the caller): not proposed again until the objects it names
+    grow by ``KIN_GROW``."""
+    for f in repair.get("evidence") or []:
+        tried[f"{f['family'][0]}\x1f{f['family'][1]}"] = f["named"]
+    return tried
 
 
 def renamed(body: dict, h: dict, evs: list[dict], ref: dict, known: set, memo: dict) -> dict | None:
@@ -458,10 +695,11 @@ def key_format(body: dict, h: dict, known: set) -> dict | None:
     return None
 
 
-def repairs(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict) -> list[dict]:
+def repairs(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict,
+            kin: dict | None = None) -> list[dict]:
     """The repairs to try, the cheapest first: the additive ones, then the breaking."""
     out = []
-    for fn in (lambda: new_kind(body, h, known), lambda: renamed(body, h, evs, ref, known, memo),
+    for fn in (lambda: new_kind(body, h, known, kin), lambda: renamed(body, h, evs, ref, known, memo),
                lambda: new_states(body, kind, h)):
         r = fn()
         if r is not None:
@@ -525,6 +763,8 @@ def begin(mem: dict, text: str, kind, evs: list[dict]) -> None:
     w = Watch(mem.get("watch"))
     w.s["level"] = h["score"]
     mem["watch"] = w.s
+    mem.pop("kin", None)
+    kin_see(mem, kind, evs)                         # (a rare kind's evidence from the sample it was written on)
 
 
 def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: bool = True) -> dict:
@@ -538,28 +778,31 @@ def step(mem: dict, text: str, compile_, evs: list[dict], t: int, try_breaking: 
     memo: dict = {}
     if kind is None:
         return {"health": None, "event": None, "repair": None}
-    if "ref" not in mem:
+    fresh = "ref" not in mem
+    if fresh:
         begin(mem, text, kind, evs)
     known = set(mem.get("keys") or [])
     h = health(body, kind, evs, mem["ref"], known, memo)
+    if not fresh:
+        kin_see(mem, kind, evs)
     w = Watch(mem.get("watch"))
     ev = w.see(t, h["score"])
     out = {"health": {k: v for k, v in h.items() if not k.startswith("_")}, "event": ev, "repair": None}
     if w.may_repair(t) and h["score"] < (w.s["level"] or 1.0) - SLACK:
         out["repair"] = search(body, kind, h, evs, mem["ref"], known, memo, compile_, w.s["level"] or 1.0,
-                               try_breaking, out)
+                               try_breaking, out, mem.get("kin"))
     mem["watch"] = w.s
     mem["keys"] = (list(known) + [str(k) for k in h["_items"] if str(k) not in known])[-KEEP:]
     return out
 
 
 def search(body: dict, kind, h: dict, evs: list[dict], ref: dict, known: set, memo: dict, compile_, level: float,
-           try_breaking: bool = True, out: dict | None = None) -> dict | None:
+           try_breaking: bool = True, out: dict | None = None, kin: dict | None = None) -> dict | None:
     """The cheapest repair that restores a projection's score on one window (``h``: its health there): each candidate
     repair compiled and re-scored, additive first (several together as one), then breaking; the best one that raises
     the score by the slack or more, or None. What was tried is said in ``out["tried"]``."""
     out = {} if out is None else out
-    rs = repairs(body, kind, h, evs, ref, known, memo)
+    rs = repairs(body, kind, h, evs, ref, known, memo, kin)
     both = combined(body, rs)
     best = None
     for group in (([both] if both else []) + [r for r in rs if r["kind"] == "additive"],
@@ -593,11 +836,14 @@ def scored(mem: dict, text: str, compile_, evs: list[dict], t: int) -> dict | No
     kind = compile_(text)
     if kind is None:
         return None
-    if "ref" not in mem:
+    fresh = "ref" not in mem
+    if fresh:
         begin(mem, text, kind, evs)
     keys = [str(k) for k in mem.get("keys") or []]
     known = set(keys)
     h = health(body_of(text), kind, evs, mem["ref"], known, {})
+    if not fresh:
+        kin_see(mem, kind, evs)
     w = Watch(mem.get("watch")).s
     if w["level"] is None:
         w["level"] = h["score"]
@@ -632,7 +878,8 @@ def repair_of(mem: dict, text: str, compile_, evs: list[dict], t: int, try_break
     out = {"health": {k: v for k, v in h.items() if not k.startswith("_")}, "repair": None}
     level = w.s["level"] or 1.0
     if (w.s["repaired"] is None or t - w.s["repaired"] >= COOLDOWN) and h["score"] < level - SLACK:
-        out["repair"] = search(body, kind, h, evs, mem["ref"], known, memo, compile_, level, try_breaking, out)
+        out["repair"] = search(body, kind, h, evs, mem["ref"], known, memo, compile_, level, try_breaking, out,
+                               mem.get("kin"))
     return out
 
 
@@ -642,6 +889,9 @@ def adopt(mem: dict, t: int, repair: dict, text: str, compile_, evs: list[dict])
     w = Watch(mem.get("watch"))
     w.repaired(t, repair)
     mem["watch"] = w.s
+    for fam in repair.get("families") or []:        # (a family it reads now: no longer one it lacks)
+        if mem.get("kin"):
+            mem["kin"]["fams"].pop(f"{fam[0]}\x1f{fam[1]}", None)
     if repair.get("kind") == "breaking":
         kind = compile_(text)
         old = {_norm(repair["norm"], k) for k in mem.get("keys") or []} if repair.get("norm") else set()

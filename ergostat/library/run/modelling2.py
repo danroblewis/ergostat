@@ -1246,13 +1246,16 @@ def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
     if r["kind"] == "additive":
         said = f"# inferred: {PENDING} (healed by modelling2's programs: {r['what']})\n"
         edit, _, _ = trying.placed(p, spec, name, said + r["text"])
+        says = (f"projection {name} does not read a kind of event of its objects, however rare: {r['why']}"
+                if r.get("evidence") else
+                f"projection {name} drifted on the newest events (its score {r['before']} -> {r['after']} with this "
+                f"repair): {r['why']}")
         return {"kind": "structure", "parts": [f"items.{name}"],
                 "title": f"projection {name} healed ({r['what']})"[:200],
                 "edit": {"files": [edit.as_dict()]}, "drafted": {name: said + r["text"]}, "confidence": 0.7,
                 "widens": {"keep": name, "remove": []},
                 "heals": {"what": r["what"], "kind": "additive", "projection": name, "why": r["why"][:400]},
-                "reasons": [{"says": f"projection {name} drifted on the newest events (its score {r['before']} -> "
-                                     f"{r['after']} with this repair): {r['why']}"[:600], "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
+                "reasons": [{"says": says[:600], "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
     new = _version(spec, name)
     deps = dependents(spec, name)
     said = (f"# inferred: {PENDING} (a new version of {name} by modelling2's programs: {r['what']}; {name} retired "
@@ -1309,6 +1312,7 @@ def heal_all(p, path=None) -> dict:
             hl.begin(mem, text, spec.items[name], evs)
             mem["seq"] = max((int(e.get("seq") or 0) for e in evs), default=0)
             continue
+        _kin_begun(mem, spec.items[name], evs)
         win = [e for e in evs if int(e.get("seq") or 0) > int(mem.get("seq") or 0)]
         if len(win) < WINDOW_LEAST:
             continue
@@ -1332,6 +1336,7 @@ def heal_all(p, path=None) -> dict:
         if r is None:
             if x["state"] == "drifting" and t - int(mem["watch"].get("since") or t) >= REINFER:
                 x["reinfer"] = x["was_written"] = True        # no repair: drafted again in shadow
+            _rare(p, spec, x, mem, accept_all, out)
             continue
         _propose(p, spec, x, r, accept_all, out)
     saved(p, path, cands, before)
@@ -1360,6 +1365,9 @@ def _follow(p, x: dict, mem: dict, changes: dict, out: dict, path=None) -> bool:
                                                                                         hg.get("after")]})
         if hg["kind"] == "additive":
             x["yaml"] = hg["text"]
+            for fam in hg.get("families") or []:      # (the families it reads now are the candidate's)
+                if list(fam) not in [list(f) for f in x.get("families") or []]:
+                    x["families"] = [*(x.get("families") or []), list(fam)]
             hl.adopt(mem, int(mem.get("t", 0)), hg, hg["text"], lambda t: None, [])
             x["state"] = "written"
             put(p, CANDIDATE, x["item"], "written", {"why": f"healed: {hg['what']}"})
@@ -1377,12 +1385,16 @@ def _follow(p, x: dict, mem: dict, changes: dict, out: dict, path=None) -> bool:
 
 
 def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
-    """A repair found for drifting ``x`` proposed through the judge (``_heal_change``), and kept on it as its healing."""
+    """A repair found for drifting ``x`` (or a rare kind for written ``x``, ``_rare``) proposed through the judge
+    (``_heal_change``), and kept on it as its healing."""
     import os
 
     from ...numbers import improve as im
     from ...numbers import proposals as pr
+    from ...numbers.projinfer import heal as hl
     name = x["name"]
+    if r.get("evidence"):                             # (a rare kind turned away: not again until its evidence grows)
+        x["kin_tried"] = hl.kin_tried(dict(x.get("kin_tried") or {}), r)
     try:
         raw = _heal_change(p, spec, x, r, accept_all)
         put(p, CANDIDATE, x["item"], "drifting", {"why": f"a repair found: {r['what']} ({r['kind']}): {r['why']}"[:500],
@@ -1396,6 +1408,7 @@ def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
         note(f"heal: {name}: {r['what']} not proposed: {got_['why']}")
         return
     x["healing"] = {"change": got_["id"], "what": r["what"], "kind": r["kind"], "why": r["why"][:400],
+                    "families": r.get("families"),
                     "text": r["text"] if r["kind"] == "additive" else None, "norm": r.get("norm"),
                     "version": raw["heals"].get("version"), "before": r["before"], "after": r["after"],
                     "owner": raw["heals"].get("owner")}
@@ -1404,6 +1417,43 @@ def _propose(p, spec, x: dict, r: dict, accept_all: bool, out: dict) -> None:
                                               "projection": name, "version": raw["heals"].get("version"),
                                               "for_owner": raw["heals"].get("owner")})
     out["proposed"] += 1
+
+
+def _kin_begun(mem: dict, kind, evs: list[dict]) -> None:
+    """A healer's memory from before rare kinds were looked for (heal.kin_see): its evidence read from the sample up to
+    its last window, once."""
+    from ...numbers.projinfer import heal as hl
+    if "ref" in mem and "kin" not in mem:
+        hl.kin_see(mem, kind, [e for e in evs if int(e.get("seq") or 0) <= int(mem.get("seq") or 0)])
+
+
+def _rare(p, spec, x: dict, mem: dict, accept_all: bool, out: dict) -> bool:
+    """A rare kind of event of written ``x``'s objects (``heal.rare_kind``: key evidence across windows, beyond
+    chance), proposed through the judge with no drift needed: True when one was."""
+    from ...numbers.projinfer import heal as hl
+    from ...spec import trying
+    text = x.get("yaml")
+    if not text or not mem.get("kin") or (x.get("healing") or {}).get("change"):
+        return False
+    r = hl.rare_kind(hl.body_of(text), mem, x.get("kin_tried"))
+    if r is None:
+        return False
+    after, _, errors = trying.compiled(p, x["name"], r["text"])
+    if errors or after is None or after.items.get(x["name"]) is None:
+        x["kin_tried"] = hl.kin_tried(dict(x.get("kin_tried") or {}), r)   # (not said: not again until it grows)
+        note(f"heal: {x['name']}: rare kinds {r['families']} do not compile: {errors}")
+        return False
+    score = (mem.get("last") or {}).get("score")
+    _propose(p, spec, x, {**r, "before": score, "after": score}, accept_all, out)
+    return True
+
+
+def kin_count(mem: dict, x: dict) -> int:
+    """The families of events naming written ``x``'s objects beyond chance that it does not read (a violation of its
+    holding: goal no-drift, so the healer runs)."""
+    from ...numbers.projinfer import heal as hl
+    text = x.get("yaml")
+    return len(hl.kin_found(mem, hl.body_of(text))) if text and mem.get("kin") else 0
 
 
 # ---- the healing loop with its detection in the model (the modelling2 template: SPEC §12e2, *Healing*)
@@ -1462,6 +1512,7 @@ def health_all(p, path=None) -> dict:
                 hl.begin(mem, text, spec.items[name], evs)
                 mem["seq"] = max((int(e.get("seq") or 0) for e in evs), default=0)
             else:
+                _kin_begun(mem, spec.items[name], evs)
                 win = [e for e in evs if int(e.get("seq") or 0) > int(mem.get("seq") or 0)]
                 if len(win) >= WINDOW_LEAST:
                     mem["t"] = t = int(mem.get("t", 0)) + 1
@@ -1470,6 +1521,9 @@ def health_all(p, path=None) -> dict:
                     if hl.scored(mem, text, comp, win, t) is not None:
                         out["windows"] += 1
                         scored[name] = mem["last"]["score"]
+        kc = kin_count(mem, x)
+        out["violations"] += kc                                # (a kind of its objects' events it does not read)
+        x["drift"] = {**got, "kinds_unread": kc}
         last = mem.get("last")
         if last and (worst is None or last["shortfall"] > worst):
             worst = last["shortfall"]
@@ -1515,6 +1569,8 @@ def heal_by_goal(p, path=None, goals: dict | None = None) -> dict:
                 mem["watch"].update(mode="healthy", since=None)
             continue
         last, w, text = mem.get("last"), mem.get("watch"), x.get("yaml")
+        if x["state"] == "written" and _rare(p, spec, x, mem, accept_all, out):
+            continue                                          # (a rare kind of its objects' events: no drift needed)
         if not last or not w or not text:
             continue
         t = int(mem.get("t", 0))
