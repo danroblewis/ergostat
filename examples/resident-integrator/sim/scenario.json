@@ -1,0 +1,18 @@
+[
+  {"at": 3, "type": "change.requested", "item": "change/1", "data": {"title": "Add retry with exponential backoff to the HTTP fetch", "by": "alice", "summary": "fetch() retries a failed GET up to 5 times, doubling the wait from 200 ms", "files": ["net/fetch.py", "tests/test_fetch.py"]}},
+  {"at": 4, "type": "change.building", "item": "change/1", "data": {"builder": "alice"}},
+  {"at": 6, "type": "change.ready", "item": "change/1", "data": {"branch": "alice/fetch-retry", "suite": "passed", "lines": 64}},
+  {"at": 8, "type": "change.requested", "item": "change/2", "data": {"title": "Cache the parsed config in memory", "by": "bob", "summary": "load_config() parses config.toml once and keeps it; reload() clears it", "files": ["config/load.py", "tests/test_config.py"]}},
+  {"at": 9, "type": "change.ready", "item": "change/2", "data": {"branch": "bob/config-cache", "suite": "passed", "lines": 41}},
+  {"at": 10, "type": "change.requested", "item": "change/3", "data": {"title": "Rename the config loader's environment prefix to APP_", "by": "carol", "summary": "config/load.py reads APP_* instead of SVC_*; docs updated", "files": ["config/load.py", "docs/config.md"]}},
+  {"at": 11, "type": "change.ready", "item": "change/3", "data": {"branch": "carol/env-prefix", "suite": "passed", "lines": 22}},
+  {"at": 12, "type": "change.requested", "item": "change/4", "data": {"title": "Retry failed fetches with backoff", "by": "dave", "summary": "a retry decorator in net/retry.py, applied to fetch(): 3 tries, fixed 1 s wait", "files": ["net/fetch.py", "net/retry.py", "tests/test_retry.py"]}},
+  {"at": 13, "type": "change.ready", "item": "change/4", "data": {"branch": "dave/retry-fetch", "suite": "passed", "lines": 88}},
+  {"at": 14, "type": "change.requested", "item": "change/5", "data": {"title": "Export reports in parallel", "by": "erin", "summary": "export_all() writes each report on a thread pool of 8", "files": ["reports/export.py"]}},
+  {"at": 15, "type": "change.failed", "item": "change/5", "data": {"branch": "erin/parallel-export", "suite": "failed", "failing": "tests/test_export.py::test_rows_in_order: rows written out of order (expected report 3 before report 4)"}},
+  {"at": 16, "type": "change.requested", "item": "change/6", "data": {"title": "Add a --dry-run flag to the deploy script", "by": "frank", "summary": "deploy.sh --dry-run prints each step without running it", "files": ["scripts/deploy.sh"]}},
+  {"at": 150, "type": "change.requested", "item": "change/7", "data": {"title": "Log each fetch retry at debug level", "by": "alice", "summary": "one debug line per retry: the URL, the attempt and the wait", "files": ["net/fetch.py"]}},
+  {"at": 151, "type": "change.building", "item": "change/7", "data": {"builder": "alice"}},
+  {"at": 153, "type": "change.ready", "item": "change/7", "data": {"branch": "alice/fetch-retry-log", "suite": "passed", "lines": 9}},
+  {"at": 210, "type": "change.requested", "item": "change/8", "data": {"title": "Make fetch retries configurable", "by": "gina", "summary": "the retry count and first wait read from config (fetch.retries, fetch.backoff_ms)", "files": ["net/fetch.py", "config/load.py"]}}
+]

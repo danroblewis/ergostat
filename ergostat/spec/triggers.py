@@ -481,6 +481,8 @@ class Triggers:
                 continue
             hit = self.rwaiting.pop(b.name, None) or (self._resident_hit(b, at, top) if at < top else None)
             self.rat[b.name] = top
+            if hit is not None and hit["type"] == "ergostat.message.routed" and not self._still_routed(hit.get("item")):
+                hit = None                       # (the turn under way when it came took it)
             if hit is None:
                 continue
             if b.on is not None and self.trip(b):
@@ -502,9 +504,18 @@ class Triggers:
                 got = ev
             elif ev["type"] == "ergostat.message.routed" and any(
                     isinstance(t, dict) and t.get("block") == b.name and not t.get("finished")
-                    for t in d.get("routed_to") or []):
+                    for t in d.get("routed_to") or []) and self._still_routed(ev.get("item")):
                 got = ev
         return got
+
+    def _still_routed(self, mid) -> bool:
+        """A message still waiting to be delivered (a turn under way when it came may have taken it already)."""
+        from ..messages import record
+        try:
+            m = record.get(self.e.p, str(mid or ""))
+        except Exception:
+            return True
+        return m is None or m.get("state") == "routed"
 
     def _look(self) -> None:
         e = self.e

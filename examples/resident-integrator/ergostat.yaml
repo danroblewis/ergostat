@@ -1,0 +1,184 @@
+# A small software factory's merge flow, its controller a resident AI agent (SPEC §9.3, A resident;
+# docs/proposals/resident-agents.md). README.md says what it shows and how to run it.
+# Changes arrive from requesters, builders turn them into branches, suites run; the integrator, one long-lived Claude
+# Code session, keeps ready changes merged, sends back what conflicts or fails, rejects duplicates, and spawns builders.
+name: resident-integrator
+
+agents:
+  sim:
+    kind: program
+    description: "the factory's stand-ins (its stream of requests and suites, its builders), programs, no AI"
+  integrator-ai:
+    kind: ai
+    model: sonnet
+    description: one Claude Code session, resident, filling the integrator's role
+
+projections:
+  change:
+    description: a change to the factory's code, from its request to merged, sent back or rejected
+    query: key.startswith('change/')
+    fields:
+      state:
+        values: [requested, building, ready, failed, merged, sent-back, rejected]
+      last_message: text
+    events:
+      requested:
+        when: type == 'change.requested'
+        '...': data
+        state: set('requested')
+      assigned:
+        when: type == 'change.assigned'
+        '...': data
+        state: set('building')
+      building:
+        when: type == 'change.building'
+        '...': data
+        state: set('building')
+      ready:
+        when: type == 'change.ready'
+        '...': data
+        state: set('ready')
+      failed:
+        when: type == 'change.failed'
+        '...': data
+        state: set('failed')
+      merged:
+        when: type == 'change.merged'
+        '...': data
+        state: set('merged')
+      sent-back:
+        when: type == 'change.sent-back'
+        '...': data
+        state: set('sent-back')
+      rejected:
+        when: type == 'change.rejected'
+        '...': data
+        state: set('rejected')
+      messaged:
+        when: type == 'change.messaged'
+        last_message: data.text
+
+stocks:
+  ready-changes:
+    unit: changes
+    description: changes whose suite passed, waiting to be merged
+    sensor: {projection: change, state: ready, every: 1m}
+  requested-changes:
+    unit: changes
+    description: requests no builder has taken
+    sensor: {projection: change, state: requested, every: 1m}
+  failed-changes:
+    unit: changes
+    description: changes whose suite failed, not yet sent back
+    sensor: {projection: change, state: failed, every: 1m}
+  building-changes:
+    unit: changes
+    description: changes a builder is turning into a branch
+    sensor: {projection: change, state: building, every: 1m}
+
+flows:
+  requests:
+    to: requested-changes
+    description: requests arriving from the requesters
+    sensor: {projection: change, entering: requested, from: outside}
+  builds:
+    from: requested-changes
+    to: building-changes
+    description: requests a builder took
+    sensor: {projection: change, entering: building}
+  suites-passed:
+    from: building-changes
+    to: ready-changes
+    description: branches whose suite passed
+    sensor: {projection: change, entering: ready}
+  suites-failed:
+    from: building-changes
+    to: failed-changes
+    description: branches whose suite failed
+    sensor: {projection: change, entering: failed}
+  merges:
+    from: ready-changes
+    description: ready changes merged into main (the integrator's valve)
+    sensor: {projection: change, entering: merged}
+  sent-back:
+    from: failed-changes
+    description: changes sent back to their requesters to rebase or fix
+    sensor: {projection: change, entering: sent-back}
+  rejections:
+    from: ready-changes
+    description: changes closed for good (duplicates)
+    sensor: {projection: change, entering: rejected}
+
+goals:
+  ready-merged:
+    stock: ready-changes
+    hold: "<= 0"
+    description: no ready change waits to be merged
+    stall: {by: 1, within: 15m}      # an integrator that keeps not merging reads stuck
+
+actions:
+  merge:
+    run: python3 sim/repo.py merge {change}
+    gate: auto
+    args: {change: "the change's id, change/N"}
+    description: merge a ready change whose suite passed into main (refused on a conflict, saying where)
+  send-back:
+    run: python3 sim/repo.py send-back {change} {reason}
+    gate: auto
+    args: {change: "the change's id", reason: "what its requester should do: rebase onto what, or fix which test"}
+    description: send a change back to its requester to rebase or fix
+  reject:
+    run: python3 sim/repo.py reject {change} {reason}
+    gate: auto
+    args: {change: "the change's id", reason: "why: a duplicate of change/N, or not wanted"}
+    description: close a change for good, with why
+  message:
+    run: python3 sim/repo.py message {change} {text}
+    gate: auto
+    args: {change: "the change's id", text: what to tell its requester}
+    description: tell a change's requester something (the change does not move)
+  spawn-builder:
+    run: python3 sim/repo.py spawn-builder {change}
+    gate: auto
+    args: {change: "the change's id, a requested change no builder has taken"}
+    description: a builder takes a requested change, pushes a branch and runs its suite
+
+blocks:
+  feed:
+    type: program
+    function: feed
+    description: the factory's synthetic stream (requests, pushes, suite results), from sim/scenario.json
+    agent: sim
+    run: python3 sim/feed.py
+    every: 3s
+    out: flow.requests
+
+  builder:
+    type: program
+    function: build
+    description: the stub builder, a while after a builder was spawned for a change
+    on: {event: change.assigned, after: 20s, emits: [change.ready]}
+    agent: sim
+    run: python3 sim/builder.py
+    out: flow.suites-passed
+
+  integrator:
+    type: ai
+    agent: integrator-ai
+    function: integrate
+    description: the integrator, a resident agent (one long-lived Claude Code session)
+    prompt: prompts/integrator.md
+    resident:
+      items: {projection: change, states: [requested, ready, failed]}
+      handoff: 40000                 # low, to show a handoff in a short run (a real one: 150000, the default)
+      gap: 15s
+      turns-an-hour: 40
+    on: {event: [change.requested, change.ready, change.failed], emits: []}
+    every: 5m                        # its heartbeat: a turn on what stays unhandled
+    actions: [merge, send-back, reject, message, spawn-builder]
+    tools: []                        # nothing but its valves
+    out: [flow.merges, flow.builds, flow.sent-back, flow.rejections]
+    affects: goal.ready-merged
+    timeout: 10m
+
+budget: {daily: 3, max-cost: 0.6}    # dollars a day for the whole model, and what each turn reserves
