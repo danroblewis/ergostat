@@ -799,7 +799,11 @@ markdown, and the cost is per turn.
 - **Built** (panel `transcript`, fecfc03d9; components/Transcript.tsx): `fold` (`{tools: line | open | hidden,
   thinking: folded | shown | hidden}`), `cut` (none: 6), `margin` (turn, tokens_in, tokens_out, cost, time; none: all
   but time), `controls` (expand, thinking, raw, follow), `links` (`ids`: ids of known kinds in the text are links;
-  `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`; `live` is
+  `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
+  (`{about: agent | item | session, placeholder, when: running | always}`: a plain box under the conversation whose
+  words are the owner's message about the page's thing, `POST /api/message`, delivered to its running session as its
+  next turn; built minimal 2026-12-04 for stories 13 and 14, its proposal
+  [transcript-send.md](bible/proposals/transcript-send.md) awaiting its review and the owner); `live` is
   the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $item |
   events | as log` (every session's events read whole, oldest first, each turn its tokens in and out, its model and
   its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on

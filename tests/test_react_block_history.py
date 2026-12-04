@@ -56,7 +56,7 @@ def test_the_side_panel_says_where_now_and_history_are_for_every_kind_of_block(b
     assert "Now" in drain and "Its runs" in drain and "Its page" in drain and "Its history" not in drain
     assert "idle since its last run" in drain
     links = {a.get_attribute("data-link"): a.get_attribute("href") for a in pg.locator("#detail .block-line a").all()}
-    assert links["history"].endswith("/drain#runs") and links["now"].endswith("/drain#now")
+    assert links["history"].endswith("/drain#its-runs") and links["now"].endswith("/drain#now")
     relay = line_of(pg, "relay")                                    # continuous: its history (episodes)
     assert "Its history" in relay and "Its runs" not in relay and "switched" in relay
     assert "Open its chat" not in relay                             # (a resident's alone)
@@ -65,12 +65,12 @@ def test_the_side_panel_says_where_now_and_history_are_for_every_kind_of_block(b
 
 
 def test_a_programs_page_answers_now_and_history_and_a_run_opens_to_its_trace(browser, site):  # noqa: F811
-    pg = opened(browser, site + "/agents/drain#runs")
+    pg = opened(browser, site + "/agents/drain#its-runs")
     says(pg, "now", "idle since its last run")
     runs = panel(pg, "its-runs")
     assert "line 59" in says(pg, "its-runs", "relay commanded it")         # woken by, did
-    pg.wait_for_function("() => { const r = document.querySelector('article[data-panel=\"runs\"]')?.getBoundingClientRect();"
-                         " return r && r.top < window.innerHeight && r.bottom > 0; }", timeout=WAIT)   # #runs: in view
+    pg.wait_for_function("() => { const r = document.querySelector('article[data-panel=\"its-runs\"]')?.getBoundingClientRect();"
+                         " return r && r.top < window.innerHeight && r.bottom > 0; }", timeout=WAIT)   # #its-runs: in view
     panel(pg, "episodes").wait_for(state="detached", timeout=WAIT)  # (quiet: a program has runs, not episodes)
     runs.locator("tbody tr a").first.click()                        # its trace
     pg.wait_for_url("**/ergostat.run/**", timeout=WAIT)
@@ -87,7 +87,7 @@ def test_a_controllers_page_lists_its_episodes_and_one_opens_to_its_trace(browse
     pg = opened(browser, site + "/agents/relay")
     eps = panel(pg, "episodes")
     assert "switched on" in says(pg, "episodes", "switched off")
-    panel(pg, "runs").wait_for(state="detached", timeout=WAIT)      # (quiet: a relay has episodes, not runs)
+    panel(pg, "its-runs").wait_for(state="detached", timeout=WAIT)      # (quiet: a relay has episodes, not runs)
     eps.locator("tbody tr a").last.click()                          # its first: switched on
     pg.wait_for_url("**/ergostat.episode/**", timeout=WAIT)
     says(pg, "did", "on while low is off")                          # its law; its state before and after

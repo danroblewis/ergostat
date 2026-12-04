@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Marked } from "marked";
+import { apiSend, isPublic } from "../lib/api";
 import { stamp } from "../lib/format";
 import { itemHref } from "../lib/hrefs";
 import { projectionsOfId } from "../lib/routes";
@@ -32,6 +33,10 @@ export interface TranscriptOptions {
   who?: Record<string, string>;
   order?: "oldest" | "newest";
   empty?: string;
+  /** a box under the conversation that sends the owner's words to it (the Bible proposal transcript-send.md): `about`
+   *  the page's word it is about (agent: its block; item; session), `placeholder` its grey words, `when` running (the
+   *  box only while the session runs) or always */
+  send?: { about: string; placeholder?: string; when?: "running" | "always" };
 }
 
 const MARGIN = ["turn", "tokens_in", "tokens_out", "cost"];
@@ -301,5 +306,54 @@ function HarnessNote({ text, links }: { text: string; links: boolean }) {
       </button>
       {open && <Said text={text} links={links} />}
     </>
+  );
+}
+
+/** What a message is about, from the page's word `send.about` names: an agent's block (`block.NAME`), an item, a
+ *  session's id. */
+export function aboutOf(word: string, value: string | undefined): string | null {
+  if (!value) return null;
+  return word === "agent" ? `block.${value}` : value;
+}
+
+/** C18's box (`send:`): the owner's words, sent as a message about what the page is of (POST /api/message: an
+ *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). A plain
+ *  textarea and a Send button; Cmd or Ctrl+Enter sends; under it, what the write answered. */
+export function SendBox({ about, placeholder, running, when, onSent }: {
+  about: string | null; placeholder?: string; running: boolean; when?: "running" | "always"; onSent: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (isPublic() || !about) return null;
+  if (when !== "always" && !running) {
+    return <p className="muted small transcript-send-off" data-send-off>Its session is not running: a message sent now waits for its next run.</p>;
+  }
+  const send = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setBusy(true);
+    try {
+      const m = await apiSend<any>("message", { text: t, about });
+      setText("");
+      setSaid({ ok: true, words: `Sent: ${m?.outcome || m?.state || "received"}.` });
+      onSent();
+    } catch (e: any) {
+      setSaid({ ok: false, words: String(e?.message || e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="message-box transcript-send" data-send>
+      <textarea rows={2} value={text} placeholder={placeholder || "Say something"} aria-label={placeholder || "Say something"}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+      <div className="row">
+        <span className="muted small">⌘↵ sends</span>
+        <Button onClick={() => void send()} disabled={busy || !text.trim()}>Send</Button>
+      </div>
+      {said && <p className={said.ok ? "muted small" : "small lvl-error"} data-sent>{said.words}</p>}
+    </div>
   );
 }

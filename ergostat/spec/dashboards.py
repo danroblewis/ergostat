@@ -355,6 +355,11 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "who": ("data", "the words for each role ({user: you, assistant: AI}; none: user, assistant)"),
         "order": ("text", "oldest (the conversation as it was had) or newest first"),
         "empty": ("text", "the words when the session has said nothing"),
+        "send": ("data", "a box under the conversation that sends the owner's words to it, as a message (POST "
+                         "/api/message: routed to the work, delivered to its running session as its next turn): {about: "
+                         "agent | item | session (the page's word it is about; agent: its block), placeholder: its grey "
+                         "words ({agent}: the page's word), when: running (none: the box only while the session runs) "
+                         "| always}"),
     },
     "decisions": {
         "answer": ("text", "the action set its buttons answer through: inbox"),
@@ -1892,6 +1897,24 @@ def _log_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) -> bool:
     return True
 
 
+SEND_ABOUT = ("agent", "item", "session")    # what a transcript's box (send:) may send its words about: a page's word
+
+
+def _send_problem(v) -> str | None:
+    """A transcript's ``send:`` (the box that sends the owner's words as a message): what is wrong with it, or None."""
+    if not isinstance(v, dict):
+        return "a map: {about: agent | item | session, placeholder: WORDS, when: running | always}"
+    if extra := sorted(set(v) - {"about", "placeholder", "when"}):
+        return f"{extra[0]!r} is not a key of send (about, placeholder, when)"
+    if v.get("about") not in SEND_ABOUT:
+        return f"about: the page's word the message is about, one of {', '.join(SEND_ABOUT)}"
+    if v.get("when", "running") not in ("running", "always"):
+        return "when: running (the box only while the session runs) or always"
+    if "placeholder" in v and not isinstance(v["placeholder"], str):
+        return "placeholder: its grey words"
+    return None
+
+
 def _draw(c, kind: str, v, what: str, w) -> bool:
     """A component's ``draw:``: a map of the options it takes (DRAW), its answer set one of ANSWERS."""
     if not isinstance(v, dict):
@@ -1905,6 +1928,9 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             isinstance(col, dict) and col.get("format") == "chip" for col in v["columns"]):
         c.err(f"{what}.draw.columns: format chip is gone (a state is a word in a column, never a chip: "
               f"docs/DESIGN.md 8.1); write format: text", w, "bad-dashboard")
+        return False
+    if kind == "transcript" and "send" in v and (bad := _send_problem(v["send"])):
+        c.err(f"{what}.draw.send: {bad}", w, "bad-dashboard")
         return False
     if kind == "diagram":
         for o, words in DIAGRAM_DRAW.items():

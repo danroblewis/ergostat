@@ -288,7 +288,10 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   sort asked | as table` (or one entry: `all | inbox | where id = $item | as table`); the preset `inbox-decisions`.
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
   (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
-  (`{user, assistant}`), `order` (oldest, newest), `empty`.
+  (`{user, assistant}`), `order` (oldest, newest), `empty`, `send` (`{about: agent | item | session, placeholder,
+  when: running | always}`: a box under the conversation whose words are sent as the owner's message about the page's
+  thing, `POST /api/message`, delivered to its running session as its next turn; story 13, the Bible proposal
+  [transcript-send.md](bible/proposals/transcript-send.md)).
 - **`xy`** (C13): `form` scatter (none), phase (one signal against another in time order) or line (a line whose X
   is a number). A table's `x` and `y` columns (none: its first number and the next). Scatter: `size` (px, or a
   numeric column whose area it shows), `opacity`, `trend` (none, linear), `color_by` (series, or a column). Phase:

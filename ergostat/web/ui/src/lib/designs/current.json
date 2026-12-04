@@ -1723,9 +1723,9 @@
      "name": "Now",
      "size": "full",
      "fit": true,
-     "note": "what it is doing now: its run now, else idle since its last; its runs in the window",
+     "note": "what it is doing now: its run now, else idle since its last (a resident: its turn, its batch, what waits); its runs in the window",
      "query": {
-      "model": "all | where kind = block and name = $agent | show now, now since, history, runs in window, failed in window | as document"
+      "model": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, runs in window, failed in window | as document"
      },
      "draw": {
       "format": "fields",
@@ -1748,6 +1748,34 @@
         "none": ""
        },
        {
+        "name": "turn state",
+        "title": "its turn",
+        "none": ""
+       },
+       {
+        "name": "batch",
+        "title": "its batch",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "queued",
+        "title": "waiting",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "turn",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "session",
+        "format": "link",
+        "to": "item",
+        "none": ""
+       },
+       {
         "name": "runs in window",
         "title": "runs",
         "format": "number"
@@ -1758,6 +1786,147 @@
         "format": "number"
        }
       ]
+     }
+    },
+    {
+     "id": "chat",
+     "name": "Its conversation",
+     "size": "l",
+     "fit": true,
+     "quiet": true,
+     "live": true,
+     "note": "the session it runs in; what you send wakes it and goes first in its next turn",
+     "query": {
+      "model": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript"
+     },
+     "draw": {
+      "order": "oldest",
+      "controls": [
+       "expand",
+       "thinking",
+       "follow"
+      ],
+      "send": {
+       "about": "agent",
+       "placeholder": "Say something to {agent}",
+       "when": "always"
+      }
+     }
+    },
+    {
+     "id": "queue",
+     "name": "Waiting for its next turn",
+     "size": "s",
+     "fit": true,
+     "quiet": true,
+     "live": true,
+     "says": [
+      "{#rows} waiting"
+     ],
+     "note": "your words first, then its work; each leaves as its next turn takes it",
+     "query": {
+      "model": "all | where kind = block and name = $agent and resident | queue | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "arrived",
+        "format": "ago"
+       },
+       {
+        "name": "kind"
+       },
+       {
+        "name": "id",
+        "title": "what",
+        "format": "link",
+        "to": "item",
+        "text": [
+         "\"{text}\"",
+         "{type} {item}",
+         "{item}"
+        ]
+       },
+       {
+        "name": "from",
+        "none": ""
+       }
+      ],
+      "empty": "Nothing waiting."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "knows",
+     "name": "What it knows",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "its state item: what it wrote at its last handoff, what stays unhandled and what it waits on",
+     "query": {
+      "sql": "select max(case when field = 'note' then value end) as note,\n  max(case when field = 'unhandled' then value end) as unhandled,\n  max(case when field = 'waiting' then value end) as waiting,\n  max(case when field = 'turns' then value end) as turns,\n  max(case when field = 'handoffs' then value end) as handoffs\nfrom item_fields where projection = 'ergostat.resident' and id = 'ergostat.resident/' || :agent\nhaving count(*) > 0"
+     },
+     "draw": {
+      "format": "fields",
+      "columns": [
+       {
+        "name": "note",
+        "title": "what it knows",
+        "none": "no handoff yet"
+       },
+       {
+        "name": "unhandled",
+        "none": ""
+       },
+       {
+        "name": "waiting",
+        "title": "waiting on",
+        "none": ""
+       },
+       {
+        "name": "turns",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "handoffs",
+        "format": "number",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "claims",
+     "name": "Its turns, checked",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "what it said it did, each checked against the record: verified, contradicted or unchecked",
+     "query": {
+      "model": "all | projection ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "last",
+        "title": "when",
+        "format": "ago"
+       },
+       {
+        "name": "says"
+       },
+       {
+        "name": "state",
+        "title": "checked"
+       },
+       {
+        "name": "about",
+        "none": ""
+       }
+      ],
+      "flex": "says",
+      "empty": "It has claimed nothing yet."
      }
     },
     {
@@ -1774,33 +1943,6 @@
       "column": "log",
       "lines": 15
      }
-    },
-    {
-     "panel": "spans",
-     "id": "runs",
-     "name": "Its runs over time",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "note": "a span a run in the window, a failed one in full ink, one still running outlined; a click opens its trace",
-     "query": {
-      "model": "all | where kind = block and name = $agent | runs | as table"
-     },
-     "draw": {
-      "lane": "block",
-      "start": "started",
-      "end": "ended",
-      "label": "outcome",
-      "emphasis": "failed",
-      "still_open": "outline",
-      "now": true,
-      "range": "window",
-      "empty": "No run of it in this window."
-     },
-     "on": {
-      "click": "link"
-     },
-     "axis": "share"
     },
     {
      "id": "its-runs",
@@ -1888,6 +2030,7 @@
        }
       ]
      },
+     "quiet": true,
      "note": "newest first; a run opens to its trace: what woke it, what it saw, what it did and produced, and its effect on its loop"
     },
     {
@@ -4927,6 +5070,17 @@
   },
   "ergostat.run": {
    "title": "A run",
+   "variables": {
+    "show": {
+     "values": [
+      "itself",
+      "sessions",
+      "runs"
+     ],
+     "default": "all",
+     "title": "show"
+    }
+   },
    "panels": [
     {
      "panel": "document",
@@ -4934,7 +5088,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | item $item | items | show block, rung, trigger, outcome, started, seconds, exit, moved | as document"
+      "model": "all | item $item | items | show block, rung, trigger, outcome, started, seconds, exit, moved, note, said, error | as document"
      },
      "draw": {
       "format": "fields",
@@ -4970,6 +5124,18 @@
        {
         "name": "moved",
         "title": "did",
+        "none": ""
+       },
+       {
+        "name": "note",
+        "none": ""
+       },
+       {
+        "name": "said",
+        "none": ""
+       },
+       {
+        "name": "error",
         "none": ""
        }
       ]
@@ -5065,23 +5231,6 @@
      }
     },
     {
-     "id": "transcript",
-     "name": "Its session",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | item $item | items | sessions | events | as transcript"
-     },
-     "draw": {
-      "controls": [
-       "expand",
-       "thinking",
-       "raw"
-      ]
-     }
-    },
-    {
      "id": "produced",
      "name": "Produced",
      "size": "m",
@@ -5152,17 +5301,22 @@
      }
     },
     {
-     "id": "history",
-     "name": "History",
+     "id": "work-log",
+     "name": "Its work log",
      "size": "full",
      "fit": true,
      "live": true,
+     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
-      "model": "all | item $item | items | events | as log"
+      "model": "all | item $item | items | with runs | with sessions | events | where via = $show | as log"
      },
      "draw": {
       "changes": true,
-      "page": 25,
+      "page": 50,
+      "open": {
+       "session": "transcript",
+       "run": "log"
+      },
       "empty": "Nothing recorded about it yet."
      }
     }
@@ -5170,6 +5324,17 @@
   },
   "ergostat.episode": {
    "title": "An episode",
+   "variables": {
+    "show": {
+     "values": [
+      "itself",
+      "sessions",
+      "runs"
+     ],
+     "default": "all",
+     "title": "show"
+    }
+   },
    "panels": [
     {
      "panel": "document",
@@ -5352,17 +5517,22 @@
      }
     },
     {
-     "id": "history",
-     "name": "History",
+     "id": "work-log",
+     "name": "Its work log",
      "size": "full",
      "fit": true,
      "live": true,
+     "note": "its own events, its sessions' and the runs that touched it, newest first",
      "query": {
-      "model": "all | item $item | items | events | as log"
+      "model": "all | item $item | items | with runs | with sessions | events | where via = $show | as log"
      },
      "draw": {
       "changes": true,
-      "page": 25,
+      "page": 50,
+      "open": {
+       "session": "transcript",
+       "run": "log"
+      },
       "empty": "Nothing recorded about it yet."
      }
     }
@@ -5537,5 +5707,8 @@
     }
    ]
   }
+ },
+ "why_sql": {
+  "agent.knows": "its state item's id is ergostat.resident/ and the page's agent: the model query selects an item by a literal id or $item, never one built from another word"
  }
 }

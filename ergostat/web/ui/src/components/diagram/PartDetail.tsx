@@ -193,8 +193,8 @@ function BlockLine({ name }: { name: string }) {
     ...(history === "turns" ? [["chat", "Open its chat", `${page}#chat`] as [string, string, string]] : []),
     ["now", "Now", `${page}#now`],
     history === "episodes" ? ["history", "Its history", `${page}#episodes`]
-      : history === "turns" ? ["history", "Its turns", `${page}#runs`]
-      : ["history", `Its runs${typeof runs === "number" ? ` (${runs})` : ""}`, `${page}#runs`],
+      : history === "turns" ? ["history", "Its turns", `${page}#its-runs`]
+      : ["history", `Its runs${typeof runs === "number" ? ` (${runs})` : ""}`, `${page}#its-runs`],
     ["page", "Its page", page],
   ];
   return (

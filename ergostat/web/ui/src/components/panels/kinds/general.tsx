@@ -8,14 +8,15 @@ import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../.
 import { bucketed, coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
-import { named, RowScope, useHovered, useOffer, useScope, varsFor } from "../../../state/variables";
+import { named, RowScope, useHovered, useOffer, useScope, varsFor, wordsOf } from "../../../state/variables";
 import { PanelFrame } from "../../charts/PanelView";
 import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
 import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { ItemHistory, type LogEntry } from "../../itemParts";
-import { Transcript, type TranscriptAnswer } from "../../Transcript";
+import { aboutOf, SendBox, Transcript, type TranscriptAnswer, type TranscriptOptions } from "../../Transcript";
+import { ADDRESS } from "../normalize";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
 import { fill } from "../../../lib/says";
@@ -851,14 +852,26 @@ function TranscriptFrame(p: FrameProps) {
 
 function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   const [running, setRunning] = useState(false);
-  const c = useComponent({ ...def, live: !!def.live && running }, every, refreshKey);
+  const [sent, setSent] = useState(0);                     // (a message sent: asked again at once, then live)
+  const c = useComponent({ ...def, live: !!def.live && running }, every, sent ? `${String(refreshKey ?? "")}|sent${sent}` : refreshKey);
   const got = rowsResult(c) as unknown as TranscriptAnswer | undefined;
   const now = !!got?.session?.running;
   useEffect(() => { setRunning(now); }, [now]);
+  const { bound } = useScope();
+  const send = c.draw.send as TranscriptOptions["send"] | undefined;
+  // its page's words: those its query reads (filled into its params), else a dashboard variable's one value
+  const q = (def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {}) as Record<string, any>;
+  const words: Record<string, string> = { ...wordsOf(bound),
+    ...Object.fromEntries(ADDRESS.filter((w) => typeof q[w] === "string").map((w) => [w, q[w]])), ...(q.params || {}) };
+  const about = send ? aboutOf(send.about, words[send.about]) : null;
   if (def.quiet && got && !got.events?.length) return null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => ((got as any)?.shape === "log" ? <Transcript answer={got!} options={c.draw} live={!!def.live} />
+      {() => ((got as any)?.shape === "log" ? <>
+        <Transcript answer={got!} options={c.draw} live={!!def.live} />
+        {send && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
+          running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />}
+      </>
         : <p className="note lvl-error">A transcript draws a session's events: its query is a model query ending in | events | as log.</p>)}
     </Framed>
   );

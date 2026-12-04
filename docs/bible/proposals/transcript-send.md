@@ -3,6 +3,12 @@
 > **Status: PROPOSED (2026-12-04)**, for story 13 ([a chat with a resident agent](../../stories/13-a-chat-with-a-resident-agent.md)).
 > By the Bible's 4.4: what was tried, the recommendation (an option and an action set, not a new component), two
 > uses, the cost. Waiting for a reviewer who did not write it (section 6), then the owner (section 7).
+>
+> **Built minimal (2026-12-04, at the coordinator's word for the owner, who asked for the chat):** `send:` on C18 only
+> (`components/Transcript.tsx` `SendBox`; checked by spec/dashboards.py `_send_problem`), posting to `POST
+> /api/message` directly rather than through a named action set (`ANSWERS` is unchanged: `answer:` stays the
+> buttons'). The word it is about is one its query reads (the page's words reach a panel through its query). Not
+> built: `send` on C7 (use 2). Tests: tests/test_react_block_chat.py.
 
 The owner, 2026-12-04: *"It would be extra amazing if I could open a chat interface by clicking on an AI agent
 controller node in a control diagram."* A chat is two things: the conversation so far, and a place to say the next
