@@ -1,0 +1,31 @@
+# The one AI block, off by default: add `include: [ai.yaml]` to ergostat.yaml to turn it on (README.md, "The AI block").
+# It drafts a rating for a high-value empty ACH cell, from the brief the ach program put on the research item (the
+# hypothesis, the evidence, the assertion it rests on and its quotes): no tools, no search, nothing but the brief.
+# A drafted cell counts at half weight in the ranking and closes its research item; the researcher's own rating
+# (kb.cell.judged) replaces the draft whenever it comes. Capped by the main file's budget: (2 dollars a day, 5 cents a draft); haiku.
+agents:
+  cell-drafter-ai:
+    kind: ai
+    model: haiku
+    description: drafts one ACH cell's rating from the brief it is given, nothing else
+
+flows:
+  cells-drafted:
+    system: ach
+    description: ACH cells an AI drafted (half weight until the researcher rates them)
+    to: cells-judged
+    sensor: {projection: cell, entering: drafted}
+
+blocks:
+  cell-drafter:
+    type: ai
+    agent: cell-drafter-ai
+    system: ach
+    description: drafts the rating of a high-value empty ACH cell from its brief (AI, capped, off by default)
+    prompt: prompts/cell-drafter.md
+    takes: {projection: research, at: wanted, to: [done], where: {kind: cell}}
+    goal: matrix-covered
+    tools: []
+    actions: []
+    timeout: 3m
+    out: flow.cells-drafted
