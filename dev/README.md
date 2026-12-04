@@ -8,6 +8,9 @@ programs, prompts and model files are here, in `dev/`. The plan it automates is
 
 It ships **off**: the implementor takes nothing until you open the intake.
 
+A revised design for the factory, from how it actually ran in late November and the new modelling and goal
+primitives, is [docs/FACTORY.md](../docs/FACTORY.md) (a proposal; nothing in it is built).
+
 ## Where things are
 
 | | |
