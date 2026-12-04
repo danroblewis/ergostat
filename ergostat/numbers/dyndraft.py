@@ -796,7 +796,33 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
                **({"dynamics": {"by": "modelling3", "readings": src}} if stocks else {})}
         out.append({"key": key, "what": "readings", "says": says, "raw": raw, "families": [[src, t] for t, _ in typs],
                     "stocks": [x["name"] for x in stocks], "flows": [x["name"] for x in flows], "unexpressed": None})
-    return out
+    return together(out)
+
+
+def together(drafts: list[dict]) -> list[dict]:
+    """The records and readings drafts with a change, as one change (one edit a section): each written change makes
+    every other waiting on the model as it was superseded, to be drafted and held out again, so several small ones
+    written one after another take a hold-out each; one takes one. Those with none (unexpressed) as they are."""
+    ready = [d for d in drafts if d.get("raw")]
+    if len(ready) < 2:
+        return drafts
+    by: dict = {}
+    for d in ready:
+        for e in d["raw"]["edit"]:
+            for x in [e, *e.get("more", [])]:
+                by.setdefault(e["add"], []).append({"name": x["name"], "set": x["set"]})
+    edit = [{"add": sec, **xs[0], **({"more": xs[1:]} if xs[1:] else {})} for sec, xs in by.items()]
+    fams = [f for d in ready for f in d["families"]]
+    key = key_of("records-readings", *sorted("/".join(f) for f in fams))
+    says = "; ".join(d["says"] for d in ready)
+    raw = {"kind": "structure", "parts": [p for d in ready for p in d["raw"]["parts"]],
+           "title": f"{len(fams)} families of records and readings, counted", "edit": edit, "confidence": 0.6,
+           "reasons": [{"says": says[:1500], "evidence": f"structure:{STRUCTURE}/{key}"}],
+           "dynamics": {"by": "modelling3", "records": fams}}
+    one = {"key": key, "what": "records", "says": says, "raw": raw, "families": fams,
+           "stocks": [x for d in ready for x in d.get("stocks") or []],
+           "flows": [x for d in ready for x in d.get("flows") or []], "unexpressed": None}
+    return [one] + [d for d in drafts if not d.get("raw")]
 
 
 def counted(spec, src: str, typ: str, what: str):

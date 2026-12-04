@@ -495,23 +495,21 @@ def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_p
     from ergostat.numbers import improve as im
     p = project(tmp_path)
     evs = _logs()
-    got = dd.record_drafts(p.model.spec, evs, {("lb-feed", "lb.access"): "records"},
-                           {"rds-feed": ["aws_rds_cpuutilization_average", "aws_rds_read_iops_sum"]})
-    rec = next(d for d in got if d["what"] == "records")
-    rd = next(d for d in got if d["what"] == "readings")
-    assert rec["families"] == [["lb-feed", "lb.access"]] and rec["flows"] == ["lb-access"]
-    flow = next(e for e in rec["raw"]["edit"] if e["add"] == "flows")["set"]
+    series = {"rds-feed": ["aws_rds_cpuutilization_average", "aws_rds_read_iops_sum"]}
+    (one,) = dd.record_drafts(p.model.spec, evs, {("lb-feed", "lb.access"): "records"}, series)   # one change for all
+    assert one["families"] == [["lb-feed", "lb.access"], ["rds-feed", "aws.metricstream"]] and one["raw"]["dynamics"]
+    assert set(one["flows"]) == {"lb-access", "aws-metricstream-readings"}
+    assert set(one["stocks"]) == {"lb-access-recorded", "aws-metricstream-readings-recorded"}   # deliveries counted
+    edits = {e["add"]: [e, *e.get("more", [])] for e in one["raw"]["edit"]}
+    flow = next(x for x in edits["flows"] if x["name"] == "lb-access")["set"]
     assert flow["to"] == "lb-access-recorded" and 'ergostat_events_total{source="lb-feed",type="lb.access"}' in \
         flow["sensor"]["query"]["promql"]
-    aux = next(e for e in rd["raw"]["edit"] if e["add"] == "auxiliaries")
+    aux = edits["auxiliaries"][0]
     assert aux["name"] == "aws-rds-cpuutilization-average-reading"   # (the series' own name is its collector's)
     assert aux["set"]["exogenous"] is True and 'ergostat_sensor="rds-feed"' in aux["set"]["sensor"]["query"]["promql"]
-    assert rd["families"] == [["rds-feed", "aws.metricstream"]] and rd["raw"]["dynamics"]
-    assert rd["stocks"] == ["aws-metricstream-readings-recorded"]     # its deliveries counted: the judge can replay it
-    for d in (rec, rd):
-        m3.put(p, d["key"], "found", {"what": d["what"], "says": d["says"]})
-        out = im.submit(p, "structure-writer", d["raw"])
-        assert out["status"] == "proposed", out
+    m3.put(p, one["key"], "found", {"what": one["what"], "says": one["says"]})
+    out = im.submit(p, "structure-writer", one["raw"])
+    assert out["status"] == "proposed", out
     none = dd.record_drafts(p.model.spec, evs, {("rds-feed", "aws.metricstream"): "readings"}, {})   # no series
     assert next(d for d in none if d["families"] == [["rds-feed", "aws.metricstream"]])["unexpressed"]
 
