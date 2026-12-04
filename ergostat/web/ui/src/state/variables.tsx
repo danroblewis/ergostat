@@ -167,6 +167,18 @@ export function RowScope({ row, words, children }: { row: string; words?: Record
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 
+/** Words carried in from elsewhere (a panel opened on the Query page with its page's variables, `$row` among them):
+ *  each bound to its one value, as a repeated copy's words are. */
+export function WordsScope({ words, children }: { words: Record<string, string>; children: ReactNode }) {
+  const s = useScope();
+  const said = JSON.stringify(words);
+  const value = useMemo<Scope>(() => {
+    const more = Object.fromEntries(Object.entries(words).map(([k, v]) => [k, { values: [v], all: false }]));
+    return { ...s, bound: { ...s.bound, ...more } };
+  }, [s, said]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
+}
+
 /** A panel's first row offered as the `latest` of the variable it sets, while it has rows. */
 export function useOffer(name: string | undefined, value: unknown) {
   const { offer } = useScope();

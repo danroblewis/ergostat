@@ -99,7 +99,7 @@
      "fit": true,
      "note": "each unexplained-events item (ergostat.unexplained: the events of one source and type that no projection takes yet), and how far along its projection is; a row opens its item",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table"
      },
      "draw": {
       "columns": [
@@ -968,7 +968,7 @@
      "fit": true,
      "note": "the events modelling is still drafting a projection for; each one's chain comes after it is written; a row opens its item",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table"
      },
      "draw": {
       "columns": [

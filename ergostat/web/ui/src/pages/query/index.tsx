@@ -18,6 +18,8 @@ import { makes, useDraft } from "../../lib/draft";
 import { recordRan } from "../../lib/use";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
+import { WordsScope } from "../../state/variables";
+import { PARAMS } from "../../lib/presets";
 import { Canvas, type Changing } from "./Canvas";
 import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
 import { KeepLine, type Kept } from "./KeepLine";
@@ -83,6 +85,19 @@ export function panelOf(s: Src, text: string, kind: string, draw: Record<string,
   return { panel: kind, query: entryOf(s, text, kind === "log"), ...(Object.keys(draw).length ? { draw } : {}) } as PanelDef;
 }
 
+/** The address's vars=: the words a panel opened here brought (Open in Query), each a short text; else none. */
+function wordsParam(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(k) && typeof x === "string")
+      .map(([k, x]) => [k, String(x)]));
+  } catch {
+    return {};
+  }
+}
+
 /** The address's draw=, as the options it says (none, or not a map: none). */
 function drawOf(raw: string | null): Record<string, unknown> {
   if (!raw) return {};
@@ -96,7 +111,17 @@ function drawOf(raw: string | null): Record<string, unknown> {
 
 const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => undefined);
 
-export default function QueryPage({ system = "", goalAction }: { system?: string;
+/** The Query page, in the scope of the words a panel opened here brought that are not the page's own (its `$row`, its
+ *  dashboard's variables: vars=), each its one value, so its queries read them as the panel did. */
+export default function QueryPage(props: { system?: string; goalAction?: (asked: Asked) => ReactNode }) {
+  const [params] = useSearchParams();
+  const raw = params.get("vars");
+  const other = useMemo(() => Object.fromEntries(Object.entries(wordsParam(raw))
+    .filter(([k]) => !(PARAMS as readonly string[]).includes(k))), [raw]);
+  return <WordsScope words={other}><QueryPageIn {...props} /></WordsScope>;
+}
+
+function QueryPageIn({ system = "", goalAction }: { system?: string;
   /** "Make a goal…": what the action row draws for the query asked (none: nothing is drawn there) */
   goalAction?: (asked: Asked) => ReactNode }) {
   const [params, setParams] = useSearchParams();
@@ -108,7 +133,12 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const log = source === "events" && kind === "log";
   // a canvas panel taken into the box (story 12, Into the box): its page's `$slice` is the box's too while it is there
   const [changing, setChanging] = useState<(Changing & { loaded: string }) | null>(null);
-  const bind = useMemo(() => ({ system, ...(changing?.slice ? { slice: changing.slice } : {}) }), [system, changing?.slice]);
+  // the words a panel opened here brought (Open in Query: its page's own, its $slice's address, its $row and its
+  // dashboard's variables), the page's bound as the page binds them, the rest each its one value (WordsScope)
+  const carriedRaw = params.get("vars");
+  const carried = useMemo(() => wordsParam(carriedRaw), [carriedRaw]);
+  const pageWords = useMemo(() => Object.fromEntries(Object.entries(carried).filter(([k]) => (PARAMS as readonly string[]).includes(k))), [carried]);
+  const bind = useMemo(() => ({ ...pageWords, system, ...(changing?.slice ? { slice: changing.slice } : {}) }), [pageWords, system, changing?.slice]);
   const kinds = useApi<Kinds>("panel-kinds", {}, { window: false });
   const schema = kinds.data?.[kind];
 
@@ -151,6 +181,16 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
     ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: "plan" } : {}) }] : [] } as PanelDef,
     bind), id: "query-answer" });
   const result = answers.by.get("q");
+  // a panel opened here that reads $slice (Open in Query): its page's address said as the query it is (the answer's
+  // `slice`), written in $slice's place, so the box holds a query that reads the same anywhere
+  useEffect(() => {
+    const said = (result as { slice?: unknown } | undefined)?.slice;
+    if (source !== "model" || !carried.slice || typeof said !== "string" || !/\$slice\b/.test(text)) return;
+    const t = text.replace(/\$slice\b/g, said);
+    const { slice: _s, ...rest } = carried;
+    setTyped(t);
+    change({ q: t, vars: Object.keys(rest).length ? JSON.stringify(rest) : null }, false);
+  }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
   const slice = source === "model" && isPlan(result) ? result : null;
   // the keep line (story 12, G2): its name guessed from the query, anew for each query run
   const [kept, setKept] = useState<Kept & { for: string; sized?: boolean }>({ name: "", says: "", empty: "", size: "m", for: "" });
@@ -304,6 +344,12 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
         <p className="query-changing" role="status" data-testid="query-changing">
           Changing {changing.title}, on {changing.on}{" "}
           <Button onClick={() => setChanging(null)} title="Let it go: the box is an ordinary query again (the change stays on the dashboard, unsaved)">Done</Button>
+        </p>
+      )}
+      {Object.keys(carried).length > 0 && (
+        <p className="muted small query-carried" data-testid="query-carried">
+          With the words of the page it came from:{" "}
+          {Object.entries(carried).map(([k, v], i) => <span key={k}>{i ? ", " : ""}<code>${k}</code> {v}</span>)}
         </p>
       )}
       <fieldset className="query-box" onKeyDownCapture={keys}>

@@ -60,9 +60,24 @@ def slice_of_address(spec, path: str) -> str | None:
     resolves to nothing (or is the server's own)."""
     from ..spec.routes import kept_table, resolve
     try:
-        return slice_of(resolve(kept_table(spec), path))
+        got = slice_of(resolve(kept_table(spec), path))
     except (KeyError, TypeError, AttributeError):
-        return None
+        got = None
+    return got if got is not None else _page_of_one(spec, path)
+
+
+def _page_of_one(spec, path: str) -> str | None:
+    """An address the route table does not name, drawn by the page all the same (Resolve.tsx): an item's page by its id
+    (``/item/ID``), and a projection's list or one of its items under its own name at the top level (ergostat's own,
+    ``/ergostat.ladder``, ``/ergostat.run/BLOCK/ID``), which the table names only once it has items."""
+    from urllib.parse import unquote
+    segs = [unquote(s) for s in path.split("?")[0].split("/") if s]
+    if len(segs) >= 2 and segs[0] == "item":
+        return f"all | item {_name('/'.join(segs[1:]))}"
+    known = getattr(spec, "items", None) or {}
+    if segs and segs[0] in known:
+        return f"all | projection {_name(segs[0])}" if len(segs) == 1 else f"all | item {_name('/'.join(segs))}"
+    return None
 
 
 def page_slice(page: str) -> str:

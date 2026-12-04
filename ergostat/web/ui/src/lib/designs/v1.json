@@ -162,7 +162,7 @@
      "fit": true,
      "note": "the items of ergostat.unexplained: one for each source and type no projection takes, keyed by both; a row opens its page",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table"
      },
      "draw": {
       "columns": [
@@ -485,7 +485,7 @@
      "quiet": true,
      "note": "the items of ergostat.unexplained whose source it is: its events no projection takes, by type; a row opens its page",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table"
      },
      "draw": {
       "columns": [

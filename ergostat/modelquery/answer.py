@@ -2854,7 +2854,21 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         if st.rows is not None and getattr(st.rows, "projection", None) and "projection" not in out:
             out["projection"] = st.rows.projection
         out = _bounded(bare, out, st)
+    if (said := slice_said(a.spec, text_, values)) is not None:
+        out["slice"] = said                          # (its $slice as text: Open in Query writes it in its place)
     return {**out, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+
+
+def slice_said(spec, text_: str, values: dict) -> str | None:
+    """The query a query's ``$slice`` read (its page's address resolved, 12.6), so the Query page can write it in
+    ``$slice``'s place; None when the query reads no ``$slice``."""
+    v = values.get("slice")
+    if "$slice" not in text_ or not isinstance(v, str) or not v.strip():
+        return None
+    if not v.startswith("/"):
+        return v
+    from .slices import slice_of_address
+    return slice_of_address(spec, v)
 
 
 def _member_text(text_: str, last: Step, m: dict) -> str:

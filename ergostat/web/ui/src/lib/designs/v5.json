@@ -119,7 +119,7 @@
      },
      "note": "Events no projection takes, and how far modelling is: a box a state of ergostat.unexplained (an item: one source's events of one type that no projection takes), with the items in it now; an arrow the moves so far and the median time in the state before.",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process"
      },
      "draw": {
       "node": {
@@ -476,7 +476,7 @@
      "fit": true,
      "says": {
       "query": {
-       "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source | as table"
+       "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source | as table"
       },
       "text": [
        "Each projection's chain, each stock's level over the window drawn under it. {#rows} sources' events are not projections yet: each chain is drawn here when it is written.",

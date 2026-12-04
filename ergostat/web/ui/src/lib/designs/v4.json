@@ -171,7 +171,7 @@
      "quiet": true,
      "note": "ergostat.unexplained: a box a state, its unexplained-events items now; an arrow a move along its main path with its count, the moves off it said under it",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process"
      },
      "draw": {
       "node": {
@@ -558,7 +558,7 @@
      "quiet": true,
      "note": "ergostat.unexplained: a box a state, its items now; a line a move, how many and the median time",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process"
      },
      "draw": {
       "node": {
@@ -579,7 +579,7 @@
      "quiet": true,
      "note": "an unexplained-events item a source and type; a click opens it",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table"
      },
      "draw": {
       "columns": [
@@ -1167,7 +1167,7 @@
      "fit": true,
      "note": "not waiting: the changes the judge wrote by your accept: policy, recorded as by policy, never as yours",
      "query": {
-      "model": "($slice; all | projection ergostat.model-change) | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table"
+      "model": "($slice; all | projections | where name = ergostat.model-change) | projections | where name = ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table"
      },
      "draw": {
       "columns": [

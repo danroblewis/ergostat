@@ -1,8 +1,10 @@
 import { useMemo, type ReactNode } from "react";
-import { expand, usePresets } from "../../lib/presets";
+import { useLocation } from "react-router-dom";
+import { scopeHref } from "../../lib/hrefs";
+import { expand, PARAMS, usePresets } from "../../lib/presets";
 import type { Panel } from "../../lib/query";
 import { named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
-import { Button } from "../ui";
+import { AppLink, Button } from "../ui";
 import { PanelFrame } from "../charts/PanelView";
 import { usePanelResults } from "../charts/QueryPanel";
 import { rowsOf } from "../general";
@@ -148,12 +150,49 @@ function ChosenSaid({ def }: { def: PanelDef }) {
   );
 }
 
+/** Where "Open in Query" goes for a panel: its first query (its source and text), its kind and its options, on the
+ *  Query page of its system, with the words it reads (`vars`: the page's own, `$slice` its address, which the Query page
+ *  writes out as the query it is; a dashboard's variables and a repeated copy's `$row`, each its one value). None for a
+ *  panel with no query of its own (a diagram of the page's address, a document of its own words). */
+export function queryHref(def: PanelDef, words: Record<string, string>): string | null {
+  const es = [def.query, def.queries].flatMap((q) => (Array.isArray(q) ? q : q ? [q] : []))
+    .filter((e: any) => e && typeof e === "object");
+  for (const e of es as Record<string, unknown>[]) {
+    const source = (["model", "sql", "promql", "events"] as const).find((k) => typeof e[k] === "string");
+    if (!source) continue;
+    const text = String(e[source]);
+    const page = Object.fromEntries((PARAMS as readonly string[]).filter((k) => typeof e[k] === "string" && !String(e[k]).startsWith("$"))
+      .map((k) => [k, String(e[k])]));
+    const read = named(text, Object.keys(words), source);
+    const vars: Record<string, string> = { ...Object.fromEntries(read.map((n) => [n, words[n]])), ...page };
+    const system = vars.system ?? "";
+    delete vars.system;
+    const q = new URLSearchParams({ source, q: text });
+    if (def.panel && def.panel !== "row") q.set("kind", def.panel);
+    if (def.draw && typeof def.draw === "object" && Object.keys(def.draw).length) q.set("draw", JSON.stringify(def.draw));
+    if (Object.keys(vars).length) q.set("vars", JSON.stringify(vars));
+    return scopeHref(system, "query", q.toString());
+  }
+  return null;
+}
+
+/** "Open in Query": a small link in a panel's head, beside its tools, to its query on the Query page (queryHref). */
+function OpenInQuery({ def, words }: { def: PanelDef; words: Record<string, string> }) {
+  const { pathname } = useLocation();
+  const to = queryHref(def, words);
+  if (!to || /(^|\/)query$/.test(pathname)) return null;      // (on the Query page itself: it is there already)
+  const t = def.title || "this panel";
+  return <AppLink to={to} className="panel-open-query small" data-testid="open-in-query"
+    title="Its query on the Query page, with this page's words, to explore and change there"
+    aria-label={`Open in Query: ${t}`}>Open in Query</AppLink>;
+}
+
 function One({ def: declared, every, refreshKey, tools: given }: Props) {
   const { bound } = useScope();
   const words = wordsOf(bound);
   const def = useMemo(() => (Object.keys(words).length ? withWords(declared, words) : declared),
     [declared, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chosen = <ChosenSaid def={declared} />;
+  const chosen = <><ChosenSaid def={declared} /><OpenInQuery def={declared} words={words} /></>;
   const tools = given ? <>{chosen}{given}</> : chosen;
   const kind = KINDS[def.panel];
   if (kind?.Frame) return <kind.Frame def={def} every={every} refreshKey={refreshKey} tools={tools} />;

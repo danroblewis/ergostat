@@ -126,7 +126,7 @@
      "id": "stream",
      "says": {
       "query": {
-       "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table"
+       "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table"
       },
       "text": [
        "{#rows} sources' unexplained events in the stream, {sum(count)|number} events no projection takes yet"
@@ -137,7 +137,7 @@
      "fit": true,
      "note": "each unexplained-events item (ergostat.unexplained: a source's events that no projection takes), from the queue before Draft to written, in the steps the model declares (modelling's processes: unexplained-stream); a step: who fills it (block, rung), in work now, done, cycle p50; ▵ what waits before it, the count and the oldest wait",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | keep projection.ergostat.unexplained | as process"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process"
      },
      "draw": {
       "value_stream": {
@@ -168,7 +168,7 @@
      "fit": true,
      "note": "a row an unexplained-events item (the events of one source and type that no projection takes): its state, and the step that holds it (the model's steps); a click opens it",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table"
      },
      "draw": {
       "columns": [
@@ -940,7 +940,7 @@
      "fit": true,
      "note": "each source's events that no projection takes yet (an unexplained-events item): its row on the map comes once modelling's draft is written; a click opens it",
      "query": {
-      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table"
+      "model": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table"
      },
      "draw": {
       "columns": [
