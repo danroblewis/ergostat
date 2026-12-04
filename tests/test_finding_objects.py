@@ -135,3 +135,16 @@ def test_a_request_links_its_finding_and_its_dismissal_dismisses_it(tmp_path):
     assert len(finding_events(p)) == n + 1
     rq.sync(p, coherence=False)                                      # nothing changed since: nothing written
     assert len(finding_events(p)) == n + 1
+
+
+def test_a_residual_first_noted_on_a_fresh_record_is_opened_once(tmp_path, monkeypatch):
+    """The first look of a fresh record (no residuals.json yet) opened a newly significant residual twice: once with
+    its event, then again as one recorded before the objects were, when the item index did not hold the first yet (as
+    under the running engine, whose index lags the record)."""
+    from ergostat import state
+    p = project(tmp_path)
+    monkeypatch.setattr(fo, "stored", lambda p: {})
+    r = {"significant": True, "unexplained": 3.0, "explained": 1.0, "change": 4.0, "hours": 1}
+    state.note_residuals(p, {"lonely": r}, time.time())
+    opened = [e for e in finding_events(p) if e["type"] == f"{FINDING}.opened"]
+    assert len(opened) == 1 and opened[0]["data"]["event"]

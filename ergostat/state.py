@@ -575,7 +575,8 @@ def note_residuals(project, residuals: dict, now: float) -> list[dict]:
             if not sig and not was:
                 return []
             from .numbers import findingobjects as fo
-            for n in sorted(set(sig) - set(was)):
+            opened = set(sig) - set(was)
+            for n in sorted(opened):
                 r = sig[n]
                 e = project.events.add("residual.significant", item=f"stock.{n}", source="ergostat", data={
                     "stock": n, "unexplained": r["unexplained"], "explained": r["explained"], "change": r["change"],
@@ -584,8 +585,8 @@ def note_residuals(project, residuals: dict, now: float) -> list[dict]:
                 fo.residual_opened(project, n, r, (e or {}).get("id"))
                 was[n] = now
             if fresh:
-                for n in sorted(set(was) & set(sig)):       # (one just opened is found open: nothing written)
-                    fo.residual_opened(project, n, sig[n], None)
+                for n in sorted((set(was) & set(sig)) - opened):   # (never one just opened: the item index may not
+                    fo.residual_opened(project, n, sig[n], None)        # have it yet, and it was opened a second time)
             for n in sorted(set(was) - set(sig)):
                 r = residuals.get(n) or {}
                 out.append(project.events.add("residual.subsided", item=f"stock.{n}", source="ergostat", data={
