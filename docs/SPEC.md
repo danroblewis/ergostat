@@ -10484,8 +10484,8 @@ events at a time, a window's newest events (`projsim.EVENTS` at most) and the da
 `numbers/loopjudge.py`) is modelling2 (§12e2, every step unchanged, on its own state, `<state>/modelling3/infer.db`)
 and then the record's **dynamics** on the projections: the joint structure search (`numbers/dyninfer/search`,
 docs/proposals/joint-structure-search.md §16: stage 1's layers, `numbers/dyninfer`, improved a move at a time by one
-score, within `search` units of its work a pass, 5,000 by default (some 25 seconds of a laptop): a system scored is a
-unit, a projection set's layers built a unit for each five events of the record, never seconds, so a pass stops at the same move however busy the
+score, within `search` units of its work a pass, 6,000 by default: a system scored is a unit, a projection set's
+layers built 100, never seconds, so a pass stops at the same move however busy the
 host is and a replay makes the same model; ten minutes of wall time a ceiling only; `search: 0` runs stage 1 alone;
 a challenger root that leaves the projections as they are is never tried) infers stocks, flows, control
 loops and cascades, and may add or re-key a projection; what the model can express is drafted into it through the

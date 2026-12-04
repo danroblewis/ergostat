@@ -312,9 +312,8 @@ class Prototypes:
     K = 3
     DEFAULT_KEY = [1.0, 0.6, 1.0, 0.4, 0.2]
 
-    def __init__(self, prof: Profiles, projs: list[dict], ev: Events, apart=()):
+    def __init__(self, prof: Profiles, projs: list[dict], ev: Events):
         self.prof = prof
-        self.apart = frozenset(apart)          # families known not to be objects' events (``Context.apart``)
         self.protos: list = []                  # [vector, label (True: a key)]
         for p in projs:
             kp = key_paths(p, ev)
@@ -330,7 +329,7 @@ class Prototypes:
 
     def eligible(self, k) -> bool:
         p = self.prof.profile[k]
-        return (k[0] not in self.apart and p["distinct"] >= LEAST_OBJECTS and p["n"] >= 2 * LEAST_OBJECTS and p["multi"] >= 0.5
+        return (p["distinct"] >= LEAST_OBJECTS and p["n"] >= 2 * LEAST_OBJECTS and p["multi"] >= 0.5
                 and p["coverage"] < 0.99 and p["measured"] < 0.5 and not p["level"] and p["keyable"] >= 0.5)
 
     def keyness(self, k) -> float:

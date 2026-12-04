@@ -92,8 +92,8 @@ def due(p, regrow: float) -> int:
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
 
 
-SEARCH_WORK = 5_000.0       # the joint structure search's budget a pass, in its units of work (``schedule.Budget``:
-                            # a system scored one, a projection set built one for each five events), never seconds, so
+SEARCH_WORK = 6_000.0       # the joint structure search's budget a pass, in its units of work (``schedule.Budget``:
+                            # a system scored one, a projection set built 100), never seconds, so
                             # a pass makes the same model whatever the host's load; SEARCH_CAP_S of wall time a ceiling
 SEARCH_CAP_S = 600.0
 

@@ -105,11 +105,11 @@ def records(ctx) -> set:
     """The families no projection may take: a controller's records (a family its valves follow) and the readings of a
     stock (a gauge), as stage 1 reads them on the search's start. They are decisions and readings, not objects (rule 3
     of section 3: a loop's decisions must stay a valve's controller's), and a projection of them would take the loops
-    they carry with it."""
+    they carry with it. And the families modelling2 turned away as readings or records (``Context.apart``)."""
     got = getattr(ctx, "_records", None)
     if got is None:
         m = ctx.system([])
-        got = {c for c, x in (m.get("controllers") or {}).items() if x.get("valves")}
+        got = {c for c, x in (m.get("controllers") or {}).items() if x.get("valves")} | set(getattr(ctx, "apart", ()))
         for r in (m.get("readings") or {}).values():
             if r.get("stock") or r.get("aux") or r.get("sum"):
                 got.add("/".join(str(p) for p in r["fam"] if p))

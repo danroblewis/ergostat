@@ -975,11 +975,11 @@ def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path
     with m3.own_state():
         m3.infer(p, p.model.spec, 50_000)
     assert seen["apart"] == {"queue/queue.depth"}
+    from ergostat.numbers.dyninfer.search import proposers, system
     evs = [{"id": f"e{i}", "time": float(i), "source": "queue", "type": "queue.depth", "data": {"v": f"w{i // 2}"}}
            for i in range(40)] + [{"id": f"f{i}", "time": i + 0.5, "source": "queue", "type": "staffing.decision",
-                                   "data": {"d": f"w{i // 2}"}} for i in range(40)] + \
-          [{"id": f"h{i}", "time": i + 0.7, "source": "x", "type": "beat", "data": {"up": "1"}} for i in range(40)]
-    ev = pj_.Events(evs)
-    prof = pj_.Profiles(ev)
-    assert pj_.Prototypes(prof, [], ev).eligible(("queue/queue.depth", "data.v"))
-    assert not pj_.Prototypes(prof, [], ev, {"queue/queue.depth"}).eligible(("queue/queue.depth", "data.v"))
+                                   "data": {"d": f"w{i // 2}"}} for i in range(40)]
+    ctx = system.Context(evs, [], None, apart={"queue/queue.depth"})
+    assert "queue/queue.depth" in proposers.records(ctx)
+    assert not any("queue/queue.depth" in c.kw["spec"]["key"] for c in proposers.keys(ctx.system([]), ctx, [])
+                   if c.kind == "add a projection")

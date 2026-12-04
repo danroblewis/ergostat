@@ -41,16 +41,14 @@ PER_STEP_BUILT = 12     # ... of them projection changes at most (each builds th
 CHALLENGE_STEPS = 6     # steps a challenger is improved before it is compared whole
 
 
-WORK = 5_000            # the search's work a pass (``Budget``): units of ``Context.stats["work"]``, about 25 s of
-                        # the bench machine (the farm and the dyn cases converge within a tenth of it; aws-sim's
-                        # passes over 3,500 events spent 10,000 of the units at a build a tenth of events in 90 s)
+WORK = 6_000            # the search's work a pass (``Budget``): units of ``Context.stats["work"]``, some fifty builds
+                        # and their scores (the dyn cases' searches converge within 48 builds, the farm's in 2)
 CAP_S = 600.0           # its safety ceiling in seconds of wall time (never meant to bind: the work stops it first)
 
 
 class Budget:
     """What a search may spend: ``work`` units of the context's work (``system.Context``: a system scored is a unit, a
-    projection set's layers built are a unit for each ``system.BUILD_EVENTS`` events of the training record, so the
-    budget scales with the record and costs about the same CPU whatever its size), or ``seconds`` of wall time, a
+    projection set's layers built ``system.BUILD`` units), or ``seconds`` of wall time, a
     ceiling only. Counted in work, a pass stops at the same move whatever the machine's load: the same record, code
     and seed make the same search (a replay's model does not depend on how busy the host was)."""
 

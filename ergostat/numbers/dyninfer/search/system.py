@@ -27,9 +27,10 @@ from . import projections as pj
 
 HOLD_OUT = 0.3           # the newest share of the training record's span the search holds out to judge its moves
 MATERIALISED = 48        # projection sets kept built
-BUILD_EVENTS = 5         # a projection set's layers built cost a unit of work for each this many training events (a
-                         # system scored costs one: measured on aws-sim's replayed record, a score takes about 6 ms
-                         # and a build 2.7 s on 2,500 training events: a unit is about 5 ms of the bench machine)
+BUILD = 100              # a projection set's layers built cost this many units of work, a system scored one. A build's
+                         # time varies with the record far more than with its size (aws-sim's 2,450 training events
+                         # build in 2.7 s, a dyn case's 4,370 in 0.5 s, autoscale's 4,600 in 3 s): counted, not timed,
+                         # a pass is the same on any machine; a build is some hundred scores on the dyn cases
 
 
 class Context:
@@ -40,7 +41,7 @@ class Context:
         """``learn_to`` (a time, or None for all of it): not a search's context but the final one: every event
         observed, everything learnt up to ``learn_to`` (as ``dyninfer.infer`` does with its ``cut``). ``apart``:
         families (``source/type``) known not to be objects' events (modelling2 turned them away as readings or
-        records): never keyed by a projection the search adds."""
+        records): never taken by a projection the search adds (``proposers.records``)."""
         evs = sorted(events, key=lambda e: float(e["time"]))
         if learn_to is not False:
             self.cut = float(evs[-1]["time"]) if evs else 0.0
@@ -61,7 +62,7 @@ class Context:
         self.judge = pj.Judge(self.ev, self.base)
         self.prof = pj.Profiles(self.ev)
         self.apart = frozenset(apart)
-        self.proto = pj.Prototypes(self.prof, self.base, self.ev, self.apart)
+        self.proto = pj.Prototypes(self.prof, self.base, self.ev)
         rec0 = Record(self.train, self.base, self.inner)
         self.step = bt.step_for(rec0)
         self.scorer = bt.Scorer(rec0, self.step, b_loop=bt.B_LOOP if b_loop is None else b_loop)
@@ -109,7 +110,7 @@ class Context:
                 self._built.pop(next(iter(self._built)))
             self._built[sig] = got
             self.stats["materialised"] += 1
-            self.stats["work"] += max(1.0, len(self.train) / BUILD_EVENTS)
+            self.stats["work"] += BUILD
         return got
 
     def system(self, changes: list) -> dict:
