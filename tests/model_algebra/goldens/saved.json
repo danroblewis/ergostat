@@ -793,7 +793,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "loops as a listing is renamed feedback; the old word an alias for one release (D2, 16)",
-   "rewrite_today": "unsupported: feedback (new)"
+   "rewrite_today": "same"
   },
   {
    "query": "$system | where kind = block and daemon | sort name | as table",
@@ -825,7 +825,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$system | where kind = budget | show name, spent, cap | as table",
+   "query": "$system | where kind = budget | show name, spent, cap | as stat",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > panels > query"
    ],
@@ -844,7 +844,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "$system | budgets | show name, spent, cap | as table",
+   "rewrite": "$system | budgets | show name, spent, cap | as stat",
    "rules": [
     "where kind = X -> the plural noun"
    ],
@@ -1382,7 +1382,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | about $item | where kind = block | runs | as table",
+   "query": "all | about $item | where kind = block | runs | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.inbox > panels > query"
    ],
@@ -1419,7 +1419,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | about $item | blocks | runs | as table",
+   "rewrite": "all | about $item | blocks | runs | as spans",
    "rules": [
     "where kind = X -> the plural noun"
    ],
@@ -1908,7 +1908,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "loops as a listing is renamed feedback; the old word an alias for one release (D2, 16)",
-   "rewrite_today": "unsupported: feedback (new)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | goal $goal | proposals | as table",
@@ -1991,7 +1991,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | goal $goal | states | where step | show step, items now, median stay | as table",
+   "query": "all | goal $goal | states | where step | show step, items now, median stay | as stat",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v3.json: pages > goal > panels > query"
    ],
@@ -2010,7 +2010,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | states | where step | show step, items now, median stay | as table",
+   "rewrite": "all | goal $goal | states | where step | show step, items now, median stay | as stat",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -2018,7 +2018,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | goal $goal | where kind = block | runs | as table",
+   "query": "all | goal $goal | where kind = block | runs | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query",
     "ergostat/web/ui/src/lib/designs/v2.json: pages > goal > panels > query",
@@ -2058,7 +2058,7 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | goal $goal | blocks | runs | as table",
+   "rewrite": "all | goal $goal | blocks | runs | as spans",
    "rules": [
     "where kind = X -> the plural noun"
    ],
@@ -2988,7 +2988,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | goal events-explained | where kind = block | runs | as table",
+   "query": "all | goal events-explained | where kind = block | runs | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
    ],
@@ -3026,7 +3026,7 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | goal events-explained | blocks | runs | as table",
+   "rewrite": "all | goal events-explained | blocks | runs | as spans",
    "rules": [
     "where kind = X -> the plural noun"
    ],
@@ -3036,7 +3036,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | inbox | where id = $item | where state = waiting | as table",
+   "query": "all | inbox | where id = $item | where state = waiting | as decisions",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.inbox > panels > query"
    ],
@@ -3062,7 +3062,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | inbox | where id = $item | where state = waiting | as table",
+   "rewrite": "all | inbox | where id = $item | where state = waiting | as decisions",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3070,7 +3070,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | inbox | where state = waiting | sort asked | as table",
+   "query": "all | inbox | where state = waiting | sort asked | as decisions",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query"
    ],
@@ -3099,7 +3099,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | inbox | where state = waiting | sort asked | as table",
+   "rewrite": "all | inbox | where state = waiting | sort asked | as decisions",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3260,7 +3260,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | item $item | items | compare | as table",
+   "query": "all | item $item | items | compare | as bars",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
    ],
@@ -3288,7 +3288,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | item $item | items | compare | as table",
+   "rewrite": "all | item $item | items | compare | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4036,9 +4036,48 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | item $item | items | with relations | spans | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "spans",
+    "rows": 8,
+    "total": 8,
+    "columns": [
+     "state",
+     "start",
+     "end",
+     "by",
+     "source",
+     "why",
+     "moved",
+     "event",
+     "item",
+     "via",
+     "bad"
+    ],
+    "ids": [
+     "activating",
+     "pending",
+     "provisioning",
+     "ran",
+     "running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | with relations | spans | as spans",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | item $item | items | with relations | spans | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query",
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query > life"
    ],
    "today": {
@@ -4136,7 +4175,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | item $item | items | writers | where events > 0 | as table",
+   "query": "all | item $item | items | writers | where events > 0 | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > item > panels > panels > query"
    ],
@@ -4167,7 +4206,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | item $item | items | writers | where events > 0 | as table",
+   "rewrite": "all | item $item | items | writers | where events > 0 | as spans",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4247,7 +4286,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | item $run | sessions | events | as log",
+   "query": "all | item $run | sessions | events | as transcript",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.inbox > panels > query",
     "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query"
@@ -4259,7 +4298,7 @@
     "events": 6
    },
    "unstable": [],
-   "rewrite": "all | item $run | sessions | events | as log",
+   "rewrite": "all | item $run | sessions | events | as transcript",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4713,9 +4752,52 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection $projection | states | as bars",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "states",
+    "rows": 10,
+    "total": 10,
+    "columns": [
+     "state",
+     "step",
+     "stage",
+     "items now",
+     "median stay",
+     "p90 stay",
+     "arrivals",
+     "wip",
+     "stay",
+     "finished"
+    ],
+    "ids": [
+     "activating",
+     "deactivating",
+     "dead",
+     "deprovisioning",
+     "leased",
+     "pending",
+     "provisioning",
+     "running",
+     "stopped",
+     "stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projection $projection | states | as bars",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection $projection | states | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query",
     "ergostat/web/ui/src/lib/designs/v2.json: pages > projection > panels > panels > says > query"
    ],
    "today": {
@@ -4758,7 +4840,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection $projection | states | show items now, median stay, p90 stay | as table",
+   "query": "all | projection $projection | states | show items now, median stay, p90 stay | as bars",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v4.json: pages > projection > panels > panels > query"
    ],
@@ -4788,7 +4870,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | states | show items now, median stay, p90 stay | as table",
+   "rewrite": "all | projection $projection | states | show items now, median stay, p90 stay | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4975,7 +5057,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: columns, ids, parts, rows, shape"
+   "rewrite_today": "same"
   },
   {
    "query": "all | projection $projection | where kind = projection | show objects, open, events taken, kinds of event, fields, arrivals | as document",
@@ -5008,7 +5090,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: columns, ids, parts, rows, shape"
+   "rewrite_today": "same"
   },
   {
    "query": "all | projection $projection | where kind = projection | show query, key, id pattern | as document",
@@ -5041,7 +5123,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: columns, ids, parts, rows, shape"
+   "rewrite_today": "same"
   },
   {
    "query": "all | projection ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
@@ -5760,7 +5842,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.unexplained | items | where id = $item | stays | as table",
+   "query": "all | projection ergostat.unexplained | items | where id = $item | stays | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v3.json: items > ergostat.unexplained > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
@@ -5780,7 +5862,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.unexplained | items | where id = $item | stays | as table",
+   "rewrite": "all | projection ergostat.unexplained | items | where id = $item | stays | as spans",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5818,7 +5900,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | sessions | where id = $item | events | as log",
+   "query": "all | sessions | where id = $item | events | as transcript",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > session > panels > query",
     "ergostat/web/ui/src/lib/designs/v1.json: pages > session > panels > query"
@@ -5830,7 +5912,7 @@
     "events": 0
    },
    "unstable": [],
-   "rewrite": "all | sessions | where id = $item | events | as log",
+   "rewrite": "all | sessions | where id = $item | events | as transcript",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5954,7 +6036,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and (name = drafter or name = judge or name = model-reviewer) | runs | as table",
+   "query": "all | where kind = block and (name = drafter or name = judge or name = model-reviewer) | runs | as spans",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
    ],
@@ -5992,7 +6074,7 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | where kind = block and (name = drafter or name = judge or name = model-reviewer) | runs | as table",
+   "rewrite": "all | where kind = block and (name = drafter or name = judge or name = model-reviewer) | runs | as spans",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -6111,7 +6193,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | compared | where agreed = $compared | as table",
@@ -6147,7 +6229,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | definition | as document",
@@ -6175,7 +6257,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | events | as series",
@@ -6196,7 +6278,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | made | where projection != session | show item, title, name, about, projection, state, events, first, last, run | as table",
@@ -6236,7 +6318,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | made | where projection != session | show projection, item, title, name | as table",
@@ -6268,13 +6350,60 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | runs | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > agent > panels > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "runs",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "ended",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
+     "asked",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | block $agent | runs | as spans",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | runs | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query",
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
    ],
    "today": {
     "shape": "table",
@@ -6317,7 +6446,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | show agreement share | as series",
@@ -6339,7 +6468,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = $agent | show definition, defined at | as document",
@@ -6368,7 +6497,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | show name, rung, state, model, recorded, a minute, runs today, spend today | as document",
@@ -6403,7 +6532,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | show rung, machine, system, serves, engaged, mode, defined at, about | as document",
@@ -6438,7 +6567,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
@@ -6474,7 +6603,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
@@ -6536,7 +6665,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | where log | show log | as document",
@@ -6563,7 +6692,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = drafter | runs | sort -started | first 20 | as table",
@@ -6611,7 +6740,7 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and name = drafter | sessions | sort -started | as table",
@@ -6645,10 +6774,10 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
-   "query": "all | where kind = block and name = drafter | sessions | sort -started | first 1 | events | as log",
+   "query": "all | where kind = block and name = drafter | sessions | sort -started | first 1 | events | as transcript",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
    ],
@@ -6659,14 +6788,14 @@
     "events": 5
    },
    "unstable": [],
-   "rewrite": "all | block drafter | sessions | sort -started | first 1 | events | as log",
+   "rewrite": "all | block drafter | sessions | sort -started | first 1 | events | as transcript",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | where kind = block and not scope = $system | show name, system, rung | as table",
