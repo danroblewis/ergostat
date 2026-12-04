@@ -148,3 +148,23 @@ component, no new shape, no new endpoint. What was added, each ordinary reviewed
 
 Cost: one C3 option, one loop-row branch (only for a bound design), one row click, one query form. The owner decides;
 undoing it is deleting the `3b Every step` panel and the `on:` of `1 The loop`.
+
+## 9. Round 3 (2026-12-04, late afternoon): built as a prototype ahead of approval, owner's instruction 2026-12-04; the owner decides
+
+What the verifier found against the owner's ask, fixed on the same components (no new component, shape or endpoint):
+
+- **C3, a new option `head: below`** (with `split: series`): each pane's head under its chart, a caption, as small
+  multiples are captioned: the owner asked for each step's move *under* its chart. With it, a series of role `r` in
+  the answer is drawn in every pane as the setpoint (the muted dash, stepping where it changed), and the chart's
+  `marks:` (built) mark the test's moments in every pane, their words in the first. A test's run (`x: elapsed`) never
+  says "now N" in a head: its last value is where the test ended, not a reading now. `simulate steps` now answers the
+  newest step's r beside the steps' y, each in y's own unit (a wait's hours, not "items").
+- **C9, the loop design's row**: a cascade's inner loop drawn as the outer row is (its integral its own block under
+  its controller, its Σ a circle, its valve with the same mark as in a plain row, its return through a sensor block
+  naming what it measures); an outer loop's frame holds the process, d and the stock's summer, the outer goal's
+  auxiliary drawn after the frame as `f(·)`; a second sensor its own block (`× 0.5 h`, *arrivals, measured*); d is
+  clickable as the blocks are, narrowing the next moves to the disturbance's (the feedforward, the second sensor, its
+  noise), and the process box to the stock's (its lag, the outer loop, the cascade, the filter).
+
+Undoing it: `head: below` off the `3b Every step` panel (its heads go back over the charts), and the branch in
+`InnerLoop`.

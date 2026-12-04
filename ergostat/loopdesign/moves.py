@@ -920,7 +920,8 @@ def _structural_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]
 
 def _outer_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]:
     """An outer loop on each auxiliary the kept stock drives that no goal holds and no move made (a wait by Little's
-    law): its ceiling 80% of its median over the test now (a floor 120% of it), so the outer loop has work to do."""
+    law): its ceiling 80% of its 90th percentile over the test now (a floor 120% of it), so the outer loop has work to
+    do."""
     if any(isinstance(b, dict) and b.get("type") == "integral" and f"goal.{ctx.goal}" in refs(b.get("out"))
            for b in (d.get("blocks") or {}).values()):
         return []                                         # (it has one)
@@ -941,8 +942,8 @@ def _outer_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]:
         xs = sorted(v for v in (res.aux.get(a) or []) if v is not None and v == v and v > 0)
         if not xs:
             continue
-        med = xs[len(xs) // 2]
-        v = _round(med * (1.2 if op in (">=", ">") else 0.8))
+        hi = xs[min(len(xs) - 1, int(len(xs) * 0.9))]        # (its 90th percentile: the loop's bad moments now)
+        v = _round(hi * (1.2 if op in (">=", ">") else 0.8))
         v = float(f"{v:.2g}")
         out.append(("add-outer-loop", [a, f"hold={'>=' if op in ('>=', '>') else '<='} {v:g}"]))
     return out

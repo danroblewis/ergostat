@@ -82,7 +82,7 @@ From top to bottom: the design's head (its goal, which step is shown, who made i
 block diagram; **2 How good it is**, each score in words beside the step before; **3 What it does on the test**: y and
 the setpoint r, the error e and the command u over the test's 12 hours, the step before in a lighter line, the test's
 moments marked (the ceiling lowered at 3h, arrivals doubled at 6h, back at 9h); **3b Every step**, the queue at
-every step on one scale, oldest first, each step's move over its chart; **4 What you could do next**, each
+every step on one scale, oldest first, each step's move under its chart, the setpoint dashed and the moments marked; **4 What you could do next**, each
 move already tried (its verdict, the share missed, the offset and the swings it would give), with a **Make** button
 that records it as your step (the page shows the new step at once; for a reduced design the first row is *put back
 the next part*); **5 The steps**, newest first, each with **Back** (that step's loop made the newest step); a click
@@ -114,50 +114,71 @@ late; they do at most 9 an hour; they change pace slowly). The page, the CLI and
 ## A cascade, step by step: start primitive, add the integral, add a cascade, add a second sensor, compare
 
 Each move is the textbook's, tried on the same test before it is recorded; the page redraws the block diagram as the
-textbook draws it at each step, and **3b Every step** shows the queue at every step on one scale, so scrolling down
-shows the behaviour change as each part was added.
+textbook draws it at each step, and **3b Every step** shows the queue at every step on one scale, each with the
+setpoint dashed and the test's moments marked, the step's move under its chart, so scrolling down shows the behaviour
+change as each part was added.
 
 ```sh
 ergostat loop-design new walk --goal queue-short                          # step 0: r → Σ → Kp → reviewer → Σ ← d → 1/s → y
 ergostat loop-design step walk add-integral desk                          # 1: Kᵢz/(z − 1) its own block under Kp, a summer adding them
 ergostat loop-design step walk does reviewer=60%                          # 2: a truth: the reviewers do 60% of what they are told
 ergostat loop-design step walk add-cascade                                # 3: an inner loop on the reviewers, nested in a dashed frame
-ergostat loop-design step walk add-sensor arrivals mix=sum weight=0.5     # 4: a second sensor, mixed on the return path: queue + 0.5 × arrivals
-ergostat loop-design step walk add-filter tau=15m                         # 5: the measurement smoothed: 1/(τs + 1) in the sensor's box
-ergostat loop-design back walk 4                                          # 6: step 4's loop again, as a new step (nothing deleted)
+ergostat loop-design step walk tune reviewer-loop.gain=0.25               # 4: the inner loop slower
+ergostat loop-design step walk add-sensor arrivals mix=sum weight=0.5     # 5: a second sensor, mixed on the return path: queue + 0.5 h × arrivals
+ergostat loop-design step walk add-filter tau=15m                         # 6: the measurement smoothed: 1/(τs + 1) in the sensor's box
+ergostat loop-design back walk 5                                          # 7: step 5's loop again, as a new step (nothing deleted)
+ergostat loop-design step walk add-feedforward                            # 8: K_ff from the measured arrivals into the inner setpoint
+ergostat loop-design next walk                                            # among them: add-outer-loop wait hold="<= 1.3"
+ergostat loop-design step walk add-outer-loop wait 'hold=<= 1.3'          # 9: an outer loop on the wait sets the queue's ceiling (a new epoch)
 ergostat loop-design play walk                                            # every step, in words, with a sketch of the queue
+ergostat loop-design adopt walk --step 8 --print                          # what to paste into the model: blocks, stocks, auxiliaries, parameters, changed goals
 ```
 
 What it said, run on 2026-12-04 (the numbers are the prototype's own):
 
 ```
 walk: step 1: added integral action to desk (desk-i): integral time 20m (0.5 a reading), within [0, 30]
-  better: missed 11% of the test (over its ceiling); settles within its band; settles in 25m
+  better: missed 22% of the test (over its ceiling); settles within its band; settles in 25m
 walk: step 2: reality: reviewer does 60% of what it is told
   the test got harder: reality: reviewer does 60% of what it is told
 walk: step 3: added a cascade: an inner loop holds served at the rate desk-sum sets (served-at, by reviewer-loop, 0.5 of the error a reading)
-  better: missed 10% of the test (over its ceiling); settles within its band; settles in 20m
-walk: step 4: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
-  better: missed 8% of the test (over its ceiling); settles at once; no rebound
-walk: step 5: filtered the measurement of queue-mixed: smoothed over 15m before the controller reads it (queue-mixed-seen)
-  worse: missed 10% of the test (over its ceiling)
-walk: step 6: back to step 4's loop (added a second sensor on arrivals, mixed with queue by a summer: ...)
-  better: missed 8% of the test (over its ceiling)
+  mixed: missed 26% of the test (over its ceiling); settles in 25m, but peaks 2.5 items past its band; recovers in 6h
+walk: step 4: weakened reviewer-loop's integral action ×0.5 (reviewer-loop: 0.5 → 0.25 ...)
+  mixed: missed 23% of the test (over its ceiling); recovers in 3h10m, but settles 2.4 items over its ceiling; rebounds 38% of the step
+walk: step 5: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
+  better: missed 19% of the test (over its ceiling); settles within its band; settles at once
+walk: step 6: filtered the measurement of queue-mixed: smoothed over 15m before the controller reads it (queue-mixed-seen)
+  worse: missed 27% of the test (over its ceiling); peaks 0.8 items past its band; recovers in 2h35m
+walk: step 7: back to step 5's loop (added a second sensor on arrivals, ...)
+  better: missed 19% of the test (over its ceiling); peaks 0.47 items past its band; recovers in 50m
+walk: step 8: added a feedforward from arrivals (measured): 1 × arrivals added to what desk-sum asks, the inner loop setpoint (arrivals-ff)
+  better: missed 7% of the test (over its ceiling); holds through the load; never leaves its band
+walk: step 9: added an outer loop: wait-held (wait <= 1.3) whose controller wait-ctl sets queue-short's setpoint
+  another goal is judged: a new epoch, not compared
 ```
 
-Read it as: integral action takes P's offset away (85% missed to 11%). Then a truth: the reviewers do only 60% of what
-they are told (an uncertain valve gain); the outer loop alone would have to make up for it slowly. The cascade's inner
-loop measures the rate actually served and holds it at what the desk asks, so the shortfall is taken out inside the
-frame, before the queue sees it (better: 10%, settles in 20m). The arrivals summed into the measurement make the
-controller act before the queue grows (anticipation: 8%, settles at once). A filter on that measurement only adds lag
-(worse), so `back` takes it out again, kept in the record. **3b Every step** on the page shows the seven charts one
-under another on one scale.
+Read it as: integral action takes P's offset away (85% missed to 22%). The goal is a ceiling, so while the queue is
+under it the error is 0 and an integral alone could only grow: the queue would drain to nothing and the valve stay at
+what the worst moment needed, and no later load would show. Its leak (`leak:`, said in the step's notes) lets it relax
+over about an hour while the goal is met, so the queue comes back up under the ceiling and the doubled arrivals at 6h
+show in every later chart of **3b**. Then a truth: the reviewers do only 60% of what they are told (an uncertain valve
+gain). The cascade's inner loop measures the rate actually served and holds it at what the desk asks, so the shortfall
+is taken out inside the frame (it settles faster), but when the queue runs empty the reviewers cannot serve what the
+inner loop asks and it winds up: it peaks after the load (*mixed*); a slower inner loop helps a little. The arrivals
+summed into the measurement make the controller act before the queue grows (anticipation: 19%, settles at once). A
+filter on that measurement only adds lag (worse), so `back` takes it out again, kept in the record. The feedforward
+into the inner setpoint serves what arrives before the queue sees it (7%, holds through the load). The outer loop on
+the wait (Little's law: the queue over what is served, an auxiliary the model has) moves the queue's ceiling; another
+goal is then judged, so it starts a new epoch and is not compared. Every move above leaves no `check` finding, and
+`adopt --print` gives everything it added or changed (the auxiliaries, the parameter `arrivals-ahead: 0.5 h`, the goal
+now holding `queue-mixed`, the sensor on arrivals), which compiles when pasted into the model.
 
 The other structural moves: `add-feedforward [from=arrivals] [gain=1]` (the measured disturbance added to the command,
-or to a cascade's inner setpoint: K_ff above the summer before the valve), `add-sensor PART mix=mean|max|min`,
-`add-outer-loop PART hold="<= V"` (an outer goal on PART whose integral sets this loop's setpoint; the test then judges
-the outer goal: a new epoch). On the page, a click on a block of **1 The loop** narrows **4 What you could do next**
-to that part's moves (a click on the sensor: the filter, a second sensor, its lag); *Part reviewer ×* lets it go.
+or to a cascade's inner setpoint: K_ff above the summer before the valve), `add-sensor PART mix=mean|max|min` (a rate
+always weighted by a parameter in hours, so items are mixed with items; a second one mixes onto the first). On the page,
+a click on a block of **1 The loop** narrows **4 What you could do next** to that part's moves (a click on the sensor:
+the filter, a second sensor, its lag; on d: the feedforward, a second sensor, its noise; on the process: its lag, the
+outer loop, the cascade); *Part reviewer ×* lets it go.
 
 ## An AI agent designing
 
