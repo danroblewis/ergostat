@@ -6146,7 +6146,7 @@ blocks:
 field), however it arrived: a block's line, a push or a webhook (section 5c), `ergostat event --add`, or published by a projection from its objects (`emit:`, §5a, *Emitted events*: `instance.slow`). It is what a state
 change cannot say: a comment, a review, a webhook that moves nothing. `emits:` is the block's **declared output set**:
 the event types its runs may say, as lines or by `$ERGOSTAT_CMD event --add` (none, by default, which `check` notes:
-`trigger-no-emits`).
+`trigger-no-emits`; on a level trigger, `emits: []` says its runs print none, and `check` says nothing).
 
 ```yaml
 blocks:

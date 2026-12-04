@@ -239,10 +239,11 @@ def compile_level(c, m, raw: dict, what: str) -> Trigger | None:
             c.err(f"{what}.on.until: below the level for a crossing up ({lv.until:g} > {lv.crosses:g}), above it for "
                   f"one down: where it is re-armed, back past it", m.at("on"), "bad-trigger")
             return None
-    if not emits:
+    if not emits and raw.get("emits") is None:          # (emits: [] says its runs print none: nothing to say)
         from .load import Problem
         c.problems.append(Problem("finding", f"{what}.on: no emits: (the event types its runs say), so every event line "
-                                  f"it prints is refused; list them", m.at("on"), "trigger-no-emits"))
+                                  f"it prints is refused; list them, or emits: [] when it prints none",
+                                  m.at("on"), "trigger-no-emits"))
     return Trigger([], {}, emits, MAX_AGE, most, level=lv)
 
 

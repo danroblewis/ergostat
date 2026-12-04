@@ -585,6 +585,7 @@ blocks:
     goal: changes-through
     run: ${lib} modelling3 changes
     every: 1m
+    pacing: auto                      # (sooner after a move of what gates it: SPEC §9.3)
     timeout: 5m
     in: +stock.changes-in-shadow
     out: flow.changes-simulated
@@ -594,7 +595,7 @@ blocks:
     description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
     goal: {name: fields-profiled, fresh: true}
     run: ${lib} modelling3 profile --regrow ${regrow}
-    every: ${every}
+    on: {stock: fields-waiting, crosses: 1, direction: up, until: 0, at-most: 10m, emits: []}   # (as work arrives; again 10 minutes after a run that left some)
     timeout: 5m
     in: +stock.fields-waiting
     out: flow.fields-classed
@@ -604,7 +605,7 @@ blocks:
     description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
     goal: {name: keys-searched, fresh: true}
     run: ${lib} modelling3 keys --fitness ${fitness} --regrow ${regrow}
-    every: ${every}
+    on: {stock: keys-due, crosses: 1, direction: up, until: 0, at-most: 10m, emits: []}   # (as work arrives; again 10 minutes after a run that left some)
     timeout: 5m
     in: +stock.keys-due
     out: flow.keys-tested
@@ -614,7 +615,7 @@ blocks:
     description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
     goal: events-covered              # (not fresh: its share is read once a minute, its work is the key search's drafts)
     run: ${lib} modelling3 candidates --regrow ${regrow}
-    every: ${every}
+    on: {stock: unexplained-events, rises-by: 100, at-most: 10m, emits: []}   # (as unexplained events arrive)
     timeout: 5m
     in: +auxiliary.unexplained-share
     out: flow.candidates-drafted
@@ -645,6 +646,7 @@ blocks:
     goal: {any: [projections-hold, projections-mended, no-drift]}
     run: ${lib} modelling3 drift --fitness ${fitness} --by-goal
     every: 1m
+    pacing: auto                      # (sooner after a move of what gates it: SPEC §9.3)
     timeout: 5m
     in: {shortfall: +auxiliary.projection-shortfall, violations: +stock.violations}
     out: [flow.projections-drifted, flow.projections-healed, flow.projections-recovered, flow.drift-mended]
