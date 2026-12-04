@@ -57,30 +57,13 @@ def vocabulary(model) -> dict:
 
 
 def problem(model, text: str) -> dict | None:
-    """``{"reason", "at"}``: the first thing wrong with the text, where it is; None when the model has all it names."""
-    try:
-        q = parse(text)
-    except QueryError as e:
-        return {"reason": e.reason, "at": list(e.at or (0, 0))}
-    g = graph_of(model)
-    systems = set(systems_of(model))
-    if q.start.kind == "word" and q.start.text != "all" and q.start.text not in systems:
-        return {"reason": f"{q.start.text} is not a system of the model (its systems: "
-                          f"{', '.join(sorted(systems)) or 'none'}; or all)", "at": list(q.start.at)}
-    for s in q.steps:
-        for v in s.args.get("parts") or ():
-            if v.kind == "word" and v.text not in g.nodes:
-                return {"reason": f"{v.text} is not a part of the model", "at": list(v.at)}
-        v = s.args.get("name")
-        kind = NAMED.get(s.name)
-        if v is not None and v.kind == "word" and kind and f"{kind}.{v.text}" not in g.nodes:
-            return {"reason": f"{v.text} is not a {kind} of the model", "at": list(v.at)}
-        named = s.args.get("systems")
-        if isinstance(named, list):
-            for v in named:
-                if v.kind == "word" and v.text not in systems:
-                    return {"reason": f"{v.text} is not a system of the model", "at": list(v.at)}
-    return None
+    """``{"reason", "at"}``: the first thing wrong with the text, where it is; None when the model has all it names.
+    The one analyser's (analyse.py): what cannot be read, a name the model does not have, a query the algebra's
+    structure refuses (a group's member that is not a slice, a time step after a conversion ...)."""
+    from .analyse import STRUCTURAL, analyse
+    got = analyse(model, text)
+    d = next((x for x in got.errors if x.code in ("parse", "name", *STRUCTURAL)), None)
+    return None if d is None else {"reason": d.reason, "at": list(d.at)}
 
 
 # ---- what may follow the text so far (the owner's 2026-11-30: "would not suggest things that are invalid")
@@ -101,6 +84,8 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
                                 "lineage", "causes", "caused", "neighbours")},
     "writers": (frozenset({None, "items"}), "writers"), "readers": (frozenset({None, "items"}), "readers"),
     "associations": (frozenset({None, "items"}), "associations"),
+    "feedback": (_PARTS, "loops"),                          # (the listing's word now: loops, D2)
+    "overlap": (_PARTS, "overlap"),                         # (a group's coupling: section 10)
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
@@ -185,10 +170,13 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
     for s in q.steps:
         if s.name == "as":
             return None
-        if s.name in SELECT:
+        if s.name in SELECT or s.name in ("loops through", "in", "group", "unexplained", "shared", "during", "since",
+                                          "between", "as of") or (s.name in ("nouns", "quals") and rows is None):
             if rows is not None:
                 return None
             item = item or s.name == "item"
+        elif s.name in ("nouns", "quals"):
+            pass
         elif s.name in EXPANDS:
             after, makes = EXPANDS[s.name]
             if rows not in after:
@@ -196,7 +184,7 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
             one = makes in ONE_ROW or (s.name == "items" and item and rows is None)
             rows = makes
         elif s.name in ("sort", "first"):
-            rows = "parts" if rows is None else rows
+            # (on a slice they order and cut its parts: still a slice, the drawings still offered; 5.4 item 2)
             one = one or (s.name == "first" and s.args["n"] <= 1)
         elif s.name == "where" and rows is not None:
             c = s.args["where"]

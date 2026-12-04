@@ -1,37 +1,41 @@
-"""The model query's text, read (docs/bible/proposals/model-query.md 5.3, with revision 4's section 12, which wins):
-a start and a pipeline of steps, ``|`` between them; line breaks are spaces, ``#`` starts a comment.
+"""The model query's text, read: the model algebra's grammar (docs/proposals/model-algebra.md, revision 4, 20.1),
+which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query is a source and a pipeline of steps,
+``|`` between them; ``#`` starts a comment; outside a group's brackets a line break is a space.
 
-    query      = start { "|" step } ;
+    query      = source { "|" step } ;
+    source     = start | "(" query { SEP query } ")" ;          (* a group: the union of its members' slices *)
     start      = system | "all" | variable ;
-    step       = select | expand | shape | as ;
-    select     = connecting | path | around | goal | loop | item | about | projection | budget | keep | drop | fold | open ;
-    connecting = "connecting" part { "," part } [ along ] ;
-    path       = "path" part "to" part [ along ] ;
-    around     = "around" part [ "within" int ] [ along ] ;
-    goal | loop | item | about | projection | budget = KEYWORD name ;   (* about: what an Inbox entry is about *)
-    keep       = "keep" part { "," part } ;
-    drop       = "drop" ( "where" cond | "edges" kinds ) ;
-    fold, open = KEYWORD ( "all" | system { "," system } ) ;   (* open: the page's address's open=, section 7 *)
-    expand     = "states" | "stays" | "fields" | "items" | "moves" | "kinds" | "runs" | "sessions" | "events"
-               | "definition" | "inbox" | "steps" | "funnel" | "loops" | "follow" field | "field" path
-               | "with" field { "," field }   (* the rows kept, and what each relation names from each, either way *)
-               | "attention" | "refused" | "spans" | "relations" | "parts" | "decisions" | "crossings" | "alarms" | "compare" | "placed" | "proposals"
-               | "numbers" | "buckets" | "counted" | "costs"
-               | "made"   (* what blocks' runs made: the items their events landed on *)
-               | "compared"   (* a role's comparisons on its move down the ladder: incumbent and candidate, run by run *)
-               | "next" | "lineage" | "causes" | "caused" | "neighbours"   (* one item as a node: docs/stories/07 *)
-               | "writers" | "readers"   (* who writes and who reads an item, or a projection's items *)
-               | "associations"   (* the projections kept as entities, the links between them: docs/stories/09 *)
-               | "assist" | "questions"   (* an Inbox entry's: its role's candidate's help (item $item | assist) *) ;
-    path       = field { "." key | "[" int "]" } ;    (* a list or map field's part: review.findings *)
-    shape      = "where" cond | "show" column { "," column } | "sort" [ "-" ] column { "," [ "-" ] column }
-               | "first" int ;
-    as         = "as" ( shape-name | panel-name ) ;   (* as stat: as table, drawn by Stat tiles (PANELS) *)
-    along      = "along" kinds ;   kinds = edgekind { "," edgekind } ;
+    step       = nouns | singular | select | narrow | time | data | expand | shape | lens | group | render ;
+    group      = "(" steps { SEP steps } ")" ;                  (* after a pipe: x | (a ; b) = (x | a ; x | b) *)
+    steps      = step { "|" step } ;                            (* a member may start with qualities alone *)
+    nouns      = NOUN { "," NOUN } { quality } ;                (* goals stuck, correcting; blocks ai in $system *)
+    quality    = [ "not" ] word { "," word } | "in" system ;
+    singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
+    select     = "keep" parts | "connecting" parts [ along ] | "path" part "to" part [ along ]
+               | "around" part [ "within" int ] [ along ] | "about" name | "loops" "through" ( parts | sub ) ;
+    narrow     = "where" cond | "drop" ( "where" cond | sub | nouns | quality { quality } ) | "in" sub
+               | "first" int | "sort" order ;
+    time       = "during" ( duration | variable ) | "since" ( "start" | moment ) | "between" moment "and" moment
+               | "as" "of" moment ;                              (* "of" is reserved: never a shape *)
+    data       = "unexplained" | "shared" ;
+    expand     = EXPAND | "feedback" | "follow" name | "with" names | "field" path | "overlap" ;
+    shape      = "where" cond | "show" columns | "sort" order | "first" int ;
+    lens       = "fold" systems | "open" systems | "drop" "edges" kinds ;
+    render     = "as" ( SHAPE | KIND | "(" rendering { SEP rendering } ")" ) ;   (* the fork: a list of renderings *)
+    rendering  = { step "|" } ( SHAPE | KIND ) ;
+    sub        = "(" query ")" ;
     cond       = conj { "or" conj } ;   conj = term { "and" term } ;
     term       = "not" term | "(" cond ")" | prop [ ( "=" | "!=" | "~" | "<" | ">" | "<=" | ">=" ) value
-               | "in" "(" value { "," value } ")" ] ;   (* < > <= >=: a number or a duration, 5, 1.5, 30s, 5m, 2h, 1d *)
+               | "in" "(" value { "," value } ")" ] ;
     part       = nodekind "." name | variable ;   column = word { word } | variable ;   variable = "$" word ;
+
+**SEP** separates a group's members: ``;``, or a line break at the group's own depth, except when the next line begins
+with ``|`` or ``)``, or the line ends with ``|``, ``,`` or ``(`` (a member plainly not finished; 9.2). A blank or a
+comment line is no member.
+
+**The step lists the laws read** (20.2) live here beside the grammar: ``WIDENING`` (the steps allowed to grow what
+they are given), ``FIXED`` (an intersection with a fixed set: they commute, L3, L7, L9) and ``WALKING`` (they walk
+what is left: L1 and L2 only). A new widening step changes ``WIDENING`` and its guard test together (6.1).
 
 A variable is a token of the parse, bound from the request's values when the query is answered, never spliced into
 the text: no value can change what a query means. Every error carries where it is (``at``: the first character and
@@ -43,16 +47,42 @@ from dataclasses import dataclass, field
 
 from .graph import EDGE_KINDS, NODE_KINDS
 
+# the model algebra's revision this parser and its evaluator speak (docs/proposals/model-algebra.md): migrate.py
+# suggests and writes the new words only once it is set (new_engine)
+ALGEBRA = 4
+
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
-          "open")
+          "open", "block", "system")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
-          "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations")
+          "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
-STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as")
+# the plural nouns (7.1): each keeps the parts of its kind; words after it are its qualities (7.3)
+NOUN_KIND = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "flow", "sensors": "sensor",
+             "valves": "valve", "controllers": "controller", "auxiliaries": "auxiliary", "parameters": "parameter",
+             "projections": "projection", "systems": "system", "budgets": "budget", "daemons": "daemon"}
+NOUNS = tuple(NOUN_KIND)
+SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system")   # a name, or in (Q): a submodel (7.2)
+TIME = ("during", "since", "between")                  # and "as of": the slice's window (section 11)
+DATA = ("unexplained", "shared")                       # narrow the data only (section 10)
+STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as", *NOUNS, "in", *TIME, *DATA)
+# the steps that take a slice and give a slice (the analyser's and the evaluator's word for them)
+SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME, "as of", *DATA)
+
+# ---- the step lists the laws read (20.2; tests/model_algebra/test_laws.py): never restated in the tests
+# WIDENING: the steps allowed to grow what they are given (6.1, 6.2). A new one changes this list and the guard test
+# together, so a reviewer sees both. The two watched rules (a box's cover, 4.4; the process view drawing the projection
+# that counts a selected stock) are kept with their reasons in 6.2 and are not steps, so never precedent.
+WIDENING = ("with", "group at the start", "group after a pipe with a widening member")
+# FIXED: an intersection with a set the model fixes, whatever else is left: they commute (L3), distribute over a group
+# (L7) and into one (L9)
+FIXED = ("nouns", "quality", "goal", "projection", "block", "item", "loop", "budget", "system", "keep", "where", "drop",
+         "loops through", "about", "in", "group after a pipe of fixed members")
+# WALKING: their answer depends on what is left (a walk of it, or its order): never grow (L1), idempotent (L2) only
+WALKING = ("around", "connecting", "path", "first")
 RENAMED = {"blocks": "control", "parts": "table"}      # revision 3's words, revision 4's shapes
 # a kind of panel's name after as, where it draws one shape plainly: that shape, the kind to draw it with (the panel
 # follows it); a kind that draws several (MANY) is an error naming the shapes to write
@@ -68,7 +98,10 @@ MOST_WITHIN = 20
 MOST_FIRST = 5000
 _WORD_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 _WORD = _WORD_START | set(".-/*:@?[]")
-_SYMBOLS = {"|", ",", "(", ")", "=", "~", "-", "<", ">"}
+_SYMBOLS = {"|", ",", "(", ")", "=", "~", "-", "<", ">", ";"}
+MOST_DEPTH = 2          # groups and sub-queries nest at most so deep (9.10)
+MOST_FORK = 8           # a fork's members, at most
+MOST_VALUES = 200       # what a sub-query gives a step, at most (9.4)
 ORDERED = ("<", ">", "<=", ">=")     # where: a number or a duration compared (select.test)
 
 
@@ -87,6 +120,7 @@ class Tok:
     text: str
     at: int
     end: int
+    nl: bool = False   # a line break came before it (a group's members are told apart by them: SEP, 9.2)
 
 
 @dataclass(frozen=True)
@@ -113,52 +147,81 @@ class Step:
     args: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Group:
+    """A group at a query's start (9.1): the union of its members, each a whole query answering a slice. It stands
+    where a start's ``Val`` does (``kind`` "group"), so code reading a start's kind sees it is no system."""
+    members: tuple
+    at: tuple[int, int]
+    kind: str = "group"
+    text: str = "("
+
+
+@dataclass(frozen=True)
+class Quality:
+    """A word after a plural noun (7.3): ``values`` of one property (either holds), ``neg`` with ``not``; or ``in S``
+    (``system``: S contains it)."""
+    values: tuple
+    at: tuple[int, int]
+    neg: bool = False
+    system: Val | None = None
+
+
 @dataclass
 class Query:
-    start: Val
+    start: Val | Group
     steps: list[Step]
     text: str
 
 
 def tokens(text: str) -> list[Tok]:
     out, i, n = [], 0, len(text)
+    nl = False
     while i < n:
         c = text[i]
         if c.isspace():
+            nl = nl or c == "\n"
             i += 1
-        elif c == "#":
+            continue
+        if c == "#":
             while i < n and text[i] != "\n":
                 i += 1
-        elif c == "$":
+            continue
+        if c == "$":
             j = i + 1
             while j < n and (text[j].isalnum() or text[j] in "_-"):
                 j += 1
             if j == i + 1:
                 raise QueryError("a variable is $ and a name, like $system", (i, i + 1))
-            out.append(Tok("var", text[i + 1:j], i, j))
+            out.append(Tok("var", text[i + 1:j], i, j, nl))
             i = j
         elif c in "'\"":
             j = text.find(c, i + 1)
             if j < 0:
                 raise QueryError("this quoted text is never closed", (i, n))
-            out.append(Tok("string", text[i + 1:j], i, j + 1))
+            out.append(Tok("string", text[i + 1:j], i, j + 1, nl))
             i = j + 1
         elif c in "!<>" and text[i + 1:i + 2] == "=":
-            out.append(Tok("sym", c + "=", i, i + 2))
+            out.append(Tok("sym", c + "=", i, i + 2, nl))
             i += 2
         elif c in _SYMBOLS:
-            out.append(Tok("sym", c, i, i + 1))
+            out.append(Tok("sym", c, i, i + 1, nl))
             i += 1
         elif c in _WORD_START:
             j = i
             while j < n and text[j] in _WORD:
                 j += 1
-            out.append(Tok("word", text[i:j], i, j))
+            out.append(Tok("word", text[i:j], i, j, nl))
             i = j
         else:
             raise QueryError(f"{c!r} is not part of a model query", (i, i + 1))
-    out.append(Tok("end", "", n, n))
+        nl = False
+    out.append(Tok("end", "", n, n, nl))
     return out
+
+
+DURATION = "a duration (30s, 5m, 1h, 1d, 1w) or a variable ($window)"
+MOMENT = "a moment: a date or a time (2026-12-02, 2026-12-02T09:00), or a variable"
 
 
 class _Parser:
@@ -166,10 +229,15 @@ class _Parser:
         self.text = text
         self.toks = tokens(text)
         self.i = 0
+        self.depth = 0            # groups (and sub-queries) open: a line break there may separate members
+        self.steps = 0            # every step of the whole text, members and sub-queries included (MOST_STEPS)
 
     @property
     def tok(self) -> Tok:
         return self.toks[self.i]
+
+    def peek(self, k: int = 1) -> Tok:
+        return self.toks[min(self.i + k, len(self.toks) - 1)]
 
     def next(self) -> Tok:
         t = self.toks[self.i]
@@ -177,7 +245,7 @@ class _Parser:
         return t
 
     def word(self, w: str) -> bool:
-        if self.tok.kind == "word" and self.tok.text == w:
+        if self.tok.kind == "word" and self.tok.text == w and not self.member_ends():
             self.next()
             return True
         return False
@@ -188,6 +256,21 @@ class _Parser:
             return True
         return False
 
+    def member_ends(self) -> bool:
+        """Whether a group's member ends before this token (9.2): ``;`` or ``)``, or a line break at the group's depth,
+        unless this line begins with ``|`` or ``)`` or the last one ended with ``|``, ``,`` or ``(``."""
+        if self.groups == 0:
+            return False
+        t = self.tok
+        if t.kind == "sym" and t.text in (";", ")"):
+            return True
+        if not t.nl or t.kind == "end" or (t.kind == "sym" and t.text in ("|", ")")):
+            return False
+        prev = self.toks[self.i - 1] if self.i else None
+        return not (prev is not None and prev.kind == "sym" and prev.text in ("|", ",", "("))
+
+    groups = 0                # (the groups whose members are being read: a line break there is SEP)
+
     def fail(self, why: str, t: Tok | None = None):
         t = t or self.tok
         said = "the end of the query" if t.kind == "end" else repr(t.text if t.kind != "var" else "$" + t.text)
@@ -195,7 +278,7 @@ class _Parser:
 
     def value(self, what: str) -> Val:
         t = self.tok
-        if t.kind in ("word", "string", "var"):
+        if t.kind in ("word", "string", "var") and not self.member_ends():
             self.next()
             return Val(t.kind, t.text, (t.at, t.end))
         self.fail(f"{what} goes here")
@@ -253,7 +336,7 @@ class _Parser:
             self.next()                              #  chosen, no column)
             return "$" + t0.text, (t0.at, t0.end)
         words = []
-        while self.tok.kind == "word":
+        while self.tok.kind == "word" and not (words and self.member_ends()):
             words.append(self.next().text)
         if not words:
             self.fail("a column goes here")
@@ -278,7 +361,9 @@ class _Parser:
             inner = self.term()
             return Cond("not", [inner], at=(t.at, inner.at[1]))
         if self.sym("("):
+            was, self.groups = self.groups, 0       # (a condition's bracket: its own rules, no members)
             inner = self.cond()
+            self.groups = was
             if not self.sym(")"):
                 self.fail("a ) closes the (")
             return inner
@@ -295,9 +380,11 @@ class _Parser:
                 self.fail("in takes a system: in NAME, or in (A, B)")
             if not self.sym("("):
                 self.fail("a ( opens the values")
+            was, self.groups = self.groups, 0
             vals = [self.value("a value")]
             while self.sym(","):
                 vals.append(self.value("a value"))
+            self.groups = was
             if not self.sym(")"):
                 self.fail("a ) closes the values")
             return Cond("in", prop=prop, value=vals, at=(t.at, self.toks[self.i - 1].end))
@@ -306,9 +393,134 @@ class _Parser:
             return Cond("cmp", prop="in", value=("=", v), at=(t.at, v.at[1]))
         return Cond("test", prop=prop, at=(t.at, t.end))
 
-    # ---- the steps
-    def step(self) -> Step:
+    # ---- sub-queries, groups, nouns and their words
+    def sub(self, what: str) -> Query:
+        """``( query )``: a query as a step's argument (9.3, 9.4), read on its own; its newlines are spaces."""
         t = self.tok
+        if not self.sym("("):
+            self.fail(f"a ( opens {what}")
+        if self.depth >= MOST_DEPTH:
+            raise QueryError(f"sub-queries and groups nest at most {MOST_DEPTH} deep", (t.at, t.end))
+        self.depth += 1
+        was, self.groups = self.groups, 0
+        q = self.query_(t.at)
+        self.groups = was
+        self.depth -= 1
+        if not self.sym(")"):
+            self.fail(f"a ) closes {what}")
+        q.text = self.text[t.at + 1:self.toks[self.i - 1].at]
+        return q
+
+    def quality_word(self) -> bool:
+        t = self.tok
+        return t.kind in ("word", "var") and not self.member_ends() and not (t.kind == "word" and t.text in ("as", "and"))
+
+    def qualities(self) -> list[Quality]:
+        """Words after a noun (7.3): ``not`` before one; a comma joins values of one property; ``in S``."""
+        out: list[Quality] = []
+        while self.quality_word():
+            t0 = self.tok
+            neg = self.word("not")
+            if self.tok.kind == "word" and self.tok.text == "in" and not self.member_ends():
+                self.next()
+                v = self.value("a system (in S: the system that contains them)")
+                out.append(Quality((), (t0.at, v.at[1]), neg, v))
+                continue
+            if self.tok.kind != "word" or self.member_ends():
+                self.fail("a word goes here (a state, a rung, or a yes-or-no reading)")
+            vals = [self.next().text]
+            while self.tok.kind == "sym" and self.tok.text == "," and self.peek().kind == "word" \
+                    and self.peek().text not in NOUN_KIND:
+                self.next()
+                vals.append(self.next().text)
+            out.append(Quality(tuple(vals), (t0.at, self.toks[self.i - 1].end), neg))
+        return out
+
+    def nouns(self, t: Tok) -> dict:
+        kinds = [NOUN_KIND[self.next().text]]
+        while self.tok.kind == "sym" and self.tok.text == "," and self.peek().kind == "word" \
+                and self.peek().text in NOUN_KIND:
+            self.next()
+            kinds.append(NOUN_KIND[self.next().text])
+        return {"kinds": kinds, "quals": self.qualities()}
+
+    def moment(self, what: str = MOMENT) -> Val:
+        t = self.tok
+        if t.kind == "var" or (t.kind == "word" and t.text[:1].isdigit()):
+            return self.value(what)
+        self.fail(f"{what} goes here")
+
+    def members(self, one, what: str) -> list:
+        """A group's members, each read by ``one``, separated by SEP, up to its ``)``."""
+        t = self.tok
+        if self.depth >= MOST_DEPTH:
+            raise QueryError(f"groups and sub-queries nest at most {MOST_DEPTH} deep", (t.at, t.end))
+        self.next()                                   # (the "(")
+        self.depth += 1
+        was, self.groups = self.groups, 1
+        got = []
+        while True:
+            while self.sym(";"):                     # (an empty member: none)
+                pass
+            if self.tok.kind == "sym" and self.tok.text == ")":
+                break
+            if self.tok.kind == "end":
+                self.fail(f"a ) closes {what}")
+            got.append(one())
+            if self.sym(";") or (self.tok.nl and self.member_ends()):
+                continue
+            if self.tok.kind == "sym" and self.tok.text == ")":
+                break
+            self.fail(f"a new line or ; goes between {what}'s members")
+        self.groups = was
+        self.depth -= 1
+        self.next()                                   # (the ")")
+        if not got:
+            raise QueryError(f"{what} is empty: one member a line, or ; between them", (t.at, self.toks[self.i - 1].end))
+        return got
+
+    def member_steps(self) -> list[Step]:
+        """A member of a group after a pipe: steps, the first of which may be qualities alone (``goals | (stuck; met)``)."""
+        out = [self.step(member=True)]
+        while self.sym("|"):
+            out.append(self.step())
+        return out
+
+    def rendering(self) -> dict:
+        """A fork's member (9.8): steps, then a shape or a kind of panel, written with no ``as``."""
+        t0 = self.tok
+        steps: list[Step] = []
+        while True:
+            t = self.tok
+            last = self.peek()
+            ends = last.kind == "end" or (last.kind == "sym" and last.text in (";", ")")) or (
+                last.nl and not (last.kind == "sym" and last.text in ("|", ")")))
+            if t.kind == "word" and (t.text in SHAPES or t.text in PANELS) and ends:
+                self.next()
+                shape, panel = (PANELS[t.text], t.text) if t.text in PANELS else (t.text, None)
+                return {"steps": steps, "shape": shape, "panel": panel, "at": (t0.at, t.end),
+                        "text": self.text[t0.at:t.end]}
+            if t.kind == "word" and t.text == "as":
+                self.fail("a fork's member names its rendering with no as: as (control; items | table)")
+            steps.append(self.step())
+            if not self.sym("|"):
+                self.fail(f"a | and a rendering go here ({', '.join(SHAPES)})")
+
+    # ---- the steps
+    def step(self, member: bool = False) -> Step:
+        t = self.tok
+        self.steps += 1
+        if self.steps > MOST_STEPS:
+            raise QueryError(f"a query has at most {MOST_STEPS} steps", (t.at, t.end))
+        if t.kind == "sym" and t.text == "(":        # a group after a pipe (9.7): x | (a; b) = (x | a; x | b)
+            ms = self.members(self.member_steps, "a group")
+            return Step("group", (t.at, self.toks[self.i - 1].end), {"members": ms})
+        if t.kind == "word" and t.text in NOUN_KIND:
+            a = self.nouns(t)
+            return Step("nouns", (t.at, self.toks[self.i - 1].end), a)
+        if member and (t.kind == "word" and t.text not in STEPS or t.kind == "word" and t.text == "not"):
+            qs = self.qualities()                     # (a member of qualities alone: of the kinds the input holds)
+            return Step("quals", (t.at, self.toks[self.i - 1].end), {"quals": qs})
         if t.kind != "word" or t.text not in STEPS:
             self.fail(f"a step goes here ({', '.join(STEPS)})")
         name = self.next().text
@@ -326,8 +538,15 @@ class _Parser:
             a["parts"] = [self.part()]
             a["within"] = self.whole("within", MOST_WITHIN) if self.word("within") else 1
             a["along"] = self.along()
-        elif name in ("goal", "loop", "item", "projection", "budget"):
-            a["name"] = self.value(f"the {name}'s name")
+        elif name in SINGULAR:
+            if self.tok.kind == "word" and self.tok.text == "in" and self.peek().kind == "sym" and self.peek().text == "(":
+                self.next()
+                a["sub"] = self.sub(f"{name} in (…)")
+            else:
+                a["names"] = [self.value(f"the {name}'s name")]
+                while self.sym(","):
+                    a["names"].append(self.value(f"the {name}'s name"))
+                a["name"] = a["names"][0]
         elif name == "about":
             a["name"] = self.value("the Inbox entry (about $item)")
         elif name == "follow":
@@ -342,13 +561,29 @@ class _Parser:
             if self.tok.kind == "word" and self.tok.text == "where":
                 self.fail("keep names parts; a filter is its own step, where (revision 4)")
             a["parts"] = self.parts()
+        elif name == "loops" and self.tok.kind == "word" and self.tok.text == "through":
+            self.next()                               # loops through X: the input ∩ every loop through X (6.2)
+            if self.tok.kind == "sym" and self.tok.text == "(":
+                a["sub"] = self.sub("loops through (…)")
+            else:
+                a["parts"] = self.parts()
+            name = "loops through"
+        elif name == "in":
+            a["sub"] = self.sub("in (…)")
         elif name == "drop":
             if self.word("where"):
                 a["where"] = self.cond()
             elif self.word("edges"):
                 a["edges"] = self.kinds()
+            elif self.tok.kind == "sym" and self.tok.text == "(":
+                a["sub"] = self.sub("drop (…)")
+            elif self.tok.kind == "word" and self.tok.text in NOUN_KIND:
+                a["nouns"] = self.nouns(self.tok)
+            elif self.quality_word():
+                a["quals"] = self.qualities()
             else:
-                self.fail("drop where COND, or drop edges KINDS")
+                self.fail("drop where COND, drop (QUERY), drop a noun or its words (drop internal, drop goals met), "
+                          "or drop edges KINDS")
         elif name in ("fold", "open"):
             a["systems"] = self.names("a system", all_=True)
         elif name == "where":
@@ -367,8 +602,34 @@ class _Parser:
                     break
         elif name == "first":
             a["n"] = self.whole("first", MOST_FIRST)
+        elif name == "during":
+            t2 = self.tok
+            if t2.kind == "var" or t2.kind == "word" and t2.text[:1].isdigit():
+                a["span"] = self.value(DURATION)
+            else:
+                self.fail(f"{DURATION} goes here")
+        elif name == "since":
+            if self.word("start"):
+                a["start"] = True
+            else:
+                a["moment"] = self.moment()
+        elif name == "between":
+            a["from"] = self.moment()
+            if not self.word("and"):
+                self.fail("between T1 and T2: and goes here")
+            a["to"] = self.moment()
         elif name == "as":
             s = self.tok
+            if s.kind == "word" and s.text == "of":          # as of TIME: a time step, never a shape (D7)
+                self.next()
+                a["moment"] = self.moment("a time goes here: " + MOMENT)
+                return Step("as of", (t.at, self.toks[self.i - 1].end), a)
+            if s.kind == "sym" and s.text == "(":             # the fork (9.8)
+                ms = self.members(self.rendering, "a fork")
+                if len(ms) > MOST_FORK:
+                    raise QueryError(f"a fork has at most {MOST_FORK} members", (s.at, self.toks[self.i - 1].end))
+                a["fork"] = ms
+                return Step(name, (t.at, self.toks[self.i - 1].end), a)
             if s.kind == "word" and s.text in RENAMED:
                 raise QueryError(f"as {s.text} is as {RENAMED[s.text]} now: as names a data shape", (s.at, s.end))
             if s.kind == "word" and s.text in MANY:
@@ -380,29 +641,45 @@ class _Parser:
                 a["shape"], a["panel"] = PANELS[s.text], self.next().text
             elif s.kind != "word" or s.text not in SHAPES:
                 self.fail(f"a data shape goes here ({', '.join(SHAPES)}), or a kind of panel that draws one "
-                          f"({', '.join(PANELS)})")
+                          f"({', '.join(PANELS)}), or of and a time (as of 2026-12-02)")
             else:
                 a["shape"] = self.next().text
         return Step(name, (t.at, self.toks[self.i - 1].end), a)
 
-    def query(self) -> Query:
+    def source(self) -> Val | Group:
         t = self.tok
+        if t.kind == "sym" and t.text == "(":       # a group at the start (9.1): the union of its members
+            ms = self.members(lambda: self.query_(self.tok.at), "a group")
+            return Group(tuple(ms), (t.at, self.toks[self.i - 1].end))
         if t.kind == "end":
             raise QueryError("the query is empty: write a system, or all, and its steps", (0, 0))
+        if self.groups and t.kind == "word" and (t.text in NOUN_KIND or t.text in SINGULAR):
+            return None                               # (a group's member that begins with a step: from all, 9.7)
         if t.kind not in ("word", "var", "string") or t.text in STEPS and t.kind == "word":
-            self.fail("a query starts with a system, all, or a variable like $system")
-        start = self.value("a system")
+            self.fail("a query starts with a system, all, a variable like $system, or a group in brackets")
+        self.next()
+        return Val(t.kind, t.text, (t.at, t.end))
+
+    def query_(self, at0: int) -> Query:
+        start = self.source()
         steps = []
-        while self.sym("|"):
+        if start is None:                             # (( tasks ⏎ goals ): goals is all | goals)
+            start = Val("word", "all", (self.tok.at, self.tok.at))
             steps.append(self.step())
-            if len(steps) > MOST_STEPS:
-                raise QueryError(f"a query has at most {MOST_STEPS} steps", steps[-1].at)
-        if self.tok.kind != "end":
-            self.fail("a | goes before the next step")
+        while not self.member_ends() and self.sym("|"):
+            steps.append(self.step())
         for i, s in enumerate(steps):
             if s.name == "as" and i != len(steps) - 1:
                 raise QueryError("as comes last", s.at)
-        return Query(start, steps, self.text)
+        end = self.toks[self.i - 1].end if self.i else at0
+        return Query(start, steps, self.text[at0:end])
+
+    def query(self) -> Query:
+        q = self.query_(0)
+        if self.tok.kind != "end":
+            self.fail("a | goes before the next step")
+        q.text = self.text
+        return q
 
 
 def parse(text: str) -> Query:
@@ -411,3 +688,24 @@ def parse(text: str) -> Query:
     if len(text) > MOST_TEXT:
         raise QueryError(f"a model query is at most {MOST_TEXT} characters", (MOST_TEXT, len(text)))
     return _Parser(text).query()
+
+
+def walk(q: Query):
+    """Every step of ``q`` and of the queries inside it (a group's members, sub-queries, a fork's renderings), as
+    (step, depth): for whoever reads the whole tree (the analyser, the editor)."""
+    def steps(ss, d):
+        for s in ss:
+            yield s, d
+            for m in s.args.get("members") or ():
+                yield from steps(m, d + 1)
+            if isinstance(s.args.get("sub"), Query):
+                yield from walk_(s.args["sub"], d + 1)
+            for m in s.args.get("fork") or ():
+                yield from steps(m["steps"], d + 1)
+
+    def walk_(q_, d):
+        if isinstance(q_.start, Group):
+            for m in q_.start.members:
+                yield from walk_(m, d + 1)
+        yield from steps(q_.steps, d)
+    yield from walk_(q, 0)
