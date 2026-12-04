@@ -123,9 +123,12 @@ more than arrives, whatever they are told, and a cascade's inner integral keeps 
 (no step that would raise it while fewer than 1 is waiting); `back` moves it back toward what is served (back-calculation).
 On the review desk it changes what the reviewers are *asked*, not the queue: with `add-integral desk relax=10h` and
 `add-cascade` the queue runs empty from about 3h, and the inner loop asks 30 an hour without anti-windup, 11 with the
-clamp; the queue is 0 either way, so the verdict is *the same, as far as the test can tell* (no score reads the inner
-loop's ask). With the reviewers' 15-minute dead time and a faster inner loop (`tune reviewer-loop.gain=1`) the clamp was judged *worse* (missed 27% → 28%) and `back`
-*mixed*: an honest result of the prototype, kept. The stockroom's buyer orders from outside (no stock to run empty), so
+clamp. The queue is 0 either way, so the score *asks past empty* decides: while the queue is empty, what the command
+asks beyond what the reviewers serve, summed over the test. The clamp is judged *better: the same on the test (missed
+10%, was 10%), but it asks 29 items more than it can take while queue is empty (was 180 items)*, and `back` after it
+*better* again (2.6 items, was 29). With the reviewers' 15-minute dead time and a faster inner loop (`tune
+reviewer-loop.gain=1`) the clamp was judged *worse* (missed 27% → 28%) and `back` *mixed*: an honest result of the
+prototype, kept. The stockroom's buyer orders from outside (no stock to run empty), so
 `next` does not offer it there. Asked again with the other mode, it switches an integral's kind
 (`add-anti-windup reviewer-loop mode=back` after the clamp); with no INTEGRAL named, `mode=back` takes the cascade's
 inner integral, the only kind back-calculation fits, and a refusal says which integrals have which already.

@@ -227,6 +227,7 @@ class Result:
     most: float | None = None
     one_sided: bool = True
     aux: dict = field(default_factory=dict)      # each auxiliary's value over the test
+    source: str | None = None                    # the stock the valve takes from (None: it fills from outside)
 
     @property
     def valid(self) -> bool:
@@ -412,7 +413,8 @@ def run(d: dict, spec=None) -> Result:
                      f"nothing there; the rest of the chain ({', '.join(sorted(more)[:3])}) still drives the valve")
     aux = {a: list(got.values.get(f"auxiliary.{a}") or []) for a in spec.auxiliaries}
     return Result(plan, times, series, levels, list(ctl.off.get(plan.goal) or []), notes, invalid, valve, valve_said,
-                  m.most if m is not None and m.form == "command" else None, sided, aux)
+                  m.most if m is not None and m.form == "command" else None, sided, aux,
+                  (spec.flows[vflow].source or None) if vflow and vflow in spec.flows else None)
 
 
 def _kind_word(spec, block: str) -> str:

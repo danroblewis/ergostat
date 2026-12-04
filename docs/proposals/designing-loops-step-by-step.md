@@ -347,6 +347,7 @@ is defined per kind, measured on the violating side:
 | `peak` | after the load step: the furthest past r + tolerance | \|y − r\| | "peaks 3 items over" |
 | `recovers in` | after the load step: until within the band for good | the same | "recovers in 1 h 10 m" |
 | `swings` | crossings of y − r past the tolerance after a step, counted when 4 or more; *keeps swinging* when they last to the end (a one-sided loop's swing is a bounded limit cycle, never growing) | the same | "keeps swinging (6 times, to the end)" |
+| `asks past empty` (round 5) | while the stock the valve takes from is under 1: Σ max(0, u − v) dt, what the command asks past what the valve does (an integral winding up); judged only when the rest are the same | the same | "asks 29 items more than it can take while queue is empty" |
 | `effort` | Σ\|Δu\| over the test; the share of time held at a `limit` or at the valve's `most` | the same | "at the valve's most 30% of the time" |
 | `valid` | no value past 10¹², no equation failed | | "ran away at 7 h" |
 

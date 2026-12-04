@@ -13,24 +13,28 @@ Scores (lower is better for each):
 - ``peak``: after the load's step, the furthest past the band; ``recovers``: until within the band for good;
 - ``swings``: turns of y bigger than the band after the first step (said when 4 or more; "keeps swinging" when they
   last to the end);
+- ``windup``: while the stock the valve takes from is empty (under 1), how much more the command asks than the valve
+  does, summed over the test in the stock's unit (an integral winding up: anti-windup's benefit; not tested when the
+  valve takes from no stock);
 - ``effort``: Σ|Δu| over the test, and the share of it held at the valve's most."""
 
 from __future__ import annotations
 
 from ..durations import human
 
-ORDER = ("missed", "offset", "swings", "rebound", "effort")
-LOWER = ("missed", "offset", "settles", "rebound", "peak", "recovers", "swings", "effort")
-JUDGED = LOWER[:-1]          # the verdict: effort is the order's last word, never what makes a step worse
+ORDER = ("missed", "offset", "swings", "rebound", "windup", "effort")
+LOWER = ("missed", "offset", "settles", "rebound", "peak", "recovers", "swings", "windup", "effort")
+JUDGED = LOWER[:-2]          # the verdict: effort is the order's last word, never what makes a step worse; windup
+                             # (what the controller asks past an empty source) decides only when the rest are the same
 WORDS = {"missed": "missed", "offset": "offset", "settles": "settles in", "rebound": "rebound", "peak": "peak",
-         "recovers": "recovers in", "swings": "swings", "effort": "effort"}
+         "recovers": "recovers in", "swings": "swings", "windup": "asks past empty", "effort": "effort"}
 
 
 def _n(x: float, unit: str = "items") -> str:
     """An amount in y's unit, in words: "1 item", "2.4 items"; a time kept in hours as the duration it is ("38m")."""
     if unit.strip().lower() in ("h", "hour", "hours"):
         return human(x * 3600)
-    v = f"{x:.2g}"
+    v = f"{x:.0f}" if abs(x) >= 99.5 else f"{x:.2g}"          # (180 items, never 1.8e+02)
     if unit in ("item", "items"):
         return f"{v} item" if v == "1" else f"{v} items"
     return f"{v} {unit}"
@@ -136,6 +140,21 @@ def scores(res) -> dict:
                      "said": (f"keeps swinging ({turns} turns, to the end)" if keeps else
                               f"swings {turns} times, then settles" if turns >= 4 else "never swings"),
                      "keeps": keeps, "turns": turns}
+    src = getattr(res, "source", None)
+    lv = res.levels.get(src) if src else None
+    if not lv:
+        out["windup"] = {"value": None, "said": "not tested (the valve takes from no stock)", "untested": True}
+    else:
+        vs = res.series["v"]
+        empty, over = 0, 0.0
+        for i in range(1, min(n, len(lv))):
+            if lv[i] is not None and lv[i] < 1.0:
+                empty += 1
+                over += max(0.0, (us[i] or 0.0) - (vs[i] or 0.0)) * (ts[i] - ts[i - 1]) / 3600.0
+        out["windup"] = {"value": round(over, 2),
+                         "said": (f"{src} never runs empty" if not empty else
+                                  f"asks nothing past an empty {src}" if over < 0.05 else
+                                  f"asks {_n(over, pl.unit)} more than it can take while {src} is empty")}
     du = [abs((us[i] or 0.0) - (us[i - 1] or 0.0)) for i in range(1, n)]
     effort = sum(du)
     at_most = (sum(1 for v in res.series["v"] if v is not None and res.most is not None and v >= res.most - 1e-6) / n
@@ -153,7 +172,7 @@ def thresholds(res) -> dict:
     # one is the same, and one a reading or more apart is never called the same)
     n = max(1, len(res.times or []))
     return {"missed": 1.0 / n + 1e-9, "offset": small, "peak": small, "settles": pl.every, "recovers": pl.every, "rebound": 0.05,
-            "swings": 1, "effort": None}
+            "swings": 1, "windup": None, "effort": None}
 
 
 def _cmp(name: str, a, b, th) -> int:
@@ -167,9 +186,9 @@ def _cmp(name: str, a, b, th) -> int:
             return 1
     if a is None or b is None:
         return 0
-    if name == "effort":
+    if name in ("effort", "windup"):             # (by a tenth of the larger; windup by an item at least)
         big = max(abs(a), abs(b))
-        if big == 0 or abs(a - b) <= 0.1 * big:
+        if big == 0 or abs(a - b) <= 0.1 * big or (name == "windup" and abs(a - b) <= 1.0):
             return 0
         return 1 if a < b else -1
     if abs(a - b) <= th + 1e-12:
@@ -196,15 +215,22 @@ def verdict(now: dict, before: dict | None, res) -> tuple[str, str]:
             down.append(k)
     if "swings" in down:                               # (a loop that starts swinging: said first, never cut off)
         down = ["swings"] + [k for k in down if k != "swings"]
+    wa, wb = (now.get("windup") or {}).get("value"), (before.get("windup") or {}).get("value")
+    wc = _cmp("windup", wa, wb, 0.0)
+    wsaid = (f"{now['windup']['said']} (was {_n(wb, res.plan.unit)})" if wc else "")
     if up and not down:
         return "better", "better: " + "; ".join(now[k]["said"] for k in up[:3])
     if down and not up:
-        return "worse", "worse: " + "; ".join(now[k]["said"] for k in down[:3])
+        return "worse", ("worse: " + "; ".join(now[k]["said"] for k in down[:3])
+                         + (f" (though it {wsaid})" if wc > 0 else ""))
     if up and down:
         return "mixed", ("mixed: " + "; ".join(now[k]["said"] for k in up[:2]) + ", but " +
                          "; ".join(now[k]["said"] for k in down[:2]))
     a, b = (now.get("missed") or {}).get("value"), (before.get("missed") or {}).get("value")
     nums = f" (missed {a:.0%}, was {b:.0%})" if a is not None and b is not None else ""
+    if wc:                     # (the same on y: what the controller asks while the valve's source is empty decides)
+        return ("better" if wc > 0 else "worse"), (f"{'better' if wc > 0 else 'worse'}: the same on the test{nums}, "
+                                                   f"but it {wsaid}")
     return "the same", "the same, as far as the test can tell" + nums
 
 

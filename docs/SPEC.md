@@ -13096,10 +13096,14 @@ under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, 
   `command` (it follows the command's size, an assumption about its agent, said), or its flow's equation.
 - **Reality** (`reality: {PART: {dead-time, most, ramp, sensor-lag, noise, seed}}`) changes only the valve's model,
   the sensor's reading and the inputs; a reality step starts a new **epoch** and its verdict is "the test got harder".
-- **Scores** per kind of goal (missed, offset, settles in, rebound, peak, recovers in, swings, effort); a step's
-  **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed, offset, swings,
-  rebound, effort. Offset is judged as missed is: past the band while the goal is on, past the setpoint once it is
-  off.
+- **Scores** per kind of goal (missed, offset, settles in, rebound, peak, recovers in, swings, asks past empty,
+  effort); a step's **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed,
+  offset, swings, rebound, asks past empty, effort. Offset is judged as missed is: past the band while the goal is on,
+  past the setpoint once it is off. *Asks past empty* (`windup`) sums, while the stock the valve takes from is under 1,
+  how much more the command asks than the valve does (in the stock's unit; not tested when the valve fills from
+  outside); it decides the verdict only when every other judged score is the same ("better: the same on the test
+  (missed 10%, was 10%), but it asks 29 items more than it can take while queue is empty (was 180 items)"), and a
+  *worse* step it improves says so ("(though it asks ...)").
 - **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`; the structural
   moves (round 2): `add-filter [tau=D]` (the goal moved onto a SMOOTH of its measurement, the stock still watched:
   `test.watch`), `add-sensor PART [mix=sum|mean|max|min] [weight=W]` (a second sensor mixed into the measurement),
