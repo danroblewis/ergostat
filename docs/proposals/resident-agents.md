@@ -181,6 +181,9 @@ would spend tokens at every engine restart; Claude Code keeps the transcript, so
 
 ## Not built
 
+- Several sessions of one resident, each holding its own items (a session per item, or per topic), re-entry and a lead
+  over a desk: [re-entrant-residents.md](re-entrant-residents.md), built as a prototype on 2026-12-04.
+
 - Delivering a message mid-turn (into the running turn, as `ergostat session` does live): it waits for the next
   turn, as the owner asked ("owner chat messages go to the front of the next batch").
 - A handoff asked on a stop.

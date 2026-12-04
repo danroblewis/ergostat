@@ -776,3 +776,39 @@ def test_an_agents_and_a_runs_page_show_its_ai_sessions_conversation(browser, tm
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser, tmp_path):
+    """examples/resident-desk (docs/proposals/re-entrant-residents.md 6): the desk's agent page lists its sessions (a row
+    opens the session's page), and a session's page draws what it holds beside its conversation; no page error."""
+    d = tmp_path / "resident-desk"
+    shutil.copytree(ROOT / "examples" / "resident-desk", d, ignore=shutil.ignore_patterns("state"))
+    p = Project(mdl.load(d))
+    s = "session/desk-login-1a2b3c4d"
+    p.events.add("ticket.opened", item="ticket/1", source="customer", data={"topic": "login", "origin": "customer"})
+    p.events.add("session.started", item=s, source="ergostat",
+                 data={"role": "desk", "key": "login", "slot": "login", "by": "topic", "holds": [], "held": []})
+    p.events.add("hold.assigned", item=s, source="ergostat",
+                 data={"item": "ticket/1", "holds": ["ticket/1"], "held": ["ticket/1"], "since": time.time()})
+    p.events.add("ergostat.resident.turn", item="ergostat.resident/desk", source="ergostat",
+                 data={"run": "r1", "session": s, "key": "login", "items": ["ticket/1"], "started": time.time() - 30})
+    p.events.add("ergostat.resident.turned", item="ergostat.resident/desk", source="ergostat",
+                 data={"run": "r1", "session": s, "key": "login", "turns": 1, "cost_usd": 0.02, "ended": time.time() - 20})
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/agents/desk")
+        row = pg.locator(f"[data-panel=sessions] tr[data-row='{s}']")
+        row.wait_for(timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        pg = opened(browser, url + f"/{s}")
+        pg.wait_for_selector("[data-panel=holds] :text('ticket/1')", timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        pg = opened(browser, url + "/dashboards/desk")
+        heading(pg)
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

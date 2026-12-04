@@ -393,7 +393,8 @@ const RUNG: Record<string, string> = { ai: "AI", "narrow-ai": "narrow AI", perso
 const PER: Record<string, string> = { hour: "/h", minute: "/min", second: "/s", day: "/d" };
 
 function rungWords(c: any): string {
-  const r = (RUNG[c.rung] || c.rung || "") + (c.mark?.key === "resident" ? ", resident" : "");
+  const r = (RUNG[c.rung] || c.rung || "") + (c.mark?.key === "resident" ? ", resident" : "")
+    + (c.mark?.key === "resident" && c.mark?.sessions ? `, ${c.mark.sessions}` : "");
   const said = c.model ? `${r} (${c.model})` : c.implied ? `${r} (implied)` : r;
   const also = (c.also || []).map((x: any) => `${x.block} (${RUNG[x.rung] || x.rung})`);
   // actuators side by side, each moving its own valve (in parallel, not in series): said beside the one drawn

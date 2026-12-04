@@ -1890,7 +1890,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show rung, machine, system, serves, engaged, mode, defined at, about | as document"
+      "model": "all | where kind = block and name = $agent | show rung, machine, system, serves, engaged, mode, defined at, about, shared as | as document"
      },
      "draw": {
       "format": "fields"
@@ -1903,7 +1903,7 @@
      "fit": true,
      "note": "what it is doing now: its run now, else idle since its last (a resident: its turn, its batch, what waits); its runs in the window",
      "query": {
-      "model": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, runs in window, failed in window | as document"
+      "model": "all | where kind = block and name = $agent | show now, now since, history, turn state, batch, queued, turn, session, holding sessions, waiting for a session, runs in window, failed in window | as document"
      },
      "draw": {
       "format": "fields",
@@ -1954,6 +1954,18 @@
         "none": ""
        },
        {
+        "name": "holding sessions",
+        "title": "sessions holding items",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "waiting for a session",
+        "title": "waiting for a session",
+        "format": "number",
+        "none": ""
+       },
+       {
         "name": "runs in window",
         "title": "runs",
         "format": "number"
@@ -1978,11 +1990,11 @@
      "query": [
       {
        "id": "transcript",
-       "model": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript"
+       "model": "all | where kind = block and name = $agent and resident and sharing = one | sessions | sort -started | first 1 | events | as transcript"
       },
       {
        "id": "queue",
-       "model": "all | where kind = block and name = $agent and resident | queue | as table"
+       "model": "all | where kind = block and name = $agent and resident and sharing = one | queue | as table"
       }
      ],
      "draw": {
@@ -2009,7 +2021,7 @@
      "says": [
       "{#rows} waiting"
      ],
-     "note": "your words first, then its work; each leaves as its next turn takes it",
+     "note": "your words first, then its work; each leaves as its next turn takes it (a resident of many: the session it waits for, or a session at all)",
      "query": {
       "model": "all | where kind = block and name = $agent and resident | queue | as table"
      },
@@ -2034,6 +2046,10 @@
         ]
        },
        {
+        "name": "session",
+        "none": ""
+       },
+       {
         "name": "from",
         "none": ""
        }
@@ -2050,7 +2066,7 @@
      "quiet": true,
      "note": "its state item: what it wrote at its last handoff, what stays unhandled and what it waits on",
      "query": {
-      "sql": "select max(case when field = 'note' then value end) as note,\n  max(case when field = 'unhandled' then value end) as unhandled,\n  max(case when field = 'waiting' then value end) as waiting,\n  max(case when field = 'turns' then value end) as turns,\n  max(case when field = 'handoffs' then value end) as handoffs\nfrom item_fields where projection = 'ergostat.resident' and id = 'ergostat.resident/' || :agent\nhaving count(*) > 0"
+      "sql": "select max(case when field = 'note' then value end) as note,\n  max(case when field = 'unhandled' then value end) as unhandled,\n  max(case when field = 'waiting' then value end) as waiting,\n  max(case when field = 'turns' then value end) as turns,\n  max(case when field = 'handoffs' then value end) as handoffs\nfrom item_fields where projection = 'ergostat.resident' and id = 'ergostat.resident/' || :agent\nhaving count(*) > 0 and max(case when field = 'live' then 1 end) is null"
      },
      "draw": {
       "format": "fields",
@@ -2702,12 +2718,12 @@
     {
      "kind": "table",
      "id": "sessions",
-     "name": "Its AI sessions",
+     "name": "Its sessions",
      "size": "full",
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.first desc limit 50"
+      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'slot' then f.value end) as key,\n  max(case when f.field = 'holds' then nullif(replace(replace(replace(f.value, '[', ''), ']', ''), '\"', ''), '') end) as holds,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'context' then cast(f.value as real) end) as context,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost,\n  max(case when f.field = 'last_turn' then cast(f.value as real) end) as last_turn\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.state = 'running' desc, l.first desc limit 50"
      },
      "on": {
       "click": "link"
@@ -2720,6 +2736,14 @@
        },
        "state",
        {
+        "name": "key",
+        "none": ""
+       },
+       {
+        "name": "holds",
+        "none": ""
+       },
+       {
         "name": "started",
         "format": "ago"
        },
@@ -2729,13 +2753,25 @@
         "format": "number"
        },
        {
+        "name": "context",
+        "format": "number",
+        "none": ""
+       },
+       {
         "name": "cost",
         "format": "number",
         "unit": "USD"
+       },
+       {
+        "name": "last_turn",
+        "title": "last turn",
+        "format": "ago",
+        "none": ""
        }
       ]
      },
-     "why": "each AI session's state and model beside its turns and cost: sessions answers id, started, took, turns, tokens and cost, never a session's state or its model"
+     "why": "each AI session's state and model beside its turns and cost: sessions answers id, started, took, turns, tokens and cost, never a session's state or its model; a resident of many sessions (the agent page holds at most 24 panels: its sessions are this table, extended, and who worked on what, when is a panel of the model's own dashboard, as examples/resident-desk has it): its key, what it holds, its context and last turn, from the session's own item",
+     "note": "each AI session it ran, live ones first: for a resident of many, its key, what it holds, how full its context is and its last turn; a row opens the session's page"
     },
     {
      "id": "fields",
@@ -4313,6 +4349,29 @@
      }
     },
     {
+     "id": "holds",
+     "name": "What it holds",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "a resident's session: the items it holds now; a row opens the item",
+     "query": {
+      "model": "$slice | items | field holds | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "value",
+        "title": "item",
+        "format": "link",
+        "to": "item"
+       }
+      ],
+      "empty": "It holds nothing now."
+     },
+     "why": "field holds, not follow holds: every session's page has this panel, and the session projection has the relation holds only in a model with a resident of many sessions (a follow of a relation a projection lacks is refused, never quiet)"
+    },
+    {
      "id": "transcript",
      "name": "Transcript",
      "size": "full",
@@ -4327,7 +4386,12 @@
        "thinking",
        "raw",
        "follow"
-      ]
+      ],
+      "send": {
+       "about": "session",
+       "when": "running",
+       "placeholder": "Say something to this session"
+      }
      }
     },
     {

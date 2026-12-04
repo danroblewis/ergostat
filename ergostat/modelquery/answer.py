@@ -1148,6 +1148,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None or sel.item is None:
             raise QueryError(f"{s.name} follows an Inbox entry: all | item $item | {s.name}", s.at)
         st.rows = (R.assist_rows if s.name == "assist" else R.question_rows)(a, sel.item)
+    elif s.name == "turns":                         # each turn of a resident's sessions (resident/rounds.py)
+        if prev is not None:
+            raise QueryError("turns follows parts (a resident block), not rows", s.at)
+        st.rows = R.turns(a, [x.split(".", 1)[1] for x in sorted(sel.parts) if x.startswith("block.")])
     elif s.name == "queue":                         # what waits for a resident's next turn (resident/batch.py)
         if prev is not None:
             raise QueryError("queue follows parts (a resident block), not rows", s.at)

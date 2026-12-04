@@ -202,9 +202,12 @@ def rung_mark(spec, n: str) -> dict:
     rung = block_rung(spec, n)
     if b.type == "ai" and getattr(b, "resident", None) is not None:
         handoff = getattr(b.resident, "handoff", None)
+        cap = b.resident.caption() if hasattr(b.resident, "caption") else ""
         return mk("resident", FX, "structural",
                   "a resident: its own map, with memory x, what it was given turn by turn; reset to x₀, its handoff note, "
-                  f"at each handoff{f' (past {handoff} tokens)' if handoff else ''}", reset={"x0": True})
+                  f"at each handoff{f' (past {handoff} tokens)' if handoff else ''}"
+                  + (f"; a bank of identical sessions on separate channels: {cap}" if cap else ""), reset={"x0": True},
+                  **({"sessions": cap} if cap else {}))
     if rung == "narrow-ai":
         return mk("narrow", FHAT, "structural", "narrow AI: a fitted map, its model's own")
     if rung == "decision":

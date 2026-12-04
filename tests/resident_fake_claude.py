@@ -8,7 +8,10 @@ JSON file ``$FAKE_RULES``:
 
 - ``rules``: by an item's id, else its state: ``{"act": ACTION, "args": {...}, "status": {...}, "ask": "..."}``; an
   action is called through the session's own MCP server (``--mcp-config``), as a real session's tool call is;
-  ``{item}`` in a value is the item's id;
+  ``{item}`` in a value is the item's id; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
+  ``by_state``: a rule by the item's state, under its id's rule; ``if_members``: by its members (the ``with (...)``
+  lines a resident of many gives): ``none`` (it has none), ``done`` (each is ``resolved``, or ``done_state``) or
+  ``some``;
 - ``message``: what it does for each message of the owner's in the turn: ``{"calls": [[TOOL, ARGS], ...], "lines":
   [OBJ, ...]}``, each tool called on its MCP server (its read tools too: ``sees:``) and each line printed, ``{message}``
   in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
@@ -130,16 +133,25 @@ def answer(text):
             continue
         lines.append(json.dumps({"answer": {"message": m.group(1),
                                             "says": RULES.get("reply") or "heard: " + RULES.get("heard", "ok")}}))
-    for m in re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M):
+    heads = list(re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M))
+    for n, m in enumerate(heads):
         item, state = m.group(1), m.group(2)
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
+        if rule and rule.get("by_state"):
+            rule = rule["by_state"].get(state)
+        if rule and rule.get("if_members"):
+            body = text[m.end():heads[n + 1].start() if n + 1 < len(heads) else len(text)]
+            members = re.findall(r"^  with \([\w-]+\): (\S+) \[([\w-]+)\]", body, re.M)
+            done = rule.get("done_state", "resolved")
+            which = "none" if not members else "done" if all(s == done for _, s in members) else "some"
+            rule = rule["if_members"].get(which)
         if not rule:
             lines.append(json.dumps({"status": {"item": item, "is": "declined", "says": "no rule for it"}}))
             continue
-        if rule.get("act"):
-            args = {k: fill(v, item) for k, v in (rule.get("args") or {}).items()}
-            said.append(MCP.call(rule["act"], args))
-            CALLS.append((rule["act"], args, said[-1]))
+        for one in ([rule] if rule.get("act") else []) + list(rule.get("acts") or []):
+            args = {k: fill(v, item) for k, v in (one.get("args") or {}).items()}
+            said.append(MCP.call(one["act"], args))
+            CALLS.append((one["act"], args, said[-1]))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):

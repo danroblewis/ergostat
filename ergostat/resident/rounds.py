@@ -257,6 +257,12 @@ class Rounds:
         lane.claude = Claude(args, cenv, cwd)
         self.processes_seen = max(self.processes_seen, self.open_count())
 
+    def processes(self) -> dict:
+        """Each session's process now, for the live file's *Now* line: its key's name → session, busy, ready or
+        closed, and since when."""
+        return {x.slot: {"session": x.item, "state": "busy" if x.busy else "ready" if x.claude is not None
+                         else "closed", "since": x.last_used} for x in self.lanes.values()}
+
     def open_count(self) -> int:
         return sum(1 for x in self.lanes.values() if x.claude is not None and x.claude.alive())
 
@@ -286,9 +292,13 @@ class Rounds:
             return
         try:
             now = self.now()
+            closed = False
             for lane in list(self.lanes.values()):
                 if lane.claude is not None and not lane.busy and now - lane.last_used >= r.warm:
                     self.close_process(lane)
+                    closed = True
+            if closed:
+                self.live(self.live_now.get("state") or "ready", sessions=self.processes())
             if r.idle is not None:
                 for h in self.holders():
                     if h.state == "running" and not h.holds and now - h.since >= r.idle:
@@ -454,8 +464,9 @@ class Rounds:
         waited = round(max(0.0, start - min(news)) if news else 0.0, 1)
         self.add(TURN, {"run": run, "session": h.id, "key": h.slot, "items": [i["id"] for i in batch.items],
                         "waited": waited, "started": start, "turn": int(f.get("turns") or 0) + 1}, causedby=run)
-        self.live("busy", run=run, since=time.time(), batch=batch.summary(), turn=batch.turn, session=h.id)
         lane.busy = True
+        self.live("busy", run=run, since=time.time(), batch=batch.summary(), turn=batch.turn, session=h.id,
+                  sessions=self.processes())
         res = None
         try:
             for attempt in (0, 1):
@@ -549,7 +560,7 @@ class Rounds:
         self.recent_slot.setdefault(h.slot, []).append(ended)
         if context >= r.handoff and not res.get("is_error"):
             self.handoff_lane(b, run, h, lane, context)
-        self.live("ready", turn=batch.turn, context=context, session=h.id,
+        self.live("ready", turn=batch.turn, context=context, session=h.id, sessions=self.processes(),
                   last={"run": run, "session": h.id, "cost_usd": cost, "statuses": len(statuses), "at": ended})
         return (1 if res.get("is_error") else 0), (cost or 0.0)
 

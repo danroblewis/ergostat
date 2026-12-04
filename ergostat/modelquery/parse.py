@@ -64,7 +64,7 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episo
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
-          "queue", "moved")
+          "queue", "moved", "turns")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")

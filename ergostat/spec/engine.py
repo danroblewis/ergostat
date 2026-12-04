@@ -1718,6 +1718,8 @@ class Engine:
                 **({"commanded": ctx["command"]["amount"]} if "command" in ctx else {}), "model": version,
                 **({"model_now": self.version} if self.version != version else {}),   # it ran across a change
                 **({"resources": resources} if resources else {}), **({"ai": ai} if (ai := usage.record()) else {})}
+        if ai is None and code == 0 and not note and getattr(b, "resident", None) is not None:
+            data["cost_usd"] = 0.0                               # a resident's wake that took no turn: no process, $0
         try:                                                     # its trace's last parts (spec/traces.py)
             data.update(self.trace_end(b, ctx, said, output, session, rule))
         except Exception as e:                                   # (a trace never stops a run's end)

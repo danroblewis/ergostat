@@ -42,14 +42,31 @@ def reading(p, spec, name: str, what: str):
         return live.get("session") or bt.prior(p, name).get("session") or None
     if what == "queued":
         return len(bt.queue(p, b))
+    r = b.resident
+    if what == "sharing":
+        return r.by
+    if what in ("holding sessions", "waiting for a session", "shared as"):
+        if not r.many:
+            return None
+        from ..spec import items as its
+        it = its.one(p.events, spec, item_of(name))
+        f = it.fields if it is not None else {}
+        live = int(f.get("live") or 0)
+        if what == "holding sessions":
+            return live
+        if what == "waiting for a session":
+            return len(f.get("seats_waiting") or [])
+        return f"{r.caption()} · {live} session{'s' if live != 1 else ''} hold{'' if live != 1 else 's'} items"
     return None
 
 
-READINGS = ("resident", "turn state", "busy since", "batch", "queued", "turn", "session", "state item")
+READINGS = ("resident", "turn state", "busy since", "batch", "queued", "turn", "session", "state item", "sharing",
+            "holding sessions", "waiting for a session", "shared as")
 TYPES = {"resident": "bool", "turn state": "text", "busy since": "time", "batch": "number", "queued": "number",
-         "turn": "number", "session": "text", "state item": "text"}
+         "turn": "number", "session": "text", "state item": "text", "sharing": "text", "holding sessions": "number",
+         "waiting for a session": "number", "shared as": "text"}
 QUEUE_COLUMNS = (("arrived", "time"), ("kind", "text"), ("type", "text"), ("item", "text"), ("text", "text"),
-                 ("from", "text"), ("id", "text"), ("priority", "text"))
+                 ("from", "text"), ("id", "text"), ("priority", "text"), ("session", "text"))
 
 
 def queue_rows(p, spec, names) -> list[dict]:
@@ -60,6 +77,17 @@ def queue_rows(p, spec, names) -> list[dict]:
         if b is not None:
             out += [{**r, "block": n} for r in bt.queue(p, b)]
     return out
+
+
+def sessions_of(p, name: str) -> list[dict]:
+    """A resident's live sessions (of many), from the record: each one's item, key, what it holds, turns, cost."""
+    from ..spec import items as its
+    from ..spec.ir import SESSION
+    _, _, got = its.in_states(p.events, p.model.spec, SESSION, ["running"], where={"role": name}, items=True)
+    return [{"session": i.id, "key": i.fields.get("key"), "slot": i.fields.get("slot"),
+             "holds": list(i.fields.get("holds") or []), "turns": i.fields.get("turns"),
+             "cost_usd": i.fields.get("cost_usd"), "context": i.fields.get("context")}
+            for i in sorted(got, key=lambda i: i.fields.get("slot") or "") if i.fields.get("slot")]
 
 
 def get(p, name: str) -> tuple[int, dict]:
@@ -85,7 +113,11 @@ def get(p, name: str) -> tuple[int, dict]:
     return 200, {
         "name": name, "item": item_of(name), "rung": "ai", "resident": True,
         "config": {"projection": r.projection, "states": list(r.states), "handoff": r.handoff, "gap": r.gap,
-                   "turns_an_hour": r.turns_an_hour},
+                   "turns_an_hour": r.turns_an_hour,
+                   **({"sessions": {"by": r.by, "most": r.most, "items_each": r.items_each, "warm": r.warm,
+                                    "idle": r.idle, "keep": r.keep}, "with": list(r.with_)} if r.many else {})},
+        **({"sessions": sessions_of(p, name), "waiting": fields.get("seats_waiting") or [],
+            "processes": live.get("sessions") or {}} if r.many else {}),
         "state": live.get("state") or "stopped", "live": live,
         "queue": bt.queue(p, b), "object": {"state": it.state if it else None, "fields": fields},
         "session": session, "goals": goals,

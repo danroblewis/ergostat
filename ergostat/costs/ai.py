@@ -108,7 +108,10 @@ class Usage:
             self.limit = str(said)[:500]
 
     def add_result(self, d: dict, model: str | None = None) -> None:
-        self.parts.append(part_of_result(d, model or self.model))
+        part = part_of_result(d, model or self.model)
+        if isinstance(d.get("session_id"), str) and d["session_id"]:
+            part["session"] = d["session_id"]          # (a round's turns in several sessions: told apart)
+        self.parts.append(part)
         den = d.get("permission_denials")
         if isinstance(den, list) and den:
             self.refused(len(den), [x.get("tool_name") for x in den if isinstance(x, dict)])
@@ -137,6 +140,12 @@ class Usage:
             self.parts.append({"cost_usd": float(data["cost_usd"]), "how": "reported", "tokens": {k: 0 for k in ALL},
                                "models": {}, "turns": int(data.get("turns") or 0)})
 
+    def sessions(self) -> int:
+        """How many sessions: the distinct session ids its results said (a resident's round of three turns in two
+        sessions: 2), each result without one counted as one of its own."""
+        named = {p["session"] for p in self.parts if p.get("session")}
+        return len(named) + sum(1 for p in self.parts if not p.get("session"))
+
     def record(self) -> dict | None:
         """What is recorded on the run's end event (``ai``), or None when it used no AI that said so."""
         if not self.parts:
@@ -159,7 +168,7 @@ class Usage:
         main = max(models, key=lambda m: sum(models[m][k] for k in TOKENS)) if models else self.model
         return {"cost_usd": round(sum(known), 6) if known else None, "cost": how,
                 "tokens": {**toks, "total": sum(toks[k] for k in TOKENS)}, "model": main,
-                **({"models": models} if models else {}), "sessions": len(self.parts),
+                **({"models": models} if models else {}), "sessions": self.sessions(), "results": len(self.parts),
                 "turns": sum(int(p.get("turns") or 0) for p in self.parts),
                 **({"items": list(self.items)} if self.items else {}),
                 **({"denials": self.denials, "denied": list(self.denied)} if self.denials else {}),

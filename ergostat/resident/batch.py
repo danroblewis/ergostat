@@ -292,6 +292,8 @@ def queue(p, b, now: float | None = None) -> list[dict]:
     rows of ``arrived``, ``kind`` (message, answer, event), ``type``, ``item``, ``text``, ``from``, ``id``,
     ``priority`` (``owner`` for the owner's words, else ``work``)."""
     from ..messages import deliver
+    if b.resident.many:
+        return queue_many(p, b, now)
     before = prior(p, b.name)
     seq = int(before.get("seq") or 0)
     rows: list[dict] = []
@@ -321,5 +323,63 @@ def queue(p, b, now: float | None = None) -> list[dict]:
             for e in evs:
                 rows.append({"arrived": e.get("time"), "kind": "event", "type": e.get("type"), "item": e.get("item"),
                              "text": None, "from": e.get("source"), "id": e.get("id"), "priority": "work"})
+    rows.sort(key=lambda x: (x["priority"] != "owner", x.get("arrived") or 0))
+    return rows
+
+
+def queue_many(p, b, now: float | None = None) -> list[dict]:
+    """A resident of many sessions: what waits for its next round, each row with the ``session`` (its key's name) it
+    waits for: the owner's messages, the answers to each session's asks, each held item's news since its session's
+    last turn, the items waiting for a session (kind ``seat``) and the turns put off last round (kind ``put off``)."""
+    from ..messages import deliver
+    from ..spec import items as its
+    from ..spec.ir import SESSION
+    spec = p.model.spec
+    obj = prior(p, b.name)
+    rows: list[dict] = []
+    _, _, got = its.in_states(p.events, spec, SESSION, ["running"], where={"role": b.name}, items=True)
+    sessions = [s for s in got if s.fields.get("slot")]
+    slot_of = {s.id: s.fields.get("slot") for s in sessions}
+    try:
+        waiting = deliver.awaiting(p, since=(now or time.time()) - 7 * 86400)
+    except Exception:
+        waiting = []
+    for m in waiting:
+        to = [t for t in m.get("routed_to") or [] if t.get("block") == b.name and not t.get("finished")]
+        if to:
+            rows.append({"arrived": m.get("sent") or m.get("time"), "kind": "message", "type": "ergostat.message",
+                         "item": None, "text": m.get("text"), "from": m.get("by") or "owner", "id": m.get("id"),
+                         "priority": "owner", "session": slot_of.get(to[0].get("session")) or "every session"})
+    for s in sessions:
+        f = s.fields
+        seq = int(f.get("seq") or 0)
+        for a in answers_since(p, b.name, seq, s.id) if seq else []:
+            rows.append({"arrived": a.get("time"), "kind": "answer", "type": ANSWERED, "item": a.get("item"),
+                         "text": f"{a.get('verdict')}" + (f": {a['note']}" if a.get("note") else ""),
+                         "from": a.get("by"), "id": a.get("ask"), "priority": "owner", "session": f.get("slot")})
+        marks = f.get("marks") if isinstance(f.get("marks"), dict) else {}
+        for iid in list(f.get("holds") or [])[:MOST_ITEMS]:
+            evs = p.events.query(n=MOST_NEW, item=iid, after_seq=seq) if seq else []
+            if not evs and iid in marks:
+                it = its.one(p.events, spec, iid)
+                rows.append({"arrived": it.entered if it else None, "kind": "item", "type": it.state if it else None,
+                             "item": iid, "text": None, "from": None, "id": iid, "priority": "work",
+                             "session": f.get("slot")})
+            for e in evs:
+                rows.append({"arrived": e.get("time"), "kind": "event", "type": e.get("type"), "item": e.get("item"),
+                             "text": None, "from": e.get("source"), "id": e.get("id"), "priority": "work",
+                             "session": f.get("slot")})
+    for w in obj.get("seats_waiting") or []:
+        if isinstance(w, dict) and w.get("item"):
+            it = its.one(p.events, spec, w["item"])
+            rows.append({"arrived": it.entered if it else None, "kind": "seat", "type": it.state if it else None,
+                         "item": w["item"], "text": f"{w['item']} (waiting for a session: {w.get('why')})",
+                         "from": None, "id": w["item"], "priority": "work",
+                         "session": None})
+    for x in obj.get("put_off") or []:
+        if isinstance(x, dict):
+            rows.append({"arrived": None, "kind": "put off", "type": None, "item": x.get("session"),
+                         "text": f"the {x.get('slot')} session's turn, put off: {x.get('why')}", "from": None,
+                         "id": x.get("session"), "priority": "work", "session": x.get("slot")})
     rows.sort(key=lambda x: (x["priority"] != "owner", x.get("arrived") or 0))
     return rows

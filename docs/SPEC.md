@@ -6486,6 +6486,54 @@ blocks:
   item`, and the step `queue` after a resident block (rows `arrived`, `kind`, `type`, `item`, `text`, `from`, `id`,
   `priority`, `block`). Example: examples/resident-integrator.
 
+#### A resident of many sessions
+
+`sessions:` under `resident:` (2026-12-04, built as a prototype ahead of approval at the owner's instruction;
+docs/proposals/re-entrant-residents.md) shares the block's items out between several sessions of the one agent: a
+bank of identical controllers on separate channels, one role.
+
+```yaml
+    resident:
+      items: {projection: ticket, states: [open, working, blocked, reopened], with: [milestone]}
+      sessions: {by: topic, most: 3, items-each: 2, warm: 20s, idle: 90s, keep: 1d}
+```
+
+- **`by`**: `one` (none: the one session, as above), `item` (a session per item; `items-each` 1) or a field the
+  projection declares in `fields:` (a session per value: affinity; an item with none goes to the key `none`). `most`
+  sessions hold items at once (default 4); `items-each` items each (default 5); past them an item **waits for a
+  session** (`ergostat.resident.waiting`, the queue's kind `seat`). A full key opens a second session (`login-2`).
+  `warm` (default 4m): an idle process is closed after it (checked every 5 s); `idle` (default 30m): a session holding
+  nothing that long is **ended** (`session.ran`, `why: idle`); `keep` (default 7d): an ended session is **taken up
+  again** (`session.started`, `how: again`; `--resume`) for an item it held that comes back. `check` (`bad-resident`):
+  unknown keys, `by` a field not declared, `items-each` other than 1 with `by: item`, `sessions:` without `items:`,
+  `with:` naming no relation of the projection either way.
+- **Sticky**: an item stays with its session until it leaves the states (`hold.released`, `why: left`), its key field
+  changes (`rekeyed`), or its session fails three turns in a row (`failed`: the session is `failed`, its items given
+  out again marked *FROM a failed session*). A pure function shares them out (`resident/assign.py`).
+- **A round**: each run of the block is one round; every session with news takes a turn, **one after another** (the
+  owner's messages first, then the oldest news; a key past its share of `turns-an-hour` last), each given only the
+  items it holds, with their `with:` members (a member's event is news for its holder) and a mark: *NEW to you*,
+  *BACK to you* (with what it last said of it), *FROM an ended session*, *FROM a failed session*. Before each turn the
+  run's own ledger (T1, section 9.9) is asked whether that session's last turn cost (none yet: the block's median turn)
+  still fits the run's reserve; a turn that does not fit is **put off** (first next round). Each turn is given an equal
+  share of what remains of `timeout:`. A message about a session (`session/...`), or about an item a session holds,
+  goes to that session; one about the block to every session holding items (the first answer answers it; the others
+  are told so). A round that takes no turn costs nothing (its `agent.ran` says `cost_usd: 0`).
+- **Each session's own state is on its own item** (`session/NAME-KEY-<sid8>`, KEY a slug of the key's value): `role`,
+  `key`, `slot`, `holds` (a relation, folded whole; its inverse `held_by` on the resident's projection), `held`,
+  `seq`, `unhandled`, `waiting`, `said_of`, `marks`, `note`, `context`, `turns`, `cost_usd`, `failures`, `last_turn`;
+  folded from `hold.assigned`, `hold.released`, `session.turned` and `session.handoff`, written only by its own turns.
+  The resident's object keeps the block's sums, `live` and `seats_waiting` (`ergostat.resident.shared`); `.turn` and
+  `.turned` carry `session`, `key` and `waited`.
+- **Acting**: each session has its own sandbox file listing what it holds; the actions server refuses an action whose
+  arguments name an item of the resident's projection the session does not hold. Handoff is per session.
+- **Read** by the readings `sharing` (one, item or the field), `shared as` (*a session per topic, at most 3 · 2
+  sessions hold items*), `holding sessions`, `waiting for a session`; the step `turns` after a resident block (rows
+  `key`, `session`, `run`, `started`, `ended`, `items`, `cost`, `waited`, `error`: one per session's turn, drawn as
+  C5 Spans); the `sessions` step's columns `state`, `key`, `slot`, `holds`, `context`, `last turn`; the queue's
+  `session` column. The Blocks view's caption: *AI, resident, a session per topic, at most 3*. Example:
+  examples/resident-desk.
+
 ### 9.4 Roles
 
 Roles are derived (or labelled with `role:`):

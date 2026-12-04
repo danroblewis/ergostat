@@ -3971,11 +3971,71 @@ def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -
                   f"'sessions' and {inside}) or s.id in (select f.id from item_fields f where f.projection = :sessions "
                   f"and f.field = 'role' and f.value in ({roles})))")
     sql = (f"select s.id as id, s.first as started, s.last - s.first as took, {_field('s', 'turns', ':sessions')} as turns, "
-           f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost "
+           f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost, "
+           f"s.state as state, {_field('s', 'key', ':sessions')} as key, {_field('s', 'slot', ':sessions')} as slot, "
+           f"{_field('s', 'holds', ':sessions')} as holds, {_field('s', 'context', ':sessions')} as context, "
+           f"{_field('s', 'last_turn', ':sessions')} as last_turn "
            f"from item_list s where s.projection = :sessions{own}{theirs} order by s.first desc limit 200")
-    return _sql_rows(a, "sessions", sql, {"projection": RUN, "sessions": SESSION, **params},
-                     [col("id", role="link"), col("started", "time"), col("took", "duration", unit="s"),
-                      col("turns", "number"), col("tokens", "number"), col("cost", "number", unit="usd")], SESSION)
+    got = _sql_rows(a, "sessions", sql, {"projection": RUN, "sessions": SESSION, **params},
+                    [col("id", role="link"), col("started", "time"), col("took", "duration", unit="s"),
+                     col("turns", "number"), col("tokens", "number"), col("cost", "number", unit="usd"),
+                     # (a resident's session of many: its state, key, what it holds, its context, its last turn)
+                     col("state"), col("key"), col("slot"), col("holds"), col("context", "number"),
+                     col("last turn", "time")], SESSION)
+    for r in got.rows:
+        h = _json(r.get("holds"))
+        r["holds"] = ", ".join(map(str, h)) if isinstance(h, list) else (h or None)
+        for k in ("turns", "tokens", "context"):
+            if isinstance(r.get(k), str):
+                try:
+                    r[k] = float(r[k])
+                except ValueError:
+                    pass
+    return got
+
+
+TURNS_COLUMNS = (("key", "text"), ("session", "text"), ("run", "text"), ("started", "time"), ("ended", "time"),
+                 ("items", "text"), ("cost", "number"), ("waited", "duration"), ("error", "text"))
+
+
+def turns(a: Asker, names: list[str]) -> Rows:
+    """``turns``: each turn of the resident blocks selected (a resident of many sessions: a row per session's turn),
+    newest last: ``key`` (the session's name for its key: login, login-2), ``session`` (its item), ``run``,
+    ``started``, ``ended``, ``items`` (what it was given), ``cost``, ``waited`` (seconds from the oldest news in its
+    batch to its turn's start), ``error``; from ``ergostat.resident.turn`` and ``.turned`` (computed)."""
+    from ..resident import TURN, TURNED, item_of
+    cols = [col("key", cls=COMPUTED), col("session", role="link", cls=COMPUTED), col("run", cls=COMPUTED),
+            col("started", "time", cls=COMPUTED), col("ended", "time", cls=COMPUTED), col("items", cls=COMPUTED),
+            col("cost", "number", cls=COMPUTED, unit="usd"), col("waited", "duration", cls=COMPUTED, unit="s"),
+            col("error", cls=COMPUTED), col("block", cls=COMPUTED)]
+    rows: list[dict] = []
+    for n in names:
+        b = a.spec.blocks.get(n)
+        if b is None or getattr(b, "resident", None) is None:
+            continue
+        a.computed_reading(f"block.{n}", "turns")
+        evs = a.p.events.query(n=MOST_ROWS * 2, item=item_of(n), type=f"{TURN},{TURNED}",
+                               **({"until": a.until} if a.past else {}))
+        open_: dict[tuple, dict] = {}
+        for e in sorted(evs, key=lambda e: e.get("seq") or 0):
+            d = e.get("data") or {}
+            k = (d.get("run"), d.get("session"))
+            if e["type"] == TURN:
+                open_[k] = {"key": d.get("key") or "", "session": d.get("session"), "run": d.get("run"),
+                            "started": d.get("started") or e["time"], "ended": None,
+                            "items": ", ".join(d.get("items") or []) if isinstance(d.get("items"), list) else None,
+                            "cost": None, "waited": d.get("waited"), "error": None, "block": n}
+            else:
+                r = open_.pop(k, None) or {"key": d.get("key") or "", "session": d.get("session"), "run": d.get("run"),
+                                          "started": d.get("started") or e["time"], "items": None, "block": n,
+                                          "waited": d.get("waited")}
+                err = d.get("error")
+                r.update({"ended": d.get("ended") or e["time"], "cost": d.get("cost_usd"),
+                          "error": err if isinstance(err, str) else ("error" if err is True else None)})
+                rows.append(r)
+        rows += list(open_.values())                 # (a turn under way: no end yet)
+    rows.sort(key=lambda r: r.get("started") or 0)
+    return Rows("turns", cols, rows[-MOST_ROWS:])
 
 
 EVENT_PROPS = {"type": "type", "source": "source", "item": "key", "key": "key"}
