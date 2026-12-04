@@ -107,7 +107,7 @@ class _Typer:
         if self.g is None:
             return
         nodes = self.g.nodes
-        for v in s.args.get("parts") or ():
+        for v in (s.args.get("parts") if s.name not in ("has", "lacks") else None) or ():   # (absence is has's point)
             if v.kind == "word" and v.text not in nodes:
                 self.say(ERROR, f"{v.text} is not a part of the model", v.at, "name")
         kind = s.name if s.name in SINGULAR and s.name != "item" else "goal" if s.name == "loop" else None
@@ -125,20 +125,29 @@ class _Typer:
 
     # ---- a query, typed
     def query(self, q: Query, top: bool = False, member: bool = False, panel: bool = False,
-              out: Analysis | None = None) -> str:
+              out: Analysis | None = None, rows: bool = False) -> str:
+        rows_of = None
         if isinstance(q.start, Group):
-            for m in q.start.members:
-                t = self.query(m, member=True)
-                if t != "slice":
-                    self.say(ERROR, MEMBER_ROWS if t.startswith("rows") else MEMBER_AS, m.steps[-1].at if m.steps
-                             else q.start.at, "member")
+            ts = [self.query(m, member=True, rows=True) for m in q.start.members]
+            mixed = len({x for x in ts if x.startswith("rows")}) > 1 or ("slice" in ts and any(
+                x.startswith("rows") for x in ts))
+            for m, t in zip(q.start.members, ts, strict=True):
+                if t != "slice" and not (t.startswith("rows") and len(set(ts)) == 1):
+                    from .algebra import MEMBER_KINDS
+                    self.say(ERROR, MEMBER_KINDS if t.startswith("rows") and mixed and "slice" not in ts
+                             else MEMBER_ROWS if t.startswith("rows") else MEMBER_AS,
+                             m.steps[-1].at if m.steps else q.start.at, "member")
+            if ts and ts[0].startswith("rows") and len(set(ts)) == 1:
+                rows_of = ts[0]                        # (a union of rows of one kind: 21.10)
             self.say(INFO, "a group at the start is the union of its members (a widening, listed: 6.1)", q.start.at,
                      "widening")
+        elif q.start.kind == "input":
+            pass                                       # (a say's or a test's steps on the input slice: 21.3)
         elif q.start.kind == "word" and self.g is not None and q.start.text != "all" and \
                 q.start.text not in self.systems:
             self.say(ERROR, f"{q.start.text} is not a system of the model (its systems: "
                      f"{', '.join(sorted(self.systems)) or 'none'}; or all)", q.start.at, "name")
-        t = self.steps(q.steps, "slice", member=member)
+        t = self.steps(q.steps, rows_of or "slice", member=member and not rows, rows_ok=rows)
         if top and panel:
             last = q.steps[-1] if q.steps else None
             if last is not None and last.name == "as" and last.args.get("fork"):
@@ -156,12 +165,31 @@ class _Typer:
         if t in ("answer", "fork"):
             self.say(ERROR, "a sub-query gives a slice or rows: no as inside the brackets", q.steps[-1].at, "data")
 
-    def steps(self, steps: list[Step], t: str, member: bool = False) -> str:
+    def steps(self, steps: list[Step], t: str, member: bool = False, rows_ok: bool = False) -> str:
         expands = _expands()
         for s in steps:
             self.names(s)
             if isinstance(s.args.get("sub"), Query):
                 self.sub(s.args["sub"])
+            for x in s.args.get("said") or ():
+                if isinstance(x.get("count") or x.get("of"), Query):
+                    self.sub(x.get("count") or x.get("of"))
+            if rows_ok and s.name == "as":
+                self.say(ERROR, MEMBER_AS, s.at, "member")
+                return "answer"
+            if rows_ok and (s.name in TIME or s.name == "as of"):
+                self.say(ERROR, MEMBER_TIME, s.at, "member")
+                continue
+            if s.name in ("has", "lacks"):            # (21.4: a slice whole, or nothing)
+                if t != "slice":
+                    self.say(ERROR, f"{s.name} tests a slice: it comes before the rows are expanded", s.at, "follows")
+                continue
+            if s.name == "aggregate":                 # (21.2: rows, or a slice's parts, summarised)
+                t = "rows:aggregate"
+                continue
+            if s.name == "say":                       # (21.3: one row from a slice, each row re-said from rows)
+                t = "rows:said"
+                continue
             if member and s.name == "as":
                 self.say(ERROR, MEMBER_AS, s.at, "member")
                 return "answer"

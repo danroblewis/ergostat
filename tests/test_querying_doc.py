@@ -21,7 +21,7 @@ import pytest
 from ergostat import helpdocs
 from ergostat.modelquery import QueryError
 from ergostat.modelquery.answer import answer
-from ergostat.modelquery.parse import EXPAND, SELECT, SHAPE_STEPS, SHAPES
+from ergostat.modelquery.parse import EXPAND, MEASURES, SAID, SELECT, SHAPE_STEPS, SHAPES, TESTS
 from ergostat.web.server import Live, api
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -101,8 +101,8 @@ def test_its_events_queries_answer(seeded, text):
 
 
 def test_every_step_and_shape_is_named():
-    named = set(re.findall(r"`([a-z]+)\b", TEXT))
-    missing = [s for s in (*SELECT, *EXPAND, *SHAPE_STEPS, "as") if s not in named]
+    named = set(re.findall(r"`([a-z][a-z0-9]*)\b", TEXT))     # (p50, p90: a word with digits)
+    missing = [s for s in (*SELECT, *EXPAND, *SHAPE_STEPS, *MEASURES, *SAID, *TESTS, "as") if s not in named]
     assert not missing, f"steps the guide never names: {missing}"
     shapes = TEXT.split("### `as`: the shapes", 1)[1].split("###", 1)[0]
     assert not [s for s in SHAPES if f"| `{s}` |" not in shapes], "each shape has its row in the shapes' table"

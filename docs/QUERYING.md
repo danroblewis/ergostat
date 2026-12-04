@@ -345,6 +345,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `states` | state | `state`, `step`, `stage`, `items now`, `median stay`, `p90 stay`, `arrivals` (an hour), `wip`, `stay`, `finished` | `chirp \| projection task \| states \| as table` |
 | `items` | item | `id`, `state`, `first`, `last`, and any field you `show`, `sort` or test (below) | `chirp \| projection task \| items \| first 10` |
 | `moves` | move from one state to another | `from`, `to`, `count`, `median time` | `chirp \| projection task \| moves \| as graph` |
+| `moved` | move an item made in the window, newest first (at most 500, its total counted) | `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `projection`, `arrived`, `finished` (1 or 0), `title` | `all \| projection ergostat.model-change \| moved \| where to = accepted \| as table` |
 | `fields` | field | `field`, `type`, `key`, `distinct`, `empty` | `chirp \| projection task \| fields \| as table` |
 | `kinds` | kind of event it takes | `kind`, `when`, `moves to`, `writes`, `events` | `chirp \| projection task \| kinds \| as table` |
 | `counted` | part of the model that counts it | `id` (the part's, first: a repeat's `$row`), `kind`, `name`, `why`, `system`, `state`, `link`, `stuck at` (a stuck goal's: where its loop stops) | `chirp \| projection task \| counted \| as table` |
@@ -365,6 +366,7 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `relations` | related item, either way | `relation`, `rule`, `way`, `other`, `name`, `title`, `projection`, `state`, ... | `all \| item $item \| items \| relations` |
 | `refused` | change the projection could not take | `time`, `type`, `form`, `why`, `event`, `link` | `all \| item $item \| items \| refused` |
 | `numbers` | change of a numeric field | `time`, `field`, `value`, `unit` | `all \| item $item \| items \| numbers` |
+| `moved` | move it made, its whole history, oldest first (at most 50 items) | as a projection's `moved` | `all \| item $item \| items \| moved` |
 | `buckets` | bucket of time, with its events by kind | `time`, `kind`, `events`, `size`, `total` | `all \| item $item \| items \| buckets` |
 | `follow FIELD` | item a relation names (either way) | the target projection's `items` columns | `all \| projection session \| items \| follow task` |
 | `with REL, ...` | the item itself, and the items each relation names (`relations`: every relation of it, either way) | `id`, `projection`, `via`, `from`, `state`, `first`, `last` | `all \| item $item \| items \| with runs, sessions` |
@@ -388,7 +390,9 @@ An expand step follows a link the model holds, and turns what you have into rows
 - `why`, `waiting`, `next`, `evidence`: why it is not done, as `ergostat why` says it (the first 20 rows);
 - `expected done`, `expected by`, `expected why`: the forecast's p50, p90 and why;
 - `projection`, `notes`, `belongs to`, `on the diagrams`, `examples`: what is said beside an item on its page;
-- `sessions n`, `runs n`, `cost`: its work through its relations.
+- `sessions n`, `runs n`, `cost`: its work through its relations;
+- a key inside a JSON field, by its path: `review.round`, `edit.lines[0]` (`show`, `where`, `sort`, and `{review.round}`
+  in `say`), read with its other fields in one query.
 
 `item ID | items` is that one item's row, in its projection.
 
@@ -480,6 +484,71 @@ A column name may have spaces: `show items now, median stay`. A row's first colu
 kept. `sort` orders by any reading the rows carry, whether or not a `show` names it:
 `chirp | where kind = stock | sort -level | show name | as table`.
 
+### Aggregations: `count`, `sum`, ... `by`
+
+An aggregation summarises the rows it is given (or a slice's parts): a row for each group of them, its columns the
+groups, then the measures. It is a converting step, like `items`: it makes new rows.
+
+| measure | is | its column |
+|---|---|---|
+| `count` | how many rows | `count` |
+| `rate`, `rate per minute`, `rate per hour` | how many, over the bucket's length (the window's, with no `time`); per second unless it says | `rate` |
+| `sum C`, `mean C`, `min C`, `max C`, `p50 C`, `p90 C` | of the column `C`'s numbers | `sum C`, `mean C` ... |
+
+Several are joined by commas, then `by` and the groups: a column, or `time` (the rows' own time, in buckets of the
+window's step, or `by time 5m`). Every bucket is there, a count of 0 where none fell.
+
+```query
+chirp | blocks | runs | count by time, outcome | as series
+```
+
+```query
+all | blocks | runs | count, sum cost, p90 took by block | as table
+```
+
+```query
+all | projection task | events | rate per minute by time, kind | as series
+```
+
+```query
+chirp | count by kind | as table
+```
+
+What it reads: after `items`, the item index itself (every item the `where` steps before it keep, never only the first
+500); after `events` of a projection, by `time` and `kind`, the projections' count table (the events each kind of
+event took); after `moved`, the transitions index. Otherwise the rows the step before read, each step bounded as it is;
+when that step read fewer than it found, the answer says so ("counted over the 500 runs read of 1,204").
+
+### `say`: a row of words
+
+`say C = V, ...` makes one row from a slice (none when the slice holds no part), or re-says each row of rows. A value
+is a word (a number when it reads as one), a quoted text, a variable, `count (Q)` (how many rows or parts Q answers),
+or `(Q)` (the last column of Q's first row: `show` chooses it). In a quoted text, `{$system}` is a variable's value,
+`{$system or every system}` with words for when it has none, and after rows `{title}` is a column of the row. Q begins
+with a start (`all`, `$system`) or, with a step, reads the input slice: `count (stocks)` counts its stocks.
+
+```query
+all | say name = "{$system or every system}: its loops", level = 2 | as document
+```
+
+```query
+chirp | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document
+```
+
+```query
+all | projection ergostat.model-change | items | first 1 | say level = 4, what = "{title}", state = "{state}" | as document
+```
+
+### `has` and `lacks`: is a part there
+
+`has P, Q` keeps the slice whole when it holds every part named, and nothing otherwise; `lacks P, Q` when it holds
+none of them. `has (Q)` and `lacks (Q)` ask whether the query Q answers anything. A part the model does not have is
+simply not there, never an error. With `say` after them, words said only when something is or is not in the model:
+
+```query
+all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting is off." | as document
+```
+
 ### `as`: the shapes, and the panels that draw them
 
 | `as` | what it is | a query | drawn by |
@@ -526,6 +595,9 @@ Some shapes need certain rows:
 - `distribution` spreads one number: `show` it.
 - `points` pairs two numbers: two parts' readings, or two numbers of each row, `show`n X first.
 - `series` of a projection's `states` is a level a state over time (`show items`), or a stage (`show stage, items`).
+- `series` of an aggregation by `time` is a line for each measure and each value of its other groups; of rows whose
+  first shown column is a time, a line for each number column, at the rows' own times (`block $agent | sessions | show
+  started, cost | as series`).
 
 ### Variables
 
@@ -990,6 +1062,54 @@ all | keep block.stopper | definition
 
 Document.
 
+**Runs started in each step, by how they ended.**
+
+```query
+$system | blocks | runs | count by time, outcome | as time-chart
+```
+
+Time chart, bars. Each block's newest runs, as the index keeps them.
+
+**A projection's events a minute, by the kind of event that took them.**
+
+```query
+$system | projection task | events | rate per minute by time, kind | as series
+```
+
+Time chart, stacked bars. Read from the projection's count table, never the events.
+
+**Arrivals beside finishes, a step at a time.**
+
+```query
+$system | projection task | moved | sum arrived, sum finished by time | as series
+```
+
+Time chart, bars.
+
+**How many items are in each state now.**
+
+```query
+$system | projection task | items | count by state | as bars
+```
+
+Bars. Every item counted, from the item index.
+
+**The moments a change was written.**
+
+```query
+all | projection ergostat.model-change | moved | where to = accepted | show time, title | as table
+```
+
+Table; or a Time chart's marks (`marks: {query: ..., label: title}`).
+
+**A page's head: its name and a count.**
+
+```query
+all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document
+```
+
+Document (`format: fields`, `crumbs: address`).
+
 ## 4. The other three sources
 
 The model query is the first choice: it knows your model's words and writes the other queries for you. Reach for
@@ -1078,6 +1198,13 @@ Drawn as a log, the events source is what the Events page was. In a model query,
 ## 5. When it says no
 
 Each message is said under the box, at the place it is about.
+
+```query-fails
+(all | inbox; all | blocks | runs) | as table
+```
+
+**"a group's members give one kind of thing: all slices, or rows of one kind"**. A group at the start is a union: of
+slices, or of rows of one kind. To see different rows together, write `as (…)` on the Query page, or a dashboard.
 
 ```query-fails
 chirp | where kind = stock | as document
@@ -1199,6 +1326,22 @@ an item with no sessions has none.
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
 
 ## 6. Language changelog
+
+### Aggregates and the remaining gaps (docs/proposals/model-algebra.md, section 21; 2026-12-04)
+
+- **Aggregations**: `count`, `rate`, `sum C`, `mean C`, `min C`, `max C`, `p50 C`, `p90 C`, joined by commas, then
+  `by` columns and `time [D]`. Read from the item index after `items`, the projections' count table after `events`,
+  the transitions index after `moved`; otherwise over the rows read, a cut said.
+- **`say`**: a row of words from a slice (none when it is empty), or each row re-said; values a word, a text with
+  `{$var}`, `{$var or words}` and `{column}`, a variable, `count (Q)`, `(Q)`.
+- **`has` and `lacks`**: the slice whole, or nothing, by whether parts are in it (or a query answers anything).
+- **`moved`**: each move as a row, a projection's in the window or items' whole history. `moves` is unchanged.
+- **`as series`** draws an aggregation by `time`, and rows whose first shown column is a time.
+- **A key inside a field** is a column after `items`: `show review.round`.
+- **`id pattern`** is the id as routes write it, for a projection keyed by its fields too (`task/*`).
+- **Changed**: a union's `via` is a column only when the query names it (`show …, via`); a group at the start may be
+  a union of rows of one kind (`(all | inbox ⏎ $slice | inbox)`); `$slice` has its value inside sub-queries and
+  groups' members.
 
 ### The model algebra (docs/proposals/model-algebra.md, revision 4)
 

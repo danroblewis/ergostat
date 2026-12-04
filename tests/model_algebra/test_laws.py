@@ -126,7 +126,7 @@ def test_the_widening_guard():
     assert all(x == "with" or "group" in x for x in widening), (
         f"a step that grows what it is given: {sorted(widening)}; see docs/proposals/model-algebra.md 6.2")
     walking = {str(x) for x in parse.WALKING}
-    assert walking == {"around", "connecting", "path", "first"}, walking
+    assert walking == {"around", "connecting", "path", "first", "has", "lacks"}, walking   # (has, lacks: 21.4)
     fixed = {str(x) for x in parse.FIXED}
     assert {"goal", "projection", "block", "keep", "where", "drop", "about", "in", "system", "loop", "item",
             "budget"} <= fixed | {"loops through"}, fixed

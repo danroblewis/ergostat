@@ -65,6 +65,16 @@ def test_a_panel_written_from_slice_reads_its_page_s_slice(chirp):  # noqa: F811
         parts(chirp, "all | goal pending-short | stocks")
 
 
+def test_slice_has_its_value_in_sub_queries_members_and_say(chirp):  # noqa: F811
+    """21.10: the page's slice is bound everywhere in the query, not only at its start."""
+    page = {"system": "chirp", "slice": "/chirp/goals"}
+    assert parts(chirp, "$slice | in ($slice | goals)", page) == parts(chirp, "chirp | goals")
+    assert parts(chirp, "all | in ($slice)", page) == parts(chirp, "chirp | goals")
+    assert parts(chirp, "($slice; all | goals) | goals", page) == parts(chirp, "all | goals")
+    got = ask(chirp, "$slice | say goals = count ($slice | goals) | as document", page)
+    assert got["value"] == {"goals": len(parts(chirp, "chirp | goals"))}
+
+
 def test_slice_is_never_spliced(chirp):  # noqa: F811
     """A value that would read differently spliced (a second step after a pipe) is its own query: the panel's steps
     follow its answer, and a slice that converts is refused."""

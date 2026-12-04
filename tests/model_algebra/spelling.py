@@ -20,7 +20,8 @@ from ergostat.modelquery.migrate import (DRAWINGS, EXPAND, KIND_NOUN, NOUN_KIND,
                                          SINGULAR, STATES, join, migrate, rewrite, split)
 
 TIME_WORDS = ("during", "since", "between")
-NEW_ONLY = ("unexplained", "shared", "overlap", "against", "feedback", "count")
+NEW_ONLY = ("unexplained", "shared", "overlap", "against", "feedback", "count", "rate", "sum", "mean", "min", "max",
+            "p50", "p90", "say", "has", "lacks", "moved")       # (section 21's steps)
 
 
 class Unsupported(Exception):

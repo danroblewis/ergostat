@@ -312,7 +312,7 @@ def _defined(a: Asker, n: Node, what: str) -> str | None:
         return k.query.text.strip() if k.query is not None and isinstance(k.query.text, str) else None
     if what == "key":
         return ", ".join(str(x) for x in k.key) if k.key else "each event's own item"
-    return None if k.open else k.id
+    return k.id or None          # (as routes write its items' ids, declared or made from its key: 21.8)
 
 
 def _kind(a: Asker, n: Node):
@@ -1625,7 +1625,8 @@ NO_ROWS = {"states": ("state", "step", "stage", "items now", "median stay", "p90
            "costs": ("name", "kind", "line", "spend", "cpu", "memory", "link"),
            "fields": ("field", "type", "key", "distinct", "empty"), "items": ("id", "state", "first", "last"),
            "moves": ("from", "to", "count", "median time"),
-           "kinds": ("kind", "when", "moves to", "writes", "events")}
+           "kinds": ("kind", "when", "moves to", "writes", "events"),
+           "moved": ("time", "item", "from", "to", "event", "projection", "arrived", "finished", "title")}
 LOOPS = ("loop", "name", "polarity", "closes", "drawn", "parts", "goals", "systems")
 
 

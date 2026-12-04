@@ -18,7 +18,7 @@ None reads the record or a store: the graph is built once a model load, so typin
 from __future__ import annotations
 
 from .graph import EDGE_KINDS, NODE_KINDS, graph_of
-from .parse import EXPAND, PANELS, SELECT, SHAPE_STEPS, SHAPES, QueryError, parse
+from .parse import EXPAND, MEASURES, PANELS, SAID, SELECT, SHAPE_STEPS, SHAPES, TESTS, QueryError, parse
 from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
@@ -50,7 +50,8 @@ def vocabulary(model) -> dict:
     systems = systems_of(model)
     values = {"kind": list(NODE_KINDS), "rung": list(RUNGS), "state": list(GOAL_STATES), "internal": [],
               "inferred": [], "in": systems, "scope": systems, "system": systems, "name": [], "id": []}
-    return {"systems": systems, "steps": {"select": list(SELECT), "expand": list(EXPAND), "shape": list(SHAPE_STEPS),
+    return {"systems": systems, "steps": {"select": [*SELECT, *TESTS], "expand": list(EXPAND),
+                                          "shape": [*SHAPE_STEPS, *MEASURES, *SAID],
                                           "as": ["as"]},
             "shapes": list(SHAPES), "panels": dict(PANELS), "edges": list(EDGE_KINDS), "kinds": list(NODE_KINDS),
             "props": {p: values.get(p, []) for p in PROPS}, "parts": {k: v for k, v in parts.items() if v}}
@@ -86,13 +87,14 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "associations": (frozenset({None, "items"}), "associations"),
     "feedback": (_PARTS, "loops"),                          # (the listing's word now: loops, D2)
     "overlap": (_PARTS, "overlap"),                         # (a group's coupling: section 10)
+    "moved": (frozenset({None, "items"}), "moved"),         # (each move as a row: 21.5)
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
 SHAPE_FOLLOWS: dict[str, frozenset] = {
     "dynamics": _PARTS, "control": _PARTS, "process": _PARTS, "response": _PARTS,
     "graph": frozenset({None, "moves", "neighbours", "associations"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
-    "series": frozenset({None, "states", "events", "numbers", "buckets", "costs"}), "distribution": frozenset({ANY}),
+    "series": frozenset({None, "states", "events", "numbers", "buckets", "costs", "aggregate"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),
     "document": frozenset({None, ANY}),
 }
@@ -177,6 +179,15 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
             item = item or s.name == "item"
         elif s.name in ("nouns", "quals"):
             pass
+        elif s.name in TESTS:                       # (has, lacks: a slice whole or nothing, 21.4)
+            if rows is not None:
+                return None
+        elif s.name == "aggregate":                 # (21.2: rows of the groups and measures)
+            one = not s.args["by"]
+            rows = "aggregate"
+        elif s.name == "say":                       # (21.3: one row from a slice)
+            one = rows is None
+            rows = "said"
         elif s.name in EXPANDS:
             after, makes = EXPANDS[s.name]
             if rows not in after:
@@ -193,7 +204,8 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
     own: list[str] = []
     if count is None and rows in (None, "parts"):
         count = _count_parts(model, q, values or {}, own if rows is None else None)
-    steps = [*(SELECT if rows is None else ()), *(x for x in EXPAND if rows in EXPANDS[x][0]), *SHAPE_STEPS, "as"]
+    steps = [*(SELECT if rows is None else ()), *(TESTS if rows is None else ()),
+             *(x for x in EXPAND if rows in EXPANDS[x][0]), *SHAPE_STEPS, *MEASURES, *SAID, "as"]
     shapes = []
     for sh in SHAPES:
         if not _takes(SHAPE_FOLLOWS[sh], rows):

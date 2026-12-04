@@ -522,7 +522,8 @@ def test_the_vocabulary_is_the_models_words_for_the_editor_to_complete(chirp):
     v = vocabulary(chirp[0].model)
     assert v["systems"] == ["chirp", "modelling"]
     assert v["steps"]["select"][:3] == ["connecting", "path", "around"] and "states" in v["steps"]["expand"]
-    assert v["steps"]["shape"] == ["where", "show", "sort", "first"] and v["steps"]["as"] == ["as"]
+    assert v["steps"]["shape"][:4] == ["where", "show", "sort", "first"] and v["steps"]["as"] == ["as"]
+    assert {"count", "sum", "rate", "say"} <= set(v["steps"]["shape"]) and {"has", "lacks"} <= set(v["steps"]["select"])
     assert "dynamics" in v["shapes"] and "blocks" not in v["shapes"] and v["edges"][0] == "flow"
     stocks = {x["name"]: x["detail"] for x in v["parts"]["stock"]}
     assert stocks["tasks-pending"].startswith("stock · chirp")
@@ -806,7 +807,8 @@ def test_kinds_are_a_projections_fold_rules_with_the_events_each_took(folds):
 def test_a_projections_head_line_is_its_query_key_and_id_pattern(folds, chirp):
     head = "all | projection $projection | where kind = projection | show query, key, id pattern | as document"
     got = ask(folds, head, {"projection": "ticket"})
-    assert got["value"] == {"query": "type.startswith('ticket.')", "key": "number", "id pattern": None}
+    # (keyed by its fields: its id as routes write it all the same, 21.8; it was none)
+    assert got["value"] == {"query": "type.startswith('ticket.')", "key": "number", "id pattern": "ticket/*"}
     task = ask(chirp, head, {"projection": "task"})["value"]
     assert task == {"query": "key.startswith('task/')", "key": "each event's own item", "id pattern": "task/*"}
     own = ask(chirp, head, {"projection": "ergostat.finding"})["value"]

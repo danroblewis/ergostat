@@ -211,31 +211,61 @@ def _label(text: str) -> str:
     return " ".join(text.split())
 
 
+MEMBER_KINDS = ("a group's members give one kind of thing: all slices, or rows of one kind (items, inbox ...); "
+                "to see different rows together, write as (items | table ⏎ runs | table) on the Query page, or a "
+                "dashboard")
+
+
 def group_start(a, g, b, grp: Group, values: dict):
-    """A group at the start (9.1): each member answered as a whole query to a slice, and their union."""
+    """A group at the start (9.1): each member answered as a whole query, and their union: of slices, a slice; of
+    members that each end in a conversion to the same kind of rows, those rows, each member's in turn, each row with
+    its ``via`` (21.10)."""
     from .answer import State, evaluate
-    sels, labels = [], []
+    sts, labels = [], []
     for m in grp.members:
-        check_member(m.steps)
+        check_member(m.steps, rows=True)
         st = evaluate(a, m, values)
-        if st.rows is not None:
-            raise QueryError(MEMBER_ROWS, m.steps[-1].at if m.steps else grp.at)
-        sels.append(st.sel)
+        sts.append(st)
         labels.append(_label(m.text))
+    kinds = {None if st.rows is None else st.rows.kind for st in sts}
+    if len(kinds) > 1:
+        at = next((m.steps[-1].at for m, st in zip(grp.members, sts, strict=True) if st.rows is not None and m.steps),
+                  grp.at)
+        raise QueryError(MEMBER_KINDS if None not in kinds else MEMBER_ROWS, at)
     a.start, a.top = None, False
-    st = State(a, g, b, union(sels, None, False, labels))
-    return st
+    out = State(a, g, b, union([st.sel for st in sts], None, False, labels))
+    if kinds != {None}:
+        out.rows = union_rows([st.rows for st in sts], labels)
+    return out
 
 
-def check_member(steps: list[Step]) -> None:
-    """A group's member is a slice (9.6, 9.7): no ``as``, no time step, no conversion."""
+def union_rows(rs: list, labels: list[str]):
+    """Rows of one kind from a group's members (21.10): each member's in turn, each row with its ``via`` (a column
+    only when the query names it), its columns those of the first with any the others add."""
+    from . import rows as R
+    cols = list(rs[0].columns)
+    for r in rs[1:]:
+        cols += [c for c in r.columns if c["name"] not in {x["name"] for x in cols}]
+    rows = [{**x, "via": label} for r, label in zip(rs, labels, strict=True) for x in r.rows]
+    totals = [(r.doc or {}).get("total") if isinstance(r.doc, dict) else None for r in rs]
+    doc = {"total": sum(t if isinstance(t, int) else len(r.rows) for t, r in zip(totals, rs, strict=True))}
+    if rs[0].log is not None:
+        doc["how"] = "a union of its members' events"
+    return R.Rows(rs[0].kind, cols, rows, projection=rs[0].projection if all(
+        r.projection == rs[0].projection for r in rs) else None,
+        log=[e for r in rs for e in (r.log or [])] if rs[0].log is not None else None, doc=doc)
+
+
+def check_member(steps: list[Step], rows: bool = False) -> None:
+    """A group's member is a slice (9.6, 9.7): no ``as``, no time step, no conversion (``rows``: a group at the start,
+    whose members may each end in rows of one kind, 21.10)."""
     from .parse import EXPAND
     for s in steps:
         if s.name == "as":
             raise QueryError(MEMBER_AS, s.at)
         if s.name in TIME or s.name == "as of":
             raise QueryError(MEMBER_TIME, s.at)
-        if s.name in EXPAND and not (s.name == "loops"):
+        if s.name in EXPAND and not (s.name == "loops") and not rows:
             raise QueryError(MEMBER_ROWS, s.at)
 
 

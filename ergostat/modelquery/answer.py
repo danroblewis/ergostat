@@ -10,6 +10,7 @@ a query that names what an address named draws what it drew."""
 from __future__ import annotations
 
 import json
+import re
 import time
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from ..query.spread import box as spread_box
 from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
+from . import aggregate as AG
 from . import algebra as A
 from .parse import EXPAND, NOUN_KIND, ORDERED, SELECT, TIME, Group, Query, QueryError, Step, parse
 from .select import (ALL, Binding, Selection, around, connecting, feedback_loop, goal_loop, loops_through, number_of, part_of, path,
@@ -435,6 +437,13 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             steps[j] = _its_fields(a, k, steps[j])
         later.append(steps[j])
         j += 1
+    nxt = steps[j] if j < len(steps) and steps[j].name in ("aggregate", "say") else None
+    for c, at in (AG.columns_named(nxt) if nxt is not None else ()):   # (what an aggregation or a say names: read)
+        if c in known or open_ or _field_path(c, types, open_):
+            named.append(c)
+        elif nxt.name == "aggregate":
+            raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, took, step"
+                             + "".join(f", {f}" for f in types) + ")", at)
     for x in later:
         if x.name == "show":
             got = list(x.args["columns"])
@@ -446,7 +455,7 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         else:
             continue
         for c, at in got:
-            if c in known or open_:
+            if c in known or open_ or _field_path(c, types, open_):
                 named.append(c)
             elif x.name != "where":
                 raise QueryError(f"{c} is not a field of {k}'s items (id, state, first, last, entered, events, took, step"
@@ -482,6 +491,10 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             expr[f] = ("(select count(*) from item_links x where x.projection = :projection and x.id = l.id "
                        f"and x.relation = :{_bound(params, 'rel', f)})")
             types[f] = "number"
+        elif f not in expr and f not in types and (fp := _field_path(f, types, open_)) is not None:
+            # (a key inside a JSON field, as a column: review.round, 21.7; its path bound)
+            expr[f] = f"json_extract({R.field_sql(_bound(params, 'n', fp[0]))}, :{_bound(params, 'jp', fp[1])})"
+            types[f] = None
         elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []
@@ -496,6 +509,14 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             break
         wheres.append(got)
         took += 1
+    if nxt is not None and nxt.name == "aggregate" and not later[took:] and AG.pushable(nxt, set(expr)):
+        # (an aggregation of the items the where steps keep: asked of the item index, every item, 21.2)
+        base = "item_list l where l.projection = :projection" + "".join(f" and ({w})" for w in wheres)
+        got = AG.sql_aggregate(st, nxt, expr, types, base, {"projection": k, **params}, "l.first",
+                               [R.col(n, "number" if types.get(n) in ("number", "integer") else types.get(n) or "text")
+                                for n in expr])
+        if got is not None:
+            return got, took + 1
     order = None
     rest = [x for x in later[took:] if x.name in ("sort", "first")]
     if rest and rest[0].name == "sort":
@@ -527,6 +548,20 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         if c and c[1]:
             got.doc = {**(got.doc or {}), "total": int(c[1][0][0])}
     return got, took
+
+
+def _field_path(c: str, types: dict, open_: bool) -> tuple[str, str] | None:
+    """A column that is a path into a JSON field (``review.round``, ``edit.lines[0]``: 21.7): the field and SQLite's
+    path, or None when it is not one (a field of that whole name is that field)."""
+    if c in types or not isinstance(c, str):
+        return None
+    m = re.match(r"([^.\[\s]+)((?:\.[A-Za-z0-9_\-]+|\[\d+\])+)$", c)
+    if m is None or not (m.group(1) in types or open_):
+        return None
+    try:
+        return m.group(1), R._json_path(m.group(2), None)
+    except QueryError:
+        return None
 
 
 def _state_chosen(wheres: list[Step], b: Binding) -> str | None:
@@ -1005,6 +1040,29 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         ids = _pushed_id(steps, i, b)
         st.rows = (R.runs if s.name == "runs" else R.sessions)(a, bs, ids)
         took = int(ids is not None)
+    elif s.name == "moved":                          # each move as a row (21.5)
+        if prev is not None and prev.kind != "items":
+            raise QueryError(f"moved follows a projection or items, not rows of {prev.kind}", s.at)
+        if prev is not None:
+            if len(prev.rows) > R.MOST_IDS:
+                raise QueryError(f"moved follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow them "
+                                 "first (| where …, | first N)", s.at)
+            ks = sorted({str(r.get("projection") or prev.projection) for r in prev.rows if r.get("projection") or
+                         prev.projection})
+            st.rows, took = AG.moved(st, s, steps, i, ks, _ids_of(prev))
+        else:
+            ks = [sel.projection] if sel.projection else _covered_projections(st)
+            if not sel.parts or not ks:
+                st.rows = R.no_rows("moved", steps[i + 1:])
+                return 0
+            st.rows, took = AG.moved(st, s, steps, i, ks, [sel.item] if sel.item else None)
+    elif s.name == "events" and prev is None and i + 1 < len(steps) and AG.pushable(steps[i + 1], {"kind"}) and \
+            all(m["fn"] in ("count", "rate") for m in steps[i + 1].args["measures"]) and \
+            any(not g["time"] for g in steps[i + 1].args["by"]):
+        # (a projection's events counted by the kind of event that took them: its count table, 21.2)
+        ks = [sel.projection] if sel.projection else _covered_projections(st)
+        st.rows = AG.events_counted(st, steps[i + 1], ks)
+        took = 1
     elif s.name == "events":
         kept = 0                                     # (a where via = X right after events on a slice: taken here)
         whole_ = False
@@ -1125,9 +1183,18 @@ def _over(c: str) -> str | None:
 def _parts_rows(st: State) -> R.Rows:
     ids = st.order if st.order is not None else sorted(st.sel.parts)
     ids = [i for i in ids if i in st.sel.parts]
-    got = _parts_rows_of(st, ids)
-    if st.sel.via is not None:
-        # (a group at the start: which member holds each part, 9.1; Kusto's union withsource=)
+    named = st.sel.via is not None and "via" in (st.shown or ())
+    if named:                                        # (via is the group's word, no reading of a part)
+        was, st.shown = st.shown, [c for c in st.shown if c != "via"] or None
+        try:
+            got = _parts_rows_of(st, ids)
+        finally:
+            st.shown = was
+    else:
+        got = _parts_rows_of(st, ids)
+    if named:
+        # (a group at the start: which member holds each part, 9.1; Kusto's union withsource=; a column only when
+        #  named, 21.10: a stat or a document of a union never draws a via it did not ask for)
         for r in got.rows:
             r["via"] = ", ".join(st.sel.via.get(r["id"]) or ())
         got.columns.append(R.col("via", role="dim", cls=R.LITERAL))
@@ -1242,6 +1309,8 @@ def _show(st: State, s: Step) -> None:
         cols = [c for c in cols if c not in s.args["its"]
                 or not all(r.get(c) is not None and str(r.get(c)) == str(r.get("id")) for r in st.rows.rows)]
     _more_readings(st, cols, at, True)
+    if "via" in cols and "via" not in st.rows.names() and any("via" in r for r in st.rows.rows):
+        st.rows.columns.append(R.col("via", role="dim", cls=R.LITERAL))     # (a union's member, when named: 21.10)
     names = st.rows.names()
     # the row's own name (its category, its id) kept first; a field's rows are its elements: as shown
     keep_first = [n for n in names[:1] if n not in cols] if st.rows.kind != "field" else []
@@ -1506,6 +1575,13 @@ def _run(st: State, steps: list[Step]) -> None:
             st.sel.unexplained = True
         elif s.name == "shared":
             A.shared(st, s)
+        elif s.name in ("has", "lacks"):             # is a part there (21.4): the slice whole, or nothing
+            AG.test_step(st, s)
+        elif s.name == "aggregate":                  # count, sum … by … (21.2), over the rows read
+            st.rows = AG.over_rows(st, s)
+            st.shown = None
+        elif s.name == "say":                        # a row of words (21.3)
+            AG.say(st, s)
         elif s.name in EXPAND:
             if st.rows is None and s.name in FOCUS_STEPS.get(_focus_kind(st) or "", ()):
                 _to_focus(st)                        # (a step that reads the singular's own: its focus, 7.2, 16)
@@ -1553,6 +1629,7 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
     b = Binding(values)
     if not isinstance(q.start, Group) and q.start.kind == "var" and q.start.text == "slice":
         st = _page_slice(a, q, values)               # (the page's query, evaluated first: 12.6)
+        st.b = b                                     # ($slice bound in its sub-queries and members too: 21.10)
         st.text = q.text
         _run(st, _unfiltered_steps(q.steps, Binding(values)))
         return st
@@ -1803,6 +1880,8 @@ def as_series(st: State, at) -> dict:
             return _own_series(st)
         if st.rows.kind == "costs":
             return _costs_series(st, at)
+        if (got := AG.rows_series(st, at)) is not None:      # (rows with a time and numbers: 21.6)
+            return got
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)
     shown = st.shown
     for i in sorted(st.sel.parts):

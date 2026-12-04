@@ -21,6 +21,12 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     expand     = EXPAND | "feedback" | "follow" name | "with" names | "field" path | "overlap"
                | "against" ( duration "ago" | "(" query ")" ) ;
     shape      = "where" cond | "show" columns | "sort" order | "first" int ;
+    aggregate  = measure { "," measure } [ "by" group { "," group } ] ;      (* section 21.2: converting *)
+    measure    = "count" | "rate" [ "per" ( "second" | "minute" | "hour" ) ]
+               | ( "sum" | "mean" | "min" | "max" | "p50" | "p90" ) column ;
+    group      = "time" [ duration | variable ] | column ;
+    say        = "say" column "=" value { "," column "=" value } ;          (* 21.3: value | "count" sub | sub *)
+    test       = ( "has" | "lacks" ) ( parts | sub ) ;                     (* 21.4: the slice whole, or nothing *)
     lens       = "fold" systems | "open" systems | "drop" "edges" kinds ;
     render     = "as" ( SHAPE | KIND | "(" rendering { SEP rendering } ")" ) ;   (* the fork: a list of renderings *)
     rendering  = { step "|" } ( SHAPE | KIND ) ;
@@ -58,7 +64,7 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episo
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
-          "queue")
+          "queue", "moved")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
@@ -71,9 +77,14 @@ SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system")  
 TIME = ("during", "since", "between")                  # and "as of": the slice's window (section 11)
 DATA = ("unexplained", "shared")                       # narrow the data only (section 10)
 COMPARE = ("against",)                                 # a slice with itself at another time (9.9, D11)
-STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as", *NOUNS, "in", *TIME, *DATA, *COMPARE)
+# the aggregations (21.2): each a measure, joined by commas, then by its groups; a converting step, Rows → Rows
+MEASURES = ("count", "rate", "sum", "mean", "min", "max", "p50", "p90")
+RATE_PER = {"second": 1.0, "minute": 60.0, "hour": 3600.0}
+SAID = ("say",)                                         # a row of words (21.3): converting
+TESTS = ("has", "lacks")                                # is a part there (21.4): the slice whole, or nothing
+STEPS = (*SELECT, *EXPAND, *SHAPE_STEPS, "as", *NOUNS, "in", *TIME, *DATA, *COMPARE, *MEASURES, *SAID, *TESTS)
 # the steps that take a slice and give a slice (the analyser's and the evaluator's word for them)
-SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME, "as of", *DATA)
+SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME, "as of", *DATA, *TESTS)
 
 # ---- the step lists the laws read (20.2; tests/model_algebra/test_laws.py): never restated in the tests
 # WIDENING: the steps allowed to grow what they are given (6.1, 6.2). A new one changes this list and the guard test
@@ -85,7 +96,7 @@ WIDENING = ("with", "group at the start", "group after a pipe with a widening me
 FIXED = ("nouns", "quality", "goal", "projection", "block", "item", "loop", "budget", "system", "keep", "where", "drop",
          "loops through", "about", "in", "group after a pipe of fixed members")
 # WALKING: their answer depends on what is left (a walk of it, or its order): never grow (L1), idempotent (L2) only
-WALKING = ("around", "connecting", "path", "first")
+WALKING = ("around", "connecting", "path", "first", "has", "lacks")
 RENAMED = {"blocks": "control", "parts": "table"}      # revision 3's words, revision 4's shapes
 # a kind of panel's name after as, where it draws one shape plainly: that shape, the kind to draw it with (the panel
 # follows it); a kind that draws several (MANY) is an error naming the shapes to write
@@ -414,6 +425,112 @@ class _Parser:
         q.text = self.text[t.at + 1:self.toks[self.i - 1].at]
         return q
 
+    def sub_or_steps(self, what: str) -> Query:
+        """``( query )`` as a value or a test (21.3, 21.4): a query of its own when it begins with a start, else steps
+        applied to the input slice, as a group's member is (``count (stocks)``: the input's stocks). The input is the
+        start ``Val("input")``."""
+        t = self.tok
+        n = self.peek()
+        if not (t.kind == "sym" and t.text == "(" and n.kind == "word" and (n.text in STEPS or n.text in NOUN_KIND)
+                and n.text not in ("as",)):
+            return self.sub(what)
+        if self.depth >= MOST_DEPTH:
+            raise QueryError(f"sub-queries and groups nest at most {MOST_DEPTH} deep", (t.at, t.end))
+        self.next()
+        self.depth += 1
+        was, self.groups = self.groups, 0
+        steps = [self.step()]
+        while self.sym("|"):
+            steps.append(self.step())
+        self.groups = was
+        self.depth -= 1
+        if not self.sym(")"):
+            self.fail(f"a ) closes {what}")
+        for i, x in enumerate(steps):
+            if x.name == "as":
+                raise QueryError("a sub-query gives a slice or rows: no as inside the brackets", x.at)
+        return Query(Val("input", "", (n.at, n.at)), steps, self.text[t.at + 1:self.toks[self.i - 1].at])
+
+    def agg_column(self, what: str) -> tuple[str, tuple[int, int]]:
+        """A column an aggregation names: words up to ``by``, a comma or the step's end (``sum cost by block``)."""
+        t0 = self.tok
+        if t0.kind == "var":
+            self.next()
+            return "$" + t0.text, (t0.at, t0.end)
+        words = []
+        while self.tok.kind == "word" and self.tok.text != "by" and not (words and self.member_ends()):
+            words.append(self.next().text)
+        if not words:
+            self.fail(f"{what} goes here")
+        return " ".join(words), (t0.at, self.toks[self.i - 1].end)
+
+    def aggregate(self, first: Tok) -> dict:
+        """21.2: measures joined by commas, then ``by`` and the groups (a column, or ``time`` and a bucket)."""
+        measures = []
+        t = first
+        while True:
+            fn = t.text
+            if fn == "count":
+                measures.append({"fn": "count", "column": None, "at": (t.at, t.end), "name": "count"})
+            elif fn == "rate":
+                per = "second"
+                if self.word("per"):
+                    p = self.tok
+                    if p.kind != "word" or p.text not in RATE_PER:
+                        self.fail("rate per second, per minute or per hour: one of those goes here")
+                    per = self.next().text
+                measures.append({"fn": "rate", "column": None, "per": per, "at": (t.at, self.toks[self.i - 1].end),
+                                 "name": "rate"})
+            else:
+                c, at = self.agg_column(f"{fn} of a column ({fn} cost)")
+                measures.append({"fn": fn, "column": c, "at": (t.at, at[1]), "name": f"{fn} {c}"})
+            if not (self.tok.kind == "sym" and self.tok.text == "," and self.peek().kind == "word"
+                    and self.peek().text in MEASURES):
+                break
+            self.next()
+            t = self.next()
+        groups = []
+        if self.word("by"):
+            while True:
+                g = self.tok
+                if g.kind == "word" and g.text == "time" and not self.member_ends():
+                    self.next()
+                    bucket = None
+                    b = self.tok
+                    if (b.kind == "var" or b.kind == "word" and b.text[:1].isdigit()) and not self.member_ends():
+                        bucket = self.value(DURATION)
+                    groups.append({"column": "time", "time": True, "bucket": bucket, "at": (g.at, self.toks[self.i - 1].end)})
+                else:
+                    c, at = self.agg_column("a column to group by (by outcome, by time 5m)")
+                    groups.append({"column": c, "time": False, "bucket": None, "at": at})
+                if not self.sym(","):
+                    break
+        return {"measures": measures, "by": groups}
+
+    def said(self) -> dict:
+        """21.3: ``say C = V, …``: each column's name (words, or a quoted text) and its value."""
+        out = []
+        while True:
+            t0 = self.tok
+            if t0.kind == "string":
+                self.next()
+                name, at = t0.text, (t0.at, t0.end)
+            else:
+                name, at = self.column()
+            if not self.sym("="):
+                self.fail("say C = V: an = goes after the column's name")
+            v = self.tok
+            if v.kind == "word" and v.text == "count" and self.peek().kind == "sym" and self.peek().text == "(":
+                self.next()
+                val = {"count": self.sub_or_steps("count (…)")}
+            elif v.kind == "sym" and v.text == "(":
+                val = {"of": self.sub_or_steps("(…), a value")}
+            else:
+                val = {"value": self.value("a value (a word, a number, a quoted text, a variable, count (Q) or (Q))")}
+            out.append({"name": name, "at": (at[0], self.toks[self.i - 1].end), **val})
+            if not self.sym(","):
+                return {"said": out}
+
     def quality_word(self) -> bool:
         t = self.tok
         return t.kind in ("word", "var") and not self.member_ends() and not (t.kind == "word" and t.text in ("as", "and"))
@@ -528,6 +645,18 @@ class _Parser:
             self.fail(f"a step goes here ({', '.join(STEPS)})")
         name = self.next().text
         a: dict = {}
+        if name in MEASURES:                          # an aggregation (21.2)
+            a = self.aggregate(t)
+            return Step("aggregate", (t.at, self.toks[self.i - 1].end), a)
+        if name == "say":                             # a row of words (21.3)
+            a = self.said()
+            return Step("say", (t.at, self.toks[self.i - 1].end), a)
+        if name in TESTS:                             # is a part there (21.4)
+            if self.tok.kind == "sym" and self.tok.text == "(":
+                a["sub"] = self.sub_or_steps(f"{name} (…)")
+            else:
+                a["parts"] = self.parts()
+            return Step(name, (t.at, self.toks[self.i - 1].end), a)
         if name == "connecting":
             a["parts"] = self.parts()
             a["along"] = self.along()
@@ -713,6 +842,10 @@ def walk(q: Query):
                 yield from steps(m, d + 1)
             if isinstance(s.args.get("sub"), Query):
                 yield from walk_(s.args["sub"], d + 1)
+            for x in s.args.get("said") or ():
+                q_ = x.get("count") or x.get("of")
+                if isinstance(q_, Query):
+                    yield from walk_(q_, d + 1)
             for m in s.args.get("fork") or ():
                 yield from steps(m["steps"], d + 1)
 

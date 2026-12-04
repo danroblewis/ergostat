@@ -179,6 +179,107 @@ def bare(*sections: str, absent: tuple[str, ...] = ()):
 
 
 G = "tasks-running-held"
+# ---- section 21's checks: the aggregations against what the rows they summarise say
+def _rows(got) -> tuple[list[str], list[list]]:
+    g = _ok(got)
+    return [c.get("name") if isinstance(c, dict) else c for c in g.get("columns") or []], g.get("rows") or []
+
+
+def total_of(w, text: str) -> int:
+    return _ok(ask(w, text), text).get("total")
+
+
+def objects(k: str) -> Callable:
+    """A projection's items, as its part's reading counts them (the item index's count, never its 500 rows)."""
+    def want(w):
+        names, rows = _rows(ask(w, f"all | projections | where name = {k} | show objects | as table"))
+        return rows[0][names.index("objects")]
+    return want
+
+
+def in_window(w, text: str, column: str) -> int:
+    names, rows = _rows(ask(w, text))
+    k = names.index(column)
+    return sum(1 for r in rows if r[k] is not None and w.since <= r[k] <= w.until)
+
+
+def first_cell(want: Callable):
+    def check(w, got):
+        _names, rows = _rows(got)
+        assert rows and rows[0][0] == want(w), (rows[:2], want(w))
+    return check
+
+
+def column_sum(column: str, want: Callable):
+    def check(w, got):
+        names, rows = _rows(got)
+        assert sum(r[names.index(column)] or 0 for r in rows) == want(w), (rows[:6], want(w))
+    return check
+
+
+def series_sum(want: Callable):
+    def check(w, got):
+        g = _ok(got)
+        assert g.get("shape") == "series", g.get("shape")
+        assert sum(v or 0 for s in g["series"] for v in s["values"]) == want(w)
+    return check
+
+
+def kinds_counted():
+    def check(w, got):
+        names, rows = _rows(got)
+        kn, kr = _rows(ask(w, "all | projection task | kinds | as table"))
+        want = {r[kn.index("kind")]: r[kn.index("events")] for r in kr if r[kn.index("events")]}
+        assert {r[0]: r[1] for r in rows} == want
+    return check
+
+
+def columns_are(*want: str):
+    def check(w, got):
+        names, _rows_ = _rows(got)
+        assert names == list(want), names
+    return check
+
+
+def cell(column: str, value):
+    def check(w, got):
+        names, rows = _rows(got)
+        assert rows and rows[0][names.index(column)] == value, rows[:2]
+    return check
+
+
+def document_is(want: dict):
+    def check(w, got):
+        assert _ok(got).get("value") == want, got.get("value")
+    return check
+
+
+def document_counts(refs: dict):
+    def check(w, got):
+        v = _ok(got).get("value") or {}
+        assert v == {k: len(ids(_ok(ask(w, r), r))) for k, r in refs.items()}, v
+    return check
+
+
+def no_rows():
+    def check(w, got):
+        assert _ok(got).get("rows") == [], got.get("rows")
+    return check
+
+
+def same_count(ref: str):
+    def check(w, got):
+        assert len(_ok(got).get("rows") or []) == len(_ok(ask(w, ref), ref).get("rows") or [])
+    return check
+
+
+def total_sum(*refs: str):
+    def check(w, got):
+        assert _ok(got).get("total") == sum(total_of(w, r) for r in refs)
+    return check
+
+
+
 CASES: list[Case] = [
     # ---- 7.1, 7.3: plural nouns, and the property words after them (D12)
     Case("noun goals", "all | goals | as table", same("all | where kind = goal | as table"), section="7.1"),
@@ -378,6 +479,60 @@ CASES: list[Case] = [
          lambda w, g: _cost_names(g, {"feed-x", "gone"}), world="twins", section="4.5, 5.4 item 4"),
     Case("a system's costs hold only what it covers", "a | costs | as table",
          lambda w, g: _cost_names(g, {"feed-x"}), world="twins", section="5.4 item 4"),
+    # ---- 21: aggregates and the remaining gaps (approved 2026-12-04)
+    Case("A1 count is the total", "all | projection task | items | count | as table",
+         first_cell(objects("task")), section="21.2"),
+    Case("A2 counts by a column add up to the count", "all | projection task | items | count by state | as table",
+         column_sum("count", objects("task")), section="21.2"),
+    Case("A2 counted over the rows read add up too", "all | blocks | runs | count by outcome | as table",
+         column_sum("count", lambda w: total_of(w, "all | blocks | runs | as table")), section="21.2"),
+    Case("A3 counts by time add up to the rows in the window", "all | blocks | runs | count by time | as table",
+         column_sum("count", lambda w: in_window(w, "all | blocks | runs | show started | as table", "started")),
+         section="21.2"),
+    Case("a sum by a group", "all | blocks | runs | count, sum cost by block | as table",
+         both(answers("table"), columns_are("block", "count", "sum cost")), section="21.2"),
+    Case("events by kind: the count table", "all | projection task | events | count by kind | as table",
+         kinds_counted(), section="21.2"),
+    Case("count by time drawn as series", "all | blocks | runs | count by time, outcome | as series",
+         series_sum(lambda w: in_window(w, "all | blocks | runs | show started | as table", "started")),
+         section="21.6"),
+    Case("a slice's parts counted by kind", "chirp | count by kind | as table",
+         column_sum("count", lambda w: total_of(w, "chirp | as table")), section="21.2"),
+    Case("say: one row of words", "all | say name = Overview, level = 1 | as document",
+         document_is({"name": "Overview", "level": 1}), section="21.3"),
+    Case("say: a variable's words, and its none", "all | say name = \"{$system or every system}: its loops\" | as document",
+         document_is({"name": "chirp: its loops"}), section="21.3"),
+    Case("say: counts of the input's parts", "chirp | say stocks = count (stocks), goals = count (goals) | as document",
+         document_counts({"stocks": "chirp | stocks | as table", "goals": "chirp | goals | as table"}), section="21.3"),
+    Case("has: the slice whole", "all | has block.drafter | goals | as table", same("all | goals | as table"),
+         section="21.4"),
+    Case("lacks: nothing when it is there", "all | lacks block.drafter | say says = off | as table", no_rows(),
+         section="21.4"),
+    Case("lacks a part the model has not", "all | lacks block.nothing-of-the-kind | goals | as table",
+         same("all | goals | as table"), section="21.4"),
+    Case("has (Q): a sub-query answering any", "all | has (goals stuck) | stocks | as table",
+         same("all | stocks | as table"), section="21.4"),
+    Case("moved: an item's every move", "all | item $item | items | moved | as table",
+         same_count("all | item $item | items | stays | as table"), section="21.5"),
+    Case("moved, a where asked of the index", "all | projection task | moved | where from = none | count | as table",
+         first_cell(lambda w: total_of(w, "all | projection task | moved | where from = none | as table")),
+         section="21.5"),
+    Case("moved summed by time, pushed down", "all | projection task | moved | sum arrived | as table",
+         first_cell(lambda w: total_of(w, "all | projection task | moved | where from = none | as table")),
+         section="21.5"),
+    Case("a key inside a field as a column", "all | projection ergostat.model-change | items | show review.verdict | as table",
+         columns_are("id", "review.verdict"), section="21.7"),
+    Case("the id pattern of a projection keyed by its fields",
+         "all | projections | where name = task | show id pattern | as table", cell("id pattern", "task/*"),
+         section="21.8"),
+    Case("a union of rows of one kind", "(all | inbox; all | inbox | where state = waiting) | as table",
+         total_sum("all | inbox | as table", "all | inbox | where state = waiting | as table"), section="21.10"),
+    Case("a union's via only when named", "(all | blocks ai; all | projections) | show name | as table",
+         columns_are("id", "name"), section="21.10"),
+    Case("a union's via when named", "(all | blocks ai; all | projections) | show name, via | as table",
+         columns_are("id", "name", "via"), section="21.10"),
+    Case("a union of different rows is refused", "(all | inbox; all | blocks | runs) | as table",
+         refused("one kind"), section="21.10"),
 ]
 
 
