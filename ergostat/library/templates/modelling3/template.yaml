@@ -595,7 +595,7 @@ blocks:
     description: classes each field with new evidence (identifier, value or constant) from its counters; writes ergostat.field
     goal: {name: fields-profiled, fresh: true}
     run: ${lib} modelling3 profile --regrow ${regrow}
-    on: {stock: fields-waiting, crosses: 1, direction: up, until: 0, at-most: 10m, emits: []}   # (as work arrives; again 10 minutes after a run that left some)
+    on: {stock: fields-waiting, crosses: 1, direction: up, until: 0, at-most: 1m, emits: []}   # (as work arrives; again a minute after a run that left some)
     timeout: 5m
     in: +stock.fields-waiting
     out: flow.fields-classed
@@ -605,7 +605,7 @@ blocks:
     description: runs the inference over the sample (classes, keys tested against chance and lifetime, projections) and writes each class's key as ergostat.key
     goal: {name: keys-searched, fresh: true}
     run: ${lib} modelling3 keys --fitness ${fitness} --regrow ${regrow}
-    on: {stock: keys-due, crosses: 1, direction: up, until: 0, at-most: 10m, emits: []}   # (as work arrives; again 10 minutes after a run that left some)
+    on: {stock: keys-due, crosses: 1, direction: up, until: 0, at-most: 1m, emits: []}   # (as work arrives; again a minute after a run that left some)
     timeout: 5m
     in: +stock.keys-due
     out: flow.keys-tested
@@ -615,7 +615,7 @@ blocks:
     description: drafts each inferred projection as a candidate (ergostat.candidate), rejecting readings, one-event records and duplicates of the model's projections
     goal: events-covered              # (not fresh: its share is read once a minute, its work is the key search's drafts)
     run: ${lib} modelling3 candidates --regrow ${regrow}
-    on: {stock: unexplained-events, rises-by: 100, at-most: 10m, emits: []}   # (as unexplained events arrive)
+    on: {stock: unexplained-events, rises-by: 25, at-most: 5m, emits: []}   # (as unexplained events arrive)
     timeout: 5m
     in: +auxiliary.unexplained-share
     out: flow.candidates-drafted
