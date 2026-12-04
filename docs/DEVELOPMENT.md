@@ -68,6 +68,12 @@ The end-to-end modelling bench (a case run live, then what got written into its 
 on the host, not here, since long container runs corrupt SQLite on the mounted folder:
 `uv run python research/projection-inference/bench/e2e/e2e.py run farm --live 20` (its README.md).
 
+In the unit suite's parallel run, the tests marked `slow` start first, one at the head of each worker's share, and
+the tests marked `serial` (a time bound that holds only on a quiet machine) wait until everything else has run, then
+run one at a time on one worker while the others finish their last test and stop (tests/conftest.py, `_SerialLast`).
+It is still the one command and one result; under a `--dist` other than `worksteal`, a serial test instead waits,
+holding its worker, for a moment when no other test runs.
+
 Write results under `/work` (here `/work/.out/`) to keep them: everything else in the container, `/tmp` included,
 is gone when it ends.
 

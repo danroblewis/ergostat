@@ -119,7 +119,8 @@ agent = "cleaner"
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: takes 10 s or more; started first in a parallel run, so it is not the last to finish")
-    config.addinivalue_line("markers", "serial: holds a time bound only on a quiet machine: run alone in a parallel run")
+    config.addinivalue_line("markers", "serial: holds a time bound only on a quiet machine: run alone, after the rest, in a "
+                                       "parallel run")
     config.addinivalue_line("markers", "flag(name): tests a path behind the feature flag NAME: skipped while it is off "
                                        "(ergostat/flags.py)")
     if os.environ.get("ERGOSTAT_COVERAGE"):            # the line tracer, only when asked for (dev/README.md, Coverage)
@@ -130,12 +131,14 @@ def pytest_configure(config):
     os.environ.setdefault("MALLOC_ARENA_MAX", "2")
     _home_start()
     _vm_start(config)
+    _run_uid(config)
 
 
 def pytest_collection_modifyitems(config, items):
     _flagged_off(items)
     _broken_by_redesign(items)
     _slow_first(items)
+    _serial_listed(items)
 
 
 BROKEN = Path(__file__).resolve().parent / "broken_by_redesign.txt"
@@ -210,25 +213,31 @@ def _drives_browser(it) -> bool:
 def _slow_first(items):
     """Under xdist (``-n N --dist worksteal``), each slow test at the head of a worker's first share, one per worker
     while they last: worksteal hands worker i the i-th of N even, contiguous shares and steals only from their tails,
-    so no slow test waits behind another or starts last. Each worker reorders its own collection the same way."""
+    so no slow test waits behind another or starts last. Each worker reorders its own collection the same way. The
+    serial tests go last, outside the shares: the scheduler holds them back (``_SerialLast``), so the shares it hands
+    out are of the rest."""
     n = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT") or 0)
-    slow = [it for it in items if it.get_closest_marker("slow")]
-    if n < 2 or not slow:
+    if n < 2:
         return
-    rest = [it for it in items if not it.get_closest_marker("slow")]
-    left, sizes = len(items), []
-    for i in range(n):                                      # (as WorkStealingScheduling.check_schedule splits them)
-        sizes.append(left // (n - i))
-        left -= sizes[-1]
-    shares = [[] for _ in range(n)]
-    for j, it in enumerate(slow):
-        shares[j % n].append(it)
-    out = []
-    for share, size in zip(shares, sizes, strict=True):
-        take = max(0, size - len(share))
-        out += share + rest[:take]
-        rest = rest[take:]
-    items[:] = out + rest
+    serial = [it for it in items if it.get_closest_marker("serial")]
+    items[:] = [it for it in items if not it.get_closest_marker("serial")]
+    slow = [it for it in items if it.get_closest_marker("slow")]
+    if slow:
+        rest = [it for it in items if not it.get_closest_marker("slow")]
+        left, sizes = len(items), []
+        for i in range(n):                                      # (as WorkStealingScheduling.check_schedule splits them)
+            sizes.append(left // (n - i))
+            left -= sizes[-1]
+        shares = [[] for _ in range(n)]
+        for j, it in enumerate(slow):
+            shares[j % n].append(it)
+        out = []
+        for share, size in zip(shares, sizes, strict=True):
+            take = max(0, size - len(share))
+            out += share + rest[:take]
+            rest = rest[take:]
+        items[:] = out + rest
+    items += serial
 
 
 @pytest.hookimpl(wrapper=True)
@@ -312,6 +321,89 @@ def pytest_fixture_post_finalizer(fixturedef, request):
         shutil.rmtree(d, ignore_errors=True)
 
 
+def _run_uid(config) -> None:
+    """A parallel run's controller names the run's id itself (xdist passes it to every worker), so its scheduler can
+    find the list of serial tests the workers write under it (``_serial_listed``)."""
+    if not os.environ.get("PYTEST_XDIST_WORKER") and getattr(config.option, "numprocesses", None) \
+            and getattr(config.option, "testrunuid", "") is None:
+        import uuid
+        config.option.testrunuid = uuid.uuid4().hex
+
+
+def _serial_file(uid: str) -> Path:
+    return Path(tempfile.gettempdir()) / f"ergostat-tests-{uid}.serial"
+
+
+def _serial_listed(items) -> None:
+    """Each worker writes the node ids of the serial tests it collected (all collect the same), for the scheduler."""
+    uid, worker = os.environ.get("PYTEST_XDIST_TESTRUNUID"), os.environ.get("PYTEST_XDIST_WORKER")
+    if not uid or not worker:
+        return
+    f = _serial_file(uid)
+    tmp = f.with_name(f"{f.name}.{worker}")
+    tmp.write_text(json.dumps([it.nodeid for it in items if it.get_closest_marker("serial")]))
+    tmp.replace(f)
+
+
+def pytest_xdist_make_scheduler(config, log):
+    """``--dist worksteal``: the serial tests held back to the end of the run (``_SerialLast``)."""
+    if config.getvalue("dist") == "worksteal" and (uid := getattr(config.option, "testrunuid", None)):
+        return _serial_last(config, log, _serial_file(uid))
+    return None
+
+
+def _serial_last(config, log, listed: Path):
+    from xdist.scheduler.worksteal import MIN_PENDING, WorkStealingScheduling
+
+    class _SerialLast(WorkStealingScheduling):
+        """Worksteal, with the tests marked ``serial`` held back until nothing is left to share out or steal, then all
+        sent to one worker, in order, while the others are shut down as they finish. Before, a serial test started
+        anywhere in the run and its worker sat idle waiting for a moment when no other test ran, which in a busy run
+        came only at the end (three of them held a worker for 198-269 s each)."""
+
+        def __init__(self):
+            super().__init__(config, log)
+            self.held: list[int] | None = None
+            self.serial_node = None
+
+        @property
+        def tests_finished(self) -> bool:
+            return not self.held and super().tests_finished
+
+        @property
+        def has_pending(self) -> bool:
+            return bool(self.held) or super().has_pending
+
+        def check_schedule(self) -> None:
+            if self.collection is None:
+                return super().check_schedule()
+            if self.held is None:
+                try:
+                    serial = set(json.loads(listed.read_text()))
+                    listed.unlink()
+                except (OSError, ValueError):
+                    serial = set()
+                self.held = [i for i in self.pending if self.collection[i] in serial]
+                self.pending[:] = [i for i in self.pending if self.collection[i] not in serial]
+            if self.serial_node is not None and self.serial_node not in self.node2pending:
+                self.serial_node = None                         # (it died: what it held came back to .pending)
+            up = [(n, p) for n, p in self.node2pending.items() if not n.shutting_down]
+            if self.held and not self.pending and self.steal_requested_from_node is None \
+                    and all(len(p) <= MIN_PENDING for _, p in up):     # nothing left to share out or to steal
+                idle = [n for n, p in up if len(p) < MIN_PENDING]
+                if idle:
+                    self.serial_node, held, self.held = idle[0], self.held, []
+                    self.node2pending[self.serial_node].extend(held)
+                    self.serial_node.send_runtest_some(held)
+            if self.serial_node is None:
+                return super().check_schedule()
+            for n, p in up:                                     # the rest only finish, the serial ones in their turn
+                if len(p) < MIN_PENDING:
+                    n.shutdown()
+
+    return _SerialLast()
+
+
 _LOCK: tuple | None = None
 
 
@@ -326,9 +418,9 @@ def _lock() -> tuple:
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item, nextitem):
     """Under xdist, a test marked ``serial`` (a time bound that holds only on a quiet machine) runs with nothing else
-    of this run alongside: every test holds the run's lock shared, a serial one holds it alone. A serial test waits
-    for a moment when no other test runs (late in the run, as the others drain) and holds the rest back while it
-    runs; it never holds them back while it waits, so a long test under way does not stall every worker."""
+    of this run alongside: every test holds the run's lock shared, a serial one holds it alone. Under worksteal the
+    scheduler sends the serial tests only once the rest are shared out (``_SerialLast``), so a serial test waits here
+    only for the other workers' last tests; under another ``--dist`` it may wait for a moment when no other test runs."""
     global _LOCK
     if _LOCK is None:
         _LOCK = _lock()

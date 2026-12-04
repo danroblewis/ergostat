@@ -116,8 +116,9 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   Don't raise the worker counts: 8 and 4 are what stays under the limits (measured in
   `docs/roadmap/overnight/fastsuite.md`). A test of 10 s or more is marked `@pytest.mark.slow`, so a parallel run
   starts it first. A test that fails only in parallel is first looked at as a race (in the test or in ergostat)
-  and fixed; one whose time bound holds only on a quiet machine is marked `@pytest.mark.serial`, and the parallel run
-  holds everything else back while it runs (tests/conftest.py). Never raise a time bound to pass under load.
+  and fixed; one whose time bound holds only on a quiet machine is marked `@pytest.mark.serial`: the parallel run (`--dist
+  worksteal`) holds the serial tests back until the rest are done, then runs them one at a time on one worker
+  (tests/conftest.py). Never raise a time bound to pass under load.
   A definition whose acceptance is a repeated or loaded measurement (say "30 loaded runs of `-n 8 tests/x.py`") names
   it plainly. A factory session neither runs it nor works around that: it says "not run here". The factory runs it on
   the branch head with `python3 dev/bin/manage.py measure-runs gap/NAME --runs 30 --load 4 --tests "-n 8 tests/x.py"`
