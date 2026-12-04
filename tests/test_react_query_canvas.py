@@ -143,6 +143,58 @@ def test_a_drop_away_from_the_canvas_puts_nothing_and_put_on_the_dashboard_opens
     pg.close()
 
 
+HELD = """() => {
+  const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return {top: b.top, bottom: b.bottom, left: b.left, right: b.right}; };
+  const page = document.querySelector('.query-page'), keep = document.querySelector('[data-testid=keep-line]');
+  const head = document.querySelector('[data-testid=canvas] .query-canvas-head'), canvas = document.querySelector('[data-testid=canvas]');
+  return {page: r('.query-page'), keep: r('[data-testid=keep-line]'), head: r('[data-testid=canvas] .query-canvas-head'),
+          canvas: canvas.getBoundingClientRect().top, keepBg: getComputedStyle(keep).backgroundColor,
+          headBg: getComputedStyle(head).backgroundColor, bg: getComputedStyle(page).getPropertyValue('--bg').trim()};
+}"""
+
+
+def _scrolled(pg, by: int = 600) -> dict:
+    """The page scrolled until the canvas's top is ``by`` pixels above the page's, then where the two held lines are."""
+    pg.evaluate("""(by) => { const page = document.querySelector('.query-page');
+        const c = document.querySelector('[data-testid=canvas]');
+        page.scrollTop += c.getBoundingClientRect().top - page.getBoundingClientRect().top + by; }""", by)
+    pg.wait_for_timeout(200)
+    return pg.evaluate(HELD)
+
+
+def _rgb(hex_: str) -> str:
+    h = hex_.lstrip("#")
+    return "rgb({}, {}, {})".format(*(int(h[i:i + 2], 16) for i in (0, 2, 4)))
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_keep_line_and_the_canvas_edit_bar_stack_when_scrolled_and_neither_covers_the_other(browser, desk, scheme):
+    p, url = desk
+    pg = query_page(browser, url, GOALS)
+    pg.emulate_media(color_scheme=scheme)
+    pg.get_by_test_id("keep-line").get_by_label("Its name").wait_for(timeout=WAIT)
+    for width in (1280, 1700):                                              # stacked; above 1600, side by side
+        pg.set_viewport_size({"width": width, "height": 520})
+        pg.wait_for_timeout(300)
+        for more in (False, True):                                          # the keep line grows with More
+            if more:
+                pg.get_by_test_id("keep-line").get_by_role("button", name="More").click()
+            g = _scrolled(pg)
+            k, h = g["keep"], g["head"]
+            assert g["canvas"] < g["page"]["top"], g                         # the canvas scrolled under them
+            assert g["keepBg"] == g["headBg"] == _rgb(g["bg"]), g           # solid, the page's own background
+            assert h["top"] >= g["page"]["top"] - 0.5, g                    # the edit bar held in sight
+            if width < 1600:
+                assert abs(k["top"] - g["page"]["top"]) < 0.5, g             # the keep line held at the top
+                assert abs(h["top"] - k["bottom"]) < 0.5, g                  # the edit bar right under it: no overlap, no gap
+            else:
+                assert k["right"] <= h["left"] or k["bottom"] <= h["top"] or h["bottom"] <= k["top"], g   # beside it
+            if more:
+                pg.get_by_test_id("keep-line").get_by_role("button", name="More").click()
+    assert settled(pg) == []
+    pg.close()
+
+
 def _plan(url: str) -> list[dict]:
     """The bare slice's sections as story 11's page asks them (the plan: `bare: "plan"`)."""
     import urllib.request

@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Select } from "../../components";
 import type { PanelDef } from "../../components/panels/types";
 import { WIDTH_WORDS, WIDTHS, type Width } from "../../lib/arrange";
@@ -34,12 +34,24 @@ export function KeepLine({ kept, setKept, kindWords, takesEmpty, make, query, ca
   const [more, setMore] = useState(false);
   const set = (k: Partial<Kept>) => setKept({ ...kept, ...k });
   const missing = !kept.name.trim();
+  /* held over the canvas, its height told to the page (--keep-h), so the canvas's edit bar sticks just under it: the
+     two stacked, nothing between them or under them peeking out */
+  const line = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = line.current, page = el?.closest<HTMLElement>(".query-page");
+    if (!el || !page || !canvasOpen) return;
+    const tell = () => page.style.setProperty("--keep-h", `${el.getBoundingClientRect().height}px`);
+    tell();
+    const seen = new ResizeObserver(tell);
+    seen.observe(el);
+    return () => { seen.disconnect(); page.style.removeProperty("--keep-h"); };
+  }, [canvasOpen]);
   const drag = (e: ReactPointerEvent<HTMLElement>) => {
     if (!canvas || missing) return;
     canvas.drag(() => [make()], e);
   };
   return (
-    <div className={`query-keep${canvasOpen ? " is-held" : ""}`} role="group" aria-label="Keep it as a panel" data-testid="keep-line">
+    <div ref={line} className={`query-keep${canvasOpen ? " is-held" : ""}`} role="group" aria-label="Keep it as a panel" data-testid="keep-line">
       <div className="query-keep-row">
         <button type="button" className="dash-grab" aria-label="Drag it onto the dashboard"
           title={missing ? "Name it first" : canvasOpen ? "Drag it onto the dashboard below" : "Open a dashboard below, then drag it there"}

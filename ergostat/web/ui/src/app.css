@@ -43,7 +43,11 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-keep .dash-grab:disabled { color: var(--muted); cursor: default; }
 .query-page .query-changing { margin: 0 0 var(--sp-1); }
 .query-page .query-canvas { margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: var(--hair) solid var(--line-strong); }
-.query-page .query-canvas-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-2); }
+.query-page .query-canvas-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-2);
+  padding: 0 0 var(--sp-2); border-bottom: var(--hair) solid var(--line);
+  /* its edit bar held too, just under the keep line (its height in --keep-h, KeepLine.tsx): the two stacked, solid,
+     the canvas scrolling under both; under the keep line's z-index, so neither peeks through the other */
+  position: sticky; top: calc(var(--keep-h, 0px) - var(--sp-5)); z-index: 3; background: var(--bg); }
 .query-page .query-canvas-head .dash-actions { margin-left: auto; }
 .query-page .query-canvas-choose { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .query-page .query-canvas-slice { margin: 0 0 var(--sp-2); }
@@ -52,6 +56,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
   .query-page.has-canvas .query-top { display: block; position: sticky; top: 0; max-height: calc(100vh - var(--sp-7) * 2); overflow: auto; }
   .query-page.has-canvas .query-canvas { margin: 0; padding: 0 0 0 var(--sp-6); border-top: 0; border-left: var(--hair) solid var(--line-strong); }
   .query-page.has-canvas .query-keep.is-held { position: static; }
+  .query-page.has-canvas .query-canvas-head { top: calc(-1 * var(--sp-5)); }   /* the keep line beside it, not over it */
 }
 /* the slice view (pages/query/SliceView.tsx, story 11): each section headed as a dashboard's row is (17/600, a hairline
    above, no box, no fill: invariant 13); its step and its narrowing steps are query text, monospace, in the accent */
