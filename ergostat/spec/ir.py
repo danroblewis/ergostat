@@ -2092,13 +2092,17 @@ class Spec:
         valves = sorted({t.name for b in reach for t in b.targets() if hit(t)})
         # declared paths (``affects:``): through events or SQL, so not drawn, but the loop closes through them
         said = lambda r: (r.kind == "goal" and r.name == goal) or (r.kind == what.kind and r.name == what.name) or hit(r)  # noqa: E731
+        decides = set()                     # a block that says it affects the goal itself: it decides for it
         for b in self.blocks.values():
             if b.affects and b.name not in actuators and any(said(r) for r in b.affects):
                 actuators.append(b.name)
-                valves = sorted({*valves, *(r.name for r in b.affects if r.kind == "flow" and hit(r))})
+                valves = sorted({*valves, *(r.name for r in b.affects if r.kind == "flow" and hit(r)),
+                                 *(t.name for t in b.targets() if hit(t))})   # (the flows it moves are its valves)
+                if any(r.kind == "goal" and r.name == goal for r in b.affects):
+                    decides.add(b.name)
         controllers = [b.name for b in ctl if b.name not in actuators or any(t.kind == "block" for t in b.targets())]
-        if not controllers and actuators:   # an actuator reading the goal itself: it is its own controller
-            controllers = [a for a in actuators if a in {b.name for b in ctl}]
+        if not controllers and actuators:   # an actuator reading the goal itself, or saying it affects it (a resident
+            controllers = [a for a in actuators if a in {b.name for b in ctl} or a in decides]   # on events): its own
         dist = [f for f in stock_flows if f not in valves] if what.kind != "auxiliary" else []
         toward = set()                     # the flows that move the stock toward its goal: the path should end on one
         if what.kind == "stock":

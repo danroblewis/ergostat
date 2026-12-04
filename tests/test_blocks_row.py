@@ -194,3 +194,22 @@ dashboards:
     assert any("not an option" in e for e in errors("{layout: row, colour: red}"))
     k = kinds()["diagram"]
     assert {"layout", "values", "live", "mark", "notes"} <= set(k["draw"]) and "draw" in k["params"]
+
+
+def test_a_resident_that_says_it_affects_its_goal_is_its_controller_and_its_flows_its_valves(tmp_path):
+    """examples/resident-integrator (docs/bible/proposals/block-symbols.md): the integrator, an ai block on events with
+    ``affects: goal.ready-merged`` and its merges and rejections as outputs, is the loop's controller, its own valve;
+    the flows it moves are never the loop's disturbances (invariant 7)."""
+    from ergostat.blockdiagram import diagram
+    d = tmp_path / "ri"
+    shutil.copytree(ROOT.parent / "examples" / "resident-integrator", d)
+    p = Project(mdl.load(d))
+    lp = p.model.spec.loop("ready-merged")
+    assert lp.controllers == ["integrator"] and lp.valves == ["merges", "rejections"]
+    assert "merges" not in lp.disturbances and "rejections" not in lp.disturbances
+    r = ask(p, Live(p), "all | goal ready-merged | as control")["rows"][0]
+    assert (r["controller"]["block"], r["controller"]["rung"]) == ("integrator", "ai")
+    assert r["valve"]["flow"] == "merges" and r["valve"]["block"] == "integrator"
+    assert r["d"]["names"] == ["suites-passed"]
+    node = next(n for n in diagram(p.model, {})["nodes"] if n["id"] == "blk:integrator")
+    assert node["role"] == "controller" and node["tier"] == "ai"
