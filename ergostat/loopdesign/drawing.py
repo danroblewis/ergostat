@@ -236,9 +236,20 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
         return r
 
     # the valve, the process (the stock kept), the disturbance
+    line = _supply_line(spec, stock, valve_block) if not inner else None
+    if line is not None:                                   # (the valve fills a supply line: drawn after it, then its flow)
+        name, link = line
+        lag, gain = _line_marks(spec, name, link)
+        chain.append({"kind": "block", "block": name, "rung": "stock, lag T", "mark": lag, "fn": "1/(s + 1/T)"})
+        chain.append({"kind": "block", "block": link.name, "rung": "", "mark": gain, "fn": "1/T"})
+        r["chain"] = chain
+        r.pop("valve", None)
+        r["valve"] = {"flow": link.name, "block": None, "drawn": False, "value": None, "per": "hour", "sign": 1,
+                      "class": "computed"}
+        r["v"] = {"value": None, "per": "hour", "sign": 1, "class": "computed"}
     if stock and stock in spec.stocks:
-        vflow = next((f.name for f in spec.flows_of(stock) if (m := spec.actuator_of(f.name)) is not None
-                      and m.name == valve_block), None)
+        vflow = None if line is not None else next((f.name for f in spec.flows_of(stock) if (
+            m := spec.actuator_of(f.name)) is not None and m.name == valve_block), None)
         if vflow:
             sign = 1 if spec.flows[vflow].target == stock else -1
             r["valve"] = {"flow": vflow, "block": valve_block, "drawn": False, "value": None, "per": "hour",
@@ -273,6 +284,32 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
     elif r.get("sensor"):
         r["sensor"] = {**r["sensor"], "part": "sensor"}
     return r
+
+
+def _line_marks(spec, line: str, link) -> tuple[dict, dict]:
+    """A supply line drawn as the textbook does: the line itself, a stock that empties over T, 1/(s + 1/T); its
+    outflow into the stock kept, its gain 1/T."""
+    from ..marks import frac, mi, mk, mn, mo, row
+    tp = next(iter(link.equation.parameters), None)
+    lag = mk("stock", frac(mn(1), row(mi("s"), mo("+"), frac(mn(1), mi("T")))), "declared",
+             f"a stock that empties over T: {link.name} = {link.equation.text}", linear=True)
+    gain = mk("gain", frac(mn(1), mi("T")), "declared",
+              f"{link.name} = {link.equation.text}: the supply line empties over T" + (f" ({tp})" if tp else ""), linear=True)
+    return lag, gain
+
+
+def _supply_line(spec, stock: str | None, valve_block: str | None):
+    """(the line, its flow into ``stock``) when the valve fills a stock that reaches ``stock`` through a flow worked
+    out from it (``received: stock.on-order / lead-time``); else None."""
+    if not stock or stock not in spec.stocks:
+        return None
+    for f in spec.flows.values():
+        if f.target == stock and f.source in spec.stocks and f.equation is not None \
+                and [str(x) for x in f.equation.refs] == [f"stock.{f.source}"]:
+            if any(g.target == f.source and (m := spec.actuator_of(g.name)) is not None and m.name == valve_block
+                   for g in spec.flows.values()):
+                return f.source, f
+    return None
 
 
 def _outer_process(spec, r: dict, goal: str) -> None:

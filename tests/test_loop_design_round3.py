@@ -245,3 +245,25 @@ def test_two_second_sensors_are_both_drawn_nested_the_first_mixed_nearest_the_se
     sn = sensor_of(d, "queue-short")
     assert [m["with"] for m in sn["mixes"]] == ["served", "arrivals"] and sn["mix"] == sn["mixes"][0]
     assert sn["read"] == "stock.queue" and sn["mixes"][0]["sign"] == "-"
+
+
+def test_a_supply_line_is_drawn_after_the_valve_and_a_cascade_on_it_inside_the_frame(live):  # noqa: F811
+    from ergostat.loopdesign import record as RC2
+    from tests.test_loop_design_query import ask as ask_
+    import shutil
+    from ergostat import model as mdl
+    from ergostat.store import Project
+    from ergostat.web.server import Live
+    d = Path(live.p.model.path).parent.parent / "stock"
+    shutil.copytree(STOCKROOM.parent, d, ignore=shutil.ignore_patterns("loop-designs"))
+    p = Project(mdl.load(d))
+    RC2.new(p, "r", "in-stock")
+    lv = Live(p)
+    row = ask_(lv, {"text": "all | as control", "design": "r"})["0"]["rows"][0]
+    blocks = [c.get("block") for c in row["chain"]]
+    assert blocks[-2:] == ["on-order", "received"] and row["v"]["sign"] == 1 and row["d"]["names"] == ["taken"]
+    RC2.step(p, "r", "add-cascade", ["on=process"])
+    row = ask_(lv, {"text": "all | as control", "design": "r"})["0"]["rows"][0]
+    inner = next(c for c in row["chain"] if c.get("kind") == "inner")
+    assert inner["process"]["name"] == "on-order" and "T" in json.dumps(inner["process"]["mark"])
+    assert row["chain"][-1]["block"] == "received" and row["process"]["name"] == "on-hand"

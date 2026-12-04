@@ -816,7 +816,7 @@ function InnerLoop({ b, x, compact, pick, chosen, depth = 0 }: { b: any; x: numb
         part={b.valve || "valve"} cap={b.valve} sub={`valve, ${RUNG[b.valve_rung] || b.valve_rung || ""}`}
         to={null} compact={compact} pick={pick} chosen={chosen} />}
       {pr ? <>
-        <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.dsC - RB.SUM / 2, RB.Y]]} />
+        <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.dsC - RB.SUM / 2, RB.Y]]} head={pr.d?.length > 0} />
         {!compact && pr.d?.length > 0 && <text x={x + L.dsC - 24} y={RB.Y - 8} className="lr-sign">{pr.v_sign > 0 ? "+" : "−"}</text>}
         {pr.d?.length > 0 ? <circle cx={x + L.dsC} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
           : <Wire pts={[[x + L.dsC - RB.SUM / 2, RB.Y], [x + L.dsC + RB.SUM / 2, RB.Y]]} head={false} />}
