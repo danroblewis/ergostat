@@ -477,3 +477,67 @@ def test_a_cancelled_round_puts_off_the_sessions_it_did_not_reach(tmp_path, fake
         assert len(fake.turns()) == 2
     finally:
         d.close()
+
+
+# ---- round 2 (docs/proposals/re-entrant-residents.md 15, Not built): the cases left untested, and an ask's link
+
+
+def test_a_sessions_question_links_to_that_session_in_the_inbox(tmp_path, fake, said):
+    from ergostat.resident import inbox as rinbox
+    fake.rules(rules={"open": {"ask": "Which browser does {item}'s customer use?",
+                               "status": {"is": "waiting", "on": "owner", "says": "asked the owner"}}})
+    p = project(tmp_path)
+    d = Desk(p, Clock())
+    try:
+        opened(p, "ticket/1", "login")
+        d.round()
+        login = d.sessions()["login"].id
+        got = rinbox.entries(p, p.model.spec, d.clock())
+        assert len(got) == 1
+        e = got[0]
+        assert e["link"] == f"/{login}" and e["session"] == login and e["about"] == "ticket/1"
+        assert e["summary"].startswith(f"desk's session {login.removeprefix('session/')} asks about ticket/1: ")
+    finally:
+        d.close()
+
+
+def test_an_item_whose_key_changes_is_let_go_and_taken_by_its_new_keys_session(tmp_path, fake, said):
+    fake.rules(rules=WAIT)
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    try:
+        opened(p, "ticket/1", "login")
+        d.round()
+        login = d.sessions()["login"]
+        assert login.fields["holds"] == ["ticket/1"]
+        p.events.add("ticket.moved", item="ticket/1", source="owner", data={"topic": "billing"})
+        clock.go(1)
+        d.round()
+        s = d.sessions()
+        assert s["login"].fields["holds"] == [] and s["billing"].fields["holds"] == ["ticket/1"]
+        let_go = [e["data"]["last_move"] for e in p.events.query(n=None, item=login.id, type="hold.released")]
+        assert let_go and "its key changed" in let_go[-1]
+        assert "ticket/1 [open]" in fake.turns()[-1]["text"] and "the billing session" in fake.turns()[-1]["text"]
+    finally:
+        d.close()
+
+
+def test_a_key_past_its_share_of_turns_an_hour_goes_last_in_a_round(tmp_path, fake, said):
+    fake.rules(rules=WAIT)
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    try:
+        opened(p, "ticket/1", "login")                  # login's news is the oldest: it would go first
+        clock.go(1)
+        opened(p, "ticket/2", "billing")
+        r = p.model.spec.blocks["desk"].resident
+        share = max(2, r.turns_an_hour // max(1, r.most))
+        d.w.recent_slot["login"] = [clock() - 60] * (share + 1)   # login has had more than its share this hour
+        d.round()
+        turns = fake.turns()
+        assert len(turns) == 2
+        assert "the billing session" in turns[0]["text"] and "the login session" in turns[1]["text"]
+    finally:
+        d.close()

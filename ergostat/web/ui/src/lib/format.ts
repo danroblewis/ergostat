@@ -88,8 +88,8 @@ export function stamp(t: number | null | undefined): string {
 export const clock = (t: number): string =>
   new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
 
-const TIME_FIELD = /(^|_)at$|^(raised|since|until|started|ended|asked|answered|first|last|time|entered|left|decided|computed|created|updated|approved|reviewed|written|opened|closed|resolved|due|when)$/;
-/** A field that holds a time (*_at, raised, since, until, started, ended, asked, answered, first, last, time, entered,
+const TIME_FIELD = /(^|_)at$|^(raised|since|until|started|ended|asked|answered|first|last|time|entered|left|decided|computed|created|updated|approved|reviewed|written|opened|closed|resolved|due|when|began|last_turn|last_run|first_seen)$/;
+/** A field that holds a time (*_at, raised, since, until, started, ended, asked, answered, first, last, time, entered, began, last_turn, last_run, first_seen,
  *  left, decided, computed, created, updated, approved, reviewed, written, opened, closed, resolved, due, when: a number
  *  of seconds since 1970 or an ISO time), as a stamp; else null. */
 export function timeField(name: string, v: unknown): string | null {

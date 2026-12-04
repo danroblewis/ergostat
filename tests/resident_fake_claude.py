@@ -11,7 +11,8 @@ JSON file ``$FAKE_RULES``:
   ``{item}`` in a value is the item's id; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
   ``by_state``: a rule by the item's state, under its id's rule; ``if_members``: by its members (the ``with (...)``
   lines a resident of many gives): ``none`` (it has none), ``done`` (each is ``resolved``, or ``done_state``) or
-  ``some``;
+  ``some``; ``nth``: a list of rules, the first for the first time this session was given the item in that state,
+  the next for the second (the last again after), counted in its transcript;
 - ``message``: what it does for each message of the owner's in the turn: ``{"calls": [[TOOL, ARGS], ...], "lines":
   [OBJ, ...]}``, each tool called on its MCP server (its read tools too: ``sees:``) and each line printed, ``{message}``
   in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
@@ -119,6 +120,20 @@ def deep(v, mid):
 TOOLS_SAID: list = []
 
 
+def seen(head: str) -> int:
+    """How many of this session's messages (its transcript, across resumes) gave it ``head``: at least 1, this one."""
+    n = 0
+    for line in TRANSCRIPT.read_text().splitlines() if TRANSCRIPT.exists() else []:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        c = (d.get("message") or {}).get("content")
+        if d.get("type") == "user" and isinstance(c, str) and head in c:
+            n += 1
+    return max(n, 1)
+
+
 def answer(text):
     """The turn's reply: its tool calls made, its status lines said."""
     if text.startswith("Your context has grown"):
@@ -139,6 +154,8 @@ def answer(text):
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
         if rule and rule.get("by_state"):
             rule = rule["by_state"].get(state)
+        if rule and rule.get("nth"):                 # the Nth time this session was given the item in this state
+            rule = rule["nth"][min(seen(f"- {item} [{state}]"), len(rule["nth"])) - 1]
         if rule and rule.get("if_members"):
             body = text[m.end():heads[n + 1].start() if n + 1 < len(heads) else len(text)]
             members = re.findall(r"^  with \([\w-]+\): (\S+) \[([\w-]+)\]", body, re.M)

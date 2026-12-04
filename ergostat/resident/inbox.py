@@ -25,12 +25,16 @@ def entries(p, spec, now: float) -> list[dict]:
                 it = its.one(p.events, spec, item)
                 if it is not None and it.state not in r.states:
                     continue                                 # the work went on without it
+            # (a session's ask links to that session, whose page says what it holds and its conversation; one of a
+            # resident of one session, to the asked item, or the resident's object)
+            session = d.get("session") if isinstance(d.get("session"), str) and d["session"].startswith("session/") else ""
+            who = f"{b.name}'s session {session.removeprefix('session/')}" if session else b.name
             out.append({"id": f"resident/{b.name}/{d.get('ask')}", "kind": "resident", "block": b.name,
-                        "seq": e["seq"], "ask": d.get("ask"), "about": item or "",
+                        "seq": e["seq"], "ask": d.get("ask"), "about": item or "", "session": session,
                         "from": {"name": b.name, "rung": rung_of(spec, b.name) or "ai"}, "time": e["time"],
-                        "link": f"/{item}" if item else f"/{item_of(b.name)}", "verbs": ["approve", "deny"],
-                        "class": f"resident:{b.name}", "why": "",
-                        "summary": f"{b.name} asks" + (f" about {item}" if item else "") + f": {d.get('question')}",
+                        "link": f"/{session}" if session else f"/{item}" if item else f"/{item_of(b.name)}",
+                        "verbs": ["approve", "deny"], "class": f"resident:{b.name}", "why": "",
+                        "summary": f"{who} asks" + (f" about {item}" if item else "") + f": {d.get('question')}",
                         "waits": "approve is yes, deny is no; a note goes with either, and its next turn is given it"})
     return out
 
