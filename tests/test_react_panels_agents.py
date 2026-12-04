@@ -97,12 +97,13 @@ def test_an_agent_page_is_its_objects_item_page_with_its_own_panels(browser, cre
         pg.locator(f".panel-grid .panel-kind-{kind}").first.wait_for(timeout=WAIT)
     runs = pg.locator("[data-panel=its-runs]")
     runs.locator("tbody tr", has_text="5 handled").wait_for(timeout=WAIT)
-    made = pg.locator("[data-panel=what-it-made]")                  # what it made, above its runs: a row an item
+    made = pg.locator("[data-panel=what-it-made]")                  # what it made: a row an item
     made.locator("tbody tr", has_text="ticket 2").wait_for(timeout=WAIT)
     assert made.locator("tbody tr").count() == 1 and "working" in made.inner_text() and "ticket" in made.inner_text()
     assert "ticket/2" in (made.locator("tbody tr a").first.get_attribute("href") or "")
     ids = pg.locator("article.panel").evaluate_all("(xs) => xs.map((x) => x.getAttribute('data-panel'))")
-    assert ids.index("what-it-made") < ids.index("its-runs")
+    assert ids.index("agent") < ids.index("now") < ids.index("its-runs") < ids.index("what-it-made")   # Now and History
+    #                                                                 first (story 14), what it made below
     pg.locator("[data-panel=what-it-made-by-projection] .group-head", has_text="ticket").wait_for(timeout=WAIT)
     head = pg.locator("[data-panel=agent]")
     head.locator(".general-fields").wait_for(timeout=WAIT)

@@ -1719,6 +1719,245 @@
      }
     },
     {
+     "id": "now",
+     "name": "Now",
+     "size": "full",
+     "fit": true,
+     "note": "what it is doing now: its run now, else idle since its last; its runs in the window",
+     "query": {
+      "model": "all | where kind = block and name = $agent | show now, now since, history, runs in window, failed in window | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "columns": [
+       {
+        "name": "now",
+        "title": "now",
+        "none": "nothing recorded yet"
+       },
+       {
+        "name": "now since",
+        "title": "since",
+        "format": "time",
+        "none": ""
+       },
+       {
+        "name": "history",
+        "title": "its history in",
+        "none": ""
+       },
+       {
+        "name": "runs in window",
+        "title": "runs",
+        "format": "number"
+       },
+       {
+        "name": "failed in window",
+        "title": "failed",
+        "format": "number"
+       }
+      ]
+     }
+    },
+    {
+     "id": "its-log",
+     "name": "End of its log",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | where log | show log | as document"
+     },
+     "draw": {
+      "format": "log-tail",
+      "column": "log",
+      "lines": 15
+     }
+    },
+    {
+     "panel": "spans",
+     "id": "runs",
+     "name": "Its runs over time",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "a span a run in the window, a failed one in full ink, one still running outlined; a click opens its trace",
+     "query": {
+      "model": "all | where kind = block and name = $agent | runs | as table"
+     },
+     "draw": {
+      "lane": "block",
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "emphasis": "failed",
+      "still_open": "outline",
+      "now": true,
+      "range": "window",
+      "empty": "No run of it in this window."
+     },
+     "on": {
+      "click": "link"
+     },
+     "axis": "share"
+    },
+    {
+     "id": "its-runs",
+     "name": "Its runs",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | runs | as table"
+     },
+     "draw": {
+      "page": 10,
+      "empty": "No run of it is kept in the record.",
+      "flex": "said",
+      "columns": [
+       {
+        "name": "id",
+        "title": "when",
+        "format": "link",
+        "to": "item",
+        "text": "{started|ago}"
+       },
+       {
+        "name": "woke",
+        "title": "woken by",
+        "none": ""
+       },
+       {
+        "name": "item",
+        "format": "link",
+        "to": "item",
+        "none": "none"
+       },
+       {
+        "name": "outcome",
+        "text": [
+         "refused: {given back}",
+         "{outcome}: {error}",
+         "{outcome}: {note}",
+         "{outcome}"
+        ]
+       },
+       {
+        "name": "took",
+        "format": "duration"
+       },
+       {
+        "name": "did",
+        "none": ""
+       },
+       {
+        "name": "produced",
+        "title": "moved",
+        "none": "–"
+       },
+       {
+        "name": "asked",
+        "title": "outward actions asked",
+        "format": "list",
+        "none": "none"
+       },
+       {
+        "name": "cost",
+        "format": "number",
+        "unit": "USD",
+        "text": [
+         "{cost|number} USD {cost known}",
+         "{cost|number} USD"
+        ]
+       },
+       {
+        "name": "cpu",
+        "title": "CPU",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "memory",
+        "format": "number",
+        "unit": "MB",
+        "none": ""
+       },
+       {
+        "name": "said",
+        "none": "nothing"
+       }
+      ]
+     },
+     "note": "newest first; a run opens to its trace: what woke it, what it saw, what it did and produced, and its effect on its loop"
+    },
+    {
+     "id": "episodes",
+     "name": "Its history",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "a block that runs on and on: each switch, step, start, restart or stop, newest first; each opens to its trace",
+     "query": {
+      "model": "all | where kind = block and name = $agent | episodes | as table"
+     },
+     "draw": {
+      "page": 10,
+      "flex": "why",
+      "columns": [
+       {
+        "name": "id",
+        "title": "when",
+        "format": "link",
+        "to": "item",
+        "text": "{started|ago}"
+       },
+       {
+        "name": "kind",
+        "title": "what"
+       },
+       {
+        "name": "why",
+        "none": ""
+       },
+       {
+        "name": "woke",
+        "title": "woken by",
+        "none": ""
+       },
+       {
+        "name": "did",
+        "none": ""
+       },
+       {
+        "name": "produced",
+        "none": ""
+       }
+      ],
+      "empty": "Nothing has happened to it yet."
+     }
+    },
+    {
+     "id": "loop",
+     "name": "Its loop",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the loops it is in, live: where a stuck loop stops",
+     "query": {
+      "model": "all | where kind = block and name = $agent | loops | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "live": true,
+      "mark": {
+       "stops": "off"
+      },
+      "notes": "stuck",
+      "empty": "It is in no loop: nothing it moves is held to a setpoint."
+     }
+    },
+    {
      "id": "move",
      "name": "Its move down the ladder",
      "size": "m",
@@ -2121,99 +2360,6 @@
         ]
        }
       ]
-     }
-    },
-    {
-     "id": "its-runs",
-     "name": "Its runs",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | where kind = block and name = $agent | runs | as table"
-     },
-     "draw": {
-      "page": 10,
-      "empty": "No run of it is kept in the record.",
-      "flex": "said",
-      "columns": [
-       {
-        "name": "id",
-        "title": "when",
-        "format": "link",
-        "to": "item",
-        "text": "{started|ago}"
-       },
-       {
-        "name": "item",
-        "format": "link",
-        "to": "item",
-        "none": "none"
-       },
-       {
-        "name": "outcome",
-        "text": [
-         "refused: {given back}",
-         "{outcome}: {error}",
-         "{outcome}: {note}",
-         "{outcome}"
-        ]
-       },
-       {
-        "name": "took",
-        "format": "duration"
-       },
-       {
-        "name": "produced",
-        "title": "moved",
-        "none": "–"
-       },
-       {
-        "name": "asked",
-        "title": "outward actions asked",
-        "format": "list",
-        "none": "none"
-       },
-       {
-        "name": "cost",
-        "format": "number",
-        "unit": "USD",
-        "text": [
-         "{cost|number} USD {cost known}",
-         "{cost|number} USD"
-        ]
-       },
-       {
-        "name": "cpu",
-        "title": "CPU",
-        "format": "duration",
-        "none": ""
-       },
-       {
-        "name": "memory",
-        "format": "number",
-        "unit": "MB",
-        "none": ""
-       },
-       {
-        "name": "said",
-        "none": "nothing"
-       }
-      ]
-     }
-    },
-    {
-     "id": "its-log",
-     "name": "End of its log",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "query": {
-      "model": "all | where kind = block and name = $agent | where log | show log | as document"
-     },
-     "draw": {
-      "format": "log-tail",
-      "column": "log",
-      "lines": 15
      }
     },
     {
@@ -4776,6 +4922,449 @@
        }
       }
      ]
+    }
+   ]
+  },
+  "ergostat.run": {
+   "title": "A run",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | show block, rung, trigger, outcome, started, seconds, exit, moved | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "run",
+      "name": "block",
+      "columns": [
+       {
+        "name": "rung"
+       },
+       {
+        "name": "trigger",
+        "title": "woken by"
+       },
+       {
+        "name": "outcome"
+       },
+       {
+        "name": "started",
+        "format": "time"
+       },
+       {
+        "name": "seconds",
+        "title": "took",
+        "format": "duration",
+        "none": ""
+       },
+       {
+        "name": "exit",
+        "none": ""
+       },
+       {
+        "name": "moved",
+        "title": "did",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "woke",
+     "name": "Woken by",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | field woke | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "what"
+       },
+       {
+        "name": "value",
+        "none": ""
+       }
+      ],
+      "empty": "Nothing recorded what woke it (a run before its trace was kept)."
+     }
+    },
+    {
+     "id": "saw",
+     "name": "Saw",
+     "size": "m",
+     "fit": true,
+     "note": "its inputs as it read them",
+     "query": {
+      "model": "all | item $item | items | field saw | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "Nothing recorded what it saw."
+     }
+    },
+    {
+     "id": "did",
+     "name": "Did",
+     "size": "full",
+     "fit": true,
+     "note": "by its rung: a program's output, a rule's conditions and branch, narrow AI's prediction, a controller's state before and after, an AI run's session",
+     "query": {
+      "model": "all | item $item | items | field did | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "Nothing recorded what it did."
+     }
+    },
+    {
+     "id": "conditions",
+     "name": "Its conditions",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | field did.conditions | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "term"
+       },
+       {
+        "name": "value",
+        "format": "number"
+       },
+       {
+        "name": "branch",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "output",
+     "name": "Its output",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | where log | show log | as document"
+     },
+     "draw": {
+      "format": "log-tail",
+      "column": "log",
+      "lines": 40
+     }
+    },
+    {
+     "id": "transcript",
+     "name": "Its session",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | sessions | events | as transcript"
+     },
+     "draw": {
+      "controls": [
+       "expand",
+       "thinking",
+       "raw"
+      ]
+     }
+    },
+    {
+     "id": "produced",
+     "name": "Produced",
+     "size": "m",
+     "fit": true,
+     "note": "the events it caused, the flows it moved, its decisions and claims (each claim checked)",
+     "query": {
+      "model": "all | item $item | items | field produced | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind"
+       },
+       {
+        "name": "what"
+       },
+       {
+        "name": "count",
+        "format": "number"
+       },
+       {
+        "name": "link",
+        "title": "",
+        "format": "link",
+        "to": "item",
+        "none": ""
+       },
+       {
+        "name": "verdict",
+        "none": ""
+       }
+      ],
+      "empty": "It produced nothing recorded."
+     }
+    },
+    {
+     "id": "effect",
+     "name": "Effect on its loop",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "the goal its block serves, as the run began and as it ended",
+     "query": {
+      "model": "all | item $item | items | field effect | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
+    },
+    {
+     "id": "loop",
+     "name": "Its loop",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | loops | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "live": true,
+      "mark": {
+       "stops": "off"
+      },
+      "notes": "stuck",
+      "empty": "Its block is in no loop."
+     }
+    },
+    {
+     "id": "history",
+     "name": "History",
+     "size": "full",
+     "fit": true,
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
+    }
+   ]
+  },
+  "ergostat.episode": {
+   "title": "An episode",
+   "panels": [
+    {
+     "panel": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | show block, rung, kind, start, value | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "episode",
+      "name": "block",
+      "columns": [
+       {
+        "name": "rung"
+       },
+       {
+        "name": "kind",
+        "title": "what"
+       },
+       {
+        "name": "start",
+        "title": "at",
+        "format": "time"
+       },
+       {
+        "name": "value",
+        "title": "its output",
+        "format": "number",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "woke",
+     "name": "Woken by",
+     "size": "m",
+     "fit": true,
+     "query": {
+      "model": "all | item $item | items | field woke | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "what"
+       },
+       {
+        "name": "value",
+        "none": ""
+       }
+      ],
+      "empty": "Nothing recorded what woke it (a run before its trace was kept)."
+     }
+    },
+    {
+     "id": "saw",
+     "name": "Saw",
+     "size": "m",
+     "fit": true,
+     "note": "its inputs as it read them",
+     "query": {
+      "model": "all | item $item | items | field saw | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "Nothing recorded what it saw."
+     }
+    },
+    {
+     "id": "did",
+     "name": "Did",
+     "size": "full",
+     "fit": true,
+     "note": "by its rung: a program's output, a rule's conditions and branch, narrow AI's prediction, a controller's state before and after, an AI run's session",
+     "query": {
+      "model": "all | item $item | items | field did | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "empty": "Nothing recorded what it did."
+     }
+    },
+    {
+     "id": "conditions",
+     "name": "Its conditions",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | item $item | items | field did.conditions | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "term"
+       },
+       {
+        "name": "value",
+        "format": "number"
+       },
+       {
+        "name": "branch",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "produced",
+     "name": "Produced",
+     "size": "m",
+     "fit": true,
+     "note": "the events it caused, the flows it moved, its decisions and claims (each claim checked)",
+     "query": {
+      "model": "all | item $item | items | field produced | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "kind"
+       },
+       {
+        "name": "what"
+       },
+       {
+        "name": "count",
+        "format": "number"
+       },
+       {
+        "name": "link",
+        "title": "",
+        "format": "link",
+        "to": "item",
+        "none": ""
+       },
+       {
+        "name": "verdict",
+        "none": ""
+       }
+      ],
+      "empty": "It produced nothing recorded."
+     }
+    },
+    {
+     "id": "effect",
+     "name": "Effect on its loop",
+     "size": "m",
+     "fit": true,
+     "quiet": true,
+     "note": "the goal its block serves, as the run began and as it ended",
+     "query": {
+      "model": "all | item $item | items | field effect | as document"
+     },
+     "draw": {
+      "format": "fields"
+     }
+    },
+    {
+     "id": "loop",
+     "name": "Its loop",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "all | where kind = block and name = $agent | loops | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live",
+      "live": true,
+      "mark": {
+       "stops": "off"
+      },
+      "notes": "stuck",
+      "empty": "Its block is in no loop."
+     }
+    },
+    {
+     "id": "history",
+     "name": "History",
+     "size": "full",
+     "fit": true,
+     "live": true,
+     "query": {
+      "model": "all | item $item | items | events | as log"
+     },
+     "draw": {
+      "changes": true,
+      "page": 25,
+      "empty": "Nothing recorded about it yet."
+     }
     }
    ]
   }

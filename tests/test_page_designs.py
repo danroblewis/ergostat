@@ -83,11 +83,13 @@ def _as_dashboards(pages: dict, items: dict, lists: dict | None = None) -> dict:
     return out
 
 
+TRACE_PAGES = ("ergostat.run", "ergostat.episode")     # item pages binding more words than an item's (ITEM_BINDS)
+
 # each design's own pages (every other page is today's: current's, which has every page), and the projections it gives
 # an item page of their own
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
-                 "projection"}, {"ergostat.inbox"}),
+                 "projection"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
     "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
@@ -103,11 +105,20 @@ def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     assert (set(s["pages"]), set(s.get("items", {}))) == DESIGN_PAGES[design]
     assert set(s.get("lists", {})) == ({"ergostat.ladder"} if design == "current" else set())
     # (the model draws one dashboard in an item's place: each of the design's item pages is checked in a model of its own)
+    boards = {k: b for k, b in boards.items() if k not in {f"design-item-{p.replace('.', '-')}" for p in TRACE_PAGES}}
     items = [k for k, b in boards.items() if b.get("page") == "item" or k.startswith("design-list-")]
     rest = {k: b for k, b in boards.items() if k not in items}
     for i, one in enumerate([rest, *({k: boards[k]} for k in items)]):
         f = model(tmp_path / str(i), yaml.safe_dump({"dashboards": one}, sort_keys=False, allow_unicode=True))
         assert [str(e) for e in errors(f)] == []
+    # a run's and an episode's page (their trace, story 14) bind their block and its goal too (ITEM_BINDS): checked as one
+    # item's own page of that built-in projection is, with the words it binds
+    for i, (projection, page) in enumerate((k, v) for k, v in s.get("items", {}).items() if k in TRACE_PAGES):
+        own = {k: v for k, v in _as_dashboards({}, {projection: page})[f"design-item-{projection.replace('.', '-')}"].items()
+               if k != "page"}
+        f = model(tmp_path / f"trace{i}", yaml.safe_dump({"pages": {projection: {"items": {"some-block/x1": own}}}},
+                                                       sort_keys=False, allow_unicode=True))
+        assert [str(e) for e in errors(f)] == [], projection
 
 
 # ---- what v2's pages read, said as it is (the live check of 2026-11-29)

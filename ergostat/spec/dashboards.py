@@ -39,7 +39,11 @@ PAGES = {"agent": ("agent", "item"), "goal": ("goal", "item"), "item": ("item",)
 PROJECTION_DASHBOARDS = {"list": ("projection",), "show": ("item", "projection")}
 # one item's own page (``projections: P: dashboards: items: KEY:``, a built-in projection's under ``pages: P: items:``),
 # drawn for that item alone over everything else the item's page is drawn from → the words its panels may write
-ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "item")}   # else ("item", "projection")
+ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "item"),   # else ("item", "projection")
+              # a run's or an episode's page, its trace (story 14): its block ($agent, from its key) and the goal its
+              # block serves ($goal, its trace's effect.goal when it has one)
+              "ergostat.run": ("agent", "goal", "item", "projection"),
+              "ergostat.episode": ("agent", "goal", "item", "projection")}
 # the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
 # `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
 # one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)

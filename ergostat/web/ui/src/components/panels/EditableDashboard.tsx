@@ -805,11 +805,31 @@ function VariablesRow() {
  *  where the page puts it, its heading's actions), a panel's own buttons beside the page's (`tools`). `decorate`
  *  gives a drawn panel what the page hands it (a click, the address's choices); `only` leaves out a panel the page
  *  does not draw now (never while editing). */
+/** An address's `#ID` (story 14: the side panel's *Now*, *Its runs*, *Open its chat*) scrolls the page to the panel of
+ *  that id once it is drawn: looked for until it is there, a few seconds at most (its answer may still be coming). */
+function usePanelAnchor() {
+  const { hash, pathname } = useLocation();
+  useEffect(() => {
+    const id = decodeURIComponent(hash.replace(/^#/, ""));
+    if (!id || !/^[\w.-]+$/.test(id)) return;
+    let tries = 0;
+    const t = window.setInterval(() => {
+      const el = document.querySelector(`article[data-panel="${id}"]`);
+      if (el || ++tries > 40) {
+        window.clearInterval(t);
+        el?.scrollIntoView?.({ block: "start" });
+      }
+    }, 150);
+    return () => window.clearInterval(t);
+  }, [hash, pathname]);
+}
+
 export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only, empty }: {
   ed: Editing; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
   decorate?: (def: PanelDef) => PanelDef; only?: (def: PanelDef) => boolean; empty?: ReactNode;
 }) {
   const [q] = useSearchParams();
+  usePanelAnchor();
   // a panel that says which views it shows (`views:`, beside the address's diagram) is drawn for those alone
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));

@@ -20,6 +20,15 @@ import { usePage } from "../../state/design";
    `session` page). */
 
 
+/** A run's or an episode's page (its trace, story 14) binds its block, `$agent` (the key's first part:
+ *  ergostat.run/BLOCK/ID), and the goal its block serves, `$goal` (its trace's effect.goal), once its answer says one. */
+export function traceWords(id: string, data: any): { agent?: string; goal?: string } {
+  const m = /^ergostat\.(?:run|episode)\/(.+)\/[^/]+$/.exec(id);
+  if (!m) return {};
+  const goal = data?.fields?.effect?.goal ?? data?.effect?.goal;
+  return { agent: m[1], ...(typeof goal === "string" && goal ? { goal } : {}) };
+}
+
 export default function ItemPage({ id, projection, system = "" }: { id: string; projection?: string; system?: string }) {
   const asked = projection ? { projection } : {};
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
@@ -27,7 +36,7 @@ export default function ItemPage({ id, projection, system = "" }: { id: string; 
     projection ? keyOf(projection, id) : undefined);                                            // (this item's own first)
   const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
-    bind: { item: id, system, ...(projection ? { projection } : {}) }, level,
+    bind: { item: id, system, ...(projection ? { projection } : {}), ...traceWords(id, item.data) }, level,
     investigate: projection === "ergostat.inbox" ? id : undefined });       // (Investigate with AI: only when clicked)
   const { refresh } = useStatus();
   useEffect(() => {          // an entry of a role in assist, opened: its candidate is asked once (ergostat/assist.py)

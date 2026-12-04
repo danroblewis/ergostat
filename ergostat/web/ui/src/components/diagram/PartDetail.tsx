@@ -8,6 +8,7 @@ import { useApi } from "../../hooks/useApi";
 import { failingOf, unmeasurableOf, useStatus } from "../../state/status";
 import { ago, dur, fmt, rateText } from "../../lib/format";
 import { measuredItemsHref, measuredWords, type Measured } from "../../lib/stocks";
+import { useModelAnswer } from "./useModelAnswer";
 
 /* What a click on a part opens in the side panel (details.js's openNodeNow, dynamics.js's openNodeSD, blocks.js's
    openBlock, process.js's openProcessNode), each shorter than the old: no causes strip, no loop tables, no what-if. */
@@ -173,6 +174,38 @@ function Structure({ pattern, ins }: { pattern: Record<string, Record<string, nu
   );
 }
 
+/** What a block is doing now (story 14), as the engine says it: its history's unit (runs, episodes or turns: a
+ *  resident's), its `now` sentence, and its runs in the window. */
+const NOW_QUERY = "all | where kind = block and name = $agent | show history, now, runs in window | as table";
+
+/** The side panel's line under a block's name (story 14): where its Now, its history and its page are, the same for
+ *  every block whatever its rung; a resident's chat first. Then one grey line of what it is doing now. */
+function BlockLine({ name }: { name: string }) {
+  const now = useModelAnswer(`block-now-${name}`, NOW_QUERY, { agent: name }, {}, 10000);
+  const row = (now.data as any)?.rows?.[0] as unknown[] | undefined;
+  const cols = ((now.data as any)?.columns || []).map((c: any) => c.name) as string[];
+  const val = (k: string) => (row ? row[cols.indexOf(k)] : undefined) as any;
+  const page = agentHref(name);
+  const history = val("history") as string | undefined;
+  const runs = val("runs in window");
+  const said = val("now");
+  const links: [string, string, string][] = [
+    ...(history === "turns" ? [["chat", "Open its chat", `${page}#chat`] as [string, string, string]] : []),
+    ["now", "Now", `${page}#now`],
+    history === "episodes" ? ["history", "Its history", `${page}#episodes`]
+      : history === "turns" ? ["history", "Its turns", `${page}#runs`]
+      : ["history", `Its runs${typeof runs === "number" ? ` (${runs})` : ""}`, `${page}#runs`],
+    ["page", "Its page", page],
+  ];
+  return (
+    <div className="block-line" data-block-line={history || ""}>
+      <p className="block-links">{links.map(([k, w, to], i) => (
+        <span key={k}>{i > 0 && " · "}<AppLink to={to} data-link={k}>{w}</AppLink></span>))}</p>
+      {said && <p className="muted small block-now" data-block-now>{String(said)}</p>}
+    </div>
+  );
+}
+
 export function BlockPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: string) => void; drill: (s: string) => void } }) {
   const fn = n.fn || {};
   const title = fn.sym ? <>{fn.sym}{fn.sub && <sub>{fn.sub}</sub>}{fn.arg && `(${fn.arg})`}</> : fn.name || n.label;
@@ -182,10 +215,10 @@ export function BlockPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: stri
     <>
       <div className="kind">{BD_KIND[n.role] || n.role || n.kind}</div>
       <h2>{title}</h2>
+      {me && <BlockLine key={me} name={me} />}
       {n.says && <p className="what"><Rich text={n.says} /></p>}
       {model.length > 0 && <><h3>In the model</h3><Fields caption="In the model" fields={model.map(([k, v]: any) => [k, typeof v === "string" ? <Rich text={v} /> : String(v)])} /></>}
       {n.pattern && (n.pattern_in || []).length > 0 && <Structure pattern={n.pattern} ins={n.pattern_in} />}
-      {me && <p><AppLink to={agentHref(me)}>{me}</AppLink></p>}
       {(n.loops || []).length > 0 && <><h3>In the control loop{n.loops.length > 1 ? "s" : ""} of</h3><p>{n.loops.join(", ")}</p></>}
       {n.role === "subsystem" && (
         <div className="actions">
