@@ -248,6 +248,22 @@ def _accepted(mc: dict) -> dict[str, float]:
     return out
 
 
+def projection_times(run: rc.Run, accepted: dict) -> dict[str, float]:
+    """When each inferred projection was first written: the earliest pipeline change that wrote it (its
+    ``projections.added``), else the change its comment names (a heal or a merge rewrites the comment, never the
+    first writing)."""
+    first: dict[str, float] = {}
+    for x in run.folds(rc.PC).values():
+        for t, st, d in x["steps"]:
+            if st == "written":
+                for n in ((d.get("projections") or {}).get("added") or []):
+                    first[n] = min(first.get(n, math.inf), t)
+    out = {}
+    for n, cid in run.projection_changes().items():
+        out[n] = min(first.get(n, math.inf), accepted.get(cid, math.inf))
+    return out
+
+
 def _verdict(mc: dict, cid: str | None) -> tuple:
     x = mc.get(cid or "")
     if not x:
@@ -303,13 +319,14 @@ def coverage(run: rc.Run, accepted: dict, t0: float, t1: float, parts: int = 10)
         return {"unexplained_end": None, "curve": []}
     spec = run.spec()
     proj_change = run.projection_changes()
+    ptimes = projection_times(run, accepted)
     projs = []
     for name in run.section("projections"):
         kind = spec.items.get(name) if hasattr(spec.items, "get") else None
         if kind is None:
             continue
         cid = proj_change.get(name)
-        since = accepted.get(cid, math.inf) if cid else -math.inf       # (declared: from the start)
+        since = ptimes.get(name, math.inf) if cid else -math.inf          # (declared: from the start)
         projs.append((since, kind))
     fams: dict[tuple, float] = {}
     for sec in ("stocks", "flows", "auxiliaries"):
@@ -429,7 +446,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
     smatch = det.get("stocks") or {}
     stock_t = {s: mins(acc.get(x["change"])) for s, x in got["stocks"].items()}
     flow_t = {f: mins(acc.get(x["change"])) for f, x in got["flows"].items()}
-    proj_t = {p: mins(acc.get(c)) for p, c in got["projections"].items()}
+    proj_t = {p: (mins(t) if t != math.inf else None) for p, t in projection_times(run, acc).items()}
     true_stock_t = {}
     for g, s in smatch.items():
         if stock_t.get(g) is not None:
@@ -497,7 +514,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
     blockers = []
     for s in t_stock_list:
         if s not in true_stock_t:
-            near = _near_stock(truth, s, got, smatch, structures)
+            near = _near_stock(truth, s, got, smatch, structures, mc, mins)
             blockers.append(f"stock {s} not written" + (f" ({near})" if near else ""))
     for l in t_loop_list:
         d = loop_detail.get(l)
@@ -547,9 +564,9 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
     return row
 
 
-def _near_stock(truth, s, got, smatch, structures) -> str:
-    """Why a true stock is not written, in words: a written stock on its state that does not follow it, or the
-    structure items about its projection's stocks and what became of them."""
+def _near_stock(truth, s, got, smatch, structures, mc=None, mins=None) -> str:
+    """Why a true stock is not written, in words: a written stock on its state that does not follow it, or what became
+    of the newest stocks draft's change (testing since when, superseded and why...)."""
     of = truth["stocks"][s].get("of") or {}
     for g, x in got["stocks"].items():
         if of.get("state") in x["state"] and g not in smatch:
@@ -558,8 +575,26 @@ def _near_stock(truth, s, got, smatch, structures) -> str:
     if not st:
         return "no stocks found yet"
     last = max(st, key=lambda x: x["steps"][-1][0])
-    why = str(last["data"].get("why") or "")
-    return f"the newest stocks draft {last['state']}" + (f": {why[:200]}" if why else "")
+    proj = last["data"].get("projection")
+    out = f"{len(st)} stocks drafts; the newest ({proj}) {last['state']}"
+    cid = (MC_ID.search(str(last["data"].get("change") or "")) or [None, None])[1]
+    x = (mc or {}).get(cid)
+    if x and mins:
+        t, step, d = x["steps"][-1]
+        first_test = next((tt for tt, ss, _ in x["steps"] if ss == "testing"), None)
+        out += f"; its change {cid} made at {mins(x['first'])} min, {step} at {mins(t)} min"
+        if step == "testing" and first_test is not None:
+            out += f" (held out since {mins(first_test)} min)"
+        why = str((d.get("verdict") or {}).get("why") or d.get("why") or "")
+        if why:
+            out += f": {why[:160]}"
+    elif last["data"].get("why"):
+        out += f": {str(last['data']['why'])[:200]}"
+    gone = sum(1 for y in st if (MC_ID.search(str(y["data"].get("change") or "")) or [None, None])[1] in (mc or {})
+               and (mc or {})[(MC_ID.search(str(y["data"].get("change"))))[1]]["state"] == "superseded")
+    if gone:
+        out += f"; {gone} earlier draft(s) superseded"
+    return out
 
 
 # ---- the table

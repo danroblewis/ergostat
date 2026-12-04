@@ -84,3 +84,43 @@ A truth's times are in the case's own seconds; the run's `--speed` scales them t
    daemons and `modelling3` with `accept: all`; `recording` for `--replay`).
 3. **Its targets**: what must be written (stocks, loops), and the tolerances.
 4. A test in `tests/test_e2e_bench.py` that its truth laid on its own events is what it says.
+
+## Before (2026-12-03, main at e0ff6c0a1, live on the host, AI off)
+
+The numbers the modelling work must beat. The first three are this bench's own runs (`e2e.py run`, 20 minutes
+each, the three at once); the rest are earlier live runs left in a scratch folder, scored read-only (the farm at
+`--speed` 4 for 15 minutes and at 10 for 33; aws-sim twice, about 15 minutes each, with no CPU measure).
+
+| run | case | min | proj | stocks R | flows R | loops R | sign | setp err | lag x | t proj | t stock | t stocks | t loop prop | t loop judged | t loop wr | made | acc | refused | failed | superseded | reverted | unexpl end | runs/sim h | cpu s/sim h | pass |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| farm-live1 | farm | 20.1 | 1 | 0/2 | 0/5 | 0/1 | - | - | - | 0.7 | - | - | - | - | - | 9 | 3 | 1 | 0 | 3 | 0 | 0.041 | 31.1 | 127 | fail |
+| wq-live1 | dyn-workqueue | 20 | 3 | 2/5 | 4/8 | 0/1 | - | - | - | 6.3 | 17.4 | - | - | - | - | 12 | 6 | 1 | 0 | 1 | 0 | 0 | 4.8 | 20.9 | fail |
+| aws-live1 | aws | 20.1 | 8 | - | - | 0/9 | - | - | - | 0.3 | - | - | - | - | - | 27 | 6 | 11 | 2 | 3 | 0 | 0 | 404 | 2930 | fail |
+| farm-check | farm | 15 | 1 | 0/2 | 0/5 | 0/1 | - | - | - | 1.5 | - | - | - | - | - | 2 | 1 | 0 | 0 | 0 | 0 | 0.279 | 148 | - | fail |
+| rk-live | farm | 32.8 | 1 | 0/2 | 0/5 | 0/1 | - | - | - | 0.7 | - | - | - | - | - | 10 | 4 | 2 | 0 | 4 | 0 | 0 | 25.8 | - | fail |
+| aws-m3 | aws | 15 | 12 | - | - | 0/9 | - | - | - | 0.3 | - | - | - | - | - | 25 | 12 | 1 | 50 | 0 | 0 | 0.884 | 1571 | - | fail |
+| aws-m3b | aws | 16 | 9 | - | - | 0/9 | - | - | - | 0.2 | - | - | - | - | - | 13 | 4 | 2 | 3 | 0 | 0 | 0.907 | 1490 | - | fail |
+
+**What blocks each case, in plain words:**
+
+- **farm** (no stock nor loop written in 20 minutes at 10x): the projection is written at 0.7 minutes and its stocks
+  drafted at 1.0, but that change sat under test for 10 minutes and was superseded at 12.0, the moment it could have
+  passed, because the projection had been healed (job.failed added) at 8.1 since it was made ("items.job edited since
+  it was made"). The next stocks draft was made at 16.1 and needs its own 10-minute hold-out, so nothing lands within
+  20. The dispatcher's loop waits for those stocks all run long. The same in the 33-minute run at 10x (four stocks
+  drafts, each superseded, the last "recorded without what it is about") and at 4x (its one draft still under test at
+  15).
+- **dyn-workqueue** (at 60x: 3 projections, 2 of 5 stocks, 4 of 8 flows, no loop): the work items' stocks (waiting,
+  in service) are written at 17.4 minutes and match by series, with their flows conserving exactly; the agents'
+  stocks are drafted four times from 9.0, each revised or superseded as the agent projection changes under them, and
+  the newest is under test at 18.9. The staffing loop is found but waits for an agents' flow (rostered to called)
+  that is never written.
+- **aws** (phase A: no loop found at all in 20 minutes, nor in the two earlier runs): 8 projections and the records
+  are written (the share of events unexplained falls to 0 by the end), but no stocks change passes (the HPA's and the
+  versions' drafts are revised and held out again at 12.3 and 14.3), and the structure finder records no loop at all,
+  not even one waiting for its stocks: nothing yet reads the ReplicaSet's or the HPA's events as a controller's. The friction is the HPA projection widened and refused ten times in
+  three minutes ("no reason with evidence ergostat can check").
+
+Cost: aws-sim is the heavy one (404 template block runs and about 2,900 CPU seconds a simulated hour, the engine and
+its ten streams together), against 31 and 127 for the farm at 10x and 5 and 21 for the workqueue at 60x (per
+simulated hour: the faster the stream, the less each simulated hour costs).
