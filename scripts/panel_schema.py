@@ -18,6 +18,7 @@ OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under
        "match", "about", "machine", "remote", "sessions", "runs", "window", "from", "to", "filter")   # the events kind's (round 7)
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
 PARAMS = {
+    "name": TEXT,                                                         # its heading (model-algebra.md 13.1, D16; title: the old word)
     "fit": FLAG, "quiet": FLAG, "counts": FLAG,
     "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer
                        {"type": "object"}]},                                        # (7059b8d79: {column}, a list tried in order, or {text, query, from, row})
@@ -42,6 +43,7 @@ PARAMS = {
 def panel(old: dict) -> dict:
     props = {**{k: v for k, v in old["properties"].items() if k not in OLD}, **PARAMS}
     props["panel"] = {"enum": list(d.KINDS)}
+    props["kind"] = {"enum": list(d.KINDS)}                              # (D16: panel:'s new word; the old projection kind: is gone)
     missing = sorted(set().union(*d.KINDS.values(), d.PANEL_KEYS) - set(props))
     if missing:
         raise SystemExit(f"no type in the schema for: {', '.join(missing)} (add it to PARAMS)")
@@ -53,8 +55,12 @@ def panel(old: dict) -> dict:
                 "required": ["text"]}}}], **then}
         elif d.NEEDS.get(kind):
             then = {"required": [d.NEEDS[kind]], **then}
-        rules.append({"if": {"properties": {"panel": {"const": kind}}}, "then": then})
-    return {**old, "properties": props, "allOf": rules}
+        rules.append({"if": {"anyOf": [{"required": ["panel"], "properties": {"panel": {"const": kind}}},
+                                       {"required": ["kind"], "properties": {"kind": {"const": kind}}}]}, "then": then})
+    # its kind: kind:, panel: (the old word), or inferred from its model query's as (spec/dashboards.py kind_of)
+    out = {k: v for k, v in old.items() if k not in ("required", "anyOf")}
+    return {**out, "properties": props, "anyOf": [{"required": ["kind"]}, {"required": ["panel"]}, {"required": ["query"]}],
+            "allOf": rules}
 
 
 def dump(v, indent: int) -> str:

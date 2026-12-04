@@ -724,7 +724,6 @@
     "panel": {
       "description": "One panel: its kind, its words, and exactly the parameters its endpoint takes (SPEC section 4f).",
       "type": "object",
-      "required": ["panel"],
       "properties": {
         "panel": {
           "enum": [
@@ -823,11 +822,37 @@
         "axis": {"enum": ["share"]},
         "live": {"type": "boolean"},
         "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]},
-        "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]}
+        "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]},
+        "name": {"type": "string", "minLength": 1},
+        "kind": {
+          "enum": [
+            "diagram",
+            "table",
+            "stat",
+            "bars",
+            "time-chart",
+            "spans",
+            "document",
+            "log",
+            "graph",
+            "transcript",
+            "decisions",
+            "xy",
+            "frequency",
+            "distribution",
+            "heatmap",
+            "candlestick"
+          ]
+        }
       },
       "allOf": [
         {
-          "if": {"properties": {"panel": {"const": "diagram"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "diagram"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "diagram"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -838,7 +863,9 @@
                 "controls",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -854,7 +881,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "table"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "table"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "table"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -863,7 +895,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -878,7 +912,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "stat"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "stat"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "stat"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -887,7 +926,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -902,7 +943,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "bars"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "bars"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "bars"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -911,7 +957,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -926,7 +974,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "time-chart"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "time-chart"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "time-chart"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -935,7 +988,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -950,7 +1005,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "spans"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "spans"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "spans"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -959,7 +1019,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -974,7 +1036,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "document"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "document"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "document"}}}
+            ]
+          },
           "then": {
             "anyOf": [{"required": ["query"]}, {"required": ["draw"], "properties": {"draw": {"required": ["text"]}}}],
             "propertyNames": {
@@ -983,7 +1050,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -998,7 +1067,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "log"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "log"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "log"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1007,7 +1081,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1022,7 +1098,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "graph"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "graph"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "graph"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1031,7 +1112,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1046,7 +1129,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "transcript"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "transcript"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "transcript"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1055,7 +1143,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1070,7 +1160,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "decisions"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "decisions"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "decisions"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1079,7 +1174,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1094,7 +1191,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "xy"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "xy"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "xy"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1103,7 +1205,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1118,7 +1222,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "frequency"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "frequency"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "frequency"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1127,7 +1236,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1142,7 +1253,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "distribution"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "distribution"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "distribution"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1151,7 +1267,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1166,7 +1284,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "heatmap"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "heatmap"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "heatmap"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1175,7 +1298,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1190,7 +1315,12 @@
           }
         },
         {
-          "if": {"properties": {"panel": {"const": "candlestick"}}},
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "candlestick"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "candlestick"}}}
+            ]
+          },
           "then": {
             "required": ["query"],
             "propertyNames": {
@@ -1199,7 +1329,9 @@
                 "axis",
                 "draw",
                 "fit",
+                "kind",
                 "live",
+                "name",
                 "note",
                 "on",
                 "query",
@@ -1213,7 +1345,8 @@
             }
           }
         }
-      ]
+      ],
+      "anyOf": [{"required": ["kind"]}, {"required": ["panel"]}, {"required": ["query"]}]
     },
     "duration": {
       "oneOf": [

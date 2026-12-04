@@ -64,7 +64,10 @@ def test_the_schema_knows_every_kind_of_panel_and_each_kind_s_keys():
     from ergostat.spec import dashboards as d
     s = json.loads((Path(__file__).parent.parent / "schema" / "ergostat.schema.json").read_text())["$defs"]["panel"]
     assert s["properties"]["panel"]["enum"] == list(d.KINDS)
-    by = {r["if"]["properties"]["panel"]["const"]: r["then"] for r in s["allOf"]}
+    by = {r["if"]["anyOf"][0]["properties"]["panel"]["const"]: r["then"] for r in s["allOf"]}
+    assert all(r["if"]["anyOf"][1]["properties"]["kind"]["const"] == r["if"]["anyOf"][0]["properties"]["panel"]["const"]
+               for r in s["allOf"])                                   # (kind: or panel:, its old word: model-algebra.md 13.1)
+    assert s["properties"]["kind"]["enum"] == list(d.KINDS) and "required" not in s
     assert set(by) == set(d.KINDS)
     for kind, keys in d.KINDS.items():
         assert set(by[kind]["propertyNames"]["enum"]) == d.PANEL_KEYS | keys, kind
@@ -81,9 +84,11 @@ def test_a_dashboard_of_the_newer_kinds_is_valid_against_the_schema():
     v = jsonschema.Draft202012Validator({"$schema": s["$schema"], "$defs": s["$defs"], "$ref": "#/$defs/panel"})
     good = [{"panel": "diagram", "query": {"model": "all | as control"}, "fit": True}, {"panel": "document", "query": {"model": "all | item ticket/1 | items | fields | as document"}},
             {"panel": "log", "query": {"events": ""}, "draw": {"address": True, "read": True}},
-            {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]}]
+            {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["blocks"]},
+            {"name": "Loops", "kind": "table", "query": {"sql": "select 1"}},                       # named panels (D16)
+            {"name": "The system", "query": {"model": "all | as control"}}]                          # (its kind from its as)
     for x in good:
         assert not list(v.iter_errors(x)), x
     for x in ({"panel": "item-summary", "item": "ticket/2"}, {"panel": "table", "query": {"model": "all | loops | as table"}, "views": ["sideways"]}, {"panel": "diagram", "address": "/diagram"},
-              {"panel": "log", "agent": "worker"}):
+              {"panel": "log", "agent": "worker"}, {"kind": "diagram", "name": "X", "address": "/diagram"}, {"name": "X"}):
         assert list(v.iter_errors(x)), x
