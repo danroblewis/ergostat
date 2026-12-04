@@ -81,8 +81,8 @@ def test_auto_makes_design_moves_only_and_records_only_what_it_made(proj):
     made = [s for s in st[before:]]
     assert len(made) == len([g for g in got if "verdict_said" in g])
     assert all(s["kind"] == "design" and s["by"] == "ergostat loop-design auto" and s["rung"] == "program" for s in made)
-    assert all(s["move"]["op"] in ("tune", "tune-simc", "add-integral", "add-limit", "add-delay", "use-onoff", "remove")
-               for s in made)
+    from ergostat.loopdesign import moves as M
+    assert all(s["move"]["op"] in M.DESIGN_OPS and s["move"]["op"] != "add-outer-loop" for s in made)
     assert all(s["verdict"] == "better" for s in made)       # never a mixed step: only one judged better
 
 

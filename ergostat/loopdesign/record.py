@@ -246,7 +246,9 @@ def step(p, name: str, op: str, args: list[str] | None = None, maker: Maker = OW
         made = mv.apply(d, op, args, yaml_text)
     except (mv.MoveError, DesignError) as e:
         raise DesignError(str(e)) from None
-    return _make(p, name, d, cur, st, made.op, made.args, made.kind, made.said, made.design, made.notes, maker, why)
+    return _make(p, name, d, cur, st, made.op, made.args, made.kind, made.said, made.design, made.notes, maker, why,
+                 epoch=cur["epoch"] + 1 if made.fresh else None,
+                 verdict=("changed", "another goal is judged: a new epoch, not compared") if made.fresh else None)
 
 
 def _make(p, name: str, was: dict, cur: dict, st: list[dict], op: str, args: list, kind: str, said: str, d: dict,

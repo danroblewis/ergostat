@@ -38,6 +38,10 @@ class Plan:
     marks: list[dict]
     untested: list[str] = field(default_factory=list)
     said: list[str] = field(default_factory=list)
+    ref: str = ""                 # what y is read from: the watched stock (``test.watch``), else the goal's own part
+
+    def __post_init__(self):
+        self.ref = self.ref or f"stock.{self.stock}"
 
 
 def _schedule(raw, where: str) -> list[tuple[float, float]]:
@@ -79,8 +83,15 @@ def plan_of(d: dict, spec) -> Plan:
     g = spec.goals.get(goal)
     if g is None:
         raise DesignError(f"no goal {goal}")
-    if g.of.kind != "stock":
-        raise DesignError(f"goal {goal} holds {g.of}: the test runs a goal on a stock")
+    if g.of.kind not in ("stock", "auxiliary"):
+        raise DesignError(f"goal {goal} holds {g.of}: the test runs a goal on a stock or an auxiliary")
+    # (y is what the loop really keeps: a goal moved onto a filtered or mixed measurement, add-filter's or add-sensor's,
+    # still has its stock watched: ``test.watch``; else the goal's own part)
+    watch = str(t.get("watch") or "")
+    if watch and watch not in spec.stocks and watch not in spec.auxiliaries:
+        raise DesignError(f"test.watch: {watch} is not a stock or an auxiliary")
+    watched = watch or g.of.name
+    ref = (f"stock.{watched}" if watched in spec.stocks else f"auxiliary.{watched}")
     every = seconds(t["every"], "test.every") if t.get("every") else EVERY
     length = seconds(t["length"], "test.length") if t.get("length") else every * PASSES
     r0, op, tol = float(g.hold.value), g.hold.op, float(g.tolerance or 0.0)
@@ -119,7 +130,9 @@ def plan_of(d: dict, spec) -> Plan:
     if not inputs:
         untested.append("disturbance rejection: the goal's stock has no input from outside")
     marks.sort(key=lambda m: m["at"])
-    return Plan(goal, g.of.name, op, r0, tol, every, length, setpoint, inputs, marks, untested, said)
+    if watch and watch != g.of.name:
+        said.append(f"y is {watch}, what the loop keeps; goal {goal} judges its measurement, {g.of.name}")
+    return Plan(goal, watched, op, r0, tol, every, length, setpoint, inputs, marks, untested, said, ref)
 
 
 class _NoRecord:
@@ -144,7 +157,7 @@ class TestControl(cl._Control):
         self.lagged: dict[str, tuple[float, float]] = {}
         self.rnd = {r: random.Random(seed) for r, (_, seed) in noise.items()}
         self.factor = dict.fromkeys(noise, 1.0)
-        self.rec = {k: [] for k in ("r", "y", "e", "u", "d")}
+        self.rec = {k: [] for k in ("r", "y", "e", "u", "d", "m")}
 
     def _read(self, r: str, v: float, t: float) -> float:
         lag = self.lag.get(r)
@@ -183,7 +196,8 @@ class TestControl(cl._Control):
         super().point(i, t)
         g = self.plan.goal
         self.rec["r"].append(self.sh.setpoint.get(g, self.plan.r0))
-        self.rec["y"].append(self.V.get(f"stock.{self.plan.stock}"))
+        self.rec["y"].append(self.V.get(self.plan.ref))
+        self.rec["m"].append(self.G.get(str(self.spec.goals[g].of)))
         self.rec["e"].append(self.G.get(f"goal.{g}.error"))
         self.rec["u"].append(self.amount(self.valve) if self.valve else None)
         self.rec["d"].append(sum(self.V.get(f"flow.{n}", 0.0) for n in self.plan.inputs))
@@ -220,8 +234,17 @@ class Result:
                 "length": self.plan.length, "untested": self.plan.untested}
 
 
-def valve_of(spec, goal: str) -> tuple[str | None, str | None]:
-    """The goal's valve: the machine block that moves a flow of its stock (the loop's first actuator), and that flow."""
+def valve_of(spec, goal: str, stock: str | None = None) -> tuple[str | None, str | None]:
+    """The goal's valve: the machine block that moves a flow of its stock (the loop's first actuator), and that flow.
+    ``stock``: the stock the loop keeps when its goal holds a measurement of it (an auxiliary: a filter's, a mix's);
+    with a cascade the valve is the inner loop's, found by the stock's flows."""
+    g = spec.goals[goal]
+    stock = stock or (g.of.name if g.of.kind == "stock" else None)
+    if stock and stock in spec.stocks:
+        for f in spec.flows_of(stock):
+            b = spec.actuator_of(f.name)
+            if b is not None and not b.builtin:
+                return b.name, f.name
     lp = spec.loop(goal)
     for a in (lp.actuators if lp else []):
         b = spec.blocks.get(a)
@@ -272,7 +295,7 @@ def run(d: dict, spec=None) -> Result:
     grid = ob.Grid(t0 - plan.every, t0, 1)
     data = ob.Data(grid)
     pl = sim.plan(spec)
-    valve, vflow = valve_of(spec, plan.goal)
+    valve, vflow = valve_of(spec, plan.goal, plan.stock)
     models = models_of(spec, reality, grid)
     for name, f in spec.flows.items():                       # every flow given a value (one an equation works out: 0)
         ref = f"flow.{name}"

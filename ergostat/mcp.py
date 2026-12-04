@@ -321,7 +321,11 @@ TOOLS = [
      "first; reality moves make the test harder). part: one block's moves.",
      "inputSchema": _obj({"name": {"type": "string"}, "part": {"type": "string"}}, ["name"])},
     {"name": "loop_design_step", "description": "Make one step of a loop design: move is one of tune (args "
-     "[\"desk.gain=8\"]), tune-simc, add-integral, add-limit, add-delay, use-onoff, remove, the reality moves "
+     "[\"desk.gain=8\"]), tune-simc, add-integral, add-limit, add-delay, use-onoff, remove, add-filter "
+     "([\"tau=30m\"]: the measurement smoothed), add-sensor ([\"arrivals\", \"mix=sum\", \"weight=0.5\"]: a second "
+     "sensor mixed by a summer, or mix=mean|max|min), add-feedforward ([\"from=arrivals\"]: the measured disturbance "
+     "added to the command), add-cascade (an inner loop on the valve; the outer controller sets its setpoint), "
+     "add-outer-loop ([\"wait\", \"hold=<= 2\"]: an outer goal setting this loop's setpoint), the reality moves "
      "dead-time, most, ramp, sensor-lag, noise ([\"reviewer=15m\"]), or edit (yaml: the whole design). It is "
      "compiled, tried on the test, judged against the step before and recorded with you as its maker; the answer "
      "carries the scores and verdict the page shows. A worse step is recorded, never refused; one that does not "

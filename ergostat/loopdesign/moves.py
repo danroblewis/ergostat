@@ -18,6 +18,14 @@ The moves, in the CLI's own words (the page and the MCP tools take the same):
 - ``add-limit BLOCK max=N [rate=R] [name=N]``, ``add-delay BLOCK delay=D [name=N]``: a block after BLOCK;
 - ``use-onoff [until=V] [capacity=C]``: the controller replaced by a relay with hysteresis, times a capacity;
 - ``remove BLOCK``: the block out, what it read joined to what it commanded;
+- ``add-filter [tau=D]``: the measurement smoothed (a first-order filter, SMOOTH) before the controller reads it;
+- ``add-sensor PART [mix=sum|mean|max|min] [weight=W]``: a second measurement mixed with the first by a summer (or
+  their mean, the larger, the smaller); the goal then holds the mix;
+- ``add-feedforward [from=FLOW] [gain=K]``: the measured disturbance added to the command before the valve (a Σ);
+- ``add-cascade [gain=G]``: an inner loop on the valve: the outer controller sets the inner loop's setpoint (the rate
+  to serve at), an inner integral controller holds the valve's flow at it;
+- ``add-outer-loop PART hold="<= V" [gain=G]``: an outer goal on PART whose integral controller sets this loop's
+  setpoint; the test then judges the outer goal (a new epoch: another goal is judged);
 - reality: ``dead-time PART=D``, ``most PART=N``, ``ramp PART=R``, ``sensor-lag PART=D``, ``noise FLOW=S``;
 - ``edit`` (the whole design, from the file or given YAML)."""
 
@@ -34,7 +42,9 @@ from .file import DesignError, compile_design, goal_of, refs, seconds
 
 TUNABLE = ("gain", "max", "min", "until", "delay", "limits", "alpha", "rate", "expr", "leak", "deadband")
 REALITY = {"dead-time": "dead-time", "most": "most", "ramp": "ramp", "sensor-lag": "sensor-lag", "noise": "noise"}
-DESIGN_OPS = ("tune", "tune-simc", "add-integral", "add-limit", "add-delay", "use-onoff", "remove")
+DESIGN_OPS = ("tune", "tune-simc", "add-integral", "add-limit", "add-delay", "use-onoff", "remove", "add-filter",
+              "add-sensor", "add-feedforward", "add-cascade", "add-outer-loop")
+MIXES = ("sum", "mean", "max", "min")
 OPS = (*DESIGN_OPS, *REALITY, "edit")
 
 
@@ -53,6 +63,7 @@ class Made:
     design: dict
     notes: list[str] = field(default_factory=list)
     part: str | None = None
+    fresh: bool = False           # a design move that changes which goal the test judges: a new epoch
 
 
 @dataclass
@@ -62,6 +73,7 @@ class Context:
     every: float                  # seconds
     valve: str | None
     valve_flow: str | None
+    stock: str = ""               # the stock the loop keeps (its goal's, or the one test.watch names)
 
 
 def context(d: dict) -> Context:
@@ -70,14 +82,18 @@ def context(d: dict) -> Context:
     if spec is None:
         raise MoveError("the design does not compile: " + "; ".join(errors[:3]))
     plan = plan_of(d, spec)
-    valve, vflow = valve_of(spec, plan.goal)
-    return Context(spec, plan.goal, plan.every, valve, vflow)
+    valve, vflow = valve_of(spec, plan.goal, plan.stock)
+    return Context(spec, plan.goal, plan.every, valve, vflow, plan.stock)
 
 
 def parse(words: list[str] | str) -> tuple[str, list[str]]:
     """A move as typed: ``tune desk.gain=8`` → ("tune", ["desk.gain=8"])."""
     if isinstance(words, str):
-        words = words.split()
+        import shlex
+        try:
+            words = shlex.split(words)                    # (hold="<= 2" stays one word)
+        except ValueError:
+            words = words.split()
     words = [str(w) for w in words if str(w).strip()]
     if not words:
         raise MoveError(f"no move: one of {', '.join(OPS)}")
@@ -179,8 +195,7 @@ def _sign(ctx: Context) -> int:
     if ctx.valve_flow is None:
         return -1
     f = ctx.spec.flows[ctx.valve_flow]
-    g = ctx.spec.goals[ctx.goal]
-    return -1 if f.source == g.of.name else 1
+    return -1 if f.source == (ctx.stock or ctx.spec.goals[ctx.goal].of.name) else 1
 
 
 def _theta(d: dict, ctx: Context) -> float:
@@ -407,6 +422,9 @@ def remove(d: dict, ctx: Context, args: list[str]) -> Made:
         raise MoveError(f"{name} is the loop's valve: a loop design always has one")
     blocks = out["blocks"]
     gone = [name]
+    if b.get("type") == "integral" and any(f"goal.{b.get('goal')}" in refs(x.get("out")) for x in blocks.values()
+                                           if isinstance(x, dict)):
+        raise MoveError(f"{name} is a cascade's inner controller: back-to the step before the cascade takes it out")
     if b.get("type") == "integral":                         # its setting goes with it, and the Σ that read it
         for r in refs(b.get("out")):
             if r.startswith("flow."):
@@ -476,6 +494,225 @@ def reality(d: dict, ctx: Context, op: str, args: list[str]) -> Made:
     return Made(op, args, "reality", said, out, part=part)
 
 
+# ---- the structural moves: a filter, a second sensor, a feedforward, a cascade, an outer loop
+
+def _measured(d: dict, goal: str) -> tuple[str, str]:
+    """(the goal's key, the part it holds): ``stock``/``auxiliary`` and its name."""
+    g = (d.get("goals") or {}).get(goal) or {}
+    for k in ("stock", "auxiliary"):
+        if g.get(k):
+            return k, str(g[k])
+    raise MoveError(f"goal {goal} holds neither a stock nor an auxiliary")
+
+
+def _remeasure(out: dict, ctx: Context, aux: str, body: dict) -> None:
+    """The goal moved onto ``aux`` (a measurement of what it held), the stock it keeps watched by the test."""
+    out.setdefault("auxiliaries", {})[aux] = body
+    g = out["goals"][ctx.goal]
+    for k in ("stock", "auxiliary"):
+        g.pop(k, None)
+    out["goals"][ctx.goal] = {"auxiliary": aux, **g}
+    if not isinstance(out.get("test"), dict):
+        out["test"] = {}
+    out["test"].setdefault("watch", ctx.stock)
+
+
+def _ref(d: dict, part: str) -> str:
+    for kind, key in (("stock", "stocks"), ("flow", "flows"), ("auxiliary", "auxiliaries")):
+        if part in (d.get(key) or {}):
+            return f"{kind}.{part}"
+    raise MoveError(f"{part} is not a stock, flow or auxiliary of the design")
+
+
+def _unit(d: dict, ctx: Context) -> str:
+    return ((d.get("stocks") or {}).get(ctx.stock) or {}).get("unit") or "items"
+
+
+def add_filter(d: dict, ctx: Context, args: list[str]) -> Made:
+    _, kv = _kv(args)
+    tau = seconds(kv.get("tau") or "30m", "tau")
+    if tau <= 0:
+        raise MoveError("add-filter tau=D: a time constant over 0, like tau=30m")
+    kind, held = _measured(d, ctx.goal)
+    out = copy.deepcopy(d)
+    aux = _name(out, f"{held}-seen")
+    _remeasure(out, ctx, aux, {"unit": _unit(d, ctx), "equation": f"SMOOTH({kind}.{held}, {tau / 3600:.4g})",
+                               "sensor": {"manual": True},
+                               "description": f"{held} as the controller sees it: smoothed over {human(tau)} (a first-order "
+                                              f"filter on the sensor)"})
+    return Made("add-filter", args, "design", f"filtered the measurement of {held}: smoothed over {human(tau)} before "
+                f"the controller reads it ({aux})", out,
+                ["a filter takes the noise out of what the controller reads, and adds lag: the loop sees the queue late "
+                 "by about its time constant"], part="sensor")
+
+
+def add_sensor(d: dict, ctx: Context, args: list[str]) -> Made:
+    pos, kv = _kv(args)
+    if not pos:
+        raise MoveError("add-sensor PART [mix=sum|mean|max|min] [weight=W], like add-sensor arrivals mix=sum weight=0.5")
+    part = pos[0]
+    mix = kv.get("mix", "sum")
+    if mix not in MIXES:
+        raise MoveError(f"add-sensor mix={mix}: one of {', '.join(MIXES)}")
+    kind, held = _measured(d, ctx.goal)
+    second = _ref(d, part)
+    if second == f"{kind}.{held}":
+        raise MoveError(f"{part} is what the goal already measures")
+    first = f"{kind}.{held}"
+    w = _num(kv["weight"], "weight") if kv.get("weight") else (0.5 if second.startswith("flow.") else 1)
+    if mix == "sum":
+        eq = f"{first} {'-' if w < 0 else '+'} {abs(w):g} * {second}"
+        how = f"a summer: {held} {'−' if w < 0 else '+'} {abs(w):g} × {part}"
+    elif mix == "mean":
+        eq, how = f"({first} + {second}) / 2", f"their mean"
+    else:
+        eq, how = f"{mix.upper()}({first}, {second})", f"the {'larger' if mix == 'max' else 'smaller'} of the two"
+    out = copy.deepcopy(d)
+    if second.startswith("flow."):                    # (a second sensor: the flow measured)
+        f = out["flows"][part]
+        if not f.get("sensor") and not f.get("sensors"):
+            f["sensor"] = {"manual": True}
+    aux = _name(out, f"{ctx.stock}-mixed")
+    _remeasure(out, ctx, aux, {"unit": _unit(d, ctx), "equation": eq, "sensor": {"manual": True},
+                               "description": f"what the controller reads: {held} and {part} mixed by {how}"})
+    notes = [f"the goal now holds {aux} = {eq}; the scores still judge {ctx.stock} itself"]
+    if mix == "sum" and second.startswith("flow."):
+        notes.append(f"a rate summed with a level: {part} × {abs(w):g} h is what {'arrives' if w > 0 else 'leaves'} in "
+                     f"the next {human(abs(w) * 3600)}, so the controller acts before the {held} grows (anticipation)")
+    return Made("add-sensor", args, "design", f"added a second sensor on {part}, mixed with {held} by {how} ({aux})",
+                out, notes, part="sensor")
+
+
+def _last_before_valve(d: dict, ctx: Context) -> str:
+    """The block whose output commands the valve (the end of the controller's chain)."""
+    for n, b in (d.get("blocks") or {}).items():
+        if isinstance(b, dict) and ctx.valve and f"block.{ctx.valve}" in refs(b.get("out")):
+            return n
+    raise MoveError(f"no block commands the valve {ctx.valve}")
+
+
+def _disturbance(d: dict, ctx: Context, given: str | None) -> str:
+    from .test import inputs_of
+    ins = [n for n in inputs_of(ctx.spec) if ctx.spec.flows[n].source == ctx.stock or ctx.spec.flows[n].target == ctx.stock]
+    if given:
+        if given not in (d.get("flows") or {}):
+            raise MoveError(f"{given} is not a flow of the design")
+        return given
+    if not ins:
+        raise MoveError(f"{ctx.stock} has no disturbance to measure: name one, from=FLOW")
+    return ins[0]
+
+
+def add_feedforward(d: dict, ctx: Context, args: list[str]) -> Made:
+    _, kv = _kv(args)
+    dist = _disturbance(d, ctx, kv.get("from"))
+    # (with a cascade the feedforward adds to the inner loop's setpoint: the block that sets it; else before the valve)
+    setter = next((n for n, b in (d.get("blocks") or {}).items()
+                   if isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out")))), None)
+    last = setter or _last_before_valve(d, ctx)
+    k = _num(kv["gain"], "gain") if kv.get("gain") else 1
+    vf, df = ctx.spec.flows[ctx.valve_flow], ctx.spec.flows[dist]
+    opposed = (vf.source == ctx.stock) != (df.source == ctx.stock)   # one fills, the other drains: cancel it by matching
+    sign = 1 if opposed else -1
+    out = copy.deepcopy(d)
+    f = out["flows"][dist]
+    if not f.get("sensor") and not f.get("sensors"):
+        f["sensor"] = {"manual": True}
+    name = _name(out, f"{dist}-ff")
+    _insert_after(out, last, name, {"type": "expr", "in": {"p": f"block.{last}", "d": f"flow.{dist}"},
+                                    "expr": f"max(0, p {'+' if sign > 0 else '-'} {abs(k):g} * d)",
+                                    "description": f"Σ: the feedback plus {abs(k):g} × the measured {dist} "
+                                                   f"(feedforward: acts on the disturbance before {ctx.stock} moves)"})
+    return Made("add-feedforward", args, "design", f"added a feedforward from {dist} (measured): {abs(k):g} × {dist} "
+                f"{'added to' if sign > 0 else 'taken from'} what {last} asks, "
+                f"{'the inner loop setpoint' if setter else 'before ' + str(ctx.valve)} ({name})", out,
+                [f"{dist} is now measured (a sensor on it); the feedforward cancels what it would do to {ctx.stock}, and "
+                 f"the feedback corrects what it misses"], part=name)
+
+
+def add_cascade(d: dict, ctx: Context, args: list[str]) -> Made:
+    _, kv = _kv(args)
+    on = kv.get("on", "valve")
+    if on != "valve":
+        raise MoveError("add-cascade on=valve: an inner loop on the valve's flow (on=process needs a stock between the "
+                        "valve and the process; this prototype builds the valve's)")
+    if not ctx.valve or not ctx.valve_flow:
+        raise MoveError("add-cascade: the loop has no valve")
+    if any(isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out"))) for b in (d.get("blocks") or {}).values()):
+        raise MoveError("the loop has a cascade already")
+    last = _last_before_valve(d, ctx)
+    g = _num(kv["gain"], "gain") if kv.get("gain") else 0.5
+    out = copy.deepcopy(d)
+    vf = ctx.valve_flow
+    rate = _name(out, f"{vf}-rate")
+    goal = _name(out, f"{vf}-at")
+    cmd = _name(out, f"{ctx.valve}-pace")
+    moves = _name(out, f"{cmd}-moves")
+    integ = _name(out, f"{ctx.valve}-loop")
+    hold = _name(out, f"{ctx.valve}-ask")
+    most = _most(d, ctx, (d.get("blocks") or {}).get(_controller(d, ctx)) or {})
+    out.setdefault("auxiliaries", {})[rate] = {"unit": f"{_unit(d, ctx)}/h", "equation": f"flow.{vf}",
+                                               "sensor": {"manual": True},
+                                               "description": f"the inner loop's measurement: the rate {vf} goes at"}
+    out["goals"][goal] = {"auxiliary": rate, "hold": "== 0", "tolerance": 0.25,
+                          "description": f"the inner loop: {vf} at the rate the outer controller sets"}
+    out.setdefault("stocks", {})[cmd] = {"unit": f"{_unit(d, ctx)}/h", "initial": 0,
+                                         "description": f"the pace the inner loop asks of {ctx.valve}, set by {integ}"}
+    out.setdefault("flows", {})[moves] = {"to": cmd, "two-way": True, "description": f"each step {integ} makes"}
+    blocks = out["blocks"]
+    blocks[last]["out"] = f"goal.{goal}"                     # the outer chain now sets the inner setpoint
+    blocks[integ] = {"type": "integral", "goal": goal, "gain": g, "limits": [0, most], "deadband": 0,
+                     "out": f"flow.{moves}",
+                     "description": f"the inner controller: each reading, moves the pace by {g:g} × how far {vf} is "
+                                    f"from its setpoint"}
+    blocks[hold] = {"type": "expr", "in": {"i": f"stock.{cmd}"}, "expr": "i", "out": f"block.{ctx.valve}",
+                    "description": f"the inner loop's command to {ctx.valve}"}
+    return Made("add-cascade", args, "design", f"added a cascade: an inner loop holds {vf} at the rate {last} sets "
+                f"({goal}, by {integ}, {g:g} of the error a reading)", out,
+                [f"the outer controller no longer commands {ctx.valve}: it sets the inner loop's setpoint (goal {goal}); "
+                 f"the inner loop takes out what the valve does differently from what it is told (its start, its most, "
+                 f"its pace), faster than the outer loop could"], part=integ)
+
+
+def add_outer_loop(d: dict, ctx: Context, args: list[str]) -> Made:
+    import re
+    pos, kv = _kv(args)
+    if not pos or "hold" not in kv:
+        raise MoveError('add-outer-loop PART hold="<= V" [gain=G], like add-outer-loop wait hold="<= 2"')
+    part = pos[0]
+    ref = _ref(d, part)
+    if ref.startswith("flow."):
+        raise MoveError(f"add-outer-loop: {part} is a flow; an outer goal holds a stock or an auxiliary")
+    m = re.match(r"^\s*(<=|>=|==)\s*(-?[\d.]+)\s*$", kv["hold"].strip('"').strip("'"))
+    if not m:
+        raise MoveError(f'add-outer-loop: hold="<= V", ">= V" or "== V", not {kv["hold"]}')
+    op, v = m.group(1), float(m.group(2))
+    inner = ctx.spec.goals[ctx.goal]
+    r_in = float(inner.hold.value)
+    out = copy.deepcopy(d)
+    goal = _name(out, f"{part}-held")
+    ctl = _name(out, f"{part}-ctl")
+    kind = ref.split(".", 1)[0]
+    out["goals"][goal] = {kind: part, "hold": f"{op} {v:g}", "tolerance": round(max(abs(v) * 0.1, 0.01), 4),
+                          "description": f"the outer loop: {part} {op} {v:g}"}
+    g = _num(kv["gain"], "gain") if kv.get("gain") else round(0.2 * r_in / (abs(v) or 1.0), 4)
+    out["blocks"][ctl] = {"type": "integral", "goal": goal, "gain": g, "limits": [0, round(r_in * 2, 4)],
+                          "start": r_in, "deadband": 0, "out": f"goal.{ctx.goal}",
+                          "description": f"the outer controller: moves goal {ctx.goal}'s setpoint by {g:g} × how far "
+                                         f"{part} is from {v:g}, each reading"}
+    t = out.setdefault("test", {})
+    t["goal"] = goal
+    if isinstance(t.get("setpoint"), dict):
+        t["setpoint"].pop(ctx.goal, None)
+        if not t["setpoint"]:
+            t.pop("setpoint")
+    t.pop("watch", None)
+    return Made("add-outer-loop", args, "design", f"added an outer loop: {goal} ({part} {op} {v:g}) whose controller "
+                f"{ctl} sets {ctx.goal}'s setpoint", out,
+                [f"the test now judges the outer goal {goal}: a new epoch, since another goal is judged",
+                 f"{ctx.goal}'s setpoint starts at {r_in:g} and moves within [0, {r_in * 2:g}]"], part=ctl, fresh=True)
+
+
 def edit(d: dict, ctx: Context | None, new: dict) -> Made:
     from .file import DESIGN_ONLY, TOP
     if not isinstance(new, dict) or TOP not in new:
@@ -518,6 +755,8 @@ def apply(d: dict, op: str, args: list[str], yaml_text: str | None = None) -> Ma
         made = use_onoff(d, ctx, args)
     elif op == "remove":
         made = remove(d, ctx, args)
+    elif op in STRUCTURAL:
+        made = STRUCTURAL[op](d, ctx, args)
     elif op in REALITY:
         made = reality(d, ctx, op, args)
     else:
@@ -531,6 +770,10 @@ def apply(d: dict, op: str, args: list[str], yaml_text: str | None = None) -> Ma
         raise MoveError(str(e)) from None
     made.notes += [f"check: {w}" for w in warns if "no output" not in w][:3]
     return made
+
+
+STRUCTURAL = {"add-filter": add_filter, "add-sensor": add_sensor, "add-feedforward": add_feedforward,
+              "add-cascade": add_cascade, "add-outer-loop": add_outer_loop}
 
 
 # ---- what could be done next
@@ -563,17 +806,20 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
             g = float(b.get("gain") or 0.0)
             if g:
                 out += [("tune", [f"{n}.gain={_round(g * 2)}"]), ("tune", [f"{n}.gain={_round(g / 2)}"])]
-        if t in ("limit", "delay", "integral"):
+        inner = t == "integral" and any(isinstance(x, dict) and f"goal.{b.get('goal')}" in refs(x.get("out"))
+                                        for x in blocks.values())
+        if t in ("limit", "delay", "integral") and not inner:
             out.append(("remove", [n]))
     if any(isinstance(b, dict) and b.get("type") == "proportional" and b.get("goal") == ctx.goal for b in blocks.values()):
         out.append(("use-onoff", []))
+    out += _structural_candidates(d, ctx)
     if ctx.valve:
         if not re_.get("dead-time"):
             out.append(("dead-time", [f"{ctx.valve}=15m"]))
         if re_.get("most") is None:
             out.append(("most", [f"{ctx.valve}=9"]))
-    stock = ctx.spec.goals[ctx.goal].of.name
-    if not ((d.get("reality") or {}).get(stock) or {}).get("sensor-lag"):
+    stock = ctx.stock or ctx.spec.goals[ctx.goal].of.name
+    if stock in (d.get("stocks") or {}) and not ((d.get("reality") or {}).get(stock) or {}).get("sensor-lag"):
         out.append(("sensor-lag", [f"{stock}=10m"]))
     for fn, f in (d.get("flows") or {}).items():      # (an input no valve sets: noisy, as the world's inputs are)
         if (isinstance(f, dict) and fn != ctx.valve_flow and (f.get("to") == stock or f.get("from") == stock)
@@ -590,6 +836,33 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
     return uniq
 
 
+def _structural_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]:
+    """A filter on the sensor (unless filtered), a feedforward from the stock's disturbance, a second sensor on it
+    mixed by a summer, a cascade on the valve: each once."""
+    from .test import inputs_of
+    out: list[tuple[str, list[str]]] = []
+    blocks = d.get("blocks") or {}
+    try:
+        kind, held = _measured(d, ctx.goal)
+        _controller(d, ctx)
+    except MoveError:
+        return out
+    aux = (d.get("auxiliaries") or {}).get(held) or {}
+    if kind == "stock" or "SMOOTH" not in str(aux.get("equation") or ""):
+        out.append(("add-filter", [f"tau={human(max(ctx.every * 3, 900))}"]))
+    ins = [n for n in inputs_of(ctx.spec) if ctx.stock in (ctx.spec.flows[n].source, ctx.spec.flows[n].target)]
+    has_ff = any(isinstance(b, dict) and b.get("type") == "expr" and any(f"flow.{n}" in refs(b.get("in")) for n in ins)
+                 for b in blocks.values())
+    if ins and not has_ff and ctx.valve:
+        out.append(("add-feedforward", [f"from={ins[0]}"]))
+    if ins and kind == "stock":
+        out.append(("add-sensor", [ins[0], "mix=sum", "weight=0.5"]))
+    if ctx.valve and not any(isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out")))
+                             for b in blocks.values()):
+        out.append(("add-cascade", []))
+    return out
+
+
 def _about(op: str, args: list[str], ctx: Context, d: dict) -> str | None:
     """The part a candidate is about (a click on a block narrows to its moves)."""
     if op in ("tune",):
@@ -603,6 +876,10 @@ def _about(op: str, args: list[str], ctx: Context, d: dict) -> str | None:
             return None
     if op in REALITY:
         return args[0].split("=", 1)[0]
+    if op in ("add-filter", "add-sensor"):
+        return "sensor"
+    if op in ("add-feedforward", "add-cascade"):
+        return ctx.valve
     return None
 
 
