@@ -6,10 +6,13 @@ rung): its page is story 14's layout for a resident, not a view of its own. As b
 leads to the resident's page at its conversation (`/agents/NAME#chat`, scrolled to it); *Now* says its turn, its batch
 and what waits; *Its conversation* is C18 with `send:` (the Bible proposal
 [transcript-send.md](../bible/proposals/transcript-send.md), built minimal, awaiting its review); *Waiting for its next
-turn* is the `queue` step; *What it knows* its state item; *Its turns, checked* its claims. A dialog that opens the
-conversation over the diagram is being proposed separately (a Bible proposal for dialogs, by another session); until it
-is agreed, the chat is the page's panel. Not built: a contradicted claim in red (G8), the Dynamics view's link
-(question 2). The mockups below are as reviewed; where the build differs, this paragraph says so.
+turn* is the `queue` step; *What it knows* its state item; *Its turns, checked* its claims. **Since 2026-12-04 (the
+dialogs proposal, [dialogs.md](../bible/proposals/dialogs.md), approved):** *Open its chat* opens the agent page's
+`chat` as a dialog beside the Blocks diagram (and the Dynamics view's valve the resident fills), the diagram kept; Cmd
+click and the dialog's *Open as a page* still go to `/agents/NAME#chat`. The conversation is a chat on both: oldest
+first in a box of a fixed height, the box under it, a sent message grey at its bottom until it is a turn (the chat
+panel's second query, `queue`), the harness's turn prompt folded to one line. Not built: a contradicted claim in red
+(G8). The mockups below are as reviewed; where the build differs, this paragraph says so.
 
 Tests: tests/test_react_block_chat.py, tests/test_react_block_history.py
 

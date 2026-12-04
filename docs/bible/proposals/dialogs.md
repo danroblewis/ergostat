@@ -1,13 +1,17 @@
 # Proposal: dialogs (one panel opened beside the page, with no path of its own)
 
-> **Status: PROPOSED, revision 2 (2026-12-04)**, a document only; nothing here is built. Revision 1 (4cd958b3a) was
-> reviewed "approve with changes" (section 11, 734a20c5c, kept as written); this revision makes each of the review's
-> eight changes (the table under this note says where) and adds the owner's chat layout, the rule set for dialog, page
-> and side panel, both placements for the owner to choose between, and a first build. By the Bible's 4.4 it adds **no
-> data shape, no component to section 3's list and no new behaviour**: it gives B3 (*open beside*) a second form that
-> draws a panel instead of the side panel's code, one frame for it (`components/Dialog.tsx`, a new `.tsx` under
-> `components/`, hence this proposal: 4.2's rule 2), and one option on C18 (the chat). Waiting for the owner (section
-> 12).
+> **Status: ACCEPTED (owner, 2026-12-04), revision 2, with every open question as recommended** (section 12); now part
+> of the Design Bible (B3's panel form in its 5.5, *Not a component: the dialog frame* in its section 3, the chat
+> layout under C18; the rule set in DESIGNING-PAGES.md section 5). **The first build (section 10a) is built**: the
+> side sheet (`components/Dialog.tsx`, the address's `dialog=`), the one Escape order (`lib/escape.ts`), C18's chat
+> layout with `send:`, *Open its chat* over the Blocks and Dynamics diagrams, a runs table's `did` cell; tests:
+> tests/test_react_dialogs.py, tests/test_react_block_chat.py, tests/test_dialogs_check.py. Where the build differs
+> from the text, the text below says so in a *Built:* line. Revision 1 (4cd958b3a) was reviewed "approve with
+> changes" (section 11, 734a20c5c, kept as written); revision 2 made each of the review's eight changes (the table
+> under this note says where). By the Bible's 4.4 it adds **no data shape, no component to section 3's list and no
+> new behaviour**: it gives B3 (*open beside*) a second form that draws a panel instead of the side panel's code, one
+> frame for it (`components/Dialog.tsx`, a new `.tsx` under `components/`, hence this proposal: 4.2's rule 2), and
+> one option on C18 (the chat).
 
 | The review's change | Where it is made |
 |---|---|
@@ -674,4 +678,42 @@ The centred box's scrim (if ever built) is acceptable as the editor's already is
 
 ## 12. The owner's decision
 
-*(Recorded here and in NOTES.md.)*
+**Approved, 2026-12-04, with every open question as recommended** (recorded in NOTES.md, *Dialogs*, and in the Design
+Bible's decisions):
+
+1. the **side sheet**, not a centred box;
+2. the dialog in the address as **`dialog=`**, one history entry (a second open replaces it), never a path;
+3. **always one panel** (the chat's queue a second query of the chat panel);
+4. the **rule set** adopted into DESIGNING-PAGES.md (section 5, *Dialog, page or side panel*), the browser tests naming
+   the rule each use follows;
+5. the **chat layout on the agent page too** (oldest first, `height: 560`, the box under it), undoing 3905a107e's
+   newest-first, box-above;
+6. the harness's long turn prompt **folded to one line** in a resident's chat;
+7. **later**, the side panel itself made this frame (not now).
+
+**Built (the first build, section 10a), 2026-12-04:**
+
+- *The frame*: `components/Dialog.tsx` (with `components/dialogContext.ts`, the handle a cell or a side panel's link
+  opens it by, apart from the panels it draws). B3's panel form as a C1 column's `beside: ID` and as `on: {click:
+  {beside: ID}}`; `check` refuses an id no page design has on the row's page (spec/dashboards.py `_dialogs`, reading
+  the designs' panel ids) and one of the page it is opened from. A page the model declares in that page's place (a
+  `page: agent` dashboard, a projection's own show) is drawn from there, as Resolve.tsx draws the page. Its width is
+  the panel's size (`s` 420, `m` 560, `l` and `full` half the window); the page keeps 560 px, else (and under 760 px)
+  the whole width under the header. Closing focuses the opener, else the part it was about, else the diagram's canvas
+  (made focusable, `tabindex="-1"`: a part's `g` takes no focus). It is drawn outside the side panel's provider, so a
+  `{click: beside}` (the side panel form) inside a dialog does nothing yet.
+- *The address*: as section 4. The entry this page added is known by react-router's history index, kept in memory:
+  after a refresh, × replaces (as a shared link's does).
+- *The one Escape order*: `lib/escape.ts` (a menu 50, a modal 40, a send box with words 30, the dialog 20, the side
+  panel 10), replacing Menu.tsx's, Detail.tsx's and the panel editor's own listeners; a completion popup that took the
+  key (its default prevented) is left alone.
+- *The chat*: C18 with `send:` (Transcript.tsx `ChatLayout`; kinds/general.tsx `TranscriptAsked`); `height:` a draw
+  option; the agent page's `chat` two queries (`transcript`, `queue`) and `kind: transcript` written (no one `as` says
+  it). A waiting message already said in a turn is not drawn twice. The *Follow* control is left out of a chat.
+- *Open its chat*: BlockLine (PartDetail.tsx) opens beside; the Dynamics view's valve panel draws the same line for the
+  block that fills it ("Filled by NAME"). The part clicked is panned into the narrowed canvas (DiagramCanvas.tsx, an
+  `ergostat:reveal` event), the zoom kept.
+- *The runs tables*: the agent page's *Its runs* and *Its history* (`episodes`), each `did` cell `beside: did` and the
+  row `on: {click: link}`.
+- *The inert preview* (item 5) landed apart, 99c96bf12; the Query page's drawn answer was then made live again (it is
+  an answer, not a preview), its canvas while edited still a preview.

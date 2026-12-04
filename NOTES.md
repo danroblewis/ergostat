@@ -392,6 +392,15 @@ a disturbance is added to the model.
   `functions:` entry), declared as a relation; ergostat guesses nothing. (4) `ergostat.run` names its item for every
   block (relation `item`, inverse `runs`), and those links are kept past the 200-run cap. (5) With no relations, the
   work log is the item's own History, moved up.
+- **Dialogs** (2026-12-04, the owner approved docs/bible/proposals/dialogs.md with every open question as recommended;
+  the owner earlier: *"It makes sense here, because it's specifically a 'chat' or 'process stdout/stderr' or 'rules
+  output', and that makes sense as an ephemeral dialog that isn't a URL path"*). A dialog is one panel of another page,
+  by reference, shown at the right edge in the side panel's place (a side sheet, never covering the page), kept in the
+  address as `dialog=` (never a path: one history entry, Back closes it); always one panel. A page when you go to a
+  thing (an object, a list, more than one panel); the side panel for "what is this part"; a dialog only for one panel
+  about one value or part of a place whose state you would lose (DESIGNING-PAGES.md section 5). A chat (C18 with
+  `send:`) reads oldest first with its box under it, on the agent page too (undoing the newest-first of 3905a107e),
+  the harness's turn prompt folded to one line. Later: the side panel itself drawn as this frame.
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 

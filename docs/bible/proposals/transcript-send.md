@@ -6,7 +6,7 @@
 >
 > **Built minimal (2026-12-04, at the coordinator's word for the owner, who asked for the chat):** `send:` on C18 only
 > (`components/Transcript.tsx` `SendBox`; checked by spec/dashboards.py `_send_problem`), posting to `POST
-> /api/message` directly (the box above the conversation when it reads newest first, under it when oldest first) rather than through a named action set (`ANSWERS` is unchanged: `answer:` stays the
+> /api/message` directly (the box under the conversation, a chat: section 3a) rather than through a named action set (`ANSWERS` is unchanged: `answer:` stays the
 > buttons'). The word it is about is one its query reads (the page's words reach a panel through its query). Not
 > built: `send` on C7 (use 2). Tests: tests/test_react_block_chat.py.
 
@@ -80,7 +80,7 @@ What it draws, in the textbook look (invariant 13):
 Its options are declared in `DRAW` for the editor (`send: {about, placeholder, when}`), and `check` refuses a `send`
 whose `about` names a word the page does not have (as a query's `$WORD` is refused).
 
-## 3a. With `send:`, the transcript is a chat (proposed 2026-12-04, with [dialogs.md](dialogs.md))
+## 3a. With `send:`, the transcript is a chat (approved and built 2026-12-04, with [dialogs.md](dialogs.md))
 
 The owner, 2026-12-04: *"I would rather see a chat interface as a fixed-height box and a send message thing at the
 bottom. It will be better in a dialog."* The same shape and rendering with a different scroll and box placement: an
@@ -97,6 +97,11 @@ option, turned on by `send:` (dialogs.md section 6 has it in full, and the dialo
 - a resident's harness prompt folded to one line ("woken by 2 events · your message"), the batch a click away;
 - Escape in a non-empty box blurs it first; one polite live region says "N new turns below";
 - inert in the panel editor's preview ("sends when on the page"): today a word typed there is sent.
+
+*Built* (2026-12-04; the owner approved dialogs.md with every question as recommended): as above, `height` a draw
+option (160 to 2000 px), the agent page's `chat` panel with its two queries; the preview's box says "Sending is off in
+a preview." (99c96bf12). The box sits under the conversation always now (the rule "above it when newest first" is
+gone).
 
 ## 4. Two uses
 

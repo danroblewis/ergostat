@@ -803,11 +803,26 @@ markdown, and the cost is per turn.
   (`{about: agent | item | session, placeholder, when: running | always}`: a plain box under the conversation whose
   words are the owner's message about the page's thing, `POST /api/message`, delivered to its running session as its
   next turn; built minimal 2026-12-04 for stories 13 and 14, its proposal
-  [transcript-send.md](bible/proposals/transcript-send.md) awaiting its review and the owner); `live` is
+  [transcript-send.md](bible/proposals/transcript-send.md)), `height`; **with `send:` it is a chat** (approved with
+  [dialogs.md](bible/proposals/dialogs.md), 2026-12-04; transcript-send.md 3a): oldest at the top in a scroll box
+  `height` pixels tall (none: 560; a dialog's own in a dialog), the box pinned under it, following new turns only while
+  the reader is at the bottom ("N new turns ↓" else), the owner's messages still waiting (the panel's second query,
+  `queue`) grey at its bottom, a resident's turn prompt folded to one line; `order: newest` refused with it; `live` is
   the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $item |
   events | as log` (every session's events read whole, oldest first, each turn its tokens in and out, its model and
   its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on
   a session's own page (`session/...`), which a row of an AI block's sessions' table opens.
+
+### Not a component: the dialog frame (owner, 2026-12-04)
+
+A **dialog** is one panel of another page, by reference (`/agents/integrator#chat`: the agent page's `chat`), bound as
+that page binds it, shown at the right edge without leaving the page under it: B3 (*open beside*) with a panel (5.5).
+Its frame (`components/Dialog.tsx`) draws no shape and asks nothing of its own (the panel inside asks `/api/query` as
+any panel does), so it is not a component: a side sheet in the side panel's place, as wide as the panel's size, the
+page keeping 560 px (narrower, and on a phone, the whole width); a landmark, not a modal; kept in the address as
+`dialog=` (Back closes it, a refresh or a link opens it). One panel always; never a dialog of a panel of the page it is
+opened from. When to use a dialog, a page or the side panel: DESIGNING-PAGES.md section 5, *Dialog, page or side
+panel*. The proposal and its review: [dialogs.md](bible/proposals/dialogs.md).
 
 ### Not a component: actions are not queries
 
@@ -1089,7 +1104,7 @@ offered to the editor by `GET /api/panel-kinds`.
   kept in the address (`var-NAME=VALUE`) so a link opens the same view. At most 8; a name is never one the page owns
   (`since`, `until`, `step`, `window`, `system`, `row`, `n`, `offset`, `q`, `sort`, `at`). A query reads one as a
   value (5.2), never as text.
-- **`on:`** on a panel: `{click: link | beside | {set: VARIABLE, from: COLUMN}, hover: detail, drag: window}`,
+- **`on:`** on a panel: `{click: link | beside | {beside: ID} | {set: VARIABLE, from: COLUMN}, hover: detail, drag: window}`,
   checked per kind (a click on `table`, `stat`, `bars`, `spans`, `diagram`, `time-chart`; a drag on
   `spans`, `time-chart`).
 - **`axis: share`**: a hovered time is shown on every panel of the dashboard that shares its axis (`spans`,
@@ -1119,7 +1134,8 @@ the row's kind and id, lib/hrefs.ts, never a written URL); **B2** set a variable
 the accent alone, a second click clears it, the panels that read it ask again; one set only by a click, `values:
 none`, is said in the head of each panel whose query reads it while chosen, "state stopped ×", × letting it go:
 round 6); **B3** open beside (`beside`: the
-side panel); **B4** brush time (`drag: window`: the page's window); **B5** shared crosshair (`axis: share`); **B6**
+side panel; with a panel's id, `{beside: ID}` or a C1 column's `beside: ID`, that panel of the row's page as a dialog:
+section 3, *Not a component: the dialog frame*); **B4** brush time (`drag: window`: the page's window); **B5** shared crosshair (`axis: share`); **B6**
 fold (a component's own `fold` option: a group, a long result, thinking); **B7** answer (C12's `answer:`: writes,
 then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, bound as `:sort`, `:q`, `:n`,
 `:offset`); **B9** repeat by (`repeat:`); **B10** hover detail (`hover: detail`; always on); **B11** live tail
@@ -1513,6 +1529,14 @@ The configuration:
   proposal [model-query](bible/proposals/model-query.md), revision 3, accepted by the owner the same day.
 - **D8. The Transcript is a component** (C18, 2026-11-29): the owner approved it from the component sheets, the one
   addition the five Story 1 directions needed. It takes the log shape with the *transcript* profile.
+
+## The owner's decisions (2026-12-04)
+
+- **Dialogs** (the proposal [dialogs.md](bible/proposals/dialogs.md), revision 2, approved with every open question as
+  recommended): B3 with a panel by reference, never a new behaviour; a side sheet, not a centred box; `dialog=` in the
+  address, one history entry, never a path; always one panel; the rule set for dialog, page and side panel adopted
+  into DESIGNING-PAGES.md; C18 with `send:` a chat wherever it is drawn (the agent page too), the harness's prompt
+  folded; later, the side panel itself this frame. Built: its first build (the proposal's 10a and 12).
 
 ## Decisions awaiting the owner's review
 

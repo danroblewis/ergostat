@@ -152,7 +152,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
   - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
-  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off}` (list them always:
+  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
     `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
@@ -162,6 +162,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     red (its words say what stopped: a loop's part where it stops, `off: stops`; a failed run, `off: failed`). `unit`: the words
     after a `number` (and an `indicator`'s numbers), or `{COLUMN}` the row's own unit (a goal's `unit` reading: each
     goal in its own); a time kept in hours (`h`, `hours`) is said as a duration (0.35 h: `21m`).
+    `beside: ID`: the cell a link that opens the panel `ID` of the row's page as a dialog beside this page (section 5,
+    *Dialog, page or side panel*; a runs table's `did`, `beside: did`, the run page's `did`); Cmd, Ctrl or Shift click
+    goes to that page, and a click on the rest of the row still does what `on: {click: link}` says.
   - A `sparkline` cell draws a series cell (a model query's `show READING over window`, section 4, or a list of
     numbers), a line in ink: `range: [LO, HI]` two muted dashes (numbers or columns of the row); `style: bars` a
     bar a bucket; `y: {max: N}` a bucket above N cut, with a break; `from: ID` the series of that query of the
@@ -291,7 +294,15 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   (`{user, assistant}`), `order` (oldest, newest), `empty`, `send` (`{about: agent | item | session, placeholder,
   when: running | always}`: a box under the conversation whose words are sent as the owner's message about the page's
   thing, `POST /api/message`, delivered to its running session as its next turn; story 13, the Bible proposal
-  [transcript-send.md](bible/proposals/transcript-send.md)).
+  [transcript-send.md](bible/proposals/transcript-send.md)). **With `send:` the transcript is a chat** (its 3a, and
+  [dialogs.md](bible/proposals/dialogs.md) 6): oldest at the top, newest at the bottom (`check` refuses `order:
+  newest` with it), in a scroll box `height` pixels tall (none: 560; in a dialog, the dialog's), the box pinned under
+  it; it opens at the newest and follows new turns only while the reader is at the bottom, else one line "N new turns
+  ↓" jumps there; a second query of the panel with the id `queue` (`… resident | queue | as table`) gives the owner's
+  messages still waiting, drawn grey at the bottom ("waiting for its next turn · 1 ahead of it") until each is a turn;
+  a resident's turn prompt folds to one line ("woken by 1 event (change/1) · your message · 2 items"), the owner's
+  words quoted under *you*, the batch a click away. The panel's `kind: transcript` is written (two queries: no one
+  `as` says it).
 - **`xy`** (C13): `form` scatter (none), phase (one signal against another in time order) or line (a line whose X
   is a number). A table's `x` and `y` columns (none: its first number and the next). Scatter: `size` (px, or a
   numeric column whose area it shows), `opacity`, `trend` (none, linear), `color_by` (series, or a column). Phase:
@@ -657,7 +668,7 @@ The behaviours (a component lists those it has; checked at load):
 |---|---|---|---|
 | B1 | follow a link (built from the row's kind and id) | `on: {click: link}` | table, stat, bars, spans, diagram, time-chart |
 | B2 | set a variable; a second click clears it | `on: {click: {set: session, from: id}}` | the same |
-| B3 | open beside the page | `on: {click: beside}` | the same |
+| B3 | open beside the page: the row in the side panel; or, with a panel's id, that panel of the row's page as a dialog | `on: {click: beside}`; `on: {click: {beside: did}}`, a column's `beside: did` | the same; a table's column |
 | B4 | brush time: a drag sets the window | `on: {drag: window}` | time-chart, spans, query |
 | B5 | shared crosshair | `axis: share` | time-chart, spans, query |
 | B6 | fold | the component's `fold` option | document, log, transcript |
@@ -709,6 +720,61 @@ and then all the responses. v2's Goals, a goal a row, its loop beside its respon
 
 Use rows sparingly: for a thing repeated (a goal, a source), or to fold a long section away (a projection's fold
 rules). A page of six to twelve panels rarely needs one.
+
+### Dialog, page or side panel (adopted 2026-12-04)
+
+A **dialog** is one panel of another page, shown at the right edge of the page you are on without leaving it (the
+Bible's B3 with a panel: [dialogs.md](bible/proposals/dialogs.md)): by reference, `{beside: ID}` naming a panel the
+row's page already has, in the address as `dialog=` (never a path: Back closes it, a refresh or a shared link reopens
+it), with *Open as a page* and × in its head. When a click opens what, one test, in this order:
+
+1. **A page** (navigate; B1) when you are **going to a thing**: you click its name or its row; it is an object (an id,
+   a history); you might come back to it or share it; or it needs more than one panel. **Lists of objects always
+   navigate.**
+2. **The side panel** (B3, `on: {click: beside}`) when you ask **what is this part of the diagram**: its kind,
+   definition, loops, links. Code, one per click on a shape; where dialogs on a diagram are opened from.
+3. **A dialog** (B3 with a panel) only when **all three** hold: (a) **one panel** of some page answers it; (b) the
+   place you are reading **holds state you would lose** and still matters while you look (a diagram's pan, zoom and
+   live values; the Query page's result; a long table scrolled to a row); (c) it is **about one value or one part** on
+   that place (a cell, a node, a field), not the place's main subject. Fail any one: navigate. Never a dialog of a
+   panel **on the page it is opened from**: that is a missing variable (B2), and `check` refuses it.
+4. **Never a dialog:** a decision (the Inbox), a confirmation, editing configuration (the panel editor is a modal
+   tool), a list of objects, anything you would bookmark.
+5. **Always a way out:** Cmd, Ctrl or Shift click navigates instead; every dialog's head has *Open as a page*.
+
+| Where | Click | Opens | Rule |
+|---|---|---|---|
+| Blocks, Dynamics, Process | a node, a valve, a stock | the side panel | 2: what is this part |
+| a resident's side panel (a block's, or the valve it fills) | *Open its chat* | **dialog**: the agent page's `chat` | 3: one panel; the diagram is the state; about this node |
+| the side panel | *Its page*, *Now*, *Its runs* | page | 1: going to the agent; *Now* is its page's first screen |
+| the agent page | its own `chat` panel | in place (a panel) | 3: never a dialog of the page's own panel |
+| a block's runs table | the row, its time | page (the run's trace) | 1: an object; its trace is several panels |
+| a block's runs table | the `did` cell | **dialog**: the run page's `did` | 3: one panel about one value; the list keeps its scroll |
+| a run's or an episode's trace | *Woken by*'s commander, *Produced*'s items | page | 1: following a chain of objects |
+| a run's *Its output* | *Show all 212 lines* | in place (B6 fold) | more of the same panel |
+| an item's page | a field's value | B2: a variable the page's `lineage` table filters by | 3: the panel is on this page already |
+| a table of items elsewhere | a field's value | **dialog** (later): that item page's `lineage` | 3: one panel, about one value |
+| the Inbox | an entry's verbs | in place (C12 answers) | 4: a decision is never a dialog |
+| the Inbox | an entry's evidence | **dialog** (later): the goal page's `loop` | 3: one panel, beside the question |
+| the Query page | an id in the result | page | 1: the query is in the address (`q=`) |
+| a table of sessions (any page) | a row | page (the session) | 1: never a transcript beside the list |
+
+```yaml
+- name: Its runs                     # the agent page's: the row goes to the run's page, the did cell opens beside
+  query: {model: "all | where kind = block and name = $agent | runs | as table"}
+  on: {click: link}
+  draw:
+    columns:
+      - {name: id, title: when, format: link, to: item, text: "{started|ago}"}
+      - {name: did, none: "", beside: did}
+```
+
+The dialog is as wide as its panel's size (`s` 420 px, `m` 560, `l` and `full` half the window), the page keeping at
+least 560 px; narrower, and on a phone, it takes the whole width under the header. It is flat (a hairline at its
+left, no shadow, nothing dimmed), a landmark, not a modal: focus goes to its title (to the box, for *Open its chat* on
+a wide screen) and back to what opened it. Escape closes the innermost first: a menu, the panel editor, a send box
+with words in it (blurred, the words kept), then the dialog, then the side panel. The browser tests
+(tests/test_react_dialogs.py) name the rule each use follows.
 
 ## 6. Page designs
 
