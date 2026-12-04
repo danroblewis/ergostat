@@ -53,7 +53,9 @@ from pathlib import Path
 HEAD = 300                       # characters kept of a prompt or of the last words
 SEEN = 16                        # assistant message ids kept per file (a message split over lines, counted once)
 TS = re.compile(rb'"timestamp":\s*"([^"]+)"')
-SAYS = re.compile(rb'"type":\s*"(?:assistant|user|ai-title)"')
+SAYS = re.compile(rb'"type":\s*"(?:assistant|user|ai-title|custom-title|agent-name|derived-from|continued-in|system)"')
+OWN = "claude-sessions.jsonl"    # in ergostat's state folder: the sessions ergostat itself started (sessionlog.Kept)
+CAP = 20 * 1024 * 1024 - 4096    # bytes of one copied transcript (--transcripts), as sessionlog keeps its own
 
 
 def _dur(text: str) -> float:
@@ -103,7 +105,14 @@ class Reader:
     @staticmethod
     def fresh() -> dict:
         return {"off": 0, "size": 0, "mtime": 0.0, "turns": 0, "models": {}, "prompt": "", "said": "", "title": "",
-                "first": None, "last": None, "cwd": "", "ids": [], "stop": ""}
+                "first": None, "last": None, "cwd": "", "ids": [], "stop": "", **Reader.more()}
+
+    @staticmethod
+    def more() -> dict:
+        """What later formats add (a place kept by an older watcher lacks them): a title the owner gave in the
+        transcript (``custom-title``), its agent name, the session it was derived from (``derived-from``: by a
+        subprocess, a resume or a compaction) and the one it continued in, and how many times it was compacted."""
+        return {"custom": "", "agent_name": "", "derived": None, "continued_in": "", "compactions": 0}
 
     @staticmethod
     def read(path: Path, agg: dict) -> bool:
@@ -112,6 +121,8 @@ class Reader:
             st = path.stat()
         except OSError:
             return False
+        for k, v in Reader.more().items():
+            agg.setdefault(k, v)
         if st.st_size < agg["off"]:                  # replaced or cut: read again from its start
             agg.update(Reader.fresh())
         if st.st_size == agg["off"]:
@@ -149,9 +160,27 @@ class Reader:
         if kind == "ai-title" and d.get("aiTitle"):
             agg["title"] = _head(d["aiTitle"])
             return
+        if kind == "custom-title" and d.get("customTitle"):      # the owner's own title, said in the transcript
+            agg["custom"] = _head(d["customTitle"])
+            return
+        if kind == "agent-name" and d.get("agentName"):
+            agg["agent_name"] = _head(d["agentName"])
+            return
+        if kind == "derived-from":                               # {"sessions": [{"id", "via": subprocess|resume|compact}]}
+            src = next((x for x in d.get("sessions") or [] if isinstance(x, dict) and x.get("id")), None)
+            if src and not agg.get("derived"):
+                agg["derived"] = [str(src["id"]), str(src.get("via") or "")]
+            return
+        if kind == "continued-in" and d.get("continuedInSessionId"):
+            agg["continued_in"] = str(d["continuedInSessionId"])
+            return
+        if kind == "system":
+            if d.get("subtype") == "compact_boundary":
+                agg["compactions"] = agg.get("compactions", 0) + 1
+            return
         agg["cwd"] = agg["cwd"] or str(d.get("cwd") or "")
         msg = d.get("message") if isinstance(d.get("message"), dict) else {}
-        if kind == "user" and not agg["prompt"] and not d.get("isMeta"):
+        if kind == "user" and not agg["prompt"] and not d.get("isMeta") and not d.get("isCompactSummary"):
             text = _text_of(msg.get("content"))
             if text.strip() and not text.lstrip().startswith("<"):
                 agg["prompt"] = _head(text)
@@ -203,8 +232,11 @@ def totals(agg: dict) -> dict:
 
 class Watch:
     def __init__(self, root: Path, state: Path, since: float, most: int, idle: float, progress: float,
-                 all_: bool = False, now=time.time, emit=None):
+                 all_: bool = False, now=time.time, emit=None, own: Path | None = None, transcripts: Path | None = None):
         self.root, self.state_path, self.since, self.most = root, state, since, most
+        self.own_path, self.transcripts = own, transcripts
+        self.own: dict[str, str] = {}
+        self.own_off = 0
         self.idle, self.progress, self.all, self.now = idle, progress, all_, now
         self.emit = emit or (lambda line: print(json.dumps(line), flush=True))
         try:
@@ -248,9 +280,37 @@ class Watch:
 
     # ---- one look
 
+    def read_own(self) -> None:
+        """The sessions ergostat itself started (``sessionlog.Kept`` writes each one's id and item to ``OWN`` in its
+        state folder before it starts): never recorded again; their subagents' ``parent`` is ergostat's own item."""
+        if self.own_path is None:
+            return
+        try:
+            with open(self.own_path, "rb") as fh:          # (read on from where it left off: it only grows)
+                fh.seek(self.own_off)
+                chunk = fh.read()
+        except OSError:
+            return
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            return
+        self.own_off += end + 1
+        for line in chunk[:end].decode(errors="replace").splitlines():
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and d.get("sid") and d.get("item"):
+                self.own[str(d["sid"])] = str(d["item"])
+
+    def item_of(self, sid: str) -> str:
+        """A session's item: ergostat's own when it started it, else the watcher's ``session/cc-<sid8>``."""
+        return self.own.get(sid) or f"session/cc-{sid[:8]}"
+
     def look(self) -> int:
         """Every session's files read on; the events their news makes printed. The number printed."""
         n = 0
+        self.read_own()
         for f in self.sessions():
             n += self.session(f)
         self.save()
@@ -269,17 +329,27 @@ class Watch:
 
     def session(self, f: Path) -> int:
         sid = f.stem
-        item = f"session/cc-{sid[:8]}"
+        own = sid in self.own
+        item = self.item_of(sid)
         a, grew = self.agg(f)
-        title = a["title"]
+        title = a.get("custom") or a["title"]
         try:
             title = json.loads((f.parent / sid / "custom-title.json").read_text()).get("customTitle") or title
         except (OSError, ValueError, AttributeError):
             pass
         static = {"observed_as": "claude-code", "agent_kind": "ai", "session_id": sid, "workdir": a["cwd"],
                   "title": _head(title or a["prompt"]), "prompt": _first_line(a["prompt"]),
-                  "model": _main_model(a), "started_at": _time(a["first"])}
-        n = self.item(item, static, a, grew, finished=False)
+                  "model": _main_model(a), "started_at": _time(a["first"]), "agent_name": a.get("agent_name"),
+                  "compactions": a.get("compactions") or None,
+                  "continued_in": self.item_of(a["continued_in"]) if a.get("continued_in") else None}
+        if a.get("derived"):
+            src, via = a["derived"]
+            # (derived-from: a session started by another's subprocess is its child; one resumed or compacted into a
+            # new id continues the session it came from: said, not made its parent)
+            static.update(derived_from=self.item_of(src), derived_via=via)
+            if via == "subprocess":
+                static.update(parent=[self.item_of(src)], parent_id=self.item_of(src))
+        n = 0 if own else self.item(item, {**static, **self.copied(item, [f])}, a, grew, finished=False)
         sub = f.parent / sid / "subagents"
         # a workflow's runs: its journal (written by Claude Code only when the workflow ends), or, while it runs, only
         # its agents' folder: either makes the workflow item, so its agents are under it from their first look
@@ -294,10 +364,16 @@ class Watch:
         for d in sorted((sub / "workflows").glob("*")):
             if d.is_dir():
                 wfs.setdefault(d.name, {"journal": None})
+                wfs[d.name]["live"] = _live_journal(d / "journal.jsonl")
         for run, w in wfs.items():
             n += self.workflow_start(item, sid, run, w)
-        for meta in sorted(sub.glob("agent-*.meta.json")) + sorted(sub.glob("workflows/*/agent-*.meta.json")):
-            n += self.subagent(item, sid, meta, wfs)
+        # one agent may have two files: a workflow's agent sent to the background goes on in subagents/ under the same
+        # id (its first part under subagents/workflows/<run>/): one item, its turns and cost both files'
+        metas: dict[str, list[Path]] = {}
+        for meta in sorted(sub.glob("workflows/*/agent-*.meta.json")) + sorted(sub.glob("agent-*.meta.json")):
+            metas.setdefault(meta.name.removeprefix("agent-").removesuffix(".meta.json"), []).append(meta)
+        for aid, paths in metas.items():
+            n += self.subagent(item, sid, paths, wfs)
         for w in wfs.values():
             n += self.workflow_end(w)
         return n
@@ -312,7 +388,8 @@ class Watch:
         j = w["journal"] or {}
         w["item"] = item = self.wf_item(sid, run)
         w["entries"] = {str(e.get("agentId")): e for e in j.get("workflowProgress") or []
-                        if isinstance(e, dict) and e.get("type") == "workflow_agent" and e.get("agentId")}
+                        if isinstance(e, dict) and e.get("type") == "workflow_agent" and e.get("agentId")} \
+            or dict(w.get("live") or {})             # (no journal yet: its live journal.jsonl, while it runs)
         w["name"] = str(j.get("workflowName") or run)
         w["aggs"] = []
         start = (j.get("startTime") or 0) / 1000 or _epoch(j.get("timestamp"))
@@ -365,15 +442,24 @@ class Watch:
         s.update(ended=True, outcome=outcome)
         return n + 1
 
-    def subagent(self, session: str, sid: str, meta_path: Path, wfs: dict) -> int:
-        try:
-            meta = json.loads(meta_path.read_text())
-        except (OSError, ValueError):
+    def subagent(self, session: str, sid: str, paths: list[Path], wfs: dict) -> int:
+        metas = []
+        for mp in paths:
+            try:
+                m = json.loads(mp.read_text())
+            except (OSError, ValueError):
+                continue
+            if isinstance(m, dict):
+                metas.append((mp, m))
+        if not metas:
             return 0
+        meta_path, meta = metas[0]                   # the workflow's, when it has one: its description, model, phase
+        later = metas[-1][1]                         # where it went on (the background), when it has two files
         aid = meta_path.name.removeprefix("agent-").removesuffix(".meta.json")
         item = f"session/cc-{sid[:8]}-{aid[:10]}"
-        jsonl = meta_path.with_name(f"agent-{aid}.jsonl")
-        a, grew = self.agg(jsonl)
+        files = [mp.with_name(f"agent-{aid}.jsonl") for mp, _ in metas]
+        got = [self.agg(x) for x in files]
+        a, grew = (got[0] if len(got) == 1 else (_merged([g for g, _ in got]), any(g for _, g in got)))
         run = meta_path.parent.name if meta_path.parent.parent.name == "workflows" else None
         w = wfs.get(run) if run else None
         entry, parent = {}, session
@@ -395,14 +481,55 @@ class Watch:
             static.update({"workflow": w["name"] if w else run, "run_id": run,
                            "phase": str(meta.get("workflowPhase") or entry.get("phaseTitle") or ""),
                            "label": str(entry.get("label") or meta.get("description") or "")})
+        if len(metas) > 1:
+            static["files"] = len(metas)
+        static.update(self.copied(item, files))
         state = str(entry.get("state") or "")
-        if meta.get("stoppedByUser"):
+        if any(m.get("stoppedByUser") for _, m in metas):
             outcome = "stopped"
+        elif len(metas) > 1:                         # went on in the background: its later meta says when it ended
+            outcome = "finished" if later.get("finished") else None
         elif state:
             outcome = WF_OUT.get(state) or (state if state not in ("running", "pending", "queued") else None)
         else:
             outcome = "finished" if meta.get("finished") else None
         return self.item(item, static, a, grew, finished=bool(outcome), outcome=outcome)
+
+    def copied(self, item: str, files: list[Path]) -> dict:
+        """``--transcripts``: each file's new complete lines copied to ``<transcripts>/<item>.jsonl`` (as the owner
+        chose: nothing is scrubbed, since ergostat gave these sessions nothing to scrub), at most ``CAP`` bytes; the
+        item's ``transcript`` names the copy, so the engine's transcript reader records its lines as ``claude.*``
+        events about the item. Without it nothing is copied."""
+        if self.transcripts is None:
+            return {}
+        dest = self.transcripts / f"{item.split('/', 1)[-1]}.jsonl"
+        places = self.st.setdefault("copies", {})
+        for src in files:
+            key = f"{src}>{dest}"
+            off = int(places.get(key, 0))
+            try:
+                with open(src, "rb") as fh:
+                    fh.seek(off)
+                    chunk = fh.read()
+            except OSError:
+                continue
+            end = chunk.rfind(b"\n")
+            if end < 0:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            size = dest.stat().st_size if dest.exists() else 0
+            with open(dest, "ab") as out:
+                for raw in chunk[:end].split(b"\n"):
+                    if not raw.strip() or size >= CAP:
+                        continue
+                    data = raw.strip() + b"\n"
+                    if size + len(data) > CAP:
+                        data = (json.dumps({"type": "system", "subtype": "truncated", "note": f"the transcript passed "
+                                            f"{CAP} bytes: the rest was not copied"}) + "\n").encode()
+                    out.write(data)
+                    size += len(data)
+            places[key] = off + end + 1
+        return {"transcript": f"file:{dest.resolve()}"} if dest.exists() else {}
 
     # ---- the events
 
@@ -475,6 +602,54 @@ WF_OUT = {"completed": "finished", "complete": "finished", "done": "finished", "
           "canceled": "stopped", "killed": "stopped", "stopped": "stopped", "aborted": "stopped"}
 
 
+def _live_journal(path: Path) -> dict:
+    """A running workflow's ``journal.jsonl`` (Claude Code writes it as the workflow runs, its ``wf_*.json`` only at its
+    end): each agent's label and phase from its ``started`` line, and ``completed`` once its ``result`` line is
+    written; shaped as the end journal's ``workflowProgress`` entries."""
+    out: dict[str, dict] = {}
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        aid = str(d.get("agentId") or "") if isinstance(d, dict) else ""
+        if not aid:
+            continue
+        e = out.setdefault(aid, {"agentId": aid})
+        if d.get("type") == "started":
+            e.update({k: v for k, v in (("label", d.get("label")), ("phaseTitle", d.get("phase"))) if v})
+            e.setdefault("state", "running")
+        elif d.get("type") == "result":
+            e["state"] = "completed"
+    return out
+
+
+def _merged(aggs: list[dict]) -> dict:
+    """One agent's two files read as one: its turns and tokens summed, its first and last times, its first prompt
+    and its last words (the later file's)."""
+    out = Reader.fresh()
+    order = sorted(aggs, key=lambda a: a["first"] or 0)
+    for a in order:
+        out["turns"] += a["turns"]
+        out["off"] += a["off"]
+        out["mtime"] = max(out["mtime"], a["mtime"] or 0)
+        for m, t in a["models"].items():
+            acc = out["models"].setdefault(m, dict.fromkeys(t, 0))
+            for k, v in t.items():
+                acc[k] = acc.get(k, 0) + v
+        firsts = [x for x in (out["first"], a["first"]) if x]
+        out["first"] = min(firsts) if firsts else None
+        out["last"] = max([x for x in (out["last"], a["last"]) if x], default=None)
+        out["prompt"] = out["prompt"] or a["prompt"]
+        out["cwd"] = out["cwd"] or a["cwd"]
+        out["said"] = a["said"] or out["said"]
+    return out
+
+
 def _clean(d: dict) -> dict:
     return {k: v for k, v in d.items() if v not in (None, "", [])}
 
@@ -506,8 +681,19 @@ def main(argv=None) -> int:
     ap.add_argument("--progress", type=_dur, default=_dur("1m"), help="a running one's progress at most this often")
     ap.add_argument("--every", type=_dur, default=_dur("5s"), help="seconds between looks (5s)")
     ap.add_argument("--once", action="store_true", help="look once and stop")
+    ap.add_argument("--own", help="the sessions ergostat itself started, never recorded again (default: "
+                                  f"$ERGOSTAT_STATE_DIR/{OWN}, when it runs as an ergostat daemon)")
+    ap.add_argument("--transcripts", help="copy each watched transcript into this folder (unscrubbed: the owner's "
+                                          "choice), named on its item as its transcript; 'state': the state folder's "
+                                          "sessions/, which the engine reads into claude.* events")
     a = ap.parse_args(argv)
-    w = Watch(Path(os.path.expanduser(a.root)), Path(a.state), a.since, a.most, a.idle, a.progress, a.all)
+    state_dir = os.environ.get("ERGOSTAT_STATE_DIR")
+    own = Path(a.own) if a.own else (Path(state_dir) / OWN if state_dir else None)
+    copies = None
+    if a.transcripts:
+        copies = Path(state_dir) / "sessions" if a.transcripts == "state" and state_dir else Path(a.transcripts)
+    w = Watch(Path(os.path.expanduser(a.root)), Path(a.state), a.since, a.most, a.idle, a.progress, a.all,
+              own=own, transcripts=copies)
     if a.once:
         w.look()
         return 0

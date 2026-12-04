@@ -138,6 +138,20 @@ def tag_of(run: str | None) -> str:
     return (run or f"{time.time_ns():x}")[:8]
 
 
+OWN = "claude-sessions.jsonl"      # the sessions ergostat started: their ids, so Claude Code's watcher never records them again
+
+
+def own(state_dir, sid: str, item: str) -> None:
+    """A session ergostat starts, named before it starts (``OWN`` in the state folder, a line ``{"sid", "item"}``):
+    ``ergostat.claude_watch`` run as this project's daemon reads it, records nothing for that session again and names
+    its item as its subagents' ``parent`` (docs/proposals/claude-code-watch.md section 3)."""
+    try:
+        with open(Path(state_dir) / OWN, "a") as f:
+            f.write(json.dumps({"sid": sid, "item": item}) + "\n")
+    except OSError:
+        pass
+
+
 class Kept:
     """One ``claude -p`` session a run starts, kept as an item: ``started`` before it starts, ``ended`` after."""
 
@@ -154,6 +168,8 @@ class Kept:
         self.shown = "file:" + display_path(self.dest, p)
         self.began = time.time()
         self._stop = None
+        if not keep:
+            own(p.dir, self.sid, item)
 
     def flags(self) -> list[str]:
         return ["--session-id", self.sid]

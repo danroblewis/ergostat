@@ -8,8 +8,20 @@ under `<session>/subagents/workflows/<run>/`, are subagents whose `parent` is th
 a subagent's `prompt` is the first line of its own first message, not looked up in the parent's `Agent` call; the
 whole projects folder is refused unless `--all` is given (so the owner can still choose it); `session.progress` says
 a running one's turns, tokens and cost (tokens as what is new since the last event, since the projection sums them);
-times (`started_at`, `ended_at`) are seconds since the epoch; heads are 300 characters. Not built: `--transcripts`,
-and a session ergostat itself started is not recognised (recorded again if its folder is watched). Originally:
+times (`started_at`, `ended_at`) are seconds since the epoch; heads are 300 characters. Round 3 (the same day):
+`--transcripts DIR` (or `state`: the state folder's `sessions/`, which the engine reads into `claude.*` events) copies
+each watched file as it grows and names the copy as the item's `transcript`; a session ergostat itself started is
+recognised (`sessionlog.Kept` names each one, before it starts, in `claude-sessions.jsonl` in the state folder; the
+watcher, run as the project's daemon, reads it: nothing is recorded for that session again, and its subagents' and
+workflows' `parent` is ergostat's own item). **Formats met on this machine's real folder** (read-only, `--all --since
+30d`: 5,000 sessions, 1,766 subagents, 31 workflows in 27 s; no file failed), each now read and reproduced by hand in
+`tests/test_claude_watch.py`: a workflow's agent sent to the background, which goes on under `subagents/` with the
+same id (one item, both files' turns and cost; it was started twice, the second time with nothing in it); a running
+workflow's live `subagents/workflows/<run>/journal.jsonl` (its agents' labels and phases, and who returned, before the
+end journal is written); `derived-from` lines (a session started by another's subprocess is its child, `parent`; one
+resumed or compacted into a new id says `derived_from` and `derived_via`), `continued-in` (`continued_in`),
+`custom-title` and `agent-name` lines in the transcript, and compactions (`compactions` counted; the compaction's
+summary never taken for the session's `prompt`). Originally:
 **proposal, 2026-12-04**. Split out of [re-entrant-residents.md](re-entrant-residents.md) after its two reviews
 (A12, A13, B6, B9: section 6 here). To be built today only after that proposal's stages 1 to 5, as a prototype at the
 owner's instruction of 2026-12-04; the owner decides. Its page needs no new component (the Bible check:

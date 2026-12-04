@@ -281,3 +281,150 @@ def test_a_first_time_read_late_and_an_inherited_model_are_corrected(tmp_path):
     assert s[-1]["event"] == "session.progress" and s[-1]["data"]["started_at"] == cw._epoch("2026-12-04T10:00:00Z")
     a = [g["data"] for g in got if g["item"] == "session/cc-s2-b123456789"]
     assert a[0]["model"] == "claude-haiku-5-5" and a[-1]["outcome"] == "stopped"
+
+
+# ---- formats met on a real machine's folder (2026-12-04, round 3), each reproduced by hand: no real session's words
+
+def _asst(t: str, mid: str, text: str = "ok", out: int = 100, model: str = "claude-sonnet-5-5") -> str:
+    return _line(type="assistant", timestamp=t, message={"id": mid, "model": model, "content": [{"type": "text",
+                 "text": text}], "usage": {"input_tokens": 5, "output_tokens": out}})
+
+
+def test_a_workflow_agent_sent_to_the_background_is_one_item_of_both_files(tmp_path):
+    """A workflow's agent sent to the background goes on under ``subagents/`` with the same id (its first part under
+    ``subagents/workflows/<run>/``): one item, never a second start with nothing in it; its turns and tokens both
+    files'; its description and phase the workflow's meta; finished when the later meta says so."""
+    root = tmp_path / "P"
+    run = root / "s3" / "subagents" / "workflows" / "wf_def"
+    run.mkdir(parents=True)
+    (root / "s3.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "go"}))
+    (run / "agent-c1234567890.meta.json").write_text(json.dumps(
+        {"agentType": "general-purpose", "description": "build the parser", "spawnDepth": 1, "model": "opus",
+         "workflowPhase": "Build"}))
+    (run / "agent-c1234567890.jsonl").write_text(_asst("2026-12-04T10:00:05Z", "m1", out=300)
+                                                 + _asst("2026-12-04T10:01:00Z", "m2", out=200))
+    top = root / "s3" / "subagents"
+    (top / "agent-c1234567890.meta.json").write_text(json.dumps(
+        {"agentType": "general-purpose", "spawnDepth": 1, "requestShape": "background", "finished": True}))
+    (top / "agent-c1234567890.jsonl").write_text(_asst("2026-12-04T10:02:00Z", "m3", "all built", out=50))
+    w, got = watch(root, tmp_path)
+    w.look()
+    mine = [g for g in got if g["item"] == "session/cc-s3-c123456789"]
+    assert [g["event"] for g in mine] == ["session.started", "session.ran"]
+    st, ran = mine[0]["data"], mine[1]["data"]
+    assert st["description"] == "build the parser" and st["phase"] == "Build" and st["files"] == 2
+    assert st["parent"] == ["session/cc-s3-wf-def"]
+    assert ran["turns"] == 3 and ran["tokens_out"] == 550 and ran["outcome"] == "finished"
+    assert ran["said"] == "all built" and ran["seconds"] == 115.0
+
+
+def test_a_running_workflows_live_journal_names_its_agents_and_says_who_finished(tmp_path):
+    """While a workflow runs, Claude Code writes ``subagents/workflows/<run>/journal.jsonl`` (``launched``, then a
+    ``started`` line per agent with its label and phase, a ``result`` line when it returns): its agents are labelled
+    and phased from it, and one with a result has finished."""
+    root = tmp_path / "P"
+    run = root / "s4" / "subagents" / "workflows" / "wf_live"
+    run.mkdir(parents=True)
+    (root / "s4.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "go"}))
+    for aid in ("d1234567890", "e1234567890"):
+        (run / f"agent-{aid}.meta.json").write_text(json.dumps({"agentType": "workflow", "spawnDepth": 1}))
+        (run / f"agent-{aid}.jsonl").write_text(_asst("2026-12-04T10:00:05Z", f"m-{aid}"))
+    (run / "journal.jsonl").write_text(
+        _line(type="launched")
+        + _line(type="started", key="k1", agentId="d1234567890", label="triage r1", phase="Review")
+        + _line(type="started", key="k2", agentId="e1234567890", label="fix r1", phase="Fix")
+        + _line(type="result", key="k1", agentId="d1234567890", result="(its words)", toolsUsed=[], sessionId="s4"))
+    w, got = watch(root, tmp_path)
+    w.look()
+    first = {g["item"]: g["data"] for g in got if g["event"] == "session.started"}
+    d, e = first["session/cc-s4-d123456789"], first["session/cc-s4-e123456789"]
+    assert (d["label"], d["phase"], e["label"], e["phase"]) == ("triage r1", "Review", "fix r1", "Fix")
+    assert first["session/cc-s4-wf-live"]["agents"] == 2
+    ran = {g["item"] for g in got if g["event"] == "session.ran"}
+    assert "session/cc-s4-d123456789" in ran and "session/cc-s4-e123456789" not in ran
+    assert "(its words)" not in json.dumps(got)        # what an agent returned stays in the journal
+
+
+def test_derived_resumed_compacted_and_titled_sessions(tmp_path):
+    """``derived-from`` (a ``claude -p`` started by another session's subprocess: its child; a resume or a compaction
+    into a new id: said, not made a parent), ``continued-in``, ``custom-title`` and ``agent-name`` lines, and a
+    compaction (its boundary counted; its summary never taken for the session's prompt)."""
+    root = tmp_path / "P"
+    root.mkdir()
+    (root / "aaaa0001.jsonl").write_text(
+        _line(type="user", timestamp="2026-12-04T09:00:00Z", message={"content": "plan the release"})
+        + _asst("2026-12-04T09:00:05Z", "m1")
+        + _line(type="continued-in", timestamp="2026-12-04T09:10:00Z", sessionId="aaaa0001",
+                continuedInSessionId="bbbb0002"))
+    (root / "bbbb0002.jsonl").write_text(
+        _line(type="derived-from", v=1, sessionId="bbbb0002",
+              sessions=[{"type": "claude_code_session", "id": "aaaa0001", "via": "compact", "started": "x"}])
+        + _line(type="user", timestamp="2026-12-04T09:10:01Z", isCompactSummary=True, isVisibleInTranscriptOnly=True,
+                message={"content": "This session is being continued from a previous conversation ..."})
+        + _line(type="user", timestamp="2026-12-04T09:10:02Z", message={"content": "go on with the release"})
+        + _asst("2026-12-04T09:10:05Z", "m2")
+        + _line(type="system", subtype="compact_boundary", timestamp="2026-12-04T09:20:00Z")
+        + _line(type="custom-title", customTitle="Release 1.4", sessionId="bbbb0002")
+        + _line(type="agent-name", agentName="release-lead", sessionId="bbbb0002"))
+    (root / "cccc0003.jsonl").write_text(
+        _line(type="derived-from", v=1, sessionId="cccc0003",
+              sessions=[{"type": "claude_code_session", "id": "bbbb0002", "via": "subprocess", "started": "x"}])
+        + _line(type="user", timestamp="2026-12-04T09:15:00Z", message={"content": "check the notes"})
+        + _asst("2026-12-04T09:15:05Z", "m3"))
+    w, got = watch(root, tmp_path)
+    w.look()
+    first = {g["item"]: g["data"] for g in got if g["event"] == "session.started"}
+    a, b, c = first["session/cc-aaaa0001"], first["session/cc-bbbb0002"], first["session/cc-cccc0003"]
+    assert a["continued_in"] == "session/cc-bbbb0002" and "parent" not in a
+    assert (b["derived_from"], b["derived_via"]) == ("session/cc-aaaa0001", "compact") and "parent" not in b
+    assert b["title"] == "Release 1.4" and b["agent_name"] == "release-lead" and b["compactions"] == 1
+    assert b["prompt"] == "go on with the release"
+    assert (c["derived_via"], c["parent"], c["parent_id"]) == ("subprocess", ["session/cc-bbbb0002"],
+                                                               "session/cc-bbbb0002")
+
+
+def test_a_session_ergostat_started_is_not_recorded_again_and_its_subagents_are_under_it(tmp_path):
+    """ergostat names each session it starts before it starts (sessionlog.Kept → ``claude-sessions.jsonl`` in its
+    state folder): the watcher records nothing for it, and its subagents' parent is ergostat's own item."""
+    from ergostat import sessionlog
+    state = tmp_path / "state"
+    state.mkdir()
+    sid = "f0f0f0f0-0000-4000-8000-000000000001"
+    sessionlog.own(state, sid, "session/desk-login-f0f0f0f0")
+    root = tmp_path / "P"
+    sub = root / sid / "subagents"
+    sub.mkdir(parents=True)
+    (root / f"{sid}.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "x"})
+                                       + _asst("2026-12-04T10:00:05Z", "m1"))
+    (sub / "agent-f1234567890.meta.json").write_text(json.dumps({"agentType": "Explore", "spawnDepth": 1,
+                                                                 "finished": True}))
+    (sub / "agent-f1234567890.jsonl").write_text(_asst("2026-12-04T10:00:07Z", "m2"))
+    got: list = []
+    w = cw.Watch(root, tmp_path / "w.json", 86400.0, 200, 600.0, 60.0, now=time.time, emit=got.append,
+                 own=state / sessionlog.OWN)
+    w.look()
+    items = {g["item"] for g in got}
+    assert not [i for i in items if i == f"session/cc-{sid[:8]}"]
+    assert got[0]["data"]["parent"] == ["session/desk-login-f0f0f0f0"]
+    assert cw.OWN == sessionlog.OWN
+
+
+def test_transcripts_copies_each_file_as_it_grows_and_names_it(tmp_path):
+    """``--transcripts DIR``: each watched file's complete lines copied to ``DIR/<item>.jsonl`` as it grows, never
+    again from the start, and the item's ``transcript`` names the copy; without it nothing is copied."""
+    root = tmp_path / "P"
+    root.mkdir()
+    f = root / "abcd0001.jsonl"
+    f.write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "x"}))
+    dest = tmp_path / "copies"
+    got: list = []
+    w = cw.Watch(root, tmp_path / "w.json", 86400.0, 200, 600.0, 60.0, now=time.time, emit=got.append,
+                 transcripts=dest)
+    w.look()
+    copy = dest / "cc-abcd0001.jsonl"
+    assert got[0]["data"]["transcript"] == f"file:{copy.resolve()}"
+    assert copy.read_text() == f.read_text()
+    with open(f, "a") as fh:
+        fh.write(_asst("2026-12-04T10:00:05Z", "m1") + '{"partial": ')
+    w.look()
+    assert copy.read_text().count("\n") == 2 and "partial" not in copy.read_text()
