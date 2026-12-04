@@ -600,13 +600,14 @@ def _subset(p, spec, snap: dict, item: str | None, kind: str | None) -> dict:
 
 def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str | None = None, parts: set[str] | None = None,
           sub: dict | None = None, want: set[str] | None = None, hide: set[str] | None = None, whole: bool = True,
-          block_parts: set[str] | None = None, process: dict | None = None) -> dict:
+          block_parts: set[str] | None = None, process: dict | None = None, only=None) -> dict:
     """One of the three drawings of the model, of the parts chosen: ``GET /api/graph``'s, and a model query's ``as
     dynamics``, ``as control`` and ``as process`` (modelquery/shapes.py), drawn by the same code. ``parts``: the flat
     model's parts drawn (None: every one); ``whole``: the whole system, folded by its systems from ``system`` (its
     focus); ``sub``: what an item passed through or a projection touches (``_subset``), its marks drawn; ``want``: the
     systems open (None: the default); ``hide``: the systems left out; ``block_parts``: the model's parts
-    (``kind.name``) whose goals' loops the Blocks view draws, each whole; ``process``: the Process view's
+    (``kind.name``) whose goals' loops the Blocks view draws, each whole; ``only``: a model query's narrowed
+    selection the Blocks view draws, those parts alone (blockdiagram.only_kept); ``process``: the Process view's
     ``projections``, ``by`` and ``paths``."""
     m = p.model
     from ..runner import running_pid
@@ -626,7 +627,7 @@ def drawn(live, p, snap: dict, at: float | None, view: str | None, system: str |
     if view == "blocks":                 # the control view: the whole control system as a block diagram
         from ..blockdiagram import diagram
         laws = _laws(p, getattr(m, "spec", None))   # external blocks' identified laws, once fitted (SPEC §12d)
-        g = diagram(m, {**snap, "laws": laws or {}}, want, system, block_parts, hide)
+        g = diagram(m, {**snap, "laws": laws or {}}, want, system, block_parts, hide, only)
         if sub and not g["nodes"]:
             sub["about"]["says"] += ": in no control loop"
         return {**g, "attention": att, **({"subset": sub["about"]} if sub else {})}

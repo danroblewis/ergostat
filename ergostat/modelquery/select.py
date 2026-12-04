@@ -51,6 +51,7 @@ class Selection:
     goals: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     top: bool = False                       # started from the top level ($system there), not from all
+    widened: bool = False                   # a widening step (loops) ran: what it draws is not one goal's alone
 
 
 class _All:
@@ -272,10 +273,40 @@ def goal_loop(g: ModelGraph, model, name: str) -> set[str]:
            f"goal.{name}", *(f"sensor.{s}" for s in lp.sensors), *(f"valve.{v}" for v in lp.valves),
            *(f"flow.{f}" for f in lp.flows), *(f"flow.{f.name}" for f in others),
            *(f"valve.{v.name}" for f in others if (v := model.valve_of(f.name)))}
+    spec = getattr(model, "spec", None)
+    if spec is not None and name in spec.goals:      # (the blocks along it and the long way round, as Blocks draws it)
+        sl = spec.loop(name)
+        ids |= {*(f"block.{b}" for b in [*sl.controllers, *sl.actuators]), *map(str, sl.through),
+                *(f"flow.{v}" for v in [*sl.valves, *sl.disturbances])}
     ids = {x for x in ids if x in g.nodes}
     for x in list(ids):
         ids |= {s for s, e in g.neighbours(x, ("fills",), "in")}
     return ids
+
+
+def loops_through(g: ModelGraph, model, parts: set[str], scope: set[str]) -> set[str]:
+    """``loops``, the widening step (docs/QUERYING.md *Narrowing and widening*): the parts selected and every loop
+    through one of them, by loop membership (never by distance, as ``around``): each goal's control loop
+    (``goal_loop``) holding a selected part, and each feedback loop (the Dynamics diagram's R1, B1) passing through
+    one; within ``scope`` (what the query's start selects, less what ``drop where`` removed). One loop for a goal; for
+    a block, a stock or a flow that several loops share, each of them."""
+    out = set(parts)
+    for n in g.nodes.values():
+        if n.kind == "goal":
+            lp = goal_loop(g, model, n.name)
+            if lp & parts:
+                out |= lp
+    from ..graph import causal_loops
+    for c in causal_loops(model):
+        lp = set()
+        for p in c["parts"]:
+            if p in g.nodes:
+                lp.add(p)
+            elif p.startswith("goal.") and f"controller.{p[5:]}" in g.nodes:
+                lp |= {p, f"controller.{p[5:]}"} & set(g.nodes)
+        if lp & parts:
+            out |= lp
+    return out & scope
 
 
 def feedback_loop(g: ModelGraph, model, name: str) -> set[str] | None:

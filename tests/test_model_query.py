@@ -397,7 +397,7 @@ def same(a: dict, b: dict) -> None:
     ({"view": "dynamics"}, "all | as dynamics"),
     ({"view": "dynamics", "system": "chirp"}, "chirp | as dynamics"),
     ({"view": "dynamics", "internal": "hide"}, "all | drop where internal | as dynamics"),
-    ({"view": "blocks"}, "all | as control"),
+    ({"view": "blocks", "open": "*"}, "all | as control"),          # (all: every loop, its systems open)
     ({"view": "blocks", "system": "modelling"}, "modelling | as control"),
     ({"view": "dynamics", "around": "loop/pending-short"}, "all | goal pending-short | as dynamics"),
     ({"view": "dynamics", "open": "*"}, "all | open all | as dynamics"),
@@ -413,10 +413,13 @@ def test_a_query_draws_what_its_address_drew(chirp, address, text):
                         address.get("system")).endswith(text.rsplit("|", 1)[1].strip())
 
 
-def test_blocks_draws_a_loop_whole_and_says_so(chirp):
-    got = ask(chirp, "chirp | keep stock.tasks-pending | as control")
-    assert got["kind"] == "blocks" and got["nodes"]
-    assert "drawn whole" in got["loops"]["pending-short"]["drawn_whole"]
+def test_blocks_draws_what_is_kept_and_loops_widens_to_the_loop(chirp):
+    got = ask(chirp, "chirp | keep stock.tasks-pending | as control")     # (narrowing: the stock's own blocks alone)
+    assert got["kind"] == "blocks" and got["nodes"] and got["rows"] == [] and got["loops"] == {}
+    whole = ask(chirp, "chirp | keep stock.tasks-pending | loops | as control")   # (widening, said: its loop whole)
+    assert [r["goal"] for r in whole["rows"]] == ["pending-short"] and list(whole["loops"]) == ["pending-short"]
+    drawn = lambda g: {n["id"] for n in g["nodes"] if not n["id"].startswith("term:")}   # noqa: E731  (not the ports)
+    assert drawn(got) < drawn(whole)
 
 
 def test_fold_closes_a_system(chirp):

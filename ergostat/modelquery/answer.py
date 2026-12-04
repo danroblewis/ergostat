@@ -18,7 +18,7 @@ from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
 from .parse import EXPAND, ORDERED, SELECT, Query, QueryError, Step, parse
-from .select import (ALL, Binding, Selection, around, connecting, feedback_loop, goal_loop, number_of, part_of, path,
+from .select import (ALL, Binding, Selection, around, connecting, feedback_loop, goal_loop, loops_through, number_of, part_of, path,
                      prop_of, start_parts, stubs, stuck_of, test, unbound, unfiltered)
 
 ANSWERED = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
@@ -977,8 +977,11 @@ def _where(st: State, s: Step) -> None:
                 if (i, p_) not in reads:
                     reads[(i, p_)] = how[2](a, g.nodes[i])
                 return reads[(i, p_)]
-        st.sel.parts = {i for i in st.sel.parts if test(cond, lambda p_, at, i=i: value(i, p_, at), b,
-                                                         lambda i=i: g.chains.get(i, []))}
+        kept = {i for i in st.sel.parts if test(cond, lambda p_, at, i=i: value(i, p_, at), b,
+                                                lambda i=i: g.chains.get(i, []))}
+        if kept != st.sel.parts:       # (a narrowing step: what it left is what is drawn, never the whole again)
+            st.sel.narrowed = True
+        st.sel.parts = kept
         return
     if st.rows.kind == "field" and not st.rows.rows:   # (a field no item holds yet: nothing to test)
         return
@@ -1123,6 +1126,27 @@ def _unfiltered_steps(steps: list[Step], b) -> list[Step]:
     return out
 
 
+def _widens(steps: list[Step], i: int) -> bool:
+    """``loops`` widens the parts when a drawing (as dynamics, control, process) or a select step follows it; before
+    anything else it lists the feedback loops through them, a row each (rows.loops)."""
+    nxt = steps[i + 1] if i + 1 < len(steps) else None
+    if nxt is None:
+        return False
+    if nxt.name == "as":
+        return nxt.args.get("shape") in VIEWS
+    return nxt.name in SELECT or nxt.name == "loops"
+
+
+def _widen_loops(st: State) -> None:
+    """``loops`` (a widening step): the parts selected and every loop through them (select.loops_through), within
+    what the start selects, less what ``drop where`` removed."""
+    sel = st.sel
+    scope = start_parts(st.g, st.a.spec, sel.start, sel.top, stuck_of(st.a)) - sel.removed
+    sel.parts = loops_through(st.g, st.a.model, sel.parts, scope)
+    sel.widened = True
+    sel.narrowed = True
+
+
 def evaluate(a: Asker, q: Query, values: dict) -> State:
     g = graph_of(a.model)
     b = Binding(values)
@@ -1137,6 +1161,8 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
         s = steps[i]
         if s.name in SELECT:
             _select(st, s)
+        elif s.name == "loops" and st.rows is None and _widens(steps, i):
+            _widen_loops(st)
         elif s.name in EXPAND:
             i += _expand(st, s, steps, i)
         elif s.name == "where":
@@ -1722,22 +1748,6 @@ def _flat(g: ModelGraph, ids) -> set[str]:
     return {g.nodes[i].name for i in ids if g.nodes[i].kind in FLAT}
 
 
-def _spec_parts(g: ModelGraph, a: Asker, ids) -> set[str]:
-    out = set()
-    for i in ids:
-        n = g.nodes[i]
-        if n.kind in SPEC_PARTS:
-            out.add(i)
-        elif n.kind == "valve":
-            out |= {f"flow.{n.props.get('flow')}", *([f"block.{n.props['agent']}"] if n.props.get("agent") else [])}
-        elif n.kind == "sensor":
-            m = n.props.get("measures")
-            out |= {f"{k}.{m}" for k in ("stock", "flow", "auxiliary")}
-        elif n.kind in ("goal", "controller") and n.name in (a.spec.goals if a.spec else {}):
-            out.add(str(a.spec.goals[n.name].of))
-    return out
-
-
 def as_drawing(st: State, shape: str, at, values: dict) -> dict:
     """The selected parts drawn by the code that draws GET /api/graph (web/server.py ``drawn``)."""
     if st.rows is not None:
@@ -1770,8 +1780,11 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         want = {"*"}
     elif sel.open_ is not None:
         want = set(sel.open_)
+    every = view == "blocks" and system is None and not sel.top and spec is not None   # (all | as control)
+    if want is None and every and not sel.folded:
+        want = {"*"}                      # all | as control: every loop of the model, its systems open
     if sel.folded and spec is not None:
-        base = want if want is not None else default_open(spec, system)
+        base = want if want is not None else set(spec.systems) if every else default_open(spec, system)
         base = set(spec.systems) if "*" in base else base
         want = base - sel.folded
     whole = not sel.narrowed
@@ -1781,23 +1794,34 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         parts = _flat(g, deep - sel.removed)
     elif not whole:
         parts = _flat(g, sel.parts)
-    block_parts = None if whole else _spec_parts(g, a, sel.parts)
+    goals_in = [n for n in dict.fromkeys([*sel.goals, *(spec.goals if spec is not None else ())])
+                if f"goal.{n}" in sel.parts]            # the goals the steps left, those a goal step named first
+    only = None                                         # (Blocks: what a narrowing step left, and nothing else)
+    if view == "blocks" and (not whole or sel.removed):
+        cut_from = sel.parts if not whole else (set(g.nodes) if system is None else
+                                                {n for n, ch in g.chains.items() if system in ch}) - sel.removed
+        only = (cut_from, {n for n in (spec.goals if spec is not None else ()) if f"goal.{n}" in cut_from},
+                set(g.nodes), whole)
     got = drawn(a.live, a.p, a.snap, a.until if a.past else None, view, system=system, parts=parts, sub=st.sub,
-                want=want, hide=hide, whole=whole, block_parts=block_parts)
+                want=want, hide=hide, whole=whole, only=only)
     cut = stubs(g, sel) if sel.narrowed or sel.dropped_edges else []
     if view == "dynamics":
         got = _dropped_edges(got, sel.dropped_edges)
         if sel.cut and sel.narrowed:      # (the addresses' own selections drawn as they drew them)
             got = _stubbed(got, g, cut)
         got = _readable(got, g, sel, spec, a)
-    if view == "blocks" and block_parts is not None and spec is not None:
-        _whole_loops(got, spec, block_parts)
     if view == "blocks" and spec is not None:     # each goal's loop as one textbook row (the drawing's layout: row)
         from .control import loop_rows
-        rows = loop_rows(a, g, sel.goals, system, top=sel.top)
-        if not sel.goals and (sel.narrowed or sel.removed or sel.internal):   # (the goals the steps left, not all)
-            rows = [r for r in rows if f"goal.{r.get('goal')}" in sel.parts]
+        if sel.narrowed:                           # (the goals the steps left: never one they did not)
+            rows = loop_rows(a, g, goals_in, system, top=sel.top) if goals_in else []
+            got = {**got, "loops": {k: v for k, v in (got.get("loops") or {}).items() if k in goals_in}}
+        else:
+            rows = loop_rows(a, g, None, system, top=sel.top)
+            if sel.removed or sel.internal:
+                rows = [r for r in rows if f"goal.{r.get('goal')}" in sel.parts]
         got = {**got, "rows": rows}
+        if sel.goals and sel.narrowed and not sel.widened and rows:
+            got["layout"] = "row"                  # (centred on goals: drawn as their rows unless the panel says)
     if hide and not got.get("nodes") and not got.get("subset"):    # (never "the model is empty": modelling's is left out)
         got = {**got, "subset": {"says": "No part of your own model here yet: modelling's own upkeep is left out "
                                          "(Diagrams draws it, as a box of its own)"}}
@@ -2107,22 +2131,6 @@ def _stubbed(got: dict, g: ModelGraph, cut: list[dict]) -> dict:
         edges.append({"id": f"connector:{a_}->{b_}~cut", "source": a_, "target": b_, "kind": "connector", "from": a_,
                       "to": b_, "loops": [], "causal": [], "cut": True})
     return {**got, "nodes": nodes, "edges": edges}
-
-
-def _whole_loops(got: dict, spec, chosen: set[str]) -> None:
-    """Blocks draws every loop a selected part belongs to whole, and says so under it."""
-    from ..blockdiagram import loop_parts
-    said = []
-    for gname, lp in (got.get("loops") or {}).items():
-        if gname not in spec.goals:
-            continue
-        mine = loop_parts(spec, gname)
-        k = len(mine & chosen)
-        if k and k < len(mine):
-            lp["drawn_whole"] = f"drawn whole: {k} of its {len(mine)} parts were selected"
-            said.append(f"{gname}: {lp['drawn_whole']}")
-    if said:
-        got["said"] = [*got.get("said", []), *said]
 
 
 MEASURES = ("number", "duration")         # a pivot's measures, and the columns points pair

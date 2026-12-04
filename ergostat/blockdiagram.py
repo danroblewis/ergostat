@@ -1885,10 +1885,39 @@ def loop_parts(spec: Spec, goal: str) -> set[str]:
             *(f"flow.{v}" for v in [*lp.valves, *lp.disturbances]), *(s.rsplit(".", 1)[0] for s in lp.sensors)}
 
 
+def _drawn_part(nid: str, n: dict, known: set[str]) -> str | None:
+    """The model part (``kind.name``) a node of the block diagram stands for, or None: one that stands for a loop's own
+    signal (its sum, its reference, an implied controller), which is drawn with its goal's loop."""
+    if nid.startswith("blk:"):
+        b = f"block.{nid[4:]}"
+        return b if b in known else None
+    if nid.startswith(("psum:", "gen:")):          # (a stock's sum and its generator: drawn with its stock)
+        return nid.split(":", 1)[1]
+    return n.get("part")
+
+
+def only_kept(d, parts: set[str], goals: set[str], known: set[str]) -> set[str]:
+    """The nodes of a narrowed selection (a model query's, docs/QUERYING.md *Narrowing and widening*): a node standing
+    for a model part when that part is selected, and a loop's own signals (sum, reference, implied controller) when its
+    goal is. Never a part the selection does not hold: what a loop shares with another brings no other loop."""
+    keep = set()
+    for nid, n in d.nodes.items():
+        part = _drawn_part(nid, n, known)
+        if part is not None:
+            if part in parts:
+                keep.add(nid)
+        elif goals & set(n.get("loops") or ()):
+            keep.add(nid)
+    return keep
+
+
 def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focus: str | None = None,
-            parts: set[str] | None = None, hide: set[str] | None = None) -> dict:
+            parts: set[str] | None = None, hide: set[str] | None = None,
+            only: tuple[set[str], set[str], set[str], bool] | None = None) -> dict:
     """The control system of a model as a block diagram, folded by its systems; given ``parts`` (what an item passed
-    through, or what a kind touches), only the control loops those meet, each whole, in its systems' frames."""
+    through, or what a kind touches: GET /api/graph's), only the control loops those meet, each whole, in its systems'
+    frames. Given ``only`` (a model query's narrowed selection: its parts, the goals among them, every part id the model
+    has, and whether it is the whole system less what ``drop where`` removed, folded as the whole is), only the nodes standing for those parts (only_kept), never a loop it did not select."""
     spec = spec_of(model)
     if spec is None:
         return {"kind": "blocks", "nodes": [], "edges": [], "frames": [], "open": [], "focus": focus, "tree": {}}
@@ -1902,6 +1931,10 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
         fed = {w["target"] for w in d.wires if w["source"] in keep}       # (a stock's sum: between its flows and it)
         keep |= fed & {w["source"] for w in d.wires if w["target"] in keep}
         open_, focus = {s for nid in keep for s in spec.chain(d.nodes[nid].get("system"))}, None
+    elif only is not None:              # (whole: what drop where left, folded as the whole system is)
+        keep = only_kept(d, *only[:3])
+        if not only[3]:
+            open_, focus = {s for nid in keep for s in spec.chain(d.nodes[nid].get("system"))}, None
     g = fold(d, open_, focus, keep, hide)
     loops = {}
     for name, lp in (snap or {}).get("loops", {}).items():
