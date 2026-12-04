@@ -240,15 +240,12 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
     sets = {c: core[c] for c in names if len(core[c]) >= 2}
     tested = test(sets, U, pairs(sets))
     kept = {k for k, e in tested.items() if e["kept"]}
-    periodic = _periodic(rows, times, cls, subj, names)
     d = DSU()
     for c in names:
         d.find(c)
     for a, b in kept:
-        if (b, a) in kept and periodic.get(a) == periodic.get(b):
-            d.union(a, b)                              # contained both ways: one kind of object (never a metric
-            #                                            series with a lifecycle's events: a reading names the object
-            #                                            it measures, it is not one of its events: invariant 10)
+        if (b, a) in kept:
+            d.union(a, b)                              # contained both ways: one kind of object
     # one lifecycle cut by the record read (the flags created in it mostly not done yet, those done in it mostly
     # created before it): few values shared, and no chance test can show it; one source, keyed by one domain, values of
     # one shape (infer.lifecycle_kin)
@@ -286,8 +283,7 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
         if not outs:
             continue
         _, h, e = max(outs, key=lambda x: (x[0], -len(dom[x[1]]), x[1]))
-        if own_life(rows, cls, groups[g], core) or (all(periodic.get(c) for c in groups[g]) and
-                                                     not all(periodic.get(c) for c in groups[h])):
+        if own_life(rows, cls, groups[g], core):
             relations.append({"from": g, "to": h, "contained": e["contained"], "p": e["p"], "shared": e["shared"]})
         else:
             merge.append((g, h))
@@ -303,23 +299,6 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
             rel.append({**r, "from": a, "to": b})
     ev = [{"a": a, "b": b, **e} for (a, b), e in tested.items() if e["significant"]]
     return {"groups": dict(out), "tests": ev, "relations": rel}
-
-
-def _periodic(rows, times, cls: dict, subj: dict, names: list) -> dict:
-    """Each class a metric series (``infer.is_reading``: many events an object at a steady interval), by its own key."""
-    from .infer import ident, is_reading
-    out = {}
-    for c in names:
-        per = defaultdict(list)
-        for i in cls.get(c) or []:
-            try:
-                v, rest = ident(rows[i], subj[c])
-            except Exception:                              # noqa: BLE001  (a key it cannot read: not a series)
-                continue
-            if v is not None:
-                per[(v,) + tuple(rest)].append(i)
-        out[c] = bool(per) and is_reading(rows, times, per)
-    return out
 
 
 def _shape(vals: set, value_shape) -> str:
