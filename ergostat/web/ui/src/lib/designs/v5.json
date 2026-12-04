@@ -441,13 +441,14 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | inbox | where state = waiting | sort asked | as decisions"
+      "model": "($slice; all) | inbox | where state = waiting | sort asked | as decisions"
      },
      "repeat": "row",
      "draw": {
       "answer": "inbox",
       "empty": "Nothing waits for you. Under accept: all, what the judge and the model-reviewer pass is written by policy and recorded on Events; an unexplained-events item the reviewer turns away twice comes here."
-     }
+     },
+     "why": "a union: every decision waiting for you, the whole Inbox (ergostat's own modelling's included), not only those about this system's parts"
     }
    ]
   },

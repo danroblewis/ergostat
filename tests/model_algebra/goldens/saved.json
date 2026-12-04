@@ -417,48 +417,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | attention | where group != waiting | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "table",
-    "parts": 3,
-    "of": "attention",
-    "rows": 3,
-    "total": 3,
-    "columns": [
-     "group",
-     "heading",
-     "level",
-     "word",
-     "what",
-     "about",
-     "link",
-     "says",
-     "stops at",
-     "stops at link",
-     "acting",
-     "diagnosis in",
-     "modelling",
-     "system",
-     "from"
-    ],
-    "ids": [
-     "housekeeping",
-     "stuck"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | attention | where group != waiting | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "$slice | blocks ai | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > AI"
@@ -2332,47 +2290,6 @@
    },
    "unstable": [],
    "rewrite": "$slice | goals | show state, keeps, value, how far, times off, off since | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "$slice | inbox | where state = waiting | sort asked | as decisions",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query",
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > inbox > panels > query",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > inbox > panels > query",
-    "ergostat/web/ui/src/lib/designs/v5.json: pages > inbox > panels > query"
-   ],
-   "page": "inbox",
-   "today": {
-    "shape": "table",
-    "parts": 54,
-    "of": "inbox",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "state",
-     "type",
-     "subject",
-     "from",
-     "age",
-     "fields",
-     "asked",
-     "title",
-     "verbs",
-     "root"
-    ],
-    "ids": [
-     "ergostat.inbox/change/c9d2e1",
-     "ergostat.inbox/change/d4e8a7"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "$slice | inbox | where state = waiting | sort asked | as decisions",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -6107,6 +6024,48 @@
    "rewrite_today": "same"
   },
   {
+   "query": "($slice; $system) | attention | where group != waiting | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "attention",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "group",
+     "heading",
+     "level",
+     "word",
+     "what",
+     "about",
+     "link",
+     "says",
+     "stops at",
+     "stops at link",
+     "acting",
+     "diagnosis in",
+     "modelling",
+     "system",
+     "from"
+    ],
+    "ids": [
+     "housekeeping",
+     "stuck"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; $system) | attention | where group != waiting | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "($slice; all | about $item) | as control",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.inbox > panels > query"
@@ -8282,245 +8241,40 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all) | blocks alarm | as table",
+   "query": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > alarms raised"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > inbox > panels > query",
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > inbox > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > inbox > panels > query",
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > inbox > panels > query"
    ],
-   "page": "overview",
+   "page": "inbox",
    "today": {
     "shape": "table",
-    "parts": 0,
-    "of": "parts",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | blocks alarm | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | blocks failing | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > agents failing"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": [
-     "block.stopper"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | blocks failing | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | daemons alarm | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > daemons down"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 0,
-    "of": "parts",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | daemons alarm | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | projection ergostat.fault | items | where state = open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > faults"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
+    "parts": 171,
+    "of": "inbox",
+    "rows": 2,
+    "total": 2,
     "columns": [
      "id",
      "state",
-     "first",
-     "last"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | projection ergostat.fault | items | where state = open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | projections | where name = ergostat.inbox | show name, title, objects, open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > inbox"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "name",
+     "type",
+     "subject",
+     "from",
+     "age",
+     "fields",
+     "asked",
      "title",
-     "objects",
-     "open",
-     "via"
+     "verbs",
+     "root"
     ],
     "ids": [
-     "projection.ergostat.inbox"
+     "ergostat.inbox/change/c9d2e1",
+     "ergostat.inbox/change/d4e8a7"
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all) | projections | where name = ergostat.inbox | show name, title, objects, open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | projections | where name = ergostat.run | show name, title, open, arrived | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > runs"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "name",
-     "title",
-     "open",
-     "arrived",
-     "via"
-    ],
-    "ids": [
-     "projection.ergostat.run"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | projections | where name = ergostat.run | show name, title, open, arrived | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > modelling"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 5,
-    "of": "parts",
-    "rows": 5,
-    "total": 5,
-    "columns": [
-     "id",
-     "name",
-     "title",
-     "objects",
-     "open",
-     "via"
-    ],
-    "ids": [
-     "projection.ergostat.finding",
-     "projection.ergostat.model-change",
-     "projection.ergostat.modelling-request",
-     "projection.ergostat.steptest",
-     "projection.ergostat.unexplained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all) | sensors | where health = failing | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > sensors failing"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 0,
-    "of": "parts",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "($slice; all) | sensors | where health = failing | as table",
+   "rewrite": "($slice; all) | inbox | where state = waiting | sort asked | as decisions",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -8753,6 +8507,64 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | blocks alarm | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > alarms raised"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | blocks alarm | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | blocks failing | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > agents failing"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | blocks failing | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | blocks | drop ($slice) | show name, system, rung | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > says > query"
@@ -8836,6 +8648,34 @@
    },
    "unstable": [],
    "rewrite": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | daemons alarm | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > daemons down"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | daemons alarm | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9463,6 +9303,159 @@
    },
    "unstable": [],
    "rewrite": "all | projection ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.fault | items | where state = open | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > faults"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "state",
+     "first",
+     "last"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | projection ergostat.fault | items | where state = open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = ergostat.inbox | show name, title, objects, open | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > inbox"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "name",
+     "title",
+     "objects",
+     "open"
+    ],
+    "ids": [
+     "projection.ergostat.inbox"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = ergostat.inbox | show name, title, objects, open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = ergostat.run | show name, title, open, arrived | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > runs"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "name",
+     "title",
+     "open",
+     "arrived"
+    ],
+    "ids": [
+     "projection.ergostat.run"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = ergostat.run | show name, title, open, arrived | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > modelling"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 5,
+    "of": "parts",
+    "rows": 5,
+    "total": 5,
+    "columns": [
+     "id",
+     "name",
+     "title",
+     "objects",
+     "open"
+    ],
+    "ids": [
+     "projection.ergostat.finding",
+     "projection.ergostat.model-change",
+     "projection.ergostat.modelling-request",
+     "projection.ergostat.steptest",
+     "projection.ergostat.unexplained"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | sensors | where health = failing | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > sensors failing"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | sensors | where health = failing | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

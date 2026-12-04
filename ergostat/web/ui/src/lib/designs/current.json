@@ -229,17 +229,17 @@
       {
        "id": "inbox",
        "group": "Modelling",
-       "model": "($slice; all) | projections | where name = ergostat.inbox | show name, title, objects, open | as table"
+       "model": "all | projections | where name = ergostat.inbox | show name, title, objects, open | as table"
       },
       {
        "id": "modelling",
        "group": "Modelling",
-       "model": "($slice; all) | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
+       "model": "all | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table"
       },
       {
        "id": "runs",
        "group": "Health",
-       "model": "($slice; all) | projections | where name = ergostat.run | show name, title, open, arrived | as table"
+       "model": "all | projections | where name = ergostat.run | show name, title, open, arrived | as table"
       }
      ],
      "draw": {
@@ -257,7 +257,7 @@
       "hide_zero": true,
       "empty": "Nothing is on the record here in the window."
      },
-     "why": "a union: its Modelling and Health groups count ergostat's own projections (the Inbox, model changes, runs), which the system's slice does not hold"
+     "why": "its Modelling and Health groups read the whole model, ergostat's own projections (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
     },
     {
      "kind": "stat",
@@ -270,31 +270,31 @@
        "id": "alarms",
        "name": "alarms raised",
        "href": "goals",
-       "model": "($slice; all) | blocks alarm | as table"
+       "model": "all | blocks alarm | as table"
       },
       {
        "id": "faults",
        "name": "faults",
        "href": "/ergostat.fault?var-state=open",
-       "model": "($slice; all) | projection ergostat.fault | items | where state = open | as table"
+       "model": "all | projection ergostat.fault | items | where state = open | as table"
       },
       {
        "id": "daemons",
        "name": "daemons down",
        "href": "agents",
-       "model": "($slice; all) | daemons alarm | as table"
+       "model": "all | daemons alarm | as table"
       },
       {
        "id": "sensors",
        "name": "sensors failing",
        "href": "goals",
-       "model": "($slice; all) | sensors | where health = failing | as table"
+       "model": "all | sensors | where health = failing | as table"
       },
       {
        "id": "agents",
        "name": "agents failing",
        "href": "agents",
-       "model": "($slice; all) | blocks failing | as table"
+       "model": "all | blocks failing | as table"
       }
      ],
      "draw": {
@@ -302,7 +302,7 @@
       "hide_zero": true,
       "empty": "No alarm, fault, failing sensor or daemon down."
      },
-     "why": "a union: the whole model's health, ergostat's own blocks, daemons and engine faults included, beside the system's"
+     "why": "its Modelling and Health groups read the whole model, ergostat's own projections (the Inbox, model changes, runs) and blocks included, which the system's slice does not hold; written from all, not as a union, since a union's rows say which member each came by (via) and a stat would draw that word"
     },
     {
      "id": "dynamics",
@@ -843,7 +843,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | attention | where group != waiting | as table"
+      "model": "($slice; $system) | attention | where group != waiting | as table"
      },
      "draw": {
       "columns": [
@@ -888,7 +888,8 @@
       "group_head": "{heading}",
       "flex": "says",
       "empty": "Nothing needs attention: no goal is stuck or correcting, nothing to tidy."
-     }
+     },
+     "why": "a union: everything in this system that needs attention (its agents' faults too), beside its goals"
     },
     {
      "id": "states",
@@ -1768,7 +1769,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | inbox | where state = waiting | sort asked | as decisions"
+      "model": "($slice; all) | inbox | where state = waiting | sort asked | as decisions"
      },
      "repeat": "row",
      "draw": {
@@ -1776,7 +1777,8 @@
       "why": "root",
       "link": "entry",
       "empty": "Nothing waits for you."
-     }
+     },
+     "why": "a union: every decision waiting for you, the whole Inbox (ergostat's own modelling's included), not only those about this system's parts"
     },
     {
      "id": "states",
