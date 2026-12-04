@@ -637,11 +637,14 @@ def session_kind() -> ItemKind:
     """Every AI session a run starts (``ergostat session``): its transcript, shown as the conversation, its cost and turns.
     Built in so that an ``ai`` block's sessions are items without the model declaring a projection for them."""
     on = {"session.started": "running", "session.ran": "ran", "session.failed": "failed", "session.lost": "lost"}
-    return ItemKind(SESSION, f"{SESSION}/*", list(SESSION_STATES), on, ["role", "model", "turns", "cost_usd", "seconds"],
+    k = ItemKind(SESSION, f"{SESSION}/*", list(SESSION_STATES), on, ["role", "model", "turns", "cost_usd", "seconds"],
                     {"transcript": "claude-session"}, None,
                     "an AI session a run started: its conversation, model, turns and cost (built in)",
                     fold={"messages": "append", "tool_calls": "append", "tool_results": "append", "thinking": "append",
                           "tokens_in": "sum", "tokens_out": "sum"}, finished=["ran", "failed", "lost"], lost=["failed", "lost"])
+    # a session's parent session (a subagent's, or a workflow's agent's: ergostat/claude_watch.py), its inverse subagents
+    k.relations = {"parent": Relation("parent", [SESSION], inverse="subagents")}
+    return k
 
 
 INBOX = "ergostat.inbox"            # the built-in projection: each thing the inbox asked of a person (SPEC §12o)

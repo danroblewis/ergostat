@@ -1,0 +1,93 @@
+# Claude Code's own sessions, subagents and workflows
+
+Ergostat watching **Claude Code** itself: each session in one project folder, each subagent it spawned (and each that
+a subagent spawned), and each workflow run with its phases and agents, as items you can open, query and count
+([docs/proposals/claude-code-watch.md](../../docs/proposals/claude-code-watch.md)). Built on 2026-12-04 as a prototype
+ahead of the owner's approval, at the owner's instruction; the owner decides.
+
+It is a **measurement**: sensors and a collector, no goal, no valve. Nothing here acts on Claude Code.
+
+## What it reads, and what it keeps
+
+`python -m ergostat.claude_watch --root DIR` reads one Claude Code project folder **read-only** (it never writes
+there), each file from where it left off (its place kept in `--state`):
+
+| Claude Code writes | The item it becomes |
+|---|---|
+| `<folder>/<session>.jsonl` | `session/cc-<sid8>`: `observed_as: claude-code`, its title, workdir, model |
+| `<session>/subagents/agent-<id>.meta.json` and `.jsonl` | `session/cc-<sid8>-<agent10>`: `observed_as: subagent`, `parent` (the session, or at depth 2 the subagent that spawned it), `depth`, `agent_type`, `description`, `model`, `prompt` (its first line) |
+| `<session>/workflows/wf_*.json` (a workflow's journal) | `session/cc-<sid8>-wf-<run8>`: `observed_as: workflow`, its name, `phases`, `agents` |
+| `<session>/subagents/workflows/<run>/agent-*` | a subagent whose `parent` is the workflow, with its `phase` and `label` |
+
+Each is `session.started` (`how: observed`) when first seen and `session.ran` when it ended (a subagent whose meta
+says finished, a workflow whose journal says so, or a file that has not grown for `--idle`), with `turns`, `tokens_in`,
+`tokens_out`, `cost_usd`, `seconds`, `outcome` and `said` (its last words, 300 characters). The cost is an
+**estimate** from each assistant message's tokens (`costs/prices.py`); it is charged to no budget, since ergostat ran
+none of it. A session that grows again is `session.started` again (`how: again`).
+
+**It copies no transcript.** Only the tree, the tokens, the cost and two short heads (the first line of a prompt, the
+last words). Your sessions may hold pasted keys or a client's name: those stay in Claude Code's files. Still, the heads
+land in your ergostat record: point it at a project whose prompts you are content to keep there.
+
+**Bounds.** `--root` is one project's folder; Claude Code's whole `~/.claude/projects` folder is refused unless you add
+`--all`. `--since 2d` (sessions whose files changed in the last two days) and `--most 200` (sessions, the newest). Its
+first look at a busy project reads every recent transcript once (here: 558 MB in about 5 s); after that only new lines.
+
+The `parent` relation (its inverse `subagents`) is built into the session projection, so a session's page and the
+model query follow it: `all | item session/cc-5e551011 | items | follow subagents`.
+
+## Running it on the made-up folder
+
+```sh
+cp -R /path/to/ergostat/examples/claude-code-watch /tmp/ccw && cd /tmp/ccw
+victoria-metrics -storageDataPath=/tmp/ccw-vm -httpListenAddr=127.0.0.1:18461 &
+export ERGOSTAT_HOME=/tmp/ccw-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18461
+uv run --project /path/to/ergostat ergostat run --foreground --port 18796
+```
+
+`play` (a program block, every 5 s) writes `sim/state/projects/demo/` a few lines at a time, about two minutes of a
+session's life at four times speed: a session asks three reviewers (subagents, depth 1); the second reviewer spawns a
+fourth to check the numbers (depth 2); the third reviewer never finishes; then a workflow, *build-pipeline*, runs two
+phases with three agents. Nothing in it is from a real session. Open http://127.0.0.1:18796 and look at
+**Subagents** in the nav bar:
+
+- *Now*: how many sessions, subagents and workflows are running or ran, and what they spent;
+- *Sessions*: each session seen (a row opens its page: its subagents follow from it);
+- *Fan-out*: how many each parent spawned and what they spent; *Spent under each parent*, the same as bars;
+- *Subagents, newest first*: its parent, depth, what it was asked, its model, how it ended, turns, time, cost;
+- *Workflows* and *A workflow's agents by phase*.
+
+Each panel's menu has **Open in Query**, to ask more (`... | where depth = 2`, `... | sum cost_usd by model`).
+After two quiet minutes (`--idle 2m`) the unfinished reviewer and the session itself are recorded as ended, `outcome:
+idle`. Delete `sim/state/` to play it again.
+
+## Running it on your own sessions (read-only)
+
+Point `--root` at **one** of your project folders, in place of the made-up one, and keep its state beside your copy:
+
+```sh
+cp -R /path/to/ergostat/examples/claude-code-watch /tmp/mine && cd /tmp/mine
+ls ~/.claude/projects/                       # one folder per project: -Users-you-yourproject
+```
+
+In `ergostat.yaml`, delete the `play` block and change the watcher's line to:
+
+```yaml
+      run: python3 -m ergostat.claude_watch --root ~/.claude/projects/-Users-you-yourproject --state .state/watch.json --since 2d --most 200
+```
+
+Then run it as above, with an `ERGOSTAT_HOME` of its own (never one you use for anything else) and your own free
+ports. Or try the watcher alone first, printing what it would record and writing nothing but its state file:
+
+```sh
+uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.claude/projects/-Users-you-yourproject \
+  --state /tmp/watch.json --once | head
+```
+
+## Tests
+
+`tests/test_claude_watch.py`, on the made-up folder (`sim/play.py`), no AI: the tree (depth 1 under the session, depth
+2 under its subagent, a workflow's agents under the workflow), prices and outcomes, nothing recorded twice, a grown
+file read on from where it was, quiet past `--idle` ending and growth starting again, no transcript copied, the whole
+projects folder refused without `--all`, `--most`, the example's `check` and every panel's query, and `follow
+subagents`.

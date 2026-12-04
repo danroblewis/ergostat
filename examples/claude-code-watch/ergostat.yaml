@@ -1,0 +1,137 @@
+# Claude Code's own sessions, their subagents and workflows, as session items (docs/proposals/claude-code-watch.md).
+# README.md says what it shows, and how to point it at one of your own project folders (read-only).
+# A measurement of a part of the world nothing here acts on: sensors only, no goal, no valve.
+name: claude-code-watch
+
+agents:
+  watcher:
+    kind: program
+    description: "reads one Claude Code project folder, read-only (python -m ergostat.claude_watch)"
+  sim:
+    kind: program
+    description: "plays a made-up Claude Code project folder as if its sessions were running"
+
+stocks:
+  subagents-running:
+    unit: sessions
+    description: Claude Code subagents running now (workflows' agents too)
+    sensor: {projection: session, state: running, where: {observed_as: subagent}, every: 30s}
+
+flows:
+  subagents-started:
+    to: subagents-running
+    description: "a disturbance: subagents Claude Code spawned, which nothing here controls"
+    sensor: {projection: session, entering: running, where: {observed_as: subagent}}
+  subagents-finished:
+    from: subagents-running
+    description: subagents that ended (finished, or quiet past --idle)
+    sensor: {projection: session, entering: ran, where: {observed_as: subagent}}
+
+blocks:
+  play:
+    type: program
+    agent: sim
+    description: "the world, not a valve: writes the made-up folder sim/state/projects/demo a few lines at a time"
+    run: python3 sim/play.py
+    every: 5s
+  watch:
+    type: program
+    agent: watcher
+    description: "Claude Code's sessions, subagents and workflows, as session items (read-only)"
+    daemon:
+      # your own: --root ~/.claude/projects/<one project's folder> --state .state/watch.json (README.md)
+      run: python3 -m ergostat.claude_watch --root sim/state/projects/demo --state sim/state/watch.json --idle 2m --progress 20s
+
+dashboards:
+  subagents:
+    title: Claude Code's sessions, subagents and workflows
+    nav: Subagents
+    panels:
+      - name: Now
+        note: "observed, never run by ergostat: ai, observed (their cost an estimate from their tokens, charged to no budget)"
+        query: {model: "all | projection session | items | where observed_as | count, sum cost_usd by observed_as, state | as table"}
+        draw:
+          columns:
+            - {name: observed_as, title: what}
+            - state
+            - {name: count, format: number}
+            - {name: sum cost_usd, title: spent, format: number, unit: USD}
+        size: full
+        fit: true
+      - name: Sessions
+        note: "each Claude Code session seen; a row opens it, with its subagents"
+        query: {model: "all | projection session | items | where observed_as = claude-code | show id, title, state, turns, cost_usd, started_at | sort -started_at | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - title
+            - state
+            - {name: turns, format: number}
+            - {name: cost_usd, title: spent, format: number, unit: USD}
+            - {name: started_at, title: started, format: time}
+        size: full
+        fit: true
+      - name: Fan-out
+        note: "how many each session, subagent or workflow spawned, and what they spent"
+        query: {model: "all | projection session | items | where parent_id | count, sum cost_usd by parent_id | sort -count | as table"}
+        draw:
+          columns:
+            - {name: parent_id, title: parent, format: link, to: item}
+            - {name: count, title: spawned, format: number}
+            - {name: sum cost_usd, title: they spent, format: number, unit: USD}
+        size: m
+        fit: true
+      - name: Spent under each parent
+        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars"}
+        size: m
+      - name: Subagents, newest first
+        note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, how it ended"
+        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, state, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - {name: parent_id, title: parent, format: link, to: item}
+            - {name: depth, format: number}
+            - description
+            - model
+            - state
+            - {name: outcome, none: ""}
+            - {name: turns, format: number}
+            - {name: seconds, format: duration}
+            - {name: cost_usd, title: spent, format: number, unit: USD}
+            - {name: started_at, title: started, format: time}
+        size: full
+        fit: true
+      - name: Workflows
+        note: "each workflow run, its phases and its agents (each a subagent whose parent is the workflow)"
+        query: {model: "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, state, outcome, seconds, said | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - workflow
+            - {name: phases, format: list}
+            - {name: agents, format: number}
+            - state
+            - {name: outcome, none: ""}
+            - {name: seconds, format: duration}
+            - {name: said, title: summary}
+        size: full
+        fit: true
+      - name: A workflow's agents by phase
+        query: {model: "all | projection session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - workflow
+            - phase
+            - label
+            - state
+            - {name: outcome, none: ""}
+            - {name: seconds, format: duration}
+            - {name: cost_usd, title: spent, format: number, unit: USD}
+        size: full
+        fit: true
