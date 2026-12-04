@@ -501,6 +501,7 @@ def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_p
     assert flow["to"] == "lb-access-recorded" and 'ergostat_events_total{source="lb-feed",type="lb.access"}' in \
         flow["sensor"]["query"]["promql"]
     aux = next(e for e in rd["raw"]["edit"] if e["add"] == "auxiliaries")
+    assert aux["name"] == "aws-rds-cpuutilization-average-reading"   # (the series' own name is its collector's)
     assert aux["set"]["exogenous"] is True and 'ergostat_sensor="rds-feed"' in aux["set"]["sensor"]["query"]["promql"]
     assert rd["families"] == [["rds-feed", "aws.metricstream"]] and rd["raw"]["dynamics"]
     assert rd["stocks"] == ["aws-metricstream-readings-recorded"]     # its deliveries counted: the judge can replay it

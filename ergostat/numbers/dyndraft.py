@@ -742,7 +742,7 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
             continue
         auxes = []
         for s in names[:READINGS_MOST]:
-            a = name_of(s.replace("_", "-"))
+            a = name_of(s.replace("_", "-"), "reading")     # (never the series' own name: the model's metrics take it)
             if a in spec.auxiliaries or a in spec.stocks or a in spec.flows:
                 continue
             auxes.append({"name": a, "set": {
