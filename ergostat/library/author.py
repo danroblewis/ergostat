@@ -446,7 +446,7 @@ def verdict(ran: dict) -> list[str]:
     if not ran.get("items"):
         says.append("no items were recorded")
     for b, v in ran.get("blocks", {}).items():
-        if v["type"] not in ("program", "ai", "person"):
+        if v["type"] not in ("program", "ai", "person", "emit"):
             continue
         if v["failed"]:
             says.append(f"block {b} failed: {v['failed'][0]}")

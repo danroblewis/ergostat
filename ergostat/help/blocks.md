@@ -40,6 +40,10 @@ Many sensors reading one service on short schedules, or a block taking many item
 long-lived program instead of a process each: `daemon:` in place of `run:` (SPEC §9.7; how to write one, in
 ergostat's repository: docs/DAEMONS.md).
 
+A block that would only print one event made from what started it (the item it took, an event, a goal's miss) needs no
+program at all: it is `type: emit`, an event rule, with `emit: {event: TYPE, data: {...}}` and no `run:` (SPEC §9.3,
+*Saying an event*). Never `type: program` without a `run:`.
+
 ## A block
 
 ```yaml

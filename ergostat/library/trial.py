@@ -125,7 +125,7 @@ def trial(argv: list[str], watch=None) -> int:
         e.close()
     if "--blocks" in argv:                       # each block of the system run once more, at once, as --now does
         for b in spec.blocks.values():
-            if (b.system == system or (b.system and system in spec.chain(b.system))) and b.type in ("program", "ai"):
+            if (b.system == system or (b.system and system in spec.chain(b.system))) and b.type in ("program", "ai", "emit"):
                 e.run_block(b, "now")
     got = summarise(p, spec, system, began)
     got["engine_said"] = [x for x in said if any(n in x for n in (system,))][:12]

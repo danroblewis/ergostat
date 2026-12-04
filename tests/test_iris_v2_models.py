@@ -17,6 +17,8 @@ def test_each_checks(name):
     assert not [x for x in problems if x.level == "error"], problems
     emit = [b for b in spec.blocks.values() if getattr(b, "emitter", None) is not None]
     assert emit, "an emit block replaced a program"
+    assert all(b.type == "emit" for b in emit), "written type: emit, not the old type: program"
+    assert not [x for x in problems if x.code == "emit-block-type"], "no old form left"
     text = (ROOT / name / "ergostat.yaml").read_text()
     assert "until:" in text and "stall:" in text and "fresh: true" in text and "cycle: true" in text
     assert ".setpoint" in text and "0.05 *" not in text          # the 5% written once, in the goal

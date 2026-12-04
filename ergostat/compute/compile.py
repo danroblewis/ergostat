@@ -173,7 +173,7 @@ def runs_on(c, name: str, m, what: str, t: str) -> str | None:
         c.err(f"{what}.runs-on: a pool's name (of compute:), or local", at, "bad-runs-on")
     elif t != "program":
         c.err(f"{what}.runs-on: only a program block runs on a pool; an {t} block's runs are here (for now)"
-              if t == "ai" else f"{what}.runs-on: a {t} block is not run by a machine, here or on a node", at,
+              if t == "ai" else f"{what}.runs-on: {'an' if t[0] in 'aeiou' else 'a'} {t} block is not run by a machine, here or on a node", at,
               f"runs-on-{t}")
     elif m.get("daemon") is not None:
         c.err(f"{what}.runs-on: a daemon's block is served by a daemon here (SPEC §9.7); it cannot run on a pool", at,

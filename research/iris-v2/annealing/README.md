@@ -17,9 +17,9 @@ ergostat run            # takes in incoming/iris.csv, anneals, publishes, rests
 | v1 (Python, or a workaround) | v2 (the model) | Feature |
 |---|---|---|
 | the temperature folded on the model item (`* 0.98` in one kind, `+ 0.5 a flower, capped at 5` in another), an SQL stock reading it back, and `cooling` / `reheating` flows restating the arithmetic for the replay | `model-good` has an `anneal:` section: the setting `temperature` (start 5, `cool: 0.98` per `classifier.proposed`, `reheat: 2` per `classifier.data-changed`, `limits: [0.01, 5]`), read as `inputs['stock.temperature']` | goal type `anneal` |
-| `init_model.py` | `init-model`: an `emit:` block on `on: {missed: a-model}`, 15 `gauss(0, 0.1)` draws | emit block (F11), seeded random numbers (F9) |
-| `propose.py` (the move, and `-T ln u`) | `propose`: an `emit:` block, `move: [gauss(0, param['move-size']), ...]`, `threshold: -T * ln(1 - random())` | emit block, `ln()`, `random()`, `gauss()` (F9) |
-| `settle.py` (two blocks: apply, discard) | `settle`: one `emit:` block gated by `{any: [accepted-clear, rejected-clear]}`; the model's kind adds `data.move` when accepted | emit block, several gates (F5) |
+| `init_model.py` | `init-model`: a `type: emit` block on `on: {missed: a-model}`, 15 `gauss(0, 0.1)` draws | emit block (F11), seeded random numbers (F9) |
+| `propose.py` (the move, and `-T ln u`) | `propose`: a `type: emit` block, `move: [gauss(0, param['move-size']), ...]`, `threshold: -T * ln(1 - random())` | emit block, `ln()`, `random()`, `gauss()` (F9) |
+| `settle.py` (two blocks: apply, discard) | `settle`: one `type: emit` block gated by `{any: [accepted-clear, rejected-clear]}`; the model's kind adds `data.move` when accepted | emit block, several gates (F5) |
 | 15 weight fields `w_setosa_sepal_length ...`, each `fold: add`, and 15 deltas in every event | `weights: {type: list of number, fold: add}`: a move added element by element | list folds (F9) |
 | `--move-size 0.3` on a command line | parameter `move-size`, read as `param['move-size']` | the model's numbers everywhere (F1) |
 | `0.05 * train_total` in `good`, 5 in the goal | `good` reads `goal['model-good'].setpoint` | F1 |

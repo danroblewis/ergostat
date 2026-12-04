@@ -275,8 +275,9 @@ def check(c, spec: Spec) -> None:
                 c.err(f"{what}.pool: only a block that takes items runs more than once at a time (takes: {{projection: K, at: S}})",
                       b.where, "pool-without-takes")
             continue
-        if b.type not in ("program", "ai"):
-            c.err(f"{what}.takes: only a program or an ai block takes items (a run of it per item)", b.where, "bad-takes")
+        if b.type not in ("program", "ai", "emit"):
+            c.err(f"{what}.takes: only a program, an ai or an emit block takes items (a run of it per item)", b.where,
+                  "bad-takes")
             b.takes = None
             continue
         if b.mode == "advise":                           # (before the projection's checks, which drop b.takes on a mistake)

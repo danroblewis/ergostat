@@ -1777,16 +1777,17 @@ Three more built-in goal types, each one section on the goal (CONTROL-PATTERNS.m
 - `drift: {threshold: 2, least: 3}`: a met goal (one that rests until new data) is reopened only when a CUSUM of its
   measure past the setpoint passes the threshold over several readings (`goal.drifted`), never on one noisy reading.
 
-### A block that only says an event: `emit:`, no program
+### A block that only says an event: `type: emit`, no program
 
 A program that only reads the item it took (or the event that started it, or a goal's miss) and prints one event made
-from its fields is a rule, not a program: write `emit:` in place of `run:` (SPEC §9.3, *Saying an event*). No process
-starts; its run, lease and trigger are a program block's; its rung is shown as a rule.
+from its fields is a rule, not a program: write `type: emit` and its `emit:` (SPEC §9.3, *Saying an event*). It is an
+*event rule*, as the built-ins (`expr`, `onoff`, `compare`, ...) are *signal rules*: no process starts, it has no
+`run:` (`check` refuses one), its triggers, lease and gate are a program block's, and its rung is always rule.
 
 ```yaml
 blocks:
   escalate:
-    type: program
+    type: emit
     on: {missed: accuracy-good}           # or takes: {...}, or on: {event: TYPE}
     emit:
       event: clf.escalated                # never a type of ergostat's own (model.*, loop.*, agent.*, ...)
@@ -1799,6 +1800,7 @@ blocks:
 | Looks like | What went wrong | Fix |
 |---|---|---|
 | Many stocks, each with only an outflow to a cloud | Each state modelled on its own; moves between states drawn as leaving the system | Chain the flows: `from:` the earlier state's stock, `to:` the later one's |
+| A block with `type: program`, `emit:` and no `run:` (the note `emit-block-type`), or one that runs a script only to print one event made from what started it | A block that only says an event is an event rule, not a program: a reader looks for the program and finds none | Write it `type: emit` (with `emit:`, no `run:`); `ergostat check --migrate-queries --write` rewrites the old form |
 | Many feedback loops that share nothing | Same cause: the stocks they hold are not connected | Chain the stocks; each step's loop then shares the chain |
 | Loops with no visible way work arrives | No collector; items appear by hand | Add the collector block that polls the source |
 | An empty Blocks view; blocks drawn with nothing attached | Blocks without `out: flow.NAME` | Give each block the flow its work moves |

@@ -191,7 +191,7 @@ blocks:
     run: "echo 1"
     goal: {any: [model-good, spread-small]}
   update:
-    type: program
+    type: emit
     goal: model-good
     emit: {event: weights.updated, item: "'model/current'"}
 """

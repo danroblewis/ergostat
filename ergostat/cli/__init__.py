@@ -159,7 +159,8 @@ def build() -> argparse.ArgumentParser:
     ch.add_argument("--no-coherence", action="store_true", help="leave out the coherence check (the Process, Dynamics "
                                                                "and Blocks views held against each other)")
     ch.add_argument("--migrate-queries", action="store_true", help="the model's saved model queries (its dashboards) "
-                    "in the model algebra's words (docs/QUERYING.md, the language changelog): shown, a dry run")
+                    "in the model algebra's words (docs/QUERYING.md, the language changelog), and its old block forms (type: program "
+                    "with emit: and no run: is type: emit): shown, a dry run")
     ch.add_argument("--shipped", action="store_true", help="with --migrate-queries: ergostat's own page designs, presets "
                     "and templates instead of the model's")
     ch.add_argument("--write", action="store_true", help="with --migrate-queries: write the rewrites (once this "

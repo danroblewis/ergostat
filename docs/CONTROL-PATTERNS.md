@@ -17,7 +17,7 @@ control law (`gain`, `deadband`, `limits`) in §9.3, parameters and lookups in �
 Blocks view is in [MODELLING-WELL.md](MODELLING-WELL.md) §2.
 
 Three whole models use these patterns together: `research/iris-v2/` holds the (1+1)-ES, the genetic algorithm and
-simulated annealing rewritten with `adapt:`, `anneal:`, `until:`, `stall:`, `while-missed:`, `fresh:`, emit blocks,
+simulated annealing rewritten with `adapt:`, `anneal:`, `until:`, `stall:`, `while-missed:`, `fresh:`, emit blocks (`type: emit`),
 cross-item reads and `cycle:`, each README saying what moved out of Python and what still could not.
 
 | Pattern | What it stops | Written with |

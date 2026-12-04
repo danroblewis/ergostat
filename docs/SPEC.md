@@ -5999,7 +5999,8 @@ thing's own panels (section 4f).
 
 ### 9.2 Built-in block types
 
-A first set, kept small:
+A first set, kept small. Each is a *signal rule*: computed by ergostat from the model, a signal in and a signal out (an
+*event rule*, an event in and one event out, is `type: emit`: section 9.3, *Saying an event*).
 
 | Type | Inputs | Output | Parameters |
 |---|---|---|---|
@@ -6118,6 +6119,7 @@ declare one (SECURITY.md).
 | `ai` | a prompt, given to a model | `prompt` (text or a file), `model` (when it has no agent), `run` (an optional wrapper command), `workdir` or `workspace` (where its session works), `read`, `tools` and `actions` (what it may use; section 12k), `resident` (one long-lived session fills it: *A resident*, below) |
 | `person` | a request to a person | `ask` (what they are asked to do); they report with `ergostat block NAME --done ...` |
 | `external` | nothing: observed only | none |
+| `emit` | nothing: ergostat says one event itself (an *event rule*: *Saying an event*, below); its rung is always rule | `emit` (the event it says); never `run`, `daemon`, `prompt` or `ask` |
 
 No key declares a narrow AI's specification or a decision's answers: a narrow AI's specification is its block's
 contract as written here; an item-taking decision's answers are its `takes.to` (section 9.5); a controller's decision
@@ -6183,8 +6185,8 @@ blocks:
     out: flow.processed
 ```
 
-**Started by an event.** `on: {event: TYPE, where: {...}, emits: [TYPES], max-age: 1h, most: 60}` on a `program` or
-`ai` block runs it once for each event of that type recorded (`event:` a type, a list of them, or a prefix, `ticket.*`;
+**Started by an event.** `on: {event: TYPE, where: {...}, emits: [TYPES], max-age: 1h, most: 60}` on a `program`,
+`ai` or `emit` block runs it once for each event of that type recorded (`event:` a type, a list of them, or a prefix, `ticket.*`;
 `on: TYPE` alone is the same) whose `data` matches `where:` (typed, as a sensor's: section 6; `a.b` reads a field's
 field), however it arrived: a block's line, a push or a webhook (section 5c), `ergostat event --add`, or published by a projection from its objects (`emit:`, §5a, *Emitted events*: `instance.slow`). It is what a state
 change cannot say: a comment, a review, a webhook that moves nothing. `emits:` is the block's **declared output set**:
@@ -6332,16 +6334,23 @@ run again after its **spacing**, a quarter of its `every:` (never under 30 s, ne
   and why `auto` does not hold where it does not; `check` says nothing of it unless `auto` is written where it does
   nothing (`pacing-no-effect`, a finding).
 
-**Saying an event** (`emit:`, in place of `run:`; F11, 2026-12-02). A `program` block that only reads what started it
-and says one event needs no program: `emit:` says it, worked out in ergostat's own process (no process starts), and
-recorded as if a program had printed `{"event": TYPE, "item": ..., "data": {...}}`. Everything else is a program
-block's: its run (`agent.started`, `agent.ran`), its lease on an item it takes, its cause, its trigger's budget, its
-`goal:` gate. Its rung is a **rule** (written in the model, run by ergostat), unless its agent says otherwise.
+**Saying an event** (`type: emit`; F11, 2026-12-02). A block that only reads what started it and says one event
+needs no program: it is `type: emit`, and its `emit:` says the event, worked out in ergostat's own process (no process
+starts), recorded as if a program had printed `{"event": TYPE, "item": ..., "data": {...}}`. Everything else is a
+machine block's: its triggers (`on:` an event, a goal's miss or a level; `takes:` with its lease and `to:`), its run
+(`agent.started`, `agent.ran`, its trace: `when:`'s value and the data it worked out), its cause, its trigger's budget,
+its `goal:` gate, `out:`, its breaker. Its rung is always a **rule** (written in the model, run by ergostat): an agent
+it names must be of kind `rule` (`check`: `agent-kind`), and the diagram shows it as `NAME · emit · rule`.
+
+*Signal rules and event rules.* A rule is computed by ergostat from the model alone, and named by its mechanism. The
+built-ins (`expr`, `onoff`, `compare`, `select`, `lookup`, ... section 9.2) are **signal rules**: a signal in, a signal
+out, at every reading. `emit` is an **event rule**: an event (or a taken item, or a goal's miss) in, one event out.
+Neither has a program, so neither is `type: program`.
 
 ```yaml
 blocks:
   weigh:
-    type: program
+    type: emit
     takes: {projection: sample, at: new, to: [weighed]}   # or on: {event: TYPE}, or on: {missed: GOAL}
     emit:
       event: sample.weighed            # the type it says (not one of ergostat's own: model.*, loop.*, ...)
@@ -6365,8 +6374,12 @@ blocks:
 - **Started by a goal's miss.** `on: {missed: GOAL}` (an emit block's only) starts it at each of the goal's misses (its
   `loop.off`), the miss's `data` its `data` (`value`, `setpoint`, `error`). A miss names no item, so `item:` is
   needed (`bad-emit`). Its `emits:` is its one type, unwritten.
-- **Refused by `check`** (`bad-emit`): no `event:`, a type of ergostat's own record, `run:` or `daemon:` beside it, a key
-  that is not a name or path, an expression that does not parse or folds. At run time a key or item that cannot be
+- **Refused by `check`** (`bad-emit`): no `event:`, a type of ergostat's own record, a key that is not a name or path,
+  an expression that does not parse or folds; `run:`, `daemon:`, `prompt:` or `ask:` on it (`emit-with-run`: a block
+  that runs a command is `type: program`).
+- **The old form.** `type: program` with `emit:` and no `run:` (as written before 2026-12-04) is still read, the same
+  block; `check` says a note on it (`emit-block-type`: "an emit block: write `type: emit`"), and `ergostat check
+  --migrate-queries --write` rewrites its `type:` line. At run time a key or item that cannot be
   worked out (null, not a text) fails the run, saying which; a taken item is given back, as for any failed run.
 
 **How a commanded block runs.** While its command is nonzero it runs, once per fresh reading:
@@ -6533,7 +6546,7 @@ blocks:
 
 | Key | On | Meaning |
 |---|---|---|
-| `takes` | a `program` or `ai` block | `projection` (a projection of the model's own), `at` (the states it takes from), `to` (the states that count as done; for a decision, these are its answers, counted on its agent's page), `where` (field: value, or a list of values), `unblocked` (true: only items whose precedence relations name only finished items, or items in a state the relation's `starts_at` names, the critical first; section 5a, *Relations*), `order` (a field, or a list of them, of any projection: the items taken by it, lowest first, `-FIELD` highest first, those without it after those with it; a backlog's `rank`, a ticket's `-priority`), `missing` (`last`, the default, or `first`: where the items with no value for an `order` field go, `first` for "not yet scored comes first"), `cycle` (true: a run that ends well, exit 0, with its item where it took it, still held or put back in a state of `at`, is done, an ack, not a failure: the item goes back to the state it was taken from, its time in that state starting again, so it is at the back of the queue; epochs, visiting every item again and again, with no parity states or pass-starter program; a run that moves it on is an ack as before, and a failing run a nack), `faults` (`{healthy: R}`: a sensor, goal or command that says the queue's shared environment is up; while it does not, nothing is taken and a failing run spends no attempt; `{hold-by: [FIELD]}`: item fields whose values fail together, each value's group held on its own: *Faults* below; either or both) |
+| `takes` | a `program`, `ai` or `emit` block | `projection` (a projection of the model's own), `at` (the states it takes from), `to` (the states that count as done; for a decision, these are its answers, counted on its agent's page), `where` (field: value, or a list of values), `unblocked` (true: only items whose precedence relations name only finished items, or items in a state the relation's `starts_at` names, the critical first; section 5a, *Relations*), `order` (a field, or a list of them, of any projection: the items taken by it, lowest first, `-FIELD` highest first, those without it after those with it; a backlog's `rank`, a ticket's `-priority`), `missing` (`last`, the default, or `first`: where the items with no value for an `order` field go, `first` for "not yet scored comes first"), `cycle` (true: a run that ends well, exit 0, with its item where it took it, still held or put back in a state of `at`, is done, an ack, not a failure: the item goes back to the state it was taken from, its time in that state starting again, so it is at the back of the queue; epochs, visiting every item again and again, with no parity states or pass-starter program; a run that moves it on is an ack as before, and a failing run a nack), `faults` (`{healthy: R}`: a sensor, goal or command that says the queue's shared environment is up; while it does not, nothing is taken and a failing run spends no attempt; `{hold-by: [FIELD]}`: item fields whose values fail together, each value's group held on its own: *Faults* below; either or both) |
 | `pool` | a block that takes | The most runs of it at once, counting the leases its runs hold, whichever engine started them: the owner's cap on how much of this work runs at once. Lowering it drains: no new lease until fewer are held; nothing running is stopped. Or `{now: stock.NAME, most: N}`: the pool is the stock's level, read at each dispatch, rounded down and held within 0 and `most` (required, a whole number, 1 or more). The stock must have a sensor (else `pool-unmeasured`). `now:` may also be an auxiliary, or a built-in block's output (`{now: block.batch-size, most: 8}`: graded action, a controller saying how many runs go at once, how many candidates or labels a round; 0 takes nothing new: the block's gate, graded; F10), read as the engine last worked it out (`exact` is a stock's only). No reading, or one that is not a number, is a pool of 0: nothing new is taken, and ergostat says so once until it is read again. A lowered stock drains as a lowered number does. The reading is sample-and-hold: the dispatcher acts on the stock's last reading, which lags the block's own runs until the stock is read again, so a block that must take an exact number over-selects (it elects 5 where 4 were wanted). `exact: true` (`{now: stock.NAME, most: N, exact: true}`) counts the stock's items again from the record before each lease instead (its first sensor that counts items in a state, `projection:` with `state:`; a stock with none is refused, `pool-exact-uncounted`). The block's box in the Blocks view shows its pool: `3`, or `2 now, at most 4 (stock.NAME)` (`no reading, at most 4 ...`) |
 | `lease` | a block, a projection | `ttl` (how long a run may be silent before its lease expires) and `attempts` (counted attempts before the item is a dead letter) |
 | `leases` | the top level | Each tier's `ttl` and `attempts`, keyed by the rung: `person`, `ai`, `narrow-ai`, `decision`, `program`, `rule` |

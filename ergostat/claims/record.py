@@ -33,9 +33,11 @@ def rung_of(spec: Spec, block: str) -> str | None:
     b = spec.blocks.get(block)
     if b is None:
         return None
+    if b.event_rule:                             # an emit block (an event rule): a rule, whatever agent it names
+        return "rule"
     if b.agent in spec.agents and spec.agents[b.agent].kind:
         return spec.agents[b.agent].kind
-    if b.ruled:                                  # a built-in, or a block that only says an event (emit:): a rule
+    if b.ruled:                                  # a built-in
         return b.builtin_rung
     return {"ai": "ai", "program": "program", "person": "person", "external": "external"}.get(b.type, b.builtin_rung)
 

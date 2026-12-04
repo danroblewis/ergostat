@@ -48,8 +48,8 @@ def to_model(spec: Spec, problems) -> mdl.Model:
                                                                implied=s.of.kind == "auxiliary" and s.name == "set"
                                                                and not s.measured and not s.manual)
     for b in spec.blocks.values():
-        kind = spec.agents[b.agent].kind if b.agent in spec.agents and spec.agents[b.agent].kind else \
-            b.builtin_rung if b.ruled else KIND[b.type]
+        kind = "rule" if b.event_rule else spec.agents[b.agent].kind if b.agent in spec.agents and \
+            spec.agents[b.agent].kind else b.builtin_rung if b.ruled else KIND[b.type]   # (an emit block: always a rule)
         command = b.params.get("run") or (f"daemon {b.params['daemon']}" if b.params.get("daemon") else "")
         if not command and isinstance(b.params.get("emit"), dict):     # says one event, no process (emitblock.py)
             command = f"emit {b.params['emit'].get('event')}"

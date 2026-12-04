@@ -12,7 +12,7 @@ from .load import Where
 BUILTIN = ("onoff", "compare", "proportional", "limit", "delay", "schedule", "lookup", "select", "expr", "timer",
            "counter", "alarm", "budget", "filter", "difference", "sample", "judge", "integral",
            "anneal", "cusum")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
-MACHINE = ("program", "ai", "person", "external")
+MACHINE = ("program", "ai", "person", "external", "emit")   # emit: an event rule, run by ergostat (SPEC §9.3)
 FORMATS = ("image", "markdown", "code", "text", "json", "claude-session")   # how a file an item names is shown
 SETPOINT = re.compile(r"^\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)\s*$")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -1210,7 +1210,7 @@ class Block:
     # a projection folds, data an SQL sensor reads): the loop through it closes (SPEC §9.1, *Affects*). Left out of its
     # plain form while empty.
     affects: list = field(default_factory=list, metadata={"unset": []})
-    # ``emit:`` compiled (spec/emitblock.py): a program block that says one event, no process. Its raw map is in params
+    # ``emit:`` compiled (spec/emitblock.py): an emit block (an event rule) that says one event, no process. Its raw map is in params
     # (what it is); this is a cache of it, out of its equality and plain form.
     emitter: object | None = field(default=None, compare=False, repr=False)
     # ``inferred:``: added by ergostat, the model change that added it (SPEC §12e): an observed controller modelling3
@@ -1231,10 +1231,16 @@ class Block:
         return str(self.params.get("judge") or "model") if self.type == "judge" else None
 
     @property
+    def event_rule(self) -> bool:
+        """An event rule: a block that only says an event (``type: emit``, or the old ``type: program`` with ``emit:``
+        and no ``run:``, SPEC §9.3). Its rung is always a rule, whatever agent it names."""
+        return self.type == "emit" or (self.type == "program" and self.params.get("emit") is not None)
+
+    @property
     def ruled(self) -> bool:
-        """Computed by ergostat from the model alone, a rule's rung: a built-in, or a block that only says an event
-        (``emit:``, SPEC §9.3)."""
-        return self.builtin or (self.type == "program" and self.params.get("emit") is not None)
+        """Computed by ergostat from the model alone, a rule's rung: a built-in, or an event rule (``type: emit``,
+        SPEC §9.3)."""
+        return self.builtin or self.event_rule
 
     @property
     def builtin_rung(self) -> str:
@@ -1281,7 +1287,7 @@ TIERS = ("person", "ai", "narrow-ai", "decision", "program", "rule")   # the lad
 LEASE_TTL = {"person": 8 * 3600.0, "ai": 40 * 60.0, "narrow-ai": 10 * 60.0, "decision": 2 * 60.0, "program": 5 * 60.0,
              "rule": 60.0}               # how long a run may be silent before its lease expires, by tier (SPEC §9.5)
 LEASE_ATTEMPTS = 3                  # counted attempts before an item is a dead letter
-KIND_OF_TYPE = {"program": "program", "ai": "ai", "person": "person", "external": "program"}   # a block's rung by its type
+KIND_OF_TYPE = {"program": "program", "ai": "ai", "person": "person", "external": "program", "emit": "rule"}   # a block's rung by its type
 
 
 @dataclass

@@ -975,6 +975,8 @@ def _rung(spec: Spec, by: str) -> str | None:
     b = spec.blocks.get(by)
     if b is None:
         return None
+    if b.event_rule:                             # an emit block (an event rule): a rule, whatever agent it names
+        return "rule"
     if b.agent in spec.agents and spec.agents[b.agent].kind:
         return spec.agents[b.agent].kind
     if b.ruled:

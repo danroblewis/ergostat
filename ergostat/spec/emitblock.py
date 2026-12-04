@@ -1,10 +1,12 @@
-"""A block that says one event, with no program (SPEC §9.3, *Saying an event*): ``emit:`` on a ``program`` block, in
-place of ``run:``.
+"""An emit block, an *event rule* (SPEC §9.3, *Saying an event*): ``type: emit``, a block that says one event, with no
+program: an event (or a taken item, or a goal's miss) in, one event out, worked out by ergostat. Its rung is always a
+rule. The old form, ``type: program`` with ``emit:`` and no ``run:``, is still read, with a note (``emit-block-type``),
+and ``old_forms`` / ``migrate`` rewrite it (``ergostat check --migrate-queries --write``).
 
 ```yaml
 blocks:
   re-evaluate:
-    type: program
+    type: emit
     takes: {projection: model, at: changed, to: [evaluating]}
     emit:
       event: model.re-evaluate          # the type it says
@@ -15,7 +17,7 @@ blocks:
         "[data.weight]": data.delta     # a field named by a value
         weights[data.weight]: data.delta   # a field of a map field, named by a value (fold it with merge())
   escalate:
-    type: program
+    type: emit
     on: {missed: accuracy-good}         # started by the goal's miss (its loop.off)
     emit: {event: model.escalate, item: "'model/current'", data: {error: data.error}}
 ```
@@ -28,7 +30,7 @@ blocks:
   item: ``item:`` is needed then (``check``: ``bad-emit``).
 - **One run, one event.** Worked out in ergostat's own process (no process starts), and recorded as if a program had
   printed ``{"event": TYPE, "item": ..., "data": {...}}``: its run (``agent.started`` / ``agent.ran``), its lease, its
-  cause and its trigger's budget are a program block's. A key or value that cannot be worked out fails the run, saying
+  cause and its trigger's budget are a machine block's, as a program's. A key or value that cannot be worked out fails the run, saying
   which (a taken item is given back, counted, as for any failed run).
 - **Its rung is a rule**: written in the model, run by ergostat."""
 
@@ -98,7 +100,7 @@ def compile_block(c, m, what: str) -> Emitter | None:
               "bad-emit")
         return None
     c.keys(raw, KEYS, f"{what}.emit")
-    for k in ("run", "daemon"):
+    for k in ("run", "daemon") if m.get("type") == "program" else ():   # (type: emit refuses them by name: compile.py)
         if m.get(k) is not None:
             c.err(f"{what}: emit: says its event itself; it has no {k}:", m.at(k), "bad-emit")
     t = raw.get("event")
@@ -153,9 +155,11 @@ def compile_block(c, m, what: str) -> Emitter | None:
     return out
 
 
-def event(em: Emitter, ctx: dict, now: float) -> dict | None:
+def event(em: Emitter, ctx: dict, now: float, trace: dict | None = None) -> dict | None:
     """The event an emit block says for a run (``ctx``: its input), as a program's line; None when its ``when:`` is
-    false. ValueError for a key or an item that cannot be worked out."""
+    false. ValueError for a key or an item that cannot be worked out. ``trace``, given, gets the rule's evaluation (a
+    run's ``did``, spec/traces.py): ``conditions`` (its ``when:`` and its value), ``branch`` (said or silent) and
+    ``value`` (the event it said)."""
     from .handlers import evaluate_strict
     it = ctx.get("item") if isinstance(ctx.get("item"), dict) else None
     ev = ctx.get("event") if isinstance(ctx.get("event"), dict) else None
@@ -167,8 +171,14 @@ def event(em: Emitter, ctx: dict, now: float) -> dict | None:
     else:
         env = {"data": {}, "time": now}
     env.update({"goals": ctx.get("goals") or {}, "inputs": ctx.get("inputs") or {}})
-    if em.when is not None and not evaluate_strict(em.when, env):
-        return None
+    if em.when is not None:
+        held = bool(evaluate_strict(em.when, env))
+        if trace is not None:
+            trace["conditions"] = [{"term": f"when: {em.when.text}", "value": held}]
+        if not held:
+            if trace is not None:
+                trace["branch"] = "silent"
+            return None
     item = evaluate_strict(em.item, env) if em.item is not None else env.get("key")
     if not isinstance(item, str) or not item:
         raise ValueError(f"its item: {item!r} is not an item's id (say item:)")
@@ -189,10 +199,61 @@ def event(em: Emitter, ctx: dict, now: float) -> dict | None:
                 nxt = at[p] = {}
             at = nxt
         at[names[-1]] = evaluate_strict(v, env)
+    if trace is not None:
+        trace.update({"branch": "said", "value": {"event": em.type, "item": item, "data": data}})
     return {"event": em.type, "item": item, "data": data}
 
 
-def line(em: Emitter, ctx: dict, now: float) -> list[str]:
+def line(em: Emitter, ctx: dict, now: float, trace: dict | None = None) -> list[str]:
     """Its output: the one line a program would have printed (none when ``when:`` is false)."""
-    got = event(em, ctx, now)
+    got = event(em, ctx, now, trace)
     return [json.dumps(got, default=str)] if got is not None else []
+
+
+# ---- the old form's migration: ``type: program`` with ``emit:`` and no ``run:`` → ``type: emit``
+
+TYPE_PROGRAM = re.compile(r"(\btype:\s*)(['\"]?)program\2(?=\s*(?:[,}#]|$))")
+
+
+@dataclass
+class OldForm:
+    """A block written in the old form: its name, and the file and line of its ``type:``."""
+
+    block: str
+    file: object
+    line: int
+    written: bool = False
+    why_not: str = ""
+
+
+def old_forms(problems) -> list[OldForm]:
+    """The blocks ``check`` noted as the old form (``emit-block-type``), where their ``type:`` is written."""
+    return [OldForm(p.about.removeprefix("block."), p.where.file, p.where.line) for p in problems
+            if p.code == "emit-block-type" and p.where is not None]
+
+
+def migrate(found: list[OldForm], files, write: bool = False) -> list[OldForm]:
+    """Each old form's ``type: program`` rewritten as ``type: emit`` on its line, in ``files`` only (the model's own,
+    never a template it uses); with ``write``, the files written."""
+    from pathlib import Path
+    mine = {Path(f).resolve() for f in files}
+    texts: dict = {}
+    for x in found:
+        f = Path(x.file).resolve()
+        if f not in mine:
+            x.why_not = "in a file the model uses, not its own: rewrite it there"
+            continue
+        if f not in texts:
+            texts[f] = f.read_text(encoding="utf-8").split("\n")
+        lines = texts[f]
+        i = x.line - 1
+        got = TYPE_PROGRAM.subn(r"\1\2emit\2", lines[i], count=1) if 0 <= i < len(lines) else (None, 0)
+        if not got[1]:
+            x.why_not = "its type: is not written as type: program on one line: rewrite it by hand"
+            continue
+        lines[i] = got[0]
+        x.written = write
+    if write:
+        for f, lines in texts.items():
+            f.write_text("\n".join(lines), encoding="utf-8")
+    return found

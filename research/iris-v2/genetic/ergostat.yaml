@@ -578,7 +578,7 @@ blocks:
     out: flow.scoring
 
   rank:
-    type: program
+    type: emit
     function: rank
     description: "gives the fittest scored member its rank, one more than its generation has ranked (read from the generation item: a cross-item read), once the whole generation is scored, one at a time: an emit block, no program"
     goal: individuals-scored-clear
@@ -595,7 +595,7 @@ blocks:
     out: flow.ranking
 
   adopt:
-    type: program
+    type: emit
     function: adopt
     description: "the model takes its ranked generation's champion (read from the generation item) and diversity: an emit block, no program"
     goal: generations-ranked-clear

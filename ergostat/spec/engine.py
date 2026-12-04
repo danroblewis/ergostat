@@ -1564,7 +1564,7 @@ class Engine:
             logged(got, n)
             said.lines(got)
         lf, back, tail, unread, says = rl.file if rl else None, None, "", "", ""
-        output = None
+        output, rule = None, {}                                 # rule: an emit block's evaluation, its trace's did
         kept_end = None                                          # a kept run's files and keeper, let go once it ended
         try:
             if rl is None:                                       # (no log of its own: not started)
@@ -1572,7 +1572,7 @@ class Engine:
             elif b.emitter is not None and not refused:          # says one event, in this process (spec/emitblock.py)
                 from . import emitblock
                 try:
-                    got = emitblock.line(b.emitter, ctx, time.time())
+                    got = emitblock.line(b.emitter, ctx, time.time(), rule)
                 except Exception as e:                           # a key or item it could not work out: a failed run
                     code, note = 1, f"emit: {e}"
                     lf.write(f"emit: {e}\n")
@@ -1719,7 +1719,7 @@ class Engine:
                 **({"model_now": self.version} if self.version != version else {}),   # it ran across a change
                 **({"resources": resources} if resources else {}), **({"ai": ai} if (ai := usage.record()) else {})}
         try:                                                     # its trace's last parts (spec/traces.py)
-            data.update(self.trace_end(b, ctx, said, output, session))
+            data.update(self.trace_end(b, ctx, said, output, session, rule))
         except Exception as e:                                   # (a trace never stops a run's end)
             self.say(f"{b.name}: its trace: {type(e).__name__}: {e}")
         self.moved_by[b.name] = dict(said.moved)
@@ -1766,11 +1766,13 @@ class Engine:
                 adopt.let_go(*kept_end)
         return [f for f, v in said.moved.items() if v]           # moving nothing is not a reason to read again
 
-    def trace_end(self, b: Block, ctx: dict, said: "Said", output: dict | None, session=None) -> dict:
+    def trace_end(self, b: Block, ctx: dict, said: "Said", output: dict | None, session=None,
+                  rule: dict | None = None) -> dict:
         """A run's ``did``, ``produced`` and ``effect`` (spec/traces.py), written on its end: by its rung, its output
-        (a program's, kept bounded), its prediction (narrow AI's line), its session (an AI run's) or turn (a
-        resident's, given in its context); what it produced; the goal it serves, as it began and as it ended."""
-        did: dict = {}
+        (a program's, kept bounded), its evaluation (an emit block's: a rule's), its prediction (narrow AI's line),
+        its session (an AI run's) or turn (a resident's, given in its context); what it produced; the goal it serves,
+        as it began and as it ended."""
+        did: dict = {k: traces.clip(v) for k, v in (rule or {}).items()}
         if output:
             did["output"] = output
         if said.prediction:

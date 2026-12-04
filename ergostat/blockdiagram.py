@@ -1156,9 +1156,11 @@ class _Diagram:
         else its type's; an external block with no agent says nothing of who it is."""
         b = self.s.blocks[n]
         a = self.s.agents.get(b.agent or "")
+        if b.event_rule:                                  # an emit block: an event rule, always a rule
+            return "rule"
         if a is not None and a.kind:
             return a.kind
-        if b.ruled:                                       # (an emit: block too: a rule)
+        if b.ruled:
             return b.builtin_rung
         return None if b.type == "external" else KIND_OF_TYPE.get(b.type)
 
@@ -1188,7 +1190,8 @@ class _Diagram:
             each = b.params.get("each")
             when = (f"once per {each.port if getattr(each, 'kind', '') == 'each' else each} event" if each else
                     "once per reading of its goal") + (", on ln of the setting" if b.params.get("scale") == "log" else "")
-        kind = {"ai": "AI agent", "program": "program", "person": "person", "external": "external"}.get(b.type, b.type)
+        kind = "emit" if b.event_rule else \
+            {"ai": "AI agent", "program": "program", "person": "person", "external": "external"}.get(b.type, b.type)
         agent = s.agents.get(b.agent) if b.agent else None
         rows = [["block", f"{n} ({b.type}{', on ' + b.agent if b.agent else ''})"], ["runs", when],
                 ["reads", ", ".join(r.name + (f".{r.port}" if r.port else "") for r in b.reads())],
@@ -1197,7 +1200,7 @@ class _Diagram:
                 ["description", b.description]]
         if agent and agent.kind:
             rows.insert(1, ["agent", f"{agent.name} ({agent.kind})"])
-        if b.machine and b.on is None and b.type in ("program", "ai", "person"):   # its effective pacing (SPEC §9.3)
+        if b.machine and b.on is None and b.type in ("program", "ai", "person", "emit"):   # its effective pacing (SPEC §9.3)
             from .spec.pacing import words as pacing_words
             if said := pacing_words(s, b):
                 rows.insert(rows.index(["runs", when]) + 1, ["pacing", said])

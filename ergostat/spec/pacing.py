@@ -44,8 +44,8 @@ def effective(spec, b) -> dict:
     written = getattr(b, "pacing", None) is not None
     asked = b.pacing or DEFAULT
     out = {"pacing": "clock", "written": written, "asked": asked, "every": b.every, "why": ""}
-    if not b.machine or b.type not in ("program", "ai"):
-        out["why"] = "only a program or an ai block is paced by its count"
+    if not b.machine or b.type not in ("program", "ai", "emit"):
+        out["why"] = "only a program, an ai or an emit block is paced by its count"
     elif asked == "clock":
         out["why"] = "written so" if written else "the default"
     elif b.on is not None:

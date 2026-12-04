@@ -128,6 +128,7 @@ TYPE_KEYS = {
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
                                        "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident"},
     "person": MACHINE_COMMON | LAW_KEYS | {"ask", "goal", "until", "review"},
+    "emit": MACHINE_COMMON | {"emit", "goal", "until"},                    # an event rule: says one event (SPEC §9.3)
     "external": {"agent", "identify", "law"},
     "judge": {"every", "accept", "threshold", "hold-out", "windows", "warm-up", "reviewed",              # judge: model (SPEC §12e)
               "judge", "projections", "model", "max-cost", "held", "within"},                      # judge: intent (SPEC §12i)
@@ -151,14 +152,15 @@ TYPE_KEYS = {
     "anneal": {"goal", "cool", "reheat", "reheat-on", "each", "start", "limits"},
     "cusum": {"goal", "slack", "threshold", "least", "each"},
 }
-NEEDS = {"program": ["run"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
+NEEDS = {"program": ["run"], "emit": ["emit"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
          "timer": ["after"], "budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"],
          "anneal": ["cool", "out"], "cusum": ["goal", "threshold"]}
 BUDGET_MOST, LEVELS_MOST = 1e6, 10                   # a budget's regressions allowed, and its levels, at most
 ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm", "filter", "difference", "sample")
 KIND_RUNS = {"person": {"person", "external"}, "ai": {"ai", "program", "external"}, "narrow-ai": {"ai", "program", "external"},
-             "decision": {"program", "external"}, "program": {"program", "external"}, "rule": {"program", "external"}}
+             "decision": {"program", "external"}, "program": {"program", "external"},
+             "rule": {"program", "external", "emit"}}    # an emit block (an event rule) is a rule's alone
 
 
 CLOCK = {"s", "sec", "second", "min", "minute", "d", "day", "week", "wk"}     # times other than the model's hour
@@ -2458,6 +2460,9 @@ class Compiler:
             if t in BUILTIN and k in ("agent", "run", "prompt", "ask"):
                 self.err(f"{what}: a built-in block ({t}) is computed by ergostat itself: it has no {k}: (no machine "
                          f"runs it)", m.at(k), "builtin-with-machine")
+            elif t == "emit" and k in ("run", "daemon", "prompt", "ask"):
+                self.err(f"{what}: an emit block says its event itself (emit:), so it has no {k}: (a block that runs a "
+                         f"command is type: program)", m.at(k), "emit-with-run")
             elif t == "external" and k in ("run", "prompt", "ask"):
                 self.err(f"{what}: an external block is performed by something ergostat does not run, so it has no {k}:",
                          m.at(k), "external-with-run")
@@ -2629,9 +2634,14 @@ class Compiler:
         lease_keys = {"takes": leases.takes(self, m, what), **dict(zip(("pool", "pool_now", "pool_exact"), leases.pool(self, m, what), strict=True)),
                       "lease": leases.terms(self, m, "lease", what), "on": triggers.compile_on(self, m, what)} \
             if t in MACHINE else {}
-        if t == "program" and m.get("emit") is not None:   # says one event, no process (spec/emitblock.py)
+        if t in ("program", "emit") and m.get("emit") is not None:   # says one event, no process (spec/emitblock.py)
             from . import emitblock
             lease_keys["emitter"] = emitblock.compile_block(self, m, what)
+            if t == "program" and m.get("run") is None and m.get("daemon") is None:   # the old form, still read
+                self.problems.append(Problem("note", f"{what}: an emit block: write type: emit (a block that only says "
+                                             f"an event is an event rule, not a program; ergostat check "
+                                             f"--migrate-queries --write rewrites it)", m.at("type") or m.where,
+                                             "emit-block-type", f"block.{name}"))
         from ..compute import compile as compute
         from ..ladder import spec as ladder_spec
         if t in MACHINE and (on := compute.runs_on(self, name, m, what, t)) is not None:
@@ -2780,6 +2790,10 @@ class Compiler:
                     else:
                         self.err(f"{what}.agent: {b.agent!r} is not an agent; declare it under agents:, or leave agent: out "
                                  f"(the block then runs here, launched by ergostat)", w, "unknown-ref", f"agent.{b.agent}")
+                elif a.kind and b.type == "emit" and a.kind != "rule":
+                    self.err(f"{what}: an emit block is an event rule, run by ergostat itself: its rung is always rule, "
+                             f"so it cannot run on {b.agent}, which is a {a.kind} (name an agent of kind rule, or leave "
+                             f"agent: out)", w, "agent-kind")
                 elif a.kind and b.type not in KIND_RUNS[a.kind]:
                     self.err(f"{what}: a {b.type} block cannot run on {b.agent}, which is a {a.kind}", w, "agent-kind")
                 elif a.external and b.type != "external":

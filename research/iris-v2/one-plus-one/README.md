@@ -18,9 +18,9 @@ ergostat run            # takes in incoming/iris.csv, trains, publishes, rests
 |---|---|---|
 | `step_size.py` stepped `log_sigma` by `gain x error` once a generation; a `tuning` state routed the model to it; `log-step-size` and `step-size` read it back with SQL | `one-fifth-success` has an `adapt:` section: the setting `sigma` (`scale: log`, `gain: -0.2`, `limits`, one step per `classifier.settled`), read as `${sigma}` / `stock.sigma` | goal type `adapt` (F8) |
 | `success-rate`: a hand-written windowed SQL auxiliary over `item_labels` | `share: child.better`, `over: {last: 20}` on the goal | measured from items |
-| `init_model.py` (15 random weights) | `init-model`: an `emit:` block started by `on: {missed: a-model}`, its weights 15 `gauss(0, 0.1)` draws | emit block (F11), seeded random numbers (F9) |
-| `mutate.py` (weights + sigma x normal draw) | `mutate`: an `emit:` block reading `inputs['stock.sigma']`, `data.weights[i] + sigma * gauss(0, 1)` per weight | emit block, `gauss()` |
-| `settle.py --adopt` / `settle.py` (two blocks) | `settle`: one `emit:` block; the model's kind takes `data.weights if data.adopted else current` | emit block |
+| `init_model.py` (15 random weights) | `init-model`: a `type: emit` block started by `on: {missed: a-model}`, its weights 15 `gauss(0, 0.1)` draws | emit block (F11), seeded random numbers (F9) |
+| `mutate.py` (weights + sigma x normal draw) | `mutate`: a `type: emit` block reading `inputs['stock.sigma']`, `data.weights[i] + sigma * gauss(0, 1)` per weight | emit block, `gauss()` |
+| `settle.py --adopt` / `settle.py` (two blocks) | `settle`: one `type: emit` block; the model's kind takes `data.weights if data.adopted else current` | emit block |
 | `0.05 * train_total` in `good`, and 5 in the goal | `good` reads `goal.accurate.setpoint`: 5% written once | the model's numbers everywhere (F1) |
 | the model stopped exactly at 6/120 and restarted on one flower | `mutate` has `until: "<= 4.2"`: trained down to 5 wrong, met at 6 | hysteresis (`until:`) |
 | `mislabelled.csv`: bred for ever, the loss hedging while errors rose | `accurate` has `stall: {by: 0.5, within: {runs: 300, time: 20m}}`: stuck, mutate's gates closed until the data changes | stall supervision (F5) |

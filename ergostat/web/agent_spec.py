@@ -220,12 +220,12 @@ def _where(w, roots) -> dict | None:
 
 def _rung_why(spec, b) -> str:
     a = spec.agents.get(b.agent) if b.agent else None
+    if b.event_rule:
+        return "an emit block, an event rule: it only says an event (emit:), worked out by ergostat: a rule"
     if a is not None and a.kind:
         return f"its agent {a.name} is declared {a.kind} (agents: {a.name})"
     if b.builtin:
         return f"a built-in {b.type} block, computed by ergostat: a {b.builtin_rung}"
-    if b.ruled:
-        return "a block that only says an event (emit:), worked out by ergostat: a rule"
     from ..spec.legacy import KIND
     return f"a {b.type} block with no agent of a declared kind: its type's rung, {KIND[b.type]}"
 

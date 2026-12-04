@@ -272,14 +272,14 @@ def check(c, spec) -> None:
         if b.on is None:
             continue
         what = f"block {b.name}.on"
-        if b.type not in ("program", "ai"):
-            c.err(f"{what}: only a program or an ai block is started by an event", b.where, "bad-trigger")
+        if b.type not in ("program", "ai", "emit"):
+            c.err(f"{what}: only a program, an ai or an emit block is started by an event", b.where, "bad-trigger")
         elif (b.every and getattr(b, "resident", None) is None) or b.cron or b.takes:   # (a resident's every: is its
             #                                                         heartbeat: a turn on what stays unhandled)
             c.err(f"{what}: a block started by an event is started by it alone, not also by "
                   f"{'takes:' if b.takes else 'every: or cron:'}", b.where, "bad-trigger")
         elif b.on.goal is not None and b.params.get("emit") is None:
-            c.err(f"{what}.missed: only a block that says an event (emit:) is started by a goal's miss; a program or "
+            c.err(f"{what}.missed: only a block that says an event (type: emit) is started by a goal's miss; a program or "
                   f"an ai block names the goal (goal: {b.on.goal}) and runs while it is missed", b.where, "bad-trigger")
         elif b.on.goal is not None and b.on.goal not in spec.goals:
             c.err(f"{what}.missed: {b.on.goal!r} is not a goal" + c.suggest(b.on.goal, spec.goals), b.where,

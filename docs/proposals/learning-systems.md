@@ -407,7 +407,7 @@ blocks:
     gain: 100                                      # 0.05 short of 0.9: five labels at once
     max: 10
   put-to-lead:
-    type: program                                  # an emit block: no program runs
+    type: emit                                     # an emit block (an event rule): no program runs
     takes: {projection: ticket, at: unsure, to: [asked], order: margin}
     pool: {now: block.labels-wanted, most: 10}
     emit: {event: ticket.asked, data: {id: key}}

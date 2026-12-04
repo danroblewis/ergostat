@@ -402,7 +402,7 @@ blocks:
     out: flow.files-ingested
 
   init-model:
-    type: program
+    type: emit
     function: create
     description: "gives the model 15 small random weights (gauss: a seeded normal draw each) when there is none: an emit block, started by goal a-model's miss"
     on: {missed: a-model}
@@ -426,7 +426,7 @@ blocks:
     out: [flow.flowers-first-wrong, flow.flowers-first-unsure, flow.flowers-first-confident, flow.flowers-learned, flow.flowers-leapt, flow.flowers-lost, flow.flowers-fell, flow.flowers-settled, flow.flowers-slipped]
 
   mutate:
-    type: program
+    type: emit
     function: mutate
     description: "makes the parent one child, every weight moved by sigma (the setting goal one-fifth-success adapts) times a normal draw, while goal accurate is missed and until the training error is back to 4.2% (hysteresis: one flower of 120 below the setpoint), each on a reading newer than its last run (fresh): an emit block, no program"
     goal: {name: accurate, fresh: true}
@@ -470,7 +470,7 @@ blocks:
     out: flow.children-scoring
 
   settle:
-    type: program
+    type: emit
     function: settle
     description: "tells the model a scored child settled, with its weights; the model takes them when the child's own better says so (adopted), else keeps its own (discarded): an emit block, no program"
     goal: children-scored-clear

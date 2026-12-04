@@ -377,9 +377,9 @@ class Explainer:
                  + (" (implied: ergostat put it there)" if b.implied else "") + "."]
         if b.description:
             lines.append(f"  {b.description}")
-        if b.type == "program" and getattr(b, "emitter", None) is not None:
-            lines.append(f"  Says one event, {b.emitter.type}, with no program (emit:): worked out in ergostat's own "
-                         f"process.")
+        if b.type in ("emit", "program") and getattr(b, "emitter", None) is not None:
+            lines.append(f"  An event rule: says one event, {b.emitter.type}, with no program (emit:), worked out in "
+                         f"ergostat's own process.")
         elif b.type == "program" and b.params.get("run") is None and b.params.get("daemon") is not None:
             lines.append(f"  Its daemon: `{b.params.get('daemon')}`")
         elif b.type == "program":
@@ -409,7 +409,7 @@ class Explainer:
                          f"{trigger_words(s, b)}.")
         elif b.machine and _when(b):
             lines.append(f"  Nothing commands it: it runs {_when(b)} (an open loop).")
-        if b.machine and b.on is None and b.type in ("program", "ai", "person"):   # always said, default or written
+        if b.machine and b.on is None and b.type in ("program", "ai", "person", "emit"):   # always said, default or written
             from .pacing import words as pacing_words
             if said := pacing_words(s, b):
                 lines.append(f"  Pacing: {said}.")

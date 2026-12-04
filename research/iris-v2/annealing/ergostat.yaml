@@ -410,7 +410,7 @@ blocks:
     out: flow.files-ingested
 
   init-model:
-    type: program
+    type: emit
     function: create
     description: "gives the model 15 small random weights (gauss: a seeded normal draw each) when there is none: an emit block, started by goal a-model's miss"
     on: {missed: a-model}
@@ -433,7 +433,7 @@ blocks:
     out: [flow.flowers-first-wrong, flow.flowers-first-unsure, flow.flowers-first-confident, flow.flowers-learned, flow.flowers-leapt, flow.flowers-settled, flow.flowers-slipped, flow.flowers-lost, flow.flowers-fell]
 
   propose:
-    type: program
+    type: emit
     function: propose
     description: "makes one random move of the 15 weights (sd param move-size) and draws the Metropolis threshold -T ln u at the temperature now (the setting goal model-good anneals), while goal model-good is missed and until the training error is back to 4.2% (hysteresis), each on a reading newer than its last run (fresh): an emit block, no program"
     goal: {name: model-good, fresh: true}
@@ -462,7 +462,7 @@ blocks:
     out: [flow.candidates-passing, flow.candidates-failing]
 
   settle:
-    type: program
+    type: emit
     function: settle
     description: "tells the model a scored candidate settled, with its move; the model adds the move into its weights when the candidate's own accept says so (applied), else keeps them (discarded): an emit block, no program"
     goal: {any: [candidates-accepted-clear, candidates-rejected-clear]}
