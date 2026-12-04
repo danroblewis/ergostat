@@ -1120,6 +1120,16 @@
       "format": "duration",
       "columns": [
        {
+        "name": "median stay",
+        "title": "p50",
+        "format": "duration"
+       },
+       {
+        "name": "p90 stay",
+        "title": "p90",
+        "format": "duration"
+       },
+       {
         "name": "items now",
         "title": "now",
         "format": "number"
@@ -1628,6 +1638,16 @@
       ],
       "format": "duration",
       "columns": [
+       {
+        "name": "median stay",
+        "title": "p50",
+        "format": "duration"
+       },
+       {
+        "name": "p90 stay",
+        "title": "p90",
+        "format": "duration"
+       },
        {
         "name": "items now",
         "title": "now",
@@ -4671,6 +4691,16 @@
         ],
         "format": "duration",
         "columns": [
+         {
+          "name": "median stay",
+          "title": "p50",
+          "format": "duration"
+         },
+         {
+          "name": "p90 stay",
+          "title": "p90",
+          "format": "duration"
+         },
          {
           "name": "items now",
           "title": "now",
