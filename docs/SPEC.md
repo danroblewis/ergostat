@@ -10346,10 +10346,12 @@ events at a time, a window's newest events (`projsim.EVENTS` at most) and the da
 
 `use: modelling3` (2026-12-03; docs/MODELLING3.md; `ergostat/library/run/modelling3.py`, `numbers/dyndraft.py`,
 `numbers/loopjudge.py`) is modelling2 (§12e2, every step unchanged, on its own state, `<state>/modelling3/infer.db`)
-and then the record's **dynamics** on the projections: `numbers/dyninfer` (stage 1 of the joint structure search,
-docs/proposals/joint-structure-search.md §14) infers stocks, flows, control loops and cascades, and what the model
-can express is drafted into it through the judge and the change pipeline (§12e3), as `accept:` allows. It is used
-instead of modelling2, never beside it (`two-modellings`); it takes modelling2's settings and `dynamics-events`.
+and then the record's **dynamics** on the projections: the joint structure search (`numbers/dyninfer/search`,
+docs/proposals/joint-structure-search.md §16: stage 1's layers, `numbers/dyninfer`, improved a move at a time by one
+score, within `search` seconds a pass, 60 by default; `search: 0` runs stage 1 alone) infers stocks, flows, control
+loops and cascades, and may add or re-key a projection; what the model can express is drafted into it through the
+judge and the change pipeline (§12e3), as `accept:` allows. It is used instead of modelling2, never beside it
+(`two-modellings`); it takes modelling2's settings, `dynamics-events` and `search`.
 
 **What it reads.** The record's newest `dynamics-events` events (50,000; ergostat's own left out), never the whole
 record, and not modelling2's sample (whole objects kept by a hash of their ids: a stock counted on it is a fraction,
@@ -10372,6 +10374,9 @@ gates the `structure-finder` (fresh).
 | a quantity read off a gauge | `unexpressed`: no sensor sums a field of raw events (docs/proposals/inferred-dynamics-forms.md §2); its terms, the share they explain and its residual are said on the object | |
 | a loop | an `external` block (ergostat never runs it) on an agent `external: true` whose `kind:` is the rung the record shows (`program` when it decides on a schedule, `person` when not; invariant 4), `in: goal.G`, `out:` its valves' flows (invariant 2), `identify:` its law from the stock it senses and its first valve (§12d); the goal on the sensed stock at the setpoint it implies (a constant its records carry; else where its action crosses 0, `a + b·level = 0`, within the levels seen), `>=` when it fills toward it and `<=` when it drains, its tolerance a tenth of the setpoint (at least 1); each valve `driven-by` the sensed stock with the balancing sign | its own claim held out (below) |
 | a cascade | the outer controller's external block sets the inner goal's setpoint (`out: goal.INNER`, §13 *Cascade*); the inner goal's setpoint written as the median of the value handed | the inner loop by its valves; the outer passes once 12 of its records came after it, and is always the owner's to write (the Inbox) |
+| a projection the search added or re-keyed (`what: projection`) | modelling2's change (`modelling2.several`): added under `projections:` stamped `# inferred:`; a re-key a new version beside the old (`NAME-v2`), the old retired by modelling2's cleanup once the new is verified and nothing reads it; never a declared projection | as any projection modelling2 drafts (§12e2) |
+| records: a family no projection reads whose events are each an occurrence (an access log's requests; modelling2 turned it away as records) | a flow counting them an hour into their running total, a cumulative stock, both sensed by PromQL over `ergostat_events_total{source, type}` | replayed against persistence |
+| readings: a metric stream (modelling2 turned it away as readings) | its deliveries counted as records are, and an `exogenous` auxiliary for each metric series its collector writes (`metrics: true`, §6 *Metric samples*; at most 12, named apart from the series); a collector that writes none: `unexpressed` | replayed against persistence |
 
 **A lifecycle, not an attribute log.** A projection whose events mostly leave its objects' state as it was (an
 organisation created, then updated again and again: its "state" is the kind of its last event), under half of its
@@ -10384,6 +10389,10 @@ objects' later events moving them on, or under a fifth of its objects ever leavi
 to three hold-outs, then inconclusive and found again once the record grew); a loop is proposed once its stocks are
 written and passes after 12 of its controller's decisions (12 minutes for a controller deciding every minute).
 
+A state found to hold work after the others were written (the backlog, once the arrivals' peak builds one) is drafted
+as its stock, and the model's flow into the next state from outside is re-pointed from it (`from:`) in the same change,
+never a second flow beside it. The coverage measure (`unexplained-share`) counts a family explained once the model
+counts it (records, readings: `unexplained.read_as`); an integral block's `setting.stepped` is ergostat's own.
 A loop waits (`waiting`) until the stock it senses and its valves' flows are in the model (the stocks' change
 written first). Every part a change adds is marked `inferred:` (§12e: now on goals, blocks and agents too), each
 change cites `structure:ergostat.structure/ID` (checked: the object found and standing), and the owner's declared
