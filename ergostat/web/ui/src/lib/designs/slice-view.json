@@ -1,0 +1,23 @@
+{
+  "about": "The Query page's slice view (docs/stories/11-the-whole-slice-on-the-query-page.md): how each section of a bare slice is drawn, in 12.2's order. The engine owns which sections a slice has, the query of each and its bounds (modelquery/answer.py BARE); this says only the panel that draws each. A fork's members are drawn by the panel their shape asks (members).",
+  "sections": {
+    "dynamics": {"panel": "diagram", "fit": true},
+    "control": {"panel": "diagram", "fit": true, "draw": {"mark": {"stops": "off"}, "values": "live", "notes": "stuck"}},
+    "process": {"panel": "diagram", "fit": true},
+    "parts": {"panel": "table", "draw": {"columns": [{"name": "kind"}, {"name": "name"}, {"name": "system"}]}},
+    "items": {"panel": "table", "draw": {"columns": [{"name": "id", "title": "item", "format": "link"}, {"name": "state"},
+      {"name": "first", "format": "ago"}, {"name": "last", "format": "ago"}]}},
+    "readings": {"panel": "time-chart", "draw": {"split": "unit"}},
+    "events": {"panel": "log", "draw": {"compact": true, "fold": true}},
+    "runs": {"panel": "table", "draw": {"columns": [{"name": "block"}, {"name": "rung", "format": "rung"},
+      {"name": "started", "format": "ago"}, {"name": "took", "format": "duration"}, {"name": "outcome"}]}}
+  },
+  "members": {
+    "dynamics": {"panel": "diagram", "fit": true},
+    "control": {"panel": "diagram", "fit": true, "draw": {"mark": {"stops": "off"}, "values": "live", "notes": "stuck"}},
+    "process": {"panel": "diagram", "fit": true},
+    "table": {"panel": "table"},
+    "series": {"panel": "time-chart", "draw": {"split": "unit"}},
+    "log": {"panel": "log", "draw": {"compact": true, "fold": true}}
+  }
+}

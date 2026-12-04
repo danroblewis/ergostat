@@ -73,7 +73,9 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const [chosen, setChosen] = useState<boolean | null>(() => keptGet<boolean>(valuesKey(scope)));
   useEffect(() => { setChosen(keptGet<boolean>(valuesKey(scope))); }, [scope]);
   // (a reduced drawing, plain: no signals named on its wires, so no values under them and no Values to offer)
-  const values = view === "blocks" && !plain && (chosen ?? draw?.values !== "none");
+  // (the same on all three diagrams, the owner's 2026-12-03: off is the symbols alone, a stock's level, a flow's rate
+  //  and a state's count and stay left out as the signals' values are)
+  const values = !plain && (chosen ?? draw?.values !== "none");
   const toggleValues = () => { setChosen(!values); keptSet(valuesKey(scope), !values); };
   const laid = useDiagramLayout(g, view, show, snake, values);
   const { key, error } = laid;
@@ -113,12 +115,12 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const empty = emptyText(g, view);
 
   return (
-    <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${className ? ` ${className}` : ""}`}
+    <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
       <svg ref={svgRef} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
-          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} />
+          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} mark={(draw as any)?.mark} />
             : view === "process" ? <ProcessDrawing g={g} lay={lay} acts={acts} show={show} />
               : <DynamicsDrawing g={g} lay={lay} acts={acts} draw={draw} />)}
         </g>
@@ -128,7 +130,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
         <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => pz.zoomBy(1 / 1.2)}>−</button>
         <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
         <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => pz.zoomBy(1.2)}>+</button>
-        {view === "blocks" && !plain && (
+        {!plain && (
           <>
             <span className="sep" />
             <button type="button" className="diagram-values" aria-pressed={values} onClick={toggleValues}

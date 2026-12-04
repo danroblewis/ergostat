@@ -20,6 +20,7 @@ import { KINDS } from "../kinds/index";
 import { filled } from "../normalize";
 import { PanelBox } from "../PanelBox";
 import type { PanelDef } from "../types";
+import { isPlan, ONE_RENDERING, SliceView } from "../../../pages/query/SliceView";
 
 export const SIZES: [string, string][] = [["s", "Small (a third)"], ["m", "Medium (half)"], ["l", "Large (two thirds)"], ["full", "Full width"]];
 
@@ -692,6 +693,19 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
   // (a document of its own words, draw: {text}, asks no query: what a note was)
   const ownWords = d.panel === "document" && typeof d.draw?.text === "string" && !!d.draw.text.trim();
   const missing = !!needs && empty(needs) && empty(schema?.instead) && !ownWords;
+  // a model query that ends in a slice with no `as` (or in a fork): previewed as the Query page draws it, the whole
+  // slice section by section (story 11, the model algebra's 12.5); Save needs the `as`, so a section's heading sets it
+  const one = entries(d.query);
+  const modelText = one.length === 1 && typeof one[0].model === "string" ? String(one[0].model) : "";
+  const planned = useComponentAnswers({ ...filled({ panel: "table", query: modelText.trim()
+    ? [{ source: "model", text: modelText, bare: "plan", id: "plan", ...Object.fromEntries(Object.entries(one[0] || {})
+      .filter(([k]) => !["model", "id", "draft"].includes(k))) }] : [] } as PanelDef, bind), id: `${d.id || "panel"}-plan` });
+  const gotPlan = planned.by.get("plan");
+  const plan = modelText.trim() && isPlan(gotPlan) ? gotPlan : null;
+  const setModel = (t: string) => {
+    setD((x) => (Array.isArray(x.query) ? { ...x, query: [{ ...x.query[0], model: t }] } : { ...x, query: { ...(x.query as object), model: t } }));
+    setYamlKey((n) => n + 1);
+  };
   return (
     <EditorFrame heading={adding ? "Add panel" : "Edit panel"} onCancel={onCancel}>
       {head}
@@ -700,7 +714,9 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
         : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
       {/* the panel as the chosen kind draws it, right under its query (whose first rows are the data it draws) */}
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
-        {notDiagram
+        {plan
+          ? <div className="query-page pe-slice"><SliceView plan={plan} text={modelText} bind={bind || {}} onRun={setModel} /></div>
+          : notDiagram
           ? <p className="note pe-form-needs" role="status" data-testid="pe-kind-needs">{notDiagram}</p>
           // (a quiet panel previewed even with nothing to say: what it says then, never an empty preview)
           : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), quiet: undefined, id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}
@@ -711,7 +727,7 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
       <YamlView key={yamlKey} d={d} onChange={setD} />
       <div style={{ display: "flex", gap: "var(--sp-2)", justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button className="primary" disabled={missing} title={missing ? `A ${d.panel} panel needs ${needs}${schema?.instead ? ` or ${schema.instead}` : ""}` : undefined}
+        <Button className="primary" disabled={missing || !!plan} title={plan ? ONE_RENDERING : missing ? `A ${d.panel} panel needs ${needs}${schema?.instead ? ` or ${schema.instead}` : ""}` : undefined}
           onClick={() => onSave(d)}>Save panel</Button>
       </div>
     </EditorFrame>

@@ -19,8 +19,9 @@ import { recordRan } from "../../lib/use";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 import { Canvas, type Changing } from "./Canvas";
-import { CanvasDragContext, choiceOf, choiceText, guessName, slicePanels, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
-import { KeepLine, type Kept } from "./KeepLine";
+import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, slicePanels, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
+import { KeepLine, SectionHandle, type Kept } from "./KeepLine";
+import { isPlan, ONE_RENDERING, SliceView } from "./SliceView";
 
 /* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
    without its dashboard, like an explorer. A source (the model query first, SQL, PromQL, the record's events), its
@@ -41,6 +42,9 @@ const KINDS_FIRST: Record<Src, string> = { model: "table", sql: "table", promql:
 const LOG_DRAW = { fold: true, filter: ["unexplained", "scope", "remotes", "runs"], address: true, read: true };
 const EVERY_EVENTS = 3000;           // ms: the record is asked again this often, as the Events page did
 const EVERY = 30000;
+/** A diagram on this page, unless its Options say otherwise: values live, loop state marked and noted (the owner's,
+ *  2026-12-03: "I want to see the blocks that are failing or stuck in the result"). */
+export const QUERY_DIAGRAM = { values: "live", mark: { stops: "off" }, notes: "stuck" };
 const RECENT = "ergostat.recent-queries";
 const RECENT_MOST = 12;
 const isSrc = (v: unknown): v is Src => typeof v === "string" && (SOURCES as [string, string][]).some(([s]) => s === v);
@@ -134,12 +138,20 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const panel = useMemo(() => panelOf(source, text, kind, draw), [source, text, kind, draw]);
   const asked: Asked = { source, text, kind, draw, system, panel };
   const drawn: PanelDef = useMemo(() => filled({
-    ...(log ? { ...panel, query: { events: "", system: "$system" }, draw: { ...LOG_DRAW, ...draw }, fit: true } : panel),
+    ...(log ? { ...panel, query: { events: "", system: "$system" }, draw: { ...LOG_DRAW, ...draw }, fit: true }
+      // (a control diagram here starts with its values live, a loop row's too: the owner's, 2026-12-03; the viewer's
+      //  Values turns them off. Drawn so only: the panel's YAML keeps its own options)
+      //  and loop state shown, a goal page's way: each loop's step marked, its stop in red with its word, a note under it)
+      : kind === "diagram" ? { ...panel, draw: { ...QUERY_DIAGRAM, ...draw } } : panel),
     id: "query", size: "full", title: "" } as PanelDef, bind), [log, panel, draw, bind]);
   // the answer's shape and size (the editor's line), asked as the panel asks it, by an id of its own
-  const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log ? [{ ...entryOf(source, text, false), id: "q" }] : [] } as PanelDef,
+  // (a model query asked for its plan: a bare slice's or a fork's sections, drawn by the slice view, story 11; any
+  //  other query is answered as it always is)
+  const answers = useComponentAnswers({ ...filled({ panel: kind, query: text.trim() && !log
+    ? [{ ...entryOf(source, text, false), id: "q", ...(source === "model" ? { bare: "plan" } : {}) }] : [] } as PanelDef,
     bind), id: "query-answer" });
   const result = answers.by.get("q");
+  const slice = source === "model" && isPlan(result) ? result : null;
   // the keep line (story 12, G2): its name guessed from the query, anew for each query run
   const [kept, setKept] = useState<Kept & { for: string; sized?: boolean }>({ name: "", says: "", empty: "", size: "m", for: "" });
   const keyNow = `${source}\u0000${text}`;
@@ -203,6 +215,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   // (the kind a model query names after its `as`, as stat: followed once a text, so a kind chosen after it is kept)
   const followed = useRef<string | null>(null);
   useEffect(() => {
+    if (slice) return;                                // (a whole slice: no one kind draws it)
     // (else the kind its `as` names, D16: `as table` from a diagram is the Table, never the next kind in the list)
     const inferred = source === "model" && answers.results && !answers.results[0]?.error ? kindOfQuery({ model: text }) : undefined;
     const named = namedKind(answers.results, panel.query)
@@ -229,7 +242,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const named = source === "model" ? kindOfQuery({ model: text }) : undefined;
   const asWord = source === "model" ? /\|\s*as\s+([a-z-]+)\s*$/.exec(text.replace(/#[^\n]*/g, "").trim())?.[1] : undefined;
   const kindWords = `drawn by ${(KINDS[kind]?.label || kind).replace(/\s*\(.*\)$/, "")}${named === kind && asWord ? `, from as ${asWord}` : source === "model" ? "" : `, its kind: ${kind}`}`;
-  const sliceAnswer = (result as { shape?: string } | undefined)?.shape === "slice";
+  const sliceAnswer = !!slice;                       // (a bare slice's or a fork's plan: story 11's SliceView)
   // a kind chosen that the query's `as` does not name: `as KIND` written into the query, the one place it is chosen
   const onKindChosen = (k: string) => {
     if (source === "model" && text.trim() && k !== kind) {
@@ -271,6 +284,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const by = drawnBy(answers.results, panel.query);
   const cant = log ? null : whyNot(kind, answers.results, draw, panel.query);
   const empty = !text.trim() && !log;
+  // a heading's or a narrowing step's query (the slice view): put in the box and run, as typed and ⌘↵
+  const runText = (t: string) => { setTyped(t); run(t); };
 
   return (
     <CanvasDragContext.Provider value={drag}>
@@ -314,6 +329,12 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
         </p>
       </fieldset>
 
+      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText}
+        // (story 12's handle on each section's heading: that section dragged onto the dashboard below)
+        handle={(sec, label) => <SectionHandle label={label} make={() => {
+          const p = sectionPanel(sec, text, system);
+          return p ? [p] : [];
+        }} />} /> : <>
       <div className="query-answer-row">
         <div className="query-answer" data-testid="query-answer">
           {empty ? <span className="muted small">Write a query and run it.</span>
@@ -329,7 +350,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
         <KindHead kind={kind} schema={schema} onKind={onKindChosen} results={answers.results}
           draw={draw} query={panel.query} />
       </div>
-      {schema?.draw && (
+      {schema?.draw && !(source === "model" && !result) && (   /* (a model query's: once known not a whole slice) */
         <details className="query-options">
           <summary>Options</summary>
           {kind === "diagram"
@@ -339,8 +360,10 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       )}
 
       <section className="query-drawn" aria-label="The answer drawn">
-        {empty || result?.error ? null : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
+        {empty || result?.error || (source === "model" && !result) ? null    // (a model query: drawn once known not a whole slice)
+          : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
       </section>
+      </>}
       {!empty && !result?.error && (sliceAnswer
         ? <WholeSlice answer={result} text={text} system={system} open={!!choice} />
         : !cant && <KeepLine kept={keptNow} setKept={(k) => setKept({ ...k, for: keyNow, sized: kept.sized || k.size !== keptNow.size })} kindWords={kindWords}
@@ -349,7 +372,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       <div className="query-folds">
         <details>
           <summary>Rows (first 50, as a table)</summary>
-          {result ? <AnswerRows result={result} n={50} /> : <p className="muted small">No rows asked yet.</p>}
+          {slice ? <p className="muted small">{ONE_RENDERING}</p>
+            : result ? <AnswerRows result={result} n={50} /> : <p className="muted small">No rows asked yet.</p>}
         </details>
         <details>
           <summary>YAML of this panel</summary>
@@ -369,7 +393,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       </div>
 
       <div className="query-actions">
-        <Button onClick={() => setAdding(true)} disabled={empty}>Add to a dashboard…</Button>
+        <Button onClick={() => setAdding(true)} disabled={empty || !!slice} title={slice ? ONE_RENDERING : undefined}>Add to a dashboard…</Button>
         <Button disabled={empty} title="A new dashboard below, this panel on it and its Draft with AI box ready: say what you want to know, and this query is given the drafter as a hint"
           onClick={() => {
             setHint({ source, query: text });
@@ -378,7 +402,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
           }}>Make a dashboard of this…</Button>
         {!choice && <Button disabled={empty} onClick={() => openCanvas({ kind: "page", page: "overview" })}
           title="A dashboard of this system below, in edit mode: drag this panel onto it, arrange it, Save it">Open a dashboard here</Button>}
-        <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }}>Copy YAML</Button>
+        <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }} disabled={!!slice}
+          title={slice ? ONE_RENDERING : undefined}>Copy YAML</Button>
         <Button onClick={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Button>
         {goalAction?.(asked)}
         {said && <span className="muted small" role="status">{said}</span>}

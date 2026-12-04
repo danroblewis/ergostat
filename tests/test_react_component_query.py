@@ -406,3 +406,28 @@ def test_a_new_dashboard_is_at_its_own_address_and_its_save_says_why_it_waits(br
     pg.get_by_label("Its name").fill("9 lives")
     assert "starts with a letter" in why.inner_text()
     pg.close()
+
+
+def test_a_bare_slice_is_previewed_whole_and_save_needs_its_as(browser, site):
+    """Story 11 (the model algebra's 12.5): the panel editor previews a query that ends in a slice with no `as` as the
+    Query page draws it, the whole slice section by section; Save waits for the `as`, which a section's heading sets."""
+    p, url = site
+    pg = editing(browser, url)
+    editor = added(pg, "table", "Whole")
+    typed(editor, "all")
+    preview = editor.locator("[aria-label='The panel as it will draw']")
+    preview.get_by_test_id("slice-view").wait_for(timeout=WAIT)
+    save = editor.get_by_role("button", name="Save panel")
+    pg.wait_for_function("() => [...document.querySelectorAll('button')].find(b => b.textContent === 'Save panel')?.disabled",
+                         timeout=WAIT)
+    assert "one rendering" in (save.get_attribute("title") or "")
+    head = preview.locator(".slice-section[data-section='parts'] [data-testid='slice-heading']")
+    head.wait_for(timeout=WAIT)
+    head.click()
+    pg.wait_for_function("() => ![...document.querySelectorAll('button')].find(b => b.textContent === 'Save panel')?.disabled",
+                         timeout=WAIT)
+    assert preview.get_by_test_id("slice-view").count() == 0
+    save.click()
+    pg.locator(".panel[aria-label='Whole']").wait_for(timeout=WAIT)
+    assert saved(pg, p)["Whole"]["query"] == {"model": "all | as table"}
+    pg.close()

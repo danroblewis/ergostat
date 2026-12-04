@@ -71,8 +71,9 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
       for (const q of p.query) queries.push({ ...q, params: w });
     } else if (e.model != null) {          // a model query (the fourth source): its words its variables; asked of a
       // projection's draft as tried while it is edited (`draft`: the try's id, bound, never text)
+      // (`bare`: a section of a bare slice on the Query page, asked under its exploring bounds: story 11)
       queries.push({ id: String(e.id ?? i), source: "model", text: String(e.model), params: words(e),
-        ...(e.draft ? { draft: String(e.draft) } : {}) });
+        ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}) });
     } else if (e.sql != null || e.promql != null) {
       queries.push({ id: String(e.id ?? i), source: e.sql != null ? "sql" : "promql", text: String(e.sql ?? e.promql), params: words(e) });
     } else if (e.source) {

@@ -1,11 +1,16 @@
 # Story 11: the whole slice on the Query page
 
-Status: **mockup** (2026-12-03), waiting for the owner's approval. Its questions for the owner are at the end. It
+Status: **built** (2026-12-03). The owner approved it ("They are both fine actually, do it"), with every question
+answered as recommended (*Questions for the owner*, below, and *The owner's decisions*). It
 draws what docs/proposals/model-algebra.md decides in section 12 (the bare slice, D8, D10, D17) and 9.8 (the fork),
 on the Query page of story 2. The engine already answers it (`answer(..., bare=True)`, modelquery/answer.py
 `slice_view`); only the page is missing.
 
-Tests: none yet
+Tests: tests/test_react_query_slice.py (the page: sections, counts, a narrowing step, a heading's `as`, a fork, the
+panel buttons; values live, Values off on every diagram, loop state on several loops, `all | as process` on the farm),
+tests/test_react_component_query.py (the panel editor's preview, Save needing an `as`), tests/test_react_query_canvas.py
+(story 12's handles on the real sections), tests/model_algebra/test_bare_slice.py (G1 to G4) and
+tests/test_model_query_process_no_systems.py.
 
 **Who:** the owner, or an agent working for them, on the Query page, not yet sure what a part of the model holds.
 **When:** they type a query that ends in a slice and says no `as` (`all`, `modelling`, `all | goal structure-searched`)
@@ -350,6 +355,35 @@ its bounds (`BARE`) and its cache.
 6. **The panel editor.** 12.5 says the panel editor draws the bare slice too. The same view, inside the editor's
    preview, with Save disabled until the query ends in `as`? Recommended: yes, the same view; its headings then set the
    panel's `as`.
+
+## The owner's decisions (2026-12-03)
+
+- The six questions above: as recommended. The plan first, then the sections; an empty section named in the index in
+  grey with why; a heading's `| as X` runs at once; the slice's own projections first; a fixed section list
+  (lib/designs/slice-view.json); the panel editor previews the same slice view and Save needs an `as`.
+- **The Narrow steps are suggestions; typing is the main path.** The owner: "I expect people to type those in ...
+  users will probably type down and enter, or continue typing then hit enter or tab." So each step is drawn as the
+  query text it adds (monospace, the accent: `| goals stuck`), with the title "Add to the query (and run it)", and a
+  click appends it to the box's text and runs it, exactly as typing it and pressing ⌘↵ would. The box's completion
+  offers the same steps.
+- Control diagrams on the Query page (its one answer and the Control section) start with their values live, a loop
+  row's too, and show loop state as a goal's page does: each loop's step marked, a stop in red with its word, a note
+  under each loop (`mark: {stops: off}, notes: stuck`). The Values toggle means the same on all three diagrams: off is
+  the symbols alone.
+
+## As built
+
+- **Engine** (modelquery/answer.py): `bare="plan"` answers the sections, the query of each, its heading's step and the
+  query that keeps it alone, its narrowing steps (each checked by the analyser) and the absent sections with why;
+  `bare=SECTION` answers one section under 12.3's bounds with its count line (`cut_line`); Dynamics and Control fold
+  the largest systems until 120 parts are drawn. A table's `total` after `first N` is the count before the cut.
+  `GET /api/query` takes `bare` on a model query; the same query asked twice at once is answered once
+  (query/engine.py).
+- **Measured** on Story 1's fixture, in the container, fastest of five: a bare `all` whole in about 400 ms (it was
+  about 610 ms, once 1,044 ms on a loaded machine), its first section at 5 ms; the plan in 35 ms. On the aws-sim copy
+  over HTTP: the plan 38 ms, each section 2 to 140 ms (events 940 ms cold).
+- **Page** (pages/query/SliceView.tsx, page code; lib/designs/slice-view.json, configuration): each section an
+  existing component through PanelBox, its query the engine's.
 
 ## Reference
 

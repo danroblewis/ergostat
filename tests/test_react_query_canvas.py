@@ -143,45 +143,50 @@ def test_a_drop_away_from_the_canvas_puts_nothing_and_put_on_the_dashboard_opens
     pg.close()
 
 
-def _bare_slice(route):
-    """The answer of the bare slice as story 11's page asks it (a slice: its sections), for this test, until the page
-    asks one bare itself."""
-    url = urlparse(route.request.url)
-    raw = (parse_qs(url.query).get("q") or [""])[0]
-    try:
-        asked = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4), altchars=b"-_"))
-    except ValueError:
-        return route.continue_()
-    ids = [q.get("id") for q in asked.get("queries") or [] if q.get("text") == BARE]
-    if not ids:
-        return route.continue_()
-    got = route.fetch().json()
-    for r in got.get("results") or []:
-        if r.get("id") in ids:
-            r.clear()
-            r.update({"id": ids[0], "shape": "slice", "parts": 3, "sections": [
-                {"section": "parts", "query": f"{BARE}\n| as table", "shape": "table", "rows": [], "columns": []},
-                {"section": "events", "query": f"{BARE}\n| events | first 50 | as log", "shape": "log", "events": []}]})
-    route.fulfill(json=got)
+def _plan(url: str) -> list[dict]:
+    """The bare slice's sections as story 11's page asks them (the plan: `bare: "plan"`)."""
+    import urllib.request
+    raw = base64.urlsafe_b64encode(json.dumps({"since": 3600, "points": 60, "queries": [
+        {"id": "p", "source": "model", "text": BARE, "bare": "plan"}]}).encode()).decode().rstrip("=")
+    with urllib.request.urlopen(f"{url}/api/query?q={raw}") as r:
+        return json.load(r)["results"][0]["sections"]
 
 
 def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     p, url = desk
-    pg = opened(browser, "about:blank")
-    pg.route(re.compile(r".*/api/query\?.*"), _bare_slice)
-    pg.goto(f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
+    secs = _plan(url)
+    assert len(secs) >= 2, secs
+    pg = opened(browser, f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
     pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
+    pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
     whole = pg.get_by_test_id("keep-slice")
-    whole.get_by_text("The whole slice: 2 sections, a panel each").wait_for(timeout=WAIT)
+    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each").wait_for(timeout=WAIT)
     assert pg.get_by_test_id("keep-line").count() == 0                    # a panel draws one rendering (D6): no keep line
     x, y = beside(pg, "Gamma", after=False)
     drag(pg, whole.get_by_label("Drag the whole slice onto the dashboard"), x, y)
-    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its events']").wait_for(timeout=WAIT)
-    assert titles(pg) == ["Alpha", "Beta", "Everything: its parts", "Everything: its events", "Gamma"]
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its parts']").wait_for(timeout=WAIT)
+    got_titles = titles(pg)
+    assert got_titles[:2] == ["Alpha", "Beta"] and got_titles[-1] == "Gamma" and len(got_titles) == 3 + len(secs)
     save(pg)
     got = saved_desk(p)
-    assert got[2] == {"name": "Everything: its parts", "query": {"model": f"{BARE} | as table"}, "size": "m"}
-    assert got[3] == {"name": "Everything: its events", "query": {"model": f"{BARE} | events | first 50 | as log"}, "size": "m"}
+    asked = [s["query"].replace("\n| ", " | ") for s in secs]
+    assert [g["query"]["model"] for g in got[2:2 + len(secs)]] == asked
+    assert {"name": "Everything: its parts", "query": {"model": f"{BARE} | as table"}, "size": "m"} in got
+    pg.close()
+
+
+def test_a_sections_handle_drags_that_section_alone(browser, desk):
+    """Story 12's handle on each of story 11's section headings: one section, as the panel its heading keeps."""
+    p, url = desk
+    pg = opened(browser, f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
+    handle = pg.locator(".slice-section[data-section='parts'] [data-testid='section-handle']")
+    handle.wait_for(timeout=WAIT)
+    handle.focus()                                     # (the keyboard's way: Enter puts it at the dashboard's end)
+    pg.keyboard.press("Enter")
+    pg.get_by_test_id("canvas").locator(".panel[aria-label='Everything: its parts']").wait_for(timeout=WAIT)
+    assert titles(pg) == ["Alpha", "Beta", "Gamma", "Everything: its parts"]
+    assert settled(pg) == []
     pg.close()
 
 

@@ -9,11 +9,13 @@ import { Legend, LEGEND_TYPE } from "../Attention";
 import { AppLink } from "../ui";
 import { viewOf } from "./address";
 import { AddressDiagram } from "./AddressDiagram";
-import { LoopRows } from "./Blocks";
+import { LoopNotes, LoopRows } from "./Blocks";
 import { Diagram } from "./Diagram";
 import { drawOf } from "./dynamicsDraw";
 import { notADiagram, openStep, viewOfQuery, withStep } from "./model";
 import { useModelAnswer } from "./useModelAnswer";
+import { valuesKey } from "./DiagramCanvas";
+import { keptGet, keptSet } from "../../lib/kept";
 import { useSays } from "../panels/useSays";
 import type { GridActs } from "./Process";
 
@@ -58,10 +60,19 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const asked = open != null ? withStep(text, openStep(open)) : text;
   const { bound } = useScope();
   const wrong = def.controls ? null : notADiagram(def.query);     // (another shape: said, never asked and waited on)
-  const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {});
+  const bare = def.query && typeof def.query === "object" && typeof def.query.bare === "string" ? def.query.bare : undefined;
+  const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {},
+    undefined, undefined, bare);
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   // (no layout said: the answer's own: row when its query is centred on goals, `goal X | as control`; modelquery)
   const row = view === "blocks" && (draw.layout ?? got.data?.layout) === "row";
+  // a loop row's values: the panel's `values` its default (none unless live: the Query page draws its rows live), the
+  // viewer's Values overriding it, kept for this query in this browser, as the whole diagram's Values is
+  const rowKey = valuesKey(`rows:${text}`);
+  const [rowChosen, setRowChosen] = useState<boolean | null>(() => keptGet<boolean>(rowKey));
+  useEffect(() => { setRowChosen(keptGet<boolean>(rowKey)); }, [rowKey]);
+  const rowValues = rowChosen ?? draw.values === "live";
+  const rowToggle = () => { setRowChosen(!rowValues); keptSet(rowKey, !rowValues); };
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
@@ -72,11 +83,19 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
       tools={<>{def.controls ? null : link}{tools}</>} says={says} className={`panel-form-diagram${def.controls ? " panel-diagram-controls" : ""}${def.compact ? " panel-diagram-compact" : ""}${row ? " panel-diagram-rows" : ""}`}>
       {def.controls ? <AddressDiagram system={system0} />
         : wrong ? <p className="note pe-form-needs" role="status">{wrong}</p>
-        : row ? (got.data ? <LoopRows rows={got.data.rows || []} draw={draw} compact={!!def.compact} system={system} />
+        : row ? (got.data ? <>
+            {!def.compact && <div className="lr-values"><button type="button" className="diagram-values" aria-pressed={rowValues}
+              onClick={rowToggle} title={rowValues ? "Hide each signal's value now: the symbols alone" : "Show each signal's value now under its symbol"}>Values</button></div>}
+            <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
+          </>
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
+      {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
+        // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
+        //  note does)
+        <LoopNotes rows={got.data.rows || []} />)}
       {draw.legend === true && (
         <div className="diagram-legend" data-legend={read}>
           <p className="muted small">How to read the {LEGEND_TYPE[read] || read}.</p>

@@ -622,6 +622,8 @@ svg.loop-hl .edge.loop-open .info { stroke: var(--warn); }
 @media (prefers-reduced-motion: reduce) { .edge.lit .flowing { animation: none; } }
 /* the design picture: the parts and how they connect, nothing that changes from one minute to the next */
 .design .live { display: none; }
+/* a diagram's Values off (DiagramCanvas): the symbols alone on all three, every value now left out */
+.values-off .live, .values-off .pm-grid-count, .values-off .pm-grid-time { display: none; }
 svg.design .edge .info { stroke: var(--ink); stroke-width: 1.4; }
 svg.design .edge path.head { fill: var(--ink); }
 /* an open system's frame, in every view (frameMarks: diagram.js): no fill, a hairline joining its corners, each an L
@@ -697,6 +699,7 @@ svg.bd { color: var(--ink); }
 .bd :is(.bd-record, .bd-aside) .bd-head, .bd .bd-bus .bd-bar { fill: var(--ink-2-line); }
 /* the Blocks diagram's layout: row (Blocks.tsx LoopRow): one loop a textbook row, monochrome; status by weight and words */
 .lr-rows { display: flex; flex-direction: column; gap: var(--sp-4); }
+.lr-values { display: flex; justify-content: flex-end; margin: 0 0 var(--sp-1); }   /* a loop row's Values (DiagramPanel) */
 .lr-loop { margin: 0; min-width: 0; }
 .lr-headline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: baseline; font-size: var(--text); }
 .lr-scroll { overflow-x: auto; }

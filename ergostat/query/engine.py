@@ -56,6 +56,7 @@ class Kept:
         self.lock = threading.Lock()
         self.got: OrderedDict = OrderedDict()
         self.cells = 0
+        self.asking: dict = {}                       # what is being answered now, by key: an Event set when it is kept
         self.log_gate = threading.BoundedSemaphore(LOG_AT_ONCE)
 
     def get(self, key):
@@ -64,6 +65,20 @@ class Kept:
             if v is not None:
                 self.got.move_to_end(key)
             return v
+
+    def claim(self, key):
+        """None: this caller answers ``key`` (and calls ``done``); else the Event another caller answering it sets."""
+        with self.lock:
+            ev = self.asking.get(key)
+            if ev is None:
+                self.asking[key] = threading.Event()
+            return ev
+
+    def done(self, key) -> None:
+        with self.lock:
+            ev = self.asking.pop(key, None)
+        if ev is not None:
+            ev.set()
 
     def put(self, key, value: dict) -> None:
         size = _cells(value)
@@ -380,6 +395,24 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
            q.agg, q.draft, q.bare)
     if (got := kept.get(key)) is not None:
         return {"id": q.id, **got[0]}
+    # the same query asked twice at once (the Query page's sections: a frame's count line and its panel) is answered
+    # once: the second waits for the first's answer
+    other = kept.claim(key)
+    if other is not None:
+        other.wait(max(0.0, work.seconds()))
+        if (got := kept.get(key)) is not None:
+            return {"id": q.id, **got[0]}
+        other = kept.claim(key)                      # (the first failed or was not kept: asked here)
+    try:
+        return _model_asked(live, p, q, values, since, until, points, past, work, kept, key)
+    finally:
+        if other is None:
+            kept.done(key)
+
+
+def _model_asked(live, p, q: SourceQuery, values, since, until, points, past, work: Work, kept: Kept, key) -> dict:
+    from ..modelquery import QueryError
+    from ..modelquery.answer import answer as model_answer
     if work.late():
         return {"id": q.id, "error": f"model: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
     try:
@@ -397,6 +430,8 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
         return {"id": q.id, "error": f"model: could not be answered ({type(e).__name__}: {e})", "read_log": False}
     got = {**got, "read_log": False}
     kept.put(key, got)
+    if q.bare == "plan" and not got.get("plan"):     # (not a bare slice: its answer is the plain query's too)
+        kept.put(key[:-1] + (False,), got)
     return {"id": q.id, **got}
 
 

@@ -100,8 +100,11 @@ const symOf = (s: any) => `${s?.sym || ""}${s?.sub ? `_${s.sub}` : ""}`;
 
 /** With values on, a part where nothing moved in the window (the server's `active`) is drawn in the muted grey, in
  *  place (`idle`); off, the drawing is the textbook one alone. */
-export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: Layout; acts: Acts; values?: boolean }) {
+export function BlocksDrawing({ g, lay, acts, values = false, mark }: { g: any; lay: Layout; acts: Acts; values?: boolean;
+  /** the panel's `mark` (RowDraw): each loop's step drawn on its block, as a loop row draws it (stopsOf) */
+  mark?: RowDraw["mark"] }) {
   const byId: Record<string, any> = Object.fromEntries(g.nodes.map((n: any) => [n.id, n]));
+  const stops = stopsOf(g.rows, mark);
   const edgeById: Record<string, any> = Object.fromEntries(g.edges.map((e: any) => [e.id, e]));
   return (
     <>
@@ -143,12 +146,33 @@ export function BlocksDrawing({ g, lay, acts, values = false }: { g: any; lay: L
               <title>{n.says || n.label}</title>
               <BlockBody n={values ? { ...n, valued: (n.kind === "input" && n.role !== "reference") || n.kind === "output" } : n}
                 w={c.width} h={c.height} val={values ? endValue(g, n) : null} />
+              {stops[n.id] && <text x={c.width / 2} y={c.height + 14} textAnchor="middle" data-stop={stops[n.id].tone || "step"}
+                className={`bd-note bd-stop${stops[n.id].tone === "off" ? " s-off" : stops[n.id].tone === "warn" ? " s-warn" : ""}`}>{stops[n.id].says}</text>}
             </g>
           );
         })}
       </g>
     </>
   );
+}
+
+/** Each loop's step on the block it is at, for the whole diagram (several loops at once: `goals stuck | as control`,
+ *  `loops through (…)`), as a loop row marks it: with `mark: {stops: off}` a stuck loop's stop in red with its word
+ *  ("stops here: failed"), a quiet one's in amber, else the step with its word; `mark: true` the step alone. By the
+ *  block's node (`blk:NAME`); a step at the sensor or the process is said in the loop's note (`notes: stuck`). */
+export function stopsOf(rows: any[] | undefined, mark: RowDraw["mark"]): Record<string, { says: string; tone?: string | null }> {
+  const out: Record<string, { says: string; tone?: string | null }> = {};
+  if (!mark || !Array.isArray(rows)) return out;
+  const stops = typeof mark === "object" && "stops" in mark;
+  for (const r of rows) {
+    const st = r?.step;
+    if (!st?.part) continue;
+    const id = `blk:${st.part}`;
+    const said = stops && st.stuck ? { says: `stops here: ${st.word || "stops"}`, tone: st.tone || "off" }
+      : st.says ? { says: String(st.says), tone: null } : null;
+    if (said && (!out[id] || said.tone === "off")) out[id] = said;
+  }
+  return out;
 }
 
 /* ---- the Blocks diagram's `layout: row` (the component sheet K-Blocks; v2's Proposal 1): each goal's loop as one
@@ -334,6 +358,19 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
         </>
       )}
     </svg>
+  );
+}
+
+/** Each loop not met, a line: where it is stuck or what it is doing (a row's `notes`, under the whole diagram). */
+export function LoopNotes({ rows }: { rows: any[] }) {
+  const said = rows.filter((r) => r.word && r.word !== "met" && (r.step?.line || r.why));
+  if (!said.length) return null;
+  return (
+    <div className="lr-notes">
+      {said.map((r) => (
+        <p key={r.goal} className="lr-note" data-goal={r.goal}><Go to={goalHref(r.goal)}>{r.goal}</Go>{" "}
+          {r.word === "stuck" ? <span className="s-stuck">Stuck</span> : r.word === "correcting" ? "Correcting" : "Not measurable yet"}: {r.step?.line || r.why}</p>))}
+    </div>
   );
 }
 

@@ -76,28 +76,28 @@ def test_a_drawing_of_a_big_slice_folds_to_120_parts(story1):
         got = ask(story1, f"all\n| as {view}", bare=view)
         assert got["folded"], "170 parts: past 120, the largest system folded"
         assert got["drawn_parts"] <= BARE["drawn"]
-        assert got["said"] == f"{got['drawn_parts']} of 170 parts drawn: {', '.join(got['folded'])} folded to a box"
+        assert got["cut_line"] == f"{got['drawn_parts']} of 170 parts drawn: {', '.join(got['folded'])} folded to a box"
     small = ask(story1, "all | goal tasks-running-held\n| as control", bare="control")
-    assert "folded" not in small and small["said"] == "9 parts, all drawn"
+    assert "folded" not in small and small["cut_line"] == "9 parts, all drawn"
 
 
 def test_a_section_says_what_was_cut(story1):
     parts = ask(story1, "all\n| as table", bare="parts")
     assert len(parts["rows"]) == BARE["parts"] and parts["total"] == 170
-    assert parts["said"] == "first 50 of 170 parts"
+    assert parts["cut_line"] == "first 50 of 170 parts"
     series = ask(story1, "all\n| as series", bare="readings")
     assert len(series["series"]) == BARE["series"] < series["total"]
-    assert series["said"] == f"12 of {series['total']:,} series"
+    assert series["cut_line"] == f"12 of {series['total']:,} series"
     log = ask(story1, "all\n| events | first 50 | as log", bare="events")
-    assert log["said"] == f"newest 50 of {log['total']:,} events"
+    assert log["cut_line"] == f"newest 50 of {log['total']:,} events"
     items = ask(story1, "all | projection task | items | first 20 | as table", bare="items")
-    assert items["said"].startswith("first 20 of ") and items["said"].endswith(" task items, newest first")
+    assert items["cut_line"].startswith("first 20 of ") and items["cut_line"].endswith(" task items, newest first")
 
 
 def test_the_whole_bare_slice_carries_the_steps_and_the_cuts(story1):
     got = ask(story1, "all", bare=True)
     for s in got["sections"]:
-        assert "narrow" in s and "heading" in s and s.get("said"), s["section"]
+        assert "narrow" in s and "heading" in s and s.get("cut_line"), s["section"]
     assert got["first_ms"] is not None and "absent" in got
 
 
@@ -108,7 +108,7 @@ def test_a_fork_plans_its_members_in_the_order_written(story1):
     assert [s["section"] for s in got["sections"]] == ["control", "runs | table"]
     assert all(s["ask"] == "member" and s["keep"] == s["query"] for s in got["sections"])
     m = ask(story1, got["sections"][1]["query"], bare="member")
-    assert m["said"] == f"{m['total']} runs"
+    assert m["cut_line"] == f"{m['total']} runs"
     whole = ask(story1, text, bare=True)
     assert [x["section"] for x in whole["members"]] == ["control", "runs | table"]
 
@@ -129,7 +129,7 @@ def test_the_query_engine_takes_bare_on_a_model_query(story1):
         {"id": "s", "source": "model", "text": "all\n| as table", "bare": "parts"}]})
     got = {r["id"]: r for r in query_answer(story1.live, story1.p, raw)["results"]}
     assert got["p"]["plan"] is True and got["p"]["sections"], got["p"]
-    assert got["s"]["said"] == "first 50 of 170 parts"
+    assert got["s"]["cut_line"] == "first 50 of 170 parts"
     bad = {"since": 3600, "points": 60, "queries": [{"id": "x", "source": "model", "text": "all", "bare": "every"}]}
     try:
         said = query_answer(story1.live, story1.p, encode(bad))["results"][0].get("error")

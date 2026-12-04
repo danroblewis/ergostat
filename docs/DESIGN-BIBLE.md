@@ -671,7 +671,7 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
 - **C10's own** (ebd9374ee; the sheet K-Blocks, v2's Proposal 1): `layout: row` (each goal's loop as one textbook
   row, r → Σ → controller → actuators → Σ ← d → process → y, the sensor on the return path below, the same geometry
   for every loop; `system`, none: the whole control system as the Diagrams page draws it), `values: live` (each
-  signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone. A loop row's default is none. The
+  signal's value under its wire: r, e, u, v, d, y, yₘ; `none`: the symbols alone. A loop row's default is none, except on the Query page (its one answer and the bare slice's Control section), where every control diagram, rows included, starts live (owner, 2026-12-03); a row has its own Values button too, kept per viewer as the whole diagram's is. The
   whole diagram's (owner, 2026-12-02: like the stocks diagram) is live: each named wire's value now small and grey
   under its symbol, a disturbance's and an output's under theirs, the layout leaving room (r the setpoint, e = r − yₘ,
   y a level with its unit, yₘ the last reading with its age on hover, u a block's runs going or the rate it moves, d a

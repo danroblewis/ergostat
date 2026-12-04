@@ -1,0 +1,248 @@
+"""The whole slice on the Query page (docs/stories/11-the-whole-slice-on-the-query-page.md): a query that ends in a
+slice and says no `as` draws each section it has, the diagrams first, each saying what it cut; a narrowing step and a
+heading's `| as X` each edit the query and run it; while the answer is a whole slice the panel buttons are disabled;
+a fork draws its members in the order written. And the owner's of 2026-12-03: control diagrams on the Query page start
+with their values live (a loop row's too), the Values toggle means the same on every diagram, and `all | as process`
+draws on a model that declares no systems.
+
+It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.py) does."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
+
+import pytest
+
+from ergostat import model as mdl
+from ergostat import web
+from ergostat.store import Project
+from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
+
+pytestmark = pytest.mark.slow
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    p = project_with_items(tmp_path_factory.mktemp("slice") / EXAMPLE)
+    server, url = web.serve(p, 0)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def q_of(pg) -> str:
+    return parse_qs(urlparse(pg.url).query).get("q", [""])[0]
+
+
+def sections(pg) -> list[str]:
+    return pg.locator(".slice-section:not([hidden])").evaluate_all("ss => ss.map(s => s.dataset.section)")
+
+
+def test_a_bare_slice_draws_its_sections_and_says_their_counts(browser, site):
+    pg = opened(browser, site + "/query?q=all")
+    pg.locator("[data-testid='slice-view']").wait_for(timeout=WAIT)
+    pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text="parts").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
+                         timeout=WAIT)
+    got = sections(pg)
+    order = ["dynamics", "control", "process", "parts", "items", "readings", "events", "runs"]
+    assert {"dynamics", "control", "parts", "events"} <= set(got), got
+    assert [order.index(s) for s in got] == sorted(order.index(s) for s in got), "12.2's order, the diagrams first"
+    # each drawn section says its count in the engine's words, and is drawn by its panel
+    counts = pg.locator(".slice-section:not([hidden]) [data-testid='slice-count']").all_inner_texts()
+    assert all(c.strip() and c.strip() != "Asking…" for c in counts), counts
+    assert "first" in pg.locator(".slice-section[data-section='events'] [data-testid='slice-count']").inner_text() \
+        or "events" in pg.locator(".slice-section[data-section='events'] [data-testid='slice-count']").inner_text()
+    pg.locator(".slice-section[data-section='dynamics'] .panel-form-diagram").wait_for(timeout=WAIT)
+    pg.locator(".slice-section[data-section='parts'] .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
+    # the index names each section; one not drawn says why, in grey
+    index = pg.locator("[data-testid='slice-index']").inner_text()
+    assert "Dynamics" in index and "Parts" in index
+    # a panel draws one rendering: Add and Copy YAML are disabled, saying why; Make a dashboard stays
+    add = pg.get_by_role("button", name="Add to a dashboard…")
+    assert add.is_disabled() and "one rendering" in (add.get_attribute("title") or "")
+    assert pg.get_by_role("button", name="Copy YAML").is_disabled()
+    assert pg.get_by_role("button", name="Make a dashboard of this…").is_enabled()
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_narrowing_step_is_query_text_that_edits_the_box_and_runs(browser, site):
+    pg = opened(browser, site + "/query?q=all")
+    step = pg.locator(".slice-section[data-section='parts'] .slice-step-add", has_text="| goals")
+    step.wait_for(timeout=WAIT)
+    assert "add to the query" in (step.get_attribute("title") or "").lower()
+    assert step.locator("code").inner_text() == "| goals"
+    step.click()
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | goals'", timeout=WAIT)
+    pg.locator(".query-box .cm-content", has_text="all | goals").wait_for(timeout=WAIT)
+    pg.locator(".slice-section[data-section='parts'] [data-testid='slice-count']", has_text=re.compile(r"^\d+ parts?\.$")).wait_for(timeout=WAIT)
+    pg.go_back()                                       # Back: the slice before the step
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all'", timeout=WAIT)
+    pg.locator(".slice-section[data-section='dynamics']").wait_for(timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_headings_as_keeps_that_section_alone_and_runs(browser, site):
+    pg = opened(browser, site + "/query?q=all")
+    head = pg.locator(".slice-section[data-section='control'] [data-testid='slice-heading']")
+    head.wait_for(timeout=WAIT)
+    assert "| as control" in head.inner_text()
+    head.click()
+    pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | as control'", timeout=WAIT)
+    pg.locator(".query-drawn .panel-form-diagram").wait_for(timeout=WAIT)
+    assert pg.locator("[data-testid='slice-view']").count() == 0
+    assert pg.get_by_role("button", name="Add to a dashboard…").is_enabled()
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_fork_draws_its_members_in_the_order_written(browser, site):
+    pg = opened(browser, site + "/query?q=" + quote("all | goal inbox-short | as (runs | table\ncontrol)"))
+    pg.locator("[data-testid='slice-view']").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => document.querySelectorAll('.slice-section').length === 2", timeout=WAIT)
+    names = pg.locator(".slice-section").evaluate_all("ss => ss.map(s => s.dataset.section)")
+    assert names == ["runs | table", "control"], names
+    assert pg.get_by_role("button", name="Add to a dashboard…").is_disabled()
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_goals_loop_row_on_the_query_page_shows_its_values_live(browser, site):
+    """The owner, 2026-12-03: "the control diagrams on the query page don't show live metrics"."""
+    pg = opened(browser, site + "/query?q=" + quote("all | goal inbox-short | as control"))
+    row = pg.locator(".query-drawn .lr-loop[data-goal='inbox-short']")
+    row.wait_for(timeout=WAIT)
+    for sym in ("r", "e", "u", "y"):
+        val = row.locator(f".lr-sig[data-sig='{sym}'] .lr-val")
+        val.first.wait_for(timeout=WAIT)
+        assert (val.first.text_content() or "").strip(), sym
+    # its Values turns them off, kept for this viewer
+    pg.locator(".query-drawn .lr-values .diagram-values").click()
+    pg.wait_for_function("() => !document.querySelector(\".lr-sig[data-sig='e'] .lr-val\")", timeout=WAIT)  # (r: the model's)
+    pg.reload()
+    row.wait_for(timeout=WAIT)
+    pg.wait_for_timeout(1500)
+    assert row.locator(".lr-sig[data-sig='e'] .lr-val").count() == 0, "the viewer's off is kept"
+    assert settled(pg) == []
+    pg.close()
+
+
+def _values_shown(pg, scope: str) -> bool:
+    return pg.locator(f"{scope} .canvas-wrap").evaluate("w => !w.classList.contains('values-off')")
+
+
+def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browser, site):
+    """The owner, 2026-12-03: "the dynamics diagram shows them by default even with live turned off, but the control
+    diagram respects the live"."""
+    pg = opened(browser, site + "/query?q=" + quote("all | as dynamics"))
+    pg.locator(".query-drawn .canvas-wrap .sd-value.live").first.wait_for(timeout=WAIT)
+    assert _values_shown(pg, ".query-drawn")
+    pg.locator(".query-drawn .diagram-values").click()
+    pg.wait_for_function("() => document.querySelector('.query-drawn .canvas-wrap').classList.contains('values-off')",
+                         timeout=WAIT)
+    assert not pg.locator(".query-drawn .sd-value.live").first.is_visible()
+    pg.goto(site + "/query?q=" + quote("all | as control"))
+    pg.locator(".query-drawn .canvas-wrap .bd-node").first.wait_for(timeout=WAIT)
+    vals = pg.locator(".query-drawn .diagram-values")
+    assert vals.get_attribute("aria-pressed") == "true"
+    vals.click()
+    pg.wait_for_function("() => document.querySelector('.query-drawn .diagram-values')?.getAttribute('aria-pressed') "
+                         "=== 'false'", timeout=WAIT)
+    assert not _values_shown(pg, ".query-drawn")
+    assert settled(pg) == []
+    pg.close()
+
+
+FARM_PROJECTION = """
+projections:
+  render-job:
+    query: key.startswith('job/')
+    fields:
+      state:
+        values: [queued, rendering, done]
+    events:
+      queued: {when: "type == 'job.queued'", state: set('queued')}
+      rendering: {when: "type == 'job.started'", state: set('rendering')}
+      done: {when: "type == 'job.done'", state: set('done')}
+"""
+
+
+@pytest.fixture(scope="module")
+def farm(tmp_path_factory):
+    """examples/modelling3-farm (a model that declares no systems of its own) with a projection such as modelling3 writes."""
+    d = tmp_path_factory.mktemp("farm") / "render-farm"
+    shutil.copytree(ROOT / "examples" / "modelling3-farm", d)
+    f = d / "ergostat.yaml"
+    f.write_text(f.read_text() + FARM_PROJECTION)
+    p = Project(mdl.load(d))
+    assert not [s for s in p.model.spec.systems if s != "modelling"], "none of its own (modelling3's only)"
+    now = time.time()
+    for i in range(6):
+        p.events.add("job.queued", item=f"job/{i}", at=now - 600 + i)
+        if i % 2:
+            p.events.add("job.started", item=f"job/{i}", at=now - 300 + i)
+    server, url = web.serve(p, 0)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_all_as_process_draws_on_a_model_with_no_systems(browser, farm):
+    """The owner, 2026-12-03: "Is it possible to make a process diagram? I have tried and I'm not seeing one"."""
+    pg = opened(browser, farm + "/query?q=" + quote("all | as process"))
+    pg.locator(".query-drawn .panel-form-diagram").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => /render-job/.test(document.querySelector('.query-drawn')?.textContent || '')",
+                         timeout=WAIT)
+    assert re.search(r"queued", pg.locator(".query-drawn").inner_text())
+    assert settled(pg) == []
+    pg.close()
+
+
+@pytest.fixture(scope="module")
+def story1(tmp_path_factory):
+    """Story 1 at 15 minutes (tests/fixtures/story1): two goals stuck, model-fits (its improver never ran) and
+    tasks-running-held (its stopper's last run failed)."""
+    from tests.model_algebra.worlds import story1 as build
+    p = build.build(tmp_path_factory.mktemp("story1") / "chirp", time.time(), held=True)
+    server, url = web.serve(p, 0)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_several_stuck_loops_show_where_each_stops_and_the_failing_block(browser, story1):
+    """The owner, 2026-12-03: "the control diagram doesn't seem to show the state of a goal; I want to see the blocks
+    that are failing or stuck in the result"."""
+    pg = opened(browser, story1 + "/query?q=" + quote("all | loops through (all | goals stuck) | as control"))
+    pg.locator(".query-drawn .bd-node[data-id='blk:stopper']").wait_for(timeout=WAIT)
+    stops = pg.locator(".query-drawn .bd-stop.s-off")
+    stops.first.wait_for(timeout=WAIT)
+    said = {t.strip() for t in stops.all_text_contents()}
+    assert {"stops here: failed", "stops here: never ran"} <= said, said
+    assert pg.locator(".query-drawn .bd-node[data-id='blk:stopper'] .bd-stop").text_content() == "stops here: failed"
+    notes = pg.locator(".query-drawn .lr-notes .lr-note")
+    notes.first.wait_for(timeout=WAIT)
+    goals = notes.evaluate_all("ns => ns.map(n => n.dataset.goal)")
+    assert set(goals) == {"model-fits", "tasks-running-held"}, goals
+    assert "no slot free" in notes.filter(has_text="tasks-running-held").inner_text()
+    # one goal's loop row: its stop in red with its word, and its note
+    pg.goto(story1 + "/query?q=" + quote("all | goal tasks-running-held | as control"))
+    word = pg.locator(".query-drawn .lr-loop .lr-word.lr-off")
+    word.wait_for(timeout=WAIT)
+    assert word.text_content() == "stops here: failed"
+    assert "Stuck" in pg.locator(".query-drawn .lr-loop .lr-note").inner_text()
+    assert settled(pg) == []
+    pg.close()

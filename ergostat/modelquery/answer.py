@@ -2148,8 +2148,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if not ks and sel.narrowed:              # a projection kept, or a selected stock or flow: the one counting it
             ks = sorted({g.nodes[i].name for i in sel.parts if g.nodes[i].kind == "projection"}
                         | {g.nodes[s].name for i in sel.parts for s, e in g.neighbours(i, ("counts",), "in")})
-        if not ks and system is None and not sel.top and spec is not None and spec.systems:
-            from ..process import kinds_of        # (all: every projection but ergostat's own; a system: its view's)
+        if not ks and system is None and not sel.top and spec is not None:
+            # (all: every projection but ergostat's own, whether or not the model declares systems; a system: its view's)
+            from ..process import kinds_of
             ks = kinds_of(spec, None)
         of_ks = len(ks)
         if getattr(st, "bounded", False) and len(ks) > BARE["projections"]:   # (a bare slice's: the most items first)
@@ -2782,7 +2783,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     the page asks the plan, then each section on its own, in parallel). ``bare=SECTION`` (one of SECTIONS, or
     ``member``, a fork's): this query as that section of a bare slice, under the exploring bounds of 12.3 (a drawing's
     systems folded past 120 parts, a table's first rows, 12 series, the newest 50 events), with what was cut said
-    (``said``). A query that is not a bare slice is answered as it always is, whatever ``bare`` says."""
+    (``cut_line``). A query that is not a bare slice is answered as it always is, whatever ``bare`` says."""
     t0 = time.monotonic()
     q = parse(text_)
     from .analyse import analyse_parsed
@@ -3028,7 +3029,7 @@ def _plan(st: State, text_: str) -> dict:
 
 def _bounded(name: str, got: dict, st: State | None) -> dict:
     """A section's answer under the exploring bounds of 12.3, with what was cut said in the counts' own words
-    (``said``): a table's first 50 rows, 12 series, the newest 50 events, a drawing's systems folded."""
+    (``cut_line``): a table's first 50 rows, 12 series, the newest 50 events, a drawing's systems folded."""
     shape = got.get("shape")
     out = dict(got)
     if shape == "table":
@@ -3045,32 +3046,32 @@ def _bounded(name: str, got: dict, st: State | None) -> dict:
             what = (f"{k} item".strip(), f"{k} items".strip())
         what = what or (str(of), str(of))
         lead = "newest" if name == "runs" or of == "runs" else "first"
-        out["said"] = (f"{lead} {shown:,} of {_n(total, *what)}" + (", newest first" if what[0].endswith("item") else "")
+        out["cut_line"] = (f"{lead} {shown:,} of {_n(total, *what)}" + (", newest first" if what[0].endswith("item") else "")
                        if shown < total else _n(total, *what))
     elif shape == "series":
         ss = got.get("series") or []
         out["series"], out["total"] = ss[:BARE["series"]], len(ss)
-        out["said"] = f"{len(out['series']):,} of {_n(len(ss), 'series', 'series')}" if len(ss) > BARE["series"] \
+        out["cut_line"] = f"{len(out['series']):,} of {_n(len(ss), 'series', 'series')}" if len(ss) > BARE["series"] \
             else _n(len(ss), "series", "series")
     elif shape == "log":
         evs = got.get("events") or []
         out["events"] = evs[:BARE["events"]]
         total = got.get("total") if isinstance(got.get("total"), int) else len(evs)
-        out["said"] = f"newest {len(out['events']):,} of {_n(total, 'event')}" if len(out["events"]) < total \
+        out["cut_line"] = f"newest {len(out['events']):,} of {_n(total, 'event')}" if len(out["events"]) < total \
             else _n(total, "event")
     elif shape in ("dynamics", "control"):
         parts = got.get("parts") if isinstance(got.get("parts"), int) else 0
         folded = got.get("folded") or []
         if folded:
             drawn = got.get("drawn_parts", parts)
-            out["said"] = f"{drawn:,} of {_n(parts, 'part')} drawn: {', '.join(folded)} folded to " \
+            out["cut_line"] = f"{drawn:,} of {_n(parts, 'part')} drawn: {', '.join(folded)} folded to " \
                           + ("a box" if len(folded) == 1 else "boxes")
         else:
-            out["said"] = f"{_n(parts, 'part')}, all drawn"
+            out["cut_line"] = f"{_n(parts, 'part')}, all drawn"
     elif shape == "process":
         ks = got.get("projections") or []
         of = got.get("of_projections")
-        out["said"] = f"{len(ks)} of {_n(of, 'projection')}" if isinstance(of, int) and of > len(ks) \
+        out["cut_line"] = f"{len(ks)} of {_n(of, 'projection')}" if isinstance(of, int) and of > len(ks) \
             else _n(len(ks), "projection")
     return out
 
