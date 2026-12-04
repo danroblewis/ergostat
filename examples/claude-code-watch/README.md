@@ -51,7 +51,8 @@ uv run --project /path/to/ergostat ergostat run --foreground --port 18796
 ```
 
 `play` (a program block, every 5 s) writes `sim/state/projects/demo/` a few lines at a time, about two minutes of a
-session's life at four times speed: a session asks three reviewers (subagents, depth 1); the second reviewer spawns a
+session's life at four times speed, its times ending at the moment the play began (so it reads as a session of a few
+minutes ago): a session asks three reviewers (subagents, depth 1); the second reviewer spawns a
 fourth to check the numbers (depth 2); the third reviewer never finishes; then a workflow, *build-pipeline*, runs two
 phases with three agents, its journal written only at its end, as Claude Code does. Nothing in it is from a real
 session. Open http://127.0.0.1:18796 and look at
@@ -59,7 +60,8 @@ session. Open http://127.0.0.1:18796 and look at
 
 - *Now*: how many sessions, subagents and workflows are running or ran, and what they spent;
 - *Sessions*: each session seen (a row opens its page: its subagents follow from it);
-- *Fan-out*: how many each parent spawned and what they spent; *Spent under each parent*, the same as bars;
+- *Fan-out*: how many subagents each parent spawned and what they spent (a workflow is a parent of its own, its cost
+  never counted again under its session); *Spent under each parent*, the same as bars;
 - *Subagents, newest first*: its parent, depth, what it was asked, its model, how it ended, turns, time, cost;
 - *Workflows* and *A workflow's agents by phase*.
 

@@ -21,17 +21,17 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SID = "5e551011-7a1e-4c0d-9b5e-000000000001"
-T0 = "2026-12-04T10:00:00"
+T0 = datetime(2026, 12, 4, 10, tzinfo=timezone.utc).timestamp()   # the play's second 0 (main sets it from the clock)
 WF = "wf_b1d0e5a7-001"
 
 
 def ts(sec: float) -> str:
-    m, s = divmod(int(sec), 60)
-    return f"{T0[:-5]}{m:02d}:{s:02d}.000Z" if m < 60 else f"2026-12-04T11:{m - 60:02d}:{s:02d}.000Z"
+    return datetime.fromtimestamp(T0 + int(sec), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 def user(sec, text, agent=None):
@@ -150,6 +150,8 @@ def main() -> int:
     except (OSError, ValueError):
         st = {"began": time.time(), "done": 0}
     upto = 1e9 if a.all else (time.time() - st["began"]) * a.speed
+    global T0                     # relative to when the play began: its last line's time is the start, so (at --speed
+    T0 = st["began"] - max(t[0] for t in timeline())   # above 1) no line is stamped later than it is written
     st["done"] = write(root, upto, st["done"])
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(json.dumps(st))

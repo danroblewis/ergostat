@@ -73,8 +73,8 @@ dashboards:
         size: full
         fit: true
       - name: Fan-out
-        note: "how many each session, subagent or workflow spawned, and what they spent"
-        query: {model: "all | projection session | items | where parent_id | count, sum cost_usd by parent_id | sort -count | as table"}
+        note: "how many subagents each session, subagent or workflow spawned, and what they spent (a workflow is its own row, never counted again under its session)"
+        query: {model: "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent_id | sort -count | as table"}
         draw:
           columns:
             - {name: parent_id, title: parent, format: link, to: item}
@@ -93,8 +93,8 @@ dashboards:
         size: m
         fit: true
       - name: Subagents, newest first
-        note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, how it ended (its model on its page)"
-        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
+        note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, its model, how it ended"
+        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
         on: {click: link}
         draw:
           flex: description
@@ -103,6 +103,7 @@ dashboards:
             - {name: parent_id, title: parent, format: link, to: item}
             - {name: depth, format: number}
             - description
+            - model
             - {name: outcome, title: ended, none: running}
             - {name: turns, format: number}
             - {name: seconds, format: duration}
