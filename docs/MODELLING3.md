@@ -141,14 +141,14 @@ Waiting for the judge is not stuck: `structures-proposed` counts what waits, and
         sensor: {query: {source: promql, promql: 'sum(increase(ergostat_events_total{source="lb-feed",type="lb.access"}[1h]))'}}
     ```
 
-  - **readings** (a metric stream: CloudWatch's, a load balancer's minute, a helpdesk's view counts; invariant 10): an
-    `exogenous` auxiliary for each of its collector's metric series (at most 12), read by PromQL over the series the
-    collector writes with `metrics: true` (SPEC §6, *Metric samples*). A collector that writes none leaves its stream
-    `unexpressed`, saying so.
+  - **readings** (a metric stream: CloudWatch's, a load balancer's minute, a helpdesk's view counts; invariant 10):
+    its deliveries counted as records are (a flow into a running total), and an `exogenous` auxiliary for each of its
+    collector's metric series (at most 12), read by PromQL over the series the collector writes with `metrics: true`
+    (SPEC §6, *Metric samples*). A collector that writes none leaves its stream `unexpressed`, saying so.
 
-  The coverage measure (`unexplained-share`, goal `events-covered`) counts a family explained once the model reads it
-  so: counted as records, or a measurement from a collector whose metric series a part reads. An adapt block's own
-  steps (`setting.stepped`) are ergostat's own record, never counted.
+  The coverage measure (`unexplained-share`, goal `events-covered`) counts a family explained once the model counts
+  it so (a part's PromQL over `ergostat_events_total` for it). An adapt block's own steps (`setting.stepped`) are
+  ergostat's own record, never counted.
 
 ## What you will see, and where
 

@@ -5,11 +5,10 @@ drafts the projections that take it.
 
 **What counts.** An event is unexplained when no projection of the model takes it: none reads it (``unread``), or one
 reads it and no kind of event takes it (``remainder:P``, its residual's remainder), or a kind takes it and its key
-finds nothing (``no-key:P``). An event no projection reads is explained all the same when the model reads it as what
-it is, not objects (``read_as``): a family the model counts as **records** (a part's PromQL over
-``ergostat_events_total{source="S", type="T"}``: an access log's requests, a log's lines), or a **reading** (it carries
-a measurement, and a part reads its collector's metric series, ``{ergostat_sensor="S"}``: a metric stream, invariant
-10). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
+finds nothing (``no-key:P``). An event no projection reads is explained all the same when the model counts its family
+as what it is, not objects (``read_as``): a part's PromQL over ``ergostat_events_total{source="S", type="T"}`` (an
+access log's requests, a log's lines: records; a metric stream's deliveries, its readings read beside them from its
+collector's metric series: invariant 10). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
 its own (``own``): their source is ``ergostat``, or they are about one of its built-in items (``ergostat.KIND/ID``), or
 their type is one only ergostat may write (``runner.OWN_TYPES`` and ``block.``, ``person.``, ``sensor.``: refused from
 any agent, collector or tool), the record's own bookkeeping (an item's snapshot), or an integral block's step
@@ -178,10 +177,8 @@ def why(spec, e: dict) -> str | None:
         except Exception:                       # an event a query cannot read is not taken by it
             continue
         said = said or (f"remainder:{name}" if took is None else f"no-key:{name}")
-    if said is None:                            # read by no projection: perhaps records or readings the model reads
-        recs, reads = read_as(spec)
-        src = str(e.get("source") or "")
-        if (src, str(e.get("type") or "")) in recs or (src in reads and measurement(e)):
+    if said is None:                            # read by no projection: perhaps records or readings the model counts
+        if (str(e.get("source") or ""), str(e.get("type") or "")) in read_as(spec)[0]:
             return None
     return said or "unread"
 

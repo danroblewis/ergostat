@@ -714,29 +714,16 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
         if kind == "readings":
             by_source.setdefault(src, []).append((typ, x["n"]))
             continue
-        flow = name_of(typ)
-        if flow in spec.flows or flow in spec.stocks:
-            flow = name_of(src, typ)
-        stock = name_of(flow, "recorded")
         key = key_of("records", src, typ)
-        sel = f'ergostat_events_total{{source="{_promql_str(src)}",type="{_promql_str(typ)}"}}'
         says = (f"{typ} from {src}: records, one event an occurrence ({x['n']} read, none an object's), counted: a "
                 f"flow of them an hour into their running total")
-        if stock in spec.stocks or flow in spec.flows:
+        parts = counted(spec, src, typ, "records")
+        if parts is None:
             out.append({"key": key, "what": "records", "says": says, "raw": None, "families": [[src, typ]],
                         "unexpressed": "the model has these parts already"})
             continue
-        edit = [{"add": "stocks", "name": stock, "set": {
-                    "unit": "records", "cumulative": True,
-                    "description": f"the {typ} records {src} has sent, a running total (inferred by modelling3)",
-                    "sensor": {"query": {"source": "promql", "promql": f"sum({sel})"}, "every": "1m",
-                               "description": f"the {typ} events recorded from {src}, counted"}}},
-                {"add": "flows", "name": flow, "set": {
-                    "to": stock, "unit": "records",
-                    "description": f"{typ} records arriving from {src} (each an occurrence, not an object; inferred "
-                                   f"by modelling3)",
-                    "sensor": {"query": {"source": "promql", "promql": f"sum(increase({sel}[1h]))"}, "every": "1m",
-                               "description": f"the {typ} events recorded from {src} in the last hour"}}}]
+        stock, flow, (st_, fl_) = parts
+        edit = [{"add": "stocks", **st_}, {"add": "flows", **fl_}]
         raw = {"kind": "structure", "parts": [f"stock.{stock}", f"flow.{flow}"],
                "title": f"{typ} from {src}: records, counted", "edit": edit, "confidence": 0.6,
                "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
@@ -765,15 +752,56 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
                 "sensor": {"query": {"source": "promql", "promql": reading_query(s, src)}, "every": "1m",
                            "description": f"{s} as {src} writes it, over its labels"}}})
         says = (f"{fam_words} from {src}: readings, a metric stream (its events carry measurements, nothing that "
-                f"changes state), read as {len(auxes)} of its collector's metric series")
-        if not auxes:
+                f"changes state), read as {len(auxes)} of its collector's metric series, its deliveries counted")
+        stocks, flows = [], []
+        for t, _ in typs:
+            got = counted(spec, src, t, "readings")
+            if got is not None:
+                stocks.append(got[2][0])
+                flows.append(got[2][1])
+        if not auxes and not stocks:
             out.append({"key": key, "what": "readings", "says": says, "raw": None, "families": [[src, t] for t, _ in typs],
                         "unexpressed": "the model reads these series already"})
             continue
-        raw = {"kind": "structure", "parts": [f"auxiliary.{a['name']}" for a in auxes],
-               "title": f"{src}'s metric stream as readings", "confidence": 0.6,
-               "edit": [{"add": "auxiliaries", **auxes[0], **({"more": auxes[1:]} if auxes[1:] else {})}],
-               "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}]}
+        edit = []
+        for sec, xs in (("stocks", stocks), ("flows", flows)):
+            if xs:
+                edit.append({"add": sec, "name": xs[0]["name"], "set": xs[0]["set"],
+                             **({"more": xs[1:]} if xs[1:] else {})})
+        if auxes:
+            edit.append({"add": "auxiliaries", **auxes[0], **({"more": auxes[1:]} if auxes[1:] else {})})
+        raw = {"kind": "structure", "parts": [f"stock.{x['name']}" for x in stocks] + [f"flow.{x['name']}" for x in flows]
+               + [f"auxiliary.{a['name']}" for a in auxes],
+               "title": f"{src}'s metric stream as readings", "confidence": 0.6, "edit": edit,
+               "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
+               **({"dynamics": {"by": "modelling3", "readings": src}} if stocks else {})}
         out.append({"key": key, "what": "readings", "says": says, "raw": raw, "families": [[src, t] for t, _ in typs],
-                    "unexpressed": None})
+                    "stocks": [x["name"] for x in stocks], "flows": [x["name"] for x in flows], "unexpressed": None})
     return out
+
+
+def counted(spec, src: str, typ: str, what: str):
+    """A family's events counted: a flow of them an hour into their running total (a cumulative stock), both sensed by
+    PromQL over ``ergostat_events_total`` for the family (what makes the coverage measure count it explained,
+    ``unexplained.read_as``). ``(stock, flow, [stock entry, flow entry])``; None when the model has them."""
+    flow = name_of(typ, "readings" if what == "readings" else "")
+    if flow in spec.flows or flow in spec.stocks:
+        flow = name_of(src, typ, "readings" if what == "readings" else "")
+    stock = name_of(flow, "recorded")
+    if stock in spec.stocks or flow in spec.flows:
+        return None
+    sel = f'ergostat_events_total{{source="{_promql_str(src)}",type="{_promql_str(typ)}"}}'
+    kind = "readings" if what == "readings" else "records"
+    return stock, flow, [
+        {"name": stock, "set": {
+            "unit": kind, "cumulative": True,
+            "description": f"the {typ} {kind} {src} has sent, a running total (inferred by modelling3)",
+            "sensor": {"query": {"source": "promql", "promql": f"sum({sel})"}, "every": "1m",
+                       "description": f"the {typ} events recorded from {src}, counted"}}},
+        {"name": flow, "set": {
+            "to": stock, "unit": kind,
+            "description": f"{typ} {kind} arriving from {src} (" + (
+                "each an occurrence, not an object" if kind == "records" else "a metric stream's deliveries")
+            + "; inferred by modelling3)",
+            "sensor": {"query": {"source": "promql", "promql": f"sum(increase({sel}[1h]))"}, "every": "1m",
+                       "description": f"the {typ} events recorded from {src} in the last hour"}}}]
