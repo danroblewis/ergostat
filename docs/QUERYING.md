@@ -221,6 +221,7 @@ A cut is marked, never silent: a drawing shows a stub where a kept part lost a n
 Most steps narrow: each takes what the steps before left and keeps some of it, so **a narrowing step never grows the
 answer**, as in most query languages: never more parts, rows or loops drawn than the query without it. A step that
 grows it says so: it is a widening step, the language's joins. No step widens without saying it.
+(Proposed, not built: these rules as laws of a language about one type, in [the model algebra](proposals/model-algebra.md).)
 
 | kind | steps | what it does |
 |---|---|---|
