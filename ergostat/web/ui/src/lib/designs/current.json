@@ -12,13 +12,12 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
-     },
-     "why": "SQL: whether a part is absent (fixer there, drafter not); the model query cannot test that a part is not in the model"
+     }
     },
     {
      "id": "goals",
@@ -366,14 +365,12 @@
      "fit": true,
      "note": "each block's newest runs, as the index keeps them",
      "query": {
-      "kind": "count",
-      "sql": "select cast(l.first / :step as integer) * :step as time, coalesce((select f.value from item_fields f where f.projection = l.projection and f.id = l.id and f.field = 'outcome'), l.state) as label, count(*) as value from item_list l where l.projection = 'ergostat.run' and exists (select 1 from model_contains c where c.kind = 'block' and c.system = :system and l.id like 'ergostat.run/' || c.name || '/%') and l.first > :since and l.first <= :until group by 1, 2 order by 1"
+      "model": "$system | blocks | runs | count by time, outcome | as time-chart"
      },
      "draw": {
       "style": "bars",
       "empty": "No block has run in the window."
-     },
-     "why": "SQL: runs counted per step by how each ended; runs are rows, and the model query draws rows over time only as parts' readings (no count of rows per step)"
+     }
     },
     {
      "id": "runs-blocks",
@@ -1060,15 +1057,15 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = 'ergostat.goal') as objects from model_projections m where m.projection = 'ergostat.goal'"
+       "model": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table"
       }
      ],
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one",
+     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
       "key": "key",
-      "caption": "{objects} objects, id {id}",
+      "caption": "{objects} objects, id {id pattern}",
       "emphasis": "key",
       "columns": [
        {
@@ -1106,11 +1103,14 @@
      "id": "events",
      "size": "m",
      "query": {
-      "preset": "projection-events",
-      "projection": "ergostat.goal"
+      "model": "all | projection ergostat.goal | events | rate per minute by time, kind | as time-chart"
      },
-     "why": "SQL (the preset): a projection's events per minute by kind of event over the window; the model query counts events over time a line per block (events | as series), never by the kind of event that took them",
-     "name": "Events per minute, by type of event"
+     "name": "Events per minute, by type of event",
+     "draw": {
+      "style": "bars",
+      "stack": "stacked",
+      "legend": "below"
+     }
     },
     {
      "id": "stays",
@@ -1590,15 +1590,15 @@
       },
       {
        "id": "head",
-       "sql": "select m.key, m.id, (select count(*) from item_list where projection = 'ergostat.agent') as objects from model_projections m where m.projection = 'ergostat.agent'"
+       "model": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table"
       }
      ],
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one",
+     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
       "key": "key",
-      "caption": "{objects} objects, id {id}",
+      "caption": "{objects} objects, id {id pattern}",
       "emphasis": "key",
       "columns": [
        {
@@ -1636,11 +1636,14 @@
      "id": "events",
      "size": "m",
      "query": {
-      "preset": "projection-events",
-      "projection": "ergostat.agent"
+      "model": "all | projection ergostat.agent | events | rate per minute by time, kind | as time-chart"
      },
-     "why": "SQL (the preset): a projection's events per minute by kind of event over the window; the model query counts events over time a line per block (events | as series), never by the kind of event that took them",
-     "name": "Events per minute, by type of event"
+     "name": "Events per minute, by type of event",
+     "draw": {
+      "style": "bars",
+      "stack": "stacked",
+      "legend": "below"
+     }
     },
     {
      "id": "stays",
@@ -2077,7 +2080,8 @@
         "none": ""
        }
       ]
-     }
+     },
+     "why": "the resident's own item (ergostat.resident/NAME), named by the page's agent: item takes an id as written, never one made of words and a variable"
     },
     {
      "id": "claims",
@@ -2730,7 +2734,8 @@
         "unit": "USD"
        }
       ]
-     }
+     },
+     "why": "each AI session's state and model beside its turns and cost: sessions answers id, started, took, turns, tokens and cost, never a session's state or its model"
     },
     {
      "id": "fields",
@@ -4487,14 +4492,14 @@
         },
         {
          "id": "head",
-         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
         }
        ],
        "name": "Its schema",
        "draw": {
         "rows": "rows",
         "key": "key",
-        "caption": "{objects} objects, id {id}",
+        "caption": "{objects} objects, id {id pattern}",
         "emphasis": "key",
         "columns": [
          {
@@ -4525,8 +4530,7 @@
         ],
         "empty": "Nothing is folded into its objects yet."
        },
-       "kind": "table",
-       "why": "SQL for its head only; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one"
+       "kind": "table"
       },
       {
        "id": "model",
@@ -4703,10 +4707,14 @@
        "id": "events",
        "size": "m",
        "query": {
-        "preset": "projection-events"
+        "model": "$slice | events | rate per minute by time, kind | as time-chart"
        },
-       "why": "SQL (the preset): a projection's events per minute by kind of event over the window; the model query counts events over time a line per block (events | as series), never by the kind of event that took them",
-       "name": "Events per minute, by type of event"
+       "name": "Events per minute, by type of event",
+       "draw": {
+        "style": "bars",
+        "stack": "stacked",
+        "legend": "below"
+       }
       },
       {
        "id": "stays",

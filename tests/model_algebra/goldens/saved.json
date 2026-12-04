@@ -278,7 +278,7 @@
   {
    "query": "$slice | as schema",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query > rows",
     "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query > rows",
     "ergostat/web/ui/src/lib/designs/v2.json: pages > projection > panels > panels > query > rows",
     "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > panels > query > rows",
@@ -1692,6 +1692,26 @@
     "series"
    ],
    "rewrite": "$slice | events | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "events of blocks: a block's cover is the events it recorded, as today (4.2, 16)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | events | rate per minute by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "series",
+    "parts": 20
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | events | rate per minute by time, kind | as time-chart",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5917,6 +5937,86 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$system | blocks | runs | count by time, outcome | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "series",
+    "parts": 2
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$system | blocks | runs | count by time, outcome | as time-chart",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | say name = Diagrams, projections = count (projections), stocks = count (stocks), flows = count (flows), goals = count (goals) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > diagrams > panels > query"
+   ],
+   "page": "diagrams",
+   "today": {
+    "shape": "document",
+    "parts": 54,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "projections",
+     "stocks",
+     "flows",
+     "goals"
+    ],
+    "ids": [
+     "Diagrams"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | say name = Diagrams, projections = count (projections), stocks = count (stocks), flows = count (flows), goals = count (goals) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$system | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > diagrams > panels > query"
+   ],
+   "page": "diagrams",
+   "today": {
+    "shape": "document",
+    "parts": 54,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "stocks",
+     "flows"
+    ],
+    "ids": [
+     "Diagrams"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$system | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "($slice; $system | daemons) | daemons | show name, object, state, why, serves, restarts, last line, in flight, concurrency, cpu, memory, alarm | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
@@ -5941,8 +6041,7 @@
      "concurrency",
      "cpu",
      "memory",
-     "alarm",
-     "via"
+     "alarm"
     ],
     "ids": []
    },
@@ -6010,8 +6109,7 @@
      "id",
      "name",
      "goals inside",
-     "inside",
-     "via"
+     "inside"
     ],
     "ids": []
    },
@@ -6350,8 +6448,7 @@
      "who acts",
      "how",
      "holds",
-     "root evidence",
-     "via"
+     "root evidence"
     ],
     "ids": [
      "a block: stopper takes it from running, but no engine is running (no engine holds the run lock)"
@@ -6384,8 +6481,7 @@
      "value",
      "how far",
      "times off",
-     "off since",
-     "via"
+     "off since"
     ],
     "ids": [
      "goal.tasks-running-held"
@@ -6482,8 +6578,7 @@
      "agreement said",
      "decision cost",
      "ladder next",
-     "ladder when",
-     "via"
+     "ladder when"
     ],
     "ids": [
      "block.drafter",
@@ -6624,8 +6719,7 @@
      "state",
      "keeps",
      "value",
-     "stuck at",
-     "via"
+     "stuck at"
     ],
     "ids": [
      "stuck"
@@ -6741,7 +6835,7 @@
   {
    "query": "($slice; all | projection ergostat.agent) | projection ergostat.agent | as schema",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > rows"
    ],
    "page": "agents",
    "today": {
@@ -6908,8 +7002,7 @@
      "objects",
      "not finished",
      "system",
-     "description",
-     "via"
+     "description"
     ],
     "ids": [
      "projection.ergostat.agent"
@@ -6978,7 +7071,7 @@
   {
    "query": "($slice; all | projection ergostat.goal) | projection ergostat.goal | as schema",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > rows"
    ],
    "page": "goals",
    "today": {
@@ -7131,8 +7224,7 @@
      "objects",
      "not finished",
      "system",
-     "description",
-     "via"
+     "description"
     ],
     "ids": [
      "projection.ergostat.goal"
@@ -7220,8 +7312,7 @@
      "objects",
      "not finished",
      "system",
-     "description",
-     "via"
+     "description"
     ],
     "ids": [
      "projection.ergostat.goal"
@@ -7312,8 +7403,7 @@
      "objects",
      "not finished",
      "system",
-     "description",
-     "via"
+     "description"
     ],
     "ids": [
      "projection.ergostat.inbox"
@@ -7342,8 +7432,7 @@
     "columns": [
      "title",
      "open",
-     "objects",
-     "via"
+     "objects"
     ],
     "ids": [
      "Inbox"
@@ -7770,8 +7859,7 @@
     "columns": [
      "id",
      "name",
-     "quiet",
-     "via"
+     "quiet"
     ],
     "ids": []
    },
@@ -7952,8 +8040,7 @@
      "id",
      "kind",
      "name",
-     "system",
-     "via"
+     "system"
     ],
     "ids": [
      "goal.events-explained"
@@ -7985,8 +8072,7 @@
      "id",
      "kind",
      "name",
-     "system",
-     "via"
+     "system"
     ],
     "ids": [
      "goal.events-explained"
@@ -8017,8 +8103,7 @@
      "keeps",
      "y",
      "acting",
-     "stuck at",
-     "via"
+     "stuck at"
     ],
     "ids": [
      "correcting"
@@ -8466,8 +8551,7 @@
     "columns": [
      "state",
      "acting",
-     "stuck at",
-     "via"
+     "stuck at"
     ],
     "ids": [
      "correcting"
@@ -8500,6 +8584,63 @@
    },
    "unstable": [],
    "rewrite": "($slice; modelling) | around stock.unexplained-events within 0 along flow | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "(all | projection $projection | kinds | where kind != \"(the remainder)\" | sum events | say label = \"events taken\", value = \"{sum events}\", says = \"by its kinds of event\" all | projection $projection | kinds | where kind = \"(the remainder)\" | sum events | say label = remainder, value = \"{sum events}\", says = \"read, no kind of event takes them\") | as stat",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > panels > query"
+   ],
+   "page": "projection",
+   "today": {
+    "error": "a new line or ; goes between a group's members, not 'all'"
+   },
+   "unstable": [],
+   "rewrite": "(all | projection $projection | kinds | where kind != \"(the remainder)\" | sum events | say label = \"events taken\", value = \"{sum events}\", says = \"by its kinds of event\" all | projection $projection | kinds | where kind = \"(the remainder)\" | sum events | say label = remainder, value = \"{sum events}\", says = \"read, no kind of event takes them\") | as stat",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | block $agent | sessions | show started, cost | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > agent > panels > query > cost"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "series",
+    "parts": 3
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | block $agent | sessions | show started, cost | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | block $agent | sessions | show started, turns | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > agent > panels > query > turns"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "series",
+    "parts": 3
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | block $agent | sessions | show started, turns | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -8707,6 +8848,62 @@
    },
    "unstable": [],
    "rewrite": "all | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 0,
+    "total": null,
+    "columns": [
+     "says"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | has block.fixer | lacks goal.events-explained | say row = off | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > repeat > by",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "said",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "row"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | has block.fixer | lacks goal.events-explained | say row = off | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -8953,6 +9150,81 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | item $item | items | moved | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: items > ergostat.unexplained > panels > query",
+    "ergostat/web/ui/src/lib/designs/v2.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "moved",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "time",
+     "item",
+     "from",
+     "to",
+     "event",
+     "projection",
+     "arrived",
+     "finished",
+     "title"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | item $item | items | moved | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | numbers | where field = count | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "series",
+    "parts": 0
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | item $item | items | numbers | where field = count | as time-chart",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | numbers | where field = count | say time = \"{time}\", \"y: its events no projection takes\" = \"{value}\" | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query > y"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "series",
+    "parts": 0
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | item $item | items | numbers | where field = count | say time = \"{time}\", \"y: its events no projection takes\" = \"{value}\" | as time-chart",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | item $item | items | relations | as table",
    "sources": [
     "ergostat/web/presets.yaml: item-relations > query"
@@ -8983,6 +9255,102 @@
    },
    "unstable": [],
    "rewrite": "all | item $item | items | relations | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | say kind = ergostat.model-change, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", round = \"{review.round}\" | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: items > ergostat.model-change > panels > query"
+   ],
+   "page": "item:ergostat.model-change",
+   "today": {
+    "shape": "document",
+    "parts": 7,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "kind",
+     "what",
+     "a change of",
+     "made by",
+     "state",
+     "round"
+    ],
+    "ids": [
+     "ergostat.model-change"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | say kind = ergostat.model-change, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", round = \"{review.round}\" | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | say level = 3, source = \"{source}\", type = \"{type}\", state = \"{state}\", count = \"{count}\", round = \"{round}\" | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "level",
+     "source",
+     "type",
+     "state",
+     "count",
+     "round"
+    ],
+    "ids": [
+     "3"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | say level = 3, source = \"{source}\", type = \"{type}\", state = \"{state}\", count = \"{count}\", round = \"{round}\" | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | item $item | items | say level = 4, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", verdict = \"{review.verdict}\" | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.model-change > panels > query"
+   ],
+   "page": "item:ergostat.model-change",
+   "today": {
+    "shape": "document",
+    "parts": 7,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "level",
+     "what",
+     "a change of",
+     "made by",
+     "state",
+     "verdict"
+    ],
+    "ids": [
+     "4"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | item $item | items | say level = 4, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", verdict = \"{review.verdict}\" | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9281,6 +9649,64 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection $projection | events | rate per minute by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/presets.yaml: projection-events > query"
+   ],
+   "today": {
+    "shape": "series",
+    "parts": 20
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | projection $projection | events | rate per minute by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "beyond",
+   "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection $projection | moved | sum arrived, sum finished by time | say time = \"{time}\", arrived = \"{sum arrived}\", finished = \"{sum finished}\" | as time-chart",
+   "sources": [
+    "ergostat/web/presets.yaml: projection-arrivals > query"
+   ],
+   "today": {
+    "shape": "series",
+    "parts": 20
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | projection $projection | moved | sum arrived, sum finished by time | say time = \"{time}\", arrived = \"{sum arrived}\", finished = \"{sum finished}\" | as time-chart",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.agent | events | rate per minute by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
+   ],
+   "page": "agents",
+   "today": {
+    "shape": "series",
+    "parts": 1
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | projection ergostat.agent | events | rate per minute by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "beyond",
+   "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection ergostat.claim | items | where block = $agent | show says, state, about, last | sort -last | first 30 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
@@ -9331,6 +9757,207 @@
    },
    "unstable": [],
    "rewrite": "all | projection ergostat.fault | items | where state = open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.goal | events | rate per minute by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "series",
+    "parts": 1
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | projection ergostat.goal | events | rate per minute by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "changes",
+   "expect": "beyond",
+   "why": "a goal's or a projection's events include the events folded into its items (4.3, D3)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > written"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 19,
+    "of": "said",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "time",
+     "label",
+     "id"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = $projection | show key, id pattern, description, objects | as table",
+   "sources": [
+    "ergostat/web/presets.yaml: projection-schema > query > head"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "key",
+     "id pattern",
+     "description",
+     "objects"
+    ],
+    "ids": [
+     "projection.task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = $projection | show key, id pattern, description, objects | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = $projection | show key, id pattern, objects | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query > head",
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query > head",
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > projection > panels > panels > query > head",
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > panels > query > head",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > projection > panels > panels > query > head"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "key",
+     "id pattern",
+     "objects"
+    ],
+    "ids": [
+     "projection.task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = $projection | show key, id pattern, objects | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = $projection | show key, objects | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > panels > query > head"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "key",
+     "objects"
+    ],
+    "ids": [
+     "projection.task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = $projection | show key, objects | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > head"
+   ],
+   "page": "agents",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "key",
+     "id pattern",
+     "objects"
+    ],
+    "ids": [
+     "projection.ergostat.agent"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > head"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "key",
+     "id pattern",
+     "objects"
+    ],
+    "ids": [
+     "projection.ergostat.goal"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9428,6 +10055,322 @@
    },
    "unstable": [],
    "rewrite": "all | projections | where name in (ergostat.model-change, ergostat.unexplained, ergostat.finding, ergostat.modelling-request, ergostat.steptest) | show name, title, objects, open | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key), objects = count (all | projection $projection | items) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > query"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "kind",
+     "name",
+     "key",
+     "objects"
+    ],
+    "ids": [
+     "projection"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key), objects = count (all | projection $projection | items) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say kind = projection, name = $projection, level = 3, objects = count (all | projection $projection | items) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > projection > panels > query"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "kind",
+     "name",
+     "level",
+     "objects"
+    ],
+    "ids": [
+     "projection"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say kind = projection, name = $projection, level = 3, objects = count (all | projection $projection | items) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = \"{$system or every system}: diagrams\", level = 2 | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > diagrams > panels > query"
+   ],
+   "page": "diagrams",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "level"
+    ],
+    "ids": [
+     "chirp: diagrams"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = \"{$system or every system}: diagrams\", level = 2 | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = \"{$system or every system}: its loops\", level = 2 | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "level"
+    ],
+    "ids": [
+     "chirp: its loops"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = \"{$system or every system}: its loops\", level = 2 | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Diagrams | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > diagrams > panels > query",
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > diagrams > panels > query"
+   ],
+   "page": "diagrams",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name"
+    ],
+    "ids": [
+     "Diagrams"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Diagrams | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Goals | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name"
+    ],
+    "ids": [
+     "Goals"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Goals | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > inbox > panels > query"
+   ],
+   "page": "inbox",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "decisions waiting"
+    ],
+    "ids": [
+     "Inbox"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Inbox, level = \"apart from the levels\", decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > inbox > panels > query"
+   ],
+   "page": "inbox",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "level",
+     "decisions waiting"
+    ],
+    "ids": [
+     "Inbox"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Inbox, level = \"apart from the levels\", decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Overview | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name"
+    ],
+    "ids": [
+     "Overview"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Overview | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Overview, level = 1 | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "level"
+    ],
+    "ids": [
+     "Overview"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Overview, level = 1 | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 171,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "name",
+     "projections written",
+     "items of ergostat.unexplained open",
+     "events-explained",
+     "waiting for you"
+    ],
+    "ids": [
+     "Overview"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

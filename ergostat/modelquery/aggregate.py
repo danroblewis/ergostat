@@ -63,8 +63,8 @@ def _measure(fn: str, xs: list) -> float | None:
     if fn in ("count", "rate"):
         return len(xs)
     vals = [v for v in (_num(x) for x in xs) if v is not None]
-    if fn == "sum":
-        return float(sum(vals))
+    if fn == "sum":                                   # (whole numbers stay whole: a count's sum)
+        return sum(int(v) for v in vals) if all(v == int(v) for v in vals) else float(sum(vals))
     if not vals:
         return None
     if fn == "mean":
@@ -461,12 +461,17 @@ def relative(st, q: Query):
 
 
 def count_of(st, q: Query) -> int:
-    """``count (Q)``: how many rows Q answers (its total, as its source counted it), or how many parts."""
-    sub = relative(st, q)
-    if sub.rows is None:
-        return len(sub.sel.parts)
-    total = (sub.rows.doc or {}).get("total") if isinstance(sub.rows.doc, dict) else None
-    return int(total) if isinstance(total, int) else len(sub.rows.rows)
+    """``count (Q)``: how many rows or parts Q answers, asked as ``Q | count`` so its source counts them (the item
+    index's count after ``items``, never its first 500 rows)."""
+    if q.steps and q.steps[-1].name in ("aggregate", "say"):
+        sub = relative(st, q)
+        return len(sub.rows.rows) if sub.rows is not None else len(sub.sel.parts)
+    end = q.steps[-1].at[1] if q.steps else q.start.at[1]
+    counted = Query(q.start, [*q.steps, Step("aggregate", (end, end), {
+        "measures": [{"fn": "count", "column": None, "at": (end, end), "name": "count"}], "by": []})], q.text)
+    sub = relative(st, counted)
+    rows = sub.rows.rows if sub.rows is not None else []
+    return int(rows[0]["count"]) if rows else 0
 
 
 def value_of(st, q: Query):
@@ -503,18 +508,23 @@ def say(st, s: Step) -> None:
             v = x["value"]
             r[x["name"]] = _fill(v.text, b, row) if v.kind == "string" else b.text(v) if v.kind == "var" else _word(v.text)
         return r
-    if st.rows is None:
+    src = st.rows
+    if src is None:
         rows = [one(None)] if st.sel.parts else []
     else:
-        rows = [one(r) for r in st.rows.rows]
+        rows = [one(r) for r in src.rows]
     cols = []
     for x in said:
         vals = [r[x["name"]] for r in rows if r.get(x["name"]) is not None]
         ty = "number" if vals and all(isinstance(v, int | float) and not isinstance(v, bool) for v in vals) else "text"
-        base = next((c for c in (st.rows.columns if st.rows is not None else []) if c["name"] == x["name"]), None)
-        cols.append(R.col(x["name"], base.get("type", ty) if base else ty, "measure" if ty == "number" else None,
-                          R.LITERAL, unit=(base or {}).get("unit", "")))
-    st.rows = R.Rows("said", cols, rows)
+        v = x.get("value")
+        m = TEMPLATE.fullmatch(v.text) if v is not None and v.kind == "string" else None
+        own = m.group(1) if m is not None and not m.group(1).startswith("$") else None
+        base = next((c for c in (src.columns if src is not None else []) if c["name"] == own), None)
+        cols.append(R.col(x["name"], base.get("type", ty) if base else ty, base.get("role") if base else (
+            "measure" if ty == "number" else None), R.LITERAL, unit=(base or {}).get("unit", "")))
+    doc = src.doc if src is not None and isinstance(src.doc, dict) else {}
+    st.rows = R.Rows("said", cols, rows, doc={k: doc[k] for k in ("step", "total") if k in doc} or None)
     st.shown = None
 
 
@@ -576,12 +586,16 @@ def rows_series(st, at) -> dict | None:
     nums = [c for c in shown if c not in (tcol, "id") and typed.get(c, {}).get("type") in ("number", "duration")]
     if not nums:
         return None
-    pts = sorted((r[tcol], r) for r in rows.rows if _num(r.get(tcol)) is not None)
+    a = st.a
+    pts = sorted(((r[tcol], k), r) for k, r in enumerate(rows.rows)
+                 if _num(r.get(tcol)) is not None and a.since <= _num(r.get(tcol)) <= a.until)
+    pts = [(t, r) for (t, _k), r in pts]
     out = []
     for c in nums:
         xs = [(t, _num(r.get(c))) for t, r in pts if _num(r.get(c)) is not None]
-        out.append({"name": c, "times": [t for t, _ in xs], "values": [v for _, v in xs], "role": "level",
-                    "kind": "level", "unit": typed[c].get("unit", "")})
+        role = "count" if doc.get("step") else "level"      # (counts an aggregation by time made, re-said)
+        out.append({"name": c, "times": [t for t, _ in xs], "values": [v for _, v in xs], "role": role,
+                    "kind": role, "unit": typed[c].get("unit", "")})
     times = sorted({t for t, _ in pts})
-    return {"shape": "series", "times": times, "step": None, "series": out, "unit": "",
+    return {"shape": "series", "times": times, "step": doc.get("step"), "series": out, "unit": "",
             **({} if any(x["values"] for x in out) else {"empty": "none in the window"})}

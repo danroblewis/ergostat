@@ -10,14 +10,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Overview' as name, printf('%,d', (select count(*) from model_projections where projection not like 'ergostat.%' and projection != 'session')) as \"projections written\", nullif(printf('%,d', (select count(*) from item_list where projection = 'ergostat.unexplained' and state not in ('explained', 'ignored'))), '0') as \"items of ergostat.unexplained open\", (select l.state from item_list l where l.id = 'ergostat.goal/events-explained') as \"events-explained\", printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"waiting for you\""
+      "model": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "one row of counts from four places (projections written, ergostat.unexplained's open items, events-explained's state, the Inbox's waiting decisions): a model query answers one slice's rows, never one row of aggregates over several"
+     }
     },
     {
      "kind": "document",
@@ -27,13 +26,12 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
-     },
-     "why": "says its words only when modelling's fixer is in the model and its drafter (or its goal events-explained) is not: the model query cannot test that a part is absent"
+     }
     },
     {
      "id": "dynamics",
@@ -77,10 +75,10 @@
      },
      "repeat": {
       "by": {
-       "sql": "select 'off' as row where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_goals where goal = 'events-explained')"
+       "model": "all | has block.fixer | lacks goal.events-explained | say row = off | as table"
       }
      },
-     "why": "modelling's own parts (ergostat's built-in system), drawn on every system's page beside the system's slice; its repeat stays SQL: says its words only when modelling's fixer is in the model and its drafter (or its goal events-explained) is not: the model query cannot test that a part is absent"
+     "why": "modelling's own parts (ergostat's built-in system), drawn on every system's page beside the system's slice"
     },
     {
      "id": "sources",
@@ -398,17 +396,17 @@
      "query": [
       {
        "id": "cost",
-       "sql": "select l.first as time, 'cost' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'cost_usd' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
        "unit": "USD",
        "kind": "level",
-       "name": "cost"
+       "name": "cost",
+       "model": "all | block $agent | sessions | show started, cost | as series"
       },
       {
        "id": "turns",
-       "sql": "select l.first as time, 'turns' as label, cast(f.value as real) as value from item_list l join item_fields f on f.projection = 'session' and f.id = l.id and f.field = 'turns' where l.projection = 'session' and l.first > :since and l.first <= :until and exists (select 1 from item_fields r where r.projection = 'session' and r.id = l.id and r.field = 'role' and r.value = :agent) order by l.first",
        "unit": "turns",
        "kind": "level",
-       "name": "turns"
+       "name": "turns",
+       "model": "all | block $agent | sessions | show started, turns | as series"
       }
      ],
      "draw": {
@@ -417,8 +415,7 @@
       "legend": "none",
       "empty": "No AI session of its in this window."
      },
-     "axis": "share",
-     "why": "each AI session's cost and turns at its start, as points over time: a model query draws parts' readings over time (as series), never rows' numbers at their own times; and a session names its block in its role field, which sessions after a block reads but cannot plot"
+     "axis": "share"
     },
     {
      "kind": "table",
@@ -668,14 +665,14 @@
         },
         {
          "id": "head",
-         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
         }
        ],
        "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
        "draw": {
         "rows": "rows",
         "key": "key",
-        "caption": "{objects} objects, id {id}",
+        "caption": "{objects} objects, id {id pattern}",
         "emphasis": "key",
         "columns": [
          {
@@ -709,8 +706,7 @@
         ],
         "empty": "Nothing is folded into its objects yet.",
         "flex": "commonest"
-       },
-       "why": "its head's id as the page writes the projection's items' ids (task/*, beside its key): the model's id pattern reading is only the declared one, empty for a projection keyed by its fields"
+       }
       },
       {
        "id": "rules",
@@ -990,14 +986,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'projection')) as projections, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows, printf('%,d', (select count(*) from model_goals g where g.system = :system or exists (select 1 from model_contains c where c.system = :system and c.kind || '.' || c.name = g.of))) as goals"
+      "model": "$system | say name = Diagrams, projections = count (projections), stocks = count (stocks), flows = count (flows), goals = count (goals) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "counts of the system's projections, stocks, flows and goals in one row: a model query answers rows of parts, never one row of counts by kind"
+     }
     },
     {
      "id": "diagram",
@@ -1191,7 +1186,7 @@
      "says": {
       "row": "last",
       "text": [
-       "now {to_state}, since {at|clock}: {#rows} steps so far"
+       "now {to}, since {time|clock}: {#rows} steps so far"
       ]
      },
      "name": "Where the loop is",
@@ -1199,32 +1194,31 @@
      "fit": true,
      "note": "each step this item took toward a projection that takes it, in order",
      "query": {
-      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at"
+      "model": "all | item $item | items | moved | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "at",
+        "name": "time",
         "title": "when",
         "format": "time"
        },
        {
-        "name": "from_state",
+        "name": "from",
         "title": "from"
        },
        {
-        "name": "to_state",
+        "name": "to",
         "title": "to"
        },
        {
-        "name": "type",
+        "name": "event",
         "title": "the event",
         "format": "code"
        }
       ],
       "empty": "It has not moved yet."
-     },
-     "why": "an item's moves as rows (when, from, to, the event): moves is a projection's count of each move, and stays and spans have no from state"
+     }
     },
     {
      "id": "draft",
@@ -1301,7 +1295,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'ergostat.model-change' as kind, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.round') end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
+      "model": "all | item $item | items | say kind = ergostat.model-change, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", round = \"{review.round}\" | as document"
      },
      "draw": {
       "format": "fields",
@@ -1310,8 +1304,7 @@
       "crumbs": "address",
       "name": "what",
       "trail": true
-     },
-     "why": "its review's round (a key inside its review field, beside its other fields in one row): field review gives the review's keys as rows of their own, never one column beside the item's fields"
+     }
     },
     {
      "id": "path",

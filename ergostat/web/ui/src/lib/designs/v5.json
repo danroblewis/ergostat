@@ -18,13 +18,12 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Overview' as name"
+      "model": "all | say name = Overview | as document"
      },
      "draw": {
       "format": "fields",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "kind": "document",
@@ -34,13 +33,12 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
-     },
-     "why": "says modelling's drafting is off: a block present (fixer) and another absent (drafter); the model query cannot test that a part is absent"
+     }
     },
     {
      "kind": "table",
@@ -158,7 +156,7 @@
       },
       {
        "id": "written",
-       "sql": "select t.at as time, 'written: ' || coalesce((select f.value from item_fields f where f.projection = t.projection and f.id = t.id and f.field = 'title'), 'a model change') as label, t.id from transitions t where t.projection = 'ergostat.model-change' and t.to_state = 'accepted' and t.at >= :since and t.at <= :until order by t.at"
+       "model": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table"
       }
      ],
      "draw": {
@@ -178,7 +176,7 @@
      "on": {
       "click": "link"
      },
-     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling; its marks are the model changes accepted in the window (SQL: a move into a state, each with its item's title, at the time it moved; the model query's items give the time an item entered the state it is in now, not each move into one)"
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
     }
    ]
   },
@@ -191,14 +189,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name, (select replace(replace(replace(m.key, '[', ''), ']', ''), '\"', '') from model_projections m where m.projection = :projection) as key, printf('%,d', (select count(*) from item_list where projection = :projection)) as objects"
+      "model": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key), objects = count (all | projection $projection | items) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "id": "items",
@@ -257,7 +254,7 @@
        "fit": true,
        "note": "What it takes: the events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
        "query": {
-        "sql": "select 'events taken' as label, coalesce(sum(case when kind is not null then n end), 0) as value, 'by its kinds of event' as says from projection_events where projection = :projection and at >= :since union all select 'remainder', coalesce(sum(case when kind is null then n end), 0), 'read, no kind of event takes them' from projection_events where projection = :projection and at >= :since"
+        "model": "(all | projection $projection | kinds | where kind != \"(the remainder)\" | sum events | say label = \"events taken\", value = \"{sum events}\", says = \"by its kinds of event\"\nall | projection $projection | kinds | where kind = \"(the remainder)\" | sum events | say label = remainder, value = \"{sum events}\", says = \"read, no kind of event takes them\") | as stat"
        },
        "draw": {
         "value": "value",
@@ -271,8 +268,7 @@
          "{value|number} of the events it reads no kind of event takes (its remainder).",
          "Not measurable yet: it has read no event in this window."
         ]
-       },
-       "why": "the events a projection read in the window, summed as taken by a kind of event or not: `kinds` answers each kind's count, not two sums"
+       }
       },
       {
        "kind": "table",
@@ -288,7 +284,7 @@
         },
         {
          "id": "head",
-         "sql": "select m.key, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+         "model": "all | projections | where name = $projection | show key, objects | as table"
         }
        ],
        "draw": {
@@ -322,8 +318,7 @@
         ],
         "flex": "commonest",
         "empty": "Nothing is folded into its objects yet."
-       },
-       "why": "its caption's key, from model_projections: the projection's `key` reading is the same, but a table's caption here reads it from a second query of one row"
+       }
       },
       {
        "id": "states",
@@ -425,14 +420,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Inbox' as name, printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"decisions waiting\""
+      "model": "all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "kind": "decisions",
@@ -461,14 +455,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'stock')) as stocks, printf('%,d', (select count(*) from model_contains where system = :system and kind = 'flow')) as flows"
+      "model": "$system | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column; and a count of its stocks and of its flows in one row"
+     }
     },
     {
      "id": "dynamics",
@@ -654,7 +647,7 @@
      "note": "Its response: y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis.",
      "query": {
       "id": "y",
-      "sql": "select at as time, 'y: its events no projection takes' as label, value from item_numbers where id = :item and field = 'count' order by at"
+      "model": "all | item $item | items | numbers | where field = count | say time = \"{time}\", \"y: its events no projection takes\" = \"{value}\" | as time-chart"
      },
      "draw": {
       "style": "step",
@@ -676,8 +669,7 @@
        "{value|number} of its events no projection takes now, against r = 0; its stays and its loop's runs under it.",
        "Not measurable yet: its count has not been recorded."
       ]
-     },
-     "why": "an item's numeric field over time as a line: `numbers` answers rows of its changes, and `as series` draws parts' readings, never an item's field"
+     }
     },
     {
      "id": "stays",

@@ -94,7 +94,7 @@ def test_the_schema_says_what_projection_fields_said(p):
     assert rows["state"]["declared"] == '["open", "doing", "done"]' and rows["owner"]["type"] == "text"
     assert rows["parent"]["nulls"] == pytest.approx(1 - 2 / n, abs=1e-3)
     [head] = got["head"]
-    assert head["objects"] == n and head["id"] == "ticket/*"
+    assert head["objects"] == n and head["id pattern"] == "ticket/*"
     spread = json.loads(rows["owner"]["spread"])
     assert spread["kind"] == "categories" and sorted(r[1] for r in spread["rows"]) == [2, 3, 3]
 
@@ -182,7 +182,7 @@ def test_every_preset_is_well_formed():
         expand({"preset": "nope"})
     with pytest.raises(BadPreset, match="asked with projection"):
         expand({"preset": "projection-stays", "item": "x"})
-    [q] = charted([{"id": "a", "preset": "projection-events", "projection": "$projection"}])
+    [q] = charted([{"id": "a", "preset": "projection-stays", "projection": "$projection"}])
     assert q["id"] == "a" and q["params"] == {} and q["source"] == "sql"     # (a word no address gave: null)
 
 

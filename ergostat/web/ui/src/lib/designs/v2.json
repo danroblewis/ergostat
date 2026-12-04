@@ -10,13 +10,12 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Overview' as name"
+      "model": "all | say name = Overview | as document"
      },
      "draw": {
       "format": "fields",
       "crumbs": "address"
-     },
-     "why": "the page's head: its name, a literal; the model query has no row of words of its own"
+     }
     },
     {
      "kind": "document",
@@ -26,13 +25,12 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
-     },
-     "why": "says its words only when modelling's fixer is in the model and its drafter (or its goal events-explained) is not: the model query cannot test that a part is absent"
+     }
     },
     {
      "id": "sources",
@@ -234,13 +232,12 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Goals' as name"
+      "model": "all | say name = Goals | as document"
      },
      "draw": {
       "format": "fields",
       "crumbs": "address"
-     },
-     "why": "the page's head: its name, a literal; the model query has no row of words of its own"
+     }
     },
     {
      "kind": "document",
@@ -709,13 +706,13 @@
         },
         {
          "id": "head",
-         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
         }
        ],
        "draw": {
         "rows": "rows",
         "key": "key",
-        "caption": "{objects} objects, id {id}",
+        "caption": "{objects} objects, id {id pattern}",
         "emphasis": "key",
         "columns": [
          {
@@ -749,8 +746,7 @@
         ],
         "empty": "Nothing is folded into its objects yet.",
         "flex": "commonest"
-       },
-       "why": "its head's id as the page writes the projection's items' ids (task/*, beside its key): the model's id pattern reading is only the declared one, empty for a projection keyed by its fields"
+       }
       },
       {
        "id": "rules",
@@ -921,13 +917,12 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Diagrams' as name"
+      "model": "all | say name = Diagrams | as document"
      },
      "draw": {
       "format": "fields",
       "crumbs": "address"
-     },
-     "why": "the page's head: its name, a literal; the model query has no row of words of its own"
+     }
     },
     {
      "id": "diagram",
@@ -1116,7 +1111,7 @@
      "says": {
       "row": "last",
       "text": [
-       "now {to_state}, since {at|clock}: {#rows} steps so far"
+       "now {to}, since {time|clock}: {#rows} steps so far"
       ]
      },
      "name": "Where it is",
@@ -1124,31 +1119,30 @@
      "fit": true,
      "note": "each step it took, in order",
      "query": {
-      "sql": "select at, from_state, to_state, type from transitions where id = :item order by at"
+      "model": "all | item $item | items | moved | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "at",
+        "name": "time",
         "title": "when",
         "format": "time"
        },
        {
-        "name": "from_state",
+        "name": "from",
         "title": "from"
        },
        {
-        "name": "to_state",
+        "name": "to",
         "title": "to"
        },
        {
-        "name": "type",
+        "name": "event",
         "title": "the event"
        }
       ],
       "empty": "It has not moved yet."
-     },
-     "why": "an item's moves as rows (when, from, to, the event): moves is a projection's count of each move, and stays and spans have no from state"
+     }
     },
     {
      "kind": "spans",

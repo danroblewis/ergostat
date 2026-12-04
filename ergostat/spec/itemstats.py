@@ -3,7 +3,7 @@ its objects (the model query's ``as schema``: its ``holds`` and ``not its type``
 kind (the model query's ``item I | items | buckets``), how long its items stay in each state (``stays``: what ``compare`` places an item
 against), and how one item compares with its peers (the model query's ``item I | items | compare`` and ``placed``; the
 projection-fields and item-compare kinds that read these are deleted). (A projection's events per bucket and its time in each state are the presets
-``projection-events`` and ``projection-stays`` now: SQL over the index's views.)
+``projection-stays`` now: SQL over the index's views; ``projection-events`` a model query.)
 
 Every answer is bounded, whatever the record holds: the fields are read from the item index's table of folded objects,
 the newest ``SAMPLE`` of them when there are more (and the answer says so); the stays from the index's moves of the

@@ -34,13 +34,15 @@ export const emptyVocabulary = (): Vocabulary => ({ systems: [], steps: { select
   shapes: [], edges: [], kinds: [], props: {}, parts: {} });
 
 // the grammar's own words beside the steps (parse.py): drawn in the lighter ink
-const WORDS = new Set(["within", "along", "to", "where", "edges", "and", "or", "not", "in", "all", "through"]);
+const WORDS = new Set(["within", "along", "to", "where", "edges", "and", "or", "not", "in", "all", "through", "by", "per"]);
 // the model algebra's words (docs/proposals/model-algebra.md 20.1): the plural nouns and the singulars, steps of their own
 const NOUNS = new Set(["goals", "blocks", "stocks", "flows", "sensors", "valves", "controllers", "auxiliaries", "parameters",
   "projections", "systems", "budgets", "daemons"]);
 const STEP_WORDS = new Set([...NOUNS, "goal", "projection", "block", "item", "loop", "budget", "system", "keep", "around",
   "connecting", "path", "about", "drop", "fold", "open", "loops", "in", "where", "show", "sort", "first", "during", "since",
-  "between", "unexplained", "shared", "against", "overlap", "feedback", "as"]);
+  "between", "unexplained", "shared", "against", "overlap", "feedback", "as",
+  // section 21: the aggregations, say, has and lacks, moved
+  "count", "rate", "sum", "mean", "min", "max", "p50", "p90", "say", "has", "lacks", "moved"]);
 // the time words (section 11, 9.9): `as of`, `during`, `since start`, `between ... and`, `against 1d ago`
 const TIME_WORDS = new Set(["during", "since", "between", "against", "of", "ago", "start"]);
 const PART_STEPS = new Set(["connecting", "path", "around", "keep"]);

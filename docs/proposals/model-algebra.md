@@ -1831,3 +1831,28 @@ The words follow the steps the language already has: verbs for what makes rows f
 `moved`), and short tests that read as English after a pipe (`has`, `lacks`, like `in` and `drop`). `by` is reserved
 after a measure, as `of` is after `as` (D7). `count` was already in 20.1's grammar (`count`, `sum C` …, Rows → one
 row); 21.2 adds `by`, `rate` and time buckets, and keeps that spelling.
+
+### 21.12 The design sets, converted (2026-12-04)
+
+Of the 54 design panels left in SQL or a preset, **41 are model queries now**, each with its `why:` gone (or cut to
+the part that still holds, a union's): every page head (`say`, `count (Q)`, `(Q)`), the "drafting is off" notes and
+modelling's loops' repeat (`has`, `lacks`), runs by outcome and events by kind over time (the aggregations), the
+schema captions' head (`id pattern`), an item's moves (`moved`), the written marks ("written: {title or a model
+change}", `moved` and `say`), an item's count over time (`numbers`), a session's cost and turns (`as series` of rows),
+and the two sums a projection's events come to (a union of two `say` rows). Of the presets, `projection-events` and
+`projection-arrivals` are model queries, and `projection-schema`'s head; its rows and `projection-stays` stay SQL
+(each field's spread over the newest 2,000 objects; each state's longest stay), as their `why:` says.
+
+**Left, with why** (13; one, `item-state-timeline`, is a preset that is itself a model query):
+
+| panel | why it stays |
+|---|---|
+| current, Overview: No projection yet | a sentence made of a count and a list of the sources that recorded the events (text composed of two aggregates) |
+| current, Agent: What it knows | the resident's item is named by the page's agent (`ergostat.resident/NAME`): `item` takes an id as written |
+| current, Agent: Its AI sessions | a session's state and model: `sessions` has neither column |
+| v1, Agent: Its sessions | each session's model changes made while it ran: a correlated sub-query (9.5) |
+| v1, Agent: Its daemon | the daemon's object found by the agent's `daemon` field: a lookup by another item's value |
+| v1, Session: its head | the id without its projection's prefix, the cost in dollars, the block from `role` or `block` (text made of fields) |
+| v1, Model change: The draft over time; v2, Goal: What acted on its changes | a state's lane by who acts in it: a mapping the model does not hold (21.9) |
+| v1, v4, Model change: The draft; v5, Unexplained: Its draft | a key named by another field, and the projection's YAML as a whole document (21.9) |
+| v3, Goal: each item's journey | a lane by a field over every item's stays (21.9) |

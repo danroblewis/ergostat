@@ -27,14 +27,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Overview' as name, 1 as level"
+      "model": "all | say name = Overview, level = 1 | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "kind": "document",
@@ -44,13 +43,12 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select 'Modelling''s drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).' as says where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_contains where kind = 'block' and name = 'drafter')"
+      "model": "all | has block.fixer | lacks block.drafter | say says = \"Modelling's drafting is off (ai: false): events are recorded but not sorted or drafted. Nothing counts the events no projection takes, and no projection is drafted from them; set ai: true under uses: modelling: with: to turn it on (it spends on AI, within ai-daily).\" | as document"
      },
      "draw": {
       "format": "markdown",
       "column": "says"
-     },
-     "why": "says modelling's drafting is off: a block present (fixer) and another absent (drafter); the model query cannot test that a part is absent"
+     }
     },
     {
      "id": "sources",
@@ -295,15 +293,14 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': its loops' as name, 2 as level"
+      "model": "all | say name = \"{$system or every system}: its loops\", level = 2 | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "id": "loops",
@@ -504,10 +501,10 @@
      },
      "repeat": {
       "by": {
-       "sql": "select 'off' as row where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_goals where goal = 'events-explained')"
+       "model": "all | has block.fixer | lacks goal.events-explained | say row = off | as table"
       }
      },
-     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling; drawn while modelling's drafting is off, which its repeat tests in SQL: a block present (fixer) and a goal absent (events-explained), and the model query cannot test that a part is absent"
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling; drawn while modelling's drafting is off"
     },
     {
      "id": "stocks",
@@ -633,15 +630,14 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select coalesce(nullif(:system, ''), 'every system') || ': diagrams' as name, 2 as level"
+      "model": "all | say name = \"{$system or every system}: diagrams\", level = 2 | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "id": "dynamics",
@@ -849,15 +845,14 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'projection' as kind, :projection as name, 3 as level, (select count(*) from item_list where projection = :projection) as objects"
+      "model": "all | say kind = projection, name = $projection, level = 3, objects = count (all | projection $projection | items) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "id": "items",
@@ -922,13 +917,13 @@
         },
         {
          "id": "head",
-         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
         }
        ],
        "draw": {
         "rows": "rows",
         "key": "key",
-        "caption": "id {id} · {objects} objects",
+        "caption": "id {id pattern} · {objects} objects",
         "emphasis": "key",
         "columns": [
          {
@@ -963,8 +958,7 @@
         ],
         "flex": "commonest",
         "empty": "Nothing is folded into its objects yet."
-       },
-       "why": "its caption's id as the model writes it (task/*): the projection's `id pattern` reading is empty for a projection keyed by its fields"
+       }
       },
       {
        "kind": "document",
@@ -1136,14 +1130,13 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 'Inbox' as name, 'apart from the levels' as level, printf('%,d', (select count(*) from item_list where projection = 'ergostat.inbox' and state = 'waiting')) as \"decisions waiting\""
+      "model": "all | say name = Inbox, level = \"apart from the levels\", decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document"
      },
      "draw": {
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "kind": "decisions",
@@ -1211,7 +1204,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 3 as level, max(case when f.field = 'source' then f.value end) as source, max(case when f.field = 'type' then f.value end) as type, l.state, max(case when f.field = 'count' then f.value end) as count, max(case when f.field = 'round' then f.value end) as round from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
+      "model": "all | item $item | items | say level = 3, source = \"{source}\", type = \"{type}\", state = \"{state}\", count = \"{count}\", round = \"{round}\" | as document"
      },
      "draw": {
       "format": "fields",
@@ -1221,8 +1214,7 @@
       "kind": "ergostat.unexplained",
       "name": "source: {source} · {type}",
       "empty": "Nothing is recorded about this item yet."
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
+     }
     },
     {
      "id": "steps",
@@ -1277,16 +1269,15 @@
      "name": "Its events no projection takes",
      "size": "m",
      "query": {
-      "sql": "select at as time, 'count' as label, value from item_numbers where id = :item and field = 'count' and at <= :until order by at",
       "kind": "level",
-      "unit": "events"
+      "unit": "events",
+      "model": "all | item $item | items | numbers | where field = count | as time-chart"
      },
      "draw": {
       "style": "step",
       "legend": "none",
       "empty": "Not measurable yet: its count has not been read."
-     },
-     "why": "an item's numeric field over time as a line: `numbers` answers rows of its changes, and `as series` draws parts' readings, never an item's field"
+     }
     },
     {
      "id": "attempts",
@@ -1419,7 +1410,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "sql": "select 4 as level, max(case when f.field = 'title' then f.value end) as what, max(case when f.field = 'kind' then f.value end) as \"a change of\", max(case when f.field = 'made_by' then f.value end) as \"made by\", l.state, max(case when f.field = 'review' then json_extract(f.value, '$.verdict') end) as verdict from item_list l left join item_fields f on f.id = l.id and f.projection = l.projection where l.id = :item group by l.id"
+      "model": "all | item $item | items | say level = 4, what = \"{title}\", a change of = \"{kind}\", made by = \"{made_by}\", state = \"{state}\", verdict = \"{review.verdict}\" | as document"
      },
      "draw": {
       "format": "fields",
@@ -1428,8 +1419,7 @@
       "kind": "ergostat.model-change",
       "name": "what",
       "trail": true
-     },
-     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column; its verdict inside the review field's JSON"
+     }
     },
     {
      "kind": "document",

@@ -11,7 +11,7 @@
 projection-schema:
   about: What a projection's objects are, field by field, its key first; each field's declared type and values, how
     many distinct values it takes, its share of nulls and how they spread (over its newest 2,000 objects).
-  why: the model query's as schema has no caption of the projection's own (its key, its id as routes write it, its objects) beside its rows
+  why: its rows (each field's spread over its newest 2,000 objects, its arity, its share of nulls) in SQL; the model query's as schema reads every object's fields; its head (key, id, objects) is a model query
   panel: table
   params: [projection]
   title: Its schema
@@ -51,12 +51,9 @@ projection-schema:
         left join model_fields m on m.projection = :projection and m.field = st.field
         order by coalesce(m.is_key, 0) desc, st.field = 'state' desc, m.field is null, st.field
     - id: head
-      sql: |
-        select m.key, m.id, coalesce(m.description, '') as description,
-               (select count(*) from item_list where projection = :projection) as objects
-        from model_projections m where m.projection = :projection
+      model: all | projections | where name = $projection | show key, id pattern, description, objects | as table
   draw:
-    caption: "{objects} objects, id {id}"
+    caption: "{objects} objects, id {id pattern}"
     key: key
     rows: rows
     columns:
@@ -98,16 +95,11 @@ projection-stays:
 projection-events:
   about: A projection's events per minute over the window, stacked by its type of event (the kind of event that took
     each, as its events say).
-  why: events per minute by the kind of event that took them; the model query counts events over time a line per block, never by kind
   panel: time-chart
   params: [projection]
   title: Events per minute, by type of event
   query:
-    sql: |
-      select cast(at / :step as int) * :step as time, coalesce(kind, '(the remainder)') as kind,
-        round(sum(n) * 60.0 / :step, 3) as per_minute
-      from projection_events where projection = :projection and at >= :since - 60 and at < :until
-      group by 1, 2 order by 1
+    model: all | projection $projection | events | rate per minute by time, kind | as time-chart
   draw:
     style: bars
     stack: stacked
@@ -115,17 +107,13 @@ projection-events:
 
 projection-arrivals:
   about: How many of a projection's items arrived and how many finished in each bucket of the window, side by side.
-  why: arrivals and finishes counted per bucket of the window; the model query's arrivals and finished an hour are rates, as readings over time
   panel: time-chart
   params: [projection]
   title: Arrived and finished
   query:
-    sql: |
-      select cast(at / :step as int) * :step as time,
-             sum(from_state is null) as arrived,
-             sum(to_state in (select state from model_states where projection = :projection and finished)) as finished
-      from transitions where projection = :projection and at >= :since and at < :until
-      group by 1 order by 1
+    model: >-
+      all | projection $projection | moved | sum arrived, sum finished by time
+      | say time = "{time}", arrived = "{sum arrived}", finished = "{sum finished}" | as time-chart
   draw:
     style: bars
     legend: below
