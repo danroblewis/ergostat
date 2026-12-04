@@ -1,0 +1,6 @@
+[
+  {"at": 0, "type": "ticket.opened", "item": "ticket/1", "data": {"topic": "login", "origin": "customer", "title": "Can't log in after a password reset", "customer": "ana"}},
+  {"at": 0, "type": "ticket.opened", "item": "ticket/2", "data": {"topic": "billing", "origin": "customer", "title": "Charged twice for the March invoice", "customer": "ben"}},
+  {"at": 0, "type": "ticket.opened", "item": "ticket/3", "data": {"topic": "login", "origin": "customer", "title": "2FA code rejected on my phone", "customer": "cleo"}},
+  {"at": 5, "type": "milestone.planned", "item": "milestone/1", "data": {"title": "Release 1.4: this week's login fixes, and the release notes", "by": "owner"}}
+]

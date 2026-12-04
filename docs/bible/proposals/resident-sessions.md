@@ -80,6 +80,16 @@ page, and what changed:
 Verdict on the page part, as revised: approve as configuration of C1, C4, C5, C8, C10 and C18, no new component or
 shape. The owner decides.
 
+## 5a. As built (2026-12-04)
+
+Built as configuration of C1, C5, C8, C10 and C18, no new component or shape; `npm run check` clean, the build
+committed. Two boxes moved, because the agent page holds at most 24 panels (`check`'s limit) and already had 24: its
+sessions are the existing *Its AI sessions* table (C1), extended with key, holds, context and last turn; *who worked on
+what, when* (C5) is a panel of the model's own dashboard (examples/resident-desk's *Desk*), not of the agent page. The
+session page's *What it holds* reads `field holds` (every session's page has it, and a `follow` of a relation the
+projection lacks is refused). Screenshots at 1280 wide, light and dark: the stand-in run and the live run of
+examples/resident-desk.
+
 ## 6. The owner's decision
 
 (Awaiting the owner.)

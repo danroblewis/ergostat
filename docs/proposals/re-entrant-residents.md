@@ -1,8 +1,9 @@
 # Re-entrant residents: long-lived AI sessions bound to the work they hold
 
-Status: **proposal, 2026-12-04, revised after two reviews the same day** (section 14 answers each finding). To be built
-today as a prototype at the owner's instruction of 2026-12-04 (the owner is away until 6pm and asked for a working
-prototype built completely; the owner decides). It extends the resident agent as built
+Status: **built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.**
+Stages 1 to 5 of section 11 are built and on main; the Claude Code watcher (stage 6) is not. Section 15 says what was
+built, where it differs from this text, and what was not. The proposal, revised after two reviews the same day
+(section 14 answers each finding), follows as written. It extends the resident agent as built
 ([resident-agents.md](resident-agents.md), SPEC §9.3, story 13). Its page needs no new component (the Bible check:
 [bible/proposals/resident-sessions.md](../bible/proposals/resident-sessions.md)); its user story is
 [story 15](../stories/15-which-session-holds-my-ticket.md). Watching Claude Code's own subagents, part of the first
@@ -748,3 +749,66 @@ invariants; **B**, on buildability and fit with the code. Each finding, and what
 | B12: several answers to one message | Decided: the first answers it, the rest are told it is answered and what they say is kept on their turn (13 q2) |
 | B14: processes on this Mac | Capped and counted (4.7, 11 stage 5) |
 | B15: no story; the Bible review empty | Story 15 written; both reviews' points on the page recorded in the Bible proposal's section 5 |
+
+
+## 15. What was built (2026-12-04)
+
+Built as a prototype ahead of approval, at the owner's instruction; the owner decides. Committed to main in stages, each with
+its targeted tests passing in the container; one live run of the example with real Claude Code (sonnet, $0.91).
+
+**Built, as written.** `sessions:` and `items.with:` compiled and checked (`resident/config.py`); the pure share-out
+(`resident/assign.py`: sticky, `login-2`, waiting past `most`, released when left, rekeyed or failed three times,
+re-entry to a live session or to an ended one within `keep`, a fresh one past it, idle ending, slugs); a round per run,
+turns one after another, each session given only what it holds with its members and their news and its marks
+(`resident/rounds.py`, `batch.compose_session`); each session's own state on its own item; warm and idle on a 5 s
+timer; at most `most` processes; the run's T1 ledger asked before each turn (put off when it does not fit, first next
+round); an equal share of the timeout per turn; handoff per session; a sandbox file per session and the actions
+server refusing an item another session holds; messages routed to a session or to the holder of an item, one about
+the block to every session holding items (the first answer answers it, the others are told so); asks carrying their
+session; the session kind's `holds` relation (inverse `held_by`) for a model with a resident of many; `agent.started`'s
+`sessions`; `Usage.record`'s `sessions` (distinct session ids) apart from its `results`; the model query's step
+`turns`, the `sessions` step's new columns, the queue's `session` column and kinds `seat` and `put off`; `GET
+/api/resident/NAME`'s `sessions` and `waiting`; the Blocks caption; the session page's *What it holds* and its
+Transcript's send box; SPEC §9.3; `examples/resident-desk` with its README, stand-in rules and both runs recorded.
+
+**Built differently, and why.**
+
+- *The readings' names.* `sessions by`, `sessions live` and `its sessions` could not be written in a `where`: the
+  parser reads `sessions` as the step and `by` as a keyword. They are `sharing` (one, item or the field), `holding
+  sessions`, and `shared as` (*a session per topic, at most 3 · 3 sessions hold items*); `waiting for a session` as
+  written.
+- *What a session said of each item* is the session item's field `said_of`, not `said`: `session.ran` already writes
+  `said` (its last words), which would have overwritten it at a session's end.
+- *The agent page (6.1).* The page holds at most 24 panels (`check`'s limit) and had 24. Box C is the existing *Its AI
+  sessions* table (now *Its sessions*), extended with `key`, `holds`, `context` and `last turn`, live sessions first;
+  box D (*Who worked on what, when*) is not on the agent page but on the model's own dashboard (the example's *Desk*
+  page has it). The chat panel shows only for a resident of one session (`sharing = one`); *What it knows* only for one
+  (its SQL leaves out a resident whose object has `live`).
+- *The session page's "What it holds"* reads `field holds`, not `follow holds`: every session's page has the panel,
+  and a `follow` of a relation the session projection lacks (in a model with no resident of many) is refused, never
+  quiet. `follow held_by` from a ticket works where the relation exists (tested).
+- *A round that takes no turn costs nothing.* Such a run ended with no AI usage and was charged its whole reserve
+  ($0.60) on the day's budget, so a few wakes with nothing new refused the next real turn. The engine now records
+  `cost_usd: 0` for a resident's run that ended well with no AI usage (also true of the as-built resident of one
+  session).
+- *Implemented as a module of its own.* The round is `resident/rounds.py`, mixed into the wrapper; a resident of one
+  session still runs the as-built `turn` unchanged (its tests pass unchanged).
+- *The example's customer.* `sim/customer.py` answers each customer's blocked ticket once, in its own words, and never
+  a ticket the lead opened: the first version answered every blocked login ticket with the same words, and the live
+  AI and the stand-in customer looped. `warm` is 10 s in the example (20 s in section 8), so `--resume` shows within a
+  short run.
+- *No `gap: 0` in tests.* `gap:` must be more than 0; the sessions tests call the wrapper's round directly with a
+  moved clock, and the fan-out test sets `gap: 0.2s`.
+
+**Not built.**
+
+- Stage 6, watching Claude Code's own subagents ([claude-code-watch.md](claude-code-watch.md)): cut first, as section
+  11 planned.
+- The `parent` relation (with its inverse `subagents`) is declared on the session kind but nothing writes it: it is
+  the watcher's.
+- A session's own events during its turn (its valves' results) are news for its next turn, as for a resident of one
+  session: a session that blocks a ticket takes one more turn to see it blocked. Telling a session's own doing apart
+  from news would need its actions' events linked to its run; not built.
+- `tickets-from-customers` and `tickets-from-lead` are tested by their items' `origin`, not by reading the two
+  sensors' values in the fan-out test.
+- The Inbox entry of a session's ask still links to the asked item (or the resident's object), not to the session.

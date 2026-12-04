@@ -1,0 +1,194 @@
+{
+ "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. Customers' tickets 1 to 3 are blocked on the customer first, then resolved once they reply; a ticket the lead opened is resolved at once; a milestone with no tickets opens two, one whose tickets are all resolved is closed, else it waits.",
+ "context_step": 1500,
+ "cost_step": 0.0,
+ "rules": {
+  "ticket/1": {
+   "by_state": {
+    "open": {
+     "act": "block",
+     "args": {
+      "ticket": "{item}",
+      "why": "which browser, and the time of the reset email"
+     },
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "state": "blocked",
+      "says": "asked which browser"
+     }
+    },
+    "working": {
+     "act": "resolve",
+     "args": {
+      "ticket": "{item}",
+      "result": "the reset link had expired: sent a fresh one"
+     },
+     "status": {
+      "is": "done",
+      "state": "resolved",
+      "says": "sent a fresh reset link"
+     }
+    },
+    "blocked": {
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "says": "waiting for their reply"
+     }
+    }
+   }
+  },
+  "ticket/2": {
+   "by_state": {
+    "open": {
+     "act": "block",
+     "args": {
+      "ticket": "{item}",
+      "why": "the invoice number of the double charge"
+     },
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "state": "blocked",
+      "says": "asked for the invoice number"
+     }
+    },
+    "working": {
+     "act": "resolve",
+     "args": {
+      "ticket": "{item}",
+      "result": "refunded the second charge of INV-20417"
+     },
+     "status": {
+      "is": "done",
+      "state": "resolved",
+      "says": "refunded the duplicate charge"
+     }
+    },
+    "blocked": {
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "says": "waiting for their reply"
+     }
+    }
+   }
+  },
+  "ticket/3": {
+   "by_state": {
+    "open": {
+     "act": "block",
+     "args": {
+      "ticket": "{item}",
+      "why": "your phone's time setting: automatic or by hand?"
+     },
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "state": "blocked",
+      "says": "asked for the phone's time setting"
+     }
+    },
+    "working": {
+     "act": "resolve",
+     "args": {
+      "ticket": "{item}",
+      "result": "clock skew: the phone's clock was set by hand"
+     },
+     "status": {
+      "is": "done",
+      "state": "resolved",
+      "says": "clock skew on the phone"
+     }
+    },
+    "reopened": {
+     "act": "resolve",
+     "args": {
+      "ticket": "{item}",
+      "result": "clock skew again, as last time: the phone now sets its time automatically"
+     },
+     "status": {
+      "is": "done",
+      "state": "resolved",
+      "says": "clock skew, as last time"
+     }
+    },
+    "blocked": {
+     "status": {
+      "is": "waiting",
+      "on": "customer",
+      "says": "waiting for their reply"
+     }
+    }
+   }
+  },
+  "open": {
+   "act": "resolve",
+   "args": {
+    "ticket": "{item}",
+    "result": "done: see {item}"
+   },
+   "status": {
+    "is": "done",
+    "state": "resolved",
+    "says": "resolved"
+   }
+  },
+  "blocked": {
+   "status": {
+    "is": "waiting",
+    "on": "customer",
+    "says": "waiting for their reply"
+   }
+  },
+  "planned": {
+   "if_members": {
+    "none": {
+     "acts": [
+      {
+       "act": "open-ticket",
+       "args": {
+        "milestone": "{item}",
+        "topic": "login",
+        "title": "reset tokens expire too soon"
+       }
+      },
+      {
+       "act": "open-ticket",
+       "args": {
+        "milestone": "{item}",
+        "topic": "docs",
+        "title": "draft the 1.4 release notes"
+       }
+      }
+     ],
+     "status": {
+      "is": "waiting",
+      "on": "the desk",
+      "says": "opened two tickets"
+     }
+    },
+    "some": {
+     "status": {
+      "is": "waiting",
+      "on": "the desk",
+      "says": "its tickets are not all resolved"
+     }
+    },
+    "done": {
+     "act": "close-milestone",
+     "args": {
+      "milestone": "{item}",
+      "summary": "1.4: reset tokens last 30 minutes; release notes drafted"
+     },
+     "status": {
+      "is": "done",
+      "state": "closed",
+      "says": "every ticket resolved: closed"
+     }
+    }
+   }
+  }
+ }
+}

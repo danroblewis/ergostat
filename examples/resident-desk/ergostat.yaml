@@ -1,0 +1,221 @@
+# A support desk and its lead, each a resident AI agent of many sessions (SPEC §9.3, A resident;
+# docs/proposals/re-entrant-residents.md). README.md says what it shows and how to run it.
+# Customers' tickets arrive about login, billing and docs; the desk keeps one Claude Code session per topic, each
+# holding at most two tickets. The lead holds the owner's milestone, opens tickets for it (the desk's sessions take
+# them up), gathers their results and asks the tracker to close it, which closes it only when every ticket is resolved.
+name: resident-desk
+
+agents:
+  sim:
+    kind: program
+    description: "the customers, the tracker and the world's answers, programs, no AI"
+  desk-ai:
+    kind: ai
+    model: sonnet
+    description: "Claude Code sessions, resident, one per topic"
+  lead-ai:
+    kind: ai
+    model: sonnet
+    description: "Claude Code sessions, resident, one per milestone"
+
+projections:
+  ticket:
+    description: a support ticket, from a customer or opened by the lead for a milestone
+    query: key.startswith('ticket/')
+    fields:
+      state: {values: [open, working, blocked, resolved, reopened]}
+      topic: {values: [login, billing, docs]}
+      origin: {values: [customer, lead]}
+      title: text
+      result: text
+      milestone: {fold: replace}      # one milestone per ticket: what the milestone's progress counts
+    relations:
+      milestone: {projection: milestone, group: true, inverse: tickets}
+    events:
+      opened:   {when: type == 'ticket.opened', '...': data, state: set('open')}
+      started:  {when: type == 'ticket.started', '...': data, state: set('working')}
+      blocked:  {when: type == 'ticket.blocked', '...': data, state: set('blocked')}
+      replied:  {when: type == 'ticket.replied', '...': data, state: set('working')}
+      messaged: {when: type == 'ticket.messaged', '...': data}
+      resolved: {when: type == 'ticket.resolved', '...': data, state: set('resolved')}
+      reopened: {when: type == 'ticket.reopened', '...': data, state: set('reopened')}
+  milestone:
+    description: a milestone the owner plans; the lead breaks it into tickets
+    query: key.startswith('milestone/')
+    fields:
+      state: {values: [planned, working, closed]}
+      title: text
+      summary: text
+      members: text
+    events:
+      planned: {when: type == 'milestone.planned', '...': data, state: set('planned')}
+      noted:   {when: type == 'milestone.noted', '...': data, state: set('working')}
+      closed:  {when: type == 'milestone.closed', '...': data, state: set('closed')}
+
+stocks:
+  tickets-open:
+    unit: tickets
+    description: tickets not yet resolved (blocked ones too)
+    sensor: {projection: ticket, state: [open, working, blocked, reopened], every: 30s}
+  milestones-open:
+    unit: milestones
+    description: milestones planned and not yet closed
+    sensor: {projection: milestone, state: [planned, working], every: 30s}
+
+flows:
+  tickets-from-customers:
+    to: tickets-open
+    description: "a disturbance: no valve of ours controls it"
+    sensor: {projection: ticket, entering: open, where: {origin: customer}}
+  tickets-from-lead:
+    to: tickets-open
+    description: "the lead's open-ticket valve"
+    sensor: {projection: ticket, entering: open, where: {origin: lead}}
+  reopens:
+    to: tickets-open
+    description: "a disturbance: customers reopening"
+    sensor: {projection: ticket, entering: reopened}
+  resolutions:
+    from: tickets-open
+    description: tickets the desk resolved
+    sensor: {projection: ticket, entering: resolved}
+  milestones-planned:
+    to: milestones-open
+    description: "the owner's command input"
+    sensor: {projection: milestone, entering: planned}
+  milestones-closed:
+    from: milestones-open
+    description: "closed by the tracker, only when every ticket is resolved"
+    sensor: {projection: milestone, entering: closed}
+
+goals:
+  tickets-answered:
+    stock: tickets-open
+    hold: "<= 2"
+    description: at most two tickets open at once
+    stall: {by: 1, within: 15m}
+  milestones-delivered:
+    stock: milestones-open
+    hold: "<= 0"
+    description: every milestone the owner planned is delivered
+    stall: {by: 1, within: 30m}
+
+actions:
+  start:
+    run: "python3 sim/desk.py start {ticket}"
+    gate: auto
+    args: {ticket: "ticket/N"}
+    description: say you are working on a ticket
+  resolve:
+    run: "python3 sim/desk.py resolve {ticket} {result}"
+    gate: auto
+    args: {ticket: "ticket/N", result: "what was wrong and what you did, for the customer and the lead"}
+    description: resolve a ticket, with what was wrong and what you did
+  block:
+    run: "python3 sim/desk.py block {ticket} {why}"
+    gate: auto
+    args: {ticket: "ticket/N", why: "what you need from the customer"}
+    description: block a ticket on the customer, saying what you need
+  reply:
+    run: "python3 sim/desk.py reply {ticket} {text}"
+    gate: auto
+    args: {ticket: "ticket/N", text: "to the customer"}
+    description: write to a ticket's customer (the ticket does not move)
+  open-ticket:
+    run: "python3 sim/desk.py open-ticket {milestone} {topic} {title}"
+    gate: auto
+    args: {milestone: "milestone/N", topic: "login, billing or docs", title: "what must be done"}
+    description: open a ticket for a milestone (the desk takes it up)
+  close-milestone:
+    run: "python3 sim/desk.py close-milestone {milestone} {summary}"
+    gate: auto
+    args: {milestone: "milestone/N", summary: "what was done, from its tickets' results"}
+    description: ask the tracker to close a milestone (it closes only when every ticket of it is resolved)
+  note-milestone:
+    run: "python3 sim/desk.py note-milestone {milestone} {text}"
+    gate: auto
+    args: {milestone: "milestone/N", text: "progress"}
+    description: note a milestone's progress
+
+blocks:
+  feed:
+    type: program
+    description: "the customers' tickets and the owner's milestone, each at its time (sim/scenario.json)"
+    agent: sim
+    run: python3 sim/feed.py
+    every: 3s
+    out: [flow.tickets-from-customers, flow.milestones-planned]
+  customer:
+    type: program
+    description: "the customer stand-in: replies to a blocked ticket, reopens ticket/3 once"
+    agent: sim
+    run: python3 sim/customer.py
+    on: {event: [ticket.blocked, ticket.resolved], after: 20s, emits: [ticket.replied, ticket.reopened]}
+    out: flow.reopens
+
+  desk:
+    type: ai
+    agent: desk-ai
+    description: the desk, a resident of many sessions (one per topic)
+    prompt: prompts/desk.md
+    resident:
+      items: {projection: ticket, states: [open, working, blocked, reopened], with: [milestone]}
+      sessions:
+        by: topic           # one session per topic
+        most: 3             # sessions holding tickets at once; more tickets wait for a session
+        items-each: 2       # tickets one session holds at once; a full topic opens a second session (login-2)
+        warm: 10s           # its process kept open after a turn (then closed; its next turn resumes it)
+        idle: 90s           # a session holding nothing this long is ended
+        keep: 1d            # an ended session is taken up again (--resume) for its tickets within this
+      handoff: 60000
+      gap: 15s
+      turns-an-hour: 60
+    on: {event: [ticket.opened, ticket.reopened, ticket.replied], emits: []}
+    every: 5m
+    actions: [start, resolve, block, reply]
+    tools: []
+    out: [flow.resolutions]
+    affects: goal.tickets-answered
+    timeout: 15m
+
+  lead:
+    type: ai
+    agent: lead-ai
+    description: the lead, a resident of many sessions (one per milestone)
+    prompt: prompts/lead.md
+    resident:
+      items: {projection: milestone, states: [planned, working], with: [tickets]}
+      sessions: {by: item, most: 2, warm: 10s, idle: 2m}
+      handoff: 60000
+      gap: 20s
+      turns-an-hour: 30
+    on: {event: [milestone.planned, ticket.resolved, ticket.blocked], emits: []}
+    every: 10m
+    actions: [open-ticket, close-milestone, note-milestone]
+    tools: []
+    out: [flow.tickets-from-lead, flow.milestones-closed]
+    affects: goal.milestones-delivered
+    timeout: 10m
+
+dashboards:
+  desk:
+    title: The desk and its lead
+    nav: Desk
+    panels:
+      - name: Goals
+        query: {model: "all | goals | show name, state, value, keeps, how far, why | as table"}
+        size: full
+      - name: Sessions
+        query: {model: "all | blocks | where resident | sessions | where state = running | show id, slot, state, holds, turns, context, cost, last turn | as table"}
+        on: {click: link}
+        size: full
+      - name: Who worked on what, when
+        query: {model: "all | blocks | where resident | turns | as spans"}
+        draw: {lane: {column: key, link: session}, label: items, start: started, end: ended, range: window}
+        size: full
+      - name: Milestones and their tickets
+        query: {model: "all | projection ticket | items | show milestone, id, state, topic, origin, result | sort milestone | as table"}
+        draw: {group: [milestone], group_head: "{milestone}"}
+        size: full
+
+budget: {daily: 2, max-cost: 0.6}

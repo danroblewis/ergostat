@@ -805,9 +805,9 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
         pg.wait_for_selector("[data-panel=holds] :text('ticket/1')", timeout=WAIT)
         assert settled(pg) == []
         pg.close()
-        pg = opened(browser, url + "/dashboards/desk")
-        heading(pg)
-        assert settled(pg) == []
+        pg = opened(browser, url + "/desk")          # (the model's own dashboard: its nav says Desk)
+        pg.wait_for_selector(f"[data-panel] tr[data-row='{s}']", timeout=WAIT)
+        assert "Nothing here" not in heading(pg) and settled(pg) == []
         pg.close()
     finally:
         server.shutdown()
