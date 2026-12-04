@@ -346,7 +346,8 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                 r2 = 1.0 - stats.sse(w, [[col[i]] for i in idx], ys) / tot if tot > 0 else -1.0
                 if r2 >= DORMANT_R2:
                     out.append({"sensor": s, "lag": L, "r2": r2, "gain": r2, "slope": w[1], "signs": [0, 0],
-                                "rows": "all, in sample (dormant)", "follows": False, "ok": True, "in_sample": True})
+                                "rows": "all, in sample (dormant)", "follows": False, "ok": True, "in_sample": True,
+                                "n": len(ys)})
                     continue
             if best is None:
                 continue
@@ -366,26 +367,34 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                     (s in ctx.get("fills", ()) and f["w"][1] > 0) or (s in ctx.get("drains", ()) and f["w"][1] < 0)):
                 follows = True
             out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
-                        "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows})
+                        "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows, "n": len(idx)})
     return _shortest(out)
 
 
 def _shortest(fits: list[dict], tol: float = 0.1) -> list[dict]:
-    """A sensor's fits across lags are often flat (a slow stock): of the lags whose fit is within ``tol`` of the
-    sensor's best (a share of it), the shortest is said, so a loop's lag is the least the record asks for."""
+    """A sensor's fits across lags are often flat (a slow stock, an integral controller): of the lags whose fit is
+    within reach of the sensor's best, the shortest is said, so a loop's lag is the least the record asks for. Within
+    reach: ``tol`` of the best (a share of it), or, on a weak fit of few decisions, what its sampling alone moves an
+    out-of-sample R² by, ``(1 - best) / sqrt(n)`` (a staffing level fitted on 47 decisions at R² 0.21 tells 0 s from
+    3600 s apart by nothing the noise does not). The fit kept is the shortest lag's; its ``r2_best`` the sensor's best,
+    which is its strength (``_best``)."""
     best: dict = {}
     for f in fits:
-        if f["ok"] and f["r2"] > best.get(f["sensor"], -9.0):
-            best[f["sensor"]] = f["r2"]
+        if f["ok"] and f["r2"] > best.get(f["sensor"], (-9.0, 0))[0]:
+            best[f["sensor"]] = (f["r2"], f.get("n") or 0)
     keep = {}
     for f in fits:
-        if not f["ok"] or f["r2"] < best[f["sensor"]] * (1 - tol):
+        if not f["ok"]:
+            continue
+        b, n = best[f["sensor"]]
+        reach = max(tol * b, (1.0 - b) / math.sqrt(n) if n > 0 and b < 1.0 else 0.0)
+        if f["r2"] < b - reach:
             continue
         k = f["sensor"]
         if k not in keep or abs(f["lag"]) < abs(keep[k]["lag"]):
             keep[k] = f
     for f in keep.values():
-        f["r2_best"] = best[f["sensor"]]
+        f["r2_best"] = best[f["sensor"]][0]
     return [f for f in fits if not f["ok"]] + list(keep.values())
 
 
@@ -560,11 +569,12 @@ def infer(rec: Record, model: dict) -> dict:
                        "setpoint": None, "acts_on": [f"loop:{lp['name']}" for lp in inner] + acts_on,
                        "valves": [], "sign": 1 if f["slope"] > 0 else -1, "inferred": True,
                        "lag_s": c["period"] / 2 + f["lag"] + max(lp["lag_s"] for lp in inner),
-                       "period_s": c["period"], "evidence": {"action": a["what"], "r2": round(f["r2"], 4),
+                       "period_s": c["period"], "evidence": {"action": a["what"], "r2": round(_r2(f), 4),
                                                              "slope": f["slope"], "halves": f["signs"]}}
     model["loops"] = loops
     model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
-                                          "records": c["records"]} for f, c in ctrl.items()}
+                                          "records": c["records"], "lags": sensor_lags(c, model, res)}
+                           for f, c in ctrl.items()}
     model["handed"] = {f"{fam_name(a[0])}:{a[1]}": f"{fam_name(b[0])}:{b[1]}" for a, b in handed.items()}
     return loops
 
@@ -619,6 +629,11 @@ def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: di
     return {"src": src, "sp": sp, "own": own, "ends": ends | drains, "fills": ends, "drains": drains}
 
 
+def _r2(f: dict) -> float:
+    """A sensor's strength as a fit: its best lag's out-of-sample R² (``_shortest`` keeps the shortest lag near it)."""
+    return f.get("r2_best", f["r2"])
+
+
 def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | None = None) -> tuple | None:
     """The decision series and sensor fit that explain a controller best. A level (a desired count, a target) that an
     integral controller moves by the error is fitted both as a level and as its change; the change is taken when it
@@ -629,15 +644,15 @@ def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | No
         for f in fits.get(a["what"], []):
             if avoid and f["sensor"] in avoid:
                 continue
-            if f["ok"] and f["r2"] >= R2_MIN and (a["what"] not in per or f["r2"] > per[a["what"]][1]["r2"]):
+            if f["ok"] and _r2(f) >= R2_MIN and (a["what"] not in per or _r2(f) > _r2(per[a["what"]][1])):
                 per[a["what"]] = (a, f)
     for w, (a, f) in list(per.items()):
         if not w.startswith("field:") or not a.get("level"):
             continue
         ch = [per[k] for k in per if k.startswith("change") and per[k][0].get("path") == a.get("path")]
-        if any(cf["r2"] >= INTEGRAL * f["r2"] and cf["lag"] < f["lag"] for _, cf in ch):
+        if any(_r2(cf) >= INTEGRAL * _r2(f) and cf["lag"] < f["lag"] for _, cf in ch):
             del per[w]
-    best = max(per.values(), key=lambda p: p[1]["r2"], default=None)
+    best = max(per.values(), key=lambda p: _r2(p[1]), default=None)
     if best is None or not read or best[1]["sensor"] in read:
         return best
     # what its own records say it read (the reading it logs beside each decision) is the strongest evidence of its
@@ -645,9 +660,9 @@ def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | No
     near = []
     for a in acts:
         for f in fits.get(a["what"], []):
-            if f["ok"] and f["sensor"] in read and f["r2"] >= READ * best[1]["r2"] and not (avoid and f["sensor"] in avoid):
+            if f["ok"] and f["sensor"] in read and _r2(f) >= READ * _r2(best[1]) and not (avoid and f["sensor"] in avoid):
                 near.append((a, f))
-    return max(near, key=lambda p: p[1]["r2"], default=best)
+    return max(near, key=lambda p: _r2(p[1]), default=best)
 
 
 def downstream(model: dict, valves: list[str]) -> set:
@@ -695,17 +710,17 @@ def _loops_of(fam: tuple, c: dict, flows: dict) -> list[dict]:
         fs = [f for f in c["fits"].get(a["what"], []) if f["ok"]]
         if not fs:
             continue
-        own = max(fs, key=lambda f: f["r2"])
-        on_main = max((f for f in fs if f["sensor"] == ms), key=lambda f: f["r2"], default=None)
+        own = max(fs, key=_r2)
+        on_main = max((f for f in fs if f["sensor"] == ms), key=_r2, default=None)
         ends = {flows[a["flow"]]["from"], flows[a["flow"]]["to"]} if a.get("flow") else set()
-        if (own["sensor"] != ms and own["sensor"] in ends and own["sensor"] in c["dormant"] and own["r2"] >= R2_MIN
-                and (on_main is None or on_main["r2"] < R2_MIN)):
+        if (own["sensor"] != ms and own["sensor"] in ends and own["sensor"] in c["dormant"] and _r2(own) >= R2_MIN
+                and (on_main is None or _r2(on_main) < R2_MIN)):
             groups.setdefault(own["sensor"], []).append((a, own))
-        elif on_main is not None and on_main["r2"] >= R2_MIN:
+        elif on_main is not None and _r2(on_main) >= R2_MIN:
             groups.setdefault(ms, []).append((a, on_main))
     out = []
     for s, xs in groups.items():
-        best_a, best_f = max(xs, key=lambda p: p[1]["r2"])
+        best_a, best_f = max(xs, key=lambda p: _r2(p[1]))
         vs = [a["flow"] for a, _ in xs if a.get("flow")]
         if s == main[1]["sensor"]:          # the controller's valves that follow no other sensor act with this loop
             others = {a.get("flow") for k, ys in groups.items() if k != s for a, _ in ys}
@@ -717,8 +732,25 @@ def _loops_of(fam: tuple, c: dict, flows: dict) -> list[dict]:
         out.append({"name": name, "decides": fam_name(fam), "sensor": s, "sensor_lag": best_f["lag"],
                     "setpoint": _setpoint(c), "acts_on": [f"flow:{v}" for v in vs], "valves": vs, "sign": sign,
                     "period_s": c["period"], "inferred": True,
-                    "evidence": {"action": best_a["what"], "r2": round(best_f["r2"], 4), "slope": best_f["slope"],
+                    "evidence": {"action": best_a["what"], "r2": round(_r2(best_f), 4), "slope": best_f["slope"],
                                  "halves": best_f["signs"], "decisions": len(best_a["y"])}})
+    return out
+
+
+def sensor_lags(c: dict, model: dict, res: dict) -> dict:
+    """Each sensor a controller's decisions follow, the lag they follow it at (``_shortest``'s, of the decision series
+    that follows it best) and how well, and the loop's lag on it (half its period, that lag, its valves' actuation):
+    ``{sensor: {lag, lag_s, r2, n}}``. A loop written on one sensor has its lag refitted from this as the record grows,
+    whichever sensor the newest pass prefers (``dyndraft.refit_lag``)."""
+    out: dict = {}
+    for fs in (c.get("fits") or {}).values():
+        for f in fs:
+            if f["ok"] and _r2(f) >= R2_MIN and (f["sensor"] not in out or _r2(f) > out[f["sensor"]]["r2"]):
+                out[f["sensor"]] = {"lag": f["lag"], "r2": round(_r2(f), 4), "n": f.get("n")}
+    for s, x in out.items():
+        s_, _ = resolve(s, model) if s.startswith("aux:") else (s, None)
+        x["lag_s"] = round(c["period"] / 2 + x["lag"] + max(
+            (actuation(model, res, v, s_) for v in c.get("valves") or []), default=0.0), 1)
     return out
 
 

@@ -387,6 +387,9 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
                 body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
                 if a is not None and into.get(z or sink, 0) > 1:
                     body["measured_from"] = a
+                elif a is None and into.get(z or sink, 0) > 1:
+                    body["measured_from"] = "outside"     # (its arrivals alone: every entry would count the moves
+                    #                                        into it from its other sources twice, and not conserve)
                 body.update(own)
                 if via is not None:
                     body["via"] = via
@@ -545,6 +548,7 @@ CAPPED_LEAST = 8        # decisions not capped by what their valves' sources hel
 
 
 TRACK_R2, TRACK_SLOPE = 0.9, (0.7, 1.4)    # a number its records carry that follows the sensed level so: a reading
+LAG_MOVED = 1.25     # a written loop's lag refitted on more record this many times longer or shorter: said again
 AMOUNT = 0.8         # a number its records carry equal to what its valves moved after this share of them: an amount
 
 
@@ -721,6 +725,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             continue
         if block in spec.blocks or goal in spec.goals:
             d["unexpressed"] = "the model has this loop already"
+            d["refit"] = refit_lag(spec, d, lp, key, m, names)
             out.append(d)
             continue
         pts = decisions(m, lp, free=True) if not inner else []
@@ -790,6 +795,38 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         d["raw"] = raw
         out.append(d)
     return out
+
+
+def refit_lag(spec, d: dict, lp: dict, key: str, m: dict | None = None, names: dict | None = None) -> dict | None:
+    """A loop modelling3 wrote, its lag refitted on the record as it grew (dyninfer fits it again each pass, on more
+    decisions): a change of its block's words saying the new lag, where it moved by ``LAG_MOVED`` or more. On the
+    sensor it was written with: the newest pass's loop where it senses that, else the loop's lag on that sensor as the
+    controller's decisions follow it (``loops.sensor_lags``). None otherwise,
+    and for a block whose words are not modelling3's (the owner's, or rewritten by them)."""
+    b = spec.blocks.get(d["block"])
+    words = (b.description or "") if b is not None else ""
+    m_ = re.search(r"follow (\S+) at a lag of (\d+(?:\.\d+)?)s \(inferred by modelling3\)", words)
+    if m_ is None:
+        return None
+    written = m_.group(1)
+    if (d.get("sensor") or lp["sensor"]) == written:
+        lag = float(lp.get("lag_s") or 0.0)
+    else:                                    # (the newest pass prefers another sensor: the written one's own fit)
+        dyn = next((k for k, v in (names or {}).items() if v == written), None)
+        got = (((m or {}).get("controllers") or {}).get(lp.get("decides")) or {}).get("lags", {}).get(dyn)
+        if got is None:
+            return None
+        lag = float(got["lag_s"])
+    old, new = float(m_.group(2)), round(lag)
+    if old > 0 and new > 0 and abs(math.log(new / old)) < math.log(LAG_MOVED) or old == new:
+        return None
+    said = words[:m_.start(2)] + f"{new}" + words[m_.end(2):]
+    why = (f"its lag refitted on the record as it grew: {old:.0f}s when it was written, {new}s now "
+           f"(dyninfer's fit on {(lp.get('evidence') or {}).get('decisions', '?')} decisions)")
+    return {"kind": "description", "parts": [f"block.{d['block']}"],
+            "title": f"{d['decides']}: its lag refitted, {old:.0f}s to {new}s",
+            "edit": [{"part": f"block.{d['block']}", "set": {"description": said}}], "confidence": 0.5,
+            "reasons": [{"says": why, "evidence": f"structure:{STRUCTURE}/{key}"}], "lag_s": new}
 
 
 def drafts(m: dict, spec) -> list[dict]:

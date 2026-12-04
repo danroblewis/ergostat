@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import time
 
 from . import modelling2 as m2
@@ -250,6 +251,15 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
                          "replaces": was.get("change"), "afresh": fitted, "fitted": d.get("fitted")}
             out["found"] += 1
             continue
+        if was.get("state") == "written" and d["what"] == "loop" and d.get("refit"):
+            # (a loop written, its lag refitted on the record as it grew: its words said again, a change of words)
+            raw = dict(d["refit"])
+            lag = raw.pop("lag_s")
+            said = re.sub(r"lag \d+(?:\.\d+)?s", f"lag {lag}s", str(was.get("says") or d["says"]), count=1)
+            put(p, k, "found", {"what": "loop", "says": said, "why": raw["reasons"][0]["says"]})
+            drafts[k] = {**was, "state": "found", "says": said, "raw": raw, "seq": seq, "read": len(evs), "refit": True}
+            out["found"] += 1
+            continue
         if was.get("state") in ("proposed", "written"):
             out["kept"] += 1
             continue
@@ -338,10 +348,16 @@ def propose(p, submit: bool = True) -> dict:
             if st in pr.WRITTEN and st != "regressed":
                 put(p, k, "written", {"change": pr.item_of(y["id"]), "why": f"its change was written ({st})"})
                 d["state"] = "written"
+                d.pop("refit", None)
                 out["written"] += 1
                 sup = (d.get("proj") or {}).get("supersedes")
                 if sup and sup in m2.inferred_projections(p.model.spec):   # (the owner's is never retired by policy)
                     m2.superseded(p, None, sup, d["proj"]["name"], y["id"])
+            elif d.get("refit") and (st == "superseded" or st in ENDED):   # (a written loop's words not said again:
+                put(p, k, "written", {"change": pr.item_of(y["id"]),           # still written, as it was)
+                                      "why": f"its lag's refit was not written ({st})"})
+                d["state"] = "written"
+                d.pop("refit", None)
             elif st == "superseded":                    # the model changed under it (another draft written first):
                 put(p, k, "waiting", {"change": pr.item_of(y["id"]), "why": "its change was superseded by another "
                                       "written first: drafted again on the model as it is now"})
@@ -377,6 +393,9 @@ def propose(p, submit: bool = True) -> dict:
             put(p, k, "proposed", {"change": pr.item_of(got["id"]), "why": f"proposed to the judge: {got.get('title')}"})
             d.update(state="proposed", change=got["id"])
             out["proposed"] += 1
+        elif d.pop("refit", None):                   # (a written loop's words not said again: still written)
+            put(p, k, "written", {"why": f"its lag's refit was not proposed: {got.get('why')}"[:600]})
+            d["state"] = "written"
         else:
             put(p, k, "turned-down", {"why": f"not proposed: {got.get('why')}"[:600]})
             d["state"] = "turned-down"

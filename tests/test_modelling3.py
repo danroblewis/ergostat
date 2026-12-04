@@ -1117,3 +1117,74 @@ def test_a_loop_is_judged_on_the_level_its_records_carry_never_on_one_it_read_no
     assert dd.decided_field(m, on("wanted")) == "wanted"
     assert dd.decided_field(m, on("wanted", r2=1.0, slope=1.0)) is None
     assert dd.decided_field(m, {**lp, "evidence": {"action": "flow:x"}}) is None
+
+
+def test_a_written_loops_lag_refitted_on_more_record_is_said_again_as_a_change_of_words(tmp_path):
+    """The workqueue's staffing loop, written with the lag fitted at the 759th minute (3669 s): dyninfer fits it again
+    each pass on more decisions; a lag moved by a quarter or more on the same sensor is said again, its block's words;
+    one that barely moved, one on another sensor, or a block whose words are the owner's, never."""
+    p = project(tmp_path, """\
+        blocks:
+          observed-staffing-decision:
+            type: external
+            description: "queue/staffing.decision, observed: ergostat never runs or sets it; its decisions follow item-arrived at a lag of 3669s (inferred by modelling3)"
+          mine:
+            type: external
+            description: "the staffing desk: it follows item-arrived at a lag of 3669s"
+        """)
+    spec = p.model.spec
+    d = {"block": "observed-staffing-decision", "sensor": "item-arrived", "decides": "queue/staffing.decision",
+         "says": "queue/staffing.decision acts as a controller: ..., lag 1269s, every 900s"}
+    raw = dd.refit_lag(spec, d, {"sensor": "item:arrived", "lag_s": 1269.2, "evidence": {"decisions": 60}}, "k")
+    assert raw["kind"] == "description" and raw["parts"] == ["block.observed-staffing-decision"]
+    words = raw["edit"][0]["set"]["description"]
+    assert "follow item-arrived at a lag of 1269s (inferred by modelling3)" in words and "3669" not in words
+    assert raw["lag_s"] == 1269
+    assert dd.refit_lag(spec, d, {"sensor": "item:arrived", "lag_s": 3300.0}, "k") is None          # within a quarter
+    # the newest pass prefers another sensor: the written one's lag, as the controller's decisions follow it
+    lp = {"sensor": "item:started", "decides": "queue/staffing.decision", "lag_s": 2850.0, "sensor_lag": 2400.0}
+    m = {"controllers": {"queue/staffing.decision": {"lags": {"item:arrived": {"lag": 0.0, "lag_s": 1269.2, "r2": 0.21, "n": 47}}}}}
+    names = {"item:arrived": "item-arrived", "item:started": "item-started"}
+    other = dd.refit_lag(spec, {**d, "sensor": "item-started"}, lp, "k", m, names)
+    assert other["lag_s"] == 1269
+    assert dd.refit_lag(spec, {**d, "sensor": "item-started"}, lp, "k", {"controllers": {}}, names) is None
+    assert dd.refit_lag(spec, {**d, "block": "mine"}, {"sensor": "item:arrived", "lag_s": 900.0}, "k") is None
+
+
+def test_arrivals_into_a_state_others_move_into_too_are_counted_from_outside_alone(tmp_path):
+    """A pod's IP and its load balancer target, one object: it enters target from outside and again from pod. The
+    flow of arrivals from outside counts only those (``from: outside``): every entry would count the moves from pod
+    twice, and its stocks would not conserve."""
+    rng = random.Random(3)
+    evs, t0 = [], 1.7e9
+    for i in range(160):
+        t = t0 + i * 400 + rng.random() * 100
+        seq = ["p", "t", "p", "t"] if i % 2 else ["t", "p", "t"]
+        for k, s in enumerate(seq):
+            evs.append({"id": f"e{i}-{k}", "time": t + k * (300 + rng.random() * 600), "source": "lb",
+                        "type": f"x.{s}", "data": {"ip": f"10.0.{i // 200}.{i % 200}"}})
+        evs.append({"id": f"e{i}-z", "time": t + 4000 + rng.random() * 600, "source": "lb", "type": "x.gone",
+                    "data": {"ip": f"10.0.{i // 200}.{i % 200}"}})
+    evs.sort(key=lambda e: e["time"])
+    p = project(tmp_path, """\
+        projections:
+          ip:
+            query: source == 'lb'
+            key: [ip]
+            fields:
+              ip: text
+              state: {values: [p, t, gone]}
+            events:
+              p: {when: type == 'x.p', ip: data.ip, state: set('p')}
+              t: {when: type == 'x.t', ip: data.ip, state: set('t')}
+              gone: {when: type == 'x.gone', ip: data.ip, state: set('gone')}
+        """)
+    m, _ = dd.infer(None, p.model.spec, evs=evs)
+    stocks = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks" and d.get("raw"))
+    flows = {f["name"]: f["set"] for e in stocks["raw"]["edit"] if e.get("add") == "flows" for f in [e, *e.get("more", [])]}
+    news = {n: f for n, f in flows.items() if "from" not in f and f.get("to")}
+    assert news, flows
+    for n, f in news.items():
+        moved_in = [g for g in flows.values() if g.get("to") == f["to"] and g.get("from")]
+        if moved_in:
+            assert f["sensor"].get("from") == "outside", (n, f)

@@ -270,3 +270,65 @@ What blocks each case now:
   every watch MODIFIED, so their flows do not conserve. The next fix: modelling2's drafts with no state, or the state
   a field of the object says (a pod's phase), where the kinds of event are re-reads of one object; then the per-
   Deployment loop (spec.replicas the setpoint the HPA hands it).
+
+## After (2026-12-04, round 4, the host, replays)
+
+Before is github main at 10b71ae72 (the workqueue's row is round 3's wq-a10, the same code and recording); after is
+this round's code. Each run had its own home and VictoriaMetrics, AI off, and ran from a snapshot of the tree it was
+started on.
+
+| run | case | code | stocks R | flows R | loops R | t loop prop / wr | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| wq-a10 | dyn-workqueue | main | 5/5 | 7/8 | 1/1 (lag x2.7) | 759 / 931 | 941 s | 47.1 | fail (lag only) |
+| wq-a3 | dyn-workqueue | round 4 | 5/5 | 7/8 | 0/1 (proposed on item-started, never judged) | 723 / - | 1237 s | 61.6 | fail |
+| aws-base | aws | main | - | - | 0/9 (ReplicaSet loop waiting for pod-ip's stocks) | - / - | 1440 s | 737 | fail |
+| aws-a2 | aws | round 4 | - | - | 0/9 (pod-ip's stocks written at 51; the loop now has no setpoint) | - / - | 1453 s | 744 | fail |
+| farm-a3 | farm | round 4 | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39 | 86 s | 89.3 | PASS |
+| farm-live-a3 | farm | round 4, live at 10x (20 min) | 2/2 | 5/5 | 1/1 (setpoint 0.05 off, lag x1) | 18 / 19.2 | 20 min | 24 | PASS |
+
+No regression on the other benches. dynbench (dyn-tuning) is the same line for line except that autoscale-103's
+loops go from 1/2 to 2/2. The search on dyn-tuning keeps stocks R 0.78, flows R 0.73 and lag 0.88, and gains loops
+P 0.77 to 0.80, loops R 0.48 to 0.50 and cascades 2/6 to 3/6. modelling2 on tuning is the same (key 0.82, ev F1 0.95,
+states 0.61). The farm's replay passes as it did.
+
+What changed:
+
+- **A lag the fit cannot tell apart is said at its shortest** (`dyninfer/loops._shortest`). A loop's lag is the
+  shortest lag whose out-of-sample R² is within reach of the best. "Within reach" is a tenth of the best (as before),
+  or, on a weak fit of few decisions, the noise of sampling alone, `(1 - best) / sqrt(n)`, whichever is wider. The
+  workqueue's PI staffing level fits about alike at every lag (R² 0.15 at 0 s and 0.21 at 3600 s on 47 decisions), so
+  the old rule picked 2400 s. A sensor's strength is its best lag's R² (`_r2`), so a flat fit never loses its loop by
+  being said at a shorter lag.
+- **A written loop's lag is refitted as the record grows** (`dyndraft.refit_lag`, `modelling3.find`). Each pass,
+  dyninfer keeps each controller's sensors with the lag and the loop lag on each (`loops.sensor_lags`). A loop
+  modelling3 wrote whose lag on the sensor it was written with has moved by a quarter or more is said again: its
+  structure item's words, and a change of words to its block's description (judged as wording, by check). This
+  happens even when the newest pass prefers another sensor. Offline, on the workqueue model as written, the refit at
+  minute 931 says 1269 s against the truth's 1350 s (it was written with 3669 s).
+- **Arrivals from outside are counted apart from the moves in** (`dyndraft.stock_drafts`). A flow of a projection's
+  objects arriving in a state that other flows also move objects into is sensed with `from: outside`. Before, it
+  counted every entry, so each move was counted twice. On aws-sim, pod-ip's stocks failed on main at minute 81 (the
+  scaled error went from 0.06 to 53). Now they pass at minute 51 (0.0756 to 0) and are written.
+
+What was tried and left out: a modelling2 rule that drafts a kind of event that re-reads its object (a watch's update)
+with the status field it carries as its state, never its kind (a pod's `data.type`, a target's `data.state`). On the
+modelling2 tuning suite, states fell from 0.61 to 0.41 and finished from 0.55 to 0.45 (overlap, logtext, mix,
+longlife), with aws-6 unchanged. On aws-sim it could not have helped anyway: pod-ip is drafted at minute 0.3 from the
+watch's first listing, when every address has one pod event and one target event. In the first 30 minutes of the
+batch only one address has two events of a kind.
+
+What blocks each case now:
+
+- **dyn-workqueue**: this replay's finder ran at minute 723, not 759. Stage 1 then prefers item-started (items in
+  service, which the agents it calls in fill) at R² 0.24 over item-arrived. The old lag rule makes the same choice
+  offline at 723, so this is the pass's timing, not this round's change. That loop's decisions held out have skill
+  -0.54 on 31 decisions, so the judge waits for 48 and the loop is never written in 20 hours. Next: tell item-started
+  apart as what the decisions fill (the agents on shift take the waiting items: `affects`, not a flow), or fail a loop
+  whose held-out skill is clearly below a controller that ignores its level before 48 decisions. The refit then
+  carries the written lag, as shown offline.
+- **aws**: the ReplicaSet loop's sensor stock is in the model now. The loop is unexpressed: "no setpoint: none within
+  the levels seen (its action crosses 0 at -13.7)". Its sensor, pod-ip's target, is still the kind of a re-read event
+  (pod-ip mixes a pod and its load balancer target under one address). Its setpoint is each Deployment's
+  spec.replicas, handed by the HPA. Next: modelling2 redrafts a projection that drifts under its bars (pod-ip keys 20%
+  of its events) with its states from the record it has by then; the per-Deployment loop with the setpoint handed
+  (the cascade from the HPA).

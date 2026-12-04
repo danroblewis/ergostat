@@ -208,3 +208,15 @@ def test_a_stock_only_a_controllers_own_valves_move_is_never_its_sensor():
              "admit": {"from": "backlog", "to": "started", "times": [float(t) for t in range(300, 3600, 300)]}}
     assert lps._own_record(flows, ["call"], 50.0, 3600.0) == {"rostered", "called"}
     assert "backlog" not in lps._own_record(flows, ["admit"], 50.0, 3600.0)
+
+
+def test_a_flat_lag_fit_of_few_decisions_says_the_shortest_lag_its_noise_allows():
+    """Of a sensor's lags, the shortest whose out-of-sample R² is within what sampling moves it by (``(1 - best) /
+    sqrt(n)``, or a tenth of the best, the wider): a staffing level fitted on 47 decisions at R² 0.21 at 3600 s and
+    0.15 at 0 s is said at 0 s; a strong fit on many decisions keeps its tenth."""
+    from ergostat.numbers.dyninfer import loops as L
+    f = lambda lag, r2, n: {"sensor": "s", "lag": lag, "r2": r2, "ok": True, "n": n}        # noqa: E731
+    got = L._shortest([f(0, 0.152, 47), f(900, 0.185, 47), f(3600, 0.213, 47)])
+    assert [(x["lag"], x["r2_best"]) for x in got] == [(0, 0.213)]
+    got = L._shortest([f(0, 0.80, 400), f(900, 0.95, 400)])
+    assert [x["lag"] for x in got] == [900]
