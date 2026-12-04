@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
 import { arrowHead, edgePoints, roundedPath, textWidth } from "./geom";
-import { bdBlockMark, bdCaption, endValue, markLines, markRuns, markWidth, rowNum, runsWidth, sensorLines, sigValue, UPKEEP,
+import { bdBlockMark, bdCaption, endValue, markLines, markRuns, markWidth, rowNum, runsWidth, sensorLines, sensorTW, sigValue, UPKEEP,
   type Layout } from "./layout";
 import { idle, type Acts } from "./Dynamics";
 
@@ -193,7 +193,7 @@ function BlockBody({ n, w, h, val, zoom = 1 }: { n: any; w: number; h: number; v
         {m?.math ? <>
             {m.sampled && <g className={m.slight ? "bd-slight" : undefined}><Switch x={6} y={16} /></g>}
             <g data-mark={m.key} data-source={m.source}><title>{markTitle(m)}</title>
-              <MathText math={m.math} x={m.sampled ? w / 2 + 20 : w / 2} y={20} size={13} /></g>
+              <MathText math={m.math} x={m.sampled ? (40 + w - sensorTW(m)) / 2 : w / 2} y={20} size={13} /></g>
             {m.sampled && m.T && <text x={w - 5} y={11} className="bd-note" textAnchor="end">T = {m.T}</text>}
           </>
           : <text x={w / 2} y={20} className={n.role === "collector" ? "bd-name" : "bd-expr"} textAnchor="middle">{fn.head || fn.sym || n.label}</text>}

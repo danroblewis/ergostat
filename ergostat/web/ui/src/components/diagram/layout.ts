@@ -318,8 +318,11 @@ export function bdCaption(n: any): string {
  *  a long thin strip: each line it reads wrapped at the width whose box comes closest, no word cut, nothing left out. */
 const GOLDEN = 1.618;
 const noteW = (t: string) => textWidth(t) * 0.9;
+/** The room a sampled sensor's ``T = ...`` takes at its box's right (none when it has no T). */
+export const sensorTW = (m: any): number => (m?.sampled && m?.T ? noteW(`T = ${m.T}`) + 8 : 0);
 function sensorWidth(n: any, lines: string[]): number {
-  const head = n.mark?.math ? markWidth(n.mark) + (n.mark.sampled ? 44 : 0) + 8 : textWidth(n.fn?.head || n.fn?.sym || n.label);
+  // a sampled sensor: its switch on the left, T = ... on the right, the mark between them (never under T's words)
+  const head = n.mark?.math ? markWidth(n.mark) + (n.mark.sampled ? 44 : 0) + sensorTW(n.mark) + 8 : textWidth(n.fn?.head || n.fn?.sym || n.label);
   return Math.max(84, head + 20, ...lines.map((l) => noteW(l) + 20));
 }
 export function sensorLines(n: any): string[] {
