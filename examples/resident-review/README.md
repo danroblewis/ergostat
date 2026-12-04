@@ -69,17 +69,21 @@ is the whole process, each step said by the block that took it (*by lead*, *by g
 counts the sessions that worked it. `sim/state/` keeps the feed's place and the tracker's world: delete it to play
 again. Stop with Ctrl-C.
 
-## What you will see: the stand-in run (2026-12-04)
+## What you will see: the stand-in run (2026-12-04, walked again before the owner's try)
+
+With the stand-in every turn takes under a second, so the order is set by the configuration alone (the lead's and the
+reviewer's `gap: 5s`, the pool's `after: 2s`, `most: 2`, `at-once: 2`, `idle: 30s`).
 
 | t | What happened |
 |---|---|
 | 0 s | change/1 asked; the lead's session for it takes it and opens part/1, part/2, part/3 (change/1 `split`); it lets go of the change |
-| 3 s | the pool's sessions take part/1 and part/2 and write them **at the same time**; part/3 **waits for a seat** |
-| 9 s | a seat freed: part/3's own session writes it |
-| 10 s | the **gather rule**: 3 of 3 done, change/1 `gathered`; the lead's session takes it **back** and proposes |
-| 10 s | the reviewer's session sends it back: two findings (the retry header, bursts) |
-| 15 s | the lead's same session revises and proposes again; the reviewer's same session (it sees its first findings) approves |
-| 20 s | the lead closes it; the pool's sessions, idle 30 s, end |
+| 2.7 s | the pool's sessions take part/1 and part/2 and write them **at the same time**; part/3 **waits for a seat** |
+| 3.1 s | the same round lets part/1 and part/2 go, and part/3's own session takes the seat and writes it (a second pass of the round) |
+| 3.7 s | the **gather rule**: 3 of 3 done, change/1 `gathered` |
+| 6 s | the lead's session takes it **back** and proposes; the reviewer's session sends it back: two findings (the retry header, bursts) |
+| 12 s | the lead's same session revises and proposes again; the reviewer's same session (it sees its first findings) approves |
+| 17 s | the lead closes it (*closed*, 3 parts) |
+| 37 to 42 s | the pool's sessions, idle 30 s, end |
 
 ## The live run (2026-12-04, 14:04)
 

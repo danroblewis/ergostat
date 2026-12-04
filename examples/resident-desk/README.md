@@ -51,11 +51,12 @@ victoria-metrics -storageDataPath=/tmp/desk-vm -httpListenAddr=127.0.0.1:18431 &
 export ERGOSTAT_HOME=/tmp/desk-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18431
 ```
 
-**Without AI** (the scripted stand-in plays Claude Code; nothing is spent):
+**Without AI** (the scripted stand-in plays Claude Code; nothing is spent; `CLAUDE_CONFIG_DIR` keeps the stand-in's
+transcripts out of your own `~/.claude/projects`):
 
 ```sh
 ERGOSTAT_CLAUDE="python3 /path/to/ergostat/tests/resident_fake_claude.py" FAKE_RULES=$PWD/sim/standin.json \
-  uv run --project /path/to/ergostat ergostat run --foreground --port 18790
+  CLAUDE_CONFIG_DIR=/tmp/desk-claude uv run --project /path/to/ergostat ergostat run --foreground --port 18790
 ```
 
 **Live** (real Claude Code, sonnet; about $1 for the first three minutes, see below):
@@ -73,10 +74,10 @@ http://127.0.0.1:18790 and look at:
   *Each turn*, the same as a table, newest first: which session, what it was given, how long it waited and what it
   cost; and *Tickets*, each with its state, origin and, for the lead's, its milestone.
 - **Agents → desk** and **Agents → lead**: the head says *a session per topic, at most 3 · 3 sessions hold items*;
-  *Now* says how many sessions hold items and how many tickets wait for a session; *Waiting for its next turn* says, for
-  each thing waiting, which session it waits for; *Its sessions* lists every session, live ones first, with what each
+  *Now* says how many sessions hold items and how many tickets wait for a session; *Waiting for its next turn* (shown
+  only while something waits) says, for each thing waiting, which session it waits for; *Its sessions* lists every session, live ones first, with what each
   holds, its context and its last turn.
-- A **session's page** (click a session): what it holds, its last move (*took ticket/3 (back to it)*, *let go of
+- A **session's page** (click a session): what it holds (while it holds something), its last move (*took ticket/3 (back to it)*, *let go of
   ticket/3: it left the block's states (finished)*), and its whole conversation, both visits if a ticket came back,
   with a box at the bottom to say something to that one session while it runs.
 - **ticket/3** and **milestone/1**: the head counts the *sessions* that worked it (every session that held it, now or

@@ -5,12 +5,21 @@ session wakes when the work it holds has news, works it through its valves, says
 to sleep; the same conversation is taken up again (`--resume`) when that work comes back. Every session is measured
 (turns, context, cost), bounded (`gap`, `turns-an-hour`, the day's budget, `most` sessions) and acts only through the
 valves the owner granted (invariant 6). The design: [proposals/re-entrant-residents.md](proposals/re-entrant-residents.md)
-(its sections 15 and 16 say what was built), SPEC §9.3. Built as a prototype ahead of approval, at the owner's
+(its sections 15 to 18 say what was built), SPEC §9.3. Built as a prototype ahead of approval, at the owner's
 instruction of 2026-12-04; the owner decides.
 
-Six kinds, each with its YAML and the example to run. Every example runs **without AI** (a scripted stand-in plays
-Claude Code: `ERGOSTAT_CLAUDE="python3 tests/resident_fake_claude.py" FAKE_RULES=$PWD/sim/standin.json`, nothing
-spent) or **live**; its README has both, copy-pasteable, and what a live run cost.
+Six kinds, each with its YAML and the example to run. Each example is copied to a folder of its own and run there
+with its own `ERGOSTAT_HOME` and VictoriaMetrics, never your own. The desk, the review and the designer run **without
+AI** (a scripted stand-in plays Claude Code, nothing spent):
+
+```sh
+ERGOSTAT_CLAUDE="python3 /path/to/ergostat/tests/resident_fake_claude.py" FAKE_RULES=$PWD/sim/standin.json \
+  CLAUDE_CONFIG_DIR=/tmp/NAME-claude uv run --project /path/to/ergostat ergostat run --foreground --port PORT
+```
+
+(`CLAUDE_CONFIG_DIR` keeps the stand-in's transcripts out of your own `~/.claude/projects`), or **live**: the same line
+without the three settings, with `claude` signed in. The integrator runs live only; the watcher needs no AI. Each
+README has its lines, copy-pasteable, what you will see, and what a live run cost.
 
 | Kind | What holds what | Example |
 |---|---|---|
@@ -74,7 +83,9 @@ desk:
   affects: goal.tickets-answered
 ```
 
-Run: `examples/resident-desk/README.md` (the desk and its lead together).
+Run: `examples/resident-desk/README.md` (the desk and its lead together; with the stand-in, the page **Desk** in a
+minute: five tickets resolved by four desk sessions, ticket/3 reopened and back to its login session, the milestone
+closed 2 of 2; live, sonnet, about $0.33 to $0.91 for three minutes).
 
 ## 3. A pool: fan-out and fan-in
 
@@ -106,7 +117,9 @@ gather:
 ```
 
 `check` says what the gather rule does (*moves change items to gathered, inside stock changes-open: a move within one
-stock, which no flow counts*). Run: `examples/resident-review/README.md`.
+stock, which no flow counts*). Run: `examples/resident-review/README.md` (with the stand-in, the page **Review**:
+change/1 split, written two parts at a time, gathered, sent back once, approved and closed in 17 s; live, one change
+for about $0.07 to $0.13).
 
 ## 4. A lead over a milestone
 
@@ -150,7 +163,8 @@ watch:
     run: python3 -m ergostat.claude_watch --root ~/.claude/projects/-Users-you-yourproject --state .state/watch.json --since 2d --most 200
 ```
 
-Run: `examples/claude-code-watch/README.md` (a made-up folder played live, then your own). Try it alone first,
+Run: `examples/claude-code-watch/README.md` (a made-up folder played live, no AI: the page **Subagents**, one
+session, seven subagents two deep and a workflow in about two minutes; then your own folder). Try it alone first,
 writing nothing but its state file:
 
 ```sh
@@ -185,7 +199,8 @@ designer:
   tools: []
 ```
 
-Run: `examples/resident-designer/README.md` (live: one turn of haiku, about half a cent).
+Run: `examples/resident-designer/README.md` (with the stand-in, the design `queue-short-1` on the page
+`/ergostat.loop-design` about 20 s after the start; live: one turn of haiku, about half a cent).
 
 ## Reading what they did
 

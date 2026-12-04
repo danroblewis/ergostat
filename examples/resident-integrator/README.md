@@ -32,7 +32,7 @@ It runs the real Claude Code (`claude` signed in). In its own state folder and w
 the ones you use (CLAUDE.md):
 
 ```sh
-cp -R examples/resident-integrator /tmp/ri && cd /tmp/ri
+cp -R /path/to/ergostat/examples/resident-integrator /tmp/ri && cd /tmp/ri
 victoria-metrics -storageDataPath=/tmp/ri-vm -httpListenAddr=127.0.0.1:18431 &
 export ERGOSTAT_HOME=/tmp/ri-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18431
 uv run --project /path/to/ergostat ergostat run --foreground --port 18790    # python3 must find ergostat: run it under uv
