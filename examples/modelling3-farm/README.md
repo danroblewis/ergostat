@@ -13,6 +13,12 @@ It keeps its record and state in your ergostat home (`ERGOSTAT_HOME=/tmp/farm-ho
 apart), and it writes what it learns into this folder's `ergostat.yaml` (`accept: all`): `git checkout ergostat.yaml`
 starts afresh (with a fresh home).
 
+Or replayed, without waiting: `python3 farm_stream.py --record 60 > /tmp/farm.jsonl`, then `ergostat run --replay
+/tmp/farm.jsonl` on a copy of this folder, with its own home and VictoriaMetrics (docs/DEVELOPMENT.md, *Replaying a
+recording*). The hour replays in about six minutes and writes the same model a live hour does: replayed from a live
+hour's own recording (2026-12-03), it wrote the projection at 5 minutes, both stocks at 16, the dispatcher's loop at 41
+and the electricity price's records at 50, against 5, 16, 41 and 48 live.
+
 ## The system
 
 Render jobs are **submitted** about four a minute (more than the 20 slots can take at the peak, far fewer in the trough), more and fewer over a 40-minute cycle: a disturbance nothing here
