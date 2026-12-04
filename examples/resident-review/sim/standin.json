@@ -1,0 +1,43 @@
+{
+ "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. The lead splits a new change into three parts; the pool writes each part; the lead proposes once the change is gathered; the reviewer sends the first draft back and approves the second; the lead revises, then closes.",
+ "context_step": 1500,
+ "cost_step": 0.0,
+ "rules": {
+  "asked": {
+   "acts": [
+    {"act": "open-part", "args": {"change": "{item}", "title": "the limit: how many requests a key may make, and over what window"}},
+    {"act": "open-part", "args": {"change": "{item}", "title": "what a limited client sees: the status, the headers, when to retry"}},
+    {"act": "open-part", "args": {"change": "{item}", "title": "the docs: the page that explains the limits"}}
+   ],
+   "status": {"is": "waiting", "on": "the pool", "says": "split into three parts"}
+  },
+  "open": {
+   "act": "finish-part",
+   "args": {"part": "{item}", "result": "written: three lines for {item}"},
+   "status": {"is": "done", "state": "done", "says": "wrote it"}
+  },
+  "gathered": {
+   "act": "propose",
+   "args": {"change": "{item}", "draft": "100 requests a minute per key; a limited client gets 429 with a reset time; the docs page explains both"},
+   "status": {"is": "waiting", "on": "the reviewer", "state": "in-review", "says": "proposed"}
+  },
+  "in-review": {
+   "nth": [
+    {"act": "ask-revision", "args": {"change": "{item}", "findings": "say the header that tells a client when to retry (Retry-After); say whether bursts are allowed"},
+     "status": {"is": "done", "state": "revise", "says": "sent back: two findings"}},
+    {"act": "approve", "args": {"change": "{item}", "verdict": "the retry header and the burst rule are now said; sound"},
+     "status": {"is": "done", "state": "approved", "says": "approved"}}
+   ]
+  },
+  "revise": {
+   "act": "propose",
+   "args": {"change": "{item}", "draft": "100 requests a minute per key, bursts of 20; a limited client gets 429 with Retry-After in seconds; the docs page explains both. Changed: the retry header and the burst rule, as the reviewer found"},
+   "status": {"is": "waiting", "on": "the reviewer", "state": "in-review", "says": "revised and proposed again"}
+  },
+  "approved": {
+   "act": "close",
+   "args": {"change": "{item}", "summary": "rate limits: 100 a minute per key, bursts of 20, 429 with Retry-After, documented"},
+   "status": {"is": "done", "state": "closed", "says": "closed"}
+  }
+ }
+}

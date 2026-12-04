@@ -1,0 +1,288 @@
+# Fan-out, fan-in and review, as item states and resident sessions (docs/proposals/re-entrant-residents.md, section
+# 16): Claude Code's subagent and workflow patterns written as a control system. README.md says what it shows.
+# The owner asks for a change; the lead (a session per change) splits it into parts; a pool (a session per part, at
+# most two at once) writes them; a rule gathers the change when every part is done (fan-in); the lead proposes; a
+# reviewer (another agent, a session per change) approves or sends it back; the lead revises and, once approved,
+# closes it. The tracker (sim/tracker.py) refuses every move the process does not allow.
+name: resident-review
+
+agents:
+  sim:
+    kind: program
+    description: "the owner's asks and the tracker, programs, no AI"
+  rules:
+    kind: rule
+    description: "the gather rule: a change is gathered when every part of it is done"
+  lead-ai:
+    kind: ai
+    model: sonnet
+    description: "Claude Code sessions, resident, one per change"
+  pool-ai:
+    kind: ai
+    model: haiku
+    description: "Claude Code sessions, a pool: one per part, at most two at once"
+  review-ai:
+    kind: ai
+    model: sonnet
+    description: "Claude Code sessions, resident, one per change it reviews"
+
+projections:
+  change:
+    description: a change the owner asked for; the lead splits it, the pool writes its parts, the reviewer reviews it
+    query: key.startswith('change/')
+    finished: [closed]
+    fields:
+      state: {values: [asked, split, gathered, in-review, revise, approved, closed]}
+      title: text
+      results: text
+      draft: text
+      findings: text
+      verdict: text
+      summary: text
+      parts_done: text
+      revisions: number
+    events:
+      asked:    {when: type == 'change.asked', '...': data, state: set('asked')}
+      split:    {when: type == 'change.split', '...': data, state: set('split')}
+      gathered: {when: type == 'change.gathered', '...': data, state: set('gathered')}
+      proposed: {when: type == 'change.proposed', '...': data, state: set('in-review')}
+      revise:   {when: type == 'change.returned', '...': data, state: set('revise')}
+      approved: {when: type == 'change.approved', '...': data, state: set('approved')}
+      closed:   {when: type == 'change.closed', '...': data, state: set('closed')}
+  part:
+    description: a part of a change, written by one session of the pool
+    query: key.startswith('part/')
+    finished: [done]
+    fields:
+      state: {values: [open, done]}
+      title: text
+      result: text
+      change: list of text            # (a relation's field folds as a set of ids: one change here)
+    relations:
+      change: {projection: change, group: true, inverse: parts}
+    events:
+      opened: {when: type == 'part.opened', '...': data, state: set('open')}
+      done:   {when: type == 'part.done', '...': data, state: set('done')}
+
+stocks:
+  changes-open:
+    unit: changes
+    description: changes asked for and not yet closed, but for those with the reviewer
+    sensor: {projection: change, state: [asked, split, gathered, revise, approved], every: 30s}
+  parts-open:
+    unit: parts
+    description: parts opened and not yet written
+    sensor: {projection: part, state: open, every: 30s}
+  in-review:
+    unit: changes
+    description: changes waiting for the reviewer
+    sensor: {projection: change, state: in-review, every: 30s}
+
+flows:
+  changes-asked:
+    to: changes-open
+    description: "a disturbance: the owner's asks, which no valve of ours controls (measured by its sensor)"
+    sensor: {projection: change, entering: asked}
+  changes-closed:
+    from: changes-open
+    description: "the lead's valve (close): the tracker closes a change only once the reviewer approved it"
+    sensor: {projection: change, entering: closed}
+  parts-opened:
+    to: parts-open
+    description: "the lead's valve (open-part): fan-out"
+    sensor: {projection: part, entering: open}
+  parts-written:
+    from: parts-open
+    description: "the pool's valve (finish-part)"
+    sensor: {projection: part, entering: done}
+  proposals:
+    from: changes-open
+    to: in-review
+    description: "the lead's valve (propose): a draft, or a revision, to review"
+    sensor: {projection: change, entering: in-review}
+  reviews:
+    from: in-review
+    to: changes-open
+    description: "the reviewer's valves (approve, ask-revision): back to the lead, approved or to revise"
+    sensor: {projection: change, leaving: in-review}
+
+goals:
+  changes-delivered:
+    stock: changes-open
+    hold: "<= 0"
+    description: every change the owner asked for is closed, reviewed
+    stall: {by: 1, within: 30m}
+  reviews-done:
+    stock: in-review
+    hold: "<= 0"
+    description: no draft waits for its review
+    stall: {by: 1, within: 15m}
+  parts-written-soon:
+    stock: parts-open
+    hold: "<= 0"
+    description: no part left unwritten
+    stall: {by: 1, within: 15m}
+
+actions:
+  open-part:
+    run: "python3 sim/tracker.py open-part {change} {title}"
+    gate: auto
+    args: {change: "change/N", title: "what this part must say"}
+    description: open a part of a change for the pool (fan-out)
+  finish-part:
+    run: "python3 sim/tracker.py finish-part {part} {result}"
+    gate: auto
+    args: {part: "part/N", result: "the part, written"}
+    description: finish a part with what you wrote
+  propose:
+    run: "python3 sim/tracker.py propose {change} {draft}"
+    gate: auto
+    args: {change: "change/N", draft: "the proposal, joined from its parts (or revised)"}
+    description: propose a change's draft for review (only once it is gathered, or sent back to revise)
+  ask-revision:
+    run: "python3 sim/tracker.py ask-revision {change} {findings}"
+    gate: auto
+    args: {change: "change/N", findings: "what must change, a line each"}
+    description: send a draft back to the lead with your findings
+  approve:
+    run: "python3 sim/tracker.py approve {change} {verdict}"
+    gate: auto
+    args: {change: "change/N", verdict: "why it is sound, in a line"}
+    description: approve a draft
+  close:
+    run: "python3 sim/tracker.py close {change} {summary}"
+    gate: auto
+    args: {change: "change/N", summary: "what was decided, in a line"}
+    description: close an approved change
+
+blocks:
+  feed:
+    type: program
+    description: "the world, not a valve: the owner's asks, each at its time (sim/scenario.json)"
+    agent: sim
+    run: python3 sim/feed.py
+    every: 3s
+
+  lead:
+    type: ai
+    agent: lead-ai
+    description: the lead, a resident of many sessions (one per change)
+    prompt: prompts/lead.md
+    resident:
+      items: {projection: change, states: [asked, gathered, revise, approved], with: [parts]}
+      sessions: {by: item, most: 2, warm: 10s, idle: 2m, keep: 1d}
+      handoff: 60000
+      gap: 5s
+      turns-an-hour: 40
+    on: {event: [change.asked, change.gathered, change.returned, change.approved], emits: []}
+    every: 10m
+    actions: [open-part, propose, close]
+    tools: []
+    out: [flow.parts-opened, flow.proposals, flow.changes-closed]
+    affects: goal.changes-delivered
+    timeout: 10m
+
+  pool:
+    type: ai
+    agent: pool-ai
+    description: the pool, a resident of many sessions (one per part, at most two at once)
+    prompt: prompts/pool.md
+    resident:
+      items: {projection: part, states: [open], with: [change]}
+      sessions: {by: item, most: 2, warm: 5s, idle: 30s, keep: 1h}
+      handoff: 60000
+      gap: 5s
+      turns-an-hour: 60
+    on: {event: [part.opened], emits: []}
+    every: 10m
+    actions: [finish-part]
+    tools: []
+    out: [flow.parts-written]
+    affects: goal.parts-written-soon
+    timeout: 10m
+
+  gather:
+    type: program
+    agent: rules
+    description: "the fan-in rule: a change whose every part is done is gathered (sim/tracker.py gather)"
+    run: python3 sim/tracker.py gather
+    on: {event: [part.done], emits: [change.gathered]}
+    affects: goal.changes-delivered
+
+  reviewer:
+    type: ai
+    agent: review-ai
+    description: the reviewer, a resident of many sessions (one per change), never the lead's
+    prompt: prompts/reviewer.md
+    resident:
+      items: {projection: change, states: [in-review], with: [parts]}
+      sessions: {by: item, most: 2, warm: 10s, idle: 2m, keep: 1d}
+      handoff: 60000
+      gap: 5s
+      turns-an-hour: 30
+    on: {event: [change.proposed], emits: []}
+    every: 10m
+    actions: [approve, ask-revision]
+    tools: []
+    out: [flow.reviews]
+    affects: goal.reviews-done
+    timeout: 10m
+
+dashboards:
+  review:
+    title: Fan-out, fan-in and review
+    nav: Review
+    panels:
+      - name: Goals
+        query: {model: "all | goals | show name, state, value, keeps, how far, why | as table"}
+        size: full
+        fit: true
+      - name: Changes
+        note: "each change, its state and its parts done; a row opens it, with its parts and the sessions that worked it"
+        query: {model: "all | projection change | items | show id, state, title, parts_done, revisions, verdict | sort id | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - title
+            - {name: parts_done, label: parts, none: ""}
+            - {name: revisions, format: number, none: ""}
+            - {name: verdict, none: ""}
+        size: full
+        fit: true
+      - name: Parts
+        note: "fan-out: each part of a change, the pool's session that wrote it"
+        query: {model: "all | projection part | items | show id, change, state, title, result | sort id | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - {name: change, format: link, to: item}
+            - state
+            - title
+            - {name: result, none: ""}
+        size: full
+        fit: true
+      - name: Who worked on what, when
+        note: "a lane per session, a bar per turn: the lead's, the pool's (one per part) and the reviewer's"
+        query: {model: "all | blocks | where resident | turns | as spans"}
+        draw: {lane: {column: key, link: session}, label: items, start: started, end: ended, range: spans, label_at: auto}
+        size: full
+        fit: true
+      - name: Each turn
+        query: {model: "all | blocks | where resident | turns | sort -started | first 30 | show started, block, key, session, items, waited, cost, error | as table"}
+        draw:
+          columns:
+            - {name: started, format: time}
+            - block
+            - key
+            - {name: session, format: link, to: item}
+            - items
+            - {name: waited, format: duration}
+            - {name: cost, format: number, unit: USD}
+            - {name: error, none: ""}
+        size: full
+        fit: true
+
+budget: {daily: 2, max-cost: 0.6}
