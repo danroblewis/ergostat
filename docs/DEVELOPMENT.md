@@ -165,7 +165,9 @@ ERGOSTAT_HOME=/tmp/farm-home python scripts/replay_timeline.py -C /tmp/farm-repl
 A recording is JSON lines in time order, `{"at": EPOCH, "event": TYPE, "source": NAME, "item": ID, "data": {...}}`
 (`source` and `item` optional). `ergostat event --recording` writes one from a record: the world's events, not
 ergostat's own and not those of the blocks the engine runs (a replay makes those again); `--source NAME` keeps one
-source. The replay runs in the foreground with no page (afterwards `ergostat web` on the same home shows what it made),
+source. A replay starts from an empty record (a fresh `ERGOSTAT_HOME`, or `ergostat reset --yes`), and deletes the
+readings an earlier replay in the same folder left in VictoriaMetrics, which would otherwise be read as its own at the
+same simulated times. The replay runs in the foreground with no page (afterwards `ergostat web` on the same home shows what it made),
 and its run log ends with the speed it reached: `replay: 652 events recorded, 59.8 simulated minutes in 387s (9x)`.
 
 **The clock** (`ergostat/vclock.py`). The replay starts the command again in a fresh interpreter with

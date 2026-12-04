@@ -41,6 +41,8 @@ def test_a_recording_is_replayed_at_its_own_times_and_the_schedules_follow_its_c
     assert [e["time"] for e in seen] == [T0 + 60 * i + 7 for i in range(30)]
     assert {e["source"] for e in seen} == {"world"}
     readings = pr.measurements.range("sensor/ticks.main", T0 - 10, T0 + 3600)
+    p2, _ = replay(tmp_path, rec, timeout=60)                    # (again on the same record: refused)
+    assert p2.returncode == 2 and "starts from an empty record" in p2.stderr
     assert [t for t, _ in readings] == [T0 + 6 + 60 * i for i in range(32)]   # a reading a simulated minute, from a
     # second before the first event (where the clock starts)
 

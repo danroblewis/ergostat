@@ -138,6 +138,9 @@ def cmd_run(args) -> int:
         return 2
     if not p.storage.run and not _metrics_answer(p):    # (with run:, the engine starts it: the daemon victoriametrics)
         return 1
+    if getattr(args, "replay", None) and (why := _fresh(p)):
+        print(why, file=sys.stderr)
+        return 2
     if not args.foreground:
         if pid:
             print(f"already running ({pid})" + (f" · {runner.web_url(p)}" if runner.web_url(p) else ""))
@@ -300,6 +303,20 @@ def _replay_refused(args) -> str | None:
         return "--speed is more than 0"
     if args.stop or args.service:
         return "--replay runs in the foreground: not with --stop or --service"
+    return None
+
+
+def _fresh(p) -> str | None:
+    """A replay starts from nothing: a record with events refused (another replay's, or a live run's); readings this
+    project left in VictoriaMetrics with none (a replay before, in this folder, its home since deleted) deleted, or
+    they would be read as the new run's, at the same simulated times."""
+    if p.events.last_seq():
+        return (f"--replay starts from an empty record, and {p.dir} has one: another ERGOSTAT_HOME, or ergostat reset "
+                "--yes first")
+    try:
+        p.measurements.drop()
+    except Exception as e:                              # noqa: BLE001
+        return f"--replay: this project's old readings could not be deleted from VictoriaMetrics ({e})"
     return None
 
 
