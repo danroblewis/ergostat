@@ -119,9 +119,10 @@ parts are nodes, named `kind.name` as the model names them:
 
 Everything else a view draws is **derived after the query**, never selectable: clouds, gaps, desired levels,
 shadows (dynamics.py), summing junctions, setpoints and wires (blockdiagram.py), a projection's states and moves.
-Systems are not nodes: `fold` and `in` speak of them. **Blocks** draws every goal's loop a selected part belongs to,
-whole (a loop with half its parts is not a loop), and says so under it ("drawn whole: 3 of its 7 parts were
-selected"). **Process** draws the selected projections' states and moves; a selected stock or flow brings in the
+Systems are not nodes: `fold` and `in` speak of them. **Blocks** drew every goal's loop a selected part belongs to,
+whole; since 2026-12-03 it draws what is selected and no more (a narrowing step never grows the answer), a goal's
+loop whole when the goal is selected, and the explicit widening step `loops` draws every loop through the parts
+(docs/QUERYING.md *Narrowing and widening*; docs/proposals/control-queries.md). **Process** draws the selected projections' states and moves; a selected stock or flow brings in the
 projection that `counts` it.
 
 ### 5.2 A query

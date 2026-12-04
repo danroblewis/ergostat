@@ -195,7 +195,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `connecting A, B, ...` | the parts named and every part on a walk between two of them, along `flow` edges unless `along` says otherwise | `chirp \| connecting stock.tasks-provisioning, stock.tasks-running \| as dynamics` |
 | `path A to B` | the shortest path from A to B, along `flow` and `information` unless said | `chirp \| path stock.tasks-provisioning to stock.tasks-running \| as table` |
 | `around A within N` | the parts at most N stocks away from A (1 unless said), along every edge kind unless said | `chirp \| around stock.tasks-running within 1 \| as dynamics` |
-| `goal NAME` | the goal's control loop (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles | `chirp \| goal tasks-running-held \| as control` |
+| `goal NAME` | the goal's control loop and nothing else (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles; `as control` draws it as its row unless the panel says `layout: system` | `chirp \| goal tasks-running-held \| as control` |
 | `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
 | `item ID` | what one item passed through (`as process`: its projection's map, its answer's `path` the item's own states, moves and where it is now, drawn in ink) | `all \| item $item \| as process` |
 | `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
@@ -215,6 +215,55 @@ flow, information | as dynamics`.
 for, `as document`, it is the goal's own row: `chirp | goal tasks-running-held | as document`.
 
 A cut is marked, never silent: a drawing shows a stub where a kept part lost a neighbour.
+
+### Narrowing and widening
+
+Most steps narrow: each takes what the steps before left and keeps some of it, so **a narrowing step never grows the
+answer**, as in most query languages: never more parts, rows or loops drawn than the query without it. A step that
+grows it says so: it is a widening step, the language's joins. No step widens without saying it.
+
+| kind | steps | what it does |
+|---|---|---|
+| narrowing | `goal`, `keep`, `where`, `drop`, `connecting`, `path`, `around`, `loop`, `item`, `projection`, `budget`, `about`, `first` | keeps some of what is left (`around A within N` walks only the parts left: from `all`, the neighbourhood of A; after `goal X`, the part of X's loop near A) |
+| widening | `loops` (before a drawing or a select step), `with`, `follow`, `neighbours` | adds what is joined to what is left: the loops through the parts, the items a relation names, an item's neighbours |
+| a change of shape | `items`, `runs`, `events`, `steps`, `parts`, `states`, `sessions`, `loops` (before anything else) and the other expand steps; `show`, `sort`, `as` | turns parts into rows of another kind, or says how they are shown; it is compared with nothing before it |
+| drawing only | `open`, `fold`, `drop edges` | changes how the parts are drawn, never which |
+
+**`loops`: every loop through what is selected.** Before a drawing (`as control`, `as dynamics`, `as process`) or a
+select step, `loops` widens the parts to every loop that passes through one of them, by loop membership: each goal's
+control loop that holds a selected part (one loop for a goal; for a stock, a flow or a block that several loops share,
+each of them), and each feedback loop (R1, B1) through one. It stays within what the query's start selects.
+
+```query
+all | keep stock.tasks-running | loops | as control
+```
+
+```query
+all | goal tasks-running-held | loops | as control
+```
+
+The first draws every loop through `tasks-running`; the second the goal's loop and every loop sharing a part with it
+(a block that acts for several goals brings their loops: the picture `goal X | as control` drew before 2026-12). Before
+anything else (`as table`, `show`, `where` on rows), `loops` lists the feedback loops through the parts, a row each
+(*Expand steps*, below). `around A within N` is distance (the parts at most N stocks from A, among those left);
+`loops` is loop membership (whole loops, however far they reach).
+
+**The control loops a query draws (`as control`).** The Blocks view draws whole loops for whole selections, and only
+what is selected for narrowed ones:
+
+- `all | as control`: every control loop of the model, every system open, ergostat's own (modelling's) included,
+  since `all` is everything. `all | drop where internal | as control` leaves modelling's out.
+- `$system | as control`, `SYSTEM | as control`: that system's view, as the Diagrams page draws it: its own loops, and
+  a system inside it (modelling's too) one box with its goals in words. `open` opens one.
+- `goal X | as control`: X's loop alone, drawn as its row (the Blocks diagram's `layout: row`) unless the panel says
+  `layout: system`. A goal in a system inside the start is not in the start's view: `all | goal NAME`, or start from
+  its system.
+- after any other narrowing step (`keep`, `where`, `drop where`, `item`, `projection`): the blocks of the parts left,
+  a wire to a part left out ending at a port; a goal's loop drawn whole only when the goal is among them. `loops`
+  draws the loops through them whole.
+
+There is no union of two queries, and no step that joins two selections: `goal X | goal Y` is the parts the two loops
+share. Two goals' loops are `where kind = goal and name in (X, Y) | loops`.
 
 ### `where`: testing parts
 
@@ -405,7 +454,7 @@ correcting).
 
 | step | a row for each | columns | example |
 |---|---|---|---|
-| `loops` | feedback loop through them | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
+| `loops` | feedback loop through them (before a drawing or a select step it widens the parts instead: *Narrowing and widening*) | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
 | `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
 | `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
 | `inbox` | Inbox entry about the parts selected (what it names, or a goal whose loop holds them); after `all`, the whole Inbox | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `chirp \| goal tasks-running-held \| inbox` |
@@ -438,7 +487,7 @@ kept. `sort` orders by any reading the rows carry, whether or not a `show` names
 | `points` | pairs of numbers: X, Y | `chirp \| keep stock.tasks-running, stock.tasks-pending \| as points` | XY, Heatmap, Table, Stat tiles |
 | `graph` | nodes and edges | `chirp \| projection task \| moves \| as graph` | Graph, Table, Stat tiles, Heatmap |
 | `dynamics` | the stock-and-flow diagram | `chirp \| as dynamics` | Diagram |
-| `control` | the block diagram of control loops | `chirp \| goal tasks-running-held \| as control` | Diagram |
+| `control` | the block diagram of control loops (`all`: every one; a goal: its row) | `chirp \| goal tasks-running-held \| as control` | Diagram |
 | `process` | the process map of items moving through states | `chirp \| as process` | Diagram |
 | `schema` | a projection's definition: its states and fields | `chirp \| projection task \| as schema` | Table, Document, Bars, Stat tiles |
 | `log` | events, newest first | `all \| keep block.ecs-feed \| events \| as log` | Log, Transcript |
