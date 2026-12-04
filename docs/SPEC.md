@@ -13107,8 +13107,10 @@ under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, 
   `add-cascade` (an inner loop on the valve: the outer chain's `out: goal.INNER`, an inner integral on the valve's
   flow), `add-outer-loop PART hold="OP V"` (an outer goal whose integral sets this loop's setpoint; the test then
   judges the outer goal: a new epoch); round 3: `add-cascade on=process` (an inner proportional on the stock between
-  the valve and the process, a supply line, with what the line passes on added; the outer chain sets its level), and
-  `add-anti-windup [INTEGRAL] mode=clamp|back [below=V]` (the integral's `windup:`, section 9.2); the reality moves,
+  the valve and the process, a supply line, with what the line passes on added; the outer chain sets its level; its
+  inner goal two-sided, `== LEVEL`, and its sum reading the inner error's sign, so a line above its setpoint is drawn
+  down), and `add-anti-windup [INTEGRAL] mode=clamp|back [below=V]` (the integral's `windup:`, section 9.2; the other
+  mode on an integral that has one switches it; `mode=back` alone takes a cascade's inner integral); the reality moves,
   `edit` (one that changes `test:` or `reality:` starts an epoch; one that changes nothing is refused), `back-to`
   (step N's loop on the test as it is now, in this epoch); `reduce` (`new --reduce`) and `expand` on the model's own
   loop (also `next`'s first candidate while a part is left out); `auto`, the program designer (design moves only,
