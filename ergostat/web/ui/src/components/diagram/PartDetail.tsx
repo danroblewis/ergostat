@@ -131,7 +131,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
                 ["how it is known", now.how || n.how], ["equation", n.equation || d?.equation], ["description", m.description || n.description],
                 ["filled by", d?.agent ? <AppLink to={agentHref(d.agent)}>{d.agent}</AppLink> : null],
               ])} />
-              {d?.agent && <><h3>{`Filled by ${d.agent}`}</h3><BlockLine key={d.agent} name={d.agent} /></>}
+              <FlowResidents flow={n.flow || n.label} />
             </>
           );
           return (
@@ -174,6 +174,18 @@ function Structure({ pattern, ins }: { pattern: Record<string, Record<string, nu
         ±: paths of both signs. The entries themselves are not identified.</p>
     </>
   );
+}
+
+/** The resident blocks a flow's valve is next to (the one that moves it, as the model's edges say): each its line, so
+ *  its chat opens from the Dynamics view as from Blocks (the Bible's dialogs, 10a). */
+function FlowResidents({ flow }: { flow: string }) {
+  const ok = /^[A-Za-z0-9_.-]+$/.test(flow || "");
+  const got = useModelAnswer(`flow-residents-${flow}`, ok ? `all | around flow.${flow} within 0 | where kind = block and resident | show name | as table` : "",
+    {}, {}, 30000);
+  const rows = ((got.data as any)?.rows || []) as unknown[][];
+  const cols = ((got.data as any)?.columns || []).map((c: any) => c.name) as string[];
+  const names = rows.map((r) => String(r[cols.indexOf("name")] ?? "")).filter(Boolean);
+  return <>{names.map((b) => <div key={b}><h3>{`${b}, resident`}</h3><BlockLine name={b} /></div>)}</>;
 }
 
 /** What a block is doing now (story 14), as the engine says it: its history's unit (runs, episodes or turns: a

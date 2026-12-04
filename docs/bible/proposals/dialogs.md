@@ -710,8 +710,9 @@ Bible's decisions):
 - *The chat*: C18 with `send:` (Transcript.tsx `ChatLayout`; kinds/general.tsx `TranscriptAsked`); `height:` a draw
   option; the agent page's `chat` two queries (`transcript`, `queue`) and `kind: transcript` written (no one `as` says
   it). A waiting message already said in a turn is not drawn twice. The *Follow* control is left out of a chat.
-- *Open its chat*: BlockLine (PartDetail.tsx) opens beside; the Dynamics view's valve panel draws the same line for the
-  block that fills it ("Filled by NAME"). The part clicked is panned into the narrowed canvas (DiagramCanvas.tsx, an
+- *Open its chat*: BlockLine (PartDetail.tsx) opens beside; the Dynamics view's valve panel draws the same line for each
+  resident block next to its flow (`all | around flow.F within 0 | where kind = block and resident`; the part API's
+  `agent`, which the panel's "filled by" reads, is never set for a block, so it could not be used). The part clicked is panned into the narrowed canvas (DiagramCanvas.tsx, an
   `ergostat:reveal` event), the zoom kept.
 - *The runs tables*: the agent page's *Its runs* and *Its history* (`episodes`), each `did` cell `beside: did` and the
   row `on: {click: link}`.
