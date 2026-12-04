@@ -1,6 +1,6 @@
 # Story 13: a chat with a resident agent
 
-Status: **mockup** (2026-12-04). The owner asked for the feature, so its direction is approved; the mockups below and
+Status: **mockup** (2026-12-04). It is the first instance of [story 14](14-what-a-block-is-doing-and-what-it-did-and-why.md) (every block's Now and History, at every rung): its page is story 14's layout for a resident, not a view of its own. The owner asked for the feature, so its direction is approved; the mockups below and
 the Bible proposal ([transcript-send.md](../bible/proposals/transcript-send.md)) wait for the owner's review. Built
 once the resident agents land on main (docs/proposals/resident-agents.md, by another session); what this page needs
 from that build is listed under *Gaps*. Its questions for the owner are at the end.
