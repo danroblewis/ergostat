@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import sandbox as sb
+from . import sees
 from .program import ENV
 
-KEYS = ("workdir", "workspace", "read", "tools", "actions")
+KEYS = ("workdir", "workspace", "read", "tools", "actions", "sees")
 
 
 @dataclass
@@ -58,7 +59,10 @@ def prepare(p, spec, b, ctx: dict, run: str, env: dict, given: dict | None, runn
     cfg = {"block": b.name, "run": run, "item": item, "lease": lease, "root": str(spec.root), "state": str(p.dir),
            "workdir": str(out.workdir or spec.root), "branch": (out.workspace or {}).get("branch"), "read": read,
            "writes": (out.workspace or {}).get("writes") or [], "tools": b.params.get("tools"),
-           "actions": [a.name for a in acts], "waits": [a.wait + a.timeout for a in acts], "runner": runner}
+           "actions": [a.name for a in acts], "sees": sees.names(b.params.get("sees")), "waits": [a.wait + a.timeout for a in acts], "runner": runner}
+    if cfg["sees"]:                                    # its read tools read the record where this engine keeps it
+        from ..storage import metrics_url
+        cfg["metrics"] = metrics_url(getattr(spec, "storage", None))
     cfg["file"] = str(sb.write(p, b.name, run, cfg))
     out.cfg = cfg
     if acts:

@@ -281,8 +281,9 @@ def _found(path: Path, files) -> tuple[dict[str, str], set[str]]:
 class Evidence:
     """What ergostat can check a reason against, worked out once and only when a reason needs it."""
 
-    def __init__(self, p, spec: Spec, data: ob.Data | None = None, fit: dict | None = None):
+    def __init__(self, p, spec: Spec, data: ob.Data | None = None, fit: dict | None = None, by: str | None = None):
         self.p, self.spec, self.data, self._fit = p, spec, data, fit
+        self.by = by                                  # the block proposing: an owner's message asks it (asked:)
         self._findings = None
         self._residuals = None
 
@@ -355,6 +356,21 @@ class Evidence:
             return None
         return None
 
+    def asked(self, mid: str) -> str:
+        """The owner's message asking the proposing block for a change: said in their words when it is the owner's
+        and was sent or routed to this block; else why not, after a ``!``."""
+        from ..messages import record as mr
+        m = mr.get(self.p, mid.strip()) if mid.strip() else None
+        if m is None:
+            return "!no message by that id"
+        if str(m.get("by") or "owner") != "owner":
+            return f"!a message from {m.get('by')}, not the owner"
+        to = {str(t.get("block")) for t in m.get("routed_to") or [] if isinstance(t, dict) and t.get("block")}
+        about = {str(a).removeprefix("block.") for a in m.get("about") or []}
+        if self.by and self.by not in to | about:
+            return f"!it was not sent to block {self.by}"
+        return f"the owner asked: \"{str(m.get('text') or '')[:300]}\""
+
     def residuals(self) -> dict:
         if self._residuals is None:
             from .. import state
@@ -365,11 +381,16 @@ class Evidence:
         """What the evidence says, checked; or ``ProposeError`` with why it is not evidence."""
         if isinstance(ev, dict) and len(ev) == 1:
             (k, v), = ev.items()
-            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery") else str(v)
+            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery", "asked") else str(v)
         if not isinstance(ev, str) or not ev.strip():
             raise ProposeError("no evidence")
         ev = ev.strip()
         kind, _, what = ev.partition(":")
+        if kind == "asked":                              # the owner asked this block for it (docs/proposals/supervisor.md)
+            got = self.asked(what)
+            if isinstance(got, str) and got.startswith("!"):
+                raise ProposeError(f"{ev}: {got[1:]}")
+            return got
         if kind == "drift":                              # modelling2's healer: a written projection found drifting
             got = self.drifting(what)
             if got is None:
@@ -467,10 +488,12 @@ class Evidence:
         only: they say where a reason comes from, never that it holds here."""
         if isinstance(ev, dict) and len(ev) == 1:
             (k, v), = ev.items()
-            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery") else str(v)
+            ev = f"{k}:{v}" if k in ("finding", "fit", "residual", "rule", "coherence", "request", "discovery", "asked") else str(v)
         ev = str(ev).strip()
         kind, _, what = ev.partition(":")
         where = ", ".join(sorted(near)[:6]) + ("…" if len(near) > 6 else "")
+        if kind == "asked":                              # the owner asked this block for it: it bears on what was asked,
+            return None                                  # which the judge holds to check and the dry run (judge.asked)
         if kind in ("dynamics", "structure"):            # checked: its fitted dynamics beat persistence held out; the
             return None                                  # judge replays them against persistence on the record after
             #                                              (structure: modelling3's, judged by the replay or loopjudge)
@@ -669,7 +692,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         raise ProposeError("reasons: a list of {says, evidence}")
     data = data or ob.measured(p, ob.reference(p))
     run_b, fit_b = tr.fit_of(spec, data)
-    ev = Evidence(p, spec, data, fit_b)
+    ev = Evidence(p, spec, data, fit_b, by=by)
     kept, refused = [], []
     for r in reasons:
         says = str((r or {}).get("says") or "").strip() if isinstance(r, dict) else str(r)
@@ -849,6 +872,15 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         #                                                  systemdraft.py)
         if isinstance(raw.get(k), dict):
             x[k] = raw[k]
+    asked = [str(e).split(":", 1)[1].strip() for r in kept for e in r["evidence"]
+             if isinstance(e, str) and e.startswith("asked:")]
+    if asked:                                            # the owner asked its block for it: judged by check and the dry
+        x["asked"] = asked                               # run (judge.run), the record having nothing to say of it yet
+    v = raw.get("verify")
+    if isinstance(v, str) and v.strip():                 # what its maker will measure to know it works
+        x["verify"] = v.strip()[:2000]
+    elif isinstance(v, dict):
+        x["verify"] = {k: str(v[k])[:2000] for k in ("says", "query", "expect", "after") if v.get(k) is not None}
     x["key"] = mem.key(x)
     return x
 
@@ -891,13 +923,25 @@ def mark_new(es_: list[ye.Edit], before: Spec, after: Spec) -> list[ye.Edit] | N
     whose name is not on a line of its own, is left as written."""
     from . import structural as stc
     want = _new_named(before, after)
-    if not want:
+    projs = [n for n in sorted(set(after.items) - set(before.items)) if not n.startswith("ergostat.")]
+    if not want and not projs:
         return None
     out, done = [], 0
     for e in es_:
         hunks = []
         for h in e.hunks:
             new = list(h.new)
+            for name in projs:                       # a projection it adds: stamped as modelling's are, a comment
+                pat = re.compile(rf"^(\s*){re.escape(name)}:\s*(#.*)?$")      # under its name (changepipe.stamped)
+                for i, line in enumerate(new):
+                    m = pat.match(line)
+                    if not m or any(x.strip().startswith("# inferred:") for x in new[i + 1:i + 2]):
+                        continue
+                    nxt = new[i + 1] if i + 1 < len(new) else ""
+                    ind = len(nxt) - len(nxt.lstrip()) if nxt.strip() and ye.indent(nxt) > len(m.group(1)) else len(m.group(1)) + 2
+                    new.insert(i + 1, " " * ind + f"# inferred: {stc.PENDING} (proposed by a block, not declared)")
+                    done += 1
+                    break
             for _, name in want:
                 pat = re.compile(rf"^(\s*){re.escape(name)}:\s*(#.*)?$")
                 for i, line in enumerate(new):
@@ -1134,12 +1178,13 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
             **({"batched": batched} if batched else {})}
 
 
-def trial(p, raw: dict) -> dict:
+def trial(p, raw: dict, by: str = "trial") -> dict:
     """A proposal checked and measured without landing anywhere (``ergostat improve --try``, the MCP tool
-    ``try_change``): what ergostat would say of it."""
+    ``try_change``): what ergostat would say of it. ``by``: the block it would be made by (its evidence read as that
+    block's: an owner's message asking it)."""
     spec: Spec = p.model.spec
     try:
-        x = validate(p, spec, "trial", raw)
+        x = validate(p, spec, by, raw)
     except (ProposeError, tr.TrialError) as e:
         return {"would": "not be proposed", "why": str(e)}
     return {"would": "be proposed", "kind": x["kind"], "title": x["title"], "reasons": x["reasons"],

@@ -1,0 +1,139 @@
+# An SRE's work, invented and generic, with a Supervisor: a resident AI agent the owner talks to, which designs and
+# changes this model through proposals only (docs/proposals/supervisor.md). README.md says what it shows and how to
+# run it. It starts minimal: three collectors, three projections, the owner's notification channel, a judge, and the
+# Supervisor. Every loop beyond that is one the owner asked the Supervisor for.
+name: supervisor-sre
+
+agents:
+  sim:
+    kind: program
+    description: the invented organisation's streams (chat, tickets, pages), programs, no AI
+  supervisor-ai:
+    kind: ai
+    model: sonnet
+    description: one resident Claude Code session that designs and changes the model with the owner
+
+daemons:                      # each a collector: started once, its events recorded as it prints them
+  chat-feed:
+    run: python3 sim/chat_stream.py --every 3
+    description: the teams' chat channels (messages, threads, reactions), simulated
+  tickets-feed:
+    run: python3 sim/tickets_stream.py --every 3
+    description: the ticket queue (created, assigned, status changes, comments), simulated
+  paging-feed:
+    run: python3 sim/paging_stream.py --every 3
+    description: pages and incidents, simulated
+
+projections:
+  thread:
+    description: a chat thread in a team's channel, from its first message, with what was said in it and its reactions
+    query: type == 'chat.message' or type == 'chat.reaction'
+    fields:
+      channel: text
+      team: text
+      messages: number
+      last_text: text
+      texts: list
+      users: list
+      reactions: list
+    events:
+      message:
+        when: type == 'chat.message'
+        channel: data.channel
+        team: data.team
+        messages: count()
+        last_text: data.text
+        texts: append(data.text, 20)
+        users: union(data.user)
+      reaction:
+        when: type == 'chat.reaction'
+        reactions: union(data.emoji)
+
+  ticket:
+    description: a ticket in the operations queue, from created to resolved
+    query: type.startswith('ticket.')
+    fields:
+      state:
+        values: [open, in-progress, resolved]
+      team: text
+      title: text
+      priority: text
+      assignee: text
+      last_comment: text
+    events:
+      created:
+        when: type == 'ticket.created'
+        team: data.team
+        title: data.title
+        priority: data.priority
+        state: set('open')
+      assigned:
+        when: type == 'ticket.assigned'
+        assignee: data.assignee
+        state: set('in-progress')
+      status:
+        when: type == 'ticket.status'
+        state: data.status
+      commented:
+        when: type == 'ticket.commented'
+        last_comment: data.text
+
+  page:
+    description: a page sent to a team's on-call person, from triggered to resolved
+    query: type.startswith('page.')
+    fields:
+      state:
+        values: [triggered, acknowledged, resolved]
+      team: text
+      service: text
+      title: text
+      urgency: text
+    events:
+      triggered:
+        when: type == 'page.triggered'
+        team: data.team
+        service: data.service
+        title: data.title
+        urgency: data.urgency
+        state: set('triggered')
+      acknowledged:
+        when: type == 'page.acknowledged'
+        state: set('acknowledged')
+      resolved:
+        when: type == 'page.resolved'
+        state: set('resolved')
+
+actions:
+  notify:
+    run: python3 sim/notify.py {text}
+    gate: auto
+    args: {text: what to tell the owner}
+    description: tell the owner something (a stand-in for a chat message to them; sim/state/notifications.jsonl)
+
+blocks:
+  chat-feed: {type: program, daemon: chat-feed, agent: sim, description: "the teams' chat (simulated)"}
+  tickets-feed: {type: program, daemon: tickets-feed, agent: sim, description: "the ticket queue (simulated)"}
+  paging-feed: {type: program, daemon: paging-feed, agent: sim, description: "pages and incidents (simulated)"}
+
+  supervisor:
+    type: ai
+    agent: supervisor-ai
+    function: design
+    description: the Supervisor, designs and changes the model with the owner, through proposals only
+    prompt: prompts/supervisor.md
+    resident:
+      handoff: 120000
+      gap: 10s
+      turns-an-hour: 20
+    sees: all                 # its read tools: the model query, explain, check, items, events, try_change ...
+    tools: []                 # no file and no shell: it writes only by proposing
+    actions: []               # and acts on nothing outside ergostat
+    timeout: 20m
+
+  judge:
+    type: judge
+    every: 15s
+    hold-out: 1m
+    accept: all               # what passes is written by policy; Revert undoes any of it (owner: "I don't want to approve")
+
+budget: {daily: 5, max-cost: 2}   # dollars a day for the whole model's AI, and what one Supervisor turn may reserve

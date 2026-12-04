@@ -33,6 +33,9 @@ class Server:
 
     def project(self):
         if self._p is None:
+            if self.cfg.get("metrics"):                 # its read tools (sees:) read the readings where its engine does
+                from ..storage import URL_ENV
+                os.environ.setdefault(URL_ENV, str(self.cfg["metrics"]))
             from .. import model as mdl
             from ..store import Project
             self._p = Project(mdl.load(Path(self.cfg["root"])), Path(self.cfg["state"]))
@@ -56,6 +59,8 @@ class Server:
                         "inputSchema": {"type": "object", "properties": {k: {"type": "string", "description": v}
                                                                          for k, v in a.args.items()},
                                         "required": list(a.args)}})
+        from . import sees
+        out += sees.tools(self.cfg)                    # its read tools (sees:), never valves
         out.append({"name": "action_status", "description": "An action asked for before, as it stands now (held, "
                     "approved, ran with its output, failed, denied), by its id (ergostat.action/...).",
                     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}})
@@ -78,6 +83,9 @@ class Server:
             except (OSError, ValueError):
                 pass
         p = self.project()
+        if name in (self.cfg.get("sees") or []):        # a read tool (sees.py): reads, never acts
+            from . import sees
+            return sees.Reader(self.project, self.cfg.get("block")).call(name, args or {})
         if name == "action_status":
             a = rec.get(p, str(args.get("id") or ""))
             if a is None or a.get("block") != self.cfg.get("block"):

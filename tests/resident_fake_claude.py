@@ -9,6 +9,9 @@ JSON file ``$FAKE_RULES``:
 - ``rules``: by an item's id, else its state: ``{"act": ACTION, "args": {...}, "status": {...}, "ask": "..."}``; an
   action is called through the session's own MCP server (``--mcp-config``), as a real session's tool call is;
   ``{item}`` in a value is the item's id;
+- ``message``: what it does for each message of the owner's in the turn: ``{"calls": [[TOOL, ARGS], ...], "lines":
+  [OBJ, ...]}``, each tool called on its MCP server (its read tools too: ``sees:``) and each line printed, ``{message}``
+  in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
 - ``sleep``: seconds a turn takes; ``fail_resume``: a ``--resume`` ends at once, as one Claude Code cannot find;
 - ``note``: what it writes when asked to hand off.
 
@@ -97,12 +100,31 @@ def fill(v, item):
     return v.replace("{item}", item) if isinstance(v, str) else v
 
 
+def deep(v, mid):
+    if isinstance(v, str):
+        return v.replace("{message}", mid)
+    if isinstance(v, list):
+        return [deep(x, mid) for x in v]
+    if isinstance(v, dict):
+        return {k: deep(x, mid) for k, x in v.items()}
+    return v
+
+
+TOOLS_SAID: list = []
+
+
 def answer(text):
     """The turn's reply: its tool calls made, its status lines said."""
     if text.startswith("Your context has grown"):
         return RULES.get("note", "I was tracking the integration queue. Nothing waits on anyone.")
     lines, said = [], []
     for m in re.finditer(r"^- (ergostat\.message/\w+) from", text, re.M):
+        rule = RULES.get("message")
+        if rule:
+            for name, args in rule.get("calls") or []:
+                TOOLS_SAID.append({"tool": name, "said": MCP.call(name, deep(args, m.group(1)))})
+            lines += [json.dumps(deep(o, m.group(1))) for o in rule.get("lines") or []]
+            continue
         lines.append(json.dumps({"answer": {"message": m.group(1), "says": "heard: " + RULES.get("heard", "ok")}}))
     for m in re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M):
         item, state = m.group(1), m.group(2)
@@ -133,7 +155,11 @@ for raw in sys.stdin:
     out({"type": "system", "subtype": "init", "session_id": SID, "model": MODEL, "tools": []})
     keep("user", text)
     time.sleep(float(RULES.get("sleep", 0)))
+    TOOLS_SAID.clear()
     reply = answer(text)
+    if TOOLS_SAID and os.environ.get("FAKE_LOG"):
+        with open(os.environ["FAKE_LOG"], "a") as f:
+            f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
     TURNS += 1
     TOKENS += int(RULES.get("context_step", 1000)) + len(text) // 4
     COST += float(RULES.get("cost_step", 0.01))

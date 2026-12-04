@@ -19,7 +19,7 @@ from .risk import HIGHEST, THRESHOLD
 ACTION_KEYS = {"run", "gate", "class", "args", "timeout", "wait", "in", "description", "fenced", "risk"}
 BUILT_IN = ("item", "branch", "workdir", "block", "run")      # what every action's template may name
 TOOL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\(.+\))?$")         # Read, Edit, Bash(python3:*)
-SANDBOX_KEYS = ("workdir", "workspace", "read", "tools", "actions")
+SANDBOX_KEYS = ("workdir", "workspace", "read", "tools", "actions", "sees")
 
 
 def actions(c, spec) -> None:
@@ -252,6 +252,19 @@ def blocks(c, spec) -> None:
             if not TOOL.match(t) or t.startswith("mcp__"):
                 c.err(f"{what}.tools: {t!r}: one of Claude Code's tools, as its permission rules write it (Read, Edit, "
                       f"Bash, Bash(python3:*)); outward acts are actions:, not tools", b.where, "bad-value")
+        sv = p.get("sees")
+        if sv is not None:                             # read tools served beside its valves (sees.py)
+            from .sees import ALL as SEES
+            got = [sv] if isinstance(sv, str) else sv
+            if b.type != "ai" or not isinstance(got, list) or not all(isinstance(x, str) for x in got):
+                c.err(f"{what}.sees: an ai block's read tools, a list of {', '.join(SEES)} (or all)", b.where, "bad-value")
+                p.pop("sees")
+            else:
+                bad = [x for x in got if x != "all" and x not in SEES]
+                if bad:
+                    c.err(f"{what}.sees: {', '.join(bad)}: not a read tool ({', '.join(SEES)}, or all)", b.where,
+                          "bad-value")
+                p["sees"] = [x for x in got if x not in bad]
         for a in p.get("actions") or []:
             if a not in spec.actions:
                 c.err(f"{what}.actions: {a!r} is not one of the actions:" + c.suggest(a, spec.actions), b.where,

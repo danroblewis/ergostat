@@ -126,7 +126,7 @@ TYPE_KEYS = {
     "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "emit", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
                                             "read-only", "network"},
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
-                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident"},
+                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident", "sees"},
     "person": MACHINE_COMMON | LAW_KEYS | {"ask", "goal", "until", "review"},
     "emit": MACHINE_COMMON | {"emit", "goal", "until"},                    # an event rule: says one event (SPEC §9.3)
     "external": {"agent", "identify", "law"},

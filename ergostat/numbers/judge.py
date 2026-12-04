@@ -478,6 +478,13 @@ def wording(x: dict) -> tuple[str, str]:
     new, answered = [*(f.get("new") or []), *(f.get("notes_new") or [])], [*(f.get("answered") or []), *(f.get("notes_answered") or [])]
     what = {"description": "a description", "unit": "a unit", "rename": "a rename",
             "display": "a display change"}.get(x.get("kind"), "a change of words")
+    if x.get("asked") and x.get("kind") not in WORDING:   # one the owner asked its block for (supervisor.md): the record
+        what = "a change the owner asked for"            # cannot judge what does not exist yet; check and the dry run
+        return "passed", (f"{what}: it compiles, checks and passes the dry run on the whole model; it answers "   # can.
+                          + (f"{len(answered)} finding{'s' if len(answered) > 1 else ''} ({', '.join(answered[:3])})"
+                             if answered else "nothing check reported")       # A finding it makes is advice to the
+                          + (f"; check finds {len(new)} more, said to the owner: {', '.join(new[:4])}" if new  # owner,
+                             else ", and makes none"))                          # who asked: said, never a refusal
     if new:
         return "failed", f"{what} that makes {len(new)} new finding{'s' if len(new) > 1 else ''} ({', '.join(new[:3])})"
     return "passed", (f"{what}: the replay reads the record the same with it; it answers "
@@ -518,7 +525,7 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                     except rr.Unreadable as e:              # left checked, for a pass that can read it
                         blind = str(e)
                 continue
-            if x["state"] not in pr.JUDGED and x.get("kind") in WORDING:
+            if x["state"] not in pr.JUDGED and (x.get("kind") in WORDING or x.get("asked")):
                 verdict, why = wording(x)
                 if x["state"] == "checked":                  # tested like any change, on what check says of it
                     pr.event(p, x["id"], "testing", {"testing": now, "judged_by": by})
