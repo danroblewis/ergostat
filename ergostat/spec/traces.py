@@ -461,13 +461,14 @@ def of_block(events, spec, block: str, n: int = 20) -> dict:
         for r in got.get("items") or []:
             f = r.get("fields") or {}
             rows.append({"id": r["id"], "as": "run" if k == RUN else "episode", "state": r.get("state"),
-                         "started": r.get("first"), "ended": None if r.get("state") == "running" else r.get("last"),
+                         "started": r.get("first"),
+                         "ended": None if r.get("state") == "running" or k != RUN else r.get("last"),
                          "kind": f.get("kind") or f.get("outcome"), "why": f.get("why") or f.get("error"),
                          "woke": woke_words(f.get("woke")), "did": did_words(f.get("did"), f.get("said")),
                          "produced": produced_words(f.get("produced")) or f.get("moved")})
     rows.sort(key=lambda r: -(r["started"] or 0))
     for older, newer in zip(rows[1:], rows, strict=False):      # (an episode lasts till the next)
-        if older["as"] == "episode" and older["ended"] in (None, older["started"]):
+        if older["as"] == "episode" and older["ended"] is None:
             older["ended"] = newer["started"]
     return {"block": block, "history": "episodes" if continuous else "runs", "now": rows[0] if rows else None,
             "items": rows[:n]}

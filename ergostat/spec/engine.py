@@ -48,7 +48,7 @@ from ..leases import kill as run_kill
 from ..library import bounds, reap
 from ..reports import crash as reports_crash
 from ..reports import lines as report_lines
-from . import adopt, runitems, runrecord, stream, traces, triggers
+from . import adopt, episodeitems, runitems, runrecord, stream, traces, triggers
 from . import blocks as bl
 from .ir import Block, Ref, Sensor, Spec
 from .legacy import sensor_name, valve_name
@@ -1422,6 +1422,9 @@ class Engine:
                 **({"item": item, "lease": fence} if item else {})}
         try:                                                     # its trace's first parts, bounded (spec/traces.py)
             data["woke"] = traces.woke_of(why, ctx, cause, b)
+            if cause and commander and data["woke"][0].get("link") == cause:   # its commander's decision, to open:
+                data["woke"][0]["link"] = (episodeitems.id_of(commander, cause) if commander in self.builtins
+                                           else runitems.id_of(commander, cause) if commander in spec.blocks else cause)
             data["saw"] = traces.saw_of(ctx)
         except Exception as e:                                   # (a trace never stops a run)
             self.say(f"{b.name}: its trace: {type(e).__name__}: {e}")

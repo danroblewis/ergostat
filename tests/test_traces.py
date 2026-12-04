@@ -104,6 +104,7 @@ def test_a_commanded_run_says_what_woke_it_and_what_it_saw(tmp_path):
     e.run_block(p.model.spec.blocks["drain"], "command")
     f = fields(p, run_id(p, "drain"))
     assert f["woke"][0]["what"] == "relay commanded it" and f["woke"][0]["value"] == 1.0
+    assert f["woke"][0]["link"].startswith("ergostat.episode/relay/")          # its decision, to open
     assert f["saw"]["goals"]["low"]["value"] == 7.0
     assert f["effect"]["goal"] == "low" and f["effect"]["before"] == 7.0
 
@@ -205,6 +206,7 @@ def test_the_api_reads_one_trace_and_a_blocks_history(tmp_path):
     spec = p.model.spec
     h = traces.of_block(p.events, spec, "relay")
     assert h["history"] == "episodes" and [r["kind"] for r in h["items"]] == ["switched off", "switched on"]
+    assert h["now"]["ended"] is None and h["items"][1]["ended"] == h["items"][0]["started"]
     t = traces.read(p.events, spec, h["items"][1]["id"])
     assert t["as"] == "episode" and t["did"]["after"] == 1.0 and set(traces.PARTS) <= set(t)
     r = traces.of_block(p.events, spec, "drain")
