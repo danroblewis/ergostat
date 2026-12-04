@@ -228,7 +228,8 @@ def _carry(p, spec: Spec, x: dict, found: dict | None) -> str | None:
     sub = x.get("subject") or {}
     if not sub.get("refs"):
         return "it was recorded without what it is about, so it cannot be held to the model as it is"
-    if subject(spec, sub["refs"])["sig"] != sub["sig"]:
+    wide = None
+    if subject(spec, sub["refs"])["sig"] != sub["sig"] and not (wide := widened(spec, sub)):
         new = set(sub.get("new") or ())
         gone = [r for r in sub["refs"] if r not in new and _part(spec, r) is None]
         added = [r for r in sub["refs"] if r in new and _part(spec, r) is not None]
@@ -259,8 +260,9 @@ def _carry(p, spec: Spec, x: dict, found: dict | None) -> str | None:
     if who:
         return f"on the model as it is, it would change who decides ({', '.join(who)})"
     v = ver.version(spec)
+    moved = {"subject": subject(spec, sub["refs"], sub.get("reads") or ()), "widened": wide} if wide else {}
     event(p, x["id"], "testing" if x["state"] in JUDGED else "revised",
-          {"version": v, "structure": ver.structure(spec), "edit": edit, "rebased": {"from": x["version"], "to": v},
+          {"version": v, "structure": ver.structure(spec), "edit": edit, "rebased": {"from": x["version"], "to": v}, **moved,
            "rewires": stc.rewired(spec, after), **dict.fromkeys(("verdict", "undecided", "more", "not_exercised", "looked"))})
     return None
 
@@ -291,14 +293,49 @@ def kind_known(ref) -> bool:
     return kind in PART_KINDS and bool(name)
 
 
-def subject(spec: Spec, refs) -> dict:
+def subject(spec: Spec, refs, reads=()) -> dict:
     """What a change is about, as the model has it now: its parts' references and a hash of each as written (a value,
     an equation, what it connects; not where it is written, nor its words). A part it adds is absent as it is made
     (``new``): another change adding it first moves the subject. Found again for the same subject, a change is the
-    same change whatever its numbers; one whose subject an edit changed, added or removed is let go."""
+    same change whatever its numbers; one whose subject an edit changed, added or removed is let go, but for a
+    projection it only ``reads`` (its stocks count its states; its edit leaves it as it is): each part's own hash
+    (``parts``) and each such projection's ``shape`` are kept, so another change that only widens it (a kind of event
+    or a state added by a heal, its key and every state and event it had kept) carries the change (``widened``)."""
     refs = sorted({r for r in refs if r})
     new = [r for r in refs if _part(spec, r) is None]
-    return {"refs": refs, "sig": ver._hash([ver._plain(_part(spec, r)) for r in refs]), **({"new": new} if new else {})}
+    out = {"refs": refs, "sig": ver._hash([ver._plain(_part(spec, r)) for r in refs]), **({"new": new} if new else {})}
+    reads = sorted({r for r in reads or () if r in refs and r.startswith("items.") and _part(spec, r) is not None})
+    if reads:
+        out["parts"] = {r: ver._hash(ver._plain(_part(spec, r))) for r in refs}
+        out["reads"] = {r: _shape(_part(spec, r)) for r in reads}
+    return out
+
+
+def _shape(kind) -> dict:
+    """What a change that only reads a projection holds it to: its objects (``id``, ``key``), its states, and which
+    kind of event moves an object to which state."""
+    return {"id": str(getattr(kind, "id", None)), "key": [str(k) for k in getattr(kind, "key", None) or []],
+            "states": [str(s) for s in getattr(kind, "states", None) or []],
+            "on": {str(k): str(v) for k, v in (getattr(kind, "on", None) or {}).items()}}
+
+
+def widened(spec: Spec, sub: dict) -> list[str] | None:
+    """The projections a change only reads that another change has since widened, when that is all that moved its
+    subject (``subject``): each kept its objects and key, every state, and every kind of event to the same state, and
+    only gained. None when anything else moved (a part it touches edited, added or removed), or it kept no shapes."""
+    parts, reads = sub.get("parts"), sub.get("reads") or {}
+    if not parts or not reads:
+        return None
+    moved = [r for r in sub["refs"] if (_part(spec, r) is None) != (r in set(sub.get("new") or ()))
+             or (_part(spec, r) is not None and ver._hash(ver._plain(_part(spec, r))) != parts.get(r))]
+    if not moved or any(r not in reads for r in moved):
+        return None
+    for r in moved:
+        was, now = reads[r], _shape(_part(spec, r))
+        if was["id"] != now["id"] or was["key"] != now["key"] or not set(was["states"]) <= set(now["states"]) or \
+                any(now["on"].get(k) != v for k, v in was["on"].items()):
+            return None
+    return moved
 
 
 def masked(text: str) -> str:

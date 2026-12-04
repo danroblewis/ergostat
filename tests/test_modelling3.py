@@ -621,10 +621,50 @@ def test_a_projections_stocks_and_flows_are_held_to_their_own_parts_not_supersed
     assert pr.fails(p, x) is None                    # put at the file's end, never inside the projection
     assert pr.supersede(p, p.model.spec) == [] and pr.stored(p)[out["id"]]["status"] == "pending"
     y.write_text(y.read_text().replace("elsewhere: {value: 3", "elsewhere: {value: 4"))
-    p = Project(mdl.load(tmp_path))                  # and the model moved since: what it counts changed, let go
+    p = Project(mdl.load(tmp_path))                  # and the model moved since: the heal only widened what it counts
+    assert pr.supersede(p, p.model.spec) == []       # (a kind of event added, every state kept): carried, its clock kept
+    x2 = pr.stored(p)[out["id"]]
+    assert x2["status"] == "pending" and x2["version"] == pr.ver.version(p.model.spec) and x2["made"] == x["made"]
+    assert x2["widened"] == ["items.job"]
+    y.write_text(y.read_text().replace("      started: {when: type == 'job.started', job: data.job, state: set('started')}\n",
+                                       "").replace("elsewhere: {value: 4", "elsewhere: {value: 5"))
+    p = Project(mdl.load(tmp_path))                  # a kind of event it counts taken away: what it counts changed
     assert pr.supersede(p, p.model.spec) == [out["id"]]
     why = pr.changes(p)[out["id"]][1]["why"]
     assert "items.job" in why and "edited since" in why, why
+
+
+def test_a_change_carried_over_a_heal_that_widens_what_it_counts_but_not_one_that_narrows_it(tmp_path):
+    """The farm live at 10x (2026-12-03): the stocks drafted on job were superseded at 12 minutes, the moment their
+    hold-out could have passed, because a heal had added job.failed to the projection at 8 ("items.job edited since it
+    was made"), and the next draft needed its own 10-minute hold-out. A change that only counts a projection is carried
+    over a change that widens it (a new kind of event and a new state; its key and every state and kind it had kept),
+    keeping when it was made; one that takes a state of it away lets it go."""
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import proposals as pr
+    p = project(tmp_path, JOBS + "parameters:\n  elsewhere: {value: 3, unit: 1}\n")
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
+    out = im.submit(p, "structure-writer", st["raw"])
+    x = pr.stored(p)[out["id"]]
+    assert x["subject"]["reads"]["items.job"]["states"] == ["submitted", "started", "finished"]
+    y = tmp_path / "ergostat.yaml"
+    y.write_text(y.read_text().replace("values: [submitted, started, finished]", "values: [submitted, started, finished, failed]")
+                 .replace("      finished: {when", "      failed: {when: type == 'job.failed', job: data.job, "
+                          "state: set('failed')}\n      finished: {when")
+                 .replace("elsewhere: {value: 3", "elsewhere: {value: 4"))     # (and the model's version moved)
+    p = Project(mdl.load(tmp_path))
+    assert "failed" in p.model.spec.items["job"].states
+    assert pr.supersede(p, p.model.spec) == []
+    y2 = pr.stored(p)[out["id"]]
+    assert y2["status"] == "pending" and y2["made"] == x["made"] and y2["widened"] == ["items.job"]
+    assert "failed" in y2["subject"]["reads"]["items.job"]["states"]   # held to the projection as it is now
+    y.write_text(y.read_text().replace("values: [submitted, started, finished, failed]", "values: [submitted, finished, failed]")
+                 .replace("set('started')", "set('submitted')").replace("value: 4", "value: 5"))
+    p = Project(mdl.load(tmp_path))
+    assert pr.supersede(p, p.model.spec) == [out["id"]]
 
 
 def test_two_states_the_search_merged_in_the_models_projection_are_never_drafted_as_one_state(tmp_path, monkeypatch):
