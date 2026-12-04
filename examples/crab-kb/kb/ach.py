@@ -18,8 +18,9 @@ The matrix: a question's evidence (rows) against its hypotheses (columns); each 
   inconsistency), so an empty cell is high value when rating it II could take the leader past the runner-up
   (2 x credibility >= margin), or when the top two are tied. Each high-value cell is a research item, valued
   2 x credibility / (margin + 0.5); a gap that no longer could change the leader is dropped, and a filled one done.
-- The question is answered when its leader holds: a margin of at least 1, no high-value gap, and no critical evidence
-  left to re-verify; else it is being researched.
+- The question is answered when its leader holds: a margin of at least 1, no high-value gap, no high-value cell that
+  only an AI has drafted (a draft closes its research item but settles nothing), and no critical evidence left to
+  re-verify; else it is being researched.
 Each hypothesis's ranking says `because`: the cells that put it where it is, so "why is it first?" traces from the
 hypothesis to its cells, their evidence, the assertions and the sources (and the run that wrote it: `set in`)."""
 
@@ -32,6 +33,7 @@ from kbase import by_id, f, ids, items, say
 VALUE = {"CC": 2, "C": 1, "N": 0, "I": -1, "II": -2}
 CRED = {"supported": 1.0, "stale": 0.7, "secondary-only": 0.5, "made": 0.5, "broken": 0.0, "retracted": 0.0}
 MIN_MARGIN = 1.0
+OPEN = {"wanted", "leased"}            # a research item an AI run has taken is still open: never opened again
 
 
 def one(v):
@@ -100,7 +102,11 @@ def main() -> None:
                 if o2[0] != leader:
                     flips = f"without it {o2[0]} leads"
             critical[eid] = bool(flips)
-            new = {"credibility": cred[eid], "diagnosticity": d, "critical": bool(flips), "flips": flips}
+            label = {x["id"]: f(x, "label") or x["id"] for x in hyps_all}
+            row = " · ".join(f"{label[h]} {ratings[(h, eid)][0] if (h, eid) in ratings else '–'}"
+                             for h in sorted(hyps, key=lambda h: label[h]))
+            new = {"credibility": cred[eid], "diagnosticity": d, "critical": bool(flips), "flips": flips,
+                   "ratings": row}
             old = {k: f(e, k) for k in new}
             if e["state"] != "weighed" or old != new:
                 say("kb.evidence.weighed", eid, new)
@@ -110,19 +116,24 @@ def main() -> None:
                 rid = f"research/sensitivity-{eid.split('/', 1)[1]}"
                 if not firm:
                     want[rid] = {"kind": "sensitivity", "about": [eid], "high": True, "value": 2.0,
-                                 "why": f"the ranking of {qid} turns on {eid} ({flips}): re-verify it",
+                                 "reason": f"the ranking of {qid} turns on {eid} ({flips}): re-verify it",
                                  "opened_by": "ach"}
 
         # the empty cells that could change the leader
-        gaps = 0
+        gaps = drafts = 0
         if leader:
             for eid in rows:
                 if cred[eid] <= 0:
                     continue
                 for h in (leader, runner):
-                    if not h or (h, eid) in ratings:
+                    if not h:
                         continue
-                    if h == leader and 2 * cred[eid] >= margin and margin > 0 or margin == 0:
+                    could = h == leader and 2 * cred[eid] >= margin and margin > 0 or margin == 0
+                    if (h, eid) in ratings:
+                        if could and ratings[(h, eid)][1] < 1:      # only an AI's draft: not research, not settled
+                            drafts += 1
+                        continue
+                    if could:
                         gaps += 1
                         hs, es = h.split("/", 1)[1], eid.split("/", 1)[1]
                         a = assertions.get(one(f(rows[eid], "assertion")) or "")
@@ -134,7 +145,7 @@ def main() -> None:
                                       "assertion": f(a, "says") if a else None,
                                       "quotes": f(a, "cites") if a else None},
                             "value": round(2 * cred[eid] / (margin + 0.5), 2),
-                            "why": (f"rate {eid} against {h}: " + ("the top two are tied" if margin == 0 else
+                            "reason": (f"rate {eid} against {h}: " + ("the top two are tied" if margin == 0 else
                                     f"an inconsistency could take the leader past {runner} (margin {margin:g})")),
                             "opened_by": "ach"}
 
@@ -158,7 +169,7 @@ def main() -> None:
                 say("kb.hypothesis.ranked", h, new)
 
         # the question: answered while its leader holds
-        holds = bool(leader) and margin >= MIN_MARGIN and gaps == 0 and not any(critical.values())
+        holds = bool(leader) and margin >= MIN_MARGIN and gaps == 0 and drafts == 0 and not any(critical.values())
         if holds and (q["state"] in ("asked", "researching") or f(q, "leader") != leader):
             say("kb.question.answered", qid, {"answered_by": [leader], "leader": leader, "margin": round(margin, 2)})
         elif not holds and q["state"] != "researching":
@@ -167,20 +178,20 @@ def main() -> None:
     # open what is wanted, close what is not
     for rid, data in sorted(want.items()):
         cur = research.get(rid)
-        if not cur or cur["state"] != "wanted":
+        if not cur or cur["state"] not in OPEN:
             say("kb.research.wanted", rid, data)
         elif f(cur, "value") != data["value"]:
-            say("kb.research.revalued", rid, {"value": data["value"], "high": True, "why": data["why"]})
+            say("kb.research.revalued", rid, {"value": data["value"], "high": True, "reason": data["reason"]})
     for rid, r in sorted(research.items()):
-        if r["state"] != "wanted" or f(r, "kind") not in ("cell", "sensitivity") or rid in want:
+        if r["state"] != "wanted" or f(r, "kind") not in ("cell", "sensitivity") or rid in want:   # (leased: its run's)
             continue
         about = sorted(ids(f(r, "about")), key=lambda x: not x.startswith("hypothesis/"))   # (hypothesis, evidence)
         if f(r, "kind") == "cell" and len(about) == 2 and tuple(about) in ratings:
-            say("kb.research.done", rid, {"why": f"rated {ratings[tuple(about)][0]} ({ratings[tuple(about)][2]})"})
+            say("kb.research.done", rid, {"reason": f"rated {ratings[tuple(about)][0]} ({ratings[tuple(about)][2]})"})
         elif f(r, "kind") == "sensitivity":
-            say("kb.research.done", rid, {"why": "re-verified, or the ranking no longer turns on it"})
+            say("kb.research.done", rid, {"reason": "re-verified, or the ranking no longer turns on it"})
         else:
-            say("kb.research.dropped", rid, {"why": "it can no longer change which hypothesis leads"})
+            say("kb.research.dropped", rid, {"reason": "it can no longer change which hypothesis leads"})
 
 
 if __name__ == "__main__":

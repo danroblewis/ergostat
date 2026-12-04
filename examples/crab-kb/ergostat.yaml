@@ -205,6 +205,7 @@ projections:
         values: [open, leading, trailing]
       says: text
       label: text
+      asks: {type: text, from: "key.split('--')[0].replace('hypothesis/', '')"}
       rank: integer
       inconsistency: number
       consistent: number
@@ -214,6 +215,36 @@ projections:
       because: list
     relations:
       question: {projection: question, precedence: false, cardinality: N:1, role: answers}
+    dashboards:
+      show:
+        title: Why it ranks where it does
+        panels:
+          - name: The hypothesis
+            query: {model: "all | item $item | items | fields | as document"}
+            size: full
+            fit: true
+          - name: Each field, and the run that set it
+            note: rank and state are the ach program's (set in its run); says and label the researcher's
+            query: {model: "all | item $item | items | lineage | show field, value, set by, rung, run, when | as table"}
+            size: full
+            fit: true
+          - name: Its cells, inconsistent first
+            note: an I or II on diagnostic evidence is what ranks it; consistency is never added up (Heuer)
+            query: {model: "all | item $item | items | follow hypothesis_of | show row, rating, score, by | sort score, row | as table"}
+            size: full
+            fit: true
+          - name: The evidence they rate, and its weight
+            query: {model: "all | item $item | items | follow hypothesis_of | follow evidence | show row, says, diagnosticity, credibility, critical | sort -diagnosticity | as table"}
+            size: full
+            fit: true
+          - name: The assertions that evidence rests on
+            query: {model: "all | item $item | items | follow hypothesis_of | follow evidence | follow assertion | show says, state, kind, as_of, primary, secondary | as table"}
+            size: full
+            fit: true
+          - name: Their sources
+            query: {model: "all | item $item | items | follow hypothesis_of | follow evidence | follow assertion | follow sources | show title, publisher, kind, published, url | as table"}
+            size: full
+            fit: true
     events:
       proposed:
         when: type == 'kb.hypothesis.proposed'
@@ -233,10 +264,13 @@ projections:
       state:
         values: [listed, weighed]
       says: text
+      asks: {type: text, from: "key.split('--')[0].replace('evidence/', '')"}
+      row: {type: text, from: "key.split('--')[1]"}
       credibility: number
       diagnosticity: number
       critical: boolean
       flips: text
+      ratings: text
     relations:
       question: {projection: question, precedence: false, cardinality: N:1, role: bears on}
       assertion: {projection: assertion, precedence: false, cardinality: N:1, role: rests on}
@@ -247,7 +281,7 @@ projections:
         state: set('listed')
       weighed:
         when: type == 'kb.evidence.weighed'
-        '...': pick(data, 'credibility', 'diagnosticity', 'critical', 'flips')
+        '...': pick(data, 'credibility', 'diagnosticity', 'critical', 'flips', 'ratings')
         state: set('weighed')
     show: [says]
 
@@ -259,19 +293,23 @@ projections:
       state:
         values: [drafted, judged]
       rating: {values: [CC, C, N, I, II, NA]}
-      why: text
+      reason: text
       by: text
+      score: {type: number, from: "2 if rating == 'CC' else 1 if rating == 'C' else 0 if rating == 'N' else -1 if rating == 'I' else -2 if rating == 'II' else None"}
+      asks: {type: text, from: "key.split('--')[0].replace('cell/', '')"}
+      column: {type: text, from: "key.split('--')[1]"}
+      row: {type: text, from: "key.split('--')[2]"}
     relations:
       hypothesis: {projection: hypothesis, precedence: false, cardinality: N:1, role: rates}
       evidence: {projection: evidence, precedence: false, cardinality: N:1, role: against}
     events:
       judged:
         when: type == 'kb.cell.judged'
-        '...': pick(data, 'rating', 'why', 'hypothesis', 'evidence', 'by')
+        '...': pick(data, 'rating', 'reason', 'hypothesis', 'evidence', 'by')
         state: set('judged')
       drafted:
         when: type == 'kb.cell.drafted'
-        '...': pick(data, 'rating', 'why', 'hypothesis', 'evidence', 'by')
+        '...': pick(data, 'rating', 'reason', 'hypothesis', 'evidence', 'by')
         state: "'drafted' if item.state != 'judged' else item.state"
     show: [rating, why]
 
@@ -282,7 +320,7 @@ projections:
       state:
         values: [wanted, done, dropped]
       kind: {values: [question, cell, primary, reverify, sensitivity]}
-      why: text
+      reason: text
       value: number
       high: boolean
       opened_by: text
@@ -292,19 +330,19 @@ projections:
     events:
       wanted:
         when: type == 'kb.research.wanted'
-        '...': pick(data, 'kind', 'why', 'value', 'high', 'about', 'opened_by', 'brief')
-        state: "'wanted' if item.state != 'wanted' else item.state"
+        '...': pick(data, 'kind', 'reason', 'value', 'high', 'about', 'opened_by', 'brief')
+        state: "'wanted' if item.state not in ['wanted', 'leased'] else item.state"
       revalued:
         when: type == 'kb.research.revalued'
-        '...': pick(data, 'value', 'high', 'why')
+        '...': pick(data, 'value', 'high', 'reason')
       done:
         when: type == 'kb.research.done'
-        why: data.why
-        state: "'done' if item.state == 'wanted' else item.state"
+        reason: data.reason
+        state: "'done' if item.state in ['wanted', 'leased'] else item.state"
       dropped:
         when: type == 'kb.research.dropped'
-        why: data.why
-        state: "'dropped' if item.state == 'wanted' else item.state"
+        reason: data.reason
+        state: "'dropped' if item.state in ['wanted', 'leased'] else item.state"
     show: [kind, why]
 
 stocks:
@@ -507,7 +545,7 @@ goals:
       unit: score
       start: 3
       gain: -0.8
-      limits: [1, 15]
+      limits: [1, 5.5]       # a ceiling: a burst of rejections steps once each at the full error (live: 3 to 7.8 at once)
       each: kb.question.rejected
   # ach
   matrix-covered:
@@ -565,7 +603,7 @@ blocks:
       item: "'research/reverify-' + key.replace('assertion/', '')"
       data:
         kind: "'reverify'"
-        why: "'past its half-life: re-verify ' + key"
+        reason: "'past its half-life: re-verify ' + key"
         about: "[key]"
         value: 1
         high: false
@@ -645,38 +683,46 @@ dashboards:
     nav: Research
     panels:
       - name: Goals
-        query: {model: "$slice | goals | show name, state, value, keeps, how far, why | sort name | as table"}
+        query: {model: "all | goals | show name, state, value, keeps, how far, why | sort name | as table"}
         size: full
+        fit: true
       - name: Hypotheses, ranked
-        note: least inconsistent first (Heuer); behind is how far each trails its question's leader
-        query: {model: "all | projection hypothesis | items | show question, rank, label, says, inconsistency, behind, judged, empty | sort question, rank | as table"}
+        note: least inconsistent first (Heuer); behind is how far each trails its question's leader; empty, the cells not rated yet
+        query: {model: "all | projection hypothesis | items | show asks, rank, label, says, inconsistency, behind, judged, empty | sort asks, rank | as table"}
         size: full
-      - name: Evidence, by diagnosticity
-        note: evidence consistent with every hypothesis has diagnosticity 0 and does not rank; critical means the leader changes without it
-        query: {model: "all | projection evidence | items | show question, says, diagnosticity, credibility, critical, flips | sort -diagnosticity | as table"}
+        fit: true
+      - name: The matrix, what holds the trap season back
+        note: "each evidence item's ratings against H1 to H5 (CC, C, N, I, II; – not rated yet), most diagnostic first; critical: the leader changes without it"
+        query: {model: "all | projection evidence | items | where asks = what-holds-traps-back | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
         size: full
-      - name: The matrix
-        note: every rated cell, evidence by hypothesis
-        query: {model: "all | projection cell | items | show evidence, hypothesis, rating, by | sort evidence, hypothesis | as table"}
-        size: l
+        fit: true
+      - name: The matrix, what drives the catch
+        note: "each evidence item's ratings against H1 to H4, most diagnostic first; diagnosticity 0 (consistent with every hypothesis) does not rank"
+        query: {model: "all | projection evidence | items | where asks = what-drives-catch | show row, ratings, diagnosticity, credibility, critical | sort -diagnosticity, row | as table"}
+        size: full
+        fit: true
       - name: Research wanted, most valuable first
-        query: {model: "all | projection research | items | where state = wanted | show kind, value, high, why | sort -value | as table"}
-        size: l
+        query: {model: "all | projection research | items | where state = wanted | show kind, value, reason | sort -value | as table"}
+        size: full
+        fit: true
       - name: Questions not answered yet
-        query: {model: "all | projection question | items | where state in (asked, researching) | show words, topic, best_score, threshold | as table"}
+        query: {model: "all | projection question | items | where state in (asked, researching) | show words, best_score, threshold | as table"}
         size: l
+        fit: true
+      - name: Near-duplicates
+        query: {model: "all | projection note | items | where state in (duplicate, merged) | show state, title, similarity | as table"}
+        size: l
+        fit: true
       - name: Flags
         note: assertions resting on secondary sources only, with a broken citation, or past their half-life
-        query: {model: "all | projection assertion | items | where state in (secondary-only, broken, stale) | show state, says, kind, as_of, problems | as table"}
-        size: l
-      - name: Near-duplicates
-        query: {model: "all | projection note | items | where state in (duplicate, merged) | show state, title, duplicate_of, similarity | as table"}
-        size: l
+        query: {model: "all | projection assertion | items | where state in (secondary-only, broken, stale) | show state, says, kind, as_of, problems | sort state | as table"}
+        size: full
+        fit: true
       - name: The base's stocks
-        query: {model: "all | keep stock.questions-researching, stock.research-wanted, stock.assertions-supported, stock.assertions-unsourced, stock.assertions-stale, stock.notes-linked | as series"}
+        query: {model: "all | keep stock.questions-researching, stock.research-wanted, stock.assertions-unsourced, stock.assertions-stale, stock.notes-linked | as series"}
         size: l
-      - name: High-value gaps and research
-        query: {model: "all | keep auxiliary.gaps-high-value, auxiliary.rankings-resting-on-one, stock.cells-judged | as series"}
+      - name: The gaps that could change a ranking
+        query: {model: "all | keep auxiliary.gaps-high-value, auxiliary.rankings-resting-on-one, auxiliary.false-matches | as series"}
         size: l
 
 budget: {daily: 2, max-cost: 0.05}   # the AI block's cap (ai.yaml, off by default): dollars a day, and what one draft may reserve

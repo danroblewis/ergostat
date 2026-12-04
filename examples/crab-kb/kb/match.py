@@ -11,7 +11,7 @@ import argparse
 from kbase import BM25, f, given, ids, items, say
 
 LIVE_NOTES = {"draft", "leased", "linked"}
-LIVE_ASSERTIONS = {"made", "leased", "supported", "secondary-only", "stale"}
+CHECKED = {"supported", "secondary-only", "stale"}     # never one the citation check has not passed (or has broken)
 
 
 def corpus() -> BM25:
@@ -20,7 +20,7 @@ def corpus() -> BM25:
         if n["state"] in LIVE_NOTES:
             docs[n["id"]] = f"{f(n, 'title', '')} {f(n, 'title', '')} {f(n, 'body', '')}"
     for a in items("assertion"):
-        if a["state"] in LIVE_ASSERTIONS:
+        if a["state"] in CHECKED:
             docs[a["id"]] = f(a, "says", "")
     return BM25(docs)
 
@@ -34,12 +34,12 @@ def match(q: dict, bm: BM25, threshold: float, again: bool, research: dict) -> N
         answers = [d for d, s in ranked[:3] if s >= 0.7 * ranked[0][1]]
         say("kb.question.answered", qid, {"answered_by": answers, "best_score": best, "threshold": threshold})
         if research.get(rid, {}).get("state") == "wanted":
-            say("kb.research.done", rid, {"why": f"answered by {', '.join(answers)} (BM25 {best})"})
+            say("kb.research.done", rid, {"reason": f"answered by {', '.join(answers)} (BM25 {best})"})
     elif not again:
         say("kb.question.researching", qid, {"best_score": best, "threshold": threshold})
-        if research.get(rid, {}).get("state") != "wanted":
+        if research.get(rid, {}).get("state") not in ("wanted", "leased"):
             say("kb.research.wanted", rid, {"kind": "question", "about": [qid], "value": 1, "high": False,
-                                            "why": f"no note or assertion matches at {threshold} (best {best})",
+                                            "reason": f"no note or assertion matches at {threshold} (best {best})",
                                             "opened_by": "matcher"})
 
 

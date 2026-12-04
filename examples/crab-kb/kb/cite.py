@@ -62,14 +62,14 @@ def main() -> None:
         if sources[sid]["state"] == "found":
             say("kb.source.cited", sid, {"by": aid})
     want = f"research/primary-{slug(aid)}"
-    if state == "secondary-only" and research.get(want, {}).get("state") != "wanted":
+    if state == "secondary-only" and research.get(want, {}).get("state") not in ("wanted", "leased"):
         say("kb.research.wanted", want, {"kind": "primary", "about": [aid], "value": 1, "high": False,
-                                         "why": f"rests on {secondary} secondary source(s) only: find a primary",
+                                         "reason": f"rests on {secondary} secondary source(s) only: find a primary",
                                          "opened_by": "cite-check"})
     if state == "supported":
         for rid in (want, f"research/reverify-{slug(aid)}"):
             if research.get(rid, {}).get("state") == "wanted":
-                say("kb.research.done", rid, {"why": f"{aid} checks out: {primary} primary source(s)"})
+                say("kb.research.done", rid, {"reason": f"{aid} checks out: {primary} primary source(s)"})
 
 
 if __name__ == "__main__":
