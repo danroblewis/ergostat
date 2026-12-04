@@ -1,9 +1,11 @@
 # Designing a loop step by step
 
-*Proposal, 2026-12-04. Status: **to be built as a prototype ahead of approval, at the owner's instruction of
-2026-12-04; the owner decides.** The Design Bible additions it needs are written apart, in
-[docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md) (no new component and no new shape: one
-answer property, one action set, one query binding).*
+*Proposal, 2026-12-04, revised the same day after two reviews (section 18 answers each finding). Status: **to be
+built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.** The user
+story is [docs/stories/15-designing-a-loop-step-by-step.md](../stories/15-designing-a-loop-step-by-step.md); the
+page's mockup (section 9) is **pending the owner's approval**. The Design Bible additions are written apart, in
+[docs/bible/proposals/loop-design.md](../bible/proposals/loop-design.md): no new component and no new shape, but a
+real change to the query surface (a query binding, four model-query steps, a write endpoint) and two options on C3.*
 
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
@@ -14,9 +16,14 @@ time. And the same for an AI agent: its design steps recorded, judged and replay
 *"I want to be able to see the behaviour of the control system, step by step, iteratively, as things are added to
 it."*
 
-This proposal settles what a design is, what is simulated and against what, how a step is made (on the page, in YAML,
-by the CLI, by an AI through MCP), how an existing loop is reduced and expanded, what the page shows, and how one
-implementation agent builds the whole prototype today (about 4 hours), with an example the owner can run tonight.
+This proposal settles what a loop design is, what it is simulated on, how a step is made (on the page, in YAML, by the
+CLI, by an AI through MCP), how an existing loop is reduced and expanded, what the page shows, and how one
+implementation agent builds the prototype today (about 6 hours, in an order that leaves something working after each
+stage), with an example the owner can run tonight.
+
+**Every number in the examples below (the mockup, the scores, the worked example) is illustrative**, worked by hand
+while writing; the prototype's own numbers replace them. Where a sentence quotes a number, it shows the form of what
+is said, not a result.
 
 ---
 
@@ -26,53 +33,62 @@ implementation agent builds the whole prototype today (about 4 hours), with an e
 cp -R examples/loop-design /tmp/ld && cd /tmp/ld
 victoria-metrics -storageDataPath=/tmp/ld-vm -httpListenAddr=127.0.0.1:18432 &
 export ERGOSTAT_HOME=/tmp/ld-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18432
-ergostat design new tonight --goal queue-short        # the canonical loop for this goal: 4 parts
-ergostat run --foreground --port 18791                  # then open http://127.0.0.1:18791/loop-designs/tonight
+ergostat loop-design new tonight --goal queue-short     # the canonical loop for this goal: 4 parts
+ergostat loop-design next tonight                        # what could be done next, each already tried
+ergostat loop-design step tonight tune desk.gain=8       # one step: tried, judged, recorded
+ergostat loop-design play tonight                        # every step so far, in words, with a text sketch of the queue
+ergostat run --foreground --port 18791                   # then open the design's page (its address: section 9)
 ```
 
 On the page, from top to bottom:
 
 1. **The loop as a block diagram** (the Blocks view's row, as on a goal's page): r → Σ → *K*ₚ → reviewer → Σ ← d →
    1/s → y, the sensor on the way back. Four parts: a controller, a valve, a process (the queue, a stock), a sensor.
-2. **What it does** (a response chart): over a 12-hour *bench* (a fixed test, section 4) the setpoint r, the queue y,
-   the error e and what the controller commands u, one under the other on one time axis. The bench steps the
-   setpoint down at 3 h (can it follow?) and doubles the arrivals at 6 h (can it hold?). The step before this one is
-   drawn dashed beside it.
-3. **How good that is**, in a table of plain numbers: *missed 85% of the time; settles 2 items above its ceiling;
+   Each machine block shows its agent's kind (the reviewer: a person).
+2. **What it does** (a response chart): over the design's *test* (a fixed run, section 4) the setpoint r, the queue y,
+   the error e and what the controller commands u, one under the other on one axis of elapsed time (0 h to 12 h). The
+   test lowers the ceiling at 3 h (can it follow?) and doubles the arrivals at 6 h (can it hold?). The step before
+   this one is drawn beside it in a lighter ink.
+3. **How good that is**, in a table of plain words: *over its ceiling 85% of the time; settles 2 items above it;
    never swings.* With the step before beside each.
-4. **What you could do next**: a table of moves, each already simulated, with what it would change: *"Raise the gain
-   from 2 to 4: missed 85% → 45%, offset 2 → 1"*, *"Add integral action: the offset goes; it may overshoot"*, *"The
-   reviewers take 15 minutes to start (a dead time): the truth is harder; see what it does"*. Each with a **Make this
-   step** button.
-5. **The steps so far**: who made each (the owner, an AI agent, ergostat's own program designer), its rung, what it
-   changed, and whether it made things better, worse or mixed. Clicking a step shows the loop and the plots as they
-   were then. Under it, one small chart per step (small multiples): the queue at each step, side by side, so the
-   whole story reads at a glance.
-6. **The design as YAML**, as it is at the chosen step: ordinary model YAML, the same keys the model uses.
+4. **What you could do next**: a table of moves, each already tried on the test, with what it would change: *"Raise
+   the gain from 2 to 4: over its ceiling 85% → 45%, settles 2 → 1 above"*, *"Tune by SIMC for the reviewers' 15-minute
+   start: gain 2, integral time 2 h"*. Each with a **Make this step** button, and a box to type a move in the CLI's
+   own words (`tune desk.gain=3`).
+5. **The steps so far**: who made each (the owner, an AI agent, ergostat's program designer), their rung, what it
+   changed, and the verdict: better, worse, mixed, the same, or *the test got harder* (a truth of the world put in).
+   Clicking a step shows the loop and the plots as they were then. Under it, one small chart per step (small
+   multiples): the queue at each step, side by side.
+6. **The design as YAML** at the chosen step: ordinary model YAML, the same keys the model uses.
 
-A click on a block in the diagram narrows *What you could do next* to that block's moves (tune it, remove it, put
-a limit after it, smooth what it reads). That is adding and removing parts in the block diagram, in the prototype.
+A click on a block in the diagram narrows *What you could do next* to that block's moves.
 
-When the owner likes it: `ergostat design adopt tonight` offers its blocks to the model as an ordinary model change
-(section 10). Until then nothing in the model or the world changes: a design is simulation only.
+When the owner likes it: `ergostat loop-design adopt tonight --print` prints the blocks to put in the model (section
+10). Until then nothing in the model or the world changes: a loop design is simulation only.
 
 ---
 
 ## 2. The words
 
+"Design" alone is taken (the page designs v1 to v5, the Design Bible, NOTES' "adding a role is designing"), and so
+are "bench" (`ergostat bench`, `ergostat/bench/`), "trial" (`numbers/trial.py`), "redesign" (`ergostat redesign`) and
+"step test" (`ergostat.steptest`). So every name here says **loop design**: the CLI `ergostat loop-design`, the
+module `ergostat/loopdesign/`, the projection `ergostat.loop-design`, the page "A loop design".
+
 | Word | Means | Example |
 |---|---|---|
-| **design** | One loop being designed: a goal, the parts that serve it, and the bench it is tested on. An object (a projection's item, `ergostat.loop-design/NAME`), with a page and a history | `tonight`, designing the loop of goal `queue-short` |
-| **step** | One change to the design, numbered from 0: who made it, their rung, what it changed, the design after it, and how the bench judged it | step 3: "raised desk's gain from 2 to 4", by the owner (person) |
-| **move** | A kind of step, from a fixed catalogue (section 5): tune, add integral action, add a limit, add an outer loop, remove a part, ... A free edit of the YAML is a move too (`edit`) | `add-integral desk` |
-| **bench** | The fixed test every step is simulated on: how long, where the stocks start, when the setpoint steps, when the disturbance steps | 12 h; setpoint 10 → 6 at 3 h; arrivals ×2 from 6 h to 9 h |
-| **scores** | What the bench measures, each in plain words: missed, offset, overshoot, settles in, peak, recovers in, swings, effort | "missed 21% of the bench; settles 1 item above" |
-| **verdict** | A step's scores against the step before: better, worse, mixed or the same, saying what moved | "mixed: the offset went from 2 to 0, but it now overshoots by 30%" |
-| **reduce** | Strip a loop to its primitive form: controller, valve, process, sensor | the backlog loop's limit and delay taken out |
-| **expand** | Put back, one step at a time, what a reduction took out, so each one's effect is seen | step 2 puts the delay back: the loop starts to swing |
+| **loop design** | One loop being designed: a goal, the parts that serve it, and the test it is tried on. An object (an item of `ergostat.loop-design`), with a page and a history | `tonight`, designing the loop of goal `queue-short` |
+| **step** | One change to the loop design, numbered from 0: who made it, their rung, what it changed, the design after it, and how the test judged it | step 3: "raised desk's gain from 2 to 4", by the owner (person) |
+| **move** | A kind of step, from a fixed catalogue (section 5) | `add-integral desk` |
+| **the test** | The fixed run every step is tried on: how long, where the stocks start, when the setpoint steps, when the load steps | 12 h; ceiling 10 → 6 at 3 h; arrivals ×2 from 6 h to 9 h |
+| **reality** | What the design assumes about the world: how the valve's agent really acts (it takes time to start, has a most it can do, cannot change fast), how late the sensor is, how noisy the arrivals are. Part of the test, never of the loop | the reviewers take 15 minutes to start |
+| **scores** | What the test measures, each in plain words | "over its ceiling 21% of the test; settles 1 item above it" |
+| **verdict** | A step's scores against the step before | "mixed: settles at the ceiling now, but swings 4 times" |
+| **epoch** | The steps tried on the same test and the same reality. A reality step or a change to the test starts a new one; steps are compared only within one | epoch 2 starts at step 2, the 15-minute start |
+| **reduce** / **expand** | Strip a loop to controller, valve, process, sensor; then put back, one step at a time, what was taken out | the backlog loop's limit and delay taken out, then put back |
 
-A design is never an agent and never acts: it is a drawing with a simulator. Its parts are the model's own roles
-(sensor, controller, valve), filled by the model's own agents with their rungs.
+A loop design is never an agent and never acts: it is a drawing with a simulator. Its parts are the model's own roles
+(sensor, controller, valve), filled by agents with their rungs.
 
 ---
 
@@ -80,350 +96,375 @@ A design is never an agent and never acts: it is a drawing with a simulator. Its
 
 | Existing | What it already does | Used here for |
 |---|---|---|
-| `ergostat/spec/` compiler (`spec.read`, `compile.py`) | reads model YAML, checks it | a design's YAML is ordinary model YAML, compiled by the same code: every step is checked as `ergostat check` checks the model (a step that does not compile is refused) |
-| `ergostat/spec/blocks.py` (`make`, `order`, the built-in classes) | the built-ins the engine runs: `proportional`, `integral`, `limit`, `delay`, `onoff`, `expr`, `select`, `lookup`, `filter`, ... | the controller's parts in the simulation: **the same classes the engine runs**, so what is designed is what would run |
-| `ergostat/numbers/closedloop.py` `Shadow` | the engine's own goal and built-in passes on a shadow state | each controller pass in the simulation (goals' errors, built-ins in their order, cascades' setpoints) |
-| `ergostat/numbers/simulate.py` `plan`, `_Stepper` | the equations and stocks, stepped as the replay steps them (substeps, delays' hidden stocks) | the process: the design's stocks, flows and equations integrated between controller passes |
-| `ergostat/numbers/blockmodels.py` `BlockModel` (form `equation`) | a machine block's flow: its equation while commanded | a valve whose flow has an `equation:`; otherwise the ideal valve of section 4.2 |
-| `ergostat/control/lti.py` (`margins`, `closed_step`, `process_step`) | step responses, Bode, margins of a linear loop | the linear check of a design when it is linear (section 4.5) |
-| `ergostat/spec/ir.py` `Spec.loop()`, `ergostat/modelquery/control.py` `loop_row` | a goal's loop: controllers, the blocks between, actuators, valve, disturbances, others; the row the Blocks view draws | reducing an existing loop (section 6); the design's diagram (unchanged) |
-| `ergostat/marks.py` | the mark in each block (*K*ₚ, the integrator, the relay, saturation) | unchanged: a design's blocks get their marks for free |
-| `ergostat/spec/trying.py` `scratch` | a project with a draft in it, with a record of its own, for the page's model queries (`draft:`) | the pattern for the `design:` binding (a scratch project holding the design at a step) |
-| built-in projections (`ir.py` `steptest_kind`, registered in `compile.py`) | ergostat's own objects folded from its events | `ergostat.loop-design`, the design object |
-| `ergostat/numbers/modelwrite.py`, `ergostat.model-change` | writes to the model, checked, recorded, undoable | adopting a design (section 10) |
-| `ergostat/mcp.py` `TOOLS` | the AI's surface | `design_*` tools (section 7) |
-| Design Bible components: C10 Blocks diagram (`layout: row`), C3 Time chart (`mode: response`, `series` dash, `marks`), C1 Table (`answer:`), C8 Document, C9 Dynamics; behaviours B2 (set a variable), B9 (repeat by) | the goal page's loop and response | the whole page (section 8): configuration, no new component |
+| `ergostat/numbers/closedloop.py` `closed()`, `_Control`, `Shadow`, `WhatIf` | **the model run ahead with its loops running**: `simulate.project` with a control hook that runs the engine's own goal and built-in passes (`Shadow`) beside the process, machine blocks by their `BlockModel`, outflows never draining more than a stock holds, stocks counted as whole numbers, each goal's share and hours off, setpoints set from outside (`WhatIf.setpoints` → `Shadow.fixed`), models that change at a time (`timed`, `.at(t)`, as `impact.py` uses) | **the test run itself** (section 4.1): `closed()` on a synthetic grid from 0, with a `_Control` subclass for the test's schedule; three gaps fixed in `_Control` itself (4.2), so the goal page's projection, the risk and the impact report gain the same fixes |
+| `ergostat/numbers/simulate.py` `plan`, `project`, `Run`; `numbers/observed.py` `Data` | the process: stocks, flows, equations, delays' hidden stocks | under `closed()`, unchanged |
+| `ergostat/numbers/blockmodels.py` `BlockModel` (forms `equation`, `servers`, `fill`, `drain`, `law`, `declared`) | a machine block's flow in a closed-loop run | a valve with an `equation:` flow (form `equation`); one new form, `command` (4.3) |
+| `ergostat/spec/` compiler | reads model YAML, checks it | every step's YAML is compiled as `ergostat check` compiles a model; a step that does not compile is refused |
+| `ergostat/spec/blocks.py` built-ins | `proportional`, `integral`, `limit`, `delay`, `onoff`, `expr`, ... | the controller's parts: **the same classes the engine runs** |
+| `ergostat/control/tuning.py` `simc` | SIMC rules, an integrating process with dead time included | the move `tune-simc` (5.2) |
+| `ergostat/control/lti.py` `margins` | margins of a sampled linear loop | the linear check (4.6), with the sample time T = the test's `every` |
+| `ergostat/spec/ir.py` `Spec.loop()`, `modelquery/control.py` `loop_row` | a goal's loop and the row the Blocks view draws | reducing an existing loop (section 8); the design's diagram |
+| `ergostat/marks.py` | the mark in each block | unchanged |
+| `ergostat/spec/trying.py` `scratch` | a scratch project with a draft in it, for the page's model queries (`draft:`) | the pattern for the `design:` binding |
+| built-in projections (`ir.py` `steptest_kind`, registered in `compile.py`); a projection's own `dashboards: {list, show}` | ergostat's objects, folded from its events, each with its pages | `ergostat.loop-design`, its list and show pages (section 9) |
+| `ergostat/mcp.py` `TOOLS` | the AI's surface | the `loop_design_*` tools (7.2) |
+| Design Bible components C10, C3, C1, C8, C9; B2 (a click sets a variable), B9 (`repeat: {by: QUERY}`, its first column `$row`) | the goal page's loop and response | the page (section 9) |
 
-`ergostat simulate` (cli/numbers.py `cmd_simulate`) runs the *model* ahead from the record. A design has no record:
-it is simulated on its bench from its declared start. The two stay apart: `simulate` answers "what will happen to
-my work", the bench answers "how does this loop behave".
+`ergostat simulate` answers "what will happen to my work" from the record; a loop design's test answers "how does
+this loop behave" from a declared start. Both are `closed()`.
 
 ---
 
 ## 4. The simulation
 
-### 4.1 What is simulated
+### 4.1 The test run is `closed()`
 
-The design's own model, with nothing taken from a record:
+The test is `closedloop.closed(spec, data, run, horizon, models=..., start=...)` with:
 
-- **The process**: the design's stocks (from their `initial:`), flows and auxiliaries with their equations, stepped by
-  `simulate._Stepper` (the replay's arithmetic). A flow with neither an equation nor a valve is an **input** whose
-  rate the bench gives (a disturbance, invariant 7: no valve moves it).
-- **The sensor**: the goal reads its part every `every` of the bench (default 5 minutes: the sensor's period). A goal
-  on an auxiliary with a `SMOOTH(...)` equation is a sensor with a lag (Sterman's perceived level): the
-  `smooth-measurement` move writes one.
-- **The controller**: at each sensor reading, one `Shadow.step(t)`: every goal's error and status, then every
-  built-in block in order (the engine's own `_builtins`), cascades included (an `integral` whose `out:` is a goal
-  moves that goal's setpoint). Time is in seconds for the blocks, as the engine keeps it; rates are per hour.
-- **The valve** (4.2): the machine block that moves the goal's flow.
+- **a synthetic grid**: an `ob.Data` whose grid runs from 0 (elapsed seconds, never a clock time) to the test's
+  length, no readings; the start state from the stocks' `initial:` (a `Start` with nothing unknown);
+- **a `_Control` subclass**, `loopdesign/test.py` `TestControl` (about 80 lines), whose `step(t)` sets, from the
+  test's schedule, each input's rate (`V[flow.X]`) and each goal's setpoint (`sh.fixed[goal]`), and whose `point(i,
+  t)` records r, y, e, u and the valve's flow per point;
+- **the valve's model**: the new `command` form (4.3), or form `equation` when the valve's flow has one.
 
-### 4.2 The valve in a design
+What is **not** taken from a record: nothing at all in the prototype (reduce reads declared values only, section 8).
 
-In ergostat a built-in block cannot move a flow: it commands a machine block that does (`check` says so:
-*"a built-in block computes a signal; it cannot move a flow"*). So every design has a machine block as its valve
-(`type: program`, or the model's own AI or person block when reduced from the model), and the simulation needs to
-know what it does with its command. In order:
+### 4.2 Three gaps in `_Control`, fixed there
 
-1. **Its flow has an `equation:`**: the flow runs at its equation while the command is on (not 0), else 0
-   (`BlockModel` form `equation`, reused). Example: `served: {from: queue, equation: "MIN(stock.reviewers *
-   per-reviewer, stock.queue / 0.25)"}` commanded by an `onoff`.
-2. **Otherwise it is an ideal valve**: the flow's rate is the command's value, per hour (a `proportional`'s
-   `gain × |error|` is items an hour), never below 0 for a one-way flow, never draining more than the stock holds.
-   The run's notes say *"reviewer: an ideal valve, it moves at once what it is told"*.
+Both reviews found these; each makes integral action and cascades do nothing in a closed-loop run today, so they are
+fixed in `_Control`, where the goal page's projection is wrong too, not only in the test:
 
-What a real valve adds (it takes time to start, it has a most it can do, it cannot change fast) is added as steps of
-the *reality* kind (section 5): a `delay`, a `limit`, a `limit` with `rate:`. This is how a control engineer works:
-start with the ideal valve, then put in the valve's truth and see what the controller must cope with.
+1. **The reading counter.** An `integral` without `each:` steps once per change of `<part>.#readings`
+   (`blocks.trigger_key`), which only `Engine.measure` counts (`spec/engine.py` 352). `_Control` now increments
+   `G["<part>.#readings"]` once per sensor reading: once per the part's sensor `every`, else once per controller pass
+   (3). Test: an integral steps in `closed()`, and a cascade's outer integral moves the inner goal's setpoint.
+2. **Setting stocks.** An integral's step writes its setting stock into the signals (`Engine._integral_out`), but
+   `_shadow` copies every read part from the process values V, where the setting stock is integrated from a flow with
+   no equation, so a Σ reading it sees a stale value. Now: a flow that an integral targets is a **setting**, never an
+   input (never given a rate by the test, never doubled as a load); after each pass the setting stock's value is
+   written from G into the process state, and `_shadow` does not overwrite it. Test: a PI's Σ reads the integral's
+   setting.
+3. **Sampled control.** `_Control.step` runs the shadow pass on every integration substep: continuous control. The
+   engine passes once per reading. Now `_Control` takes `every` (seconds; default None = today's behaviour, so
+   existing callers keep their numbers apart from fixes 1 and 2) and passes only when a reading is due, the process
+   integrated between; the test always gives it. Test: with `every` 5 m, the commanded u is a staircase of 5-minute
+   steps.
 
-### 4.3 The bench
+If an existing test's numbers move because of fixes 1 and 2, that is the fix showing; the builder names each such
+test in the commit message.
 
-Every step of a design is simulated on the same bench, so steps compare. Written in the design file (section 5.1)
-or, when left out, the default:
+### 4.3 The valve, and reality
 
-| Time | What happens | What it tests |
+In ergostat a built-in block cannot move a flow (`check`: *"a built-in block computes a signal; it cannot move a
+flow"*), so every loop design has a machine block as its valve. In the engine a machine block's command is a gate:
+`Engine.due` runs it on a rising command, and the size reaches its agent only as `ERGOSTAT_COMMAND`. A person or an AI
+agent reads that size and acts on it; the engine does not make it act at that rate. So the test must **assume** how
+the valve's agent acts, and says so:
+
+- **Its flow has an `equation:`**: form `equation`, reused: the equation while commanded, else 0.
+- **Otherwise the new form `command`**: the flow follows the command's size (items an hour), never below 0 for a
+  one-way flow, never more than its stock holds. The notes, the README and the page say: *"reviewer (a person): the
+  test assumes it does what it is told at once, at the rate it is told; the engine only tells it the rate (as
+  ERGOSTAT_COMMAND)"*. `Shadow.on` returns a boolean; the form needs the amount, so `TestControl` passes
+  `command_of(block)[0]` to the model.
+
+**Reality** is a key of the loop design beside `test:`, `reality:`, and it changes only the valve's model, the
+sensor's and the inputs', **never the block chain**:
+
+```yaml
+reality:
+  reviewer: {dead-time: 15m, most: 9, ramp: 2}   # the agent starts 15 m late, does at most 9 an hour, changes at most 2 an hour per hour
+  queue: {sensor-lag: 10m}                       # the reading is 10 minutes late (a first-order lag)
+  arrivals: {noise: 0.3, seed: 1}                # a seeded random part on the input
+```
+
+The `command` form applies them: the flow is the command of `dead-time` ago, clamped to `most`, its change per hour
+limited to `ramp`. `adopt` never writes `reality:` or `test:`: they are what the world is assumed to be, not what the
+owner builds. A `delay` or `limit` *block* in the chain is a design choice (a deliberate wait, a clamp the engine
+runs), and is adopted like any block.
+
+### 4.4 The test
+
+Every step is tried on the same test, so steps compare. Written under `test:` (5.1) or, left out, the default:
+
+| When | What happens | What it tests |
 |---|---|---|
-| 0 | stocks at their `initial:`; each input at its declared `rate:` (else 1 an hour) | how it starts |
-| 1/4 of the length (3 h of 12) | the goal's setpoint steps to 60% of itself (10 → 6) | **setpoint tracking**: can it follow a new setpoint? |
-| 1/2 (6 h) | each input's rate doubles (4 → 8 an hour) | **disturbance rejection**: can it hold against a load? |
-| 3/4 (9 h) | the inputs back to their rate | recovery |
-| the length (12 h) | end | |
+| 0 | stocks at their `initial:`; each input at its declared `rate:` (else 1 an hour, said) | how it starts |
+| ¼ of the length | the setpoint steps **toward the harder side**: a ceiling (`<=`) down to 60% of itself (10 → 6), a floor (`>=`) up by 40%, an `==` down by 40% | **setpoint tracking** |
+| ½ | each input's rate doubles | **disturbance rejection** |
+| ¾ | the inputs back to their rate | recovery |
+| the length | end | |
 
-A deterministic bench by default; `noise:` adds a seeded random part to an input, so a filter's value can be seen.
+The length scales with the loop: 144 controller passes (`every` × 144: 12 h at 5 minutes), at least 8 × (θ + τ) of
+the goal's `process:` when it has one. `every` is the goal's sensor period, else 5 minutes. When the goal has no input
+the disturbance part is **not tested** (said), and when the setpoint is 0 its step is not tested either.
 
-The plots, each on one time axis that reads 0 h to 12 h (elapsed bench time, never a clock time):
+### 4.5 Scores, per kind of goal
 
-- **the response** (C3 `mode: response`): r with the goal's band shaded, y; then e = r − y; then u (the controller's
-  command) with the valve's flow. This one chart holds the step response (at 3 h), setpoint tracking (3 h to 6 h)
-  and disturbance rejection (6 h to 12 h), each moment marked with its words ("setpoint 10 → 6", "arrivals ×2").
-- **before and after**: the same chart for the step before, dashed, under this step's solid line (ink both;
-  invariant 13: told apart by dash, never by hue).
-- **the stock over time**: the Dynamics drawing of the design with each stock's level over the bench under it
-  (C9 `spark: level`).
-- **every step at once**: one small response chart per step (y and r only), in step order (B9 repeat by the steps).
+ergostat's goals are often one-sided. `Setpoint.error` is `min(0, r − y)` for `<=` (0 on the satisfied side), and
+`proportional` is `gain × |error|`: with a single one-way outflow valve this is the textbook P with an actuator that
+cannot go below 0 (the valve cannot un-serve). The canonical loop keeps a ceiling for that reason: an `==` goal with
+the same block would drain *harder* when the queue is below its setpoint, the wrong way (section 18, B3). Each score
+is defined per kind, measured on the violating side:
 
-### 4.4 Scores and the verdict
+| Score | `<=` ceiling (`>=` floor mirrors it) | `==` | Said |
+|---|---|---|---|
+| `missed` | share of the test off, as the engine judges it (setpoint, tolerance) | the same | "over its ceiling 21% of the test" |
+| `offset` | the furthest past r + tolerance just before each change of the test and at its end (0 when within) | \|y − r\| there | "settles 2 items above its ceiling" |
+| `settles in` | after the setpoint step: until y ≤ r + tolerance for good | until within tolerance for good | "settles in 40 m" / "does not settle" |
+| `rebound` | after first reaching the band: the furthest back past r + tolerance, a share of the step (going under a ceiling is met, never overshoot) | overshoot past r, a share of the step | "rebounds 30% of the step" |
+| `peak` | after the load step: the furthest past r + tolerance | \|y − r\| | "peaks 3 items over" |
+| `recovers in` | after the load step: until within the band for good | the same | "recovers in 1 h 10 m" |
+| `swings` | crossings of y − r past the tolerance after a step, counted when 4 or more; *keeps swinging* when they last to the end (a one-sided loop's swing is a bounded limit cycle, never growing) | the same | "keeps swinging (6 times, to the end)" |
+| `effort` | Σ\|Δu\| over the test; the share of time held at a `limit` or at the valve's `most` | the same | "at the valve's most 30% of the time" |
+| `valid` | no value past 10¹², no equation failed | | "ran away at 7 h" |
 
-Each score is a number and a sentence the page and the CLI say the same way:
+Beside the scores, always: *"one-sided: the controller acts only above the ceiling; below it the valve is off"*.
 
-| Score | How it is measured | Said |
-|---|---|---|
-| `missed` | share of the bench the goal is missed (outside its setpoint and tolerance, as the engine judges it) | "missed 21% of the bench" |
-| `offset` | the error just before each step of the bench and at its end, the largest: where it settles | "settles 2 items above its ceiling" |
-| `overshoot` | after the setpoint step: how far past the new setpoint, as a share of the step | "overshoots by 30%" |
-| `settles in` | after the setpoint step: until it is within tolerance for good (never: "does not settle") | "settles in 40 m" |
-| `peak` | after the disturbance step: the furthest past the setpoint | "peaks 3 items past" |
-| `recovers in` | after the disturbance step: until within tolerance for good | "recovers in 1 h 10 m" |
-| `swings` | sign changes of e − its mean after a step, past the tolerance, 4 or more; growing if each swing is larger | "keeps swinging (6 times, growing)" |
-| `effort` | total movement of u over the bench (Σ \|Δu\|), and the share of time a `limit` held it at its most | "at its limit 30% of the time" |
-| `valid` | no value ran away (past 10¹²) and no equation failed | "ran away at 7 h" |
+**The verdict** compares a step with the step before **in the same epoch** (2.): *better* when some score improved by
+more than its threshold and none worsened by as much; *worse*, the other way; *mixed*, some of each (named); *the
+same*, otherwise. Thresholds are absolute, so a 0 never divides: `missed` 2 points of share; `offset`, `peak` a fifth
+of the tolerance (else of the setpoint's 5%); `settles in`, `recovers in` one `every`; `rebound` 5 points; `swings`
+1; `effort` 10%. A **reality step** or a change to `test:` is never judged better or worse: its verdict is *the test
+got harder* (or *the test changed: not comparable*), and it starts a new epoch. A worse step is recorded, never
+refused.
 
-The **verdict** compares a step with the one before: *better* when one or more scores are better by more than a
-twentieth and none worse by as much; *worse* the other way; *mixed* when some of each (named); *the same*
-otherwise. "Better" per score is fixed: less is better for every score but `valid`. A step is never refused for
-being worse: a design is exploration, and a worse step is a lesson the record keeps.
+**The order of candidates** (`next`, the program designer) is by `missed`, then `offset`, then `swings`, then
+`rebound`, then `effort`: an order the page and the AI read the same way from the scores they both see. No hidden
+weighted cost: neither surface is given a number the other is not.
 
-One number for ordering candidates (the program designer, section 7.3, and the order of *What you could do next*):
-the **cost** = missed + offset/tolerance × 0.1 + (overshoot + swings/10) × 0.1 + effort share at limit × 0.05, and
-infinite when not valid. It orders; it is never shown as a grade.
+### 4.6 The linear check (when the loop is linear)
 
-### 4.5 The linear check (when the loop is linear)
-
-When the design reduces to a stock (an integrator) with at most a `delay` before its valve, an ideal valve, and a
-`proportional` (with or without an `integral` summed into it), it is the textbook loop *K* e^(−θs)/s with P or PI,
-and `control/lti.py` says its **gain margin** and **phase margin** (`lti.margins`) and the gain where it would start
-to swing. Said in words beside the scores: *"gain margin 1.6: it would start to swing at a gain of about 6.3"*.
-Otherwise: *"not linear (a relay, a limit that is reached): judged by the bench alone"*. Optional in the build plan
-(stage 6).
+When the design is a stock (an integrator) with an ideal valve (with or without `dead-time`), and a `proportional`
+(with or without one `integral` summed in), it is *k* e^(−θs)/s with P or PI, sampled every T = `every`, and
+`control/lti.py` gives its gain and phase margins and the gain where it starts to swing. It holds **only on the
+violating side** (above a ceiling), and is said so: *"while the queue is over its ceiling: gain margin 1.6, it would
+start to swing at a gain of about 6; below the ceiling the valve is off and the loop is not linear"*. Otherwise:
+*"not linear (a relay, a limit that is reached): judged by the test alone"*. Stage 6, optional.
 
 ---
 
-## 5. A design, written
+## 5. A loop design, written
 
-### 5.1 The design file
+### 5.1 The file
 
-A design at any step is **ordinary model YAML** (the keys the model uses, checked by the same compiler) plus one key
-of its own, `bench:`, taken off before compiling. The record holds every step's YAML (section 6); ergostat also
-writes the current step to `loop-designs/NAME.yaml` in the project, so the owner can read and edit it in their editor.
+A loop design at any step is **ordinary model YAML** under one top key of its own, plus three design-only keys:
 
-The canonical starting design for a ceiling on a stock, as `ergostat design new tonight --goal queue-short` writes it
-for the example (section 12):
+- `loop-design: NAME` in place of `name:` (so the file is never a model: `spec.read` refuses an unknown top key, and
+  no `include:` glob or snapshot takes it for one);
+- `test:` (4.4), `reality:` (4.3), `stand-ins:` (section 8): taken off before compiling, never adopted.
+
+ergostat writes the current step to `loop-designs/NAME.loop-design.yaml` in the project for the owner to read and
+edit; the record stays the truth (6.3). The folder is never read by `check`, `run` or `include:` (a test).
+
+The canonical starting design for a ceiling on a stock, as `ergostat loop-design new tonight --goal queue-short`
+writes it for the example (section 12):
 
 ```yaml
-# loop-designs/tonight.yaml: step 0, the canonical loop (controller, valve, process, sensor)
-name: tonight
+# loop-designs/tonight.loop-design.yaml: step 0, the canonical loop (controller, valve, process, sensor)
+loop-design: tonight
 stocks:
-  queue: {unit: items, initial: 4, sensor: {manual: true}}      # the process: a stock integrates its flows (1/s)
+  queue: {unit: items, initial: 4, sensor: {manual: true}}       # the process: a stock integrates its flows (1/s)
 flows:
-  arrivals: {to: queue, rate: 4}                                   # the disturbance d: no valve moves it
-  served: {from: queue}                                            # the valve's flow
+  arrivals: {to: queue, rate: 4}                                    # the disturbance d: no valve moves it
+  served: {from: queue}                                             # the valve's flow
 goals:
-  queue-short: {stock: queue, hold: "<= 10", tolerance: 1}         # r: what the loop keeps
+  queue-short: {stock: queue, hold: "<= 10", tolerance: 1}          # r: what the loop keeps
 blocks:
-  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer}   # the controller: Kp
-  reviewer: {type: program, run: "true", out: flow.served,
-             description: "the valve: an ideal reviewer, it reviews at the rate it is told"}
-bench:
+  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer,
+         description: "the controller: Kp, items an hour per item over the ceiling"}
+  reviewer: {type: person, ask: "Review the queue at the rate the desk tells you (ERGOSTAT_COMMAND, items an hour).",
+             out: flow.served, description: "the valve: the reviewers"}
+test:
   length: 12h
   every: 5m                    # the sensor's period: the controller is passed once a reading
   setpoint: {queue-short: [[0, 10], [3h, 6]]}
   inputs: {arrivals: [[0, 4], [6h, 8], [9h, 4]]}
+reality: {}                    # the ideal valve: it does what it is told, at once
 ```
 
-`bench:` keys: `length` (a duration), `every` (a duration), `setpoint` (goal → `[[at, value], ...]`), `inputs` (flow
-→ `[[at, rate an hour], ...]`), `noise` (`{FLOW: share, seed: N}`). Any left out takes the default of 4.3.
-
-The model this was made from was checked with `ergostat check` while writing this proposal (the example's model,
-section 12, compiles with these keys).
+`--valve person|ai|program` sets the canonical valve's kind (default `person`); a design reduced from the model keeps
+the model's own block, with its kind. The two-sided `integral` form with no leak and a person as the valve (5.2's
+`add-integral`) was compiled with `ergostat check` while revising this proposal: no error.
 
 ### 5.2 The moves
 
-A fixed catalogue, each a function that takes the design and returns the design after (YAML in, YAML out), with its
-words. Two kinds, said apart on the page:
+Each move is a function, YAML in, YAML out, with its words and its kind:
 
-- **design** moves are choices: what the designer could build.
-- **reality** moves put in a truth of the world the design must cope with (a dead time, a most the valve can do,
-  noise). They do not make the loop better; they make the test truer. A designer adds them early.
+- **design** moves change the loop (the blocks, goals, stocks and flows): what the designer builds and could adopt;
+- **reality** moves change only `reality:`: a truth the design must cope with. They start a new epoch.
 
-| Move | Kind | What it writes (YAML) | When a designer reaches for it |
+**In the prototype** (stages 2 and 3):
+
+| Move | Kind | What it writes | When a designer reaches for it |
 |---|---|---|---|
-| `tune BLOCK.KEY=V` | design | changes one key of one block (`gain`, `max`, `min`, `until`, `delay`, `limits`, `leak`, `alpha`, `rate`) | always first: the cheapest change. Candidates offered: × 2, ÷ 2, × 1.5, ÷ 1.5 of each number |
-| `add-integral BLOCK` | design | a setting stock `BLOCK-base` and its two-way flow `BLOCK-base-moves`; an `integral` on the same goal (`out: flow.BLOCK-base-moves`, `leak: 0.1`, `base: 0`, its gain's sign from the valve's direction); an `expr` Σ (`in: {p: block.BLOCK, i: stock.BLOCK-base}`, `expr: "p + i"`) put between BLOCK and what it commanded | P leaves an offset under a steady load (y = r + d/*K*ₚ); integral action removes it |
-| `add-limit BLOCK max=N` | reality | a `limit` (`in: block.BLOCK`, `max: N`) between BLOCK and what it commands | the valve has a most it can do: 3 reviewers × 3 an hour = 9 |
-| `add-rate-limit BLOCK rate=N` | reality | a `limit` with `rate: N` (most change an hour) | the valve cannot change fast (hiring) |
-| `add-delay BLOCK delay=D` | reality | a `delay` (`delay: D`) between BLOCK and what it commands | the action takes time to start: a dead time, the classic cause of swinging |
-| `smooth-measurement T` | design or reality | an auxiliary `GOALPART-seen` with `equation: "SMOOTH(stock.X, T)"` and `driven-by: [+stock.X]`; the goal moved onto it | a noisy reading (design), or a sensor that is late (reality) |
-| `add-feedforward FLOW gain=K` | design | an `expr` Σ adding `K × flow.FLOW` (the disturbance, measured) to the command | act on the arrivals before the queue grows: two sensors mixed with a summer |
-| `use-onoff until=V capacity=C` | design | replaces the controller with an `onoff` (`until:` its release point: the relay with hysteresis) and an `expr` `a * C` | the simplest controller: on above the ceiling, off once back under `until` |
-| `add-outer-loop GOAL-SPEC` | design | a new goal (on an auxiliary or another stock, e.g. `wait-short: {auxiliary: wait, hold: "<= 2"}` with the auxiliary's equation) and an `integral` whose `out:` is the inner goal (a cascade: the outer loop moves the inner loop's setpoint) | a second loop over this one: keep the wait short by moving the queue's ceiling |
-| `add-inner-loop` | design | the valve wrapped in its own loop: a goal on the valve's flow (`flow: served, hold: ">= ..."`), the controller now setting that goal (`out: goal.served-rate`), an `integral` on it moving a setting the valve's flow equation reads | a part with its own loop (hierarchical control). Stage 6, optional |
-| `remove BLOCK` | design | the block taken out; what it read now goes to what it commanded (a chain closes up); a setting stock it alone used goes with it | undo a part's effect, or reduce |
-| `connect A B` / `disconnect A B` | design | `out:` and `in:` changed | free wiring, from the CLI and YAML (not offered as page buttons in the prototype) |
-| `reduce` | design | everything but the goal's controller, valve, process stock with its flows, and sensor taken out, in one step | the primitive form of any design (section 6) |
-| `expand` | design | the next part a reduction took out, put back | section 6 |
-| `edit` | design | the whole design replaced by the file's YAML (`loop-designs/NAME.yaml` as edited, or `--file`) | anything the catalogue does not do |
-| `back-to N` | design | the design as it was at step N, as a new step (nothing is deleted) | undo, kept in the record |
+| `tune BLOCK.KEY=V` | design | one key of one block (`gain`, `max`, `min`, `until`, `delay`, `limits`, `alpha`, `rate`) | always first. Candidates: × 2 and ÷ 2 of the gain only, plus `tune-simc` |
+| `tune-simc [tc=D]` | design | from `tuning.simc`, the process taken as an integrator *k* = 1 item per item-an-hour with θ = the reality's `dead-time` + `every`/2: P only, Kc = 1/(*k*(τc + θ)), as the proportional's `gain`; with an integral present, also its gain from τI = 4(τc + θ) (the mapping below) | the move a control engineer reaches for: one good answer with its rule said, instead of guessing |
+| `add-integral BLOCK [ti=D]` | design | a setting stock `BLOCK-base`, its two-way flow `BLOCK-base-moves`, an `integral` on the same goal (`out: flow.BLOCK-base-moves`, **no `leak:`**, `limits: [0, M]` with M the proportional's `max` or the valve's `most`: anti-windup), an `expr` Σ (`in: {p: block.BLOCK, i: stock.BLOCK-base}`, `expr: "p + i"`) between BLOCK and what it commanded | P leaves an offset under a steady load (y = r + d/*K*ₚ); integral action removes it, to within the tolerance (an integral does not step inside its deadband, the goal's tolerance) |
+| `add-limit BLOCK max=N [rate=R]` | design | a `limit` block after BLOCK (a clamp the engine runs); also sets every integral's `limits` upper bound to N (anti-windup) | the designer chooses a most to ask for |
+| `add-delay BLOCK delay=D` | design | a `delay` block after BLOCK | a deliberate wait (rarely good: it shows why) |
+| `use-onoff until=V capacity=C` | design | the controller replaced by an `onoff` (the relay with hysteresis) and an `expr` `a * C` | the simplest controller |
+| `remove BLOCK` | design | the block out; what it read goes to what it commanded; a setting stock only it used goes with it | undo a part's effect |
+| `dead-time PART=D`, `most PART=N`, `ramp PART=R`, `sensor-lag PART=D`, `noise FLOW=S` | reality | one entry of `reality:` | the agent takes time to start; has a most; cannot change fast; the reading is late; the load is noisy |
+| `edit` | design, or reality if only `reality:`/`test:` changed | the whole design replaced by the file's YAML (or `--file`, or the MCP tool's `yaml`) | anything the catalogue does not do |
+| `back-to N` | as the steps it undoes | the design as at step N, as a new step (nothing deleted); its epoch is step N's | undo, kept in the record |
+| `reduce`, `expand` | design | section 8 | |
+
+**The integral's gain.** ergostat's `integral` steps `setting += gain × error` once a reading, every T; the textbook
+PI is u = Kc(e + (1/τI)∫e dt). So `gain = −Kc·T/τI` (negative: e is negative when the queue is over its ceiling and
+more serving is wanted; the sign is taken from the valve's direction, an outflow or an inflow). With Kc 2 an hour, τI
+2 h, T 5 m: gain −0.083. Said on the step: *"integral time 2 h (gain −0.083 a reading)"*.
+
+**Later, not in the prototype:** `add-feedforward` (it must add a sensor role on the disturbance, with its period
+and lag, which the test then samples and `adopt` carries: invariants 2 and 7), `smooth-measurement` (a design-side
+filter), `add-outer-loop` (a cascade) and `add-inner-loop`. Fixes 1 and 2 of 4.2 are what makes a cascade work, and
+they are built now; the moves wait.
 
 Every move is checked: the YAML after it compiles with no error (warnings allowed and listed), else the move is
 refused with the compiler's words and nothing is recorded. Names a move adds never collide (`desk-i`, `desk-i-2`).
 
 ---
 
-## 6. The design as an object, and its history
+## 6. The loop design as an object, and its history
 
 ### 6.1 The projection
 
 A built-in projection `ergostat.loop-design` (spec/ir.py `loop_design_kind`, registered in spec/compile.py as
-`steptest_kind` is), one item a design, `ergostat.loop-design/NAME`, folded from its events. Only ergostat writes
-them (`sealed`), on behalf of whoever made the step.
+`steptest_kind` is), one item a loop design, folded from its events, `sealed` (only ergostat writes them, on behalf of
+whoever made the step).
 
 | Event | Data | Moves the item to |
 |---|---|---|
-| `design.started` | `goal`, `from` (`canonical` or `model`: reduced from the model's goal), `bench`, `yaml` (step 0), `scores`, `by`, `rung` | `designing` |
-| `design.stepped` | `n`, `move` (`{op, args}`), `kind` (design or reality), `said` (the move in words), `why` (optional, the maker's reason), `by`, `rung`, `yaml` (the design after), `diff` (unified, against the step before), `scores`, `before` (the step before's scores), `verdict`, `verdict_said`, `notes` (the run's notes: ideal valve, stand-ins) | `designing` |
-| `design.adopted` | `n` (the step adopted), `change` (the `ergostat.model-change/ID` it made) | `adopted` |
-| `design.abandoned` | `by`, `why` | `abandoned` |
+| `loop-design.started` | `goal`, `from` (`canonical` or `model`), `yaml` (step 0), `scores`, `by`, `rung`, `path` (a reduction's expansion path) | `designing` |
+| `loop-design.stepped` | `n`, `move` (`{op, args}`), `kind` (design or reality), `epoch`, `said`, `why`, `by`, `rung`, `yaml` (after), `diff` (against the step before), `scores`, `before`, `verdict`, `verdict_said`, `notes` | `designing` |
+| `loop-design.adopted` | `n`, `change` (the `ergostat.model-change/ID`, stage 7) | `adopted` |
+| `loop-design.abandoned` | `by`, `why` | `abandoned` |
 
-Fields: `goal`, `from`, `step` (the newest n), `steps` (folded `append`, bounded at 200: each step's `n`, `said`,
-`kind`, `by`, `rung`, `verdict`, `verdict_said` and its scores, not its YAML), `best` (the n of the lowest cost so
-far), `scores` (the newest), `change`. Each step's YAML is read back from its own event (one item's events, by `n`).
-
-So the steps table on the page is `item ergostat.loop-design/$design | field steps | as table` (existing model-query
-steps), the design's events are on the Query page (`ergostat.loop-design/tonight`), and a design is listed with
-`projection ergostat.loop-design | items | as table`.
+Fields: `goal`, `from`, `step` (newest n), `epoch`, `steps` (folded `append`, bounded at 200: each step's `n`,
+`said`, `kind`, `epoch`, `by`, `rung`, `verdict`, `verdict_said` and its scores, not its YAML), `best` (the n of the
+best step **in the current epoch**, by 4.5's order), `scores`, `change`. Only steps made are recorded: the candidates
+`next` and `auto` try are never events.
 
 ### 6.2 Who made it, and its rung
 
-`by` is the agent: the owner on the page (`webaccess.who`, a person, rung 0) or at the CLI (`--by` else the owner),
-an AI agent through MCP or the CLI (`--by NAME`: an agent the model declares under `agents:` takes its kind's rung;
-an undeclared caller through MCP is "an AI agent (undeclared)", rung AI), ergostat's program designer (section 7.3:
-a program, rung program). Invariant 4: every step shows its maker's rung, never just "agent". So the record of a
-design is also the record of who designs well: the steps table can be read by rung.
+`by` is derived, never claimed:
 
-### 6.3 Replay
+- **the page**: the person signed in (`webaccess.who`); a public reader may not step (refused, as every write);
+- **MCP**: the agent the session declares (an agent under the model's `agents:` takes its kind's rung), else *"an AI
+  agent (undeclared)"*, rung AI;
+- **the CLI**: the owner (a person), unless `--by NAME` names an agent the model declares under `agents:`; any other
+  `--by` is refused;
+- **the program designer**: *"ergostat loop-design auto"*, a program.
 
-The record is the design: step N's YAML is in its event, its scores in its event and the fold. `ergostat design play
-tonight` prints each step's line, scores and a text sparkline of y; the page's steps table sets `$version` on a
-click and every panel redraws as it was at that step. Nothing is recomputed to replay (the scores are recorded); the
-plots are simulated again from the step's YAML (deterministic: the same YAML and bench give the same run), cached
-by (design, n).
+Invariant 4: every step shows its maker's rung, never just "agent". The record of a design is also the record of who
+designs well, by rung.
+
+### 6.3 Replay, and the file
+
+The record is the design: step N's YAML is in its event. `ergostat loop-design play NAME` prints each step's line,
+its scores and a text sketch of y; the page's steps table sets `$version` and every panel redraws as it was. Plots
+are tried again from the step's YAML (the same YAML and test give the same run), cached by (design, n). `show` says
+when the file differs from the newest step (*"edited since step 4: `ergostat loop-design step NAME edit` records
+it"*).
 
 ---
 
 ## 7. The ways to make a step
 
-All four go through one function, `design.step(p, name, move, args, by, why)`: apply the move, compile, simulate,
-score, judge, record `design.stepped`, rewrite `loop-designs/NAME.yaml`.
+All go through one function, `loopdesign.step(p, name, move, args, by, why)`: apply the move, compile, run the test,
+score, judge, record `loop-design.stepped`, rewrite the file. **One verb set on every surface:**
 
-### 7.1 The CLI (the owner, and any agent with a shell)
+| Verb | CLI | MCP tool | Page |
+|---|---|---|---|
+| new | `loop-design new NAME --goal G [--reduce] [--valve KIND]` | `loop_design_new` | the list page's **New** (goal and name typed) |
+| list | `loop-design list` | `loop_design_list` | the list page |
+| show | `loop-design show NAME [--step N] [--json]` | `loop_design_show` | the page itself |
+| next | `loop-design next NAME [--part BLOCK]` | `loop_design_next` | *What you could do next* |
+| step (any move, any arguments) | `loop-design step NAME MOVE [ARGS] [--why]` | `loop_design_step {name, move, args, why}` | **Make this step** on a candidate, or the move typed in the CLI's words |
+| edit | `loop-design step NAME edit [--file]` | `loop_design_step` with `move: edit, yaml` | not on the page in the prototype: a YAML editor would be a new component; the page says *"edit the file, or ask through the CLI"* |
+| back | `loop-design back NAME N` | `loop_design_back` | a step's **Back to this step** |
+| reduce, expand | `loop-design step NAME reduce`, `loop-design expand NAME` | `loop_design_step` with `move: reduce`, `loop_design_expand` | **Put back the next part** |
+| play | `loop-design play NAME` | `loop_design_play` | the steps table and the small multiples |
+| auto | `loop-design auto NAME [--steps N]` | not a tool: an AI designs by stepping | not on the page in the prototype |
+| adopt | `loop-design adopt NAME --print` (stage 7: as a model change) | **none**: adopting adds roles to the model, which is designing the system, the owner's or the Supervisor's (invariant 3) | not in the prototype |
 
-```sh
-ergostat design new NAME --goal GOAL [--reduce]      # step 0: canonical for GOAL, or GOAL's loop reduced from the model
-ergostat design list
-ergostat design show NAME [--step N] [--json]         # YAML, the loop row in text, scores, verdict, notes
-ergostat design next NAME [--part BLOCK] [--json]     # the candidate moves, each simulated: what each would change
-ergostat design step NAME MOVE [ARGS...] [--why TEXT] [--by AGENT]
-ergostat design step NAME tune desk.gain=4
-ergostat design step NAME add-delay reviewer delay=15m
-ergostat design step NAME edit                        # records your edits to loop-designs/NAME.yaml as a step
-ergostat design back NAME N                           # back-to N, as a new step
-ergostat design expand NAME                           # the next part the reduction took out
-ergostat design auto NAME [--steps 5]                 # the program designer (7.3)
-ergostat design play NAME                             # every step, in order
-ergostat design adopt NAME [--step N]                 # offer it to the model (section 10)
-```
+Each step an AI makes is tried and judged before its answer comes back, so it designs by the loop a person does. The
+answers carry the scores and verdict in words and numbers, the same as the page shows.
 
-`show` warns when `loop-designs/NAME.yaml` differs from the record's newest step ("edited since step 4: `ergostat
-design step NAME edit` records it").
-
-### 7.2 An AI agent, through MCP
-
-Five tools in `ergostat/mcp.py` `TOOLS`, each the CLI's function with JSON out:
-
-- `design_show {name, step?}` → YAML, scores, verdict, notes, the loop in words;
-- `design_next {name, part?}` → the candidates, each `{id, move, kind, said, scores, verdict, cost}`;
-- `design_step {name, move, args, why}` → the step recorded: its n, scores, verdict, notes; or the compiler's errors;
-- `design_back {name, n, why}`;
-- `design_new {name, goal, reduce?}`.
-
-Each step an AI makes is simulated and judged before its answer comes back, so it designs by the same loop a person
-does: look, choose, see the verdict, choose again. Its `why` is kept on the step. A Claude Code session given the
-example's `AGENT.md` (a short brief: the goal, the scores, "make one step at a time, say why, stop when two steps in
-a row are not better") designs `tonight-ai` with these tools; its steps are on the page beside the owner's.
-
-### 7.3 The program designer (a program, rung program)
-
-`ergostat design auto NAME --steps N` is a small greedy search, run only when asked (invariant 12): at each step it
-simulates every candidate `next` offers, makes the one with the lowest cost if it is better than now, and stops when
-none is, or after N steps. Recorded `by: ergostat design auto` (a program). It is the ladder in miniature: the same
-design work, done by a person, an AI agent and a program, each step recorded with its rung, so the owner can see
-where a program does as well as the AI.
-
-### 7.4 The page
-
-`answer: design`, an action set (the Bible's *actions are not queries*): POST `/api/design/NAME/VERB` with
-`{id, input}`. Verbs: `make` (a candidate's id), `back` (a step's n), `expand`, `reduce`. The page's maker is the
-person signed in (the owner). A public reader is refused, as every write.
+**The program designer** (`auto`, rung program, run only when asked: invariant 12) tries every **design** candidate
+`next` offers, makes the best by 4.5's order when it is better than now, and stops when none is, or after N steps. It
+never offers or makes a reality move, never `edit`s, never changes `test:`: it cannot make the test easier. Recorded
+`by: ergostat loop-design auto (program)`.
 
 ---
 
 ## 8. Reduce and expand an existing loop
 
-`ergostat design new backlog --goal backlog-low --reduce` reads the model's own loop for the goal (`Spec.loop`, the
-blocks between controller and valve in order, as `modelquery/control.loop_row` reads them) and writes:
+`ergostat loop-design new backlog --goal backlog-low --reduce` reads the model's own loop for the goal (`Spec.loop`,
+the blocks between controller and valve in order) and writes:
 
-- **step 0, the primitive**: the goal; its stock with every flow (an input's `rate:` its mean over the last day of
-  the record where it has one, else its declared `rate:`, else 1, said); the controller kept as written when it is a
-  built-in; **a stand-in** when the controller is a machine block (a person, an AI agent, a program deciding): a
-  `proportional` whose gain is the block's identified law (`blockmodels`, form `law`) when there is one, else 1, its
-  `description` saying "stand-in for BLOCK (AI agent): the bench cannot run an agent"; the valve (the model's machine
-  block, its flow, ideal unless its flow has an equation); the sensor (`manual: true`, `bench.every` its period).
-- **the expansion path**, recorded on `design.started` as `path`: each part the reduction left out, in the order the
-  loop runs (for the example's backlog loop: `lim` the `limit`, then `dl` the `delay`), each a move (`add-limit pctl
-  max=3`, `add-delay lim delay=15m`) with the model's own values.
+- **step 0, the primitive**: the goal; its stock with every flow (an input at its **declared** `rate:`, else 1, said:
+  no record is read in the prototype); the controller as written when it is a built-in; the valve (the model's own
+  machine block with its kind, its flow; form `equation` when its flow has one, else `command`, the ideal assumption,
+  said); the sensor (`manual: true`, `every` its period).
+- **a machine block that both decides and moves the flow** (an AI or person block with `out: flow.X` and a goal): one
+  part, never split into a controller and a valve. It is run by its declared law (`law:` params, `BlockModel` form
+  `law`: *declared*, never identified) when it has one; otherwise the test cannot run it, and `new` says so and offers
+  `--stand-in`: a `proportional` (gain 1) in front of it, ideal. Every stand-in is listed in the YAML under
+  `stand-ins:` with its basis (*"stand-in for triage (AI agent): the test cannot run an agent; gain 1, a guess"*):
+  invariant 11 in the file, not only in notes; never adopted.
+- **the expansion path**, on `loop-design.started` as `path`: each built-in the reduction left out, in the loop's
+  order, as a design move with the model's own values (the example's backlog loop: `add-limit pctl max=3`, then
+  `add-delay lim delay=15m`). These are controller-side blocks the owner wrote (a clamp and a wait the engine runs),
+  so they are design moves and adoptable, not reality.
 
-`ergostat design expand backlog` (and the page's **Put back the next part**) makes the next one, simulated and
-judged like any step: the owner watches what each part of their real loop does to its behaviour. `reduce` on any
-design makes its primitive form in one step.
-
-A reduction never changes the model. What it could not carry (a machine block's runs, items, leases) is said in its
-notes, never silently dropped.
+`expand` makes the next one, tried and judged like any step. A reduction never changes the model; what it could not
+carry (a block's runs, items, leases) is said in its notes. Identified values (a valve's dead time from the record,
+its 95th-percentile rate as `most`) are later, once reduce reads the record; then they come in as reality steps,
+marked identified with their basis.
 
 ---
 
-## 9. The page (configuration only)
+## 9. The page (configuration only; the mockup pending the owner's approval)
 
-A page `loop-design` at `/loop-designs/NAME` and a list page `loop-designs` at `/loop-designs`, in
-`ergostat/web/ui/src/lib/designs/current.json` (and `slice-view.json`'s address binding). Variables: `version`
-(`values: none`, `default: latest`, title "Step": set by a click on a step); `part` (`values: none`: set by a click on
-a block). The address binds `$design` (the name) and `$slice` (`goal G`, G the design's goal). Every model query on
-the page carries `design: $design, version: $version` beside `model:` (the binding of the Bible proposal), so the
-model query is asked of the design at that step, never of the model.
+**Its address.** No new default dashboard and no reserved name: a loop design is an item of the built-in
+projection `ergostat.loop-design`, at the address `spec/routes.py` already gives a built-in projection's item, and
+the projection carries its own `dashboards: {list: loop-designs, show: loop-design}` (the mechanism `lib/pages.ts`
+names: "a projection's own `dashboards: list:` and `show:`"), so its list and its show page are those two dashboards in
+`lib/designs/current.json`. The builder reads the exact address from `/api/route-table` and puts it in the README; a
+routes test checks it. On the show page `$item` is the design's id; the page binds `$design` from it and `$slice` to
+`goal G` (its goal), as the item page binds its own.
 
-### 9.1 The mockup (text)
+**Variables:** `version` (`values: none`, `default: latest`, title "Step"); `part` (`values: none`).
+
+### 9.1 The mockup (text; pending approval)
 
 ```
 +--------------------------------------------------------------------------------------------------+
-| head (C8 document, fields): "tonight — designing queue-short's loop · step 4 of 6 · by the owner |
-|  (person) · mixed: the offset went from 1 to 0, it overshoots 12%"                                |
+| head (C8 document, fields; the item's own, no binding): "tonight: designing queue-short's loop ·  |
+|  step 4 of 6 · by the owner (person) · mixed: settles at its ceiling now, swings 4 times"         |
 +--------------------------------------------------------------------------------------------------+
 | 1  The loop (C10 diagram, layout: row)            | 2  How good it is (C1 table)                   |
-|  r → Σ → Kp → Σ → reviewer → Σ ← d → 1/s → y      |  score    now        step before              |
-|          ↑ Ki z/(z−1)          sensor ←           |  missed   21%        54%                      |
-|  click a block: sets $part                        |  offset   0          1 item                   |
-|                                                   |  swings   no         no                       |
+|  r → Σ → Kp → Σ → reviewer (person) → Σ ← d → 1/s |  score     now          step before           |
+|          ↑ Ki z/(z−1)                sensor ←     |  missed    21%          54%                   |
+|  click a block: sets $part                        |  offset    within       1 item over           |
+|                                                   |  one-sided: acts only above the ceiling       |
 +--------------------------------------------------------------------------------------------------+
-| 3  What it does on the bench (C3 time chart, mode: response, clock elapsed, before dashed)        |
-|   y, r with its band | e | u ; marks: "setpoint 10 → 6" at 3 h, "arrivals ×2" at 6 h, back at 9 h |
+| 3  What it does on the test (C3 time chart, mode: response, x: elapsed; the step before light ink)|
+|   y, r with its band | e | u ; marks: "ceiling 10 → 6" at 3 h, "arrivals ×2" at 6 h, back at 9 h  |
 +--------------------------------------------------------------------------------------------------+
-| 4  What you could do next (C1 table, answer: design; where part = $part when chosen)              |
-|  move                          kind     missed     offset    swings   [Make this step]            |
-|  Raise desk's gain 4 → 8       design   21 → 9%    0 → 0     no → yes [Make this step]            |
-|  The valve's most: 9 an hour   reality  21 → 32%   ...                [Make this step]            |
+| 4  What you could do next (C1 table, answer: loop-design)                    [move: ______ ] [Try]|
+|  move                          kind     missed     offset     swings                              |
+|  Raise desk's gain 4 → 8       design   21 → 9%    0 → 0      no → yes   [Make this step]         |
+|  Tune by SIMC (θ 17.5 m)       design   21 → 15%   0 → 0      no → no    [Make this step]         |
+|  The reviewers' most: 9/h      reality  the test gets harder             [Make this step]         |
 +--------------------------------------------------------------------------------------------------+
 | 5  The steps (C1 table; click sets $version)       | 6  The design at this step (C8 document,     |
-|  n  step                    by      rung   verdict |    YAML)                                      |
-|  0  canonical loop          owner   person —       |                                              |
-|  1  gain 2 → 8              owner   person better  |                                              |
+|  n  step              by      rung    epoch verdict|    code)                                      |
+|  0  canonical loop    owner   person  1     —      |                                              |
+|  1  gain 2 → 8        owner   person  1     better |                                              |
+|  2  15 m start        owner   person  2     harder |                                              |
 +--------------------------------------------------------------------------------------------------+
 | 7  Every step (C3 time chart, repeat: {by: steps}, y and r only, small multiples, 6 to a row)     |
 +--------------------------------------------------------------------------------------------------+
@@ -431,7 +472,7 @@ model query is asked of the design at that step, never of the model.
 +--------------------------------------------------------------------------------------------------+
 ```
 
-### 9.2 The panels (as they go in the design's JSON)
+### 9.2 The panels (a sketch: each is run through `spec/dashboards.py` when built, and changed where it says no)
 
 ```yaml
 title: A loop design
@@ -439,11 +480,10 @@ variables:
   version: {values: none, default: latest, title: Step}
   part: {values: none, title: Part}
 panels:
-  - id: head
+  - id: head                    # the item's own fields: no design binding (a scratch project has no record)
     kind: document
-    query: {model: "item ergostat.loop-design/$design | show name, goal, step, verdict said, by, rung | as document",
-            design: $design, version: $version}
-    draw: {format: fields, layout: row, kind: loop-design, name: name}
+    query: {model: "item $item | show name, goal, step, verdict said, by, rung | as document"}
+    draw: {format: fields, layout: row, name: name}
     says: ["Step {step}, by {by} ({rung}): {verdict said}", "Step {step}"]
   - id: loop
     name: The loop
@@ -456,26 +496,26 @@ panels:
     size: s
     query: {model: "$slice | simulate | scores | as table", design: $design, version: $version}
     draw: {columns: [{name: score}, {name: now, text: ["{said}"]}, {name: before, title: "step before"}], flex: now}
-  - id: bench
-    name: What it does on the bench
+  - id: test
+    name: What it does on the test
     size: full
     query:
       - {id: now, model: "$slice | simulate | show r, y, e, u | as series", design: $design, version: $version}
       - {id: before, model: "$slice | simulate before | show y, u | as series", design: $design, version: $version}
       - {id: marks, model: "$slice | simulate | marks | as table", design: $design, version: $version}
-    draw: {mode: response, series: {before: {dash: "4 3"}}, marks: {query: marks, label: said}}
+    draw: {mode: response, x: elapsed, series: {before: {ink: light}}, marks: {query: marks, label: said}}
     axis: share
   - id: next
     name: What you could do next
     size: full
-    query: {model: "$slice | candidates | where part = $part | as table", design: $design, version: $version}
-    draw: {answer: design, columns: [said, kind, missed, offset, overshoot, swings, verbs], emphasis: best,
+    query: {model: "$slice | candidates $part | as table", design: $design, version: $version}
+    draw: {answer: loop-design, columns: [said, kind, missed, offset, rebound, swings, verbs],
            empty: "No move left in the catalogue for this part."}
   - id: steps
     name: The steps
     size: m
-    query: {model: "item ergostat.loop-design/$design | field steps | as table"}
-    draw: {columns: [n, said, by, {name: rung, format: rung}, verdict], answer: design}
+    query: {model: "item $item | field steps | as table"}
+    draw: {columns: [n, said, by, {name: rung, format: rung}, epoch, verdict], answer: loop-design}
     on: {click: {set: version, from: n}}
   - id: yaml
     name: The design at this step
@@ -487,9 +527,9 @@ panels:
     panels:
       - id: strip
         size: s
-        repeat: {by: {model: "item ergostat.loop-design/$design | field steps | show n | as table"}}
+        repeat: {by: {model: "item $item | field steps | show n | as table"}}   # B9: its first column is $row
         query: {model: "$slice | simulate | show r, y | as series", design: $design, version: $row}
-        draw: {mode: response}
+        draw: {mode: response, x: elapsed}
   - row: The process
     collapsed: true
     panels:
@@ -499,68 +539,68 @@ panels:
         draw: {spark: level}
 ```
 
-`where part = $part` with `$part` unset keeps every row (as a variable `values: none` does today). The exact keys
-are checked by `spec/dashboards.py` when built; where an option above does not exist as written (a C10 click's
-`from:` column), the build makes the smallest change the Bible proposal names, or says so.
+`candidates $part` is the new step's own argument: an empty value means every part, defined by the step itself, not
+by how an unset variable filters. The binding stays per panel rather than once on the dashboard because the head and
+the steps must not carry it (they read the item from the record, which a scratch project does not have).
 
 ### 9.3 What the page needs that is not there yet
 
-All of it is in the Bible proposal, [loop-design.md](../bible/proposals/loop-design.md), and none of it is a new
-component or shape:
+All in the Bible proposal ([loop-design.md](../bible/proposals/loop-design.md)), reviewed there (its section 6):
 
 1. the **query binding** `design:` and `version:` beside `model:` (as `draft:` is), served by a scratch project
-   holding the design at that step (`spec/trying.py`'s pattern);
-2. the model-query expand steps **`simulate`** (`as series`: r, y, e, u, d and each stock's level over the bench,
-   with roles; `simulate before`: the step before's run), **`scores`** after `simulate` (`as table`), **`marks`**
-   after `simulate` (the bench's moments), and **`candidates`** (`as table`, with a `verbs` column and `part`);
-3. a series answer's **`clock: elapsed`**: times in seconds from the bench's start, which C3 draws as elapsed time
-   (0 h, 3 h, 6 h) rather than clock times;
-4. the action set **`design`** in `spec/dashboards.py` `ANSWERS`, with `POST /api/design/NAME/VERB`.
+   holding the design at that step; without a binding, `simulate` and `candidates` answer empty, said;
+2. four model-query expand steps: `simulate` (and `simulate before`), `scores` and `marks` after `simulate`, and
+   `candidates [PART]`;
+3. C3 options: `x: elapsed` (an S1 answer whose x is a number of seconds, as frequency answers' x is a number of Hz,
+   drawn as elapsed time), and a series' `ink: light`;
+4. the action set `loop-design` in `spec/dashboards.py` `ANSWERS`, posting to `POST /api/loop-design/NAME/VERB`
+   (verbs `make`, `step` with a typed move, `back`, `expand`): a write endpoint a panel calls, named as such.
+
+The page is built in stage 4, after the Bible proposal's review (done by this workflow: its section 6).
+
+### 9.4 Screenshots
+
+At 1280 wide, light and dark, beside the mockup: the example's `tonight` (on a copy of `examples/loop-design`), and a
+design reduced from one goal of a copy of `examples/aws-sim` (`loop-design new x --goal G --reduce`, AI off), to show
+the page works on a real model's loop, as CLAUDE.md asks.
 
 ---
 
 ## 10. Adopting a design
 
-`ergostat design adopt NAME [--step N]` turns the design's blocks (and the stocks, flows and goals it added) into a
-change to the model: the YAML diff between the model's loop and the design, made as an `ergostat.model-change` of kind
-`design` (its `made` event naming `ergostat.loop-design/NAME` and the step), so it goes where every model change goes:
-`modelwrite.write` (never a model with a new error), the Inbox for the owner, `accept:` as the model's policy says
-(a change of control: `accept: {control: auto}` or `accept: all` write it by policy). The design is then `adopted`.
-What a design cannot carry to the model (the bench, a stand-in for an agent) is never written: a stand-in is a
-design's, not the model's, and adopt says so.
+`ergostat loop-design adopt NAME [--step N] --print` prints the YAML of the design's blocks, and the stocks, flows and
+goals it added, as a diff against the model's loop, for the owner to paste. Never written: `test:`, `reality:`,
+`stand-ins:`. It warns when the target valve is a machine block that only gates (a `program` that ignores
+`ERGOSTAT_COMMAND`) and the design depends on the command's size: *"reviewer is told a rate; the design assumes it
+serves at that rate: make sure its ask or program reads ERGOSTAT_COMMAND"*.
 
-In the prototype adopt is **stage 7, if time allows**: otherwise `adopt --print` prints the YAML to paste and the
-owner pastes it (said in the README).
+Stage 7 (if time): adopt as an `ergostat.model-change` of kind `loop-design`, through `modelwrite.write` and the
+model's `accept:`; only the owner (CLI) or the Supervisor may adopt.
 
 ---
 
-## 11. The worked example, start to finish
+## 11. The worked example (illustrative numbers)
 
 The example model (section 12) is a review desk: items arrive (`arrivals`, about 4 an hour), wait in `queue`, and are
-reviewed (`served`). The owner wants the queue kept at 10 or under. Numbers below are from a rough hand simulation
-made while writing this proposal (the same bench, the controller passed every 5 minutes); the prototype's own numbers
-replace them, and the shape of the story is what matters.
+reviewed (`served`) by the reviewers (people). The owner wants the queue kept at 10 or under.
 
-| n | Step (move) | By | What the bench shows | Verdict |
+| n | Step (move) | Epoch | What the test shows (illustrative) | Verdict |
 |---|---|---|---|---|
-| 0 | `design new tonight --goal queue-short`: P with gain 2, ideal reviewer | owner (person) | the queue settles at 12, not 10: a proportional controller leaves an **offset** under a steady load (y = r + d/*K*ₚ = 10 + 4/2); missed 85% of the bench | — |
-| 1 | `tune desk.gain=8` | owner | offset ½ item; missed 2% | better |
-| 2 | `add-delay desk delay=15m` (reality: a reviewer takes 15 minutes to pick up) | owner | now it **swings**: 5 crossings of the setpoint between 6 h and 9 h, the queue between 4 and 9; missed 26%. The linear check: *K*θ = 8 × ¼ h = 2, past π/2: the textbook limit for an integrator with dead time | worse (the truth is harder) |
-| 3 | `tune desk.gain=4` | owner | the swinging stops (*K*θ = 1), but the offset is back: 4/4 = 1 item, and 2 when arrivals double; missed 54% | mixed |
-| 4 | `add-integral desk` | owner | the offset goes where the load is steady; missed about 21%; a slight overshoot after the arrivals step | mixed (better offset, more overshoot) |
-| 5 | `add-limit desk max=9` (reality: 3 reviewers × 3 an hour) | owner | at its limit while arrivals are doubled; the queue still recovers after 9 h | worse |
-| 6 | `design auto tonight --steps 3` | ergostat design auto (program) | tries every catalogue move from step 5, makes the best (say, a smaller integral gain), stops when none is better | better |
+| 0 | `new tonight --goal queue-short`: P, gain 2, the ideal valve | 1 | the queue settles at 12, not 10: P leaves an **offset** under a steady load (y = r + d/*K*ₚ = 10 + 4/2) | — |
+| 1 | `tune desk.gain=8` | 1 | settles half an item over: within the tolerance | better |
+| 2 | `dead-time reviewer=15m` (reality: a reviewer takes 15 minutes to pick up) | 2 | it **keeps swinging**: *K*θ = 8 × ¼ h = 2, past π/2, the textbook limit for an integrator with dead time (sampling adds T/2 more) | the test got harder |
+| 3 | `tune desk.gain=4` | 2 | swings die out (*K*θ about 1.2 with sampling), but the offset is back: 1 item, 2 under the doubled load | mixed |
+| 4 | `tune-simc` then `add-integral desk ti=2h` (SIMC: τc = θ = 17.5 m, Kc ≈ 1.7, τI ≈ 2.3 h) | 2 | slower, no swing, settles within the tolerance under the steady load and under the doubled one. After the load falls at 9 h the integral holds (a ceiling's error is 0 below it): u stays high and the queue empties: said | better (then better) |
+| 5 | `most reviewer=9` (reality: 3 reviewers × 3 an hour) | 3 | at its most while arrivals are doubled; the integral's limits keep it from winding up; recovers after 9 h | the test got harder |
+| 6 | `auto tonight --steps 3` | 3 | tries every design candidate from step 5, makes the best, stops when none is better; never touches `reality:` | better, or "nothing better: stopped" |
 
-Then the reduce-and-expand path on the model's own backlog loop (`pctl` → `lim` → `dl` → `clerk`):
+Then reduce and expand on the model's own backlog loop (`pctl` → `lim` → `dl` → `clerk`):
 
 ```sh
-ergostat design new backlog --goal backlog-low --reduce   # step 0: pctl → clerk, the limit and delay left out
-ergostat design expand backlog                             # step 1: the limit back: max 3 an hour
-ergostat design expand backlog                             # step 2: the 15-minute delay back: watch it start to swing
+ergostat loop-design new backlog --goal backlog-low --reduce   # step 0: pctl → clerk; lim and dl left out
+ergostat loop-design expand backlog                             # step 1: the limit back: max 3 an hour
+ergostat loop-design expand backlog                             # step 2: the 15-minute delay back: watch it swing
 ```
-
-And an AI agent's design, beside the owner's: `tonight-ai`, made by a Claude Code session through the MCP tools
-with `AGENT.md` as its brief (optional, live AI, section 14).
 
 ---
 
@@ -568,43 +608,47 @@ with `AGENT.md` as its brief (optional, live AI, section 14).
 
 ```
 examples/loop-design/
-  README.md            # the commands of section 1 and 11, what to look at, what each score means, cost: none
-  ergostat.yaml        # the review desk (below): runs with `ergostat run --foreground`, no AI, no collectors
-  AGENT.md             # the brief for an AI agent designing through MCP (optional)
-  loop-designs/        # empty until `ergostat design new`; the steps' current YAML lands here
+  README.md            # the commands of sections 1 and 11, the page's address, what each score means, the ideal
+                       # valve's assumption in plain words, cost: none
+  ergostat.yaml        # the review desk (below)
+  AGENT.md             # a brief for an AI agent designing through MCP (optional)
+  loop-designs/        # empty until `loop-design new`
 ```
-
-`ergostat.yaml` (checked with `ergostat check` while writing this proposal: it compiles; its notes are craft notes,
-not errors):
 
 ```yaml
 name: review-desk
 purpose: A review desk and a backlog, to design loops on step by step (docs/proposals/designing-loops-step-by-step.md)
 stocks:
-  queue: {unit: items, initial: 4, sensor: {manual: true}}
-  backlog: {unit: items, initial: 2, sensor: {manual: true}}
+  queue: {unit: items, initial: 4, sensor: {manual: true}, description: "items waiting for review"}
+  backlog: {unit: items, initial: 2, sensor: {manual: true}, description: "items waiting to be filed away"}
 auxiliaries:
-  wait: {unit: h, equation: "ZIDZ(stock.queue, flow.served)", driven-by: [+stock.queue, -flow.served]}
+  wait: {unit: h, equation: "ZIDZ(stock.queue, flow.served)", driven-by: [+stock.queue, -flow.served],
+         description: "how long an item waits, by Little's law"}
 flows:
-  arrivals: {to: queue, rate: 4}
-  served: {from: queue}
-  filed: {to: backlog, rate: 3}
-  cleared: {from: backlog}
+  arrivals: {to: queue, rate: 4, description: "items arriving for review, about 4 an hour"}
+  served: {from: queue, description: "items reviewed"}
+  filed: {to: backlog, rate: 3, description: "items to file, about 3 an hour"}
+  cleared: {from: backlog, description: "items filed away"}
 goals:
-  queue-short: {stock: queue, hold: "<= 10", tolerance: 1}
-  backlog-low: {stock: backlog, hold: "<= 5"}
+  queue-short: {stock: queue, hold: "<= 10", tolerance: 1, description: "at most 10 waiting"}
+  backlog-low: {stock: backlog, hold: "<= 5", description: "at most 5 to file"}
 blocks:
-  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer}
-  reviewer: {type: program, run: "true", out: flow.served, description: "reviews the queue (the valve)"}
-  pctl: {type: proportional, goal: backlog-low, gain: 0.5, max: 8, out: block.lim}
-  lim: {type: limit, in: block.pctl, max: 3, out: block.dl}
-  dl: {type: delay, in: block.lim, delay: 15m, out: block.clerk}
-  clerk: {type: program, run: "true", out: flow.cleared, description: "clears the backlog (the valve)"}
+  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer,
+         description: "asks for more reviewing the further the queue is over 10"}
+  reviewer: {type: person, ask: "Review the queue at the rate the desk asks (ERGOSTAT_COMMAND, items an hour).",
+             out: flow.served, description: "the reviewers (the valve)"}
+  pctl: {type: proportional, goal: backlog-low, gain: 0.5, max: 8, out: block.lim,
+         description: "asks for filing the further the backlog is over 5"}
+  lim: {type: limit, in: block.pctl, max: 3, out: block.dl, description: "at most 3 an hour asked"}
+  dl: {type: delay, in: block.lim, delay: 15m, out: block.clerk, description: "the ask waits 15 minutes"}
+  clerk: {type: person, ask: "File the backlog at the rate asked (ERGOSTAT_COMMAND, items an hour).",
+          out: flow.cleared, description: "the clerk (the valve)"}
 ```
 
-The engine runs it with nothing to do: its sensors are manual, so no goal is judged and no block is commanded until
-someone records a reading (stage 5 checks `ergostat run --foreground` starts clean on a copy). The page is the point:
-`/loop-designs`.
+Each part has a `description:`, so the existing tests that run every example (`tests/test_dynamics_view.py`'s
+`examples/**/ergostat.yaml`, `tests/test_graph_cli_web.py`) take it without new craft-note failures; stage 5 runs
+them. The engine runs it with nothing to do: its sensors are manual and its valves are people, asked only when a
+reading puts a goal off (stage 5 checks `ergostat run --foreground` starts clean on a copy).
 
 ---
 
@@ -612,128 +656,196 @@ someone records a reading (stage 5 checks `ergostat run --foreground` starts cle
 
 | File | New or changed | What |
 |---|---|---|
-| `ergostat/design/__init__.py` | new | `new`, `step`, `show`, `next_moves`, `back`, `expand`, `auto`, `play`, `adopt`: the one place every surface calls |
-| `ergostat/design/file.py` | new | split `bench:` from the model YAML; compile (`spec.read` on a scratch folder); the bench's defaults |
-| `ergostat/design/bench.py` | new | the simulation (4.1, 4.2): `_Stepper` for the process, `Shadow` for the controller, the valve rule, the inputs and setpoints by time; a `Run` of every signal over the bench |
-| `ergostat/design/scores.py` | new | the scores, the verdict, the cost (4.4); the linear check (4.5, stage 6) |
-| `ergostat/design/moves.py` | new | the catalogue (5.2): each move YAML → YAML, its words, its kind; `candidates` |
-| `ergostat/design/reduce.py` | new | the reduction and its expansion path (section 8) |
-| `ergostat/design/record.py` | new | the events and the fold's reading; writing `loop-designs/NAME.yaml` |
-| `ergostat/spec/ir.py`, `ergostat/spec/compile.py` | changed | `LOOP_DESIGN = "ergostat.loop-design"`, `loop_design_kind()`, registered |
-| `ergostat/cli/design.py`, `ergostat/cli/__init__.py` | new, changed | `ergostat design ...` (7.1) |
-| `ergostat/mcp.py` | changed | the `design_*` tools (7.2) |
-| `ergostat/modelquery/rows.py`, `parse.py`, `complete.py` | changed | the expand steps `simulate`, `simulate before`, `scores`, `marks`, `candidates` |
-| `ergostat/query/` (the model source) and `ergostat/spec/dashboards.py` | changed | the `design:` / `version:` binding, checked as `draft:` is; `ANSWERS += ("design",)` |
-| `ergostat/web/design_api.py`, `ergostat/web/server.py` | new, changed | `POST /api/design/NAME/VERB` |
-| `ergostat/web/ui/src/lib/designs/current.json`, `slice-view.json`, the router (`lib/hrefs.ts`) | changed | the two pages and their addresses |
-| `ergostat/web/ui/src/...` time chart (`lib/timechart.ts`) | changed | `clock: elapsed`: the axis in elapsed time |
-| the table's answer (C1) | changed only if needed | the `design` set's verbs posted as `inbox` and `control` are |
-| `docs/SPEC.md` | changed | a section *Designing a loop*: the file, the bench, the moves, the events |
+| `ergostat/numbers/closedloop.py` | changed | 4.2's three fixes; `every` on `_Control` |
+| `ergostat/numbers/blockmodels.py` | changed | form `command` with `dead-time`, `most`, `ramp` |
+| `ergostat/loopdesign/file.py` | new | read and write the file; split `loop-design:`, `test:`, `reality:`, `stand-ins:`; compile; the test's defaults |
+| `ergostat/loopdesign/test.py` | new | `TestControl` and the synthetic grid: a thin adapter over `closed()` |
+| `ergostat/loopdesign/scores.py` | new | 4.5's scores per kind of goal, the verdict, the epochs, the order |
+| `ergostat/loopdesign/moves.py` | new | 5.2's prototype moves; `candidates` |
+| `ergostat/loopdesign/reduce.py` | new | section 8 |
+| `ergostat/loopdesign/__init__.py`, `record.py` | new | `new`, `step`, `show`, `next_moves`, `back`, `expand`, `auto`, `play`, `adopt --print`; events and the file |
+| `ergostat/spec/ir.py`, `compile.py` | changed | `LOOP_DESIGN`, `loop_design_kind()` with its `dashboards: {list, show}`, registered |
+| `ergostat/cli/loopdesign.py`, `cli/__init__.py` | new, changed | `ergostat loop-design ...` |
+| `ergostat/mcp.py` | changed | the `loop_design_*` tools |
+| `ergostat/modelquery/rows.py`, `parse.py`, `complete.py` | changed | `simulate`, `simulate before`, `scores`, `marks`, `candidates` |
+| `ergostat/query/engine.py`, `spec/dashboards.py` | changed | the `design:` / `version:` binding (and its cache key); `ANSWERS += ("loop-design",)` |
+| `ergostat/web/loopdesign_api.py`, `web/server.py` | new, changed | `POST /api/loop-design/NAME/VERB` |
+| `ergostat/web/ui/src/lib/designs/current.json` | changed | the dashboards `loop-designs` and `loop-design` |
+| `ergostat/web/ui/src/lib/timechart.ts` and C3's series drawing | changed | `x: elapsed` (axis, readout, crosshair; `SHARED_AXIS` kept to panels of the same clock) and `ink: light` |
+| `docs/SPEC.md`, `NOTES.md` | changed | a section *Designing a loop*; the words of section 2, built as a prototype ahead of approval |
+| `docs/stories/15-designing-a-loop-step-by-step.md` | new (with this revision) | the user story |
 | `examples/loop-design/` | new | section 12 |
-| `NOTES.md` | changed | one line: *design*, *bench*, *step*, *move* in these meanings, built as a prototype ahead of approval |
 
-Nothing in the engine changes: a design is never run by the engine, only simulated.
+The engine itself does not change; `closedloop` does (4.2), and every closed-loop projection gains the fixes.
 
 ---
 
 ## 14. Tests
 
-All with `ai: false`, no sleeps, each in seconds (targeted: `scripts/in_container.sh uv run python -m pytest -q
-tests/test_loop_design*.py`):
+All with `ai: false` or a fake AI, no sleeps, each in seconds (`scripts/in_container.sh uv run python -m pytest -q
+FILES`):
 
-- `tests/test_loop_design_bench.py`: the canonical loop on the default bench is deterministic (two runs equal); a P
-  loop on a stock settles at r + d/*K*ₚ within 2% (the textbook offset); doubling the gain halves the offset; a
-  `delay` with *K*θ past π/2 swings (`swings` growing), below 1 does not; an `integral` removes the offset; a `limit`
-  holds u at its most; the ideal valve never drains below 0; an `equation:` valve runs its equation only while
-  commanded; a cascade's outer `integral` moves the inner goal's setpoint over the bench.
-- `tests/test_loop_design_moves.py`: every move's YAML compiles with no error on the example's designs; `remove`
-  closes the chain; names never collide; a move that would not compile is refused and records nothing; `back-to`
-  equals the step's YAML.
-- `tests/test_loop_design_record.py`: `new` and three steps fold into one item with `steps` of 4, `best` and the
-  verdicts; a step's YAML read back from its event equals what was simulated; `by` and `rung` for the owner, a
-  declared AI agent and the program designer; `loop-designs/NAME.yaml` rewritten each step; an edit of it recorded
-  by `step edit` with its diff.
-- `tests/test_loop_design_reduce.py`: the example's backlog loop reduces to pctl → clerk, its path is `[limit,
-  delay]` with the model's values; expanding twice gives a design whose blocks equal the model's loop; a machine
-  controller becomes a stand-in, said.
-- `tests/test_loop_design_query.py`: `$slice | simulate | show r, y, e, u | as series` with the binding answers four
-  series with roles and `clock: elapsed`; `simulate before` at step 0 is empty and says so; `candidates` rows carry
-  `verbs`, `part`, `kind`; `scores` rows match `ergostat design show --json`.
-- `tests/test_loop_design_cli.py` and an MCP test: the commands of section 11 end to end in a temporary project; a
-  fake AI (a scripted list of `design_step` calls through the MCP handler) leaves its steps with `by` its agent.
-- The page: `tests/test_react_pages.py` gains `/loop-designs` and `/loop-designs/tonight` (renders with no page
-  errors); `npm run check` clean; `npm run build` committed.
-- `ergostat check` on `examples/loop-design` has no error (a test, as other examples have).
+- `tests/test_closedloop_control.py` (stage 1): an integral steps in `closed()`; a Σ reads the integral's setting, not
+  the stepped stock; a setting flow is never given a rate as an input; with `every` the command is a staircase; a
+  cascade's outer integral moves the inner goal's setpoint; without `every` the existing numbers hold (except as 4.2
+  says).
+- `tests/test_loop_design_test.py` (stage 1): the canonical loop's test is deterministic; P on a stock settles at r +
+  d/*K*ₚ within 2%; doubling the gain halves the offset; with `dead-time` and *K*θ past π/2 it keeps swinging to the
+  end (a bounded limit cycle, not growing), with *K*θ below 1 it does not; P + integral (no leak) settles within
+  the tolerance; `most` holds the flow at its most and the integral's limits stop wind-up; the `command` valve never
+  drains below 0; an `equation:` valve runs only while commanded; scores per `<=`, `>=`, `==`; no input: "not
+  tested".
+- `tests/test_loop_design_moves.py` (stage 2): each prototype move's YAML compiles with no error; `remove` closes the
+  chain; names never collide; a refused move records nothing; `back-to` equals step N's YAML; `tune-simc`'s gains
+  equal `tuning.simc`'s; reality moves change only `reality:`.
+- `tests/test_loop_design_record.py` (stage 3): new plus three steps fold into one item; epochs and `best` within the
+  epoch; a reality step's verdict is "the test got harder"; `by` derived for the CLI owner, a declared agent, an
+  undeclared MCP caller and `auto`; `--by` of an undeclared name refused; the file rewritten each step and `edit`
+  recorded with its diff; `check` and `run` ignore `loop-designs/`; `auto` never makes a reality move and records
+  only the steps made.
+- `tests/test_loop_design_reduce.py` (stage 3): the backlog loop reduces to pctl → clerk with path `[limit, delay]`;
+  expanding twice gives the model's blocks; a deciding-and-acting machine block stays one part; a stand-in is listed
+  under `stand-ins:`.
+- `tests/test_loop_design_cli.py`, an MCP test (stage 3): section 11's commands end to end in a temporary project; a
+  fake AI (scripted `loop_design_step` calls through the MCP handler) leaves its steps with its `by`.
+- `tests/test_loop_design_query.py` (stage 4): with the binding, `simulate | show r, y, e, u | as series` answers four
+  series with roles and a numeric x in seconds; without it, empty and said; `simulate before` at step 0 empty and
+  said; `candidates` rows carry `verbs`, `part`, `kind`; `scores` rows equal `show --json`'s; the route table gives
+  the design its address.
+- The page (stage 4): `tests/test_react_pages.py` gains the list and the show page; `npm run check`; `npm run build`.
 
-Live AI: none needed. If the builder wants one short live check of `AGENT.md` with the real Claude CLI (haiku, at most
-10 tool calls, about $0.20), it is allowed under the $3 cap and its cost said in the README; not required.
+Live AI: none needed. A short live check of `AGENT.md` with the real Claude CLI (haiku, at most 10 tool calls, about
+$0.20) is allowed under the $3 cap, its cost said in the README; not required.
 
 ---
 
-## 15. The build plan (one agent, about 4 hours)
+## 15. The build plan (one agent, about 6 hours)
 
-Each stage ends with its tests passing and a commit pushed (main always works).
+Each stage ends with its tests passing and a commit pushed, so main always works and the owner has something to run
+after each stage.
 
 | Stage | Time | Builds | Done when |
 |---|---|---|---|
-| 1 | 60 min | `design/file.py`, `bench.py`, `scores.py`: the bench simulation and scores on a YAML string; the example's `ergostat.yaml` and a `tests/fixtures/loop-design/` copy | `test_loop_design_bench.py` passes: offset, swinging, integral, limit, cascade |
-| 2 | 45 min | `design/moves.py` (tune, add-integral, add-limit, add-rate-limit, add-delay, smooth-measurement, add-feedforward, use-onoff, add-outer-loop, remove, back-to, edit, reduce), `candidates` | `test_loop_design_moves.py` |
-| 3 | 40 min | the projection, `design/record.py`, `design/__init__.py`, `cli/design.py` (new, list, show, next, step, back, play, auto), `design/reduce.py` with `expand`, the MCP tools | the worked example of section 11 runs from the CLI in a temp project; record, reduce, CLI and MCP tests |
-| 4 | 60 min | the binding, the expand steps, `clock: elapsed` in the time chart, the action set and `design_api.py`, the two pages in `current.json`, the router | the page renders `/loop-designs/tonight`; Make this step works; browser smoke test; `npm run check` and `npm run build` |
-| 5 | 25 min | `examples/loop-design/` README and `AGENT.md`; screenshots at 1280 wide, light and dark, beside the mockup (9.1), on a copy of the example with its own `ERGOSTAT_HOME` and VictoriaMetrics | the README's commands work as written |
-| 6 | 10 min | `docs/SPEC.md` section, NOTES.md line, the Bible proposal's status (built) | |
-| 7 (if time) | | the linear check (4.5), `add-inner-loop`, `adopt` through `ergostat.model-change` | each with its test |
+| 1 | 90 min | 4.2's fixes in `closedloop`; form `command` with reality; `loopdesign/file.py`, `test.py`, `scores.py` | `test_closedloop_control.py`, `test_loop_design_test.py` |
+| 2 | 50 min | `moves.py`: tune, tune-simc, add-integral, add-limit, add-delay, use-onoff, remove, the five reality moves, edit, back-to; `candidates` | `test_loop_design_moves.py` |
+| 3 | 70 min | the projection, `record.py`, `__init__.py`, `reduce.py` (declared only), `cli/loopdesign.py` (every verb of section 7), the MCP tools | the worked example runs from the CLI in a temporary project; record, reduce, CLI and MCP tests. **The owner can design from the CLI tonight from here** |
+| 4 | 100 min | the binding, the expand steps, C3's `x: elapsed` and `ink: light`, the action set and its endpoint, the two dashboards on the projection | the show page renders a design; Make this step works; browser smoke test; `npm run check`, `npm run build` |
+| 5 | 30 min | the example's README and `AGENT.md`; the existing example tests; screenshots (9.4) | the README's commands work as written |
+| 6 | 10 min | `docs/SPEC.md`, NOTES.md, the Bible proposal's status (built) | |
+| 7 (if time) | | the linear check (4.6), adopt as a model change | each with its test |
 
-What the builder cuts first if late: stage 7, then the *Every step* strip (a row), then `smooth-measurement` and
-`add-feedforward` (the catalogue still teaches with tune, integral, limit, delay, onoff, outer loop, remove).
+**If late, cut in this order:** stage 7; the *Every step* strip; the page's typed move box (the buttons stay);
+`use-onoff`; then the page's candidates table (the CLI's `next` stays). Never cut a test, and never cut 4.2's fixes.
+The two reviews put the whole at two to three days; this plan is one day because it builds less than the first draft
+(four moves fewer, feedforward and cascades' moves later, reduce without the record, no adopt as a model change) and
+reuses `closed()` instead of writing a simulator. If stage 4 is not done by the time the owner is back, the CLI and the
+MCP tools are the prototype, and the page is the next session's.
 
 ---
 
 ## 16. Open questions, each decided (the owner may overrule any)
 
-1. **Is a design the model, or beside it?** *Beside it.* A design is simulated, never run, and changes the model only
-   by `adopt`, as an ordinary model change. Editing the live model step by step would change what runs while the
-   owner experiments, and every step would need the model change pipeline's judge and the record's fit, which a
-   design has no use for.
-2. **YAML first, or the page first?** *Both, one record.* The record is the truth (each step's YAML in its event);
-   `loop-designs/NAME.yaml` is a copy the owner may edit and record with `step edit`; the page's buttons make
-   catalogue moves. Dragging blocks and wires on the diagram is left for after the prototype: the catalogue's moves
-   already wire correctly, and free wiring is the YAML's.
-3. **Why a catalogue of moves, not free editing on the page?** Each catalogue move is a textbook composition that
-   compiles and wires itself (an integral needs a setting stock, a two-way flow and a Σ; a cascade needs a goal and
-   an integral onto the inner goal). Offering them as moves, each pre-simulated, is what lets the owner *see what each
-   would do before choosing*: the experience asked for. Free editing stays possible (`edit`).
-4. **What is simulated against what?** *One fixed bench per design* (setpoint step, then disturbance step, then
-   back), deterministic by default, so every step of every maker compares. A design may write its own bench; changing
-   the bench is a step too (an `edit`), and the verdict of that step says "the bench changed: not comparable".
-5. **Ideal valve, or identified from the record?** *Ideal by default*, its truth added by reality moves, so the
-   owner sees each truth's cost. A reduction from the model offers the identified behaviour as an expansion step
-   when the record has one (a valve's identified dead time as `add-delay`, its 95th-percentile rate as `add-limit`).
-6. **Who may make a step?** Anyone who may use the page or the CLI; an AI through MCP. A step never acts on the
-   world, so nothing is held for approval (the owner's *no approvals*); only `adopt` is a model change and follows
-   the model's `accept:`.
-7. **Is the program designer a built-in agent (invariant 12)?** *No:* it runs only when someone runs `design auto`,
-   and its steps say they were a program's. Nothing designs on its own.
-8. **Should design steps feed the ladder (an AI designer moving down to a program)?** *Not in the prototype.* The
-   record already holds who made which step and how it was judged, which is what a later ladder move would read.
-9. **The CLI word `design` and the page designs (v1 to v5)?** *Keep `ergostat design`, the page and projection say
-   "loop design"* (`/loop-designs`, `ergostat.loop-design`), so the two never meet in a name the owner reads.
-10. **Continuous time or the engine's passes?** *The engine's passes*, once a sensor reading (`bench.every`), with the
-    process integrated between: a design behaves as its blocks would in the engine, sampling included. The linear
-    check (4.5) says the continuous textbook numbers beside it.
-11. **How long may one step's simulation take?** At most 4,000 process steps and 2,000 controller passes a run (the
-    closed loop's own bounds); `next` simulates at most 40 candidates, in under 2 seconds on the example. Past that,
-    the slowest candidates are said "not simulated (over the budget)", never silently left out.
-12. **A step that makes it worse?** *Recorded, never refused*, with its verdict. Only a step that does not compile is
-    refused.
+1. **Is a loop design the model, or beside it?** *Beside it*; it changes the model only by adopt.
+2. **YAML first, or the page first?** *Both, one record.* The record is the truth; the file is a copy the owner may
+   edit and record with `step edit`.
+3. **Why a catalogue of moves?** Each is a textbook composition that compiles and wires itself, and can be tried
+   before it is chosen: *see what each would do before choosing*. Free editing stays (`edit`).
+4. **What is simulated against what?** One fixed test per design; changing it starts a new epoch, *not comparable*.
+5. **Ideal valve, or identified from the record?** *An assumption, said, in the prototype* (no record is read);
+   identified models come with reduce reading the record, later, as reality steps marked identified.
+6. **Who may make a step?** Anyone who may use the page or the CLI, an AI through MCP; `by` derived (6.2). A step
+   never acts on the world, so nothing is held for approval. Only the owner or the Supervisor adopts.
+7. **Is the program designer a built-in agent (invariant 12)?** *No*: it runs only when asked, and says it was a
+   program.
+8. **Should design steps feed the ladder?** *Not in the prototype*; the record already holds who made which step.
+9. **The words?** *Loop design* everywhere (section 2).
+10. **Continuous or sampled?** *Sampled*, once a reading (4.2 fix 3); the linear check uses the sample time.
+11. **How long may a try take?** The closed loop's own bounds (`MAX_STEPS`); `next` tries at most 40 candidates and
+    says "not tried (over the budget)" for the rest, never silently.
+12. **A step that makes it worse?** Recorded, never refused. A reality step is never "worse": the test got harder.
 
 ---
 
 ## 17. What this does not do
 
-- It does not run a design in the engine, or touch the world (invariant 2: nothing changes outside ergostat except
-  through a valve, and a design has none that acts).
-- It does not identify anything from the record, except the inputs' mean rates and the expansion path's values when
-  reducing from the model.
+- It does not run a design in the engine or touch the world.
+- It reads nothing from the record in the prototype.
 - It does not replace the goal page's control analysis (`/api/loop-control`): that reads the record; this designs.
-- It adds no component and no data shape to the Design Bible.
+- It adds no component and no data shape to the Design Bible; it does change the query surface (9.3).
+
+---
+
+## 18. Reviews answered
+
+Two reviews of the first draft (6d8d7aab6): A (control and model fit) and B (buildability and fit with the code). Each
+finding, and where it went.
+
+**Review A**
+
+1. *A second simulator.* Agreed: the test is `closed()` with a thin `_Control` subclass (4.1); `bench.py` is gone.
+2. *Integrals never step without the reading counter.* Agreed, fixed in `_Control` (4.2 fix 1), tested.
+3. *Setting stocks, setting flows as inputs, continuous control.* Agreed, all three in 4.2 (fixes 2 and 3), tested.
+4. *The ideal valve is not engine semantics.* Agreed: it is the new form `command`, said everywhere to be an
+   assumption about the agent (4.3), and adopt warns (section 10). Defaulting a reduced valve to its identified model
+   needs the record, which the prototype does not read (B11); it is the default once reduce reads the record (8, 16.5).
+5. *Reality written as controller blocks.* Agreed: reality is the `reality:` key, applied to the valve's model, the
+   sensor and the inputs, never the chain, never adopted (4.3). The backlog loop's `lim` and `dl` are the owner's
+   own controller blocks, so their expansion is design moves (8).
+6. *`best` and auto across worlds.* Agreed: epochs (2, 4.5), `best` within the epoch, a reality step's verdict "the
+   test got harder", auto never makes reality moves (7). Reality is not a block, so `remove` cannot remove it.
+7. *Scores assume two-sided regulation.* Agreed: scores per kind of goal (4.5), the setpoint stepped toward the harder
+   side, "not tested" when there is nothing to test, the one-sided note beside the scores, the linear check on the
+   violating side only (4.6), "keeps swinging" as a bounded limit cycle (14).
+8. *Thinner than ergostat's own control.* Agreed: `tune-simc` (5.2); the linear check with T = `every` (4.6); the
+   Ki ↔ τI mapping said (5.2); `add-integral` writes no leak and sets the integral's limits; `add-limit` sets them
+   too (anti-windup). The worked example now reaches PI through SIMC (11). The machine-block `law` form is for a
+   controller that is a machine block; the prototype's controllers are built-ins, so the Σ idiom stays, with its
+   mapping said.
+9. *The valve's kind and rung.* Agreed: the example's valves are `type: person` with `ask:` (12); `--valve KIND`
+   (5.1); the diagram shows each machine block's kind (1, 9.1).
+10. *`law` is declared, not identified; deciding-and-acting blocks.* Agreed: corrected (8); such a block is one part;
+    stand-ins listed under `stand-ins:` in the YAML, never adopted.
+11. *Surfaces not at parity; `--by` forgeable.* Agreed: one verb table (7); `by` derived (6.2); no adopt tool, and why.
+    Two gaps stay, said: `edit` on the page (a YAML editor is a new component) and `auto` on the page.
+12. *Feedforward measures without a sensor.* Agreed: out of the prototype; when built it adds a sensor role (5.2).
+13. *`simulate` without a binding.* Agreed: it answers empty without a binding, said (9.3; Bible proposal 3).
+14. *The Bible proposal understates.* Agreed: elapsed time is S1's existing numeric x, drawn by a C3 option `x:
+    elapsed`; the endpoint and query steps are named as a change to the query surface; the step before is drawn in a
+    light ink, not dashed (Bible proposal, revised).
+15. *The page process.* Agreed: the story is written (docs/stories/15); the mockup is marked pending; screenshots on
+    the example and on an aws-sim copy (9.4).
+16. *Words collide.* Agreed: `loop-design` everywhere (2).
+17. *The file needs a guard.* Agreed: `loop-design:` in place of `name:`, a `.loop-design.yaml` suffix, a test that
+    `check`, `run` and `include:` ignore the folder (5.1, 14).
+18. *Numbers and plan.* Agreed: numbers marked illustrative (top, 11); re-planned in A's order (15).
+19. *Smaller points.* Absolute thresholds (4.5); no hidden cost on either surface, an order instead (4.5); the test's
+   length scales with the loop (4.4). Binding once at the dashboard: not done, because the head and steps panels must
+   not carry it (9.2).
+
+**Review B**
+
+1. *Reuse `closed()`.* Agreed (4.1), as A1.
+2. *`#readings` and setting stocks.* Agreed (4.2), as A2 and A3.
+3. *The one-sided goal.* Partly. The scores are now defined per kind of goal, the integral has no leak, the linear
+   check is restricted, and the worked example is re-derived. The canonical example stays a ceiling: ergostat's
+   `proportional` is `gain × |error|`, so with one outflow valve an `==` goal would drain harder below the setpoint,
+   the wrong way; a ceiling with an outflow valve is the textbook P whose actuator cannot go below 0 (4.5).
+4. *The ideal valve needs a new form.* Agreed: form `command`, with a test, in stage 1; said as an assumption; adopt
+   warns (4.3, 10).
+5. *The address work.* Agreed, and took the second way: no new default address; the design is an item of a built-in
+   projection with its own `list` and `show` dashboards (9); a routes test.
+6. *The panel YAML.* Agreed: the head has no binding; `$row` is B9's (dashboards.py: "its first column $row");
+   `candidates $part` defines its own empty case; the scores' columns are the Bible proposal's; the YAML is labelled a
+   sketch, run through `spec/dashboards.py` when built (9.2).
+7. *Four hours is not credible.* Agreed in part: re-planned to about 6 hours by building less, with the CLI and MCP
+   usable after stage 3 and the page last (15). The page is kept in today's plan because the owner asked for a
+   working prototype built completely; it is the first thing to slip, and the plan says what remains if it does.
+8. *Building ahead of Bible approval.* The owner's instruction of 2026-12-04 allows building ahead; the Bible
+   proposal's review section now holds both reviews' verdicts before stage 4 starts, and the endpoint is named.
+9. *Name collisions.* Agreed: no "bench", "trial" or bare "design"; `loopdesign/`, `ergostat loop-design`, "the test"
+   (2).
+10. *SIMC for tune.* Agreed: `tune-simc`, and `tune`'s candidates cut to the gain × 2 and ÷ 2 (5.2).
+11. *Reduce reads the record.* Agreed: declared values only in the prototype, said (8).
+12. *The example joins globbed tests.* Agreed: every part has a description; stage 5 runs those tests (12).
+13. *Smaller points.* Only steps made are recorded (6.1); the folder is never included (5.1); a reality step says "the
+    test got harder" (4.5); the cascade test depends on 4.2's fix 1 and is in stage 1 with it (14).

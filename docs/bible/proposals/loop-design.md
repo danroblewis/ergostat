@@ -1,93 +1,105 @@
-# Proposal: the loop-design page's additions (a query binding, an answer property, an action set)
+# Proposal: the loop-design page's additions (a query binding, four query steps, a write endpoint, two C3 options)
 
 > **Status: built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.**
-> (The owner, away until 6 pm on 2026-12-04, asked for a working prototype built completely; this proposal is written
-> and reviewed by the Bible's 4.4 before it is built, and stays a proposal until the owner decides.) The feature:
-> [docs/proposals/designing-loops-step-by-step.md](../../proposals/designing-loops-step-by-step.md).
+> (The owner, away until 6 pm on 2026-12-04, asked for a working prototype built completely; this proposal was written
+> and reviewed by the Bible's 4.4 before it is built (section 6), and stays a proposal until the owner decides.) The
+> feature: [docs/proposals/designing-loops-step-by-step.md](../../proposals/designing-loops-step-by-step.md); its story:
+> [docs/stories/15-designing-a-loop-step-by-step.md](../../stories/15-designing-a-loop-step-by-step.md).
 
-By the Bible's 4.4 this adds **no data shape and no component to section 3's list**. It adds one property to an
-existing shape's answer (S1's `clock: elapsed`, drawn by C3), one action set (`design`, beside `inbox` and `control`),
-one binding of a model query (`design:` and `version:`, beside `draft:`), and five model-query expand steps. It is
-written up because 4.2's rule 3 (data in neither store: a simulation, asked of a design, not of the record) and rule
-5 (it sounds like a new kind of panel: "a simulator page") both apply.
+By the Bible's 4.4 this adds **no data shape and no component to section 3's list**. It is nonetheless **a real change
+to the query surface**, and is named as one: a binding of a model query (`design:` and `version:`, beside `draft:`),
+four model-query expand steps that each run a simulation when asked, a write endpoint a panel calls (`POST
+/api/loop-design/NAME/VERB`, an action set beside `inbox` and `control`), and two options on C3 (`x: elapsed`, a
+series' `ink: light`). It is written up because 4.2's rule 3 (data in neither store: a simulation, asked of a loop
+design, not of the record) and rule 5 (it sounds like a new kind of panel: "a simulator page") both apply, and
+because an endpoint a panel calls means stop (CLAUDE.md, *The page*).
 
 ## 1. What the page needs to draw
-
-The loop-design page (the feature's section 9) shows, for one design at one step:
 
 | Box | Data | Shape | Component |
 |---|---|---|---|
 | The loop | the design's goal's loop | S7 control sub-model | C10, `layout: row` (as the goal page) |
-| How good it is | the bench's scores, now and the step before | S2 table | C1 |
-| What it does on the bench | r, y, e, u over 12 simulated hours; the step before; the bench's moments | S1 series (roles r, y, e, u) + S2 marks | C3, `mode: response`, `series` dash, `marks` |
-| What you could do next | candidate moves, each simulated, with buttons | S2 table, profile *actions* | C1 with `answer:` |
-| The steps | the design's history | S2 table (`field steps` of its item) | C1, click sets a variable (B2) |
+| How good it is | the test's scores, now and the step before | S2 table | C1 |
+| What it does on the test | r, y, e, u over elapsed time; the step before; the test's moments | S1 series (roles r, y, e, u; x a number of seconds) + S2 marks | C3, `mode: response`, `x: elapsed`, `series` `ink: light`, `marks` |
+| What you could do next | candidate moves, each tried, with buttons and a typed move | S2 table, profile *actions* | C1 with `answer: loop-design` |
+| The steps | the design's history | S2 table (`field steps` of its item) | C1, a click sets a variable (B2) |
 | The design at this step | its YAML | S11 document | C8, `format: code` |
-| Every step | y and r per step | S1 per row | C3, repeated by the steps (B9) |
-| The process | stocks and flows, each level over the bench | S6 | C9, `spark: level` |
-
-Every box is an existing component drawing an existing shape. What is missing is how the data reaches them.
+| Every step | y and r per step | S1 per row | C3, repeated by the steps (B9, `$row`) |
+| The process | stocks and flows, each level over the test | S6 | C9, `spark: level` |
 
 ## 2. Why it cannot be configured today (4.4 step 1)
 
-- **The data is not in either store.** A design is simulated, not recorded: its series exist only when asked. No
-  SQL or PromQL query reaches them, and the model query asks the model, not a design. Tried: `draft: ID` (the
-  projection editor's binding) answers model queries of the model with a draft *projection* in it; a design is a
-  whole loop at a numbered step, so it needs its own binding: **`design: NAME, version: N`** beside `model:`, served
-  by a scratch project holding the design at that step (`spec/trying.py` `scratch`'s pattern), with no record.
-- **The bench's series have no clock.** C3 draws S1 against epoch times: a bench answered as times from 1970 would
-  read "Jan 1 1970", and as times from now would read as a forecast, which it is not. Tried: C13 XY `form: line`
-  with x in hours draws y against elapsed time, but has no `mode: response` (r's band, e and u panes on one axis), the
-  reading a control engineer expects. So **S1 gains an answer property `clock: elapsed`** (times are seconds from 0),
-  and C3, when the answer says it, writes its axis and readout as elapsed time (0 h, 3 h, 6 h; a hover "4 h 20 m").
-  Data, not an option: the answer knows its clock; no configuration can get it wrong.
+- **The data is not in either store.** A design is simulated, not recorded. Tried: `draft: ID` answers model queries
+  of the model with a draft projection in it; a loop design is a whole loop at a numbered step, so it needs its own
+  binding, served by a scratch project holding the design at that step (`spec/trying.py` `scratch`'s pattern), with
+  no record.
+- **The test's series have no clock.** Tried, as the review asked: S1 already takes a numeric x (frequency answers,
+  "x is a number: Hz"). So the answer needs **no new property**: its x is a number of seconds from the test's start,
+  with its unit `s`. What is missing is on C3: it draws S1 against epoch times only, and has the `mode: response`
+  reading (r's band, e and u panes on one axis) that C13's line over a number lacks. So **a C3 option `x: elapsed`**:
+  a numeric x drawn as elapsed time (0 h, 3 h, 6 h; a hover "4 h 20 m"), the axis shared only with panels of the same
+  clock.
+- **The step before needs telling apart.** In `mode: response` the setpoint r is already a muted dash; a dashed
+  "step before" would read as a second setpoint. So **a series option `ink: light`**: the same ink, a lighter weight,
+  named in the legend ("step 3"). Monochrome, no hue (invariant 13).
 - **A button that makes a step writes.** Actions are not queries: a write is an action set named in `ANSWERS`. Tried:
-  `answer: control` (accept or dismiss a loop's proposal) writes to the model's change pipeline, not to a design.
-  So **one action set `design`**, verbs `make`, `back`, `expand`, `reduce`, posted as the others are (`{set, id,
-  verb, input}` to `POST /api/design/NAME/VERB`), refused to a public reader.
+  `answer: control` writes to the model's change pipeline, not to a design. So **one action set `loop-design`**.
 
 ## 3. The additions
 
 1. **Binding.** A model query entry may carry `design: NAME` and `version: N | latest` (bound, never spliced into the
-   text; `$design` and `$version` from the address and the page's variables). Checked by `spec/dashboards.py` as
-   `draft:` is (a name, a version a whole number or `latest`). With it, `$slice` is the design's goal (`goal G`), and
-   every model query is asked of the design at that step. A design or step that does not exist answers empty, saying
-   so ("no step 9: the design has 6"), never failing.
-2. **Expand steps** (model query, modelquery/rows.py; each with a design binding, and also without one, of the
-   model's own goal, its valve ideal and its inputs at their declared rates, so the goal page may use them later):
-   - `simulate`: `as series` the bench's run, series with roles `r`, `y`, `e`, `u`, `v` (the valve's flow), `d`,
-     and each stock's level (`kind: level`), the answer `clock: elapsed`; `show` picks them;
+   text). Checked by `spec/dashboards.py` as `draft:` is, and part of the query cache's key. With it, `$slice` is the
+   design's goal and the query is asked of the design at that step. A design or step that does not exist answers
+   empty, saying so ("no step 9: the design has 6"). Panels that read the design's item (its head, its steps) do not
+   carry it: a scratch project has no record.
+2. **Expand steps** (modelquery/rows.py, parse.py, complete.py), **only with a binding**: without one each answers
+   empty, said (*"simulate needs a loop design: design: NAME"*). A model-side test of the model's own loop, with
+   identified models, is a later proposal if the owner wants one.
+   - `simulate`: `as series` the test's run, series with roles `r`, `y`, `e`, `u`, `v` (the valve's flow), `d`, and
+     each stock's level (`kind: level`), x a number of seconds; `show` picks them;
    - `simulate before`: the same for the step before (empty at step 0, saying so);
    - `simulate | scores`: `as table`, a row per score: `score`, `now`, `before`, `said`, `better`;
-   - `simulate | marks`: `as table`, the bench's moments: `at` (seconds), `said` ("setpoint 10 → 6");
-   - `candidates`: `as table`, a row per candidate move: `id`, `said`, `kind` (design or reality), `part` (the block
-     it is about), the predicted scores (`missed`, `offset`, `overshoot`, `swings`), `verdict`, `cost`, `best`,
-     `verbs` (`make`).
-   Completed and checked in the query box as every step is (modelquery/complete.py).
-3. **`clock: elapsed`** on an S1 answer; C3 draws its axis as elapsed time. lib/timechart.ts, one branch.
-4. **Action set `design`** in `spec/dashboards.py` `ANSWERS`; `web/design_api.py`. C1's buttons already answer
-   through a set (`answer:` on `table` is offered today).
+   - `simulate | marks`: `as table`, the test's moments: `at` (seconds), `said` ("ceiling 10 → 6");
+   - `candidates [PART]`: `as table`, a row per candidate move: `id`, `said`, `kind` (design or reality), `part`,
+     the predicted scores, `verdict`, `verbs` (`make`); no PART, or an empty one, means every part.
+3. **C3 options** `x: elapsed` and a series' `ink: light` (lib/timechart.ts and the series drawing; the readout and the
+   crosshair; `SHARED_AXIS` only between panels of the same clock).
+4. **Action set `loop-design`** in `spec/dashboards.py` `ANSWERS`; `web/loopdesign_api.py`, `POST
+   /api/loop-design/NAME/VERB` with `{id, input}`. Verbs: `make` (a candidate's id), `step` (a move typed in the CLI's
+   words), `back` (a step's n), `expand`. The maker is the person signed in; a public reader is refused, as every write.
 
 ## 4. Uses (4.4 step 2: at least two)
 
-1. The loop-design page (`/loop-designs/NAME`), every box of section 1.
-2. The goal page, later and only if the owner asks: "how this loop answers a step" (`$slice | simulate | show r, y,
-   u | as series`, no binding: the model's own loop on the bench), beside the record's response.
-3. The Query page: `goal queue-short | simulate | scores | as table` answers "is this loop any good?" in one line;
-   with `design: tonight` beside it, of a design.
+1. The loop-design page (the show dashboard of `ergostat.loop-design`), every box of section 1.
+2. The Query page: `goal queue-short | simulate | scores | as table` with `design: tonight` beside it answers "is this
+   design any good?" in one line; `candidates` lists what could be done next.
+3. `x: elapsed` on its own: any S1 over elapsed time (a step test's response, a run's own timeline from its start).
 
 ## 5. What it replaces, and its cost
 
-Replaces nothing. Cost: the binding (about 60 lines, after `draft:`), five expand steps (about 150 lines over the
-feature's `ergostat/design/` functions, which do the work), one C3 branch (about 20 lines of TypeScript), one action
-set (about 60 lines), their checks, and the tests of the feature's section 14 (`test_loop_design_query.py`, the
-browser smoke test of both pages). The editor offers `design` among `answer:`'s words, and `design:` / `version:` as
-a model query entry's keys, from `GET /api/panel-kinds` as it offers the others.
+Replaces nothing. Cost: the binding (about 60 lines, after `draft:`), four expand steps (about 150 lines over the
+feature's `ergostat/loopdesign/` functions), two C3 options (about 40 lines of TypeScript), one action set and its
+endpoint (about 80 lines), their checks, and the feature's `test_loop_design_query.py` and browser smoke tests. The
+editor offers `loop-design` among `answer:`'s words and `design:` / `version:` as a model query entry's keys, from
+`GET /api/panel-kinds`.
 
 ## 6. Review (4.4 step 3)
 
-*To be written by a reviewer who did not write this proposal: their verdict (approve, reject, or "an option on C-N
-instead") and what to change.*
+Two reviewers who did not write it reviewed this proposal with the feature (2026-12-04):
+
+- **Review A:** approve the `design:`/`version:` binding and the `design` action set. Change `clock: elapsed` into
+  S1's existing numeric x, with any drawing it needs as a C3 option; restrict `simulate` to bound designs; name the
+  endpoint and query steps as a change to the query surface; do not draw the step before dashed beside a dashed
+  setpoint.
+- **Review B:** the endpoint, the binding and the elapsed clock are exactly what CLAUDE.md says to stop for; with the
+  owner's instruction to build ahead, the review must be filled in before the page is built. The head panel must not
+  carry the binding; check `$row` (B9 binds a repeated copy's first column as `$row`: checked); pick one set of score
+  columns; make the address a built-in projection's item with its own dashboards rather than a new default.
+
+All taken: `clock:` is gone (S1's numeric x and C3's `x: elapsed`), `simulate` needs a binding, the change is named,
+the step before is `ink: light`, the head and steps carry no binding, the score columns are this section 3's, the
+action set is named `loop-design` (the word "design" alone is taken), and the address is the projection's (the
+feature's section 9).
 
 ## 7. The owner's decision (4.4 step 4)
 
