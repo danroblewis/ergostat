@@ -6,11 +6,9 @@ draws what docs/proposals/model-algebra.md decides in section 12 (the bare slice
 on the Query page of story 2. The engine already answers it (`answer(..., bare=True)`, modelquery/answer.py
 `slice_view`); only the page is missing.
 
-Tests: tests/test_react_query_slice.py (the page: sections, counts, a narrowing step, a heading's `as`, a fork, the
-panel buttons; values live, Values off on every diagram, loop state on several loops, `all | as process` on the farm),
-tests/test_react_component_query.py (the panel editor's preview, Save needing an `as`), tests/test_react_query_canvas.py
-(story 12's handles on the real sections), tests/model_algebra/test_bare_slice.py (G1 to G4) and
-tests/test_model_query_process_no_systems.py.
+Tests: tests/test_react_query_slice.py, tests/test_react_component_query.py, tests/test_react_query_canvas.py, tests/test_model_query_process_no_systems.py
+
+(The page: sections, counts, a narrowing step, a heading's `as`, a fork, the panel buttons; values live, Values off on every diagram, loop state on several loops, `all | as process` on the farm. The panel editor's preview and Save needing an `as`. Story 12's handles on the real sections. G1 to G4 are in tests/model_algebra/test_bare_slice.py.)
 
 **Who:** the owner, or an agent working for them, on the Query page, not yet sure what a part of the model holds.
 **When:** they type a query that ends in a slice and says no `as` (`all`, `modelling`, `all | goal structure-searched`)
