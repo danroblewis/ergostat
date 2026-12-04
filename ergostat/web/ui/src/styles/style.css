@@ -1432,8 +1432,8 @@ svg.lr .lr-chosen rect { stroke: var(--accent); stroke-width: 2.5; }
 /* a loop design's row: scaled to its panel's width, never scrolled past 1280 (loop design round 3) */
 .lr.lr-fit { max-width: 100%; height: auto; }
 /* C1's edit: a number in a small field (a loop design's tune, tried before Make; a prototype) */
-.cell-edit { width: 7.5em; font: inherit; font-variant-numeric: tabular-nums; padding: 1px 4px; }
+.cell-edit { width: 7.5em; font: inherit; font-variant-numeric: tabular-nums; padding: calc(var(--sp-0) / 2) var(--sp-1); }
 /* C1's input: a move typed above the table (a loop design's; a prototype) */
-.typed-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; }
-.typed-line label { display: flex; align-items: center; gap: 8px; flex: 1 1 32em; }
+.typed-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; flex: 1 1 100%; }
+.typed-line label { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 32em; }
 .typed-line input[type="text"] { flex: 1 1 auto; font-family: var(--mono, ui-monospace, monospace); min-width: 18em; }
