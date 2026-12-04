@@ -54,6 +54,32 @@ program part, which is the part that could move down the ladder.
 **Recommend:** no rename. Treat these as candidates for role decomposition (docs/proposals/role-decomposition.md):
 split the program part into its own `program` block and leave the `ai` block the AI step alone.
 
+*The sixteen, with a split for later* (2026-12-04; nothing changed, invariant 12: the owner decides each). In each, the
+part before or after the session is deterministic and could be a `program` block of its own (feeding, or fed by, an
+`ai` block that is the session alone); the program part is what can move down the ladder.
+
+| Block | Where | The program part (its own `program` block) | The AI step left |
+|---|---|---|---|
+| `groomer` | dev/model/backlog.yaml (`dev/bin/backlog.py groom`) | the solver's ranking of the proposal and asking it as `groom-backlog` (`backlog.py propose`/`apply` exist already) | the session's proposal (dependencies, value, size, risk, closes, splits) |
+| `implementor` | dev/model/building.yaml (`dev/bin/implement.py`) | before: the clone, the definition committed, main or the stack merged in, the hook; after: the strays and findings gates, the fast suites, the triage of failures, the bundle | the session building the gap |
+| `reviewer` | dev/model/building.yaml (`dev/bin/review.py`) | the mechanical gates (the definition unchanged, the size budget) and the kill rule; recording the review and moving the gap | the session's verdict and findings |
+| `planner` | dev/model/knowledge.yaml (`dev/bin/plan.py`) | the size class (an S gap has no session already), the plan lint, the definition written and the gap made ready | the session writing the definition, split or questions |
+| `join-judge` | dev/model/knowledge.yaml (`plan.py join`) | a sub-gap it cannot read is short with no session (already so); the merge or the re-split by the verdict | the session's covered/short verdict |
+| `researcher` | dev/model/knowledge.yaml (`dev/bin/research.py`) | the source check (a path at the sha, a URL opened), unsourced and dead-letter, the finding proposed | the session's report |
+| `pipeline-manager` | dev/model/manager.yaml (`dev/bin/manager.py`) | the brief assembled from the triggers, and each `manage.py` call run through its own checks | the session's reading of the pipeline and its calls |
+| `modeller` | modelling template (`modelling ai`) | grouping the requests (near each other, failed ones alone), the spend check, holding answers to the rule tier's checks | one call per group |
+| `drafter` | modelling template (`modelling draft`) | trying each draft on the record and reviewing it, proposing it for the owner | drafting the projections |
+| `redesigner` | modelling template (`modelling redesign`) | when it is due (`--when`), the change set checked and written on approval | the proposal for a system |
+| `model-reviewer` | modelling template (`modelling review`) | which changes are due a review, `--most`, applying pass/back/reject | the senior modeller's reading |
+| `query-drafter` | modelling template (`modelling query`) | running each tried query and checking it against the kind chosen | drafting the query |
+| `page-adapter` | modelling template (`modelling page --rung narrow-ai`) | finding the nearby page kept, checking the panels | adapting the page (a narrow AI already) |
+| `page-drafter` | modelling template (`modelling page --rung ai`) | running and checking each panel | drafting the page |
+| `repair-fix` | repair template (`python -m ergostat.repair fix`) | the clone, the trial on the failing input, the impact on tests, proposing the change | the fix itself |
+| `improver` | tests/fixtures/modelling-hand-wired.yaml (`bin/improver.py`) | a fixture of the hand-wired modelling model: as the template's improver (finding 5's `rung` parameter) | its session |
+
+The `modelling` ones are another agent's (modelling2/3 are being worked on), and the factory's are dev/model's: each
+split is a model change for its owner, through role decomposition's phases, not a rename.
+
 ## 5. A template's `rung` parameter picks the block's `type`
 
 keep-under, respond-to and the modelling template's improver write `type: ${rung}`, with `rung` a parameter of type
