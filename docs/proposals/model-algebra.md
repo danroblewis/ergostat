@@ -3,7 +3,9 @@
 > **Status: a proposal for the owner, revision 3 (2026-12-03). Nothing here is built.** Revision 1 was the first
 > draft ("I like most of the model algebra document ... good first draft"). Revision 2 took the owner's five points
 > on it (section 1.2). Revision 3 records the owner's answers to the open questions (section 19) and rewrites what
-> they change, most of all section 12: a query with no `as` renders the whole slice, bounded. It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
+> they change, most of all section 12: a query with no `as` renders the whole slice, bounded. Revision 4 adds groups
+> after a pipe, the fork `as (…)` and `against` (D9 to D11), records the last six answers (D12 to D17), and a section for whoever builds it (20: the grammar and
+> the type rules). It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
 > guide; [model-query.md](../bible/proposals/model-query.md), the design and its history) and on this week's fixes
 > ([control-queries.md](control-queries.md)). Where this page says "today", it means the code in
 > `ergostat/modelquery/` at `bdc68adb8`. Every number was measured on Story 1's fixture (`tests/fixtures/story1`,
@@ -24,7 +26,7 @@ model smaller.
 | 2 | **Coverage is a union of per-part covers**, read from today's indexes, never by scanning the record. | 4 |
 | 3 | **Widening is the exception.** After the audit, two steps grow what they are given: a group (a union) and `with`. Every other step narrows, converts or shapes. The `loops` widening becomes the narrowing `loops through`. A test fails when a new widening step appears. | 6 |
 | 4 | **Parts are named by plural nouns**, `all \| goals stuck` for `all \| where kind = goal and state = stuck`. `where` stays for comparisons. | 7 |
-| 5 | **A union is a group in brackets**, one member a line. Intersection and difference narrow: `\| in (…)`, `\| drop (…)`. | 9 |
+| 5 | **A union is a group in brackets**, one member a line, at the start or after a pipe, where it is an OR filter. Intersection and difference narrow: `\| in (…)`, `\| drop (…)`. Several renderings of one slice are `as (…)`, a fork; comparison is `against`. | 9 |
 | 6 | **Coverage is an algebra over the record**: a slice's cover, its complement (`unexplained`), and the overlap of two slices, a measure of how coupled two systems are. | 10 |
 | 7 | **No `as` renders the whole slice**, every rendering it has data for, each bounded, on the Query page and in the panel editor only. `as X` restricts what is computed. A panel requires `as`; its kind is inferred from it. | 12, 13 |
 
@@ -351,7 +353,10 @@ The steps as proposed, with today's spelling where it differs:
 | `in (…)` | narrowing | Slice → Slice | intersection with another query (9.3) |
 | `unexplained`, `shared` | narrowing (data) | Slice → Slice | section 10 |
 | `during`, `since`, `between`, `as of` | narrowing (time) | Slice → Slice | section 11 |
-| a group `( … )` | widening | Slices → Slice | the union (section 9) |
+| a group `( … )` at the start | widening | Slices → Slice | the union (9.1) |
+| a group `( … )` after a pipe | narrowing (widening if a member is) | Slice → Slice | OR filters (9.7) |
+| `as ( … )` | viewing | Slice → several answers | the fork, Query page only (9.8) |
+| `against` | converting | Slice or Rows → the same, then and now | later (9.9) |
 | `with REL` | widening | Rows(items) → Rows(items) | section 6 |
 | `follow FIELD` | converting | Rows(items) → Rows(items of another projection) | a join along a declared relation |
 | `neighbours`, `causes`, `caused`, `relations`, `readers`, `writers`, `lineage`, `next`, `associations` | converting | Rows(items) → Rows | rows about other things; the slice does not grow |
@@ -419,7 +424,8 @@ Every step and rule that adds something the steps before did not select:
 | `goal X \| loops` | X's loop and every loop sharing a part with it | **goes** | `loops through (all \| goal X)`: a narrowing with a sub-query (9.4) |
 | `where kind = goal and state = stuck \| loops` | the stuck goals' loops | **goes** | `goal in (all \| goals stuck)`, or `loops through (all \| goals stuck)` |
 | `union (Q)` (revision 1) | Q's slice | **goes** | a group (section 9) |
-| a group `( A ⏎ B )` | the members' union | **kept** | the one way to combine two queries; its brackets mark it |
+| a group `( A ⏎ B )` at the start | the members' union | **kept** | the one way to combine two queries; its brackets mark it |
+| a group after a pipe `x \| (a ⏎ b)` | nothing, when its members narrow | not widening | each `x \| a` lies inside `x`; a member holding `with` makes it widening, and the guard counts it |
 | `with REL` (after `items`) | the related items, one hop a relation, beside the item | **kept, watched** | a group of `follow`s would give the items but not one work log merged by time with `via` on each row. It follows only declared relations, is capped at 200, and says each row's `via` |
 | `follow FIELD` | the items a relation names, *instead of* the rows | not widening | a join to another kind of row (converting) |
 | `neighbours`, `causes`, `caused`, `relations`, `readers`, `writers` | rows about other items or parts | not widening | converting: rows of another kind, bounded (story 7's caps) |
@@ -431,7 +437,7 @@ Every step and rule that adds something the steps before did not select:
 | a goal's cover including its stock's items' events (4.3) | events of parts' items | not widening | the cover is defined per part; it never grows the structure |
 | the old implicit whole-loop drawing of `as control` | other goals' loops | **gone** (2026-12-03) | already removed by this week's fix |
 
-After the audit, `WIDENING` is two entries: the group and `with`. The two watched rules, a box's cover and the
+After the audit, `WIDENING` is `with`, the group at the start, and a group after a pipe with a widening member. The two watched rules, a box's cover and the
 process view's projection, are kept with their reasons and listed in the guard test's message, so they are never
 mistaken for precedent.
 
@@ -500,7 +506,7 @@ The rules:
 | c. adjectives before | `stuck goals` | plainest English | the noun, which says the kind, comes last, so completion cannot offer the right words |
 | d. `where` kept, shorter | `goals where state = stuck` | no new rule | keeps what the owner never liked |
 
-*Recommend b.* It is the owner's own example, and completing after the noun is easy because the noun says which words
+**Decided (D12): b.** It is the owner's own example, and completing after the noun is easy because the noun says which words
 fit.
 
 ### 7.4 `where` survives, for comparisons
@@ -554,8 +560,11 @@ For any slices `s`, any narrowing steps `n`, `m`, any viewing step `v`, and any 
 | L6 intersection and difference | `A \| in (B) = A ∩ B`, `A \| drop (B) = A ∖ B`, `(A \| drop (B) ⏎ A \| in (B)) = A` | parts, data |
 | L7 a step distributes over a group | `(A ⏎ B) \| n = (A \| n ⏎ B \| n)` for `n` an intersection with a fixed set (`goals`, `goal X`, `drop internal` ...) | parts, data |
 | L8 only listed steps widen | a step not in `WIDENING` satisfies L1 | the guard (6.1) |
+| L9 a step distributes into a group | `x \| (a ⏎ b) = (x \| a ⏎ x \| b)`; and when `a`, `b` are `FIXED`, `x \| (a ⏎ b) ⊆ x` and the group commutes with any `FIXED` step | parts, data |
+| L10 a fork is its members | member *i* of `x \| as (a₁ ⏎ … ⏎ aₙ)` answers as `x \| as aᵢ` (under the fork's bounds) | each answer |
 
-`⏎` stands for the newline between a group's members (section 9). L3 and L7 hold for the steps that are an
+`⏎` stands for the newline between a group's members (section 9). `FIXED` and `WALKING` are the lists of 20.2. L3, L7
+and L9 hold for the steps that are an
 intersection with a fixed set: the nouns and words, `goal`, `keep`, `where`, `drop`, `loop`, `item`, `projection`,
 `block`, `budget`, `about`, `in (…)`. They do not hold for the walking steps (`around`, `connecting`, `path`), whose
 result depends on what is left. Those satisfy L1 and L2 only.
@@ -724,37 +733,116 @@ setpoint"). It is not proposed:
 - **`|` binds within a member.** A `|` after the closing bracket applies to the union. `(A ⏎ B | n) | m` is
   `union(A, B | n) | m`.
 - **Groups nest**: a member may be a group. `(A ⏎ (B ⏎ C))` is `(A ⏎ B ⏎ C)` (L5).
-- **A group is a start, or an argument** of `in (…)`, `drop (…)`, `goal in (…)`, `loops through (…)`. It cannot stand
-  between two steps of a pipeline, since that would read as an operation on what came before. Write it as the start
-  instead.
+- **A group is a start, an argument** of `in (…)`, `drop (…)`, `goal in (…)` or `loops through (…)`, **or a step
+  after a pipe** (9.7), where it is a union of what the input narrows to.
 - **One time.** A time step inside a member is an error. The group is read over the outer window.
 - **The lens** of the result opens a system that any member opened. The **focus** is the members' shared focus, else
   none. The **start** for `$system`-relative readings (`from`) is none, as for `all`.
 - **Invariant 8.** A group is one system. Its drawing is one diagram, with stubs where a kept part's neighbour is in
   no member. Parts the group leaves unconnected are drawn apart by graph analysis, never as two diagrams side by side.
 
-### 9.7 What it costs in the parser
+### 9.7 Groups after a pipe: OR filters (decided, D9)
 
-parse.py's grammar today is `query = start { "|" step }`, and its tokenizer drops all whitespace. The change:
+A group may also follow a pipe. **A group is a union of slices everywhere**, and what comes before a group after a
+pipe is distributed to each member:
 
 ```
-query  = start { "|" step } ;
-start  = value | group ;
-group  = "(" query { SEP query } ")" ;          (* SEP: a newline at the group's own depth, or ";" *)
-step   = ... | "in" "(" query ")" | "drop" "(" query ")"
-             | "loops" "through" ( parts | "(" query ")" )
-             | KIND "in" "(" query ")" | NOUNS [ words ] ;
+x | (a ⏎ b)  =  (x | a ⏎ x | b)
 ```
+
+```
+all | goals | (stuck ⏎ correcting) | as control                  # proposed: = goals stuck, correcting
+all | blocks | (ai ⏎ failing) | show name, rung | as table         # proposed: AI blocks, or failing ones: an OR the words cannot say
+(
+  tasks
+  goals
+) | (
+  goal tasks-running-held
+  stocks
+) | as dynamics                                                  # proposed: both groups are unions of slices
+```
+
+The rules:
+
+- **Every member returns a slice.** A member is steps only, with no start: the input before the bracket is its start.
+  Its steps are narrowing (or the walking steps, `around`, `connecting`, `path`).
+- **Mixed members are an error.** `x | (goals ⏎ as control)` mixes a slice and a rendering. `check` says: "a group is
+  a union of slices; for several renderings write as (…)".
+- **A group of conversions is an error.** `x | (items ⏎ runs)` would be rows of different kinds and columns, which
+  no union can join. `check` says: "a group's members are slices; to see items and runs together, write
+  as (items | table ⏎ runs | table) on the Query page, or a dashboard".
+- **No time step inside a member.** `(as of yesterday ⏎ as of today)` is a comparison, not a union: `against` (9.9).
+- **A widening member makes the group widening.** A group whose members only narrow is itself a narrowing step, since
+  each `x | a` lies inside `x`. A member holding `with` makes the group a widening step. The guard (6.1) counts it,
+  and the answer line says so.
+- **The parser tells the two kinds of group apart by position.** At the start, members begin with a start (a system,
+  `all`, a variable, or a group). After a pipe, members begin with a step. So `goals` after a pipe is the noun, even
+  in a model with a system named `goals`.
+
+A group after a pipe whose members are each an intersection with a fixed set is itself an intersection with the union
+of those sets, so it commutes (L3) and distributes (L7) like any such step. That is the law L9 (8.1).
+
+### 9.8 `as (…)`: several renderings of one slice (decided, D10)
+
+Several renderings side by side is not a union. A union is commutative and idempotent: `(as control ⏎ as control)`
+would collapse to one drawing. Side by side keeps both, in order, which is a tuple. Languages keep the two apart:
+SQL's UNION and Cypher's UNION need one column set, and GROUPING SETS pads its groupings into one relation. Kusto
+has a separate operator, `fork`, that returns several tables. So it is spelled differently, inside `as`:
+
+```
+all | goal tasks-running-held | as (control ⏎ dynamics)                                # proposed
+all | goal tasks-running-held | as (control ⏎ items | table ⏎ events | first 20 | log)   # proposed
+```
+
+- **The fork is a list of renderings of one slice.** Each member is a rendering: a shape or a kind name, optionally
+  after conversions and shaping steps (`items | table`). Members are written without `as`. Its order is kept.
+- **The Query page and the panel editor only.** A panel draws one rendering (D6), and `check` refuses `as (…)` in a
+  dashboard: "a panel draws one rendering; make a panel each, or a dashboard from $slice". A page of several renderings
+  of one thing is a dashboard written from `$slice` (12.6), editable and saved, so the query text does not duplicate
+  it.
+- **It is answered as one query per member.** `x | as (a ⏎ b)` is asked as `x | as a` and `x | as b`, through the
+  engine and its cache, and the page lays them out with the slice view's code (12.2). That needs no new answer shape
+  and no envelope of shapes.
+- **L10:** member *i* of `x | as (a₁ ⏎ … ⏎ aₙ)` answers what `x | as aᵢ` answers, under the fork's bounds (12.3).
+
+### 9.9 `against`: comparison (decided, D11; a later phase)
+
+"Yesterday against today" and "before and after a model change" are comparisons, not unions. One step does them,
+`against`. (`compare` is taken: it is an item's states against its peers.)
+
+```
+all | goals | show state | against 1d ago | as table          # proposed, later: rows by id: now, then, changed
+all | stocks | against 1d ago | as series                     # proposed, later: the earlier window overlaid, time-shifted
+all | goal tasks-running-held | against 1w ago | as control   # proposed, later: one drawing, changes marked
+```
+
+- **Its shape follows the `as`.** A table is keyed by id, with each column now and then, and a `changed` column. A
+  series lays the earlier window over the current one, shifted. A drawing is one diagram whose added and removed parts
+  and changed readings are marked.
+- **`against (Q)`** compares two slices at one time. It shares its sets with `overlap` (10.3) and is built after it.
+- **Cost:** two reads of the same bounded query, at two times. `as of` (section 11) comes first.
+
+### 9.10 What it costs in the parser and the evaluator
+
+parse.py's grammar today is `query = start { "|" step }`, and its tokenizer drops all whitespace. The whole grammar
+proposed is in 20.1. The work:
 
 - **The tokenizer** keeps a bracket depth and emits a `sep` token for a newline at a group's depth, under 9.2's
   exceptions, and for `;`. About 40 lines. Token positions are unchanged, so every error keeps its place.
-- **The parser** gains `group`, a query as an argument, and the nouns with their words: about 120 lines. `Query.start`
-  becomes a value or a list of queries, and the steps taking a query hold a parsed `Query`.
+- **The parser** gains groups at the start and after a pipe, a query as an argument, `as (…)`, `as of`, and the nouns
+  with their qualities: about 160 lines. `Query.start` becomes a value or a list of queries. A step taking a query
+  holds a parsed `Query`, and a group after a pipe holds a list of step lists.
+- **The type check** of 20.2, run at parse time from the steps alone (as complete.py already works out the kind of
+  rows): about 120 lines. It replaces the scattered "follows" errors in answer.py `_expand`.
 - **answer.py `evaluate`** answers a group by evaluating each member to a `Selection` and joining them (the union of
-  parts, restrictions and opened systems), and an argument query first: about 80 lines.
-- **complete.py** completes inside brackets, and the nouns' words per kind. **The editor's highlighter**
-  (`components/query/modelQuery.ts`) learns the brackets. About 60 and 30 lines.
-- **Limits.** `MOST_TEXT` (4,000) and `MOST_STEPS` (40) count the whole text, members included. Depth is at most 2.
+  parts, restrictions and opened systems). A group after a pipe evaluates the input once, copies its `Selection` for
+  each member, and joins the results. An argument query is evaluated first. About 120 lines.
+- **`as (…)`** is expanded into one query per member before it is asked: about 50 lines, the layout being the slice
+  view's.
+- **complete.py** completes inside brackets, and the nouns' qualities per kind. **The editor's highlighter**
+  (`components/query/modelQuery.ts`) learns the brackets and the time words. About 60 and 30 lines.
+- **Limits.** `MOST_TEXT` (4,000) and `MOST_STEPS` (40) count the whole text, members included. Groups nest at most 2
+  deep, and a fork has at most 8 members.
 
 ## 10. Coverage as an algebra over the record
 
@@ -931,6 +1019,13 @@ So:
   form a quick test ends in.
 - **A bare slice is the exploring path.** Every section is asked, each with its own bound, so the reader sees what
   the slice holds before choosing.
+
+**The bare slice is a fixed fork (decided, D10).** A query with no `as` means `Q | as (dynamics ⏎ control ⏎ process
+⏎ table ⏎ items | table ⏎ series ⏎ events | log ⏎ runs | table)` (9.8), the eight sections above, run under the
+**exploring bounds** of 12.3. One honest difference from writing that fork by hand: the bounds come from the context.
+A section in the bare view is shallower than the same `as X` on its own (50 rows, not 500), and the Items section is
+repeated once per projection the slice covers. `as X` picks one member and drops the rest, which is D8: `as` changes
+no rendering, it computes less. `as (a ⏎ b)` picks several, under the same exploring bounds.
 
 **How it is asked.** The bare slice is answered as the list of its sections' queries: `Q | as dynamics`,
 `Q | as control`, ... one request each, through the same engine, cache and budget as any query (query/engine.py). It
@@ -1229,36 +1324,24 @@ is renamed (the owner's rule for `pages: true`, NOTES.md). The old `loops` listi
 | 2. Nouns and words | plural nouns, words after them, the singulars `block`, `system`; `drop internal`; the focus | the 142 part `where`s rewritten with the same answers on Story 1 (each pair compared); the 16 `scope = $system` resolved (7.6) |
 | 3. Coverage explicit | `Selection` grows a restriction and a time (3.1); one `cover(part, kind)` per row of 4.2; `unexplained` | data laws pass on counted events, items, series; the benchmark holds on a ten-times record; the 2.2 s explained |
 | 4. Time | `during`, `since start`, `between`, `as of` | a panel with `since start` on a 1 h page reads since the start; L1 holds for time |
-| 5. Groups | the group, `in (…)`, `drop (…)`, `goal X, Y`, `goal in (…)` (9.7) | L5 to L7 pass; the owner's sub-query example runs on Story 1; every old query parses to the same tree |
+| 5. Groups | groups at the start and after a pipe, `in (…)`, `drop (…)`, `goal X, Y`, `goal in (…)` (9.1 to 9.7); the type check of 20.2 | L5 to L7 and L9 pass; the mixed, conversion and time-in-member errors said as 9.7 writes them; the owner's sub-query example runs on Story 1; every old query parses to the same tree |
 | 6. The coverage algebra | `overlap`, `shared`, `S \| unexplained`; the projection-pair count table | on a generated model with two projections built to share a known number of events, `overlap` says that number; its time does not grow with the record |
-| 7. Pages and panels | the bare slice view on the Query page and in the panel editor (12.2 to 12.4); `$slice` for designed pages; Open as a query; named panels with kinds inferred from their `as`; `check` requiring `as` in a panel | the latency budget of 12.4 holds for bare `all` on Story 1 and on a ten-times record; every section's line says its count and narrowing step; every address in `tests/fixtures/route_cases.json` has a `$slice`; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
+| 7. Pages and panels | the bare slice view on the Query page and in the panel editor (12.2 to 12.4), as the fixed fork; `as (…)` (9.8); `$slice` for designed pages; Open as a query; named panels with kinds inferred from their `as`; `check` requiring `as` in a panel | the latency budget of 12.4 holds for bare `all` on Story 1 and on a ten-times record; every section's line says its count and narrowing step; L10 holds; `check` refuses `as (…)` in a panel; every address in `tests/fixtures/route_cases.json` has a `$slice`; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
 | 8. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries, then goals over items | `check` refuses what it cannot compile, with why; an auxiliary's value equals the panel answer of the same query over a replay |
+| 9. `against` | comparison of a slice with itself at another time, then with another slice (9.9) | a table, a series and a drawing each say what changed, on Story 1 at two moments built to differ by a known set |
 
 Phases 0 to 3 change no page's look and can land on main one at a time. Phase 7 changes how the owner gets around,
 so its Query-page layout is drawn as a text mockup for the owner's approval first (CLAUDE.md, *Designing a page*).
 
 ## 18. Open questions for the owner
 
-1. **Words after the noun** (`goals stuck`) or a step a word (`goals | stuck`)? *Recommend: words after the noun
-   (7.3).*
-2. **`where kind = …` kept as an alias**, or removed after one release? *Recommend: an alias for good. It costs
-   nothing and old links keep working. `check` suggests the noun.*
-3. **The singular `block B` is the block and the roles it fills.** Or should it also bring the loops of the goals it
-   acts for, as `goal X` brings a loop? *Recommend: the roles only. A block acting for many goals would otherwise
-   bring many loops, which is the implicit widening this week removed.*
-4. **`overlap`'s signs (10.3).** Are these the five the owner meant? Should the events sign wait for the
-   projection-pair count table, or ship first as a bounded sample ("at least N of the last 10,000")? *Recommend: wait
-   for the table. A sampled share would be a number that is sometimes wrong.*
-5. **`name:` and `kind:` for panels**, with `title:` and `panel:` read for one release? *Recommend: yes, with the
-   Bible's 4.3 amended to say the kind is inferred from the `as`.*
-6. **The bare slice's limits (12.3) and budget (12.4).** Are 50 rows, 20 items a projection, 12 series, 50 events and
-   120 drawn parts the right first sizes, and is 1 s for the whole of `all` snappy enough? *Recommend: start there,
-   and tune from the sensors of understanding (`ergostat.ask`: a query narrowed again at once is a sign the limit hid
-   what was wanted).*
+None. The owner answered every question (2026-12-03), taking the recommendations; each is recorded in section 19
+(D12 to D17 are the last six). New questions found while building go here.
 
 ## 19. Decided (owner, 2026-12-03)
 
-The owner's answers to revision 1's questions, numbered as that list was, and where each now lives:
+The owner's answers to revision 1's questions (D1 to D8, numbered as that list was), and to the review of groups
+after a pipe (D9 to D11), then the last six (D12 to D17), with where each now lives:
 
 | | question | the owner | decided | where |
 |---|---|---|---|---|
@@ -1270,3 +1353,147 @@ The owner's answers to revision 1's questions, numbered as that list was, and wh
 | D6 | a panel's model query requires `as` | "yes to the panel requiring `as`" | yes; the kind is inferred from the `as`; `check` refuses a panel's query without it | 12.5, 13 |
 | D7 | `as of` (today's model over the data as it was) | "`as of` is nice, so yes. It kind of conflicts with `as` but I do like it a lot." | kept; `of` is reserved, so `as of TIME` and `as SHAPE` are told apart by one word; listed with the time steps | 11 |
 | D8 | the slice page (a default dashboard for a slice) | "We don't have a default dashboard for it, it's just 'render this entire slice'" | **changed the design**: no `as` renders every rendering the slice has data for, bounded, on the Query page and in the panel editor only; `as X` restricts what is computed; designed pages stay designed | 12 |
+| D9 | groups after a pipe (the owner's `( tasks ⏎ goals ) \| ( as control ⏎ as dynamics )`) | "liked your review" | a group is a union of slices everywhere; members distributed, `x \| (a ⏎ b) = (x \| a ⏎ x \| b)`, giving OR filters; every member a slice; mixed members and groups of conversions are errors pointing to `as (…)` or a dashboard; no time step in a member; a widening member makes the group widening, counted by the guard; law L9 | 9.7, 8.1 |
+| D10 | several renderings of one slice | (the same) | `as (control ⏎ dynamics)`, the fork, on the Query page and in the panel editor only; panels stay single (D6); the bare slice is the fixed fork under exploring bounds; law L10 | 9.8, 12.2 |
+| D11 | comparing a slice with itself at another time | (the same) | `against`, a later phase (9); `compare` stays the item step it is | 9.9 |
+| D12 | words after the noun, or a step a word | "take the recommendations" | words after the noun: `goals stuck`, `blocks ai failing` | 7.3 |
+| D13 | `where kind = …` as an alias | (the same) | an alias for good, answered the same; `check` suggests the noun | 7.4 |
+| D14 | what `block B` gives | (the same) | the block and the roles it fills, not the loops of the goals it acts for | 7.2 |
+| D15 | `overlap`'s signs | (the same) | the five signs of 10.3; the events sign waits for the projection-pair count table, never a sample | 10.3, 10.5 |
+| D16 | panels' keys | (the same) | `name:` required and `kind:` optional, inferred from the `as`; `title:` and `panel:` read for one release; the Bible's 4.3 amended | 13 |
+| D17 | the bare slice's limits and budget | (the same) | as 12.3 and 12.4 (50 rows, 20 items in each of 6 projections, 12 series, 50 events, 20 runs, 120 drawn parts; 1 s for bare `all`), tuned later from `ergostat.ask` | 12.3, 12.4 |
+
+## 20. Ready to build
+
+What an implementer needs, and whether this doc gives it:
+
+| needed | where | state |
+|---|---|---|
+| the formal grammar | 20.1 | **here** |
+| the type rules, step by step | 20.2 | **here** |
+| the laws and their tests | 8 | here |
+| what each part covers, cell by cell | 4.2 | here in words; **next**: the exact SQL, PromQL and event query per cell, written as `cover(part, kind)` returns them |
+| the `Slice` structure | 3.1 | here in fields; **next**: as code, grown from `Selection` (select.py), with the union of two |
+| the bare view's sections, bounds and budget | 12.2 to 12.4 | here; the layout **next**, as a text mockup for the owner |
+| the error messages | 9.6 to 9.8, 12.5, 13.1 | the new ones here; **next**: one list, each with its place, in QUERYING.md's section 5 style |
+| the migration rewrites | 7.5, 13.3, 16 | counted here; **next**: the rewrite script's rules, one per row, each with a before and after test |
+| the projection-pair count table | 10.5 | **next**: its schema in the item index (`spec/itemindex.py`) and its fold |
+| the incremental compiler's forms | 14.4 | the forms here; **next**, with phase 8 |
+| the open questions | 18 | none: all decided (19) |
+
+### 20.1 The grammar
+
+Lexical rules are as today (parse.py `tokens`): words, quoted text, `$` variables, the symbols `| , ( ) = ~ - < > !=
+<= >=`, `#` comments. Two are added:
+
+- **SEP**, a member separator: `;`, or a newline at a group's own bracket depth, except when the next line begins with
+  `|` or `)`, the line ends with `|`, `,` or `(`, or the line is blank or a comment (9.2). Outside a group, a newline
+  is a space.
+- **Times** are words: a duration (`30s`, `5m`, `1h`, `1d`, `1w`) or an ISO date or moment (`2026-12-02`,
+  `2026-12-02T09:00`). `_WORD` already holds `-` and `:`.
+
+```
+query      = source { "|" step } ;
+source     = start | "(" query { SEP query } ")" ;               (* a union of slices; members begin with a start *)
+start      = "all" | system | variable ;
+
+step       = nouns | singular | select | narrow | time | data | expand | shape | lens | group | render ;
+group      = "(" steps { SEP steps } ")" ;                       (* after a pipe: a union; members begin with a step *)
+steps      = step { "|" step } ;
+
+nouns      = NOUN { "," NOUN } { quality } ;
+NOUN       = "goals" | "blocks" | "stocks" | "flows" | "sensors" | "valves" | "controllers" | "auxiliaries"
+           | "parameters" | "projections" | "systems" | "budgets" | "daemons" ;
+quality    = [ "not" ] word { "," word } | "in" system ;          (* a value of one property, or a yes-or-no reading *)
+
+singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
+select     = "keep" parts
+           | "connecting" parts [ along ]
+           | "path" part "to" part [ along ]
+           | "around" part [ "within" int ] [ along ]
+           | "about" name
+           | "loops" "through" ( parts | sub ) ;
+narrow     = "where" cond
+           | "drop" ( "where" cond | sub | quality { quality } | nouns )   (* drop edges: a lens *)
+           | "in" sub
+           | "first" int
+           | "sort" order ;
+time       = "during" ( duration | variable )
+           | "since" ( "start" | moment )
+           | "between" moment "and" moment
+           | "as" "of" moment ;                                   (* "of" is reserved: 20.1, below *)
+data       = "unexplained" | "shared" ;
+expand     = EXPAND                                               (* parse.py's list, "loops" replaced by "feedback" *)
+           | "follow" name | "with" names | "field" path
+           | "overlap"
+           | "against" ( duration "ago" | sub )
+           | count ;
+count      = "count" | ( "sum" | "max" | "min" | "mean" | "p50" | "p90" ) column ;
+shape      = "where" cond | "show" columns | "sort" order | "first" int ;
+lens       = "fold" systems | "open" systems | "drop" "edges" kinds ;
+render     = "as" ( SHAPE | KIND | "(" rendering { SEP rendering } ")" ) ;
+rendering  = { step "|" } ( SHAPE | KIND ) ;                      (* a fork member: no "as" *)
+
+sub        = "(" query ")" ;
+SHAPE      = "series" | "table" | "pivot" | "distribution" | "graph" | "dynamics" | "control" | "process"
+           | "schema" | "log" | "document" | "points" | "response" ;
+KIND       = "stat" | "bars" | "spans" | "decisions" | "time-chart" | "candlestick" | "xy" | "frequency" | "transcript" ;
+names      = name { "," name } ;   parts = part { "," part } ;   part = nodekind "." name | variable ;
+along      = "along" kinds ;   kinds = edgekind { "," edgekind } ;   systems = "all" | names ;
+cond, order, columns, column, path, name, system, word, int, duration, moment, variable: as today (parse.py).
+```
+
+**Telling forms apart, at one token's lookahead:**
+
+- `as of` is a time step and `as SHAPE` a rendering, by the word after `as`. `of` is reserved and may not name a
+  shape or a kind. "`as` comes last" applies to `render` only.
+- `(` after `|` is a group, and `(` after `in`, `drop`, `through` or a singular's `in` is a sub-query. `(` inside a
+  `cond` is a condition's bracket, as today.
+- `in` after a noun's qualities is `in system`. `in` after a singular takes a sub-query. `in` as a step takes a
+  sub-query. `in` in a `cond` keeps today's meanings.
+- `drop` followed by `where`, `edges` or `(` is the form those words say. Otherwise it is followed by qualities or
+  nouns: `drop internal`, `drop goals met`.
+- `where`, `sort` and `first` parse the same on a slice and on rows. Their meaning is by type (20.2).
+
+### 20.2 The type rules
+
+Types: **Slice**; **Rows(k)**, rows of kind *k* (`items(P)` for one projection's items, `items(*)` for several);
+**Log**; **Answer(s)**, an answer of shape *s*; **Fork**, a list of Answers. A query's type is its last step's
+output. A step whose input type is not one it takes is an error at the step, naming what it follows (as today:
+"stays follows items").
+
+| step | takes | gives | conditions |
+|---|---|---|---|
+| a start, a group at the start | | Slice | each member a Slice; no time step in a member |
+| nouns, singular, `select`, `narrow` on a Slice | Slice | Slice | a singular sets the focus |
+| a group after a pipe | Slice | Slice | each member, applied to the input, a Slice; widening if any member is |
+| `time` | Slice | Slice | before any conversion; the first replaces the page's window, the rest narrow it |
+| `unexplained` | Slice | Slice | narrows the data only |
+| `shared` | Slice (a group's) | Slice | the input is a union of two or more members |
+| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | Slice | Rows(items(P)), Rows(states) ... | `moves`, `fields`, `kinds`: one projection covered, else an error naming them |
+| `readers`, `writers` | Slice, or Rows(items(P)) of at most 50 | Rows(readers), Rows(writers) | |
+| `runs`, `sessions`, `made`, `compared` | Slice (its blocks); `sessions` also Rows(items) | Rows(runs) ... | |
+| `steps`, `funnel`, `parts`, `decisions`, `crossings`, `alarms`, `proposals` | Slice (its goals; the focus when there is one) | Rows(…) | |
+| `feedback`, `definition`, `attention`, `inbox`, `costs` | Slice | Rows(…) | |
+| `overlap` | Slice (a group's) | Rows(overlap) | two or more members |
+| `against` | Slice or Rows | the same type | its `as` decides the drawing (9.9) |
+| `events` | Slice, or Rows(items, runs, sessions, made) | Log | |
+| `follow F` | Rows(items(P)) | Rows(items(P′)) | F a relation of P, either way, reaching one projection |
+| `with R` | Rows(items) | Rows(items(*)) | widening; at most 200 added |
+| `stays`, `spans`, `compare`, `placed`, `refused`, `numbers`, `buckets`, `field`, `next`, `lineage`, `causes`, `caused`, `neighbours`, `relations`, `associations` | Rows(items(P)) | Rows(…) | the one-item steps: at most 50 ids |
+| `count`, `sum C` ... | Rows | Rows(one row) | the *stat* profile |
+| `where`, `show`, `sort`, `first` on rows | Rows(k) | Rows(k) | `show` names columns of k |
+| `lens` | Slice | Slice | the lens only |
+| `as dynamics`, `as control`, `as process` | Slice | Answer | |
+| `as SHAPE`, `as KIND` (others) | Rows, Log, or Slice (as its parts' rows) | Answer | the shape's own needs, as today (`document`: one row; `log`: a Log) |
+| `as (…)` | Slice | Fork | each member's rendering typed on the Slice; the Query page and the panel editor only |
+| no `as` | Slice | Fork (the bare view, 12.2) | the Query page and the panel editor only |
+| no `as` | Rows, Log | Answer (table, log, document) | the Query page only; a panel needs `as` (D6) |
+
+**The step lists the laws use** live in parse.py beside the grammar, so the tests read them and never restate them:
+
+- **`WIDENING`** = (`with`), plus a group whose member widens, plus a group at the start (6.1, L8).
+- **`FIXED`**, the steps that are an intersection with a fixed set, for L3, L7 and L9: the nouns and qualities, the
+  singulars, `keep`, `where`, `drop` (every form but `edges`), `loops through`, `about`, `in (…)`, and a group after a
+  pipe whose members are all `FIXED`.
+- **`WALKING`**, which satisfy L1 and L2 only: `around`, `connecting`, `path`, `first`.
