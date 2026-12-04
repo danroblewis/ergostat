@@ -134,3 +134,9 @@ def test_candidates_cover_the_catalogue_and_narrow_to_a_part():
     assert {"tune", "tune-simc", "add-integral", "use-onoff", "dead-time", "most", "sensor-lag"} <= ops
     assert all(M._about(op, a, M.context(d0()), d0()) == "reviewer" for op, a in M.candidates(d0(), "reviewer"))
     assert M.candidates(d0(), "reviewer")
+
+
+def test_a_tune_that_changes_nothing_is_refused_like_an_edit_that_changes_nothing():
+    with pytest.raises(M.MoveError, match="already 2: nothing to record"):
+        M.apply(d0(), "tune", ["desk.gain=2"])
+    assert M.apply(d0(), "tune", ["desk.gain=3"]).design["blocks"]["desk"]["gain"] == 3

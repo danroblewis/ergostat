@@ -270,6 +270,9 @@ def tune(d: dict, ctx: Context, args: list[str]) -> Made:
             continue
         verb = ("raised" if nums and now > was else "lowered" if nums and now < was else "set")
         said.append(f"{verb} {name}'s {key}" + (f" from {_fmt(was)}" if was is not None else "") + f" to {_fmt(now)}")
+    if out == d:                                      # (like an edit that changes nothing: never recorded as a step)
+        raise MoveError(f"tune {' '.join(args)}: " + "; ".join(f"{k.replace('.', chr(39) + 's ', 1)} is already "
+                        f"{_fmt(_value(v))}" for k, v in kv.items()) + ": nothing to record")
     return Made("tune", args, "design", "; ".join(said), out, part=part)
 
 
