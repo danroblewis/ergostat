@@ -427,7 +427,7 @@
    "kind": "runs",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 172,
     "of": null,
     "rows": 1,
     "total": null,
@@ -1501,7 +1501,7 @@
    "kind": "runs",
    "today": {
     "shape": "log",
-    "parts": 171,
+    "parts": 172,
     "total": 6,
     "events": 6
    },
@@ -1726,7 +1726,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 172,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -2071,7 +2071,7 @@
    "kind": "runs",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 172,
     "of": null,
     "rows": 1,
     "total": null,
@@ -2194,7 +2194,7 @@
    "kind": "runs",
    "today": {
     "shape": "control",
-    "parts": 171,
+    "parts": 172,
     "nodes": {
      "n": 69,
      "sha1": "cf5c5eb7fc6071d0"
@@ -2229,7 +2229,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 172,
     "of": "attention",
     "rows": 8,
     "total": 8,
@@ -2266,11 +2266,48 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | candidates | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 172,
+    "of": "candidates",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "move",
+     "said",
+     "kind",
+     "part",
+     "verdict",
+     "verdict_said",
+     "missed",
+     "offset",
+     "swings",
+     "rebound",
+     "missed said",
+     "offset said",
+     "swings said",
+     "rebound said",
+     "verbs"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | candidates | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | costs",
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 172,
     "of": "costs",
     "rows": 2,
     "total": 2,
@@ -2352,7 +2389,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 171,
+    "parts": 172,
     "nodes": {
      "n": 47,
      "sha1": "1c58c270533555a7"
@@ -3154,7 +3191,13 @@
      "took",
      "turns",
      "tokens",
-     "cost"
+     "cost",
+     "state",
+     "key",
+     "slot",
+     "holds",
+     "context",
+     "last turn"
     ],
     "ids": [
      "session/dev-t1"
@@ -3183,7 +3226,13 @@
      "took",
      "turns",
      "tokens",
-     "cost"
+     "cost",
+     "state",
+     "key",
+     "slot",
+     "holds",
+     "context",
+     "last turn"
     ],
     "ids": [
      "session/drafter-d7c1",
@@ -3289,7 +3338,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 171,
+    "parts": 172,
     "nodes": {
      "n": 71,
      "sha1": "3d1aef88cb684b0c"
@@ -3391,7 +3440,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 172,
     "of": "sessions",
     "rows": 7,
     "total": 7,
@@ -3401,13 +3450,63 @@
      "took",
      "turns",
      "tokens",
-     "cost"
+     "cost",
+     "state",
+     "key",
+     "slot",
+     "holds",
+     "context",
+     "last turn"
     ]
    },
    "unstable": [
     "ids"
    ],
    "rewrite": "all | sessions",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | simulate | scores | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 172,
+    "of": "scores",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "score",
+     "now",
+     "said",
+     "before",
+     "before_value",
+     "better"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | simulate | scores | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | simulate | show r, y, e, u | as series",
+   "kind": "runs",
+   "today": {
+    "shape": "series",
+    "parts": 172
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "all | simulate | show r, y, e, u | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -3504,6 +3603,7 @@
      "from",
      "id",
      "priority",
+     "session",
      "block"
     ],
     "ids": []
@@ -5129,7 +5229,7 @@
    "query": "chirp | where kind = stock | where name > 3 | as table",
    "kind": "fails",
    "today": {
-    "error": "name is not a number or a duration ('tasks-provisioning'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
+    "error": "name is not a number or a duration ('tasks-stopped'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
    },
    "unstable": [],
    "rewrite": "chirp | stocks | where name > 3 | as table",
