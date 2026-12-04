@@ -54,6 +54,12 @@ model query's steps, readings and shapes, with a cookbook).
   configuration; then a screenshot is set beside the mockup (section 7). No page's layout changes outside an approved
   mockup. Ask "what is this page for, in this story?" first, keep the page to what the story needs, and put the rest
   behind a fold.
+- **The layout rules** (where each panel goes, read by the owner and the page drafter alike) are in
+  [the design guide](../ergostat/library/templates/modelling/page-design.md), *Laying the page out*: the answer to the
+  first question whole on the first screen at 1280x900 (about 650 px of panels); the diagrams first; a table beside the
+  drawing it explains; small multiples for comparisons; six to twelve panels; nothing drawn twice. A page can be built
+  on the Query page itself, its panels dragged from the box onto it (story 12), where its edit mode counts the panels on
+  the first screen.
 - **What the owner cares about is an object** (a projection's item) with a page of its own. Each page is about one
   noun, an item or a model part, and is titled by it.
 

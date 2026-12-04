@@ -1,11 +1,14 @@
 # Story 12: building a dashboard on the Query page
 
-Status: **mockup** (2026-12-03), waiting for the owner's approval. Its questions for the owner are at the end. It
-builds on story 2 (the Query page), story 11 (the whole slice drawn there), docs/proposals/model-algebra.md 12.8
-(dashboards as a fork of the page's slice) and 13 (named panels, the kind inferred from `as`, D6, D16), and on the
-page drafter (docs/bible/proposals/page-designer.md, built as `pages: ask` and `pages: auto`).
+Status: **built** (2026-12-03), its questions answered as recommended (the owner approved it with all seven: the canvas
+below the box at full width, beside it only above 1600 wide; designed pages open on it too; Make a dashboard of this…
+opens it here; the drafter's reasons on its question's item only; both Edit and Into the box, Into the box first; the
+code in `pages/query/`; a whole bare slice dragged on, a panel a section). It builds on story 2 (the Query page), story
+11 (the whole slice drawn there), docs/proposals/model-algebra.md 12.8 (dashboards as a fork of the page's slice) and 13
+(named panels, the kind inferred from `as`, D6, D16), and on the page drafter (docs/bible/proposals/page-designer.md,
+built as `pages: ask` and `pages: auto`).
 
-Tests: none yet
+Tests: tests/test_react_query_canvas.py, tests/test_query_canvas_save.py, tests/test_page_drafter_placed.py
 
 **Who:** the owner building a page from something they found useful; and the page drafter (modelling's AI rung, and
 the rungs below it) building one from a question.
@@ -328,7 +331,24 @@ Story 2's Query page; story 11's slice view and its sections; `PanelBox`; the da
 `DashboardView`, lib/arrange.ts, the edit bar, Save at its levels, rows); the Add to a dashboard… list of dashboards;
 the page drafter (lib/draftPage.ts, query/pagedrafter.py: its plan, Regenerate, the record of questions); C1, C8, C10.
 
-## Questions for the owner
+## As built (2026-12-03)
+
+- **The keep line** (G2): `pages/query/KeepLine.tsx`. The name is guessed from the query's focus and steps
+  (`building.ts` `guessName`), its size follows its kind until chosen in More. A bare slice's answer has the whole
+  slice's handle in its place; a section heading's own handle is `SectionHandle` (story 11's headings put it there).
+- **The canvas** (G3, G4, G5): `pages/query/Canvas.tsx`, `useEditing` with `dragIn`, `putIn`, `replace` (G4's drop
+  from outside the grid shares a panel's own drag's placing, `whereAt`). Chosen in the address (`canvas=`): the
+  system's Overview, Goals, Agents (each saved at its levels, its slice known), a dashboard it declares, or a new one.
+- **The new form** (G1 for this page): the canvas's Save writes every panel of its dashboard as `name:`, `kind:` left
+  out where the `as` says it (`EditableDashboard.tsx` `namedOf`). A dashboard's own page still writes the form it was
+  read in, until its tests move with it.
+- **The drafter** (G6, G7): `ergostat.question.tried` and `ergostat.question.placed` on the question's item; the AI
+  rung explores the slice bare (its sections as members), may draft a `diagram`, and says `answers` and `why` per
+  panel, the layout rules placing those it does not. The first screen is measured as drawn (the panels whole in the
+  first 650 px), not computed. The layout rules are in `ergostat/library/templates/modelling/page-design.md`, *Laying
+  the page out*, which the drafter reads whole.
+
+## Questions for the owner (answered: as recommended)
 
 1. **Canvas below or beside.** Below the box at full width, so each panel's size is the size it will have; or beside
    it, the dashboard at half width? Recommended: below, with the box and the panel being built kept in view while the
