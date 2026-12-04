@@ -1,0 +1,13 @@
+{"event": "kb.question.asked", "item": "question/size-limit", "data": {"words": "What is the minimum size to keep a Dungeness crab?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/daily-limit", "data": {"words": "How many Dungeness crabs can I keep a day?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/keep-females", "data": {"words": "Can I keep a female Dungeness crab?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/inside-the-bay", "data": {"words": "Can I catch Dungeness crab inside San Francisco Bay?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/pier-license", "data": {"words": "Do I need a fishing license to crab from a public pier?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/rock-crab", "data": {"words": "What is the daily limit and size for rock crab?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/check-traps", "data": {"words": "How often must I check my crab trap?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/crab-butter", "data": {"words": "Is it safe to eat the crab butter?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/season-opens", "data": {"words": "When does the Dungeness season open?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/when-mate", "data": {"words": "When do Dungeness crabs mate?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/best-bait", "data": {"words": "What bait works best for crab?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/pier-time", "data": {"words": "What time of day is best for crabbing from Pacifica Pier?", "topic": "practical", "ach": false}}
+{"event": "kb.question.asked", "item": "question/destruct-dissolve", "data": {"words": "How long does the cotton destruct device on a trap take to rot away?", "topic": "practical", "ach": false}}

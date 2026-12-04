@@ -8,7 +8,7 @@ The matrix: a question's evidence (rows) against its hypotheses (columns); each 
 - Diagnosticity of an evidence item: how far apart its ratings are across the hypotheses (the highest minus the
   lowest, on CC 2, C 1, N 0, I -1, II -2). Evidence consistent with every hypothesis has diagnosticity 0, and Heuer
   says it does not help: it is left out of the ranking.
-- Ranking: least inconsistency first. A hypothesis's inconsistency is the sum, over the diagnostic evidence, of
+- Ranking: least inconsistency first (a tie goes to the hypothesis tested against more evidence). A hypothesis's inconsistency is the sum, over the diagnostic evidence, of
   1 (I) or 2 (II) times the evidence's credibility. Consistency is never added up (Heuer: evidence fits many
   explanations; what eliminates is what does not fit).
 - Sensitivity: each diagnostic evidence item is taken away in turn; when the leader changes, the ranking turns on it
@@ -49,7 +49,8 @@ def rank(hyps: list[str], rows: dict, ratings: dict, cred: dict, leave_out: str 
             r = ratings.get((h, e))
             if r and VALUE.get(r[0], 0) < 0:
                 score[h] += -VALUE[r[0]] * cred[e] * r[1]
-    order = sorted(hyps, key=lambda h: (round(score[h], 6), h))
+    tested = {h: sum(1 for e in rows if e != leave_out and (h, e) in ratings) for h in hyps}
+    order = sorted(hyps, key=lambda h: (round(score[h], 6), -tested[h], h))
     return score, order
 
 
@@ -173,7 +174,7 @@ def main() -> None:
     for rid, r in sorted(research.items()):
         if r["state"] != "wanted" or f(r, "kind") not in ("cell", "sensitivity") or rid in want:
             continue
-        about = ids(f(r, "about"))
+        about = sorted(ids(f(r, "about")), key=lambda x: not x.startswith("hypothesis/"))   # (hypothesis, evidence)
         if f(r, "kind") == "cell" and len(about) == 2 and tuple(about) in ratings:
             say("kb.research.done", rid, {"why": f"rated {ratings[tuple(about)][0]} ({ratings[tuple(about)][2]})"})
         elif f(r, "kind") == "sensitivity":

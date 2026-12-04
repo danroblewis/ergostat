@@ -347,7 +347,7 @@ stocks:
   assertions-broken:
     system: library
     unit: assertions
-    description: assertions whose citation failed (a source not in the base, a quote not in the source, a source dated after it)
+    description: assertions whose citation failed (a source not in the base, a quote not in the source, a source dated after the assertion was written)
     sensor: {projection: assertion, state: broken}
   assertions-stale:
     system: library
@@ -401,6 +401,12 @@ auxiliaries:
     description: live notes that break the note template (a title, one topic, a source, at most 600 characters)
     driven-by: [+stock.notes-linked]
     sensor: {projection: note, state: [draft, linked], where: {template_ok: false}}
+  false-matches:
+    system: answers
+    unit: questions
+    description: questions whose answer the owner marked wrong and that no better answer has replaced yet
+    driven-by: [+stock.questions-answered]
+    sensor: {projection: question, state: [asked, researching, answered, accepted], where: {false_match: true}}
   oldest-research:
     system: answers
     unit: hours
@@ -493,16 +499,14 @@ goals:
     description: no question waits for research
   matching-honest:
     system: answers
-    share: question.false_match
-    hold: "<= 0.1"
-    tolerance: 0.02
-    description: at most one answer in ten the owner judged is a wrong match; past it the BM25 threshold a match must reach is raised
-    driven-by: [+stock.questions-answered]
+    auxiliary: false-matches
+    hold: "<= 1"
+    description: "at most one answer the owner marked wrong stands unanswered; each rejection past it raises the BM25 score a match must reach (adapt: integral action, a step per rejection)"
     adapt:
       setting: match-threshold
       unit: score
-      start: 2.5
-      gain: -10
+      start: 3
+      gain: -0.8
       limits: [1, 15]
       each: kb.question.rejected
   # ach
@@ -537,7 +541,7 @@ blocks:
   cite-check:
     type: program
     agent: kb-programs
-    description: checks an assertion's citations (each source in the base, each quote in its source, no source dated after it) and counts its primary sources; opens and closes the research for a missing primary
+    description: checks an assertion's citations (each source in the base, each quote in its source, no source dated after the assertion was written) and counts its primary sources; opens and closes the research for a missing primary
     run: python3 kb/cite.py
     takes: {projection: assertion, at: made, to: [supported, secondary-only, broken]}
     goal: assertions-checked
@@ -547,7 +551,7 @@ blocks:
     type: program
     agent: kb-programs
     description: ages supported assertions past their kind's half-life since they were last true
-    run: python3 kb/fresh.py --half-lives regulation=730,advisory=45,biology=3650,science=3650,management=730,practice=1095,history=36500
+    run: python3 kb/fresh.py --half-lives regulation=365,advisory=30,biology=18250,science=36500,management=365,practice=1095,history=36500
     every: 5m
     out: flow.aging
 

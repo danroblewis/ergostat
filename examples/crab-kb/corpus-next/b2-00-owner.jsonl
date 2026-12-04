@@ -1,0 +1,4 @@
+{"event": "kb.question.rejected", "item": "question/destruct-dissolve", "data": {"by": "owner", "why": "it says what the destruct device is, not how long it takes to rot"}}
+{"event": "kb.question.rejected", "item": "question/pier-time", "data": {"by": "owner", "why": "it is about the licence on a pier, not the time of day"}}
+{"event": "kb.question.rejected", "item": "question/check-traps", "data": {"by": "owner", "why": "that is how often to check a hoop net (2 hours), not a trap"}}
+{"event": "kb.assertion.reverified", "item": "assertion/action-level", "data": {"as_of": "2026-12-04", "cites": {"source/oehha-memo-2026-10-30": "Current federal action levels for domoic acid are ≥ 20 parts per million (ppm) for all fish and shellfish, except for > 30 ppm in the viscera of Dungeness crab."}}}

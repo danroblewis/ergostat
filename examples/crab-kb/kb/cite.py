@@ -3,14 +3,17 @@
 For each source it cites (`cites`: source id -> the words it quotes from that source):
 - the source is in the base (a `source` item);
 - the quoted words are in the source as recorded (one of its quotes, or its summary; case and spacing ignored);
-- the source was published no later than the assertion's `as_of` (a source cannot support a claim before it existed).
+- the source was published no later than the assertion was written (a source cannot be cited before it existed;
+  it may well be newer than the fact it attests, as a 2016 report of a 2015 closure is).
 A failed check makes it `broken`; else one primary source or more makes it `supported`, secondary sources alone
 `secondary-only`. Each source it cites first is marked cited. It opens a research item for a primary source when there
 is none, and closes that (and a re-verify) once the assertion checks out again."""
 
 from __future__ import annotations
 
+import datetime as dt
 import re
+import time
 
 from kbase import by_id, f, given, ids, items, say
 
@@ -29,7 +32,7 @@ def main() -> None:
     sources = by_id(items("source"))
     research = by_id(items("research"))
     cites = f(me, "cites", {}) or {}
-    as_of = str(f(me, "as_of", "") or "")
+    written = dt.date.fromtimestamp(me.get("first") or time.time()).isoformat()
     problems, primary, secondary, good = [], 0, 0, []
     for sid in sorted(set(cites) | set(ids(f(me, "sources")))):
         src = sources.get(sid)
@@ -43,8 +46,8 @@ def main() -> None:
                 problems.append(f"{sid}: the quoted words are not in the source")
                 continue
         published = str(f(src, "published", "") or "")
-        if published[:4].isdigit() and as_of[:4].isdigit() and published[:len(as_of)] > as_of[:len(published)]:
-            problems.append(f"{sid}: published {published}, after the assertion's {as_of}")
+        if published[:4].isdigit() and published[:len(written)] > written[:len(published)]:
+            problems.append(f"{sid}: published {published}, after the assertion was written ({written})")
             continue
         good.append(sid)
         if f(src, "kind") == "primary":
