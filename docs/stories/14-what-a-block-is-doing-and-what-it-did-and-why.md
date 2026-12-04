@@ -17,7 +17,7 @@ amazing if I could open a chat interface by clicking on an AI agent controller n
 
 **Done when:** every block's side panel says, under its name, *Now · Its runs* (or *Its history*) *· Its page* (and
 *Open its chat* for a resident); every block's page answers **Now** and **History** in the same place, whatever its
-rung; each run or segment of its history opens to **one trace**, the same five parts at every rung (woken by, saw, did,
+rung; each run or episode of its history opens to **one trace**, the same five parts at every rung (woken by, saw, did,
 produced, effect on its loop), only *did* drawn by the rung; a value an item holds links to the run that set it; and
 where a role is moving down the ladder, a run's trace shows its candidate's decision on the same input beside it. No
 new component: the rung's *did* is an existing component chosen by which answer is there.
@@ -28,7 +28,7 @@ new component: the rung's *did* is an existing component chosen by which answer 
 | 2 | open a program block's page (`train`) | Now: running for 2m, or idle since its last run; History: its runs on a timeline and a list, each with what woke it and what it produced | What did it do, and when? |
 | 3 | open one run | its trace: woken by `block.keep-good` turning on; saw 7 flowers wrong; did: its stdout's last lines; produced 7 `flower.corrected`; effect: model-good back to met 4m later | Why did it run, and did it help? |
 | 4 | open a rule's run (`train-when`) | did: its expression with each input's value and the branch taken | Why did the rule say 1? |
-| 5 | open a daemon's page (`ec2-feed`) | Now: running since 09:12, its log's tail live; History: its segments (started, backfill 6h, error, restarted) | Is the collector well, and what happened to it? |
+| 5 | open a daemon's page (`ec2-feed`) | Now: running since 09:12, its log's tail live; History: its episodes (started, backfill 6h, error, restarted) | Is the collector well, and what happened to it? |
 | 6 | open a stateful controller's page (`keep-good`) | Now: on since 14:02 (min-on holds it 6m more), its output and input over the window; History: its switches, each why | Why is it on? |
 | 7 | open the resident's page (`integrator`) | Now: busy, the queue, its conversation and box; History: its turns, each a trace with its claims checked | What is it doing, and what did it do? (story 13) |
 | 8 | on an item's page, click its state | the run that set it, and its trace | Why does it think this? |
@@ -43,13 +43,13 @@ its rung:
 |---|---|---|
 | Blocks | a program run per event or item; an ad-hoc `ai` run; a rule (`expr`, `compare`, `select`, ...) evaluated when its inputs change; narrow AI's prediction | a daemon and its collectors; a stateful controller (`onoff`'s on or off, `integral`'s and a PI's setting, `cusum`, `alarm`, `timer`, `counter`, `delay`); the resident AI |
 | Now | running for N (its run now), else idle since its last run, and what it waits for | its state now, and a live tail (a daemon's log, a controller's output and state, a resident's conversation) |
-| History | its **runs** | its **segments**: a span with a reason (a daemon's start, backfill, error, restart; a controller's switch or step; a resident's turn) |
+| History | its **runs** | its **episodes**: a span with a reason (a daemon's start, backfill, error, restart; a controller's switch or step; a resident's turn) |
 | Side panel | *Its runs* | *Its history* |
 
 **The resident is the hybrid**: continuous (one long session, Now is its state, its queue and its conversation) with
 episodic turns (each turn a run with a trace). So its History is its turns, opened as runs are.
 
-**One trace, every rung.** A run or a segment opens to its trace page, five parts in one order:
+**One trace, every rung.** A run or a episode opens to its trace page, five parts in one order:
 
 1. **Woken by**: what started it (the event, the change of an input, the schedule, the restart's reason), a link each.
 2. **Saw**: its inputs as it read them (their values, the items it read, the context it was given).
@@ -60,7 +60,7 @@ episodic turns (each turn a run with a trace). So its History is its turns, open
    - narrow AI: its prediction, its confidence, and the features it used with their weights (C8 fields, C4 bars);
    - controller: its state before and after (on/off, the setting, the integral, the timer), and the law that moved it
      (C8 fields, `diff`);
-   - a daemon's segment: its log over the segment (C8 `log-tail`).
+   - a daemon's episode: its log over the episode (C8 `log-tail`).
 4. **Produced**: the events it caused, the actions it asked, the flows it moved, and its claims, each checked
    (verified, contradicted, unchecked).
 5. **Effect on its loop**: the goal it serves, its response over a window around the run with the run marked, and
@@ -144,7 +144,7 @@ panel of the page that is `quiet` unless its query answers, and each query keeps
  [the live tail: by kind, below]                                                                              (C)
 
  History                                                                                                      (D)
- [a timeline over the window: a span a run or segment, failed ones in full ink, the open one outlined]
+ [a timeline over the window: a span a run or episode, failed ones in full ink, the open one outlined]
  [a list, newest first: when, took, woken by, what it did in a line, produced, outcome; a row opens its trace]  (E)
 
  Its loop                                                                                                     (F)
@@ -155,11 +155,11 @@ panel of the page that is `quiet` unless its query answers, and each query keeps
 
 | Box | Component | Query | Exists? |
 |---|---|---|---|
-| A head | C8 Document (today's `agent`) | as today, with `history` (runs, segments) said beside the rung | **G3** (`history`) |
+| A head | C8 Document (today's `agent`) | as today, with `history` (runs, episodes or turns) said beside the rung | **G3** (`history`) |
 | B Now | C8 Document, `fields`, `layout: row` | `all \| where kind = block and name = $agent \| show now, now since, runs today, failed today, spend today, restarts today \| as document` | **G3** (`now`, `now since`) |
 | C live tail | by kind (the mockups below) | | |
-| D timeline | C5 Spans | episodic: `all \| where kind = block and name = $agent \| runs \| as spans` (answers today); continuous: `... \| segments \| as spans` | runs yes; `segments` **G4** |
-| E list | C1 Table, `on: {click: link}` | `... \| runs \| show started, took, woke, did, produced, outcome \| sort -started \| as table`; continuous: `... \| segments \| show ...` | `woke`, `did`, `produced` columns **G5**; `segments` **G4** |
+| D timeline | C5 Spans | episodic: `all \| where kind = block and name = $agent \| runs \| as spans` (answers today); continuous: `... \| episodes \| as spans` | runs yes; `episodes` **G4** |
+| E list | C1 Table, `on: {click: link}` | `... \| runs \| show started, took, woke, did, produced, outcome \| sort -started \| as table`; continuous: `... \| episodes \| show started, ended, kind, why, woke, produced \| sort -started \| as table` | `woke`, `did`, `produced` columns **G5**; `episodes` **G4** |
 | F its loop | C10 Blocks (`diagram`) | `all \| where kind = block and name = $agent \| loops \| as control` (answers today) | yes |
 
 ### 2a. A program block: `train` (episodic)
@@ -207,16 +207,16 @@ style: step}`. A rule evaluated every step would make a run a step; its history 
  Now   running since 09:12 (pid 4411), last line 4s ago, 3 in flight    restarts today 1 · cpu 0.4% · 38 MB
        ── its log, live ──────────────────────────────────────────────────────────────────────────── (C: log-tail)
        09:16:02 ec2.instance-state i-0a1 running
- History   ▕███████████████████▏▕███████████████████████████████                        (D: segments as spans)
-   from    to      segment                     why
+ History   ▕███████████████████▏▕███████████████████████████████                        (D: episodes as spans)
+   from    to      episode                     why
    11:41   now     running                     restarted after its exit
    11:40   11:41   restarting (back-off 2s)    exited 1: "Traceback ... KeyError: 'State'"            (red: exited 1)
    09:13   11:40   running
    09:12   09:13   backfill, 6h of events      its first start: 1,840 events
 ```
 
-C: today's *End of its log* (`log-tail`, `live`). A segment opens to its trace: woken by (start, restart and its
-reason), did (its log over the segment), produced (its events in the segment, counted by type), effect (the stocks it
+C: today's *End of its log* (`log-tail`, `live`). A episode opens to its trace: woken by (start, restart and its
+reason), did (its log over the episode), produced (its events in the episode, counted by type), effect (the stocks it
 measures: read, or unmeasured while it was down).
 
 ### 2d. A stateful controller: `keep-good` (continuous, an onoff relay)
@@ -234,7 +234,7 @@ measures: read, or unmeasured while it was down).
 ```
 
 C: `all | where kind = block and name = $agent | show in, out over window | as series`, `band` its points (an
-`integral`'s or a PI's: its setting and its integral term, a line each). Segments are its switches (`onoff`) or its
+`integral`'s or a PI's: its setting and its integral term, a line each). Episodes are its switches (`onoff`) or its
 steps (`integral`, `anneal`: `setting.stepped`), each a trace whose *did* is the state before and after and the law.
 
 ### 2e. The resident: `integrator` (the hybrid)
@@ -246,8 +246,8 @@ state item) sits beside *Now*.
 
 ## Mockup 3: the trace, every rung (a run's page)
 
-A run is an object (`ergostat.run/BLOCK/ID`, SPEC §9.1); a segment is recorded as one too (**G4**). Its page is one
-design page (`items: {"ergostat.run": ...}`) for every rung: five panels in the same order, and one *did* panel per
+A run is an object (`ergostat.run/BLOCK/ID`, SPEC §9.1); a episode is recorded as one too (**G4**, `ergostat.episode/BLOCK/EVENT-ID`). Its page is one
+design page, the same panels for both (`items: {"ergostat.run": ..., "ergostat.episode": ...}`) for every rung: five panels in the same order, and one *did* panel per
 rung, each `quiet` unless its answer has rows, so exactly one draws.
 
 ```
@@ -275,16 +275,16 @@ rung, each `quiet` unless its answer has rows, so exactly one draws.
 
 | Part | Component | Query | Exists? |
 |---|---|---|---|
-| head | C8 Document, `crumbs: address` | `all \| item $item \| items \| show block, rung, started, took, outcome \| as document` | the run's `rung` **G5** |
+| head | C8 Document, `crumbs: address` | `all \| item $item \| items \| show block, rung, started, took, outcome, kind \| as document` (an episode: its `kind`) | `rung` **G5** |
 | Woken by | C1 Table | `all \| item $item \| items \| field woke \| as table` (a row a cause: what, its value, its link) | `woke` **G5** |
 | Saw | C8 Document, `fields` | `all \| item $item \| items \| field saw \| as document` | `saw` **G5** |
-| Did, AI | C18 Transcript | `all \| item $item \| items \| sessions \| events \| as transcript` (a resident's turn: its turn's events) | the run's session: yes (`runs` names it); a turn's part **G6** |
-| Did, program | C8 Document, `log-tail` | `all \| item $item \| items \| show log \| as document` | yes (`log` while kept, else `said`) |
-| Did, rule | C1 Table | `all \| item $item \| items \| field did.conditions \| as table` | **G5** |
+| Did, AI | C18 Transcript | `all \| item $item \| items \| sessions \| events \| as transcript` (`did.session`; a resident's turn cut to `did.turn`) | the run's session: yes (`runs` names it); a turn's part **G6** |
+| Did, program | C8 Document, `log-tail` | `all \| item $item \| items \| field did.output \| as document` (`head`, `tail`, and `bytes`, `lines` in its `says:`); `log` while kept for *Show all* | **G5** (`log`, `said`: yes) |
+| Did, rule | C1 Table | `all \| item $item \| items \| field did.conditions \| as table` (term, value), `says: "{branch}: {value}"` from `field did` | **G5** |
 | Did, narrow AI | C8 fields + C4 Bars | `... \| field did.prediction \| as document`; `... \| field did.features \| as table`, `draw: {category: feature, value: weight}` | **G5** |
-| Did, controller | C8 Document, `fields`, `diff: {against: before}` | `... \| field did \| show before, after, law \| as document` | **G5** |
+| Did, controller | C8 Document, `fields`, `diff: {against: before}` | `... \| field did \| show before, after, law, state \| as document` | **G5** |
 | Produced | C1 Table, `group: kind` | `all \| item $item \| items \| field produced \| as table` (events by type, flows moved, actions, claims with their verdict, `off: contradicted`) | **G5**; claims yes (`ergostat.claim` with `run`) |
-| Effect | C3 Time chart, `mode: response`, `marks` | `all \| goal $goal \| show r, y, e, u \| as series` with `$goal` the run's `serves`, its window around the run, the run marked | a run page binding `$goal` and `$agent` **G7** |
+| Effect | C8 Document (`field effect`: goal, before, after, status) over C3 Time chart, `mode: response`, `marks` | `all \| item $item \| items \| field effect \| as document`; `all \| goal $goal \| show r, y, e, u \| as series` with `$goal` its `effect.goal`, its window around the run, the run marked | a run page binding `$goal` and `$agent` **G7** |
 | Compared | C1 Table, `quiet` | `all \| where kind = block and name = $agent \| compared \| where incumbent run = $item or candidate run = $item \| as table` (answers today, on an agent page) | `$agent` on a run page **G7** |
 
 Every one of these is an existing component; what is new is what the run records (**G5**) and what its page binds
@@ -310,17 +310,23 @@ whose event last changed the field, folded already in the item's history (`chang
 
 From the engine's run traces (another session's build), the names here this story's, to be matched to theirs:
 
-- **G3. A block's readings**: `history` (runs, segments: episodic or continuous, by its type and `daemon`), `now` (one
-  sentence of what it is doing, as mockup 1's grey lines), `now since`; and on the Blocks answer's node, for the side
+- **G3. A block's readings** (engine names): `history` (`runs`, `episodes` or `turns`: a resident's), `now` (one
+  sentence of what it is doing, as mockup 1's grey lines), `now since` (a time); and on the Blocks answer's node, for the side
   panel.
-- **G4. Segments**: a continuous block's spans, each recorded as a run object (`ergostat.run/BLOCK/ID`, with a `start`
-  and an `end`, its `kind`: started, backfill, error, restarting, switched, stepped, turn) so it has a trace page; the
-  `segments` expand step from a block, answered as `runs` is.
-- **G5. The run's trace fields**: `woke` (a list: what, value, link), `saw` (a map), `did` (by rung: `conditions`,
-  `prediction` and `features`, `before`, `after`, `law`), `produced` (a list: kind, what, count, link, verdict), and
-  `rung`; read with today's `field PATH` expand.
-- **G6. A resident's turn**: a run whose session is the resident's, its *did* the part of the transcript in that turn
-  (story 13, G6).
+- **G4. Episodes**: a continuous block's history, `ergostat.episode/BLOCK/EVENT-ID`, a projection of its own (not in
+  `ergostat.run`), folded from `controller.decided` (switched on, switched off), `setting.stepped` (stepped) and
+  `ergostat.daemon.started`, `.restarted`, `.failed`, `.stopped` (started, restarted, given up, stopped); fields
+  `block`, `kind`, `start`, `rung` and the trace's; its end is the next episode's start. The step `... | episodes`
+  from blocks, answered as `runs` is: id, block, started, ended, kind, why, woke, did, produced, rung. (A daemon's
+  backfill and error, in mockup 2c, are not episode kinds yet: its started episode says the backfill in `produced`,
+  its restarted one the error in `why`.)
+- **G5. The trace fields, on a run and an episode alike**, read with `field PATH`: `woke` (a list of {what, value,
+  link}), `saw` (a bounded map), `did` by rung (program `{output: {head, tail, bytes, lines}}`; rule, `expr`,
+  `compare` `{conditions: [{term, value}], branch, value}`; narrow AI `{prediction, confidence, features: [{feature,
+  weight}]}`; controller `{before, after, law, state}`; AI `{session, turn}`), `produced` (a list of {kind, what,
+  count, link, verdict}), `effect` ({goal, before, after, status}) and `rung`.
+- **G6. A resident's turn** is a run (`agent.started` and `agent.ran` about the block, `agent.started` carrying its
+  `session` and `turn`), its `did` `{session, turn}`: the Transcript of that session, cut to that turn (story 13, G6).
 
 Not from the engine:
 
@@ -329,16 +335,17 @@ Not from the engine:
 - **G2.** An address's `#ID` scrolls to the panel of that id (`article[data-panel=ID]`): ordinary reviewed code.
 - **G7.** A run's page binds `$agent` (its block) and `$goal` (the goal its block serves, the first), as an agent's
   page binds `$item`: ordinary reviewed code in the page's words.
-- **G8.** `set by` and `set at` on an item's `fields`: a reading of the item's own fold.
+- **G8.** `item I | items | fields` answers `set by` (the run or episode that set it, a link; else the event's id) and
+  `set at`; `lineage`'s `run` column names the episode when one set it (engine names).
 - **The box** (*Open its chat*): C18's `send:`, [transcript-send.md](../bible/proposals/transcript-send.md), for the
   resident only (story 13).
 
 ## Questions for the owner
 
-1. **The word for a continuous block's unit.** "Segment" is also the word for the record's storage segments
-   (`ergostat/segments.py`), which a reader of the page never sees. Keep "segment" on the page, or "span" (the
-   timeline's word), or name each by what it is (a restart, a switch, a turn) and say *Its history*? Recommended: the
-   page says *Its history* and each row its own word (restarted, switched on, turn 41); "segment" only in the schema.
+1. **The words on the page.** The engine names a continuous block's unit an episode (`ergostat.episode`). Say
+   "episode" on the page, or *Its history* with each row its own word (switched on, stepped, restarted, given up)?
+   Recommended: *Its history* as the heading and the side panel's link, each row its `kind`; "episode" on the trace
+   page's head ("an episode of keep-good: switched on"), where the object needs a noun.
 2. **A rule's history.** A rule is evaluated every step its inputs change; a run each evaluation would bury the rest.
    Recommended: a run each change of its output, its trace that evaluation; the evaluations in between counted in the
    row ("held 1 over 38 evaluations").

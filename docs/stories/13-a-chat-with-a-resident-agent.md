@@ -218,7 +218,9 @@ For modelling agents (`ergostat help stories 13`), so a structural change keeps 
 ## Gaps (what the build needs that is not on main)
 
 From the resident build (docs/proposals/resident-agents.md, when it lands); the names here are this story's, to be
-matched to that proposal's:
+matched to that proposal's. The engine's names (2026-12-04, story 14's gaps) settle three: the block's `history` is
+`turns` for a resident, its `now` and `now since` say its turn state, and each turn is a run (`agent.started` carrying
+`session` and `turn`, its `did` `{session, turn}`), so G6 is theirs.
 
 - **G3. The resident's readings**, on a block (model query 5.6): `resident` (true for a resident: `where ... and
   resident`), `turn state` (busy, ready, stopped), `busy since`, `batch` (events in the turn it is on), `queued` (how
