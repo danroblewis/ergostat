@@ -2030,7 +2030,6 @@
        }
       ]
      },
-     "quiet": true,
      "note": "newest first; a run opens to its trace: what woke it, what it saw, what it did and produced, and its effect on its loop"
     },
     {

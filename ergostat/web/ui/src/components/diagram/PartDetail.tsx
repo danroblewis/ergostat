@@ -187,6 +187,10 @@ function BlockLine({ name }: { name: string }) {
   const val = (k: string) => (row ? row[cols.indexOf(k)] : undefined) as any;
   const page = agentHref(name);
   const history = val("history") as string | undefined;
+  // (a continuous block's history is a link only once it has an episode: never a link to a section not drawn)
+  const eps = useModelAnswer(`block-episodes-${name}`, history === "episodes"
+    ? "all | where kind = block and name = $agent | episodes | first 1 | as table" : "", { agent: name }, {}, 10000);
+  const hasEpisodes = ((eps.data as any)?.rows || []).length > 0;
   const runs = val("runs in window");
   const said = val("now");
   const links: [string, string, string][] = [
@@ -199,8 +203,11 @@ function BlockLine({ name }: { name: string }) {
   ];
   return (
     <div className="block-line" data-block-line={history || ""}>
-      <p className="block-links">{links.map(([k, w, to], i) => (
-        <span key={k}>{i > 0 && " · "}<AppLink to={to} data-link={k}>{w}</AppLink></span>))}</p>
+      <p className="block-links">
+        {links.map(([k, w, to], i) => (
+          <span key={k}>{i > 0 && " · "}{k === "history" && history === "episodes" && !hasEpisodes
+            ? <span className="muted" data-no-link={k}>no history yet</span>
+            : <AppLink to={to} data-link={k}>{w}</AppLink>}</span>))}</p>
       {said && <p className="muted small block-now" data-block-now>{String(said)}</p>}
     </div>
   );

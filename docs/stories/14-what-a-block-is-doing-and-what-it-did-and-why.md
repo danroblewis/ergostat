@@ -1,12 +1,16 @@
 # Story 14: what a block is doing, and what it did and why, at every rung
 
-Status: **mockup** (2026-12-04). The owner asked for it (through the coordinator), so its direction is approved; the
-mockups wait for the owner's review. It generalises [story 13](13-a-chat-with-a-resident-agent.md) (the resident's
-chat), which is now its first instance: one layout for every block, not a view for AI and another for the rest. Built
-once the engine's run traces (a run-trace schema recorded at every rung, by another session) and the resident runtime
-are on main; what it needs from them is under *Gaps*. Its questions for the owner are at the end.
+Status: **built** (2026-12-04) on the engine's run traces (SPEC §9.1) and the resident runtime, but for mockup 4 (an
+item's value to the run that set it: lineage's `set in`, not yet on a page). It generalises
+[story 13](13-a-chat-with-a-resident-agent.md) (the resident's chat), which is now its first instance: one layout for
+every block, not a view for AI and another for the rest. As built: every block's side panel says *Now · Its runs (N)*
+(*Its history* for a continuous block, a link once it has an episode; *Its turns* for a resident) *· Its page*, and its
+`now` in a grey line, each link to a panel its page draws (`#now`, `#its-runs`, `#episodes`, `#chat`); its page opens
+with Now, its log, its runs (woken by, did), its episodes, its loop live; a run's and an episode's page is its trace
+(woken by, saw, did, its conditions, its output, produced, effect on its loop, its loop, its work log). Its runs'
+timeline was left out (the agent page's 24 panels). Its questions for the owner are at the end.
 
-Tests: none yet
+Tests: tests/test_react_block_history.py, tests/test_react_block_chat.py
 
 **Who:** the owner, on a control diagram or a block's page, for any block: a program, a rule, a daemon, a stateful
 controller, narrow AI, an ad-hoc AI run, a resident AI.

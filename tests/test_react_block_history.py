@@ -49,6 +49,22 @@ def line_of(pg, block: str) -> str:
     return line.inner_text()
 
 
+def links_land(browser, pg) -> list[str]:  # noqa: F811
+    """Every link of the side panel's line leads to a page that has what it points at: its panel, for an address's
+    #ID (a link to a section not drawn never ships). The links' addresses."""
+    hrefs = [a.get_attribute("href") for a in pg.locator("#detail .block-line a").all()]
+    base = pg.url.split("/", 3)
+    for href in hrefs:
+        to = opened(browser, f"{base[0]}//{base[2]}{href}")
+        if "#" in href:
+            to.locator(f'article[data-panel="{href.split("#", 1)[1]}"]').wait_for(timeout=WAIT)
+        else:
+            to.locator("#main h1, #main article.panel").first.wait_for(timeout=WAIT)
+        assert settled(to) == [], href
+        to.close()
+    return hrefs
+
+
 def test_the_side_panel_says_where_now_and_history_are_for_every_kind_of_block(browser, site):  # noqa: F811
     pg = opened(browser, site + "/diagrams?view=blocks")
     pg.locator('g[data-id="blk:drain"]').first.wait_for(timeout=WAIT)
@@ -57,9 +73,11 @@ def test_the_side_panel_says_where_now_and_history_are_for_every_kind_of_block(b
     assert "idle since its last run" in drain
     links = {a.get_attribute("data-link"): a.get_attribute("href") for a in pg.locator("#detail .block-line a").all()}
     assert links["history"].endswith("/drain#its-runs") and links["now"].endswith("/drain#now")
+    assert len(links_land(browser, pg)) == 3
     relay = line_of(pg, "relay")                                    # continuous: its history (episodes)
     assert "Its history" in relay and "Its runs" not in relay and "switched" in relay
     assert "Open its chat" not in relay                             # (a resident's alone)
+    assert any(h.endswith("/relay#episodes") for h in links_land(browser, pg))
     assert settled(pg) == []
     pg.close()
 
@@ -87,7 +105,7 @@ def test_a_controllers_page_lists_its_episodes_and_one_opens_to_its_trace(browse
     pg = opened(browser, site + "/agents/relay")
     eps = panel(pg, "episodes")
     assert "switched on" in says(pg, "episodes", "switched off")
-    panel(pg, "its-runs").wait_for(state="detached", timeout=WAIT)      # (quiet: a relay has episodes, not runs)
+    says(pg, "its-runs", "No run of it")                            # (a relay has episodes, not runs)
     eps.locator("tbody tr a").last.click()                          # its first: switched on
     pg.wait_for_url("**/ergostat.episode/**", timeout=WAIT)
     says(pg, "did", "on while low is off")                          # its law; its state before and after

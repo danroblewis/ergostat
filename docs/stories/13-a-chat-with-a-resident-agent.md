@@ -1,11 +1,17 @@
 # Story 13: a chat with a resident agent
 
-Status: **mockup** (2026-12-04). It is the first instance of [story 14](14-what-a-block-is-doing-and-what-it-did-and-why.md) (every block's Now and History, at every rung): its page is story 14's layout for a resident, not a view of its own. The owner asked for the feature, so its direction is approved; the mockups below and
-the Bible proposal ([transcript-send.md](../bible/proposals/transcript-send.md)) wait for the owner's review. Built
-once the resident agents land on main (docs/proposals/resident-agents.md, by another session); what this page needs
-from that build is listed under *Gaps*. Its questions for the owner are at the end.
+Status: **built** (2026-12-04) on the resident runtime (docs/proposals/resident-agents.md, SPEC §9.3). It is the first
+instance of [story 14](14-what-a-block-is-doing-and-what-it-did-and-why.md) (every block's Now and History, at every
+rung): its page is story 14's layout for a resident, not a view of its own. As built: the side panel's *Open its chat*
+leads to the resident's page at its conversation (`/agents/NAME#chat`, scrolled to it); *Now* says its turn, its batch
+and what waits; *Its conversation* is C18 with `send:` (the Bible proposal
+[transcript-send.md](../bible/proposals/transcript-send.md), built minimal, awaiting its review); *Waiting for its next
+turn* is the `queue` step; *What it knows* its state item; *Its turns, checked* its claims. A dialog that opens the
+conversation over the diagram is being proposed separately (a Bible proposal for dialogs, by another session); until it
+is agreed, the chat is the page's panel. Not built: a contradicted claim in red (G8), the Dynamics view's link
+(question 2). The mockups below are as reviewed; where the build differs, this paragraph says so.
 
-Tests: none yet
+Tests: tests/test_react_block_chat.py, tests/test_react_block_history.py
 
 **Who:** the owner, looking at a control diagram in which one controller is a resident agent: a long-lived Claude Code
 session that holds a goal (the first: the integrator of a small factory's merge flow, examples/resident-integrator).
