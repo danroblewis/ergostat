@@ -18,6 +18,7 @@ OLD = ("kind", "kinds", "per_kind",   # the names a projection was written under
        "match", "about", "machine", "remote", "sessions", "runs", "window", "from", "to", "filter")   # the events kind's (round 7)
 # the parameters the newer kinds take (the older ones' are in the schema already): each one's type
 PARAMS = {
+    "why": TEXT,                                                          # why its query is written so, never drawn (12.8)
     "name": TEXT,                                                         # its heading (model-algebra.md 13.1, D16; title: the old word)
     "fit": FLAG, "quiet": FLAG, "counts": FLAG,
     "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}},   # the line under its heading, from its answer

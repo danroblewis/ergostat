@@ -53,7 +53,8 @@ PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox"
               "session": ("item",)}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
-PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views"}   # fit: as tall
+PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views",
+              "why"}   # fit: as tall
 #                                                  as what it shows (a page made of panels); quiet: not drawn while it has
 #                                                  nothing to say (an item's part, quiet systems); on, axis, repeat, live:
 #                                                  what it does when used (the behaviours: ON_EVENTS below); views: drawn
@@ -940,6 +941,8 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "panel": ("choice", "the kind of panel (the old word for kind:, read for one release)"),
     "title": ("text", "its heading (the old word for name:, read for one release)"),
     "note": ("text", "a line under its heading"),
+    "why": ("text", "why its query is written as it is, never drawn: SQL or PromQL where the model query cannot say it, "
+                    "or a union beyond its page's slice (docs/proposals/model-algebra.md 12.8)"),
     "size": ("choice", "its width: a third, half, two thirds or the whole row"),
     "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
     "quiet": ("flag", "not drawn while it has nothing to say"),
@@ -1380,12 +1383,15 @@ def _page_of(name: str, m, binds: tuple) -> str | None:
 def _off_slice(c, d: Dashboard, page: str | None, what: str) -> None:
     """A page's panel whose model query is not derived from its page's slice (docs/proposals/model-algebra.md 12.8):
     a note naming what it reads instead (a page wandering off its topic, or a union not said: write it as one,
-    ``($slice; …) | …``). A panel from ``$slice``, a union holding it, or the page's slice written out says nothing."""
+    ``($slice; …) | …``). A panel from ``$slice``, a union holding it, or the page's slice written out says nothing; nor
+    does one whose ``why:`` says why it reads beyond its page (a stated choice, not a finding)."""
     if page is None:
         return
     from ..modelquery.slices import derivation
     from .load import Problem
     for i, p in enumerate(d.panels):
+        if p.why:
+            continue
         q = p.params.get("query")
         for e in (q if isinstance(q, list) else [q]):
             if not (isinstance(e, dict) and isinstance(e.get("model"), str)):
@@ -1681,8 +1687,11 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
                              "and a preset say theirs: kind: table, kind: time-chart ...)"),
               at("query") or near, "bad-dashboard")
         return None
-    if x.get("panel") is None and x.get("name") is None and x.get("title") is None:
-        c.err(f"{what}: a panel has a name: name: NAME, its heading (13.1, D16)", at("kind") or at("query") or near,
+    # (a panel that says its kind and no name is drawn with no heading: a page's head, a line said only when it has
+    #  something to say; one whose kind is inferred from its as names itself)
+    if x.get("panel") is None and x.get("kind") is None and x.get("name") is None and x.get("title") is None:
+        c.err(f"{what}: a panel has a name: name: NAME, its heading (13.1, D16), or says its kind (kind: KIND) to be "
+              "drawn with no heading", at("kind") or at("query") or near,
               "bad-dashboard")
         return None
     if kind in DELETED:                                  # (no compatibility: the panel it is now, said)
@@ -1700,7 +1709,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
               at("address"), "bad-dashboard")
         return None
     c.keys(x, PANEL_KEYS | KINDS[kind], f"{what} ({kind})")
-    _words(c, x, ("name", "title", "note"), what)
+    _words(c, x, ("name", "title", "note", "why"), what)
     size = x.get("size", "m")
     if size not in SIZES:
         c.err(f"{what}.size: one of {', '.join(SIZES)}", at("size"), "bad-dashboard")
@@ -1798,7 +1807,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
     if not ok:
         return None
     return Panel(kind, name_of(x), size if size in SIZES else "m", str(x.get("note") or ""), params,
-                 getattr(x, "where", None) or near)
+                 getattr(x, "where", None) or near, why=str(x.get("why") or ""))
 
 
 def sent(v) -> tuple[list, list]:

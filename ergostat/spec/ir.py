@@ -1753,6 +1753,7 @@ class Panel:
     params: dict = field(default_factory=dict)
     where: Where | None = None
     row: int | None = None         # the row of its dashboard it is drawn in (Dashboard.rows), None: none
+    why: str = ""                  # why its query is written so (SQL where the model query cannot say it; a union), never drawn
 
 
 @dataclass

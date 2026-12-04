@@ -824,6 +824,7 @@
         "repeat": {"oneOf": [{"type": "string", "pattern": "^(row|\\$[a-z][a-z0-9_]*)$"}, {"type": "object", "required": ["by"]}]},
         "says": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "object"}]},
         "name": {"type": "string", "minLength": 1},
+        "why": {"type": "string", "minLength": 1},
         "kind": {
           "enum": [
             "diagram",
@@ -875,7 +876,8 @@
                 "size",
                 "system",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -906,7 +908,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -937,7 +940,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -968,7 +972,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -999,7 +1004,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1030,7 +1036,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1061,7 +1068,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1092,7 +1100,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1123,7 +1132,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1154,7 +1164,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1185,7 +1196,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1216,7 +1228,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1247,7 +1260,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1278,7 +1292,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1309,7 +1324,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
@@ -1340,7 +1356,8 @@
                 "says",
                 "size",
                 "title",
-                "views"
+                "views",
+                "why"
               ]
             }
           }
