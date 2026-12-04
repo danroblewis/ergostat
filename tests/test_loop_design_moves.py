@@ -140,3 +140,17 @@ def test_a_tune_that_changes_nothing_is_refused_like_an_edit_that_changes_nothin
     with pytest.raises(M.MoveError, match="already 2: nothing to record"):
         M.apply(d0(), "tune", ["desk.gain=2"])
     assert M.apply(d0(), "tune", ["desk.gain=3"]).design["blocks"]["desk"]["gain"] == 3
+
+
+
+def test_windup_is_said_in_the_valve_stocks_unit_never_in_ys():
+    import dataclasses
+    from ergostat.loopdesign import scores as S
+    d = M.apply(d0(), "add-integral", ["desk"]).design
+    d["stocks"]["queue"]["initial"] = 0
+    d["flows"]["arrivals"]["rate"] = 0.5                 # (a queue that runs empty while the integral asks for more)
+    res = T.run(d)
+    assert res.source == "queue" and res.source_unit == "items"
+    res = dataclasses.replace(res, plan=dataclasses.replace(res.plan, unit="h"))   # (an outer loop's y: a wait in hours)
+    said = S.scores(res)["windup"]["said"]
+    assert "items" in said or "nothing" in said or "never" in said, said

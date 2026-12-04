@@ -195,7 +195,9 @@ def simulate_rows(before: bool = False):
                 v = res.levels[s][i] if i < len(res.levels[s]) else None
                 r[s] = None if v is None else round(float(v), 6)
         rows.append(r)
-    return Rows("simulate", cols, rows, doc={"label": label, "result": res, "before": before, "unit": res.plan.stock})
+    units = {s: str(x["unit"]) for s, x in (d.get("stocks") or {}).items() if isinstance(x, dict) and x.get("unit")}
+    return Rows("simulate", cols, rows, doc={"label": label, "result": res, "before": before, "unit": res.plan.stock,
+                                             "units": units})
 
 
 STEPS_MOST = 24
@@ -284,7 +286,8 @@ def as_series(rows, shown: list[str] | None) -> dict:
         role = n if n in ("r", "y", "e", "u") else ("rate" if n in ("v", "d") else "level")
         name = (WORDS.get(n, n) if not doc.get("before") else f"{WORDS.get(n, n)}, {label}")
         out.append({"name": name, "values": [r[n] for r in rows.rows], "role": role, "kind": "level" if role in (
-            "r", "y", "e", "level") else "rate", "reading": n, **({"unit": stock_unit} if role in ("r", "y", "level") else {})})
+            "r", "y", "e", "level") else "rate", "reading": n, **({"unit": stock_unit} if role in ("r", "y") else
+                             {"unit": (doc.get("units") or {}).get(n) or "items"} if role == "level" else {})})
     step = times[1] - times[0] if len(times) > 1 else 0
     del unit
     return {"shape": "series", "times": times, "step": step, "series": out, "unit": "", "x": "elapsed"}

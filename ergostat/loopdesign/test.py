@@ -228,6 +228,7 @@ class Result:
     one_sided: bool = True
     aux: dict = field(default_factory=dict)      # each auxiliary's value over the test
     source: str | None = None                    # the stock the valve takes from (None: it fills from outside)
+    source_unit: str = "items"                   # its unit (an outer loop's y may be in another: a wait in h)
 
     @property
     def valid(self) -> bool:
@@ -412,9 +413,10 @@ def run(d: dict, spec=None) -> Result:
                      f"one-sided: the goal's error is 0 {other} the {side.split()[-1]}, so the proportional adds "
                      f"nothing there; the rest of the chain ({', '.join(sorted(more)[:3])}) still drives the valve")
     aux = {a: list(got.values.get(f"auxiliary.{a}") or []) for a in spec.auxiliaries}
+    src = (spec.flows[vflow].source or None) if vflow and vflow in spec.flows else None
     return Result(plan, times, series, levels, list(ctl.off.get(plan.goal) or []), notes, invalid, valve, valve_said,
                   m.most if m is not None and m.form == "command" else None, sided, aux,
-                  (spec.flows[vflow].source or None) if vflow and vflow in spec.flows else None)
+                  src, (getattr(spec.stocks.get(src), "unit", "") or "items") if src else "items")
 
 
 def _kind_word(spec, block: str) -> str:

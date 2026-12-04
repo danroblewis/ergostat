@@ -154,7 +154,7 @@ def scores(res) -> dict:
         out["windup"] = {"value": round(over, 2),
                          "said": (f"{src} never runs empty" if not empty else
                                   f"asks nothing past an empty {src}" if over < 0.05 else
-                                  f"asks {_n(over, pl.unit)} more than it can take while {src} is empty")}
+                                  f"asks {_n(over, getattr(res, 'source_unit', None) or 'items')} more than it can take while {src} is empty")}
     du = [abs((us[i] or 0.0) - (us[i - 1] or 0.0)) for i in range(1, n)]
     effort = sum(du)
     at_most = (sum(1 for v in res.series["v"] if v is not None and res.most is not None and v >= res.most - 1e-6) / n
