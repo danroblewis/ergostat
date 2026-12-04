@@ -44,6 +44,10 @@ uv run python e2e.py run farm --replay --minutes 45
 uv run python e2e.py run dyn-workqueue --replay --minutes 600
 ```
 
+A replay goes as fast as the engine's own work lets it: the farm at about 9x, the workqueue at 12x (its two first
+simulated hours, 54 events, took ten minutes and drafted nothing: a dyn case needs days of its record, so live at 60x
+is the quicker way for those until replays get faster).
+
 ## Reading the table
 
 One row a run; times are minutes of the record from the run's first world event (at `--speed 10` a record minute is
