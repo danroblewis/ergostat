@@ -115,7 +115,7 @@ def infer(p, spec, most: int, budget: float = SEARCH_S, evs: list[dict] | None =
     if budget and budget > 0:
         try:
             from ...numbers.dyninfer import search
-            m = search.improve(evs, projs, cut, budget_s=budget, declared=declared(spec))
+            m = search.improve(evs, projs, cut, budget_s=budget, declared=declared(spec), sayable=True)
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")

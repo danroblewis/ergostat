@@ -823,9 +823,11 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
         if moved_ctl:
             x["parts"] = list(dict.fromkeys([*moved_ctl, *parts]))
     joins = [f"stock.{s}" for n in set(after.flows) - set(spec.flows) for s in (after.flows[n].source, after.flows[n].target) if s]
-    about = [r for r in [*refs, *joins, *x["gone_parts"]] if pr._part(spec, r) is not None]
+    counted = [f"items.{r.split('.', 1)[1]}" for r in sorted(_projections_counted(after, x["new_parts"]))]
+    about = [r for r in [*refs, *joins, *x["gone_parts"], *x["new_parts"], *counted] if pr.kind_known(r)]
     if about:                                            # what it is about, as the model has it: held to it when carried
-        x["subject"] = pr.subject(spec, about)
+        x["subject"] = pr.subject(spec, about)           # (the parts it adds, absent as it is made, and the projections
+    #                                                      they count among them: only a change touching those moves it)
     explains = sorted({str(e).split(":", 1)[1].removeprefix(f"{rq.MODELLING_REQUEST}/") for r in kept for e in r["evidence"]
                        if isinstance(e, str) and e.startswith("request:")
                        and (rq.stored(p).get(e.split(":", 1)[1].removeprefix(f"{rq.MODELLING_REQUEST}/")) or {}).get("source")

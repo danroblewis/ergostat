@@ -229,9 +229,12 @@ def _carry(p, spec: Spec, x: dict, found: dict | None) -> str | None:
     if not sub.get("refs"):
         return "it was recorded without what it is about, so it cannot be held to the model as it is"
     if subject(spec, sub["refs"])["sig"] != sub["sig"]:
-        gone = [r for r in sub["refs"] if _part(spec, r) is None]
+        new = set(sub.get("new") or ())
+        gone = [r for r in sub["refs"] if r not in new and _part(spec, r) is None]
+        added = [r for r in sub["refs"] if r in new and _part(spec, r) is not None]
         return f"what it is about changed: {', '.join(gone)} removed" if gone else \
-            f"what it is about changed: {', '.join(sub['refs'])} edited since it was made"
+            f"what it is about changed: {', '.join(added)} added by another change since it was made" if added else \
+            f"what it is about changed: {', '.join(r for r in sub['refs'] if r not in new)} edited since it was made"
     edit = x["edit"]
     try:
         try:
@@ -272,18 +275,30 @@ def _edit_now(spec: Spec, x: dict) -> dict | None:
     return None
 
 
+PART_KINDS = ("stock", "flow", "auxiliary", "parameter", "goal", "block", "items", "agent")
+
+
 def _part(spec: Spec, ref: str):
     kind, _, name = ref.partition(".")
-    table = {"parameter": spec.parameters, "goal": spec.goals, "block": spec.blocks}.get(kind)
+    table = {"parameter": spec.parameters, "goal": spec.goals, "block": spec.blocks, "items": spec.items,
+             "agent": spec.agents}.get(kind)
     return (table if table is not None else spec.measured(kind) or {}).get(name)
+
+
+def kind_known(ref) -> bool:
+    """A reference to a part a subject can hold (``stock.x``, ``items.job``, ...), whether or not the model has it."""
+    kind, _, name = str(ref or "").partition(".")
+    return kind in PART_KINDS and bool(name)
 
 
 def subject(spec: Spec, refs) -> dict:
     """What a change is about, as the model has it now: its parts' references and a hash of each as written (a value,
-    an equation, what it connects; not where it is written, nor its words). Found again for the same subject, a change is
-    the same change whatever its numbers; one whose subject an edit changed or removed is let go."""
+    an equation, what it connects; not where it is written, nor its words). A part it adds is absent as it is made
+    (``new``): another change adding it first moves the subject. Found again for the same subject, a change is the
+    same change whatever its numbers; one whose subject an edit changed, added or removed is let go."""
     refs = sorted({r for r in refs if r})
-    return {"refs": refs, "sig": ver._hash([ver._plain(_part(spec, r)) for r in refs])}
+    new = [r for r in refs if _part(spec, r) is None]
+    return {"refs": refs, "sig": ver._hash([ver._plain(_part(spec, r)) for r in refs]), **({"new": new} if new else {})}
 
 
 def masked(text: str) -> str:

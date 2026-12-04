@@ -584,3 +584,68 @@ def test_a_counted_family_unread_yet_is_read_from_the_record_for_the_judge(tmp_p
     assert lv[-1] == 200 and lv == sorted(lv) and lv[0] < 20, lv
     assert d.how["flow.lb-access"].startswith("its lb.access events")
     assert d.counted["flow.lb-access"].between(now - 1801, now) == 200
+
+
+def test_a_projections_stocks_and_flows_are_held_to_their_own_parts_not_superseded_by_any_change(tmp_path):
+    """The owner's farm (2026-12-03): a projection's stocks-and-flows change, every part it names new, was recorded
+    with no subject and superseded by the first unrelated change written (a counted family of records), so the loop
+    waiting on it was never judged. Its subject is the parts it adds and the projection they count: carried over a
+    change elsewhere, superseded by one to the projection it counts."""
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import proposals as pr
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
+    out = im.submit(p, "structure-writer", st["raw"])
+    assert out["status"] == "proposed", out
+    sub = pr.stored(p)[out["id"]]["subject"]
+    assert "items.job" in sub["refs"] and "stock.job-started" in sub["refs"] and "stock.job-started" in sub["new"]
+    y = tmp_path / "ergostat.yaml"
+    y.write_text(y.read_text() + "parameters:\n  elsewhere: {value: 3, unit: 1}\n")   # a change elsewhere, written
+    p = Project(mdl.load(tmp_path))
+    assert pr.supersede(p, p.model.spec) == []
+    x = pr.stored(p)[out["id"]]
+    assert x["status"] == "pending" and x["version"] == pr.ver.version(p.model.spec), x["state"]
+    y.write_text(y.read_text().replace("      finished: {when", "      cancelled: {when: type == 'job.cancelled', "
+                                       "job: data.job, state: set('finished')}\n      finished: {when"))
+    p = Project(mdl.load(tmp_path))                  # the projection healed above where its sections were to go:
+    assert pr.fails(p, x) is None                    # put at the file's end, never inside the projection
+    assert pr.supersede(p, p.model.spec) == [] and pr.stored(p)[out["id"]]["status"] == "pending"
+    y.write_text(y.read_text().replace("elsewhere: {value: 3", "elsewhere: {value: 4"))
+    p = Project(mdl.load(tmp_path))                  # and the model moved since: what it counts changed, let go
+    assert pr.supersede(p, p.model.spec) == [out["id"]]
+    why = pr.changes(p)[out["id"]][1]["why"]
+    assert "items.job" in why and "edited since" in why, why
+
+
+def test_two_states_the_search_merged_in_the_models_projection_are_never_drafted_as_one_state(tmp_path, monkeypatch):
+    """The owner's farm (2026-12-03): the search merged two states of the model's own projection (``cancelled+
+    submitted``), a merge no projection draft can say; its stocks were drafted on the merged state, a sensor on a state
+    job does not have, refused at the check. A merge the model cannot say is left out of the model drafted from
+    (``sayable``), and a stock on a state the projection lacks is never drafted."""
+    from ergostat.numbers.dyninfer import search
+    from ergostat.numbers.dyninfer.search import moves as mv
+    from ergostat.numbers.dyninfer.search import system as sy
+    p = project(tmp_path, JOBS)
+    spec, evs = p.model.spec, farm(days=1.0)
+    projs = dd.projections(spec, evs, every=True)
+    t0, t1 = evs[0]["time"], evs[-1]["time"]
+    cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
+    merge = mv.MergeStates(target="job", a="submitted", b="finished")
+    assert search.unsaid(merge, projs)
+    merged = search.realise(evs, projs, cut, [merge])                 # drafted from a model with the merge in it:
+    assert any("+" in n for n in merged["stocks"]), sorted(merged["stocks"])
+    st = [d for d in dd.drafts(merged, spec) if d["what"] == "stocks"]
+    assert st and all(d["raw"] is None and "not a state of job" in d["unexpressed"] for d in st), st
+
+    def found(*a, **k):                                                # the search took the merge
+        ctx = sy.Context(evs, projs, cut)
+        return {"changes": [merge], "pinned": mv.PinLoops.of(ctx.system([merge]), ctx.system([])), "context": ctx,
+                "start": 1.0, "score": 0.0, "steps": [], "history": []}
+    monkeypatch.setattr(search, "search", found)
+    m = search.improve(evs, projs, cut, sayable=True)
+    assert m["search"]["unsaid"] and not m["search"]["accepted"]
+    st = next(d for d in dd.drafts(m, spec) if d["what"] == "stocks")
+    assert st["raw"] is not None and set(st["stocks"]) == {"job-submitted", "job-started"}, st

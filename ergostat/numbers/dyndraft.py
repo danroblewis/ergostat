@@ -299,6 +299,14 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             continue                     # (a projection of one state: the search reads it for its keys, no stocks)
         states = [_state(n, proj) for n in sts]
         ok, why = lifecycle(m, proj)
+        kind = (spec.items or {}).get(proj)
+        if kind is not None:                 # (a state the model's projection lacks: two merged by the search, which
+            said = set(states) | {x for f in m["flows"].values() if f.get("projection") == proj     # the model cannot
+                                  for x in (_state(f.get("from"), proj), _state(f.get("to"), proj) or f.get("sink"))}
+            bad = sorted(x for x in said if x and x not in (kind.states or []))
+            if bad:
+                ok, why = False, (f"{', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not a state of {proj} "
+                                  f"({', '.join(kind.states or [])}): no sensor of the model can count it")
         if not ok:
             out.append({"key": key_of("stocks", proj, *sorted(states)), "what": "stocks", "projection": proj, "raw": None,
                         "says": f"{proj}'s states ({', '.join(states)}) as stocks", "unexpressed": why})

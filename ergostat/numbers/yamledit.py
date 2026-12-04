@@ -176,7 +176,7 @@ def placed(edit: Edit) -> Edit:
     for h in edit.hunks:
         heads = [i for i, s in enumerate(h.new) if (m := _HEADER.match(s)) and m.group(1) in have]
         if h.old or not heads:
-            hunks.append(h)
+            hunks.append(_at_a_boundary(h, ls))
             continue
         keep, i, moved = [], 0, []
         while i < len(h.new):
@@ -204,6 +204,20 @@ def placed(edit: Edit) -> Edit:
         if any(x.strip() for x in keep):
             hunks.append(Hunk(h.line, [], keep))
     return Edit(edit.file, hunks)
+
+
+def _at_a_boundary(h: Hunk, ls: list[str]) -> Hunk:
+    """A new top-level section put in where the file now has a section's body (lines were written above it since:
+    a projection healed, an entry added) moved to the file's end, never into the middle of another section. An
+    insertion with no section of its own, or one replacing lines (each checked as it is applied), is left as it is."""
+    first = next((x for x in h.new if x.strip()), "")
+    i = h.line - 1
+    if h.old or not _HEADER.match(first) or i >= len(ls):
+        return h
+    at = ls[i]
+    if _HEADER.match(at) or at.startswith("#") or (not at.strip() and (i + 1 >= len(ls) or not ls[i + 1][:1].isspace())):
+        return h
+    return Hunk(len(ls) + 1, [], h.new)
 
 
 def merge(edits: list[Edit]) -> Edit:

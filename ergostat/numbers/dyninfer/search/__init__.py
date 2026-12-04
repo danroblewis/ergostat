@@ -98,11 +98,29 @@ def realise(events: list[dict], projections_: list[dict], cut: float | None, cha
     return m
 
 
+def unsaid(c, projections_: list[dict]) -> bool:
+    """A change the model cannot say: two states merged in a projection given as its members (the model's own, not a
+    key on kinds of event): no projection draft says the merge (``changes.proposals``), so stocks and flows on the
+    merged state (``cancelled+submitted``) would name a state the model's projection does not have."""
+    if c.kind != "merge two states":
+        return False
+    p = next((x for x in projections_ if x.get("name") == c.kw.get("target")), None)
+    return p is not None and not projections.is_spec(p)
+
+
 def improve(events: list[dict], projections_: list[dict], cut: float | None = None, budget_s: float | None = 60.0,
-            mode: str = "anneal", seed: int = 0, declared=(), log=None, challengers: bool = True) -> dict:
-    """The improved system over ``events`` (learnt up to ``cut``) as a dyninfer model, with ``model["search"]``."""
+            mode: str = "anneal", seed: int = 0, declared=(), log=None, challengers: bool = True,
+            sayable: bool = False) -> dict:
+    """The improved system over ``events`` (learnt up to ``cut``) as a dyninfer model, with ``model["search"]``.
+    ``sayable``: realised with only the changes the model can say (``unsaid`` left out, and said in
+    ``model["search"]["unsaid"]``), as a model drafted from it must be."""
     got = search(events, projections_, cut, budget_s=budget_s, mode=mode, seed=seed, declared=declared, log=log,
                  challengers=challengers)
+    if sayable and any(unsaid(c, projections_) for c in got["changes"]):
+        ctx_ = got["context"]
+        got["unsaid"] = [c.label() for c in got["changes"] if unsaid(c, projections_)]
+        got["changes"] = [c for c in got["changes"] if not unsaid(c, projections_)]
+        got["pinned"] = moves.PinLoops.of(ctx_.system(got["changes"]), ctx_.system([]))
     m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared)
     ctx = got.pop("context")
     m["search"] = {**{k: v for k, v in got.items() if k != "changes"},
