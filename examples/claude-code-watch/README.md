@@ -98,7 +98,8 @@ a session is copied into the record. Off unless you add it.
 **Ergostat's own sessions are not recorded twice.** Each session ergostat starts is named, before it starts, in
 `claude-sessions.jsonl` in its model's state folder and in `$ERGOSTAT_HOME` (`~/.ergostat`). The watcher, run as the
 model's daemon, reads its own model's list (`--own FILE` names another): it records nothing for that session, and that
-session's subagents are under ergostat's own item. It also reads the home's list, every model's on this machine: the
+session's subagents are under ergostat's own item. It also reads the home's list and each model's state folder's list under the home (sessions started before the
+home's list was kept), every model's on this machine: the
 sessions of any other model (a designer, a desk, a review) are recorded by that model, never here, nor their subagents.
 
 **Checked on a real folder** (2026-12-04, read-only, `--all --since 30d`: 5,000 sessions, 1,766 subagents, 31

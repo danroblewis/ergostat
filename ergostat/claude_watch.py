@@ -233,7 +233,7 @@ def totals(agg: dict) -> dict:
 class Watch:
     def __init__(self, root: Path, state: Path, since: float, most: int, idle: float, progress: float,
                  all_: bool = False, now=time.time, emit=None, own: Path | None = None, transcripts: Path | None = None,
-                 others: list[Path] | None = None):
+                 others: list[Path] | None = None, home: Path | None = None):
         self.root, self.state_path, self.since, self.most = root, state, since, most
         self.own_path, self.transcripts = own, transcripts
         self.own: dict[str, str] = {}
@@ -241,6 +241,8 @@ class Watch:
         # every other model's sessions on this machine (each start also listed in $ERGOSTAT_HOME/claude-sessions.jsonl):
         # never recorded here at all, nor their subagents: their own model records them
         self.others = [o for o in (others or []) if o != own]
+        self.home = home       # ergostat's home: its own list and each model's state folder's (sessions started before
+        #                        the home's list was kept), looked for again each look
         self.foreign: set[str] = set()
         self.others_off: dict[str, int] = {}
         self.idle, self.progress, self.all, self.now = idle, progress, all_, now
@@ -293,7 +295,12 @@ class Watch:
         if self.own_path is not None:
             for d in self._read_on(self.own_path, "own"):
                 self.own[str(d["sid"])] = str(d["item"])
-        for o in self.others:
+        found = list(self.others)
+        if self.home is not None:
+            found += [self.home / OWN, *sorted(self.home.glob(f"*/{OWN}"))]
+        for o in dict.fromkeys(found):
+            if self.own_path is not None and o.resolve() == self.own_path.resolve():
+                continue
             for d in self._read_on(o, str(o)):
                 self.foreign.add(str(d["sid"]))
 
@@ -717,11 +724,11 @@ def main(argv=None) -> int:
         copies = base / "sessions" if a.transcripts == "state" else Path(a.transcripts)
     from .homedir import home
     try:
-        others = [home() / OWN]                     # every model's sessions on this machine (sessionlog.own)
+        h = home()                                  # every model's sessions on this machine (sessionlog.own)
     except RuntimeError:
-        others = []
+        h = None
     w = Watch(Path(os.path.expanduser(a.root)), Path(a.state), a.since, a.most, a.idle, a.progress, a.all,
-              own=own, transcripts=copies, others=others)
+              own=own, transcripts=copies, home=h)
     if a.once:
         w.look()
         return 0

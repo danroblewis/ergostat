@@ -489,3 +489,19 @@ def test_transcripts_state_run_by_hand_is_beside_the_state_file(tmp_path, monkey
     cw.main(["--root", str(root), "--state", str(st), "--once", "--transcripts", "state"])
     assert (tmp_path / "w" / "sessions" / "cc-abcd0006.jsonl").exists()
     assert not (tmp_path / "state").exists()
+
+
+def test_a_models_sessions_listed_only_in_its_state_folder_under_the_home_are_not_recorded(tmp_path):
+    """Sessions started before the home's list was kept are in each model's state folder only
+    (``$ERGOSTAT_HOME/<model>/claude-sessions.jsonl``): the watcher reads those too."""
+    home = tmp_path / "home"
+    (home / "desk-1234").mkdir(parents=True)
+    sid = "c0c0c0c0-0000-4000-8000-000000000003"
+    (home / "desk-1234" / cw.OWN).write_text(json.dumps({"sid": sid, "item": "session/desk-c0c0c0c0"}) + "\n")
+    root = tmp_path / "P"
+    root.mkdir()
+    (root / f"{sid}.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "x"}))
+    got: list = []
+    w = cw.Watch(root, tmp_path / "w.json", 86400.0, 200, 600.0, 60.0, now=time.time, emit=got.append, home=home)
+    w.look()
+    assert got == []
