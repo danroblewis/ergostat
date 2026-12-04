@@ -12,6 +12,7 @@ sessions on the record: the test fixture `tests/fixtures/story1`. `tests/test_qu
 - [3. A cookbook](#3-a-cookbook)
 - [4. The other three sources](#4-the-other-three-sources)
 - [5. When it says no](#5-when-it-says-no)
+- [6. Language changelog](#6-language-changelog)
 
 The design behind the language, with its history, is `docs/bible/proposals/model-query.md`. Where the two differ, this
 guide and the code (`ergostat/modelquery`) are right.
@@ -1194,3 +1195,74 @@ chirp | where kind = stock | as points
 an item with no sessions has none.
 
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
+
+## 6. Language changelog
+
+### The model algebra (docs/proposals/model-algebra.md, revision 4)
+
+The model query becomes an algebra over one type, the **slice**: a set of the model's parts and the data they cover.
+Every step before `as` narrows a slice (one exception, `with`, widens and says so), so steps can be reordered and
+combined. The new words arrive with the engine that reads them; until it is installed, everything in sections 1 to 5
+is the language, unchanged. `ergostat check` says when they have arrived: it starts naming the old spellings in notes.
+
+**What changed.**
+
+- **Plural nouns and words after them select parts.** `goals`, `blocks`, `stocks`, `flows`, `sensors`, `valves`,
+  `controllers`, `auxiliaries`, `parameters`, `projections`, `systems`, `budgets`, `daemons`; several joined by a
+  comma (`stocks, flows`). Words after the noun test it, all of which must hold: a goal's state (`goals stuck`;
+  `goals stuck, correcting` for either), a block's rung (`blocks ai failing`), `internal`, `inferred`, any yes-or-no
+  reading (`failing`, `daemon`, `alarm`, `quiet`, `ran`, `drawn`), `not` before a word, and `in S` for "inside system S".
+- **A singular and a name select a submodel and make it the focus.** `goal X` is X's control loop; `projection P` is
+  P and what counts or takes its items; `block B` (new) is B and the roles it fills; `system S` (new) is everything in
+  S at any depth (today's `where in S`). Readings and one-row answers after a singular are its focus's:
+  `goal $goal | show state | as document` reads the goal, not its loop's other parts.
+- **`feedback` lists feedback loops**, and `loops through X` keeps the loops through X. Before a drawing, today's
+  `loops` widened to every loop through what was kept; `loops through` narrows instead.
+- **Steps that change their answer** (section 5.4 of the proposal): `first` and `sort` on parts keep a slice, so a
+  drawing can follow them; `keep A` when A was narrowed away answers empty with a note, not an error; `costs` reads
+  the blocks and daemons the slice covers; `events` on a slice reads its cover, so a goal's events include the events
+  folded into its stock's items; `readers` takes up to 50 items; `as process` draws the projections the slice covers.
+- **New steps**, each in the proposal: groups of queries in brackets (a union), `in (…)` and `drop (…)` (sub-queries
+  that narrow), time steps (`during`, `since`, `between`, `as of`), `unexplained`, `overlap` and `shared` (how
+  coupled two systems are, from counts kept as events are folded), and the whole slice drawn when a query on the Query
+  page ends with no `as`.
+
+**What is deprecated.** Each old spelling is still read and answered the same; `ergostat check` names it in a note
+(`deprecated-query`) with its rewrite, never an error.
+
+| written today | written now | how long the old form is read |
+|---|---|---|
+| `where kind = goal` on parts | `goals` | for good (an alias) |
+| `where kind in (stock, flow)` | `stocks, flows` | for good |
+| `where kind = goal and state = stuck` | `goals stuck` | for good |
+| `where kind = block and rung = ai and failing` | `blocks ai failing` | for good |
+| `where kind = block and scope = $system` | `blocks in $system` | for good |
+| `where kind = block and exception ~ 'behind*'` | `blocks` then `where exception ~ 'behind*'` | for good |
+| `where kind = block and name = $agent` | `block $agent` | for good |
+| `where kind = stock and name = tasks-pending` | `keep stock.tasks-pending` | for good |
+| `goal $goal` then `where kind = goal` (before `show … as document`) | `goal $goal` (its focus) | for good |
+| `where id = $row` | `keep $row` | for good |
+| `where in tasks` | `system tasks` | for good |
+| `drop where internal` | `drop internal` | for good |
+| `drop where kind = flow` | `drop flows` | for good |
+| `loops` (a listing, before `show` or `as table`) | `feedback` | one release; then `loops` is only `loops through` |
+| `loops` before a drawing | `loops through …` | one release (no saved query does this) |
+
+A `where` on rows (after `items`, `runs`, `events` and the other converting steps) is not deprecated: comparisons and
+patterns stay a `where` (`where took > 1h`, `where name ~ 'tasks-*'`).
+
+**The upgrade path for saved pages.** Nothing is rewritten unasked.
+
+1. Run `ergostat check`. Each saved model query in an old spelling is a note with its new words; a query that no
+   longer reads is an error at its line, as it always was.
+2. Run `ergostat check --migrate-queries` to see every rewrite in your model's files (its dashboards), with the file,
+   the line and the rules, as a dry run. `--json` gives the same for a script.
+3. Run `ergostat check --migrate-queries --write` to write them. Each file is read back before it is kept; a value
+   written over several lines, or one with a `#` comment, is listed for you to rewrite by hand. Nothing is written
+   until the installed engine speaks the new words.
+4. Some queries are left as written on purpose, and listed with why. The commonest: a singular before `as table` or a
+   drawing, with nothing it hands its focus to (`where kind = goal and name = X`, then `as table`): written as
+   `goal X`, it would answer X's whole control loop, nine parts, not the one row. Its `where kind = …` is read for good.
+
+ergostat's own page designs and presets are switched to the new words in the release that installs the engine
+(`ergostat check --migrate-queries --shipped` shows them: 159 queries, 162 panels).
