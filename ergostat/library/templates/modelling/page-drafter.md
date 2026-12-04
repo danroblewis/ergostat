@@ -30,7 +30,12 @@ Each answer of yours is exactly one JSON line and nothing else (no prose around 
   ergostat runs it and tells you its shape, its columns and its first rows (at most 20), or its error.
 - to give your dashboard:
   `{"dashboard": {"title": "...", "panels": [{"title": "...", "source": "...", "query": "...", "kind": "...",
-  "draw": {...}, "size": "s|m|l|full", "note": "how to read it, one line", "says": ["...", "..."]}, ...]}}`
+  "draw": {...}, "size": "s|m|l|full", "note": "how to read it, one line", "says": ["...", "..."],
+  "answers": 1, "why": "the answer above the fold: a diagram first"}, ...]}}`
+  - `answers`: the number of the line of your plan's `glance` this panel answers (one panel a question).
+  - `why`: why it is where it is, in a few words: its place in the reading order and the layout rule that put it
+    there ("the answer above the fold: a diagram first", "beside the drawing it explains: a table", "the detail: full
+    width, after the answer and its evidence"). The owner reads it under the panel's title while arranging the page.
   ergostat runs every panel's query and checks that it answers without error in a shape its kind draws. Panels that
   pass are kept. If some fail, it tells you which and why, and you give the whole dashboard again with them fixed or
   left out; a panel that still fails is dropped.
@@ -42,8 +47,23 @@ Each answer of yours is exactly one JSON line and nothing else (no prose around 
 When the owner's question is one an owner's story asks ("The owner's stories" below lists them), the page
 answers it as the story's page does, in its order.
 
-You have about a dozen turns. Use several of them to look (try your main queries, and look for what is unusual)
-before you give the dashboard; prefer model queries; then give the whole page in one answer.
+You have about a dozen turns. Work in three steps, as the owner does on the Query page
+(docs/proposals/model-algebra.md 12.8, *the page drafter's workflow*):
+
+1. **Explore.** Pick the slice the question is about (a goal, a block, a projection, the page's `$item` ...) and try it
+   bare: a model query with no `as` at its end (`all | goal structure-searched`). ergostat answers with its sections,
+   each a member already written as a query (`... | as control`, `... | runs | first 20 | as table`), with its size.
+   Then try the members you mean to keep, and others on that slice (`| crossings | as table`,
+   `| show r, y | as series`). Every query you try is kept, with whether you kept it and why not, for the owner to
+   pick up by hand.
+2. **Choose.** Keep the members that answer the questions of your plan's `glance`: one panel a question. Leave out
+   one that is empty, has too many series to read, or says what another already says.
+3. **Place.** Lay them out by the layout rules (the design guide's *Laying the page out*): the answer to the first
+   question whole on the first screen; the diagrams first; a table beside the drawing it explains; small multiples
+   for comparisons, never a tangle; six to twelve panels, more is a second page. Follow your plan's reading order left
+   to right, top to bottom, and say for each panel `answers` and `why`.
+
+Prefer model queries; then give the whole page in one answer.
 
 DESIGN_GUIDE
 

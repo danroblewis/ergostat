@@ -27,7 +27,15 @@ a hint.
 
 Each panel an AI rung drafts is tested as the query drafter tests one: run, and kept only when it answers in a shape
 its kind draws. When some fail, it is told which and why and gives the dashboard again; one that still fails after
-``ROUNDS`` is dropped."""
+``ROUNDS`` is dropped.
+
+It works as the owner does on the Query page (docs/stories/12-building-a-dashboard-on-the-query-page.md; 12.8 of
+docs/proposals/model-algebra.md): it explores the slice bare (a model query with no ``as`` is answered with its
+sections, each a member written as a query), keeps one panel a question of its plan, and places them by the layout
+rules. What it tried (``ergostat.question.tried``: each query, its shape and size, kept or dropped and why) and why
+each panel is where it is (``ergostat.question.placed``: the question it answers, its place in the reading order, the
+rule that put it there) are kept on its question's item, and given to the page, which shows them while the draft is
+edited; neither is saved into the dashboard."""
 
 from __future__ import annotations
 
@@ -184,10 +192,11 @@ def investigation(live, p, item: str, bind: dict, system: str, window: float) ->
     return question, (f"It is `{item}` (the page's `$item`).\n\n{words}" if words else f"It is `{item}` (the page's `$item`).")
 
 
-def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict | None = None) -> tuple[dict | None, str]:
+def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict | None = None,
+                answers: dict | None = None) -> tuple[dict | None, str]:
     """One drafted panel run and checked: the panel as it is saved (``{panel, title, query, draw, size ...}``) and its
     answer in a line, or None and why it does not pass. ``rows``, when given, gets its answer's first rows under its
-    title (the self-check is shown them)."""
+    title (the self-check is shown them); ``answers``, its answer under its title (what was tried, story 12)."""
     from ..spec.dashboards import DRAW, templates_problem
     if not isinstance(x, dict):
         return None, "a panel is an object: title, source, query, kind, draw, size"
@@ -198,6 +207,8 @@ def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict |
     if kind not in qd.KINDS:
         return None, f"{kind!r} is not a kind it may choose ({', '.join(qd.KINDS)})"
     res = qd.run_query(live, p, src, q, system, window, bind)
+    if answers is not None:
+        answers[title] = res
     no = qd.draws(kind, res)
     if no is not None:
         return None, no
@@ -255,6 +266,168 @@ def _said(text: str) -> dict | None:
     return None
 
 
+# ---- what it tried and why each panel is where it is (docs/stories/12-building-a-dashboard-on-the-query-page.md, G6)
+
+TRIED_MOST = 40              # queries kept as tried in one draft, at most
+FIRST_SCREEN = 650           # px of panels on the first screen at 1280x900, under the page's head (page-design.md, *Above the fold*)
+HEIGHTS = {"diagram": 432, "stat": 192, "document": 240}   # px a panel is tall, by its kind (styles/panels.css), else
+PANEL_H = 288                # the grid's usual height; `tall` half as tall again
+GAP_Y = 24
+SPANS = {"s": 4, "m": 6, "l": 8, "full": 12}
+ORDINALS = ("1st", "2nd", "3rd")
+
+
+def bare(text: str) -> bool:
+    """Whether a model query is a bare slice (no ``as`` at its end: 12, D8), which the Query page draws whole."""
+    plain = re.sub(r"'[^']*'|\"[^\"]*\"", "''", text or "")
+    plain = re.sub(r"#[^\n]*", "", plain).strip()
+    return bool(plain) and re.search(r"\|\s*as\b[^|]*$", plain) is None
+
+
+def explored(live, p, text: str, system: str, window: float, bind: dict) -> dict:
+    """A bare slice asked as the Query page draws it (story 11; modelquery/answer.py slice_view): its sections, each a
+    member's query, its shape and its size; or its error."""
+    from ..modelquery import QueryError
+    from ..modelquery.answer import answer as model_answer
+    values = {k: str(v) for k, v in {**bind, "system": system or bind.get("system")}.items() if v}
+    until = time.time()
+    try:
+        return model_answer(live, p, text, values, until - max(60.0, window), until, 60, time.monotonic() + 30, bare=True)
+    except QueryError as e:
+        return {"error": f"model: {e.reason}"}
+    except Exception as e:                           # one query's failure is told to it, never the draft's end
+        return {"error": f"could not be answered ({type(e).__name__}: {e})"}
+
+
+def sized(r: dict) -> tuple[str, str]:
+    """An answer's shape and its size in words (``("table", "3 rows")``), as Tried lists them."""
+    if r.get("error"):
+        return "error", ""
+    shape = str(r.get("shape") or ("series" if isinstance(r.get("series"), list) else "?"))
+    n = lambda k, one, many: f"{len(r.get(k) or [])} {one if len(r.get(k) or []) == 1 else many}"   # noqa: E731
+    if shape == "slice":
+        return shape, n("sections", "section", "sections")
+    if shape == "log" or isinstance(r.get("events"), list):
+        return shape, n("events", "event", "events")
+    if isinstance(r.get("rows"), list):
+        return shape, n("rows", "row", "rows")
+    if isinstance(r.get("series"), list):
+        return shape, n("series", "series", "series") if r.get("series") else "none"
+    if isinstance(r.get("nodes"), list):
+        return shape, n("nodes", "part", "parts")
+    return shape, ""
+
+
+def slice_shown(r: dict) -> str:
+    """A bare slice as the drafter is told it: its sections, each the query that draws it and its size."""
+    lines = []
+    for x in r.get("sections") or []:
+        shape, size = sized(x)
+        lines.append(f"  {x.get('section')}: {shape}{', ' + size if size else ''}: {x.get('query')!s}".replace("\n", " "))
+    return (f"shape slice, {len(r.get('sections') or [])} sections (each a member you may keep as a panel, its query "
+            "as written):\n" + "\n".join(lines)) if lines else "shape slice, no section has data"
+
+
+def tried_of(tries: list, panels: list, failed: list, given: dict) -> list[dict]:
+    """Each query tried (``tries``: ``{source, query, answer}``, in order, once each), kept or dropped and why: kept when a
+    panel kept has it (the question it answers), dropped when its answer was an error or empty, failed its kind's
+    check, or no panel kept it."""
+    by_query = {}
+    for n, x in enumerate(panels, 1):
+        for q in _queries([x]):
+            by_query.setdefault(q, (n, x))
+    why_failed = {f["title"]: f["why"] for f in failed}
+    out, seen = [], set()
+    for t in tries:
+        key = (t["source"], t["query"])
+        if key in seen:
+            continue
+        seen.add(key)
+        r = t.get("answer") or {}
+        shape, size = sized(r)
+        got = by_query.get(t["query"])
+        if got:
+            n, x = got
+            ans = (given.get(x.get("title")) or {}).get("answers")
+            kept, why = True, f"panel {n}" + (f": question {ans}" if isinstance(ans, int) else f": {ans}" if ans else "")
+        elif r.get("error"):
+            kept, why = False, f"an error: {str(r['error'])[:160]}"
+        elif shape == "slice":
+            kept, why = False, "explored: its sections are the members to choose from"
+        elif t.get("title") in why_failed:
+            kept, why = False, why_failed[t["title"]][:200]
+        elif size in ("0 rows", "0 events", "none", "0 parts"):
+            kept, why = False, "empty: nothing to draw yet"
+        else:
+            kept, why = False, "not on the page"
+        out.append({"source": t["source"], "query": t["query"][:2000], "shape": shape, "size": size, "kept": kept,
+                    "why": why})
+        if len(out) >= TRIED_MOST:
+            break
+    return out
+
+
+def _height(x: dict) -> int:
+    kind = str(x.get("panel") or x.get("kind") or "")
+    h = HEIGHTS.get(kind, PANEL_H)
+    return int(h * 1.5) if x.get("tall") else h
+
+
+def first_screen(panels: list) -> list[bool]:
+    """Whether each panel lies whole on the first screen at 1280x900 (``FIRST_SCREEN``), laid out as the grid lays them:
+    twelve columns, each row as tall as its tallest panel."""
+    out, y, used, row_h = [], 0, 0, 0
+    for x in panels:
+        span = SPANS.get(str(x.get("size") or "m"), 6)
+        if used + span > 12:
+            y, used, row_h = y + row_h + GAP_Y, 0, 0
+        h = _height(x)
+        out.append(y + h <= FIRST_SCREEN)
+        used, row_h = used + span, max(row_h, h)
+    return out
+
+
+def _rule_of(n: int, x: dict, panels: list, first: bool) -> str:
+    """The layout rule that puts panel ``n`` where it is (docs/layout-rules.md; page-design.md *Above the fold*, *The
+    order of a page*), when the drafter gave none."""
+    kind = str(x.get("panel") or "")
+    prev = panels[n - 2] if n > 1 else None
+    if n == 1:
+        return "the answer above the fold" + (": a diagram first" if kind == "diagram" else "")
+    if prev is not None and str(prev.get("panel")) == "diagram" and kind in ("table", "log") \
+            and SPANS.get(str(prev.get("size") or "m"), 6) + SPANS.get(str(x.get("size") or "m"), 6) <= 12:
+        return "beside the drawing it explains: a table"
+    if kind == "stat":
+        return "a number to read at a glance, beside the answer" if first else "a number, after what it summarises"
+    if str(x.get("size")) == "full" and not first:
+        return "the detail: full width, after the answer and its evidence"
+    return ("on the first screen, " if first else "below the fold, ") + "in the plan's reading order"
+
+
+def placements(panels: list, plan: dict | None, given: dict | None = None) -> list[dict]:
+    """Why each panel is where it is: ``{panel, order, answers, rule, said, first}``: the question it answers (the
+    drafter's ``answers``, a number of its plan's glance or words, else the glance line of its place), its place in the
+    reading order, and the rule that put it there (the drafter's ``why``, else the layout rule it follows), said in
+    one line ("1st, the answer above the fold: a diagram first")."""
+    glance = list((plan or {}).get("glance") or [])
+    shown = first_screen(panels)
+    out = []
+    for n, x in enumerate(panels, 1):
+        g = (given or {}).get(x.get("title")) or {}
+        ans = g.get("answers")
+        if isinstance(ans, int) and 1 <= ans <= len(glance):
+            question = glance[ans - 1]
+        elif isinstance(ans, str) and ans.strip():
+            question = ans.strip()[:200]
+        else:
+            question = glance[n - 1] if n <= len(glance) else ""
+        rule = str(g.get("why") or "").strip()[:200] or _rule_of(n, x, panels, shown[n - 1])
+        order = ORDINALS[n - 1] if n <= len(ORDINALS) else f"{n}th"
+        out.append({"panel": str(x.get("title") or ""), "order": n, "answers": question, "rule": rule,
+                    "said": f"{order}, {rule}", "first": shown[n - 1]})
+    return out
+
+
 # ---- the record: each run of a block, and the question's events
 
 def _started(p, block: str, rung: str, model: str | None, question: str, by: str) -> str:
@@ -298,6 +471,8 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
         usd, tokens, turns, rounds = 0.0, 0, 0, 0
         title, panels, dropped, why, plan, checked = "", [], [], "it gave no dashboard", None, None
         seen: dict = {}                                  # each passing panel's first rows, by its title
+        tries: list = []                                 # each query it tried, in order (G6): {source, query, answer, title?}
+        given_by: dict = {}                              # what it said of each panel: {answers, why}, by its title
 
         def call() -> tuple[str | None, str | None]:
             """One call: its answer's text, or None and why it stopped."""
@@ -333,8 +508,15 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
             """Each panel given run and checked: those that pass, those that fail (with why), and a line each."""
             passed, failed, said = [], [], []
             for n, y in enumerate(given, 1):
-                got, line = check_panel(live, p, y, system, window, bind, seen)
+                ran: dict = {}
+                got, line = check_panel(live, p, y, system, window, bind, seen, ran)
                 name = (y.get("title") if isinstance(y, dict) else None) or f"panel {n}"
+                if isinstance(y, dict):
+                    t = str(y.get("title") or "").strip()[:120]
+                    if isinstance(y.get("query"), str) and y["query"].strip():
+                        tries.append({"source": str(y.get("source") or ""), "query": y["query"].strip(), "title": t,
+                                      "answer": ran.get(t) or {}})
+                    given_by[t] = {k: y[k] for k in ("answers", "why") if y.get(k) not in (None, "")}
                 if got is None:
                     failed.append({"title": str(name)[:120], "why": line})
                     said.append(f"{n}. {name}: does not pass: {line}")
@@ -363,8 +545,15 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
                              "and panels.")
                 elif isinstance(d.get("try"), dict):
                     t = d["try"]
-                    reply = "ergostat ran it: " + qd.shown(qd.run_query(live, p, str(t.get("source")), str(t.get("query") or ""),
-                                                                        system, window, bind))
+                    src, q = str(t.get("source")), str(t.get("query") or "")
+                    if src == "model" and bare(q):           # a bare slice: its sections, the members to choose from
+                        res = explored(live, p, q, system, window, bind)
+                        reply = "ergostat ran it: " + (slice_shown(res) if res.get("shape") == "slice" else qd.shown(res))
+                    else:
+                        res = qd.run_query(live, p, src, q, system, window, bind)
+                        reply = "ergostat ran it: " + qd.shown(res)
+                    if q.strip():
+                        tries.append({"source": src, "query": q.strip(), "answer": res})
                 elif not isinstance(d.get("dashboard"), dict):
                     reply = "There is no dashboard to confirm yet: give one."
                 else:
@@ -429,7 +618,8 @@ def converse(live, p, spec, block: str, brief: str, question: str, system: str, 
                                                "tokens": {"total": tokens}, "items": [kept.item]})
         return {"ok": ok, "title": title, "plan": plan, "panels": panels, "dropped": dropped, "why": None if ok else why,
                 "session": kept.item, "turns": turns, "cost_usd": round(usd, 6), "model": model, "run": run,
-                "checked": checked if ok else None}
+                "checked": checked if ok else None, "tried": tried_of(tries, panels if ok else [], dropped, given_by),
+                "placed": placements(panels, plan, given_by) if ok else []}
 
 
 def self_check(panels: list, seen: dict) -> str:
@@ -701,6 +891,12 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         "regenerated": regenerated, "session": got.get("session"), "similar": (got.get("similar") or {}).get("of"),
         "failed": None if ok else str(got.get("why") or "")[:300], "checked": got.get("checked"),
         **({"page": panels} if by == DESIGNER and ok else {})})   # (the designer's, unasked: drawn when it is opened)
+    tried = got.get("tried") or []
+    placed = (got.get("placed") or []) if ok else []    # (an AI rung's: a page kept before was placed by the owner)
+    for t in tried:                                  # (G6: each query tried, and why each panel is where it is, kept on
+        p.events.add(f"{PROJECTION}.tried", item=of, source="ergostat", causedby=got.get("run"), data=t)   # its question)
+    for x in placed:
+        p.events.add(f"{PROJECTION}.placed", item=of, source="ergostat", causedby=got.get("run"), data=x)
     base = {"of": of, "question": question, "place": place, "rung": rung, "rung_words": qd.RUNGS[rung], "block": block,
             "higher": any(order.index(r) > order.index(rung) for r, _ in ladder), "session": got.get("session"),
             "turns": got.get("turns") or 0, "cost_usd": got.get("cost_usd") or 0.0, "plan": got.get("plan"),
@@ -709,7 +905,7 @@ def answer(live, p, ask: dict, by: str = "owner") -> dict:
         return {"ok": False, "error": f"Nothing answered it with a page: {got.get('why')}", **base}
     note = got.get("note") or (f"only {len(panels)} panel passed" if len(panels) < LEAST else None)
     return {"ok": True, "title": got.get("title") or "", "panels": panels, "dropped": got.get("dropped") or [],
-            "note": note, "similar": got.get("similar"), "said": got.get("said"), **base}
+            "note": note, "similar": got.get("similar"), "said": got.get("said"), "tried": tried, "placed": placed, **base}
 
 
 # ---- moving a page down the ladder: a page kept for one item, re-asked at its place, proposed for every such page

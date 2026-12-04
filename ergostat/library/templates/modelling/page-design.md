@@ -183,6 +183,14 @@ Options worth knowing, by component (give only those you are sure of):
   `full`, paged.
 - **Group by question, not by component.** "What's off" then "What acted" then "What it's connected to", never all
   the stats then all the charts.
+- **The diagrams first** (invariant 9): a page about part of the model opens with its drawing (its loop, its stocks
+  and flows), and what explains it follows. **A table beside the drawing it explains** (`l` and `s`, or `m` and `m`).
+- **Small multiples for comparisons** (one panel repeated, or `against`), never one chart with every series tangled.
+- **Six to twelve panels.** More is a second page. Count those on the first screen from their sizes (a row is as
+  tall as its tallest panel: a chart or a table about 290 px, a diagram about 430, a stat about 190): the first
+  question's panels must all be there.
+- **Nothing drawn twice**, and each panel's rows or series about what it shows (a table of 20 rows, a chart of a few
+  series), not everything the slice has.
 
 ## 5. The textbook look (invariant 13, DESIGN.md §8.1)
 
