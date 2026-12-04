@@ -51,8 +51,8 @@ The laws are the corpus's cost: each asks every one of its models dozens of quer
 
 ## What it costs
 
-Measured in the container at `-n 8` on `tests/model_algebra` alone (2026-12-03): 62 s and 423 MB at most in a worker
-with 50 models; 24 to 28 s and 325 MB with the fast run. What the corpus must not do to the rest of the unit suite:
+Measured in the container at `-n 8` on `tests/model_algebra` alone (2026-12-03, the algebra's engine): 90 s and
+430 MB at most in a worker with 50 models; 30 to 33 s and 330 MB with the fast run. What the corpus must not do to the rest of the unit suite:
 
 - **Keep worlds.** Story 1's world is built once a worker (session); the generated ones once a module (`generated`),
   let go when the worker leaves `test_laws.py`. Each is built under a home of its own (`conftest.session_home`), never
