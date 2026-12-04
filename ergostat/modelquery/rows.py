@@ -3497,6 +3497,12 @@ def _field(alias: str, name: str, proj: str = ":projection") -> str:
     return f"(select f.value from item_fields f where f.projection = {proj} and f.id = {alias}.id and f.field = '{name}')"
 
 
+# a run's fields as the item index keeps them, and the column each is
+RUN_FIELDS = {"outcome": "outcome", "cost_usd": "cost", "rung": "rung", "seconds": "took", "moved": "produced",
+              "error": "error", "tokens": "tokens", "item": "item", "lease_end": "lease", "given_back": "given back",
+              "cpu": "cpu", "memory": "memory", "said": "said", "cost": "cost known", "note": "note"}
+
+
 def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     inside, params = _ranges(blocks, "l.id")
     if ids is not None:
@@ -3507,28 +3513,42 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     started = ("(select s.id from item_list s join item_fields r on r.projection = s.projection and r.id = s.id "
                "and r.field = 'role' where s.projection = :sessions and l.id like 'ergostat.run/' || r.value || '/%' "
                "and s.first >= l.first - 5 and (l.state = 'running' or s.first <= l.last) order by s.first limit 1)")
-    sql = (f"select x.id, x.started, x.ended, x.outcome, coalesce(x.cost, (select f.value from item_fields f where "
-           f"f.projection = :sessions and f.id = x.session and f.field = 'cost_usd')) as cost, x.session, x.rung, "
-           f"x.took, x.produced, x.error, x.tokens, x.item, x.lease, x.given_back, x.cpu, x.memory, x.said, x.priced, "
-           f"x.note "
-           f"from ("
-           f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
-           f"{_field('l', 'outcome')} as outcome, {_field('l', 'cost_usd')} as cost, {_field('l', 'rung')} as rung, "
-           f"{_field('l', 'seconds')} as took, {_field('l', 'moved')} as produced, {_field('l', 'error')} as error, "
-           f"{_field('l', 'tokens')} as tokens, {_field('l', 'item')} as item, {_field('l', 'lease_end')} as lease, "
-           f"{_field('l', 'given_back')} as given_back, {_field('l', 'cpu')} as cpu, {_field('l', 'memory')} as memory, "
-           f"{_field('l', 'said')} as said, {_field('l', 'cost')} as priced, {_field('l', 'note')} as note, "
+    # (the runs first, then their fields in one query by id: each field a subquery of the item views made one query
+    #  of 18 views, 90 ms to prepare on Story 1 for 9 runs; these two, under 10 ms)
+    sql = (f"select l.id as id, l.first as started, case when l.state = 'running' then null else l.last end as ended, "
            f"coalesce((select group_concat(k.target) from item_links k where k.projection = :projection and k.id = l.id "
            f"and k.relation = 'sessions'), {started}) as session from item_list l where l.projection = :projection "
-           f"and {inside} order by l.first desc limit {MOST_ROWS}) x order by x.started desc")
+           f"and {inside} order by l.first desc limit {MOST_ROWS}")
     from ..spec.ir import SESSION
+    cols = [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
+            col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session"),
+            col("rung", role="dim"), col("took", "duration", unit="s"), col("produced"), col("error"),
+            col("tokens", "number"), col("item", role="link"), col("lease", role="dim"),
+            col("given back"), col("cpu", "duration", unit="s"), col("memory", "number", unit="MB"),
+            col("said"), col("cost known"), col("note")]
     got = _sql_rows(a, "runs", sql, {"projection": RUN, "sessions": SESSION, **params},
-                    [col("id", role="link"), col("started", "time", "start"), col("ended", "time", "end"),
-                     col("outcome", role="dim"), col("cost", "number", "measure", unit="usd"), col("session"),
-                     col("rung", role="dim"), col("took", "duration", unit="s"), col("produced"), col("error"),
-                     col("tokens", "number"), col("item", role="link"), col("lease", role="dim"),
-                     col("given back"), col("cpu", "duration", unit="s"), col("memory", "number", unit="MB"),
-                     col("said"), col("cost known"), col("note")], RUN)
+                    [col("id"), col("started"), col("ended"), col("session")], RUN)
+    fields = {f: None for f in RUN_FIELDS.values()}
+    if got.rows or a.dry:
+        ids = [r["id"] for r in got.rows] or [""]
+        bound = {f"r{i}": x for i, x in enumerate(ids)}
+        names = ", ".join(f":r{i}" for i in range(len(ids)))
+        sessions = sorted({str(r["session"]) for r in got.rows if r.get("session")}) or [""]
+        sbound = {f"s{i}": x for i, x in enumerate(sessions)}
+        fs = a.sql(f"select f.id, f.field, f.value from item_fields f where f.projection = :projection and f.field in "
+                   f"({', '.join(repr(k) for k in RUN_FIELDS)}) and f.id in ({names})", {"projection": RUN, **bound})
+        cs = a.sql(f"select f.id, f.value from item_fields f where f.projection = :sessions and f.field = 'cost_usd' "
+                   f"and f.id in ({', '.join(f':s{i}' for i in range(len(sessions)))})", {"sessions": SESSION, **sbound})
+        by: dict = {}
+        for id_, f, v in (fs[1] if fs else []):
+            by.setdefault(id_, {})[RUN_FIELDS[f]] = v
+        cost = {id_: v for id_, v in (cs[1] if cs else [])}
+        for r in got.rows:
+            own = by.get(r["id"], {})
+            r.update({**fields, **own})
+            if r.get("cost") is None:                # (the session's cost when the run says none)
+                r["cost"] = cost.get(r["session"])
+    got = Rows("runs", cols, [{c["name"]: r.get(c["name"]) for c in cols} for r in got.rows], projection=RUN)
     from ..spec.runitems import run_of
     for r in got.rows:
         r["block"] = (run_of(r["id"]) or ("", ""))[0]
@@ -3552,6 +3572,11 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
     got.columns.append(col("asked", "list", cls=COMPUTED))
     got.columns.append(col("failed", "bool", cls=COMPUTED))
+    if len(got.rows) >= MOST_ROWS:                   # (more than were read: how many, from the item index's count)
+        c = a.sql(f"select count(*) from item_list l where l.projection = :projection and {inside}",
+                  {"projection": RUN, **params})
+        if c and c[1]:
+            got.doc = {**(got.doc if isinstance(got.doc, dict) else {}), "total": int(c[1][0][0])}
     return got
 
 

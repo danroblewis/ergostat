@@ -377,13 +377,13 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
                ms.version() if hasattr(ms, "version") else None)
     kept = _kept(live)
     key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version,
-           q.agg, q.draft)
+           q.agg, q.draft, q.bare)
     if (got := kept.get(key)) is not None:
         return {"id": q.id, **got[0]}
     if work.late():
         return {"id": q.id, "error": f"model: busy: this request ran past {REQUEST_SECONDS:g} s; try again", "read_log": False}
     try:
-        got = model_answer(live, p, q.text, values, since, until, points, work.deadline, past, agg=q.agg)
+        got = model_answer(live, p, q.text, values, since, until, points, work.deadline, past, agg=q.agg, bare=q.bare)
     except QueryError as e:
         at = e.at or (0, 0)
         line = q.text.count("\n", 0, at[0]) + 1

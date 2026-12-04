@@ -163,9 +163,9 @@ def bare(*sections: str, absent: tuple[str, ...] = ()):
         have = {s.get("section"): s for s in g.get("sections") or []}
         assert set(sections) <= set(have), sorted(have)
         assert not set(absent) & set(have), sorted(set(absent) & set(have))
-        order = [s for s in ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
-                 if s in have]
-        assert [s.get("section") for s in g["sections"]] == order, "the diagrams first, in 12.2's order"
+        order = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
+        got = [order.index(s.get("section")) for s in g["sections"]]     # (items: once per projection, 12.2)
+        assert got == sorted(got), "the diagrams first, in 12.2's order"
         for name, most in BOUNDS.items():
             s = have.get(name)
             if s is not None:

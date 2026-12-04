@@ -90,6 +90,7 @@ class SourceQuery:
     params: tuple = ()      # the page's words it is asked with (PARAMS): (name, value), ...; SQL binds them
     agg: str | None = None  # a model query's series asked as candles (``ohlc``: a candlestick asks it, lib/forms.ts)
     draft: str | None = None   # a model query asked of a projection's draft as tried (spec/trying.py scratch), by its id
+    bare: bool | str = False   # a model query as the Query page asks a bare slice (story 11): true, plan, or a section
 
     @property
     def given(self) -> dict:
@@ -102,6 +103,8 @@ class SourceQuery:
 
 
 MOST_VARS, MOST_VAR_VALUES, MOST_VAR_VALUE = 8, 200, 200
+BARE = (True, "plan", "member", "dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
+#      (modelquery/answer.py ASKED, written out: this module reads no model query's code)
 DRAFT_ID = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")    # a try's id (spec/trying.py): a bound value, never text of the query
 # the words a page binds into a query (the Design Bible 5.2): SQL takes each as ``:name``, a bound parameter, never
 # text written in; PromQL as ``$name``, written in by its rules (datasources/_interpolate.py). A fixed list: no other.
@@ -148,19 +151,22 @@ def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if depth:
         raise BadQuery(f"{who}: a data source's query cannot be an X, an input or an output")
     source, text = d.get("source"), d.get("text")
-    keys = {"id", "source", "text", "vars", "params", *(("agg", "draft") if source == "model" else ())}
+    keys = {"id", "source", "text", "vars", "params", *(("agg", "draft", "bare") if source == "model" else ())}
     if extra := sorted(set(d) - keys):
         raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text, vars and params)")
     if d.get("agg") not in (None, "ohlc"):
         raise BadQuery(f"{who}: a model query's agg is ohlc (its series as candles), or none")
     if d.get("draft") is not None and not (isinstance(d["draft"], str) and DRAFT_ID.match(d["draft"])):
         raise BadQuery(f"{who}: a model query's draft is the id a try of a projection gave (POST /api/projections/try)")
+    if d.get("bare") not in (None, False, *BARE):
+        raise BadQuery(f"{who}: a model query's bare is true, plan, member or a section of the bare slice "
+                       f"({', '.join(str(x) for x in BARE[3:])})")
     if not isinstance(source, str) or not source or len(source) > 200:
         raise BadQuery(f"{who}: source is missing (promql or sql)")
     if not isinstance(text, str):
         raise BadQuery(f"{who}: text must be the query, in the source's own language")
     return SourceQuery(id_, source, text, source_vars(d.get("vars"), who), source_params(d.get("params"), who),
-                       d.get("agg"), d.get("draft"))
+                       d.get("agg"), d.get("draft"), d.get("bare") or False)
 
 
 @dataclass(frozen=True)

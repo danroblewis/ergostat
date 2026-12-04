@@ -519,6 +519,13 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
                 c["inferred"] = True
     if listed and listed["doc"]:
         got.doc = listed["doc"]
+    if item is None and any(x.name == "first" for x in later) and (got.doc or {}).get("total") is None:
+        # (first N of them: the table says how many there were before the cut, from the item index's count, never by
+        #  reading the rows: story 11's "first 20 of 59")
+        c = a.sql("select count(*) from item_list l where l.projection = :projection"
+                  + "".join(f" and ({w})" for w in wheres), {"projection": k, **params})
+        if c and c[1]:
+            got.doc = {**(got.doc or {}), "total": int(c[1][0][0])}
     return got, took
 
 
@@ -1313,6 +1320,9 @@ def _first(st: State, s: Step) -> None:
         sel.parts = set(keep)
         st.order = keep
         return
+    doc = st.rows.doc if isinstance(st.rows.doc, dict) else {}
+    if doc.get("total") is None and st.rows.log is None:
+        st.rows.doc = {**doc, "total": len(st.rows.rows)}   # (first N of these: how many there were before the cut)
     st.rows.rows = st.rows.rows[:s.args["n"]]
     if st.rows.log is not None:
         st.rows.log = st.rows.log[:s.args["n"]]
@@ -1566,7 +1576,7 @@ def _shape(q: Query, st: State) -> tuple[str, tuple[int, int] | None]:
 def as_table(st: State, at) -> dict:
     rows = st.rows if st.rows is not None else _parts_rows(st)
     names = rows.names()
-    listed = rows.doc if rows.kind == "items" and isinstance(rows.doc, dict) else {}
+    listed = rows.doc if isinstance(rows.doc, dict) else {}
     return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in rows.rows],
             "total": listed["total"] if listed.get("total") is not None else len(rows.rows), "of": rows.kind,
             **({"hidden": listed["hidden"]} if listed.get("hidden") else {})}
@@ -2141,6 +2151,10 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if not ks and system is None and not sel.top and spec is not None and spec.systems:
             from ..process import kinds_of        # (all: every projection but ergostat's own; a system: its view's)
             ks = kinds_of(spec, None)
+        of_ks = len(ks)
+        if getattr(st, "bounded", False) and len(ks) > BARE["projections"]:   # (a bare slice's: the most items first)
+            n = _item_counts(st)
+            ks = sorted(ks, key=lambda k: (-n.get(k, 0), k))[:BARE["projections"]]
         one = lambda k: (values.get(k) or None)   # noqa: E731   (the Process view's own choices: by, paths)
         got = drawn(a.live, a.p, a.snap, a.until if a.past else None, "process", system=system,
                     process={"projections": ",".join(ks) or None, "by": one("by"), "paths": one("paths")})
@@ -2148,7 +2162,7 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
             got = _internal_dropped(got, spec)
         path = _item_path(a, sel.item, at) if sel.item is not None else None
         return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process",
-                **({"path": path} if path else {})}
+                **({"path": path} if path else {}), **({"of_projections": of_ks} if of_ks > len(ks) else {})}
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
     if sel.open_all:
@@ -2326,18 +2340,32 @@ DRAFTING_SAYS = {
     "waiting": "waiting for you: its draft is in the Inbox",
     "held": "held{why}",
 }
-DRAFTING_SQL = ("select l.id, l.state, "
-                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'source'), "
-                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'type'), "
-                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'round'), "
-                "(select f.value from item_fields f where f.projection = :projection and f.id = l.id and f.field = 'why'), "
-                # (the projection its model change drafts: the first name of the change's drafted; its change a
-                #  relation, the link the item index keeps)
-                "(select d.value from item_fields d where d.projection = 'ergostat.model-change' and d.field = 'drafted' "
-                "and d.id = (select k.target from item_links k where k.projection = :projection and k.id = l.id "
-                "and k.relation = 'change')) "
-                "from item_list l where l.projection = :projection and l.state in "
+# (three small queries, each by the index's keys: one with the fields and the change's drafted as subqueries of every
+#  item read 180 ms on Story 1, these 6 ms)
+DRAFTING_SQL = ("select l.id, l.state from item_list l where l.projection = :projection and l.state in "
                 "('unexplained', 'judging', 'reviewing', 'sent-back', 'waiting', 'held') order by l.id limit 24")
+DRAFTING_FIELDS = ("select f.id, f.field, f.value from item_fields f where f.projection = :projection and f.field in "
+                   "('source', 'type', 'round', 'why') and f.id in ({ids})")
+DRAFTING_CHANGES = ("select k.id, (select d.value from item_fields d where d.projection = 'ergostat.model-change' and "
+                    "d.field = 'drafted' and d.id = k.target) from item_links k where k.projection = :projection and "
+                    "k.relation = 'change' and k.id in ({ids})")
+
+
+def _drafting_rows(a: Asker, k: str) -> list[tuple]:
+    """Each item being drafted: its id, state, source, type, round, why and its change's drafted (DRAFTING_SQL)."""
+    got = a.sql(DRAFTING_SQL, {"projection": k})
+    items = got[1] if got else []
+    ids = [str(r[0]) for r in items] or [""]
+    bound = {f"i{n}": x for n, x in enumerate(ids)}
+    names = ", ".join(f":i{n}" for n in range(len(ids)))
+    fields = a.sql(DRAFTING_FIELDS.format(ids=names), {"projection": k, **bound}) if items or a.dry else None
+    changes = a.sql(DRAFTING_CHANGES.format(ids=names), {"projection": k, **bound}) if items or a.dry else None
+    by: dict = {}
+    for id_, f, v in (fields[1] if fields else []):
+        by.setdefault(id_, {})[f] = v
+    drafted = {id_: v for id_, v in (changes[1] if changes else [])}
+    return [(id_, state, *(by.get(id_, {}).get(f) for f in ("source", "type", "round", "why")), drafted.get(id_))
+            for id_, state in items]
 
 
 def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
@@ -2347,9 +2375,9 @@ def drafting(a: Asker, g: ModelGraph, sel: Selection) -> list[dict]:
     from ..spec.ir import UNEXPLAINED
     if a.spec is None or UNEXPLAINED not in (getattr(a.spec, "items", None) or {}):
         return []
-    got = a.reading(f"projection.{UNEXPLAINED}", "drafting", a.sql, DRAFTING_SQL, {"projection": UNEXPLAINED})
+    got = a.reading(f"projection.{UNEXPLAINED}", "drafting", _drafting_rows, a, UNEXPLAINED)
     out = []
-    for id_, state, source, type_, round_, why, drafted in (got[1] if got else []):
+    for id_, state, source, type_, round_, why, drafted in got:
         b = f"block.{source}" if source else None
         if b and b in g.nodes and b not in sel.parts:
             continue
@@ -2742,13 +2770,19 @@ def classes(answer: dict) -> dict:
 
 
 def answer(live, p, text_: str, values: dict, since: float, until: float, points: int, deadline: float,
-           past: bool = False, agg: str | None = None, bare: bool = False) -> dict:
+           past: bool = False, agg: str | None = None, bare: bool | str = False) -> dict:
     """The answer of one model query (raises QueryError, with where, when it cannot be read or answered).
 
     ``bare``: a query that ends in a slice with no ``as`` is the bare slice (docs/proposals/model-algebra.md 12, D8):
     every rendering it has data for, each bounded, as the Query page will draw it; otherwise (a panel, and every
     caller until the Query page draws it) such a query is drawn as its dynamics, as before. ``as (…)``, the fork, is
-    answered as one query per member (9.8)."""
+    answered as one query per member (9.8).
+
+    ``bare="plan"``: a bare slice's sections, the query of each and the steps that narrow it, none answered (story 11:
+    the page asks the plan, then each section on its own, in parallel). ``bare=SECTION`` (one of SECTIONS, or
+    ``member``, a fork's): this query as that section of a bare slice, under the exploring bounds of 12.3 (a drawing's
+    systems folded past 120 parts, a table's first rows, 12 series, the newest 50 events), with what was cut said
+    (``said``). A query that is not a bare slice is answered as it always is, whatever ``bare`` says."""
     t0 = time.monotonic()
     q = parse(text_)
     from .analyse import analyse_parsed
@@ -2760,7 +2794,7 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
                        text_, q, ag, values, since, until)
     last = q.steps[-1] if q.steps else None
     if last is not None and last.name == "as" and last.args.get("fork"):
-        return _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0)
+        return _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0, bare)
     a = Asker(live, p, since, until, points, deadline, past)
     given = {k: v for k, v in values.items() if isinstance(v, str) and v != ""}   # (not ALL: no one value)
     a.page = given
@@ -2771,10 +2805,20 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         _to_focus(st)                                # (as document, as series after a singular: its focus's)
         if last.args.get("shape") == "document":
             st.sel.focus_of = None                   # (one row: one part, as goal X | as document always said)
-    if bare and st.rows is None and (last is None or last.name != "as"):
+    if bare in (True, "plan") and st.rows is None and (last is None or last.name != "as"):
+        if bare == "plan":
+            return slice_plan(text_, st, t0)
         return slice_view(live, p, text_, st, values, since, until, points, deadline, past, t0)
+    bounded = bare in SECTIONS or bare == "member"
     shape, at = _shape(q, st)
+    folded: list[str] = []
     if shape in VIEWS:
+        if bounded:
+            st.bounded = True                        # (as process: the projections with the most items, 12.3)
+            if shape in ("dynamics", "control"):
+                folded = _fold_to_fit(st)
+                if folded:
+                    st.sel.folded = set(folded)
         got = as_drawing(st, shape, at, given)
         describe(a, st.g, st.sel.parts)
     elif shape in HANDLERS:
@@ -2788,9 +2832,17 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
         got = {**got, "panel": named}
     parts = st.sel.focus_of if st.sel.focus_of is not None else \
         st.sel.first_of if st.sel.first_of is not None and st.rows is not None else len(st.sel.parts)
-    return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": parts,
-            "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a))),
-            **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+    out = {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": parts,
+           "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a))),
+           **({"notes": notes} if notes else {})}
+    if bounded:
+        if folded:
+            inside = set().union(*(_sizes(st.g, st.sel.parts).get(f, set()) for f in folded))
+            out["folded"], out["drawn_parts"] = folded, len(st.sel.parts - inside) + len(folded)
+        if st.rows is not None and getattr(st.rows, "projection", None) and "projection" not in out:
+            out["projection"] = st.rows.projection
+        out = _bounded(bare, out, st)
+    return {**out, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 
 def _member_text(text_: str, last: Step, m: dict) -> str:
@@ -2800,88 +2852,287 @@ def _member_text(text_: str, last: Step, m: dict) -> str:
     return f"{head}{steps}as {m['panel'] or m['shape']}"
 
 
-def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0) -> dict:
+def _member_label(text_: str, m: dict) -> str:
+    """A fork's member as it was written inside ``as (…)``: its steps and its rendering (``runs | table``)."""
+    steps = text_[m["steps"][0].at[0]:m["steps"][-1].at[1]] + " | " if m["steps"] else ""
+    return f"{steps}{m['panel'] or m['shape']}"
+
+
+def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0, bare=False) -> dict:
     """``x | as (a ⏎ b)``: asked as ``x | as a`` and ``x | as b`` (9.8), in order; a member that cannot be answered says
-    why in its place, the others are answered."""
+    why in its place, the others are answered, each exactly as its own query (L10). ``bare="plan"``: the members as
+    the Query page's sections, none answered; the page asks each with ``bare="member"``, under the exploring bounds of
+    the bare slice (D10)."""
     last = q.steps[-1]
+    if bare == "plan":
+        secs = [{"section": _member_label(text_, m), "query": (t := _member_text(text_, last, m)), "heading": None,
+                 "keep": t, "narrow": [], "ask": "member"} for m in last.args["fork"]]
+        return {"shape": "fork", "plan": True, "sections": secs, "absent": [],
+                "took_ms": round((time.monotonic() - t0) * 1000, 1)}
     members = []
     for m in last.args["fork"]:
         t = _member_text(text_, last, m)
         try:
-            members.append({"query": t, **answer(live, p, t, values, since, until, points, deadline, past, agg)})
+            members.append({"query": t, **({"section": _member_label(text_, m)} if bare else {}),
+                            **answer(live, p, t, values, since, until, points, deadline, past, agg)})
         except QueryError as e:
             members.append({"query": t, "shape": "error", "error": e.reason})
     return {"shape": "fork", "members": members, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 
-# ---- the bare slice (12.2, 12.3): every rendering the slice has data for, each bounded
+# ---- the bare slice (12.2, 12.3; story 11): every rendering the slice has data for, each bounded
 BARE = {"parts": 50, "items": 20, "projections": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120}
 SECTIONS = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
+# each section's own step: what its heading appends to keep it alone, at its own (deeper) bounds (12.3)
+HEADING = {"dynamics": "| as dynamics", "control": "| as control", "process": "| as process", "parts": "| as table",
+           "readings": "| as series", "events": "| events | as log", "runs": "| runs | as table"}
+ASKED = (True, "plan", "member", *SECTIONS)      # the bare words a request may say (query/parse.py)
+
+
+def _then(q: str, step: str) -> str:
+    """The query with a step appended, on its own line when its last line ends in a comment."""
+    last = q.rsplit("\n", 1)[-1]
+    return f"{q}\n{step}" if "#" in last else f"{q} {step}"
+
+
+def _n(n: int, one: str, many: str | None = None) -> str:
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
+def _sizes(g: ModelGraph, parts: set[str]) -> dict[str, set[str]]:
+    """The parts each system holds (at any depth)."""
+    out: dict[str, set[str]] = {}
+    for x in parts:
+        for s in g.chains.get(x, ()):
+            out.setdefault(s, set()).add(x)
+    return out
+
+
+def _fold_to_fit(st: State) -> list[str]:
+    """The systems folded so a bare slice's drawing holds at most BARE["drawn"] parts (12.3, D17): the largest first,
+    until it fits; none when the slice is narrowed or its text already opens or folds."""
+    sel, g = st.sel, st.g
+    if st.a.spec is None or sel.start is not None or sel.top or sel.narrowed or sel.folded or sel.open_ is not None \
+            or sel.open_all or len(sel.parts) <= BARE["drawn"]:
+        return []
+    n, gone, folded = len(sel.parts), set(), []
+    for s, inside in sorted(_sizes(g, sel.parts).items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        if n <= BARE["drawn"]:
+            break
+        if inside & gone or len(inside) < 2:
+            continue                                   # (one within a system folded already, or nothing to fold)
+        folded.append(s)
+        gone |= inside
+        n -= len(inside) - 1
+    return folded
+
+
+def _item_counts(st: State) -> dict[str, int]:
+    """Each projection's items, from the item index's counts (never by reading them)."""
+    got = st.a.sql("select projection, count(*) from item_list group by projection", {})
+    return {str(k): int(c) for k, c in (got[1] if got else [])}
+
+
+def _plan(st: State, text_: str) -> dict:
+    """The sections a bare slice has, in 12.2's order, each with its query, the step its heading appends (``heading``,
+    and the query that keeps it alone, ``keep``), the steps that narrow it (``narrow``) and the bare word it is asked
+    with (``ask``); and those it has not, each with why (``absent``). The structure only: no section is answered."""
+    from .complete import problem
+    g, sel, a = st.g, st.sel, st.a
+    model = a.model
+    q = text_.rstrip()
+    kinds = {g.nodes[x].kind for x in sel.parts if x in g.nodes}
+    names = lambda k: sorted(g.nodes[x].name for x in sel.parts if x in g.nodes and g.nodes[x].kind == k)  # noqa: E731
+    counts = _item_counts(st)
+    covered = _covered_projections(st)
+    own = [k for k in covered if not k.startswith("ergostat.")]          # (the slice's own first, then by items)
+    ks = sorted(covered, key=lambda k: (k not in own, -counts.get(k, 0), k))
+    with_items = [k for k in ks if counts.get(k, 0) > 0]
+    sizes = sorted(_sizes(g, sel.parts).items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    try:
+        stuck = set(stuck_of(a)()) & set(names("goal"))
+    except Exception:                                  # (no snapshot to read: none said stuck)
+        stuck = set()
+    goals = sorted(stuck) + [x for x in names("goal") if x not in stuck]
+    blocks = names("block")
+    agents = getattr(model, "agents", {}) or {}
+    ai = [b for b in blocks if getattr(agents.get(b), "kind", None) == "ai"]
+
+    def fine(steps: list[str]) -> list[str]:
+        out = []
+        for s in dict.fromkeys(steps):
+            if s and s.lstrip("| ") not in q and problem(model, _then(q, s)) is None:
+                out.append(s)
+        return out[:4]
+
+    narrow = {
+        "dynamics": [*(f"| system {s}" for s, _ in sizes[:2]), "| stocks"],
+        "control": [*(["| goals stuck"] if stuck else []), *(f"| goal {x}" for x in goals[:1])],
+        "process": [f"| projection {k}" for k in ks[:2]],
+        "parts": [f"| {n}" for n, k in NOUN_KIND.items() if k in kinds and k in ("goal", "block", "projection", "stock")]
+                 + (["| blocks ai"] if ai else []),
+        "readings": ["| stocks", *(f"| goal {x}" for x in goals[:1])],
+        "events": [*(f"| keep block.{b}" for b in blocks[:1]), "| during 1h", "| unexplained"],
+        "runs": [*(f"| block {b}" for b in blocks[:1]), "| blocks failing"],
+    }
+    sections, absent = [], []
+
+    def add(name: str, query: str, heading: str, steps: list[str], **more):
+        keep = _then(q, heading)
+        if name == "items" and problem(model, keep) is not None:
+            keep = f"all {heading}"
+        sections.append({"section": name, "query": query, "heading": heading, "keep": keep, "narrow": fine(steps),
+                         "ask": name, **more})
+
+    def none(name: str, why: str):
+        absent.append({"section": name, "why": why})
+
+    if kinds & {"stock", "flow", "auxiliary"}:
+        add("dynamics", f"{q}\n| as dynamics", HEADING["dynamics"], narrow["dynamics"])
+    else:
+        none("dynamics", "no stock, flow or auxiliary in it")
+    if kinds & {"goal", "sensor", "controller", "valve"}:
+        add("control", f"{q}\n| as control", HEADING["control"], narrow["control"])
+    else:
+        none("control", "no goal or role in it")
+    if ks and sel.restriction is None:
+        add("process", f"{q}\n| as process", HEADING["process"], narrow["process"])
+    else:
+        none("process", "no projection it covers" if not ks else "its items are narrowed: see Items")
+    if sel.parts:
+        add("parts", f"{q}\n| as table", HEADING["parts"], narrow["parts"])
+    else:
+        none("parts", "no part in it")
+    if sel.restriction is not None and ks:
+        add("items", f"{q}\n| items | first {BARE['items']} | as table", "| items | as table",
+            [f"| projection {k}" for k in ks[:1]], projection=ks[0], projections=len(ks))
+    else:
+        shown = with_items[:BARE["projections"]]
+        for k in shown:
+            add("items", f"all | projection {k} | items | first {BARE['items']} | as table",
+                f"| projection {k} | items | as table", [f"| projection {k}"], projection=k,
+                projections=len(with_items))
+        if not shown:
+            none("items", "no projection it covers" if not ks else "no items in the projections it covers")
+    if sel.parts:
+        add("readings", f"{q}\n| as series", HEADING["readings"], narrow["readings"])
+    else:
+        none("readings", "no part in it")
+    add("events", f"{q}\n| events | first {BARE['events']} | as log", HEADING["events"], narrow["events"])
+    if "block" in kinds:
+        add("runs", f"{q}\n| runs | first {BARE['runs']} | as table", HEADING["runs"], narrow["runs"])
+    else:
+        none("runs", "no block in it")
+    return {"sections": sections, "absent": absent}
+
+
+def _bounded(name: str, got: dict, st: State | None) -> dict:
+    """A section's answer under the exploring bounds of 12.3, with what was cut said in the counts' own words
+    (``said``): a table's first 50 rows, 12 series, the newest 50 events, a drawing's systems folded."""
+    shape = got.get("shape")
+    out = dict(got)
+    if shape == "table":
+        rows = got.get("rows") or []
+        total = got.get("total") if isinstance(got.get("total"), int) else len(rows)
+        most = BARE["items"] if name in ("items", "runs") else BARE["parts"]
+        out["rows"] = rows[:most]
+        out["total"] = total
+        shown = len(out["rows"])
+        of = got.get("of") or "rows"
+        what = {"parts": ("part", "parts"), "runs": ("run", "runs")}.get(of)
+        if name == "items" or of == "items":
+            k = got.get("projection") or ""
+            what = (f"{k} item".strip(), f"{k} items".strip())
+        what = what or (str(of), str(of))
+        lead = "newest" if name == "runs" or of == "runs" else "first"
+        out["said"] = (f"{lead} {shown:,} of {_n(total, *what)}" + (", newest first" if what[0].endswith("item") else "")
+                       if shown < total else _n(total, *what))
+    elif shape == "series":
+        ss = got.get("series") or []
+        out["series"], out["total"] = ss[:BARE["series"]], len(ss)
+        out["said"] = f"{len(out['series']):,} of {_n(len(ss), 'series', 'series')}" if len(ss) > BARE["series"] \
+            else _n(len(ss), "series", "series")
+    elif shape == "log":
+        evs = got.get("events") or []
+        out["events"] = evs[:BARE["events"]]
+        total = got.get("total") if isinstance(got.get("total"), int) else len(evs)
+        out["said"] = f"newest {len(out['events']):,} of {_n(total, 'event')}" if len(out["events"]) < total \
+            else _n(total, "event")
+    elif shape in ("dynamics", "control"):
+        parts = got.get("parts") if isinstance(got.get("parts"), int) else 0
+        folded = got.get("folded") or []
+        if folded:
+            drawn = got.get("drawn_parts", parts)
+            out["said"] = f"{drawn:,} of {_n(parts, 'part')} drawn: {', '.join(folded)} folded to " \
+                          + ("a box" if len(folded) == 1 else "boxes")
+        else:
+            out["said"] = f"{_n(parts, 'part')}, all drawn"
+    elif shape == "process":
+        ks = got.get("projections") or []
+        of = got.get("of_projections")
+        out["said"] = f"{len(ks)} of {_n(of, 'projection')}" if isinstance(of, int) and of > len(ks) \
+            else _n(len(ks), "projection")
+    return out
+
+
+def _empty(x: dict) -> str | None:
+    """Why an answered section has nothing to draw (None: it has)."""
+    shape = x.get("shape")
+    if shape in ("dynamics", "control", "process"):
+        return None if x.get("nodes") else "nothing of it is drawn"
+    if shape == "series":
+        return None if x.get("series") else "no reading in the window"
+    if shape == "log":
+        return None if x.get("events") else "no event in the window"
+    if x.get("section") == "items" and not x.get("rows"):
+        return "no items"
+    return None
+
+
+def slice_plan(text_: str, st: State, t0: float) -> dict:
+    got = _plan(st, text_)
+    return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
+            "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
+            "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 
 def slice_view(live, p, text_: str, st: State, values, since, until, points, deadline, past, t0) -> dict:
     """A slice with no ``as``, rendered whole (12, D8): the fixed fork of 12.2's sections, each asked as an ordinary
-    query under the exploring bounds of 12.3 (D17), each section left out when the slice has no data for it."""
-    g, sel = st.g, st.sel
-    kinds = {g.nodes[x].kind for x in sel.parts if x in g.nodes}
-    ks = _covered_projections(st)
-    q = text_.rstrip()
-    out: list[dict] = []
+    query under the exploring bounds of 12.3 (D17), each section left out when the slice has no data for it (said in
+    ``absent``, with why). Asked one after another, the cheapest first (threads only contend for the interpreter
+    here: measured slower); the page asks the plan and each section on its own, in parallel requests."""
+    plan = _plan(st, text_)
     first_ms = None
 
-    def ask(name: str, t: str, **more) -> dict | None:
-        nonlocal first_ms
+    def ask(s: dict) -> dict | None:
         try:
-            got = answer(live, p, t, values, since, until, points, deadline, past)
+            got = answer(live, p, s["query"], values, since, until, points, deadline, past, bare=s["ask"])
         except QueryError:
             return None
+        extra = {k: v for k, v in s.items() if k not in ("query", "ask")}
+        return {**extra, "query": s["query"], **got, "section": s["section"]}
+
+    secs = plan["sections"]
+    out: list[tuple[int, dict]] = []
+    absent = list(plan["absent"])
+    cheap = ("parts", "events", "control", "items", "runs", "readings", "process", "dynamics")
+    for i in sorted(range(len(secs)), key=lambda i: cheap.index(secs[i]["section"])):
+        x = ask(secs[i])
         if first_ms is None:
             first_ms = round((time.monotonic() - t0) * 1000, 1)
-        return {"section": name, "query": t, **got, **more}
-
-    # (asked cheapest first, so the page has a section to draw at once; laid out in 12.2's order, the diagrams first)
-    if sel.parts:
-        x = ask("parts", f"{q}\n| as table")
-        if x is not None:
-            x["total"] = len(x.get("rows") or [])
-            x["rows"] = (x.get("rows") or [])[:BARE["parts"]]
-            out.append(x)
-    if kinds & {"stock", "flow", "auxiliary"}:
-        x = ask("dynamics", f"{q}\n| as dynamics")
-        if x is not None and x.get("nodes"):
-            out.append(x)
-    if kinds & {"goal", "sensor", "controller", "valve"}:
-        x = ask("control", f"{q}\n| as control")
-        if x is not None and x.get("nodes"):
-            out.append(x)
-    if ks and sel.restriction is None:
-        x = ask("process", f"{q}\n| as process")
-        if x is not None and x.get("nodes"):
-            out.append(x)
-    for k in ks[:BARE["projections"]]:
-        t = (f"all | projection {k} | items | first {BARE['items']} | as table" if sel.restriction is None
-             else f"{q}\n| items | first {BARE['items']} | as table")
-        x = ask("items", t, projection=k)
-        if x is not None and x.get("rows"):
-            out.append(x)
-        if sel.restriction is not None:
-            break
-    if sel.parts:
-        x = ask("readings", f"{q}\n| as series")
-        if x is not None and x.get("series"):
-            x["total"] = len(x["series"])
-            x["series"] = x["series"][:BARE["series"]]
-            out.append(x)
-    x = ask("events", f"{q}\n| events | first {BARE['events']} | as log")
-    if x is not None and x.get("events"):
-        out.append(x)
-    if "block" in kinds:
-        x = ask("runs", f"{q}\n| runs | first {BARE['runs']} | as table")
-        if x is not None:
-            out.append(x)
-    out.sort(key=lambda x: SECTIONS.index(x["section"]))
-    return {"shape": "slice", "sections": out, "first_ms": first_ms, "parts": len(sel.parts),
-            "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+        if x is None:
+            continue
+        why = _empty(x)
+        if why is not None and x["section"] != "runs":
+            if not any(a["section"] == x["section"] for a in absent):
+                absent.append({"section": x["section"], "why": why})
+            continue
+        out.append((i, x))
+    out.sort(key=lambda ix: (SECTIONS.index(ix[1]["section"]), ix[0]))
+    have = {x["section"] for _, x in out}
+    absent = [a for a in absent if a["section"] not in have]
+    return {"shape": "slice", "sections": [x for _, x in out], "absent": absent, "first_ms": first_ms,
+            "parts": len(st.sel.parts), "took_ms": round((time.monotonic() - t0) * 1000, 1)}
 
 
 def algebra(text_: str, world, values: dict) -> dict:
