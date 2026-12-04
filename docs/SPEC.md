@@ -5938,6 +5938,49 @@ log while kept, its sessions, its events); the Agents list's "last run" links to
 runs produced nothing (section 8) says the last run's `said` and links to that run; `ergostat block NAME --now` prints
 its `said:` and `its run: ergostat.run/NAME/RUN`; and `ergostat item ergostat.run/NAME/RUN` shows it.
 
+**What a block did, and why: its trace** (the owner, 2026-12-04: "this isn't just an AI feature"; story 14;
+`ergostat/spec/traces.py`, `ergostat/spec/episodeitems.py`). Every block answers *what is it doing now?* and *what did
+it do, and why?* in one shape at every rung. Its history's unit is a **run** for an episodic block (a program run per
+event or item, an ad-hoc `ai` run, narrow AI's prediction) and an **episode** for a continuous one (a built-in
+controller's switch or step, a daemon's start, restart, giving up or stop); a resident AI's turns are runs of its
+session. A run and an episode carry the same five parts, as fields of their object (read with `field PATH`):
+
+| Part | What | Written on |
+|---|---|---|
+| `woke` | a list of `{what, value, link}`: the event that started it (its type, item, id), the command and who gave it (`relay commanded it`, 1), the item it took, its schedule; a goal's crossing or a restart's reason for an episode; never empty (its trigger's word) | a run's `agent.started`; an episode's event |
+| `saw` | a map, bounded: its inputs' values, the goals it serves (value, error, status), the command, the item it took (state, fields), the event's data, how many messages; a built-in's inputs as it read them on that step | the same |
+| `did` | by rung: a program's `output` (`head` and `tail`, 20 lines and 2,000 characters each, `bytes`, `lines`, `whole`: its standard error and its non-event lines, kept with the run, the run log itself pruned sooner); narrow AI's `prediction`, `confidence`, `features` (`[{feature, weight}]`, heaviest first) from a line it prints, `{"prediction": X, "confidence": 0.82, "features": {"petal width": 0.41}}`; an AI run's `session`; a resident's `session` and `turn` (given in its context); a decision line's `decision`; a built-in's `before`, `after`, `law`, `state` (its output and since, an integral's unrounded setting and last error, a timer's start, a counter's count) and a rule's `conditions` (each compound term of an `expr` with its value, a `compare`'s or `alarm`'s test with its number) and `branch`; a daemon's `pid`, `restarts`, `exit`, `log` | a run's end; an episode's event |
+| `produced` | a list of `{kind, what, count, link, verdict}`: its events by type (the items named), the flows it moved, the commands it gave, its claims (the verdict as the claim's object says it now, when read through `/api/trace`), its proposals; a decision or a setting for an episode | a run's end; an episode's event |
+| `effect` | the goal it serves: its value, error and status as the run began and as it ended (`before`, `after`, `error before`, `error after`, `status before`, `status`) | a run's end |
+
+Nothing is written for a trace that was not written before: its parts ride on a run's two events and on the event an
+episode is. Each part is held to about 2 KB of JSON (`clip`: strings 300 characters, lists and maps 12 entries, three
+levels), so a run's trace is at most about 10 KB, typically under 1 KB. A built-in's evaluation is worked out only when
+its decision changes (a `controller.decided`, a `setting.stepped`), from the inputs it read on that step and what it
+holds after it, never stepped again: measured on 20 built-ins switching about twice a pass, a pass costs 4 to 7% more
+(2.39 to 2.51 ms), and a decision's event 408 bytes instead of 77.
+
+**An episode is an object** (`ergostat.episode/BLOCK/EVENT`, built in): folded, as runs are, from a built-in's own
+`controller.decided` (`switched on`, `switched off`), `setting.stepped` (`stepped`) and a daemon's
+`ergostat.daemon.started`, `.restarted`, `.failed`, `.stopped` (`started`, `restarted`, `given up`, `stopped`); fields
+`block`, `kind`, `start`, `why`, `value`, `was`, `rung` and the five parts. It lasts until its block's next one: its
+end is said by the `episodes` step, never folded (a move per episode would grow the index with the record). The index
+keeps each block's newest 200, as runs; an older one's page reads its one event by id. A daemon's backfill and an
+error it reports and goes on from are not events of their own today, so they are not episodes (its log says them).
+
+**Reading it.** The model query: `all | where kind = block and name = B | episodes` (id, block, started, ended, kind,
+why, woke, did, produced, value, was, rung), `... | runs` (with `woke` and `did` in a line beside `produced`); a run's or
+episode's parts by `all | item $item | items | field woke` (`field did.conditions`, `field did.features`, `field
+produced`); a block's readings `history` (`runs`, `episodes` or `turns`), `now` (a sentence: `running for 2m (since
+14:03), woken by relay commanded it 1`, `switched on since 14:02 (4m ago): onoff relay → 1`, `running since 09:12, last
+line 4s ago`, `idle since its last run 3m ago (ran)`) and `now since`; a daemon's too. **Why does it think this**: an
+item's `lineage` says per field `set in`, the run whose event last set it (else the episode its writer was in, a
+daemon's, else that event), to open its trace. The API: `/api/trace?id=ergostat.run/B/R` (or an episode) is one trace
+with its claims' verdicts as they are now; `/api/trace?block=B&n=20` a block's history, newest first, and its `now`.
+Each reads the block's id range of the item index or the run's events by id, never the record: on records of 10,000,
+100,000 and 400,000 events a block's `episodes` answers in 10 ms, `runs` in 27 to 32 ms, `now` in 23 to 31 ms, one trace
+in 0.4 ms and a block's history in 0.5 ms, the same at each length.
+
 **A goal and an agent are objects** (`ergostat.goal`, `ergostat.agent`, built in, in every project;
 `ergostat/spec/modelitems.py`). Each goal of the model is `ergostat.goal/NAME` and each agent `ergostat.agent/NAME`,
 folded, as the runs are, from events the engine writes already, read as the object's own (never an event more):

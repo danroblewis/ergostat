@@ -223,3 +223,17 @@ def test_why_does_it_think_this_from_an_items_field_to_the_run_that_set_it(tmp_p
     t = traces.read(p.events, p.model.spec, run)                 # its trace: what woke it and what it saw
     assert t["woke"][0]["what"] == "relay commanded it" and t["saw"]["goals"]["low"]["value"] == 7.0
     assert any(x["what"] == "flower.corrected" and x["link"] == "flower/f-117" for x in t["produced"])
+
+
+def test_a_blocks_episodes_are_capped_in_the_index_and_a_trace_is_bounded(tmp_path):
+    p = project(tmp_path)
+    n = episodeitems.KEPT + 50
+    p.events.add_many([{"type": "controller.decided", "item": "low", "source": "relay", "time": 1000.0 + i,
+                        "data": {"decision": "act", "block": "relay", "value": float(i % 2),
+                                 "saw": {"x": "y" * 10_000}, "did": traces.clip({"big": list(range(10_000))})}}
+                       for i in range(n)])
+    got = select(p.events, p.model.spec, ItemSet(episodeitems.EPISODE, where={"block": ["relay"]}), n=5)
+    assert got["total"] == episodeitems.KEPT                     # the newest KEPT: never the record's count
+    assert len(str(traces.clip({"x": "y" * 10_000, "l": list(range(10_000))}))) < traces.MOST_BYTES
+    out = traces.output_of("a\n" * 5000, "b\n" * 5000, 20_000, 10_000)
+    assert len(out["head"]) <= traces.OUTPUT_BYTES and len(out["tail"]) <= traces.OUTPUT_BYTES

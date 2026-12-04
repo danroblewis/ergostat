@@ -227,9 +227,7 @@ def evaluation(blk, seen: dict, before, v) -> dict:
     before and after, its law, and its rule's terms (``conditions``, an expression's each with its value) and the
     branch it took. Read from what it holds after the step and what it was given, never stepped again (a stateful
     block's step is not repeatable): worked out only on a change, so its cost is a change's, not a pass's."""
-    b = blk.b
-    p = {k: x for k, x in (b.params or {}).items() if isinstance(x, (int, float, str, bool)) or x is None}
-    did: dict = {"before": before, "after": v, "law": law_of(b), "state": state_of(blk)}
+    did: dict = {"before": before, "after": v, "law": law_of(blk.b), "state": state_of(blk)}
     conds = conditions_of(blk, seen, v)
     if conds:
         did["conditions"] = conds
@@ -237,7 +235,7 @@ def evaluation(blk, seen: dict, before, v) -> dict:
         if branch:
             did["branch"] = branch
     did["value"] = v
-    return {"saw": clip({k: x for k, x in seen.items()}), "did": clip(did), "params": clip(p)}
+    return {"saw": clip(seen), "did": clip(did)}
 
 
 def law_of(b) -> str:
