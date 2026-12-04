@@ -179,7 +179,8 @@ STEPS_MOST = 24
 def steps_rows():
     """``simulate steps``: every step's y on the test (the newest 24), oldest first, a column a step named by its words
     (``step 2: added integral action ...``), so a chart a step shows the behaviour change as the design grew (the
-    Every-step view: small multiples, ``split: series`` with ``y: {same: true}``)."""
+    Every-step view: small multiples, ``split: series`` with ``y: {same: true}``). Only the steps whose test watches
+    what the shown step's does (an outer loop's wait is not the queue: not on one scale)."""
     from ..modelquery.rows import COMPUTED, Rows, col
     from .record import tried
     b = bound.get()
@@ -188,10 +189,13 @@ def steps_rows():
         return Rows("simulate", cols, [], doc={"empty": f"simulate steps {NEEDS}" if b in (None, NEEDS) else str(b)})
     shown = [s for s in b.steps if s["n"] <= b.n][-STEPS_MOST:]
     runs, names = [], []
+    last, _, _ = tried(load_text(shown[-1]["yaml"])) if shown else (None, None, None)
     for s in shown:
         res, _, _ = tried(load_text(s["yaml"]))
         if res is None:
             continue
+        if last is not None and res.plan.ref != last.plan.ref:
+            continue                                        # (a step whose test watches another part: not on one scale)
         v = s.get("verdict") or ""
         names.append(f"step {s['n']}: {s.get('said') or ''}" + (f" ({v})" if v and s["n"] else "")
                      + (f", by {s.get('by')}" if s.get("rung") not in (None, "person") else ""))

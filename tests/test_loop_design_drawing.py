@@ -84,6 +84,16 @@ def test_an_outer_loop_nests_the_whole_loop_with_its_process_and_its_cascade(liv
     assert mid["between"][-1]["goal"] == "served-at"
 
 
+def test_every_step_shows_only_the_steps_that_watch_what_the_shown_step_does(live):
+    R.step(live.p, "c", "add-outer-loop", ["wait", "hold=<= 1.3"])
+    got = ask(live, {"text": "all | simulate steps | as series", "design": "c"},
+              {"text": "all | simulate steps | as series", "design": "c", "version": "5"})
+    names = [s["name"] for s in got["0"]["series"] if s.get("role") != "r"]
+    assert len(names) == 1 and names[0].startswith("step 6: added an outer loop")
+    assert got["0"]["series"][0]["unit"] == "h"
+    assert len([s for s in got["1"]["series"] if s.get("role") != "r"]) == 6 and got["1"]["series"][0]["unit"] == "items"
+
+
 def test_sensor_of_unpicks_a_weight_by_its_parameter():
     d = {"goals": {"g": {"auxiliary": "m"}}, "parameters": {"arrivals-ahead": {"value": 0.5, "unit": "h"}},
          "auxiliaries": {"m": {"equation": "MAX(stock.queue, arrivals-ahead * flow.arrivals)"}}}

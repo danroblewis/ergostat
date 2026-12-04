@@ -169,7 +169,8 @@ summed into the measurement make the controller act before the queue grows (anti
 filter on that measurement only adds lag (worse), so `back` takes it out again, kept in the record. The feedforward
 into the inner setpoint serves what arrives before the queue sees it (7%, holds through the load). The outer loop on
 the wait (Little's law: the queue over what is served, an auxiliary the model has) moves the queue's ceiling; another
-goal is then judged, so it starts a new epoch and is not compared. Every move above leaves no `check` finding, and
+goal is then judged, so it starts a new epoch and is not compared (and **3b** at step 9 shows only the steps whose test
+watches the wait; step 8, chosen in **5 The steps**, shows the queue's nine). Every move above leaves no `check` finding, and
 `adopt --print` gives everything it added or changed (the auxiliaries, the parameter `arrivals-ahead: 0.5 h`, the goal
 now holding `queue-mixed`, the sensor on arrivals), which compiles when pasted into the model.
 
