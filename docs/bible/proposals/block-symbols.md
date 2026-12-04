@@ -423,8 +423,160 @@ this proposal.)
 
 ## 9. Review
 
-**Reviewer:** *(left blank: an independent session that did not write this proposal, against the Bible sections 2
-and 3, 4.4)*
+**Reviewer:** an independent session that did not write this proposal (2026-12-04), against the Bible sections 2
+and 3 and 4.4, CLAUDE.md invariants 4, 7, 11 and 13, MODELLING-WELL section 2, NOTES.md and
+docs/proposals/resident-agents.md. Seen live at `b1ee1ba4d` on copies of `examples/resident-integrator` (its scripted
+fake, `tests/resident_fake_claude.py`), `examples/aws-sim` (AI off: `tests/fake_ai.py`) and this proposal's
+`zoo.yaml`, each with its own `ERGOSTAT_HOME` and its own VictoriaMetrics on ports nobody else used. I read
+`GET /api/graph?view=blocks` for every node's `fn` and looked at the goal pages' rows at 1280 wide.
+
+**Verdict: approve with changes.** This adds no component and no shape. It is one field on S7 and options on C10, so
+4.4 step 1 is met. Section 1 is accurate: every row of 1.1 and 1.2 that I checked matches the server's answer, and the
+caret, the underscore, the dropped sketches, the `integrate` overflow and `classifi` all show live. The main idea is
+right: one mark per block, decided once on the server and drawn by both drawings, and every mark says whether it was
+declared, identified or structural. The changes below are about honesty (invariant 11), a few marks a control engineer
+would read wrongly, legibility at the whole system's zoom, and the size of the first build.
+
+### What a control engineer would read wrongly
+
+1. **The resident's ∫ is too clever. Recommend *f*(*x*, ·) with the reset arrow and *x*<sub>0</sub>, and offer ∫ only
+   as the owner's informed alternative.** A control engineer does not tell "∫ the operator's sign" apart from
+   "1/*s*". In Å&M's PID figures and in Simulink, ∫ in a block *is* the integrator: its output is the integral of its
+   input. So ∫ in the controller slot reads as integral control, *u* = ∫*e* d*t*. That is the claim 3.6 rejects for
+   option 2, and it is the same meaning *K*<sub>i</sub>/*s* has. The proposed split ("*K*<sub>i</sub>/*s* integrates
+   the error, ∫ with a reset remembers its inputs") is not one any textbook makes, so a reader cannot learn it from the
+   drawing. And 3.6's own note on the example admits a second misreading: the owner's "integrator" means the block
+   that merges, which is not integration either. The honest part of option 5 is the **reset arrow and *x*<sub>0</sub>**:
+   a block with state, reset to its handoff note. Keep those. Put *f*(*x*, ·) in the box. That is the textbook's
+   nonlinear system with state (Khalil §1.1, *ẋ* = *f*(*x*, *u*); Å&M §2.2's state-space form), shortened. It
+   reads "a map with memory *x*, reset to *x*<sub>0</sub>" and claims no integration. It still stands apart from a
+   run-each-time AI's *f*(·), which is the distinction the proposal rightly wants to keep (7, "one symbol for every
+   AI"). The side panel keeps option 4 in full. If the owner still prefers ∫ once this misreading is put to them,
+   record it in NOTES.md as the owner's choice, and have the legend line say "∫, reset: a resident's memory, not
+   integral action."
+2. **Give the owner the honest "AI serving as an integrator".** It is the block ergostat already finds structurally:
+   it steps a setting by its goal's error alone (`setting_of`, reading only the error). Today `block_fn` gives every
+   such block *C*(*z*) = *K*<sub>i</sub>*T z*/(*z* − 1), an AI one too. That overclaims. The structure proves the
+   setting accumulates its steps, *u*<sub>k</sub> = *u*<sub>k−1</sub> + Δ<sub>k</sub>. It does not prove that
+   Δ<sub>k</sub> is linear in *e*: an AI or a person picks its own step. **Recommend:** for a block of the AI, person,
+   narrow AI or program rung, write Σ *f*(*e*<sub>k</sub>) inside the box. That is an accumulator of the agent's own
+   step, and it is the honest integrator symbol for these blocks. Use *K*<sub>i</sub> only when `gain:` declares the
+   step. The structural source is then exact. This answers the owner's first sentence directly and truthfully.
+3. **Do not swap a correct discrete form for a continuous one.** `integral` runs once per reading or event (SPEC
+   §9.2, the velocity form). Today's *C*(*z*), 0.5 *z*/(*z* − 1), behind its sampler, is the textbook drawing (Ogata,
+   *Discrete-Time Control*; FPE ch. 8). Moving *K*<sub>i</sub>/*s* into the box and the *z*-form into the side panel
+   makes it less true. **Recommend:** when a sampler is drawn in front of the block, the box keeps the discrete form.
+   Write it shortly, as *K*<sub>i</sub>/(1 − *z*<sup>−1</sup>) or *K*<sub>i</sub>*z*/(*z* − 1). Put
+   *K*<sub>i</sub>/*s* on hover as the continuous-time equivalent. The same applies to PI's *z*-form when it is
+   sampled. The filter is the same case: `filter` is "indexed by the count, not the clock" (`block_fn`), so
+   1/(τ*s* + 1) with τ ≈ *T*(1 − α)/α assumes a uniform *T* it does not have. Use α/(1 − (1 − α)*z*<sup>−1</sup>)
+   in the box. The moving average and `difference` are already in *z*.
+4. **The decision rung is not a lookup.** NOTES.md's rung 3 is "a decision (e.g. a short model call with fixed
+   answers)". That is a fitted classifier onto a finite set, not a declared table. Drawing a lookup's curve would claim
+   a declared law the block does not have. **Recommend:** *f̂*(·) with its answer set, as *f̂*(·) ∈ {*k*} (*k* the
+   number of fixed answers, listed on hover).
+5. **A sign belongs to a linear mark only.** Live, the errs-none row draws its CUSUM as the controller "−drift". The
+   row puts its "minus when the valve lowers the stock" on a sequential test, where a sign means nothing. The summing
+   junction already carries the direction. **Recommend:** the row prefixes − only to a linear gain mark
+   (−*K*<sub>p</sub>, −*K*<sub>i</sub>…). The sign is the row's, per loop, and never part of the block's `mark`.
+6. **The "AI, a run each time: memoryless" hover is a claim ergostat cannot make.** Such a run reads the record, the
+   repository and its own past outputs. Its memory lives in the world, which in the drawing is the process. **Recommend:**
+   say "its own map: what it keeps between runs is in the world it reads, not in the block". Keep the mark *f*(·).
+7. **Correct the server's sketch table in the same change as the port** (see the scope below). Today it sends a
+   generic static S-curve for `filter`, `difference`, `sample`, `counter`, `anneal`, `expr`, `lookup` and `select`,
+   a relay for `cusum`, and an ideal relay for any declared external law that is not the HPA's. Ported as is, the
+   drawings would show a static nonlinearity on a linear filter and a relay on a drift test. **Recommend:**
+   - dynamic or schedule blocks get no static sketch;
+   - `cusum` gets its own sketch, or none until it is built;
+   - `expr` gets its expression;
+   - `lookup` gets its table (3.2 already says so);
+   - a declared external law gets its own catalogue sketch, or none.
+
+   The rest of 3.1 and 3.2 is right and textbook: the relay with its band and the ideal relay, saturation, dead zone,
+   ZOH, *e*<sup>−sτ</sup>, a lookup's own curve, the samplers including Lebesgue sampling, the emit block's Dirac comb,
+   and *x̂* for an estimator. Write a `limit` with `rate:` as "rate limit", not with d/d*t* under saturation, which
+   reads as a differentiator in series.
+
+### The resident's mark and the example
+
+The 5.1 "after" drawing also depends on the loop fix (8.6), and that fix is wider than the resident. Live, zoo's
+queue-short row lists `served2` under *d*. That is worker2's valve, at the end of the lookup → select → expr chain.
+So other blocks' valves are drawn as disturbances too, not only the resident's, and that breaks invariant 7 in
+general. The same zoo shows two more row faults the marks will expose:
+
+- errs-none draws its two parallel actuators, `fixer` and `classifier`, **in series**. A textbook reads series as
+  composition.
+- queue-short's row leaves out `lim` and `dl`, between `pctl` and `server`. So the saturation and *e*<sup>−sτ</sup>
+  marks would show in the system view and never in the row. "The row and the system agree" (section 4) cannot hold for
+  parts the row does not draw.
+
+These belong in the separate loop change (8.6), and that change should come before 5.1 is shown to the owner as the
+result.
+
+### One symbol, decided on the server
+
+Agreed, and it is the most valuable part: it ends "the symbols come and go". Two changes:
+
+- **Do not carry `tex` strings.** The caret and underscore bugs come from string-encoded maths (`e^(−sτ)`,
+  `K_p = 0.5`). `block_fn` already builds a small maths tree for the side panel (`eq`, `frac`, `msub`, `msup`, `mi`,
+  `mn`). Make `mark` that tree, a subset (identifiers, numbers, sub- and superscripts, one fraction, an accent for the
+  hat), and draw it with one small tspan renderer in `Blocks.tsx`. That gives one encoding, no TeX parser, and a test
+  can compare trees.
+- Draw the hat on *f̂* and *x̂* as a positioned tspan or a path, not with the combining U+0302. The same goes for the
+  subscript letters (ₚ, ᵢ): use `baseline-shift`, not Unicode subscript glyphs. Their placement and coverage vary by
+  font, which matters most in dark mode and in Export SVG.
+
+`control._block` keeps `LAWS` and `verb()` only as the fallback, as the proposal says. Also fix `verb()` so it never
+cuts a word (`classifier` became `classifi`): a word it cannot make a verb of stays whole.
+
+### Caption, name and legibility
+
+- **`function:` moving out of the box reverses a recorded owner decision.** NOTES.md, 2026-11-29: "the word the Blocks
+  diagram writes inside its box". Open question 4 should say so plainly, and the new place needs a NOTES.md entry.
+- **Do not add a fourth item to the system view's caption band.** Today it says *name · kind · rung*, and at Fit it is
+  already too small to read (the zoo screenshot). **Recommend:** when a mark states the law, drop the *kind*, because
+  the mark is the kind. The band says *name · rung*. The `function:` word goes on hover in the system view, and on the
+  row's second caption line ("integrate · AI, resident (sonnet)").
+- **At small zoom, identity matters more than law.** Section 4 turns marks into one-line words below 60 % and keeps only
+  the box and name below 35 %. But once the name has left the box, a whole system at Fit (about 40 % for aws-sim and
+  zoo) would be a field of identical *f*(·) boxes. **Recommend:** in the system view, a **rung** mark (*f*, *f̂*,
+  *f*(*x*, ·), Σ *f*) sits at the left of the box with the name to its right. That is the vanilla page's own layout
+  for a sketch (`bdBody`: the sketch 38 px at the left, the name beside it), so it is also a port. Only a law (declared,
+  identified or structural) takes the whole box. Below 60 %, show the name and drop the mark, not the other way round.
+  In the row, the mark alone goes in the box, because the row's caption is legible.
+- marks.svg is a mockup in fixed `#1a1a1a` on white. The build uses the ink and `--muted` tokens, as section 4 says.
+  Check it in dark mode with the screenshots before and after.
+
+### Scope of the first build
+
+1. **The port, with no new decision needed:** `bdSketch`, the sampler's switch, raised sub- and superscripts (`bdPower`,
+   `richSvg`, through the tree above), the ZOH and dead-zone nodes drawn, and the H sensor's `avg τ` and `e^(−sT)`,
+   which are sent today and not drawn. This fixes the caret and the underscore. **Change 7 has to be in the same
+   step**, or the port brings back wrong sketches. Add the `verb()` fix too.
+2. **The `mark` field** on S7 and in the rows, read by both drawings. It carries 3.1 and 3.2 (amended above), the rung
+   marks of 3.5 (amended: *f*(·), *f̂*(·), *f̂*(·) ∈ {*k*} for a decision, *f*(*x*, ·) with reset and *x*<sub>0</sub>
+   for a resident, Σ *f*(*e*<sub>k</sub>) for an integrating agent), the source, and the legend lines. Also give the
+   cases 3.5 leaves out a mark:
+   - an `external` block with no law: *f*(·) with "not identified" above it, the same wording as P;
+   - `judge`: its test, as a relay-like pass/fail, or *f*(·) ∈ {pass, fail};
+   - `budget` and collectors: a collector measures and never acts, so it takes the sensor's mark and no controller
+     mark;
+   - ergostat's own `keep-*` relay that wakes a goal's actuators. Most AI loops then read relay → *f*(·) → 1/*s*, which
+     is how ergostat really runs them. Say so in the legend.
+3. **Later, each its own change:** the adaptation arrow (layout work in ELK and libavoid), cascades' *K* in the outer
+   slot, `seek:` (not built), *x̂* (an estimator is a new part in the drawing, not a mark), PID, the retired role's plain
+   wire (the model has to keep a retired role in order to draw it), and the owner's `symbol:` (agree: not now).
+
+### Risks
+
+- **A mark reads as a claim.** Every mark must trace to declared, identified or structural, and the test that draws the
+  zoo should assert each node's `source` as well as its `data-mark`.
+- **Flapping.** "An identified law replaces *f*(·) only for as long as it is identified" means a block's symbol changes
+  as identification comes and goes. Show the identified mark with "identified" and its time above the box, and do not
+  let a missing fit for one window revert it.
+- **Two drawings in step.** The row and the system read one `mark`. A unit test should check that, for every block in
+  the zoo, the row's mark equals the system's.
+- **Fonts and Export SVG**, as above. Make the exported SVG use the same tspans, not glyphs that depend on the font.
 
 ## 10. The owner's decision
 
