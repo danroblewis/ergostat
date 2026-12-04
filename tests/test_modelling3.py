@@ -167,6 +167,12 @@ def test_lsqdynamics_proposal_takes_clouds_sums_and_other_stocks():
     assert out["equation"] == "1.5 + 0.25 * stock.other-a"
     assert flows["po-new-to-open"]["sensor"]["sum"] == "qty" and "equation" not in flows["po-new-to-open"]
     assert raw["reasons"][0]["evidence"] == "structure:x" and raw["dynamics"]["by"] == "modelling3"
+    # (the farm at speed 10, 2026-12-03: a failure flow fitted as -80.7 + 6.14 rendering ran backwards below 13
+    #  rendering, and the extreme-conditions tests failed the whole draft: a line that dips below 0 is one way)
+    dyn["flows"][1].update(per_hour=-80.68, k_per_hour={"stock.other-a": 6.14})
+    raw = ld.proposal("po", dyn, Spec("a", Path("."), []), "x", by="modelling3", gated=False, evidence="structure:x")
+    flows = {f["name"]: f["set"] for e in raw["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
+    assert flows["po-open-to-done"]["equation"] == "MAX(0, -80.68 + 6.14 * stock.other-a)"
 
 
 def test_a_farm_dispatcher_is_drafted_as_an_observed_loop_once_its_stocks_are_written(tmp_path):

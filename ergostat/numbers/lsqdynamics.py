@@ -309,6 +309,8 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
                 terms.insert(0, f"{f['per_hour']:g}")
             if terms or not f.get("measured"):
                 body["equation"] = " + ".join(terms) or "0"
+                if (f.get("per_hour") or 0) < 0 or any(v < 0 for v in (f.get("k_per_hour") or {}).values()):
+                    body["equation"] = f"MAX(0, {body['equation']})"   # one way: a fitted line below 0 never runs it back
         flows.append({"name": nm, "set": body})
     if not flows:
         return None
