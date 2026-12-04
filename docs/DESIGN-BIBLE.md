@@ -233,7 +233,10 @@ what acts for it, by rung). Today `GET /api/graph?view=blocks` (blockdiagram.py 
 `GET /api/loop-control`.
 
 - **Produced by:** the model analysis, as S6, asked as `... | as control` (5.1a; `layout: row` reads each goal's
-  loop from it: modelquery/control.py). **Evidence:** diagram (blocks), control-loops, goal-control,
+  loop from it: modelquery/control.py: the controller, then every block between it and its actuator in order, an
+  actuator side by side with another said beside it (`beside`, drawn "AI ‖ classifier (narrow AI)"), the valve, `d`
+  only the flows no valve moves (invariant 7), and another loop's valves into the stock apart, `others`).
+  **Evidence:** diagram (blocks), control-loops, goal-control,
   goal-parts.
 
 ### S8. Process model

@@ -1403,7 +1403,7 @@ class _Diagram:
             mine |= {w["source"] for w in self.wires if w["target"] == f"sen:{gv}" and w["source"].startswith("col:")}
             if gv in self.prod:
                 mine.add(self.prod[gv][0])
-            for v in (*lp.valves, *lp.disturbances):
+            for v in (*lp.valves, *lp.disturbances, *lp.others):
                 if f"flow.{v}" in self.prod:
                     mine.add(self.prod[f"flow.{v}"][0])
             for nid in mine:
@@ -1885,7 +1885,7 @@ def loop_parts(spec: Spec, goal: str) -> set[str]:
     valves and disturbances, the long way round, and what its sensors read."""
     g, lp = spec.goals[goal], spec.loop(goal)
     return {str(g.of), *(f"block.{b}" for b in [*lp.controllers, *lp.actuators]), *lp.through,
-            *(f"flow.{v}" for v in [*lp.valves, *lp.disturbances]), *(s.rsplit(".", 1)[0] for s in lp.sensors)}
+            *(f"flow.{v}" for v in [*lp.valves, *lp.disturbances, *lp.others]), *(s.rsplit(".", 1)[0] for s in lp.sensors)}
 
 
 def _drawn_part(nid: str, n: dict, known: set[str]) -> str | None:

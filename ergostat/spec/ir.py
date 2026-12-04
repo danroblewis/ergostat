@@ -1736,8 +1736,10 @@ class Loop:
     controllers: list[str]     # blocks that read the goal (or its stock) and command
     actuators: list[str]       # blocks that set a flow of the goal's stock, reached from the controllers
     valves: list[str]          # those flows
-    disturbances: list[str]    # the stock's other flows
+    disturbances: list[str]    # the stock's other flows that no valve moves (invariant 7)
     through: list[str] = field(default_factory=list)   # when it closes the long way: the path, part by part
+    others: list[str] = field(default_factory=list)    # the stock's flows a block outside this loop moves: another
+    #                                                    loop's valves, never this loop's disturbances (invariant 7)
 
     @property
     def closes(self) -> bool:
@@ -2066,7 +2068,7 @@ class Spec:
         if lp is None:
             lp = ix.loops[goal] = self._loop(goal, g)
         return Loop(lp.goal, list(lp.sensors), list(lp.controllers), list(lp.actuators), list(lp.valves),
-                    list(lp.disturbances), list(lp.through))
+                    list(lp.disturbances), list(lp.through), list(lp.others))
 
     def _loop(self, goal: str, g: Goal) -> Loop:
         what = g.of
@@ -2113,7 +2115,9 @@ class Spec:
         through = [] if actuators else self.long_way(ctl, targets, what, toward)
         if through:                        # the flow it closes through is its way in, not a disturbance
             dist = [f for f in dist if f"flow.{f}" != through[-1]]
-        return Loop(goal, sensors, controllers, actuators, valves, dist, through)
+        others = [f for f in dist if what.kind == "stock" and self.actuator_of(f) is not None]   # moved by a valve
+        dist = [f for f in dist if f not in others]
+        return Loop(goal, sensors, controllers, actuators, valves, dist, through, others)
 
     def readers(self, kind: str, name: str) -> list[Block]:
         """Blocks reading a stock (or a goal on it), a flow, or a goal."""

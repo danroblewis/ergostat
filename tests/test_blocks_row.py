@@ -210,6 +210,46 @@ def test_a_resident_that_says_it_affects_its_goal_is_its_controller_and_its_flow
     r = ask(p, Live(p), "all | goal ready-merged | as control")["rows"][0]
     assert (r["controller"]["block"], r["controller"]["rung"]) == ("integrator", "ai")
     assert r["valve"]["flow"] == "merges" and r["valve"]["block"] == "integrator"
-    assert r["d"]["names"] == ["suites-passed"]
+    assert r["d"] is None and r["others"] == [{"flow": "suites-passed", "block": "builder", "sign": 1}]   # the builder's
     node = next(n for n in diagram(p.model, {})["nodes"] if n["id"] == "blk:integrator")
     assert node["role"] == "controller" and node["tier"] == "ai"
+
+
+ZOO = ROOT.parent / "docs" / "bible" / "proposals" / "block-symbols" / "zoo.yaml"
+
+
+@pytest.fixture(scope="module")
+def zoo(tmp_path_factory):
+    d = tmp_path_factory.mktemp("rows") / "zoo"
+    d.mkdir()
+    shutil.copy(ZOO, d / "ergostat.yaml")
+    p = Project(mdl.load(d))
+    return p, Live(p)
+
+
+def row(zoo, goal: str) -> dict:
+    return ask(*zoo, f"all | goal {goal} | as control")["rows"][0]
+
+
+def test_another_loops_valve_into_the_stock_is_never_a_disturbance(zoo):
+    """docs/bible/proposals/block-symbols.md §9: worker2 moves served2 out of queue, so it is a valve, not one of
+    queue-short's disturbances (invariant 7: an input no valve controls); it is said apart, with its block."""
+    p, _ = zoo
+    lp = p.model.spec.loop("queue-short")
+    assert lp.disturbances == ["arrivals"] and lp.others == ["served2"]
+    r = row(zoo, "queue-short")
+    assert r["d"]["names"] == ["arrivals"] and r["others"] == [{"flow": "served2", "block": "worker2", "sign": -1}]
+
+
+def test_the_blocks_between_the_controller_and_its_actuator_are_drawn_in_order(zoo):
+    r = row(zoo, "queue-short")
+    assert r["controller"]["block"] == "pctl"
+    assert [c["block"] for c in r["chain"]] == ["lim", "dl", "server"] and r["valve"]["block"] == "server"
+
+
+def test_two_actuators_side_by_side_are_drawn_in_parallel_not_in_series(zoo):
+    r = row(zoo, "errs-none")
+    assert [c["block"] for c in r["chain"]] == ["fixer"], r["chain"]
+    assert r["chain"][0]["beside"] == [{"block": "classifier", "rung": "narrow-ai"}]
+    assert r["valve"]["flow"] == "fixes" and r["valve"]["block"] == "fixer"
+    assert "auto-fixes" not in (r["d"] or {}).get("names", [])

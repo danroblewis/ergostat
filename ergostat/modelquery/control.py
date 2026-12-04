@@ -165,16 +165,40 @@ def loop_row(a, g, name: str) -> dict:
         controller = _block(spec, g, snap, ctl_names[0], "controller")
         controller["also"] = [{"block": c, "rung": _block(spec, g, snap, c, "controller")["rung"]} for c in ctl_names[1:]]
     seen = set(ctl_names) | set(lp.controllers)
-    chain = []
-    for x in [*(t.split(".", 1)[1] for t in lp.through if t.startswith("block.")), *lp.actuators]:
-        if x not in seen and x in spec.blocks:
-            seen.add(x)
-            chain.append(_block(spec, g, snap, x, "actuator"))
+    names: list[str] = []
+    for x in (t.split(".", 1)[1] for t in lp.through if t.startswith("block.")):
+        if x not in seen and x in spec.blocks and x not in names:
+            names.append(x)
 
-    # the valve: the flow that moves what it holds (a block's output, else the last flow along the loop into it)
+    def upstream(a: str) -> list[str]:
+        """The blocks between the controller and actuator ``a`` that command it in turn (pctl → lim → dl → server),
+        ending with ``a``."""
+        out = [a]
+        while len(out) < 16:
+            up = [c.name for c in spec.commanders_of(out[0]) if c.name not in out and c.name not in seen]
+            if not up:
+                break
+            out.insert(0, up[0])
+        return out
+    beside: list[str] = []                                # actuators side by side with the last one drawn
+    for a in lp.actuators:
+        if a in seen or a in names or a in beside or a not in spec.blocks:
+            continue
+        p = [x for x in upstream(a) if x not in names and x not in beside]
+        if not names or (names[-1] in upstream(a)):       # after what is drawn: in series
+            names += p
+        else:                                             # its own path from the controller: in parallel
+            beside += p
+    chain = [_block(spec, g, snap, x, "actuator") for x in names]
+    if chain and beside:
+        chain[-1]["beside"] = [{"block": x, "rung": _block(spec, g, snap, x, "actuator")["rung"]} for x in beside]
+
+    # the valve: the flow that moves what it holds (a block's output, else the last flow along the loop into it); the
+    # last block drawn's, when it moves one
     flows_of = {f.name for f in spec.flows_of(what.name)} if what.kind == "stock" else set()
     along = [t.split(".", 1)[1] for t in lp.through if t.startswith("flow.") and t.split(".", 1)[1] in flows_of]
-    vflow = (lp.valves or along[-1:] or [None])[0]
+    last = chain[-1]["block"] if chain else ctl_names[0] if ctl_names else None
+    vflow = next((f for f in lp.valves if _mover(spec, f) == last), None) or (lp.valves or along[-1:] or [None])[0]
     valve = None
     if vflow:
         rate, per = _rate(snap, vflow)
@@ -197,6 +221,8 @@ def loop_row(a, g, name: str) -> dict:
     net = sum(r * _sign(spec, f, what.name) for f, (r, _) in zip(ds, rates) if r is not None) if known else None
     d = {"names": ds, "value": net, "per": rates[0][1] if rates else "hour",
          "signs": [_sign(spec, f, what.name) for f in ds], "class": COMPUTED} if ds else None
+    others = [{"flow": f, "block": _mover(spec, f), "sign": _sign(spec, f, what.name)} for f in lp.others]   # another
+    # loop's valves into its stock: inputs a valve controls, so never d (invariant 7)
 
     if gl.process:
         num, den = process_text(gl.process)
@@ -227,7 +253,7 @@ def loop_row(a, g, name: str) -> dict:
         "y": {"part": f"{what.kind}.{what.name}", "value": snl.get("value"), "unit": unit, "class": COMPUTED},
         "ym": {"value": st.get("value"), "at": st.get("at"), "class": COMPUTED},
         "d": d, "u": u, "v": {k: valve[k] for k in ("value", "per", "sign", "class")} if valve else None,
-        "controller": controller, "chain": chain, "valve": valve, "process": process,
+        "controller": controller, "chain": chain, "valve": valve, "process": process, "others": others,
         "sensor": _sensor(spec, what),
         "step": _step(spec, [*([controller] if controller else []), *chain], got, word),
     }

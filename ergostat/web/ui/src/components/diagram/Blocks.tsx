@@ -194,7 +194,10 @@ function rungWords(c: any): string {
   const r = RUNG[c.rung] || c.rung || "";
   const said = c.model ? `${r} (${c.model})` : c.implied ? `${r} (implied)` : r;
   const also = (c.also || []).map((x: any) => `${x.block} (${RUNG[x.rung] || x.rung})`);
-  return also.length ? `${said}, then ${also.join(", ")}` : said;
+  // actuators side by side, each moving its own valve (in parallel, not in series): said beside the one drawn
+  const beside = (c.beside || []).map((x: any) => `${x.block} (${RUNG[x.rung] || x.rung})`);
+  const with_ = beside.length ? `${said} ‖ ${beside.join(" ‖ ")}` : said;
+  return also.length ? `${with_}, then ${also.join(", ")}` : with_;
 }
 
 export { rowNum };

@@ -287,7 +287,7 @@ def goal_loop(g: ModelGraph, model, name: str) -> set[str]:
     if spec is not None and name in spec.goals:      # (the blocks along it and the long way round, as Blocks draws it)
         sl = spec.loop(name)
         ids |= {*(f"block.{b}" for b in [*sl.controllers, *sl.actuators]), *map(str, sl.through),
-                *(f"flow.{v}" for v in [*sl.valves, *sl.disturbances])}
+                *(f"flow.{v}" for v in [*sl.valves, *sl.disturbances, *getattr(sl, "others", [])])}
     ids = {x for x in ids if x in g.nodes}
     for x in list(ids):
         ids |= {s for s, e in g.neighbours(x, ("fills",), "in")}
