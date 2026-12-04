@@ -148,3 +148,32 @@ being superseded.
 Cost: aws-sim is the heavy one (404 template block runs and about 2,900 CPU seconds a simulated hour, the engine and
 its ten streams together), against 31 and 127 for the farm at 10x and 5 and 21 for the workqueue at 60x (per
 simulated hour: the faster the stream, the less each simulated hour costs).
+
+## After (2026-12-04, main at c5d291ad7, the host)
+
+| run | case | how | min | stocks R | flows R | loops R | superseded | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| farm-r-base | farm | replay, before the retention fix | 59.8 | 2/2 | 3/5 | 0/1 | 0 | 370 s | 1036 | fail |
+| farm-r3 | farm | replay | 59.9 | 2/2 | 3/5 | 1/1 (sign right, setpoint 0 off, lag x1) | 0 | 98 s | 121 | PASS |
+| farm-live3 | farm | live 10x | 20.1 | 0/2 | 0/5 | 0/1 | 0 | 20 min | 37 | fail |
+| wq-live2 | dyn-workqueue | live 60x | 20 | 4/5 | 6/8 | 0/1 | 0 | 20 min | 9.4 | fail |
+| wq-r1 | dyn-workqueue | replay, 20 simulated hours | 1198 | 4/5 | 6/8 | 0/1 | 0 | 17 min | 51 | fail |
+| aws-r1 | aws | replay of the batch recording, stopped | 33.1 | - | - | 0/9 | 0 | 13 min | 1484 | fail |
+
+What changed: a run's VictoriaMetrics keeps a century (a 7-day one dropped every reading of a recording months back:
+no loop could be judged in a replay); a change that only counts a projection is carried over another that widens it,
+and redrafted, held out since it was made, when found again there fitting nothing; one stocks draft a projection at a
+time under the judge; templates and model files parsed by libyaml; modelling3's sensors served by daemons (a replay
+runs them, its clock waiting for each answer); aws-sim's recording from its batch mode; two kinds of object named
+alike told apart by their own uids; dyninfer reading a family the model's projections take as several kinds as those
+kinds (the ReplicaSet controller's loop on running pods is found offline on the batch's first 20,000 events).
+
+What blocks each case now:
+
+- **farm, live at 10x**: nothing is superseded, but the stocks change stays undecided all run ("66% (bound -326% to
+  459%; 0.388 → 0.13)"): its counted flows do not replay the stock's readings exactly at 10x (they do in a replay and
+  at 1x, "1 → 0"); the stock's readings look late against the record at that speed.
+- **dyn-workqueue**: the agents' stocks (agents_on) are written but not following the truth (r < 0.9), and the staffing
+  loop is never found in the replay (the live run at 60x found it, waiting for a flow).
+- **aws**: the structure finder's search spends its whole 60-second wall-time budget on every run, and runs nearly
+  every minute (a written change makes it due), so a replay goes at about 2x; 33 minutes held no loop structure yet.
