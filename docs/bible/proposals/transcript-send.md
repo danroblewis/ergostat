@@ -6,7 +6,7 @@
 >
 > **Built minimal (2026-12-04, at the coordinator's word for the owner, who asked for the chat):** `send:` on C18 only
 > (`components/Transcript.tsx` `SendBox`; checked by spec/dashboards.py `_send_problem`), posting to `POST
-> /api/message` directly rather than through a named action set (`ANSWERS` is unchanged: `answer:` stays the
+> /api/message` directly (the box above the conversation when it reads newest first, under it when oldest first) rather than through a named action set (`ANSWERS` is unchanged: `answer:` stays the
 > buttons'). The word it is about is one its query reads (the page's words reach a panel through its query). Not
 > built: `send` on C7 (use 2). Tests: tests/test_react_block_chat.py.
 

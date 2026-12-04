@@ -191,6 +191,7 @@ function BlockLine({ name }: { name: string }) {
   const eps = useModelAnswer(`block-episodes-${name}`, history === "episodes"
     ? "all | where kind = block and name = $agent | episodes | first 1 | as table" : "", { agent: name }, {}, 10000);
   const hasEpisodes = ((eps.data as any)?.rows || []).length > 0;
+  const known = !!history && (history !== "episodes" || eps.data !== undefined || !!eps.error);   // (said once known)
   const runs = val("runs in window");
   const said = val("now");
   const links: [string, string, string][] = [
@@ -202,7 +203,7 @@ function BlockLine({ name }: { name: string }) {
     ["page", "Its page", page],
   ];
   return (
-    <div className="block-line" data-block-line={history || ""}>
+    <div className="block-line" data-block-line={known ? history : ""}>
       <p className="block-links">
         {links.map(([k, w, to], i) => (
           <span key={k}>{i > 0 && " · "}{k === "history" && history === "episodes" && !hasEpisodes

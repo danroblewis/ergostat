@@ -4,7 +4,7 @@ about the block; they wait for its next turn (first among what waits), then are 
 the message is answered.
 
 No AI: the resident's session is the stand-in for Claude Code (tests/resident_fake_claude.py), as tests/test_resident.py
-runs it; its first turn works a few seconds, so the words wait while it is busy.
+runs it; each turn works 12 seconds (long enough on a loaded machine), so the words wait while it is busy.
 
     uv run --with playwright==1.63.0 python -m pytest -q tests/test_react_block_chat.py
 """
@@ -33,7 +33,7 @@ TEXT = "hold merges until the flaky test is fixed"
 def resident(tmp_path_factory):
     d = tmp_path_factory.mktemp("resident")
     rules = d / "rules.json"
-    rules.write_text(json.dumps({"sleep": 4.0, "heard": "holding merges",
+    rules.write_text(json.dumps({"sleep": 12.0, "heard": "holding merges",
                                  "rules": {"ready": {"status": {"is": "waiting", "on": "the owner's hold",
                                                                 "says": "held"}}}}))
     env = {"ERGOSTAT_CLAUDE": f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE))}", "FAKE_RULES": str(rules),

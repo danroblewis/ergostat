@@ -1795,12 +1795,12 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "the session it runs in; what you send wakes it and goes first in its next turn",
+     "note": "the session it runs in, newest first; what you send wakes it and goes first in its next turn",
      "query": {
       "model": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript"
      },
      "draw": {
-      "order": "oldest",
+      "order": "newest",
       "controls": [
        "expand",
        "thinking",

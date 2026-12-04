@@ -865,12 +865,15 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
     ...Object.fromEntries(ADDRESS.filter((w) => typeof q[w] === "string").map((w) => [w, q[w]])), ...(q.params || {}) };
   const about = send ? aboutOf(send.about, words[send.about]) : null;
   if (def.quiet && got && !got.events?.length) return null;
+  // the box under the conversation read oldest first, above it read newest first (where what was said last is)
+  const box = send && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
+    running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => ((got as any)?.shape === "log" ? <>
+        {send && c.draw.order === "newest" && box}
         <Transcript answer={got!} options={c.draw} live={!!def.live} />
-        {send && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
-          running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />}
+        {send && c.draw.order !== "newest" && box}
       </>
         : <p className="note lvl-error">A transcript draws a session's events: its query is a model query ending in | events | as log.</p>)}
     </Framed>
