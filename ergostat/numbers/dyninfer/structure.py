@@ -65,22 +65,28 @@ def counts(rec: Record) -> tuple[dict, dict]:
     for p in rec.projections:
         name = p["name"]
         moves = []                    # (t, from, to, eid)
+        orig = p.get("orig") or {}
+        came: dict = {}               # eid of a move -> the projection's own states it was between (a phase's)
         for xs in p["objects"].values():
-            prev = None
+            prev = prev0 = None
             for t, s, eid in xs:
                 if s != prev:
                     moves.append((t, prev, s, eid))
+                    if orig:
+                        came[eid] = (prev0, orig.get(eid, s))
                     prev = s
+                prev0 = orig.get(eid, s)
         left = {a for t, a, b, _ in moves if a is not None and t <= rec.cut}
         entered = {b for t, a, b, _ in moves if t <= rec.cut}
-        sinks = entered - left
+        sinks = entered - left - set(p.get("phases") or ())   # (a phase's objects act in it all along: never done)
         live = [s for s in p["states"] if s not in sinks]
         first = {}
         for t, a, b, _ in moves:
             if a is None:
                 first[b] = first.get(b, 0) + 1
         for s in live:
-            stocks[_slug(name, s)] = {"kind": "count", "series": Series(), "of": {"projection": name, "states": [s]},
+            stocks[_slug(name, s)] = {"kind": "count", "series": Series(),
+                                      "of": {"projection": name, "states": list((p.get("phases") or {}).get(s) or [s])},
                                       "unit": name, "inferred": True}
         for t, a, b, eid in moves:
             sa = _slug(name, a) if a is not None and a not in sinks else None
@@ -97,6 +103,10 @@ def counts(rec: Record) -> tuple[dict, dict]:
                                       "sink": b if b in sinks else None, "inferred": True})
             f["times"].append(t)
             f["eids"].append(eid)
+            if eid in came and (a in (p.get("phases") or {}) or b in (p.get("phases") or {})):
+                # (a move into or out of a phase: the projection's own states it was between, which a sensor reads)
+                ab = f.setdefault("own", {})
+                ab[came[eid]] = ab.get(came[eid], 0) + 1
             fam = rec.fam[eid]
             f["fams"][fam] = f["fams"].get(fam, 0) + 1
         p["sinks"], p["live"], p["first"] = sorted(sinks), live, first
@@ -320,12 +330,16 @@ def _drift(chosen: list, cand: list, ts: list[float], vs: list[float], least: fl
     return chosen
 
 
-def gauged(rec: Record, reads: dict, taken: set) -> dict:
-    """Quantity stocks read off gauges no count stock explains: ``{name: stock}``, each with its signed terms."""
+def gauged(rec: Record, reads: dict, taken: set, memo: dict | None = None) -> dict:
+    """Quantity stocks read off gauges no count stock explains: ``{name: stock}``, each with its signed terms.
+    ``memo`` (the search's, one record: the same events, families and cut): each family's terms, and each reading's
+    selection by the candidates it had, kept across builds; a build of other projections reads the same gauges against
+    the same sums, so only what a move changes is selected again (aws-sim: two thirds of a build's time)."""
     out: dict = {}
     order = sorted((r for r in reads.values() if r["stock"] is None and r["n"] >= LEAST_READINGS
                     and len(set(r["values"])) >= 3), key=lambda r: -r["n"])
-    cache: dict = {}
+    cache: dict = memo.setdefault("terms", {}) if memo is not None else {}
+    picks: dict = memo.setdefault("picks", {}) if memo is not None else {}
     for r in order:
         ts, vs = r["times"], r["values"]
         dv = [vs[i] - vs[i - 1] for i in range(1, len(vs))]
@@ -335,25 +349,37 @@ def gauged(rec: Record, reads: dict, taken: set) -> dict:
         if r["fam"] not in cache:
             cache[r["fam"]] = _terms(rec, r["fam"])
         cand = [x for x in cache[r["fam"]] if (x.fam, x.path) not in taken]
-        best = (-1.0, [], 0)
-        for sk in (rec.secs(s_) for s_ in SKEW):
-            at = [t - sk for t in ts]
-            cols = {id(x): [x.between(at[i - 1], at[i]) for i in range(1, len(at))] for x in cand}
-            chosen = _select(dv, cand, cols, tot)
-            res = dv[:]
-            for x, sg in chosen:
-                col = cols[id(x)]
-                res = [res[i] - sg * col[i] for i in range(len(res))]
-            ex = 1.0 - sum(e * e for e in res) / tot
-            if chosen and ex > best[0]:
-                best = (ex, chosen, sk)
-        explained, chosen, skew = best
+        key = (r["fam"], r["path"], len(ts), frozenset((x.fam, x.path) for x in cand))
+        if key in picks:
+            explained, chosen, skew = picks[key]
+        else:
+            best = (-1.0, [], 0)
+            for sk in (rec.secs(s_) for s_ in SKEW):
+                at = [t - sk for t in ts]
+                cols = {id(x): [x.between(at[i - 1], at[i]) for i in range(1, len(at))] for x in cand}
+                chosen = _select(dv, cand, cols, tot)
+                res = dv[:]
+                for x, sg in chosen:
+                    col = cols[id(x)]
+                    res = [res[i] - sg * col[i] for i in range(len(res))]
+                ex = 1.0 - sum(e * e for e in res) / tot
+                if chosen and ex > best[0]:
+                    best = (ex, chosen, sk)
+            explained, chosen, skew = best
+            if memo is not None:
+                picks[key] = best
         if not chosen:
             continue
         ts = [t - skew for t in ts]
         if explained < EXPLAINED or not any(x.path is not None for x, _ in chosen):
             continue
-        chosen = _drift(chosen, cand, ts, vs)
+        dk = ("drift", key, tuple((x.fam, x.path, sg) for x, sg in chosen))
+        if memo is not None and dk in picks:
+            chosen = picks[dk]
+        else:
+            chosen = _drift(chosen, cand, ts, vs)
+            if memo is not None:
+                picks[dk] = chosen
         # the level: the terms run forward, from where the reading puts it
         def built(t, chosen=chosen):
             return sum(sg * x.upto(t) for x, sg in chosen)
@@ -571,12 +597,12 @@ def dormant(stocks: dict, rec: Record, share: float = 0.9) -> None:
         s["zero_share"] = round(zero / span, 4)
 
 
-def build(rec: Record) -> dict:
+def build(rec: Record, memo: dict | None = None) -> dict:
     stocks, flows = counts(rec)
     passing = transient(stocks, flows, rec)
     reads = readings(rec, stocks)
     taken: set = set()
-    quantities = gauged(rec, reads, taken)
+    quantities = gauged(rec, reads, taken, memo)
     cs, cf = carried(rec, stocks, flows, quantities)
     stocks.update(quantities)
     stocks.update(cs)

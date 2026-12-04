@@ -195,3 +195,16 @@ def test_the_records_clock_is_read_from_lifecycles_not_kinds_of_event_nor_short_
     assert scale == 1.0 and slowest and slowest > 300, (scale, slowest)
     scale, slowest = dwell_scale([{"objects": objs}], cut)
     assert (scale, slowest) == (1.0, None)
+
+
+def test_a_stock_only_a_controllers_own_valves_move_is_never_its_sensor():
+    """The workqueue's roster: twelve agents rostered before the first staffing decision, then only the calls take
+    from it. Its level is the sum of the controller's own past calls, and its decisions follow it perfectly: never
+    what it senses. A backlog its valve drains that arrivals fill is."""
+    from ergostat.numbers.dyninfer import loops as lps
+    flows = {"roster": {"from": None, "to": "rostered", "times": [0.0] * 12},
+             "call": {"from": "rostered", "to": "called", "times": [100.0, 900.0, 1800.0, 2700.0]},
+             "arrive": {"from": None, "to": "backlog", "times": [float(t) for t in range(60, 3600, 60)]},
+             "admit": {"from": "backlog", "to": "started", "times": [float(t) for t in range(300, 3600, 300)]}}
+    assert lps._own_record(flows, ["call"], 50.0, 3600.0) == {"rostered", "called"}
+    assert "backlog" not in lps._own_record(flows, ["admit"], 50.0, 3600.0)

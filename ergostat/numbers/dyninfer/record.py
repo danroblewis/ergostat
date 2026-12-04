@@ -187,6 +187,84 @@ def kinds_of(events: list[dict], projections: list[dict]) -> dict:
     return {e["id"]: label[e["id"]] for e in events if e["id"] in label and (e.get("source"), e.get("type")) in split}
 
 
+BORROWED_ONCE = 0.9              # a family another projection's objects each see once (a step of their lifecycle)...
+BORROWED_MANY = 0.5              # ... that this share of this projection's objects see again and again
+HOME = 0.8                       # the share of entries into the borrowed states from one state of its own: their home
+
+
+def phase(rp: dict, projections: list[dict], members: dict, fam: dict) -> None:
+    """A projection's states set by events it borrows (``rp["phases"]``, its objects' moves merged in place): a family
+    that is a step of another projection's objects' lives (each of them sees it once: an item started, then done)
+    while this projection's objects see it again and again (each agent starts and finishes many items) is about the
+    other's objects, naming this one. The states only such events set (an agent's ``started``, ``done``) are its
+    activity within a phase it entered by an event of its own (``on``), never a stock of their own: the phase is one
+    state, ``on+started+done``, which objects enter and leave as the phase's states say. Each move keeps the states it
+    was between (``rp["orig"]``: event id -> its own state), so a flow into or out of the phase is sensed by them.
+    Nothing when the borrowed states are entered from several of its own states (no one phase), or are all it has."""
+    name = rp["name"]
+    objs = rp["objects"]
+    if len(rp["states"]) < 3 or len(objs) < 2:
+        return
+    seen: dict = {}                              # family -> object -> times, in this projection
+    for o, xs in objs.items():
+        for _, _, eid in xs:
+            f = fam.get(eid)
+            seen.setdefault(f, {}).setdefault(o, 0)
+            seen[f][o] += 1
+    borrowed = set()
+    for f, per in seen.items():
+        if len(per) < 2 or sum(1 for k in per.values() if k >= 2) < BORROWED_MANY * len(per):
+            continue
+        for q in projections:
+            if q["name"] == name:
+                continue
+            mine = members.get(q["name"]) or {}
+            per_q: dict = {}
+            for o2, ys in q["objects"].items():
+                for _, _, eid in ys:
+                    if fam.get(eid) == f and eid in mine:
+                        per_q[o2] = per_q.get(o2, 0) + 1
+            if len(per_q) >= 3 and sum(1 for k in per_q.values() if k == 1) >= BORROWED_ONCE * len(per_q):
+                borrowed.add(f)
+                break
+    if not borrowed:
+        return
+    by_state: dict = {}                          # state -> [borrowed setting events, all setting events]
+    for xs in objs.values():
+        for _, s, eid in xs:
+            c = by_state.setdefault(s, [0, 0])
+            c[0] += fam.get(eid) in borrowed
+            c[1] += 1
+    lent = {s for s, (b, n) in by_state.items() if b >= 0.95 * n}
+    if not lent or len(lent) >= len(rp["states"]) - 1:
+        return
+    homes: dict = {}
+    for xs in objs.values():
+        prev = None
+        for _, s, _ in xs:
+            if s in lent and prev is not None and prev not in lent:
+                homes[prev] = homes.get(prev, 0) + 1
+            if s != prev:
+                prev = s
+    if not homes:
+        return
+    home, k = max(homes.items(), key=lambda kv: kv[1])
+    if k < HOME * sum(homes.values()):
+        return
+    order = [home] + sorted(lent)
+    label = "+".join(order)
+    orig: dict = {}
+    for o, xs in objs.items():
+        ys = []
+        for t, s, eid in xs:
+            orig[eid] = s
+            ys.append((t, label if s in order else s, eid))
+        objs[o] = ys
+    rp["states"] = sorted({s for s in rp["states"] if s not in order} | {label})
+    rp["phases"] = {label: order}
+    rp["orig"] = orig
+
+
 class Record:
     """The events (time order), their families and numbers, and the projections' objects' moves.
 
@@ -218,6 +296,7 @@ class Record:
         self.cut = self.t1 if cut is None else float(cut)
         self.projections: list[dict] = []          # the stateful ones: {"name", "objects": {obj: [(t, state, eid)]}}
         object_fams: set = set()
+        own: dict = {}
         for p in projections:
             objs: dict = {}
             states: set = set()
@@ -235,10 +314,13 @@ class Record:
             for xs in objs.values():
                 xs.sort(key=lambda x: (x[0], x[2]))
             self.projections.append({"name": str(p.get("name")), "objects": objs, "states": sorted(states)})
+            own[str(p.get("name"))] = p.get("members") or {}
             for eid, of in (p.get("members") or {}).items():
                 if eid in self.fam and any(s is not None for s in (of or {}).values()):
                     object_fams.add(self.fam[eid])
         self.object_fams = object_fams
+        for rp in self.projections:
+            phase(rp, self.projections, own, self.fam)
         self.scale, self.slowest_dwell = dwell_scale(self.projections, self.cut)
         self.other_fams = [f for f in self.by_fam if f not in object_fams]
 

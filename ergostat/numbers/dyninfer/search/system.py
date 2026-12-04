@@ -58,15 +58,24 @@ class Context:
                       **({"declared": True} if p.get("declared") or str(p["name"]) in set(declared) else {}),
                       "_sig": str(len(p.get("members") or {}))}
                      for p in projections]
+        # (each event's kind as the model's projections fold it: a family they take as several kinds is read as those
+        # kinds, dyninfer's ``record.kinds_of``, the watch stream's ReplicaSets apart from its pods: kept by event
+        # whichever projection a move makes, or the controller that kind of record is would be lost to the search)
+        self.kinds: dict = {}
+        for p in projections:
+            for e, k in (p.get("kinds") or {}).items():
+                if e in ids and k:
+                    self.kinds.setdefault(e, (str(p["name"]), k))
         self.declared = {p["name"] for p in self.base if p.get("declared")}
         self.judge = pj.Judge(self.ev, self.base)
         self.prof = pj.Profiles(self.ev)
         self.apart = frozenset(apart)
         self.proto = pj.Prototypes(self.prof, self.base, self.ev)
-        rec0 = Record(self.train, self.base, self.inner)
+        rec0 = Record(self.train, self.with_kinds(self.base), self.inner)
         self.step = bt.step_for(rec0)
         self.scorer = bt.Scorer(rec0, self.step, b_loop=bt.B_LOOP if b_loop is None else b_loop)
         self._built: dict = {}
+        self._memo: dict = {}                 # (what every build of these events shares: structure.gauged's)
         self._series: dict | None = None
         self.stats = {"materialised": 0, "scored": 0, "work": 0.0}
 
@@ -86,8 +95,8 @@ class Context:
         sig = pj.signature(projs)
         got = self._built.get(sig)
         if got is None:
-            got = build(self.train, [{"name": p["name"], "members": pj.members(p, self.ev)} for p in projs],
-                        self.inner, self.step)
+            got = build(self.train, self.with_kinds([{"name": p["name"], "members": pj.members(p, self.ev)}
+                                                     for p in projs]), self.inner, self.step, self._memo)
             got["projection_bits"] = self.judge.bits(projs)
             # (dormant on the whole training record, not only on what the search learns from: a backlog that filled
             # once is dormant whichever side of the search's hold-out its one filling fell)
@@ -113,6 +122,18 @@ class Context:
             self.stats["work"] += BUILD
         return got
 
+    def with_kinds(self, projs: list[dict]) -> list[dict]:
+        """The projections with the kinds the model's own fold gave their events (``kinds``: the name of the projection
+        that gave them, kept, so a family split stays split under whatever projections the search makes)."""
+        if not self.kinds:
+            return projs
+        by: dict = {}
+        for e, (name, k) in self.kinds.items():
+            by.setdefault(name, {})[e] = k
+        names = {p["name"] for p in projs}
+        extra = [{"name": n, "members": {}, "kinds": ks} for n, ks in by.items() if n not in names]
+        return [{**p, "kinds": by.get(p["name"]) or {}} for p in projs] + extra
+
     def system(self, changes: list) -> dict:
         """The model a change set makes: its projections built on, then its dynamics changes in order (one that no
         longer applies is skipped, and said)."""
@@ -135,10 +156,11 @@ class Context:
         return self.scorer.score(m, use_cache=True)
 
 
-def build(events: list[dict], projections: list[dict], cut: float | None, step: float) -> dict:
-    """Stage 1's layers (``dyninfer.infer`` without its predictor and score) on these projections."""
+def build(events: list[dict], projections: list[dict], cut: float | None, step: float, memo: dict | None = None) -> dict:
+    """Stage 1's layers (``dyninfer.infer`` without its predictor and score) on these projections; ``memo``: what one
+    search's builds share (``structure.gauged``'s)."""
     rec = Record(events, projections, cut)
-    m = structure.build(rec)
+    m = structure.build(rec, memo)
     m["record"] = rec
     lps.infer(rec, m)
     laws.drivers(rec, m, step)

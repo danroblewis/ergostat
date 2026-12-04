@@ -6,7 +6,8 @@ as its fit said.
 The change carries ``loop`` (``dyndraft.loop_drafts``): the controller's family (its records), its valves' kinds of
 event and each one's effect on what it senses, the sensed stock, its lag, and the line its decisions followed before
 the change was made, ``action = a + b·level``. On each of its records since (at most ``MOST``): the level the stock's
-own sensor read at the lag before it, and its action, the valve events within its ``window`` after it, signed; a
+own sensor read at the lag before it, and its action, the valve events within its ``window`` after it, signed (or the
+number its records carry that dyninfer fitted as its decision, ``field``: a staffing level's desired count); a
 decision its valves' sources capped (it moved all they held: ``sources``) says nothing of the level and is left out. The fit is
 then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
 level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
@@ -97,10 +98,17 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
         if got_:
             srcs.append(([t for t, _ in got_], [v for _, v in got_]))
     xs, ys, capped = [], [], 0
+    field = loop.get("field")
     for e in recs:
         t = float(e["time"])
         i = bisect_right(pt, t - lag - TIE)          # (what it read: before the moves stamped with its record)
         if not i:
+            continue
+        if field:                                    # (its decision a number its records carry: never capped)
+            v = _path(e.get("data"), str(field))
+            if v is not None:
+                xs.append(pts[i - 1][1])
+                ys.append(v)
             continue
         lo, hi = bisect_left(ts, t), bisect_right(ts, t + win)
         act = sum(s for _, s in marks[lo:hi])
@@ -123,6 +131,15 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     skill = 1 - sse / sst if sst > 0 else None
     return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
             "fitted_slope": round(b, 4), "capped": capped, "why": None}
+
+
+def _path(data, path: str) -> float | None:
+    """A number at a dotted path of an event's data (dyninfer's ``record.numbers``)."""
+    for k in path.split("."):
+        if not isinstance(data, dict):
+            return None
+        data = data.get(k)
+    return float(data) if isinstance(data, int | float) and not isinstance(data, bool) else None
 
 
 def verdict(got: dict, fit_slope: float | None) -> tuple[str | None, str]:

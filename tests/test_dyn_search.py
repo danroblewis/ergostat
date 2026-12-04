@@ -237,3 +237,65 @@ def test_a_time_never_keys_a_projection():
     proto = pj.Prototypes(prof, [], ev)
     assert not proto.eligible(("s/lb.metrics", "data.time"))
     assert proto.eligible(("s/lb.metrics", "data.pod"))
+
+
+def test_a_gauge_read_every_15_minutes_never_keys_a_projection():
+    """A queue's depth read every 15 minutes (the workqueue's gauge, and each staffing decision logging it) moves by a
+    few each reading, more than a tenth of its range, and was keyed as objects by a 300-event record: its whole numbers
+    rise and fall from one reading to the next (von Neumann's ratio 0.3), where a pool's numbered members, called in
+    turn or at random, jump (1.2 to 2): those may still be keys."""
+    import random
+    rng = random.Random(3)
+    depth = [0, 1, 0, 0, 0, 4, 7, 4, 3, 2, 0, 3, 3, 1, 1, 4, 3, 2, 6, 6, 6, 7, 9, 9, 8, 9, 9, 10, 10, 10, 11, 11, 15,
+             12, 10, 11, 9, 4, 6, 2, 3]
+    evs = []
+    for k, d in enumerate(depth):
+        t = 1.7e9 + 900 * k
+        evs.append({"id": f"d{k}", "time": t, "source": "q", "type": "depth", "data": {"value": d}})
+        evs.append({"id": f"s{k}", "time": t + 53, "source": "q", "type": "decision", "data": {"depth": d}})
+    ev = pj.Events(evs)
+    prof = pj.Profiles(ev)
+    proto = pj.Prototypes(prof, [], ev)
+    assert prof.profile[("q/depth", "data.value")]["level"]
+    assert not proto.eligible(("q/depth", "data.value"))
+    assert not proto.eligible(("q/decision", "data.depth"))
+    turn = [str(1 + k % 8) for k in range(41)]
+    shuffled = [str(rng.randint(1, 8)) for _ in range(41)]
+    assert not pj._level(turn, 8 / 41) and not pj._level(shuffled, 8 / 41)
+    assert not any(set(g["key"]) == {"q/depth", "q/decision"} for g in pj.groups(prof, proto))
+
+
+def test_a_loop_stage_1_finds_survives_a_search_that_loses_it(data):
+    """aws-sim (2026-12-04): stage 1 found the ReplicaSet controller's loop on two hours of the replay, and the
+    search's result had none (its re-keys took the family its controller is, and it learns on less of the record).
+    A loop stage 1 finds that the result lacks brings back the change that lost it, left out."""
+    _, events, cut_i = _case(data, "farm", 101)
+    projs = methods.modelling2(events[:cut_i + 1], events)
+    cut = float(events[cut_i]["time"])
+    base = sr.realise(events, projs, cut, [])
+    assert base["loops"], "farm-101: stage 1 finds the dispatcher's loop"
+    name = next(iter(base["loops"]))
+    lose = mv.RemoveLoop(target=name)
+    got = {"changes": [lose], "pinned": mv.PinLoops(loops=[], removed=[base["loops"][name]["decides"]])}
+    m = sr.realise(events, projs, cut, got["changes"] + [got["pinned"]])
+    assert name not in m["loops"]
+    m2, out = sr.keep_loops(events, projs, cut, got, m)
+    assert name in m2["loops"] and out == [lose.label()] and got["changes"] == []
+
+
+def test_the_search_reads_a_family_as_the_kinds_the_models_projections_fold_it_into():
+    """aws-sim's watch stream holds its pods, its ReplicaSets and its Events in one family; dyninfer reads it as the
+    kinds the model's projections fold (``record.kinds_of``), so the ReplicaSet controller's records are a family of
+    their own. The search's context dropped the kinds: its record never had that family, and stage 1's loop on it was
+    lost to every search, whatever it changed."""
+    evs, kinds = [], {}
+    for i in range(40):
+        for k, kind in enumerate(("pod", "replica-set")):
+            eid = f"e{i}-{k}"
+            evs.append({"id": eid, "time": 1.7e9 + 60 * i + k, "source": "k8s", "type": "watch",
+                        "data": {"name": f"x{i % 5}"}})
+            kinds[eid] = kind
+    projs = [{"name": "obj", "members": {}, "kinds": kinds}]
+    ctx = system.Context(evs, projs, None)
+    m = ctx.system([])
+    assert {("k8s", "watch", "obj.pod"), ("k8s", "watch", "obj.replica-set")} <= set(m["record"].by_fam)

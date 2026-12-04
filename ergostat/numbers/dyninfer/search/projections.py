@@ -223,7 +223,12 @@ class Profiles:
             lvl = _level([ev.vals[i].get(path) for i in ev.by_fam[f]], d / max(1, n))
             # (whole numbers recurring all along the record are counts, not names: a desired count; a ticket's number
             # lives a while and is done)
-            lvl = lvl or (spans[len(spans) // 2] >= 0.5 and _whole(list(c)))
+            whole = _whole(list(c))
+            lvl = lvl or (spans[len(spans) // 2] >= 0.5 and whole)
+            # (a whole number read too few times to tell a count from a name is not taken as a name yet; one that
+            # repeats over a small range from nought or one, most of the range taken, counts something: a queue's
+            # depth read every 15 minutes was keyed as objects by a record of 9 to 19 of its readings)
+            lvl = lvl or (whole and (n < LEAST_READ or _counting(list(c), d / max(1, n))))
             # (what could name an object at all: projinfer's rule, never a time, a quantity with its unit, a fraction)
             named = sum(1 for v in list(c)[:200] if keyable(v)) / min(200, d)
             self.profile[(f, path)] = {"share": n / max(1, nf), "uniq": d / max(1, n), "multi": multi,
@@ -275,7 +280,38 @@ def _level(vs: list, uniq: float, near: float = 0.1, most: float = 0.7) -> bool:
     if span <= 0:
         return False
     steps = [abs(b - a) <= near * span for a, b in zip(xs, xs[1:])]
-    return sum(steps) >= most * len(steps)
+    if sum(steps) >= most * len(steps):
+        return True
+    # (a whole number that rises and falls from one reading to the next, as a level does: each nearer the one before
+    # it than two of its readings at random are (von Neumann's ratio, the mean squared step over the variance, under
+    # SMOOTH: a lag-one autocorrelation above a half). A queue's depth read every 15 minutes moves by a few each
+    # reading, more than ``near`` of its range, and was keyed as objects by a 300-event record; names in any order,
+    # or a pool's members in turn, come at a ratio of 1.2 to 2)
+    if not all(x == int(x) for x in xs):
+        return False
+    m = sum(xs) / len(xs)
+    var = sum((x - m) ** 2 for x in xs) / len(xs)
+    msd = sum((b - a) ** 2 for a, b in zip(xs, xs[1:])) / (len(xs) - 1)
+    return var > 0 and msd / var < SMOOTH
+
+
+SMOOTH = 1.0            # a whole number's von Neumann ratio below this: a level (``_level``)
+
+
+LEAST_READ = 20         # a whole number's readings in its family before it may name objects (``Profiles``)
+
+
+def _counting(vs: list, uniq: float) -> bool:
+    """Whole numbers that count: repeated (fewer than half of the readings a new value), from nought or one, over a
+    range they mostly fill (0 to 15, 12 of its values seen): a level, not a name. A ticket's number starts high and
+    leaves gaps."""
+    try:
+        xs = sorted({int(float(v)) for v in vs})
+    except (ValueError, OverflowError):
+        return False
+    if uniq >= 0.5 or not xs or xs[0] > 1:
+        return False
+    return len(xs) >= 0.5 * (xs[-1] - xs[0] + 1)
 
 
 def _whole(vs: list) -> bool:

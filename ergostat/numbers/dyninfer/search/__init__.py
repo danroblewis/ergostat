@@ -113,6 +113,64 @@ def unsaid(c, projections_: list[dict]) -> bool:
     return p is not None and not projections.is_spec(p)
 
 
+KEEP_TRIES = 6           # changes tried left out to keep a loop stage 1 found (each a realisation: a build)
+
+
+def _controllers(m: dict) -> set:
+    return {lp["decides"] for lp in (m.get("loops") or {}).values() if not lp.get("dormant")}
+
+
+def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: dict, declared=()) -> tuple[dict, list]:
+    """A loop stage 1 finds on all of the training record (fitted on one half, judged on the other, both ways round)
+    that the search's result has not is kept: the search learns on less of the record (its own hold-out) and may
+    never see the loop there, and a re-key may take away the family its controller is (aws-sim's ReplicaSet records,
+    a kind of the watch stream's events: found by stage 1 on two hours of the replay, lost by three re-keys). The
+    changes are left out one at a time, the one that brings back most of the lost controllers' loops first, until
+    they are all back or none helps (``KEEP_TRIES`` realisations at most). ``(model, [the changes left out])``."""
+    base = realise(events, projections_, cut, [], declared=declared)
+    lost = _controllers(base) - _controllers(m)
+    if not lost or not got["changes"]:
+        return m, []
+    changes = list(got["changes"])
+    pk = got["pinned"].kw
+    pin = moves.PinLoops(loops=[lp for lp in pk.get("loops") or [] if lp["decides"] not in lost],
+                         removed=[c for c in pk.get("removed") or [] if c not in lost])   # (the lost ones not pinned
+    out: list = []                                                                       # away again)
+    tries = 0
+    while lost and changes and tries < KEEP_TRIES:
+        best = None
+        for c in changes:
+            if tries >= KEEP_TRIES:
+                break
+            tries += 1
+            rest = [x for x in changes if x is not c]
+            mm = realise(events, projections_, cut, rest + [pin], declared=declared)
+            back = lost & _controllers(mm)
+            if back and (best is None or len(back) > len(best[1])):
+                best = (c, back, mm)
+        if best is None:
+            break
+        changes.remove(best[0])
+        out.append(best[0].label())
+        lost -= best[1]
+        m = best[2]
+    if lost and changes:
+        # (no one change brought them back: the projection changes together, then every change)
+        for keep in ([c for c in changes if c.layer != "projections"], []):
+            if len(keep) == len(changes):
+                continue
+            mm = realise(events, projections_, cut, keep + [pin], declared=declared)
+            back = lost & _controllers(mm)
+            if back:
+                out += [c.label() for c in changes if c not in keep]
+                changes, m = keep, mm
+                lost -= back
+                break
+    if out:
+        got["changes"], got["pinned"] = changes, pin
+    return m, out
+
+
 def improve(events: list[dict], projections_: list[dict], cut: float | None = None,
             budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
             challengers: bool = True, sayable: bool = False, work: float | None = schedule.WORK, apart=()) -> dict:
@@ -128,6 +186,7 @@ def improve(events: list[dict], projections_: list[dict], cut: float | None = No
         got["pinned"] = moves.PinLoops.of(ctx_.system(got["changes"]), ctx_.system([]))
     m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared)
     ctx = got.pop("context")
+    m, got["kept_loops"] = keep_loops(events, projections_, cut, got, m, declared)
     m["search"] = {**{k: v for k, v in got.items() if k != "changes"},
                    "changes": [c.to_dict() for c in got["changes"]], "accepted": got["changes"],
                    "saved": round(got["start"] - got["score"], 3), "cost": ctx.stats, "step_s": ctx.step}

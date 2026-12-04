@@ -983,3 +983,137 @@ def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path
     assert "queue/queue.depth" in proposers.records(ctx)
     assert not any("queue/queue.depth" in c.kw["spec"]["key"] for c in proposers.keys(ctx.system([]), ctx, [])
                    if c.kind == "add a projection")
+
+DESK = """\
+projections:
+  item:
+    query: source == 'desk' and type.startswith('item.')
+    key: [item]
+    fields:
+      item: text
+      state: {values: [arrived, started, done]}
+    events:
+      arrived: {when: type == 'item.arrived', item: data.item, state: set('arrived')}
+      started: {when: type == 'item.started', item: data.item, state: set('started')}
+      done: {when: type == 'item.done', item: data.item, state: set('done')}
+  agent:
+    query: source == 'desk' and (type.startswith('agent.') or type == 'item.started' or type == 'item.done')
+    key: [agent]
+    fields:
+      agent: text
+      state: {values: [rostered, called, 'on', started, done]}
+    events:
+      rostered: {when: type == 'agent.rostered', agent: data.agent, state: set('rostered')}
+      called: {when: type == 'agent.called', agent: data.agent, state: set('called')}
+      'on': {when: type == 'agent.on', agent: data.agent, state: set('on')}
+      started: {when: type == 'item.started', agent: data.agent, state: set('started')}
+      done: {when: type == 'item.done', agent: data.agent, state: set('done')}
+"""
+
+
+def desk(hours: float = 30.0, seed: int = 2, t0: float = 1.7e9) -> list[dict]:
+    """A help desk: items arrive and wait; agents are called in over the day, come on 10 minutes later, and serve
+    the oldest waiting item for 20 minutes at a time. The agent projection takes the item events that name them (a
+    modelling2 draft of the workqueue: an agent's started and done)."""
+    rng = random.Random(seed)
+    evs, n = [], 0
+    agents = [f"a{k}" for k in range(8)]
+    for k, a in enumerate(agents):
+        evs.append({"id": f"r{a}", "time": t0 + k, "source": "desk", "type": "agent.rostered", "data": {"agent": a}})
+    on, busy, waiting = {}, {}, []
+    for m in range(int(hours * 60)):
+        t = t0 + 60 * m
+        if m % 180 == 30 and len(on) < len(agents):
+            a = agents[len(on)]
+            evs.append({"id": f"c{a}", "time": t, "source": "desk", "type": "agent.called", "data": {"agent": a}})
+            on[a] = t + 600
+            evs.append({"id": f"o{a}", "time": t + 600, "source": "desk", "type": "agent.on", "data": {"agent": a}})
+        if rng.random() < 0.3:
+            n += 1
+            waiting.append(f"i{n}")
+            evs.append({"id": f"a{n}", "time": t, "source": "desk", "type": "item.arrived", "data": {"item": f"i{n}"}})
+        for a, ends in list(busy.items()):
+            if ends[1] <= t:
+                del busy[a]
+                evs.append({"id": f"d{ends[0]}", "time": ends[1], "source": "desk", "type": "item.done",
+                            "data": {"item": ends[0], "agent": a}})
+        for a, since in on.items():
+            if since <= t and a not in busy and waiting:
+                it = waiting.pop(0)
+                busy[a] = (it, t + 1200)
+                evs.append({"id": f"s{it}", "time": t + 1, "source": "desk", "type": "item.started",
+                            "data": {"item": it, "agent": a}})
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_an_agents_states_borrowed_from_its_items_are_one_phase_it_is_on_in(tmp_path):
+    """The workqueue (2026-12-04): modelling2's agent projection takes the item events that name the agent, so an
+    agent on shift is on, started or done, and no one of those followed the agents on shift (r < 0.9). The item
+    events are steps of the items' lives (each sees one) and the agents' again and again: the states only they set
+    are the agent's activity within the phase it came on in. One stock over the three, sensed by its states; the flow
+    into it sensed as its agents enter ``on`` from called; the moves between them no flow."""
+    p = project(tmp_path, DESK)
+    m, _ = dd.infer(None, p.model.spec, evs=desk())
+    rp = next(x for x in m["record"].projections if x["name"] == "agent")
+    assert rp.get("phases") == {"on+done+started": ["on", "done", "started"]}, rp.get("phases")
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks" and d["projection"] == "agent")
+    assert st["raw"] is not None, st
+    stocks = {s["name"]: s["set"] for e in st["raw"]["edit"] if e.get("add") == "stocks" for s in [e, *e.get("more", [])]}
+    flows = {f["name"]: f["set"] for e in st["raw"]["edit"] if e.get("add") == "flows" for f in [e, *e.get("more", [])]}
+    assert stocks["agent-on-done-started"]["sensor"] == {"projection": "agent", "state": ["on", "done", "started"]}
+    assert not any(n in stocks for n in ("agent-on", "agent-started", "agent-done"))
+    f = flows["agent-called-to-on-done-started"]
+    assert f["from"] == "agent-called" and f["to"] == "agent-on-done-started"
+    assert f["sensor"] == {"projection": "agent", "entering": "on", "over": "1h", "from": "called"}
+    assert not [n for n in flows if "started-to-done" in n or "done-to-started" in n]
+    # (the item's own stocks are untouched: its started is a step of its life)
+    rp = next(x for x in m["record"].projections if x["name"] == "item")
+    assert not rp.get("phases")
+
+
+def test_a_loop_never_waits_for_a_valve_whose_projections_stocks_cannot_be_said(tmp_path):
+    """aws-sim (2026-12-04): the ReplicaSet controller's loop acts through a pod's flow and two of a Deployment's, whose
+    projection's states are only the kinds of its events (no stocks of it, ever): the loop waited for those flows for
+    good. A valve of a projection whose stocks are unexpressed is left out; the loop is drafted on the rest."""
+    evs = farm()
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=evs)
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    flows = {f["name"]: f["set"] for e in st["raw"]["edit"] if e["add"] == "flows" for f in [e, *e.get("more", [])]}
+    lines = ["stocks:"] + [f"  {s}: {{unit: objects, sensor: {{projection: job, state: {s[4:]}}}}}"
+                           for s in st["stocks"]] + ["flows:"]
+    for n, f in flows.items():
+        lines.append(f"  {n}: {{" + ", ".join(f"{k}: {v}" for k, v in (("from", f.get("from")), ("to", f.get("to")))
+                                                if v) + "}")
+    p = project(tmp_path, JOBS + "\n".join(lines) + "\n")
+    lp = next(iter(m["loops"].values()))
+    m["flows"]["ghost:(new)->a"] = {"kind": "count", "projection": "ghost", "from": None, "to": "ghost:a",
+                                     "times": [], "qty": None, "fams": {}}
+    lp["valves"] = list(lp["valves"]) + ["ghost:(new)->a"]
+    unsaid = [{"what": "stocks", "projection": "ghost", "raw": None, "unexpressed": "an attribute log"}]
+    loop = next(d for d in dd.loop_drafts(m, p.model.spec, unsaid) if d["what"] == "loop")
+    assert loop["raw"] is not None and not loop.get("waits"), loop
+    assert loop["valves"] == ["job-submitted-to-started"]
+    loop = next(d for d in dd.loop_drafts(m, p.model.spec, []) if d["what"] == "loop")
+    assert loop["raw"] is None and "flow.ghost-new-to-a" in loop["waits"]
+
+
+def test_a_loop_is_judged_on_the_level_its_records_carry_never_on_one_it_read_nor_an_amount(tmp_path):
+    """The workqueue's staffing decision carries the agents it wants (``desired``): its calls are few, so its decisions
+    are that number. A number its records carry that is the level it senses one for one (the farm's dispatcher logging
+    ``rendering``) is what it read, and one equal to what its valves moved (``admitted``) is an amount, capped as they
+    are: neither is its decision."""
+    p = project(tmp_path, JOBS)
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    lp = dict(next(iter(m["loops"].values())))
+    rec = m["record"]
+    for eid in rec.by_fam[("farm", "dispatch.decision")]:
+        rec.nums[eid]["wanted"] = rec.nums[eid]["admitted"] + 1.0     # (a number its valves never moved)
+
+    def on(path, r2=0.4, slope=0.1):
+        return {**lp, "evidence": {"action": f"field:{path}", "r2": r2, "slope": slope}}
+    assert dd.decided_field(m, on("admitted")) is None
+    assert dd.decided_field(m, on("wanted")) == "wanted"
+    assert dd.decided_field(m, on("wanted", r2=1.0, slope=1.0)) is None
+    assert dd.decided_field(m, {**lp, "evidence": {"action": "flow:x"}}) is None

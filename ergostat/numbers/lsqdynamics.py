@@ -283,17 +283,18 @@ def proposal(name: str, dyn: dict, spec, item: str, by: str = "modelling_least_s
     stocks = [{"name": _id(name, s), "set": {
         "unit": dyn.get("unit") or "objects",
         "description": f"{name}'s objects in {s} (inferred by {by} from the projection's states over time)",
-        "sensor": {"projection": name, "state": s}}} for s in dyn["states"] if _id(name, s) not in spec.stocks]
+        "sensor": {"projection": name, "state": (dyn.get("phases") or {}).get(s) or s}}}
+        for s in dyn["states"] if _id(name, s) not in spec.stocks]
 
     def term(s, v):
         return f"{v:g} * {s}" if str(s).startswith("stock.") else f"{v:g} * stock.{_id(name, s)}"
     flows = []
     for f in dyn["flows"]:
         into = f["to"] if f["to"] is not None else f.get("into")
-        nm = _id(name, f"{f['from'] or 'new'}-to-{into}")
+        nm = _id(name, f"{f['from'] or 'new'}-to-{into}" + (f"-{f['via']}" if f.get("via") else ""))
         if nm in spec.flows or into is None:
             continue
-        sensor = {"projection": name, "entering": into, "over": "1h"}
+        sensor = {"projection": name, "entering": f.get("entering") or into, "over": "1h"}
         if f.get("measured_from"):
             sensor["from"] = f["measured_from"]
         if f.get("sum"):

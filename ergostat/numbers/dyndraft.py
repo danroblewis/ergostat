@@ -201,8 +201,8 @@ def _existing(spec) -> dict:
         for s in st.sensors.values():
             it = getattr(s, "items", None) or {}
             st_ = it.get("state") or []
-            if it.get("kind") and len(st_) == 1 and not it.get("where") and (it.get("measure") or "count") == "count":
-                out[(it["kind"], st_[0])] = n
+            if it.get("kind") and st_ and not it.get("where") and (it.get("measure") or "count") == "count":
+                out[(it["kind"], st_[0] if len(st_) == 1 else tuple(st_))] = n
     return out
 
 
@@ -216,6 +216,9 @@ def stock_names(m: dict, spec) -> dict:
         if s.get("kind") == "count" and of.get("projection") and len(of.get("states") or []) == 1:
             st = of["states"][0]
             out[n] = have.get((of["projection"], st)) or stock_id(of["projection"], st)
+        elif s.get("kind") == "count" and of.get("projection") and of.get("states"):
+            # (a phase: the states its objects cycle within, one stock: record.phase)
+            out[n] = have.get((of["projection"], tuple(of["states"]))) or stock_id(of["projection"], _state(n, of["projection"]))
     return out
 
 
@@ -261,6 +264,35 @@ def model_flow(spec, proj: str, a: str | None, into: str, names: dict, have: dic
     return flow_name(proj, a, into), False
 
 
+def _phases(m: dict, proj: str) -> dict:
+    """A projection's phases (``record.phase``): ``{state: [its own states]}``."""
+    p = next((x for x in m["record"].projections if x["name"] == proj), None)
+    return dict((p or {}).get("phases") or {})
+
+
+def _own(f: dict, a: str | None, z: str | None, ph: dict) -> list[dict]:
+    """A flow into or out of a phase as the projection's own states say it, one sensor each way it moves: ``entering``
+    the state of its own its objects enter, ``measured_from`` the one they leave (the phase's own state, or the state
+    outside it), and ``via`` the one that tells them apart where it moves several ways (called agents coming ``on``,
+    or straight to ``started``)."""
+    own = f.get("own") or {}
+    out: dict = {}
+    for (x, b) in own:
+        d = {}
+        if z in ph:
+            d["entering"] = b
+            if a is not None:
+                d["measured_from"] = x if x is not None else a
+        if a in ph and x is not None:
+            d["measured_from"] = x
+        out[tuple(sorted(d.items()))] = d
+    xs = list(out.values())
+    if len(xs) > 1:
+        for d in xs:
+            d["via"] = d.get("entering") if z in ph else d.get("measured_from")
+    return xs
+
+
 def _state(n: str | None, proj: str) -> str | None:
     return n.split(":", 1)[1] if n and n.startswith(f"{proj}:") else None
 
@@ -276,7 +308,9 @@ def lifecycle(m: dict, proj: str) -> tuple[bool, str]:
     p = next((x for x in m["record"].projections if x["name"] == proj), None)
     if p is None:
         return False, "no objects of it in the events read"
-    objs = p["objects"].values()
+    orig = p.get("orig") or {}               # (a phase's states as the projection's own: record.phase)
+    objs = [[(t, orig.get(eid, s), eid) for t, s, eid in xs] for xs in p["objects"].values()] if orig else \
+        list(p["objects"].values())
     after = sum(max(0, len(xs) - 1) for xs in objs)
     moved = sum(sum(1 for a, b in zip(xs, xs[1:]) if a[1] != b[1]) for xs in objs)
     left = sum(1 for xs in objs if any(x[1] != xs[0][1] for x in xs[1:]))
@@ -308,6 +342,8 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         if kind is not None:                 # (a state the model's projection lacks: two merged by the search, which
             said = set(states) | {x for f in m["flows"].values() if f.get("projection") == proj     # the model cannot
                                   for x in (_state(f.get("from"), proj), _state(f.get("to"), proj) or f.get("sink"))}
+            ph = _phases(m, proj)
+            said = {y for x in said for y in (ph.get(x) or [x])}
             bad = sorted(x for x in said if x and x not in (kind.states or []))
             if bad:
                 ok, why = False, (f"{', '.join(bad)} {'is' if len(bad) == 1 else 'are'} not a state of {proj} "
@@ -325,48 +361,71 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
         lawful = isinstance(skill, int | float) and skill > 0
         flows, said_laws, repoint, named = [], [], [], []
         have = _model_flows(spec, proj)
-        for n, f in fl:
+        ph = _phases(m, proj)
+        held = {x for st in ph for x in ph[st] if (proj, x) in _existing(spec)}   # (a phase's states the model has
+        for n, f in fl:                                                           # as stocks of their own)
             a, z = _state(f["from"], proj), _state(f["to"], proj)
             sink = f.get("sink") if z is None else None
             if z is None and sink is None:
                 continue
-            mname, re_point = model_flow(spec, proj, a, z or sink, names, have)
-            if mname in named:
-                continue                 # (two of dyninfer's flows the model would name alike: one flow)
-            body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
-            if a is not None and into.get(z or sink, 0) > 1:
-                body["measured_from"] = a
-            law = laws_.get(n)
-            words = []
-            if a is not None and law is not None:
-                c, ks, lost = law_terms(law, step, names)
-                mine = {f"stock.{names[n]}" for n in sts} | {f"stock.{x}" for x in spec.stocks}
-                if [r for r in ks if r not in mine]:       # (a level of another draft's stock, not in the model yet)
-                    lost = lost + [f"{', '.join(sorted(r for r in ks if r not in mine))}, which another draft adds"]
-                if lawful and not lost and ks:
-                    body.update(per_hour=round(c, 4), k_per_hour={k: round(v, 4) for k, v in ks.items()}, measured=False)
-                    said_laws.append(n)
-                elif lost:
-                    words.append(f"its law reads {', '.join(sorted(set(lost)))}, which the model cannot write yet "
-                                  f"(docs/proposals/inferred-dynamics-forms.md): measured")
-            dz = m["stocks"].get(f["to"] or "", {})
-            valve = (f.get("valve") or {}).get("by")
-            what = (f"{proj}'s objects moving from {a} to {z or sink}" if a else
-                    f"{proj}'s objects arriving in {z} from outside" +
-                    ("" if valve else " (measured, a disturbance: no controller's records lead it)"))
-            if valve:
-                what += f"; a valve of {valve} (its events follow its records)"
-            if dz.get("dormant"):
-                what += "; dormant (it moves only when something fails): kept"
-            body["description"] = what + (f"; {'; '.join(words)}" if words else "") + " (inferred by modelling3)"
-            named.append(mname)
-            if re_point:                                  # its arrivals now leave a stock: the model's flow re-pointed
-                repoint.append({"part": f"flow.{mname}", "set": {"from": names[f"{proj}:{a}"],
-                                                                 "description": body["description"]}})
-            elif mname not in spec.flows:
-                flows.append(body)
+            owns = [{}]
+            if a in ph or z in ph:
+                owns = _own(f, a, z, ph)
+                if not owns:
+                    continue             # (no move of the projection's own states says it: no sensor counts it)
+                if held:                 # (its other end's stock already counts this move into the phase's own
+                    if a in ph and z is not None and z not in ph:          # states: the phase's flow from or to
+                        z, sink = None, z                                  # outside, so nothing drains twice)
+                    elif z in ph and a is not None and a not in ph:
+                        a = None
+            for own in owns:
+                via = own.pop("via", None)
+                mname, re_point = model_flow(spec, proj, a, (z or sink) if via is None else f"{z or sink}-{via}",
+                                             names, have)
+                if mname in named:
+                    continue             # (two of dyninfer's flows the model would name alike: one flow)
+                body = {"from": a, "to": z, "into": sink, "per_hour": 0.0, "k_per_hour": {}, "measured": True}
+                if a is not None and into.get(z or sink, 0) > 1:
+                    body["measured_from"] = a
+                body.update(own)
+                if via is not None:
+                    body["via"] = via
+                law = laws_.get(n)
+                words = []
+                if a is not None and law is not None and len(owns) == 1:
+                    c, ks, lost = law_terms(law, step, names)
+                    mine = {f"stock.{names[n_]}" for n_ in sts} | {f"stock.{x}" for x in spec.stocks}
+                    if [r for r in ks if r not in mine]:       # (a level of another draft's stock, not in the model yet)
+                        lost = lost + [f"{', '.join(sorted(r for r in ks if r not in mine))}, which another draft adds"]
+                    if lawful and not lost and ks:
+                        body.update(per_hour=round(c, 4), k_per_hour={k: round(v, 4) for k, v in ks.items()}, measured=False)
+                        said_laws.append(n)
+                    elif lost:
+                        words.append(f"its law reads {', '.join(sorted(set(lost)))}, which the model cannot write yet "
+                                      f"(docs/proposals/inferred-dynamics-forms.md): measured")
+                dz = m["stocks"].get(f["to"] or "", {})
+                valve = (f.get("valve") or {}).get("by")
+                what = (f"{proj}'s objects moving from {a} to {z or sink}" if a else
+                        f"{proj}'s objects arriving in {z} from outside" +
+                        ("" if valve else " (measured, a disturbance: no controller's records lead it)"))
+                if held and (a is None and z in ph or z is None and a in ph) and body.get("measured_from"):
+                    what = (f"{proj}'s objects moving " + (f"from {body['measured_from']} into {z}" if z in ph else
+                                                           f"from {a} to {sink}") +
+                            f" (the phase's own states {', '.join(ph.get(z) or ph.get(a))} are stocks of their own"
+                            f" too: its other end a cloud, so nothing is counted twice)")
+                if valve:
+                    what += f"; a valve of {valve} (its events follow its records)"
+                if dz.get("dormant"):
+                    what += "; dormant (it moves only when something fails): kept"
+                body["description"] = what + (f"; {'; '.join(words)}" if words else "") + " (inferred by modelling3)"
+                named.append(mname)
+                if re_point:                                  # its arrivals now leave a stock: the model's flow re-pointed
+                    repoint.append({"part": f"flow.{mname}", "set": {"from": names[f"{proj}:{a}"],
+                                                                     "description": body["description"]}})
+                elif mname not in spec.flows:
+                    flows.append(body)
         dormant = [n for n in sts if m["stocks"][n].get("dormant")]
-        dyn = {"states": states, "flows": flows, "held_out": {"skill": skill}, "unit": "objects"}
+        dyn = {"states": states, "flows": flows, "held_out": {"skill": skill}, "unit": "objects", "phases": ph}
         says = (f"{proj}'s states its objects leave as stocks ({', '.join(states)}), its transitions as flows that "
                 f"conserve them (the finished states clouds)" +
                 (f"; {len(said_laws)} outflow law(s) from stock levels, the forecast beating persistence held out "
@@ -485,6 +544,39 @@ def valve_signs(m: dict, lp: dict) -> dict:
 CAPPED_LEAST = 8        # decisions not capped by what their valves' sources held, before the line is fitted on them alone
 
 
+TRACK_R2, TRACK_SLOPE = 0.9, (0.7, 1.4)    # a number its records carry that follows the sensed level so: a reading
+AMOUNT = 0.8         # a number its records carry equal to what its valves moved after this share of them: an amount
+
+
+def decided_field(m: dict, lp: dict) -> str | None:
+    """The number its records carry that dyninfer fitted as the loop's decision (``field:PATH``: a staffing level's
+    desired count), else None: its decisions are its valves' events. Not when that number is what its valves moved
+    (``AMOUNT`` of its records: a dispatcher's ``admitted``, capped by what their sources held as they are), nor the
+    level it senses one for one (what it read, logged beside its decision)."""
+    from bisect import bisect_left, bisect_right
+
+    from .dyninfer.loops import window
+    ev = lp.get("evidence") or {}
+    a = str(ev.get("action") or "")
+    if not a.startswith("field:"):
+        return None
+    path = a.split(":", 1)[1]
+    lo, hi = TRACK_SLOPE
+    if (ev.get("r2") or 0) >= TRACK_R2 and lo <= float(ev.get("slope") or 0) <= hi:
+        return None
+    rec = m["record"]
+    fam = _fam(lp["decides"], rec)
+    if fam is None:
+        return None
+    win = window(rec, fam)
+    ts = sorted(t for v in lp.get("valves") or [] for t in (m["flows"].get(v) or {}).get("times") or [])
+    pts = rec.field(fam, path)
+    if not pts:
+        return None
+    same = sum(1 for t, v in pts if abs(v - (bisect_right(ts, t + win) - bisect_left(ts, t))) < 1e-9)
+    return None if same >= AMOUNT * len(pts) else path
+
+
 def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float, float]]:
     """Each decision of the loop's controller: ``(time, its sensed level at its lag before, its signed action)``, the
     action the valve events within ``loops.window`` after it (``WINDOW`` on the record's own clock), each by its
@@ -508,9 +600,16 @@ def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float,
     lag = float(lp.get("sensor_lag") or 0.0)
     srcs = [m["stocks"][m["flows"][v]["from"]]["series"] for v in signs
             if m["flows"][v].get("from") in m["stocks"] and m["flows"][v]["from"] != lp["sensor"]]
+    field = decided_field(m, lp)
     out, kept = [], []
     for eid in rec.by_fam[fam]:
         t = rec.when[eid]
+        if field is not None:                    # (its decision a number its records carry: a desired count)
+            v = rec.nums.get(eid, {}).get(field)
+            if v is not None:
+                out.append((t, ser.at(t - lag - TIE), float(v)))
+                kept.append(out[-1])
+            continue
         a, b = bisect_left(ts, t), bisect_right(ts, t + win)
         row = (t, ser.at(t - lag - TIE), float(sum(s for _, s in marks[a:b])))       # (what it read: before its moves)
         out.append(row)
@@ -576,6 +675,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             flow_names[n] = model_flow(spec, proj, a, z or f.get("sink"), names)[0]
     loops = m.get("loops") or {}
     goal_of = {ln: name_of(names.get(lp["sensor"], lp["sensor"]), "held") for ln, lp in loops.items()}
+    unsaid = {d["projection"] for d in stock_drafts_ if d.get("what") == "stocks" and d.get("raw") is None
+              and d.get("unexpressed") and d.get("projection") and "already" not in str(d["unexpressed"])}
     out = []
     for ln, lp in loops.items():
         decides = lp["decides"]
@@ -588,7 +689,10 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         sensor = names.get(lp["sensor"])
         goal = goal_of[ln]
         sp, how = setpoint(m, lp)
-        valves = [flow_names[v] for v in lp.get("valves") or [] if v in flow_names]
+        # (a valve of a projection whose stocks the model cannot say is never waited for: its flows will not come)
+        vs_ok = [v for v in lp.get("valves") or [] if v in flow_names
+                 and (m["flows"].get(v) or {}).get("projection") not in unsaid]
+        valves = [flow_names[v] for v in vs_ok]
         outer_of = (lp.get("setpoint") or {}).get("loop") if isinstance(lp.get("setpoint"), dict) else None
         inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
         key = key_of("loop", decides)
@@ -645,15 +749,24 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         else:
             b["out"] = [f"flow.{v}" for v in valves] if len(valves) > 1 else f"flow.{valves[0]}"
             b["identify"] = {"input": f"stock.{sensor}", "output": f"flow.{valves[0]}"}
+            ends = {x for v in valves if v in spec.flows for x in (spec.flows[v].source, spec.flows[v].target)}
+            if sensor not in ends:
+                # (its valves move other stocks: the agents it calls in come on and take the waiting items. The way
+                #  that reaches what it senses is the record's, not a flow the model draws: declared, so the loop is
+                #  seen closed, never drawn)
+                b["affects"] = f"stock.{sensor}"
         a = {"kind": rung, "external": True,
              "description": f"what decides in {decides}'s records: a {rung} (it decides "
                             f"{'on a regular period' if rung == 'program' else 'at irregular times'})"}
         edit = [{"add": "goals", "name": goal, "set": g}, {"add": "agents", "name": agent, "set": a},
                 {"add": "blocks", "name": block, "set": b}]
         signs = valve_signs(m, lp)
-        for v in lp.get("valves") or []:
-            if v in flow_names and not inner:
+        for v in vs_ok:
+            if not inner:
                 link = -signs[v]                          # a balancing loop: less sensed, more filled toward it
+                if b.get("affects") and fit and abs(fit[1]) > 1e-9:
+                    link = 1 if fit[1] > 0 else -1        # (it moves what it senses the record's way, not by this
+                    #                                        flow: the valve opens as the decisions follow the level)
                 edit.append({"part": f"flow.{flow_names[v]}",
                              "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
         fm = (m.get("controllers") or {}).get(decides) or {}
@@ -662,15 +775,16 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                "edit": edit, "confidence": 0.5,
                "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
                "loop": {"by": "modelling3", "decides": list(fam) if fam else decides, "sensor": sensor,
-                        "valves": {flow_names[v]: signs[v] for v in lp.get("valves") or [] if v in flow_names},
-                        "valve_types": [[list(k), signs[v]] for v in lp.get("valves") or [] if v in flow_names
+                        "valves": {flow_names[v]: signs[v] for v in vs_ok},
+                        "valve_types": [[list(k), signs[v]] for v in vs_ok
                                         for k in (m["flows"][v].get("fams") or {})],
                         "lag_s": float(lp.get("sensor_lag") or 0.0), "sign": lp["sign"], "period_s": period,
                         "window_s": round(_window(rec, fam), 4),      # (its valves' events after a record: its action)
-                        "sources": sorted({names[m["flows"][v]["from"]] for v in lp.get("valves") or []
+                        "sources": sorted({names[m["flows"][v]["from"]] for v in vs_ok
                                            if m["flows"].get(v, {}).get("from") in names
                                            and m["flows"][v]["from"] != lp["sensor"]}),   # (a decision they capped: not judged)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
+                        **({"field": decided_field(m, lp)} if decided_field(m, lp) else {}),
                         **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
                         "records": fm.get("records")}}
         d["raw"] = raw

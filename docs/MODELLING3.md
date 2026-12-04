@@ -55,7 +55,11 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
    (`modelling2.several`, then the judge and the change pipeline, as any projection modelling2 drafts). A re-key is
    written as a new version beside the old one (`NAME-v2`). Once the new version is verified and nothing reads the
    old one, modelling2's cleanup retires the old. The search never changes a projection you declared, nor its stocks
-   and flows. Stocks and flows on a projection the search proposes wait for it (`waiting`) and are drafted on the
+   and flows. A loop stage 1 finds on all of the events read (fitted on one half, judged on the other) that the
+   search's result lacks is kept: the change that lost it (a re-key taking its controller's family) is left out. A
+   whole number read again and again (a queue's depth, and each decision logging it) never keys a projection: one
+   read fewer than 20 times is not taken as a name yet, and one that repeats over a small range from nought or one,
+   or moves from reading to reading as a level does, is a level. Stocks and flows on a projection the search proposes wait for it (`waiting`) and are drafted on the
    pass after it is written.
 3. **Each thing found is an object** of `ergostat.structure`, with a page and a history, in one of these states:
    - *found*: a change is ready to propose;
@@ -87,7 +91,15 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   follow the stock as their fit said (12 minutes for a controller deciding every minute, an hour for one deciding every
   five). The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
   `min(backlog, 20 - rendering)` says nothing of rendering while the backlog is short), so at the farm's trough it
-  waits for decisions the backlog did not cap.
+  waits for decisions the backlog did not cap. A controller whose records carry the level it wants (a staffing
+  decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
+  (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
+  A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted
+  on its other valves. Where its valves move other stocks than the one it senses (the agents it calls in come on
+  and take the waiting items), its block says it `affects:` that stock, so the loop is seen closed without a flow
+  the record does not show. A stock its valves fill, at once or after a delay (the agents on shift, after the call),
+  that its decisions rise with, or one they drain that its decisions rise as it falls (the roster the calls take
+  from), echoes its decisions and is never its sensor; nor is a stock only its own valves move once it decides.
 
 Measured on `examples/modelling3-farm` (2026-12-03, live on the host, an hour each, minutes from the first event; the
 README there has the table): with these, both stocks written in 16, 12 and 11 minutes at `--speed` 1, 4 and 10;
@@ -114,6 +126,14 @@ at the same times (NOTES.md, 2026-12-03).
   something fails) is kept, and said so. An outflow gets an equation (`c + k·stock.X`, per hour) only where dyninfer's
   law reads stock levels alone and its forecast beat persistence held out; otherwise the flow is measured and its law
   is said in its description.
+- **A phase its objects cycle within** (an agent on shift, starting and finishing items): a projection that takes
+  another kind's lifecycle events because they name its objects (an item started and done, once each item, naming
+  the agent who works it, again and again) has states only those events set (the agent's `started`, `done`). They are
+  the object's activity within the state it came into by an event of its own (`on`), not stocks of their own: the
+  three are one stock (`agent-on-done-started`, sensed `state: [on, done, started]`), entered and left as the
+  projection's own states say (`entering: on, from: called`; a flow for each way in or out where there are several),
+  with no flows between them. Drafted as any stocks are, through the judge; where the model already has stocks of its
+  states, the phase's flows have clouds at their other ends, so nothing is counted twice.
 - **A quantity an object carries** (units on an open order): a stock sensed by SQL over the projection's view (the
   field summed over its objects in the states that hold it), its flows `sum: FIELD`.
 - **An observed loop** (the dispatcher that fills the pool, the scaler that sets the desired count): no new kind of

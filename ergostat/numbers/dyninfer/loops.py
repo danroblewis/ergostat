@@ -359,6 +359,12 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
                     after[(s, name)] = max(oos2([[se.at(at[i] + F)] + ([sp_col[i]] if sp_col else []) for i in late],
                                                 [ys[i] for i in late])["r2"] for F in (P / 2, P))
                 follows = after[(s, name)] >= f["r2"]
+            # (a stock its valves fill, at once or after a delay, that its decisions rise with, or one they drain that
+            # its decisions rise as it falls, echoes them: more called, more on shift. A balancing controller fills
+            # what it senses the less the more there is, and drains it the more)
+            if act["what"].startswith(("flow:", "field:")) and (
+                    (s in ctx.get("fills", ()) and f["w"][1] > 0) or (s in ctx.get("drains", ()) and f["w"][1] < 0)):
+                follows = True
             out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
                         "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows})
     return _shortest(out)
@@ -508,7 +514,9 @@ def infer(rec: Record, model: dict) -> dict:
                 consts[path] = next(iter(vs))
         cx = {**_context(rec, fam, mine, flows, handed), "period": P,
               "dormant": {n for n, x in stocks.items() if x.get("dormant")}}
-        fits = {a["what"]: _fit_sensor(rec, a, sensors, lags, cx) for a in acts}
+        own = _own_record(flows, mine, ts[0], rec.cut)
+        mine_s = {n: se for n, se in sensors.items() if n not in own}
+        fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
         ctrl[fam] = {"period": P, "acts": acts, "fits": fits, "valves": valves.get(fam, []), "consts": consts,
@@ -561,6 +569,27 @@ def infer(rec: Record, model: dict) -> dict:
     return loops
 
 
+OWN = 0.9              # a stock its controller's own valves make this share of the moves of: a record of its actions
+
+
+def _own_record(flows: dict, valves: list[str], since: float, cut: float) -> set:
+    """The stocks only the controller's own valves move once it decides (``OWN`` of their moves after its first
+    record, three at least): the roster its calls take agents from, read before the roster's start. Such a stock is
+    the sum of its own past decisions, never what it senses."""
+    tot: dict = {}
+    own: dict = {}
+    for n, f in flows.items():
+        k = sum(1 for t in f["times"] if since < t <= cut)
+        if not k:
+            continue
+        for s in (f["from"], f["to"]):
+            if s:
+                tot[s] = tot.get(s, 0) + k
+                if n in valves:
+                    own[s] = own.get(s, 0) + k
+    return {s for s, k in own.items() if k >= 3 and k >= OWN * tot[s]}
+
+
 def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: dict) -> dict:
     """What a controller's decisions are fitted beside: its main valve's source stock, the setpoint it is handed (the
     outer record's value, held), and its own valves' moves on each stock (to read a stock as it saw it)."""
@@ -581,8 +610,13 @@ def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: di
     for (fi, pi), (fo, po) in handed.items():
         if fi == fam:
             sp = Held(rec.field(fo, po))
-    ends = {flows[v]["to"] for v in valves if flows[v]["to"]}        # what its valves fill
-    return {"src": src, "sp": sp, "own": own, "ends": ends}
+    # what its valves fill, and what their objects go on to (the agents it calls in come on and work: a stock that
+    # fills after its calls follows its decisions as the called one does, a step later)
+    ends = downstream({"flows": flows}, valves)
+    # (and what its valves drain: a roster the calls take from is lower after each call, so it too may only echo the
+    # decisions; the test, as for what they fill, is whether the decisions predict it better after than before)
+    drains = {flows[v]["from"] for v in valves if flows[v]["from"]}
+    return {"src": src, "sp": sp, "own": own, "ends": ends | drains, "fills": ends, "drains": drains}
 
 
 def _best(acts: list[dict], fits: dict, avoid: set | None = None, read: set | None = None) -> tuple | None:
