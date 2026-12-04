@@ -10,7 +10,7 @@ from pathlib import Path
 from .load import Where
 
 BUILTIN = ("onoff", "compare", "proportional", "limit", "delay", "schedule", "lookup", "select", "expr", "timer",
-           "counter", "alarm", "budget", "filter", "difference", "sample", "judge", "integral",
+           "counter", "alarm", "error-budget", "filter", "difference", "sample", "judge", "integral",
            "anneal", "cusum")   # judge: ergostat's judge of changes to the model (SPEC §12e), on the program rung
 MACHINE = ("program", "ai", "person", "external", "emit")   # emit: an event rule, run by ergostat (SPEC §9.3)
 FORMATS = ("image", "markdown", "code", "text", "json", "claude-session")   # how a file an item names is shown
@@ -258,7 +258,7 @@ BUDGET_MEASURES = {                # the day's AI budget (SPEC §9.9): what runs
 BUDGET_MOST = 10000.0             # the ceiling on budget.daily, in dollars
 ERRORS = re.compile(r"^ergostat\.errors\.(level|left)@([a-z0-9][a-z0-9-]{0,63})$")   # an error budget block's (SPEC §9.2)
 ERRORS_MEASURES = {
-    "ergostat.errors.level@BLOCK": "the check level an error budget block (type: budget) set, 0 the lightest",
+    "ergostat.errors.level@BLOCK": "the check level an error budget block (type: error-budget) set, 0 the lightest",
     "ergostat.errors.left@BLOCK": "the regressions its budget still allows over its window (below 0: overspent)",
 }
 

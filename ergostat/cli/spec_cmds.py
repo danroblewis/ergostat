@@ -286,7 +286,7 @@ def migrate_queries(args) -> int:
     (modelquery/migrate.py): the model's own files (its dashboards), or with ``--shipped`` ergostat's designs, presets
     and templates. A dry run unless ``--write``; a rewrite is written only once this ergostat's engine speaks the new
     words. The model's own files also have their old block forms rewritten: ``type: program`` with ``emit:`` and no
-    ``run:`` as ``type: emit`` (spec/emitblock.py)."""
+    ``run:`` as ``type: emit``, ``type: budget`` as ``type: error-budget`` (spec/emitblock.py)."""
     from ..modelquery import migrate as mg
     if not args.migrate_queries:
         print("--shipped and --write go with --migrate-queries", file=sys.stderr)
@@ -319,14 +319,14 @@ def migrate_queries(args) -> int:
             {"file": str(x.file), "written": x.written, "why_not": x.why_not, "panels": [
                 {"path": list(r.path[1:]), "name": r.title, "rules": r.rules, "left": r.why, "query": r.query}
                 for r in x.rewrites]} for x in panels], "blocks": [
-            {"block": x.block, "file": str(x.file), "line": x.line, "old": "type: program", "new": "type: emit",
+            {"block": x.block, "file": str(x.file), "line": x.line, "old": f"type: {x.old}", "new": f"type: {x.new}",
              "written": x.written, "why_not": x.why_not or None} for x in olds]}) or 0
-    for x in olds:                                        # the old block forms (an emit block: type: emit)
+    for x in olds:                                        # the old block forms (type: emit, type: error-budget)
         try:
             at = Path(x.file).resolve().relative_to(root.resolve())
         except ValueError:
             at = x.file
-        print(f"{at}:{x.line}  block {x.block}: an emit block", "  - type: program", "  + type: emit", sep="\n")
+        print(f"{at}:{x.line}  block {x.block}: {x.what}", f"  - type: {x.old}", f"  + type: {x.new}", sep="\n")
         if x.why_not:
             print(f"    ({x.why_not})")
     if olds:

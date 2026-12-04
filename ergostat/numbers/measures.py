@@ -148,8 +148,8 @@ def errors(p, block: str, which: str) -> float | None:
     ``block/NAME/left``); None with no reading yet. A name that is not such a block is an error, never a number."""
     spec = getattr(p.model, "spec", None)
     b = spec.blocks.get(block) if spec is not None else None
-    if b is None or b.type != "budget":
-        raise MeasureError(f"no error budget block {block!r} (a block of type: budget)")
+    if b is None or b.type != "error-budget":
+        raise MeasureError(f"no error budget block {block!r} (a block of type: error-budget)")
     got = p.measurements.latest(f"block/{block}" + ("/left" if which == "left" else ""))
     return float(got[1]) if got else None
 

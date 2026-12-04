@@ -101,7 +101,7 @@ def every_pass(b: Block) -> bool:
     ``until`` other than its goal). The others are functions of their inputs and of their own last output, which a
     step with the same inputs keeps: stepped when what they read changed."""
     p = b.params
-    return b.type in ("delay", "timer", "schedule", "budget") or \
+    return b.type in ("delay", "timer", "schedule", "error-budget") or \
         (b.type == "onoff" and bool(p.get("min-on") or p.get("min-off") or p.get("until"))) or \
         (b.type == "alarm" and bool(p.get("for"))) or (b.type == "counter" and bool(p.get("reset"))) or \
         (b.type == "limit" and p.get("rate") is not None)
@@ -693,7 +693,7 @@ class Engine:
             blk, key = self.builtins[name], f"block.{name}"
             before = self.signals.get(key)
             get, mode = self.get, self.stale_mode(blk.b)
-            if blk.b.type == "budget":                      # an error budget: a stale reading is no reading, never held
+            if blk.b.type == "error-budget":                      # an error budget: a stale reading is no reading, never held
                 get, mode = self.fresh_only(blk.b, now), None
             if mode == "hold":                              # a stale input: it keeps its output
                 continue

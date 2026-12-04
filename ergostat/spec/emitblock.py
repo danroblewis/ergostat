@@ -210,9 +210,18 @@ def line(em: Emitter, ctx: dict, now: float, trace: dict | None = None) -> list[
     return [json.dumps(got, default=str)] if got is not None else []
 
 
-# ---- the old form's migration: ``type: program`` with ``emit:`` and no ``run:`` → ``type: emit``
+# ---- the old forms' migration: ``type: program`` with ``emit:`` and no ``run:`` → ``type: emit``; the built-in
+# ``type: budget`` → ``type: error-budget`` (docs/proposals/block-type-names.md §7)
 
-TYPE_PROGRAM = re.compile(r"(\btype:\s*)(['\"]?)program\2(?=\s*(?:[,}#]|$))")
+OLD_TYPES = {"emit-block-type": ("program", "emit", "an emit block"),
+             "budget-block-type": ("budget", "error-budget", "an error budget")}   # check's note → (old, new, what)
+
+
+def type_word(word: str) -> re.Pattern:
+    return re.compile(r"(\btype:\s*)(['\"]?)" + re.escape(word) + r"\2(?=\s*(?:[,}#]|$))")
+
+
+TYPE_PROGRAM = type_word("program")
 
 
 @dataclass
@@ -224,16 +233,20 @@ class OldForm:
     line: int
     written: bool = False
     why_not: str = ""
+    old: str = "program"
+    new: str = "emit"
+    what: str = "an emit block"
 
 
 def old_forms(problems) -> list[OldForm]:
-    """The blocks ``check`` noted as the old form (``emit-block-type``), where their ``type:`` is written."""
-    return [OldForm(p.about.removeprefix("block."), p.where.file, p.where.line) for p in problems
-            if p.code == "emit-block-type" and p.where is not None]
+    """The blocks ``check`` noted as an old form (``emit-block-type``, ``budget-block-type``), where their ``type:`` is
+    written."""
+    return [OldForm(p.about.removeprefix("block."), p.where.file, p.where.line, False, "", *OLD_TYPES[p.code])
+            for p in problems if p.code in OLD_TYPES and p.where is not None]
 
 
 def migrate(found: list[OldForm], files, write: bool = False) -> list[OldForm]:
-    """Each old form's ``type: program`` rewritten as ``type: emit`` on its line, in ``files`` only (the model's own,
+    """Each old form's ``type: program`` rewritten as ``type: emit`` (``budget`` as ``error-budget``) on its line, in ``files`` only (the model's own,
     never a template it uses); with ``write``, the files written."""
     from pathlib import Path
     mine = {Path(f).resolve() for f in files}
@@ -247,9 +260,9 @@ def migrate(found: list[OldForm], files, write: bool = False) -> list[OldForm]:
             texts[f] = f.read_text(encoding="utf-8").split("\n")
         lines = texts[f]
         i = x.line - 1
-        got = TYPE_PROGRAM.subn(r"\1\2emit\2", lines[i], count=1) if 0 <= i < len(lines) else (None, 0)
+        got = type_word(x.old).subn(r"\g<1>\g<2>" + x.new + r"\g<2>", lines[i], count=1) if 0 <= i < len(lines) else (None, 0)
         if not got[1]:
-            x.why_not = "its type: is not written as type: program on one line: rewrite it by hand"
+            x.why_not = f"its type: is not written as type: {x.old} on one line: rewrite it by hand"
             continue
         lines[i] = got[0]
         x.written = write

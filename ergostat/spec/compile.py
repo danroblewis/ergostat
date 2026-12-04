@@ -144,7 +144,7 @@ TYPE_KEYS = {
     "timer": {"after"},
     "counter": {"reset"},
     "alarm": {"above", "below", "for"},
-    "budget": {"budget", "levels", "healthy", "hold"},
+    "error-budget": {"budget", "levels", "healthy", "hold"},
     "filter": {"each", "last", "alpha"},
     "difference": {"each", "lag"},
     "sample": {"each"},
@@ -154,7 +154,7 @@ TYPE_KEYS = {
 }
 NEEDS = {"program": ["run"], "emit": ["emit"], "ai": ["prompt"], "person": ["ask"], "onoff": ["goal"], "proportional": ["goal", "gain"],
          "delay": ["delay"], "schedule": ["table"], "lookup": ["table"], "select": ["pick"], "expr": ["expr"],
-         "timer": ["after"], "budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"],
+         "timer": ["after"], "error-budget": ["budget", "levels", "in"], "integral": ["goal", "gain", "out"],
          "anneal": ["cool", "out"], "cusum": ["goal", "threshold"]}
 BUDGET_MOST, LEVELS_MOST = 1e6, 10                   # a budget's regressions allowed, and its levels, at most
 ONE_INPUT = ("compare", "limit", "delay", "lookup", "timer", "counter", "alarm", "filter", "difference", "sample")
@@ -2449,6 +2449,11 @@ class Compiler:
 
     def block(self, name: str, m: Map, what: str) -> Block | None:
         t = m.get("type")
+        if t == "budget":                                 # the old name, still read (docs/proposals/block-type-names.md §7)
+            t = "error-budget"
+            self.problems.append(Problem("note", f"{what}: write type: error-budget (a budget is what the AI may spend; "
+                                         f"this one is an error budget; ergostat check --migrate-queries --write "
+                                         f"rewrites it)", m.at("type") or m.where, "budget-block-type", f"block.{name}"))
         if t not in TYPE_KEYS:
             self.err(f"{what}.type: one of {', '.join(BUILTIN)} (built in) or {', '.join(MACHINE)}"
                      + (f"; it says {t!r}" if t is not None else ""), m.at("type") or m.where, "bad-type")
@@ -2555,7 +2560,7 @@ class Compiler:
             gates.sampled_keys(self, m, what, t, params)
         if t == "select" and m.get("pick") not in (None, "min", "max", "first"):
             self.err(f"{what}.pick: min, max or first", m.at("pick"), "bad-pick")
-        if t == "budget":
+        if t == "error-budget":
             self.budget_block(m, what, params)
         if t == "program" and "metrics" in m:            # a collector's metric samples (SPEC §6, *Metric samples*)
             params["metrics"] = self.metrics(m, what)

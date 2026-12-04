@@ -37,7 +37,7 @@ auxiliaries:
     sensor: {builtin: ergostat.errors.left@eb, every: 1m}
 blocks:
   eb:
-    type: budget
+    type: error-budget
     in: {spent: auxiliary.escapes%s}
     budget: 4
     levels: [light, standard, full]
@@ -241,7 +241,7 @@ def test_the_factory_declares_its_error_budget_on_the_verification_lane():
     assert not [x for x in problems if x.level == "error"], [x for x in problems if x.level == "error"][:5]
     spec = mdl.load(root).spec
     b = spec.blocks["error-budget"]
-    assert b.type == "budget" and str(b.inputs["retroactive"]) == "auxiliary.verify-retroactive"
+    assert b.type == "error-budget" and str(b.inputs["retroactive"]) == "auxiliary.verify-retroactive"
     assert str(b.inputs["spent"]) == "auxiliary.verify-escapes"
     refs = textwrap.dedent((root / "dev" / "model" / "landing.yaml").read_text())
     assert "auxiliary.error-budget-left, auxiliary.check-level |" in refs
@@ -269,3 +269,21 @@ def test_the_factory_s_retroactive_reading_is_on_only_while_the_lane_finds_and_r
     (run / "verify.json").unlink()
     monkeypatch.setattr(v, "verified", lambda repo: "")
     assert v.retroactive(on, tmp_path) is False                                 # no verified commit to bisect from
+
+
+def test_the_old_name_type_budget_is_read_noted_and_migrated(tmp_path):
+    """docs/proposals/block-type-names.md §7: a budget is what the AI may spend; this block is an error budget. The old
+    ``type: budget`` is the same block, with a note, and ``check --migrate-queries --write`` rewrites its line."""
+    from ergostat.cli import main
+    old = MODEL.replace("type: error-budget", "type: budget") % ""
+    (tmp_path / "ergostat.yaml").write_text(old)
+    spec, ps = read(tmp_path / "ergostat.yaml")
+    assert spec.blocks["eb"].type == "error-budget" and not [p for p in ps if p.level == "error"]
+    assert [p.code for p in ps if p.about == "block.eb" and p.code == "budget-block-type"] == ["budget-block-type"]
+    assert main(["-C", str(tmp_path), "check", "--migrate-queries"]) == 0           # a dry run: shown, not written
+    assert "type: budget" in (tmp_path / "ergostat.yaml").read_text()
+    assert main(["-C", str(tmp_path), "check", "--migrate-queries", "--write"]) == 0
+    text = (tmp_path / "ergostat.yaml").read_text()
+    assert "    type: error-budget\n" in text and "type: budget" not in text
+    _, ps = read(tmp_path / "ergostat.yaml")
+    assert not [p for p in ps if p.code == "budget-block-type"]

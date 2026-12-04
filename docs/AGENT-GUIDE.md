@@ -1801,6 +1801,7 @@ blocks:
 |---|---|---|
 | Many stocks, each with only an outflow to a cloud | Each state modelled on its own; moves between states drawn as leaving the system | Chain the flows: `from:` the earlier state's stock, `to:` the later one's |
 | A block with `type: program`, `emit:` and no `run:` (the note `emit-block-type`), or one that runs a script only to print one event made from what started it | A block that only says an event is an event rule, not a program: a reader looks for the program and finds none | Write it `type: emit` (with `emit:`, no `run:`); `ergostat check --migrate-queries --write` rewrites the old form |
+| A block with `type: budget` (the note `budget-block-type`) | A budget is what the AI may spend; this block sets a check level from an error budget | Write it `type: error-budget`; `ergostat check --migrate-queries --write` rewrites the old name |
 | Many feedback loops that share nothing | Same cause: the stocks they hold are not connected | Chain the stocks; each step's loop then shares the chain |
 | Loops with no visible way work arrives | No collector; items appear by hand | Add the collector block that polls the source |
 | An empty Blocks view; blocks drawn with nothing attached | Blocks without `out: flow.NAME` | Give each block the flow its work moves |

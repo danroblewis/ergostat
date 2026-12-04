@@ -755,7 +755,7 @@ class Cusum(Builtin):
 
 TYPES = {"onoff": OnOff, "compare": Compare, "proportional": Proportional, "limit": Limit, "delay": Delay,
          "schedule": Schedule, "lookup": Lookup, "select": Select, "expr": Expr, "timer": Timer, "counter": Counter,
-         "alarm": Alarm, "budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled,
+         "alarm": Alarm, "error-budget": Budget, "filter": Sampled, "difference": Sampled, "sample": Sampled,
          "integral": Integral, "anneal": Anneal, "cusum": Cusum}
 
 

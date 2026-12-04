@@ -5479,7 +5479,7 @@ after readings land, after a run ends, and every second (the clock's pass):
   what changed (in the built-ins' order, as always), and the machine blocks commanded by what changed, whose stocks or
   goals have a new reading, or whose run ended. The first pass after ergostat starts or the model changes works out
   everything. Built-ins whose output can move with time alone step at every pass: every `delay`, `timer`, `schedule`
-  and `budget`, an `onoff` with `min-on`, `min-off` or `until`, an `alarm` with `for`, a `counter` with `reset`, a `limit`
+  and `error-budget`, an `onoff` with `min-on`, `min-off` or `until`, an `alarm` with `for`, a `counter` with `reset`, a `limit`
   with a `rate`.
 - What only time makes due is seen at the clock's pass: a block paced by `every` whose pace has run out starts at the
   next whole second, as does a block a step test stops holding.
@@ -6026,7 +6026,7 @@ which.
 | `timer` | one signal | 1 once it has been nonzero this long | `after` |
 | `counter` | one signal | how many times it became nonzero | `reset` (a duration) |
 | `alarm` | one signal | raises an alarm while out of bounds (`for` that long): one line in *needs attention*, and "alarm raised" on its block in the Blocks view (cleared when it fails or its input is unknown); a command or query sensor it reads is read on a pool of its own, never on the sensor pool it may watch | `above`, `below`, `for` |
-| `budget` | `spent` and, optionally, `retroactive` (`in:` a map) | a check level, 0 (the lightest) to the strictest, set by an error budget (below) | `budget`, `levels`, `healthy` (default 0.5), `hold` (default 1d) |
+| `error-budget` | `spent` and, optionally, `retroactive` (`in:` a map) | a check level, 0 (the lightest) to the strictest, set by an error budget (below; the old name `type: budget` is still read, with a note, `budget-block-type`, and `ergostat check --migrate-queries --write` rewrites it) | `budget`, `levels`, `healthy` (default 0.5), `hold` (default 1d) |
 | `filter` | one signal | the mean of its last `last` samples, or a level moved `alpha` of the way to each sample | `each` (when it samples), `last` or `alpha` |
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
@@ -6101,7 +6101,7 @@ blocks): "raised since" on the attention row is the raise's own time, and an eng
 open raising (no second `alarm.raised`) or clears it on its first pass. The attention row and the Blocks view's
 "alarm raised" mark link to the raising's object. Nothing acknowledges an alarm: ergostat has no acknowledgement.
 
-**An error budget** (`type: budget`) is a control loop on how much checking a change gets. `budget` is the regressions
+**An error budget** (`type: error-budget`) is a control loop on how much checking a change gets. `budget` is the regressions
 allowed over a window (over 0, at most 10⁶); `spent` reads how many reached the work over that window (a sensor's
 count: the window is the sensor's). `levels` names the check levels, 2 to 10, the lightest first; what each level
 checks is the model's own (the blocks that read it decide). The output is the level's number, and it starts at the
@@ -8936,7 +8936,7 @@ Everything ergostat owns here is named `ergostat.`, so it never collides with a 
 | `ergostat.model.open-findings` | What `ergostat check` finds, errors aside |
 | `ergostat.cost.usd`, `.tokens`, `.cpu`, `.memory`, `.runs` | What the runs cost over the last day (or `-hour`), every block's or `@BLOCK`'s (section 9.1) |
 | `ergostat.budget.left` | Dollars of `budget.daily` left over the trailing 24 h: daily less spent less reserved. No value when no `budget:` is declared or the record cannot be read (section 9.9) |
-| `ergostat.errors.level@BLOCK`, `ergostat.errors.left@BLOCK` | An error budget block's check level, and the regressions its budget still allows, as the engine last wrote them (`block/BLOCK`, `block/BLOCK/left`; section 9.2). No value before its first pass; an error when BLOCK is not a `budget` block |
+| `ergostat.errors.level@BLOCK`, `ergostat.errors.left@BLOCK` | An error budget block's check level, and the regressions its budget still allows, as the engine last wrote them (`block/BLOCK`, `block/BLOCK/left`; section 9.2). No value before its first pass; an error when BLOCK is not an `error-budget` block |
 
 A measure's reference is `ergostat.model.NAME`: it reads beside `stock.x`, `flow.x` and `auxiliary.x`, and is
 never one of them (a project's names have no dots). It is read by a sensor, `builtin: ergostat.model.fit`
