@@ -13,31 +13,58 @@ from bisect import bisect_right
 LEAST_STATES = 2                 # a projection with fewer distinct states holds no stock (it is about no change)
 CLOCK = 300.0                    # the time scale the thresholds in seconds were set for: work that waits minutes
 LEAST_EXITS = 10                 # exits from a state before its dwell says anything of the record's time scale
+LEFT = 0.2                       # a state left by fewer of its entries than this is an end, not a stay
 SCALE_MIN = 0.01                 # the record's clock read at most this many times faster than ``CLOCK``
 
 
 def dwell_scale(projections: list[dict], cut: float) -> tuple[float, float | None]:
     """The record's own time scale against the one dyninfer's thresholds in seconds assume (``CLOCK``): the slowest
-    median dwell of a state its objects leave (``LEAST_EXITS`` exits at least, up to ``cut``), over ``CLOCK``, at most
+    median dwell of a state (``LEAST_EXITS`` stays at least, up to ``cut``), over ``CLOCK``, at most
     1. A render farm run ten times faster holds its renders 36 s, not six minutes: a state held under a minute is then
     still a stock, a valve's events follow its controller within a second, and its sensor's lags are seconds. A
     system whose slowest work waits minutes or longer keeps every threshold as it was (the scale is never above 1).
-    ``(scale, the slowest median dwell or None)``."""
+    ``(scale, the slowest median dwell or None)``.
+
+    Only a lifecycle's states say it: a state its objects come back to (half its entries or more a return: an
+    attribute log whose "state" is the kind of its last event, a Deployment read again by its metrics each minute, an
+    agent's busy and idle in turn) holds them only until the next of their events, of whatever kind, and is left out:
+    aws-sim's kinds of event a few seconds apart read its record 77 times faster than it is, and no valve was ever
+    near enough its controller's record to be its valve. A stay not over at the record's end counts as long as it has
+    lasted (a lower bound), in a state objects leave (a fifth of its entries left it at least: else an end, a finished
+    job's): the states objects stay in are the slow ones, and left out they read a record of pods
+    living hours by the seconds a pod waits to be registered as a target."""
     import statistics
     slowest = None
+    end = cut if cut is not None else max((xs[-1][0] for p in projections for xs in p["objects"].values() if xs),
+                                          default=None)
     for p in projections:
         stays: dict[str, list[float]] = {}
+        open_: dict[str, list[float]] = {}
+        entries: dict[str, int] = {}
+        returns: dict[str, int] = {}
         for xs in p["objects"].values():
             if not xs:
                 continue
             since, cur = xs[0][0], xs[0][1]
+            seen = {cur}
+            entries[cur] = entries.get(cur, 0) + 1
             for u, s2, _ in xs[1:]:
                 if u > cut:
                     break
                 if s2 != cur:                       # (left the state it entered at ``since``)
                     stays.setdefault(cur, []).append(u - since)
                     since, cur = u, s2
-        for s, v in stays.items():
+                    entries[cur] = entries.get(cur, 0) + 1
+                    if cur in seen:
+                        returns[cur] = returns.get(cur, 0) + 1
+                    seen.add(cur)
+            if end is not None and since <= end:   # (still in it: held at least this long, a stay not yet over)
+                open_.setdefault(cur, []).append(end - since)
+        for s in set(stays) | set(open_):
+            left = stays.get(s) or []
+            if returns.get(s, 0) >= 0.5 * entries.get(s, 1) or len(left) < LEFT * entries.get(s, 1):
+                continue                            # (one returned to, or an end its objects stay in: no time scale)
+            v = left + (open_.get(s) or [])
             if len(v) >= LEAST_EXITS:
                 m = statistics.median(v)
                 slowest = m if slowest is None or m > slowest else slowest

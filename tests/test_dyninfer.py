@@ -174,3 +174,24 @@ def test_bounded_state_on_a_long_record():
     m = dyninfer.infer(events, ps, cut)
     g = laws.Grid(m["record"], m, 60.0)
     assert g.ntrain - g.lo <= laws.MOST
+
+
+def test_the_records_clock_is_read_from_lifecycles_not_kinds_of_event_nor_short_stays_alone():
+    """aws-sim replayed (2026-12-04): its record was read 77 times faster than it is (scale 0.013), so no valve was ever
+    near enough its controller's record: a Deployment's "states" (the kinds of its last event, read again every few
+    seconds) and a pod's seconds before its target registered set the clock, while the targets it then stays in for
+    hours were left out, not over yet. A state its objects return to says nothing of the clock, and a stay not over
+    counts as long as it has lasted, in a state objects leave (never an end, a finished job)."""
+    from ergostat.numbers.dyninfer.record import dwell_scale
+    t0, objs = 1.7e9, {}
+    for k in range(40):                                  # a kind-log: metrics / deployment / metrics ... seconds apart
+        objs[f"d{k}"] = [(t0 + 2 * i, "metrics" if i % 2 else "deployment", f"e{k}-{i}") for i in range(30)]
+    pods = {}
+    for k in range(20):                                  # a pod 4 s, then a target for good (half of them gone by 1800)
+        t = t0 + 30 * k
+        pods[f"p{k}"] = [(t, "pod", f"a{k}"), (t + 4, "target", f"b{k}")] + ([(t + 1200, "gone", f"c{k}")] if k % 2 else [])
+    cut = t0 + 3600
+    scale, slowest = dwell_scale([{"objects": objs}, {"objects": pods}], cut)
+    assert scale == 1.0 and slowest and slowest > 300, (scale, slowest)
+    scale, slowest = dwell_scale([{"objects": objs}], cut)
+    assert (scale, slowest) == (1.0, None)
