@@ -3514,6 +3514,33 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | tunables desk | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 172,
+    "of": "tunables",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "part",
+     "key",
+     "value",
+     "type",
+     "move",
+     "said"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | tunables desk | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | where kind = block and name = $agent | compared | where agreed = disagreed",
    "kind": "runs",
    "today": {

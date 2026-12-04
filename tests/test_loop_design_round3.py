@@ -5,6 +5,7 @@ canonical loop of a stock fed through a supply line, and the stockroom example w
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,8 @@ import yaml
 
 from ergostat.loopdesign import file as F
 from ergostat.loopdesign import moves as M
-from ergostat.loopdesign import reduce as R
+from ergostat.loopdesign import record as RC  # noqa: F401
+from ergostat.loopdesign import reduce as RD
 from ergostat.loopdesign import scores as S
 from ergostat.loopdesign import test as T
 from ergostat.spec import blocks as bl
@@ -137,7 +139,7 @@ STOCKROOM = ROOT / "examples" / "loop-design-stockroom" / "ergostat.yaml"
 def _stockroom() -> dict:
     got = compile_text(STOCKROOM.read_text())
     assert not got.errors, got.errors
-    d, notes = R.canonical("s", got.spec, "in-stock")
+    d, notes = RD.canonical("s", got.spec, "in-stock")
     return d, notes
 
 
@@ -175,3 +177,69 @@ def test_the_stockroom_walk_each_part_plainly_helps():
         missed.append(tried(d)["missed"]["value"])
     assert all(b < a for a, b in zip(missed, missed[1:])), missed
     assert missed[-1] < 0.05
+
+
+# ---- the page: a move typed (move: $move), a part's numbers (tunables), completion
+
+from tests.test_loop_design_query import ask, live  # noqa: E402,F401  (the example's project with tonight at step 1)
+
+
+def _rows(got: dict) -> list[dict]:
+    cols = [c["name"] for c in got["columns"]]
+    return [dict(zip(cols, r)) for r in got["rows"]]
+
+
+def test_a_move_typed_is_tried_first_among_the_next_moves_with_make_and_completions(live):  # noqa: F811
+    got = ask(live, {"text": "all | candidates | as table", "design": "tonight", "move": "$move",
+                     "vars": {"move": ["add-cascade "]}})["0"]
+    rows = _rows(got)
+    assert rows[0]["move"] == "add-cascade (typed)" and rows[0]["verbs"] == ["make"] and rows[0]["verdict"]
+    assert rows[0]["id"] == "tonight|add-cascade"
+    assert any(c["text"] == "add-cascade on=process" for c in got["complete"])
+    bad = _rows(ask(live, {"text": "all | candidates | as table", "design": "tonight", "move": "remove reviewer"})["0"])
+    assert bad[0]["verdict"] == "refused" and "valve" in bad[0]["verdict_said"] and bad[0]["verbs"] == []
+
+
+def test_a_preview_draws_the_design_after_the_move_and_the_step_shown_lighter(live):  # noqa: F811
+    got = ask(live, {"text": "all | simulate | show y | as series", "design": "tonight", "move": "tune desk.gain=3"},
+              {"text": "all | simulate before | show y | as series", "design": "tonight", "move": "tune desk.gain=3"},
+              {"text": "all | definition | show shown, said, verdict | as document", "design": "tonight",
+               "move": "tune desk.gain=3"},
+              {"text": "all | as control", "design": "tonight", "move": "add-integral desk"},
+              {"text": "all | simulate steps | as series", "design": "tonight", "move": "tune desk.gain=3"})
+    assert got["1"]["series"][0]["name"].endswith("now (step 1)")
+    assert got["0"]["series"][0]["values"] != got["1"]["series"][0]["values"]
+    head = got["2"]
+    text = json.dumps(head)
+    assert "a preview of tune desk.gain=3" in text and "not recorded until Make" in text
+    assert "desk-i" in json.dumps(got["3"])                  # (the integral drawn before it is made)
+    assert got["4"]["series"][-2]["name"].startswith("preview: ")
+    assert len(RC.steps_of(live.p, "tonight")) == 2           # (nothing recorded)
+
+
+def test_tunables_lists_a_blocks_numbers_with_the_move_that_sets_each(live):  # noqa: F811
+    rows = _rows(ask(live, {"text": "all | tunables desk | as table", "design": "tonight"})["0"])
+    assert {r["key"] for r in rows} >= {"gain", "max"} and all(r["part"] == "desk" for r in rows)
+    g = next(r for r in rows if r["key"] == "gain")
+    assert g["value"] == 8 and g["move"] == "tune desk.gain={}"
+
+
+def test_a_clicked_block_offers_its_removal_or_says_why_not(live):  # noqa: F811
+    rows = _rows(ask(live, {"text": "all | candidates reviewer | as table", "design": "tonight"})["0"])
+    r = next(r for r in rows if r["move"] == "remove reviewer")
+    assert r["verdict"] == "refused" and "valve" in r["verdict_said"]
+
+
+def test_completion_names_moves_then_parts():
+    d = copy.deepcopy(CANON)
+    assert ("add-cascade ", M.USAGE["add-cascade"]) in M.complete(d, "add-c")
+    assert any(t == "tune desk.gain=2" for t, _ in M.complete(d, "tune d"))
+    assert any(t.startswith("dead-time reviewer=") for t, _ in M.complete(d, "dead-time "))
+
+
+def test_two_second_sensors_are_both_drawn_nested_the_first_mixed_nearest_the_sensor():
+    from ergostat.loopdesign.drawing import sensor_of
+    d = made(copy.deepcopy(CANON), "add-sensor arrivals mix=sum weight=0.5", "add-sensor served mix=sum weight=-0.5")
+    sn = sensor_of(d, "queue-short")
+    assert [m["with"] for m in sn["mixes"]] == ["served", "arrivals"] and sn["mix"] == sn["mixes"][0]
+    assert sn["read"] == "stock.queue" and sn["mixes"][0]["sign"] == "-"

@@ -16,7 +16,7 @@ DRAWN = {"kind", "role", "unit", "name", "href", "group"}   # how a query's answ
 #                                            kind, level, rate or count; its response role, r, y, e or u; its unit; its
 #                                            name; a counted stat tile's link and group), never sent
 ENTRY = {"id", "preset", *SOURCES, "source", "text", "params", "vars", "agg", "hidden", *PARAMS, *DRAWN,
-         "design", "version"}         # (design, version: a model query asked of a loop design at a step, loopdesign/page.py)
+         "design", "version", "move"}         # (design, version: a model query asked of a loop design at a step, loopdesign/page.py)
 TEXTS = (*SOURCES, "events", "ergostat")   # a source whose query is text in its own language (the rest: a generator's)
 
 
@@ -89,7 +89,7 @@ def expand(v) -> list[dict]:
         if src:
             out.append({"id": str(e.get("id", i)), "source": src[0], "text": str(e[src[0]]), "params": words,
                         **({"agg": e["agg"]} if src[0] == "model" and e.get("agg") is not None else {}),
-                        **({k: str(e[k]) for k in ("design", "version") if src[0] == "model" and e.get(k) is not None})})
+                        **({k: str(e[k]) for k in ("design", "version", "move") if src[0] == "model" and e.get(k) is not None})})
         elif e.get("source") is not None:
             out.append({"id": str(e.get("id", i)), "source": e["source"], "text": e.get("text"), "params": words,
                         **({"vars": e["vars"]} if e.get("vars") is not None else {})})

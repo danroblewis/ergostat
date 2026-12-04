@@ -819,6 +819,47 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
         server.server_close()
 
 
+def test_a_loop_design_s_typed_move_and_number_field_preview_then_make(browser, tmp_path):
+    """Loop design round 3, hands-on: a move typed in 4's line is tried first (its verdict, Make) and the page drawn as
+    the design would be (a preview, nothing recorded); a number changed in 1b does the same; Make records it."""
+    from ergostat.loopdesign import record as R
+    d = tmp_path / "desk"
+    shutil.copytree(ROOT / "examples" / "loop-design", d, ignore=shutil.ignore_patterns("loop-designs"))
+    p = Project(mdl.load(d))
+    R.new(p, "tonight", "queue-short")
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/item/ergostat.loop-design/tonight")
+        line = pg.locator("input[data-typed-move]")
+        line.wait_for(timeout=WAIT)
+        line.fill("add-cas")
+        pg.wait_for_selector("[data-next-word]", timeout=WAIT)              # completion: Tab takes the first
+        line.fill("add-integral desk")
+        pg.wait_for_selector("text=add-integral desk (typed)", timeout=WAIT)
+        pg.wait_for_selector("text=a preview of add-integral desk", timeout=WAIT)   # the head says it is a preview
+        pg.wait_for_selector("g.lr-integral", timeout=WAIT)                 # the loop drawn with the integral in it
+        assert len(R.steps_of(p, "tonight")) == 1                           # nothing recorded
+        line.fill("")
+        pg.wait_for_selector("text=a preview of", state="detached", timeout=WAIT)
+        field = pg.locator("input.cell-edit[data-edit='tune desk.gain={}']")
+        field.fill("5")
+        pg.wait_for_selector("text=tune desk.gain=5 (typed)", timeout=WAIT)
+        row = pg.locator("article[data-panel='next'] tr", has_text="tune desk.gain=5 (typed)")
+        row.locator('button[data-answer="make"]').click()
+        for _ in range(50):
+            if len(R.steps_of(p, "tonight")) == 2:
+                break
+            pg.wait_for_timeout(100)
+        assert R.steps_of(p, "tonight")[-1]["said"].startswith("raised desk's gain from 2 to 5")
+        pg.wait_for_selector("text=step 1, the newest", timeout=WAIT)
+        assert "var-move" not in pg.url                                     # made: the move let go
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_path):
     """The loop design's pages (current.json's ergostat.loop-design list and item dashboards): the design's loop, its
     scores, its test over elapsed time with the step before in a light ink, the candidates with Make, its steps."""

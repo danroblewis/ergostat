@@ -106,6 +106,9 @@ export interface ColumnDef {
   /** B3 with a panel (the Bible's dialogs): the cell a link that opens the panel of this id on the row's page (its id
    *  and kind, as B1 builds it) beside this page; Cmd, Ctrl or Shift click goes to that page; the row still navigates */
   beside?: string;
+  /** edit (a loop design's number field): the dashboard variable a changed number sets (none: move), and the row's
+   *  column holding the move it is typed into, `{}` where the number goes (none: move) */
+  set?: string; move?: string;
 }
 /** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
 const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
@@ -129,11 +132,44 @@ export function inUnit(v: number, unit?: string): string {
 }
 
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
-  "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
+  "rung", "code", "json", "sparkline", "actions", "indicator", "edit"] as const;
 
 /** What a cell may need beyond its row: the panel's other answers (a sparkline's `from`, matched on `join`), and the
  *  action set its buttons answer through (C1's actions: the Bible's *actions are not queries*). */
 export interface CellContext { answers?: Map<string, Result>; join?: string; answer?: string; answered?: () => void }
+
+/** C1's `edit` (a loop design's number field, built as a prototype ahead of approval, owner's instruction
+ *  2026-12-04; docs/bible/proposals/loop-design.md section 10): the cell's number in a small field; a number changed
+ *  sets the dashboard variable `set` (move) to the row's move with the number in it (`tune desk.gain={}`), so every
+ *  panel bound to it draws the design as it would be (a preview), recorded only by Make. Its own value again lets go. */
+function NumberEdit({ v, c, row }: { v: unknown; c: ColumnDef; row: Row }) {
+  const scope = useScope();
+  const name = c.set || "move";
+  const template = String(row[c.move || "move"] ?? "");
+  const was = v == null || v === "" ? "" : String(v);
+  const chosen = scope.chosen(name);
+  const mine = chosen != null && template && chosen.startsWith(template.split("{}")[0]) ? chosen.slice(template.split("{}")[0].length) : null;
+  const [text, setText] = useState(mine ?? was);
+  const sent = useRef<string | null>(mine);
+  useEffect(() => { if (mine !== sent.current) { sent.current = mine; setText(mine ?? was); } }, [mine, was]);
+  useEffect(() => {
+    if ((sent.current ?? was) === text) return;
+    const t = window.setTimeout(() => {
+      const n = text.trim();
+      const next = !n || n === was || !Number.isFinite(Number(n)) ? null : template.replace("{}", n);
+      sent.current = next == null ? null : n;
+      scope.set(name, next);
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!template.includes("{}")) return was;
+  return (
+    <input type="number" className="cell-edit" step="any" value={text} data-edit={template}
+      aria-label={`${String(row.said ?? c.title ?? c.name)}: a number, tried before Make`}
+      title={`Changed: ${template.replace("{}", "N")}, tried on the test and drawn before it is made (Make in 4 records it)`}
+      onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} />
+  );
+}
 
 /** A row's number from an option: a number as it is, or the named column's. */
 const numOf = (x: unknown, row: Row): number | null => {
@@ -227,7 +263,7 @@ const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>
 };
 /** A variable an answer lets go of (its default again), by action set and verb: a loop design gone back to a step shows
  *  the newest step, which that step now is. */
-const LETS_GO: Record<string, Record<string, string>> = { "loop-design": { back: "version" } };
+const LETS_GO: Record<string, Record<string, string>> = { "loop-design": { back: "version", make: "move" } };
 const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed",
   make: "Made a step", back: "Went back" };
 
@@ -426,6 +462,7 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
     }
   }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
+  if (c.format === "edit") return <NumberEdit v={v} c={c} row={row} />;
   if (c.format === "sparkline") {
     const s = c.from ? joined(c, row, ctx) : sparkOf(v);
     const vs = s ? sparkBuckets(s, c.bucket) : null;

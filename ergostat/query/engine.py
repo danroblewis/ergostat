@@ -394,7 +394,7 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     kept = _kept(live)
     if q.design is not None:
         from ..loopdesign import page as ldp
-        ld, why = ldp.binding_of(p, q.design, q.version, values)
+        ld, why = ldp.binding_of(p, q.design, q.version, values, q.move)
         if ld is not None:
             try:
                 p, live = ldp.scratch(p, ld)
@@ -403,7 +403,7 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
         if ld is None:
             return {"id": q.id, "error": f"model: loop design: {why}", "read_log": False}
     key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version,
-           q.agg, q.draft, q.bare, (ld.name, ld.n) if ld is not None else None)
+           q.agg, q.draft, q.bare, (ld.name, ld.n, ld.typed) if ld is not None else None)
     if ld is not None:
         tok = ldp.bound.set(ld)
         try:

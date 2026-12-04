@@ -535,7 +535,7 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
   // with the sign before it); the loop's signs then multiply to −, balancing, as it is
   const oneIn = !row.v && !row.d && !others.length;                     // nothing but the controller's line into the stock: no sum there
   return (
-    <svg className={`lr${compact ? " lr-compact" : ""}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" data-goal={row.goal}
+    <svg className={`lr${compact ? " lr-compact" : ""}${row.design ? " lr-fit" : ""}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" data-goal={row.goal}
       aria-label={`The loop of ${row.goal}: ${row.keeps}${row.word && row.word !== "met" ? `, ${row.word}` : ""}`}>
       <g transform={lift ? `translate(0,${lift})` : undefined}>
       {/* r into the first sum, e to the controller */}
@@ -638,9 +638,10 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
           <Box x={xs} y={low - RB.H / 2} w={boxW(sen.mark)} mark={sen.mark} fn={sen.fn} part="sensor" heavy={marked("sensor")} word={marked("sensor") ? mark!.says : undefined}
             tone={marked("sensor") ? tone : null}
             cap={sen.name} sub={[sen.rung, sen.every].filter(Boolean).join(", ")} to={null} pick={pick} chosen={chosen} />
-          {sen.mix ? <Mixed mix={sen.mix} x={Math.round((cx1 + xs) / 2)} low={low} from={xs} to={cx1} pick={pick} chosen={chosen} />
+          {sen.mix ? <MixedChain mixes={sen.mixes?.length ? sen.mixes : [sen.mix]} low={low} from={xs} to={cx1} up={RB.Y + RB.SUM / 2}
+            pick={pick} chosen={chosen} />
             : <Wire pts={[[xs, low], [cx1, low], [cx1, RB.Y + RB.SUM / 2]]} />}
-          <Sig x={sen.mix ? Math.round(cx1 + ((cx1 + xs) / 2 - cx1) / 2) : Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}
+          <Sig x={sen.mix ? Math.round(cx1 + (xs - cx1) / (2 * ((sen.mixes?.length || 1) + 1))) : Math.round((cx1 + xs) / 2)} y={low - 8} sym="y" sub="m" show={values}
             value={row.ym?.value == null ? "none yet" : `${num(row.ym.value)} at ${clock(row.ym.at)}`}
             title={`yₘ, the sensor's reading: ${num(row.ym?.value)}${unit}${row.ym?.at ? `, read ${clock(row.ym.at)}` : ""}`} />
         </>
@@ -680,10 +681,31 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
   );
 }
 
+/** Second sensors mixed on the return path, the first mixed (onto the stock's reading) nearest the sensor and the
+ *  last nearest the first summer, each drawn by `Mixed`; the line from the last one up into the summer (`up`). */
+function MixedChain({ mixes, low, from, to, up, pick, chosen }: { mixes: any[]; low: number; from: number; to: number; up: number;
+  pick?: Pick; chosen?: string | null }) {
+  const k = mixes.length;
+  const at = mixes.map((_, i) => Math.round(to + ((from - to) * (k - i)) / (k + 1)));   // (mixes: outermost first)
+  return (
+    <g className="lr-mixes" data-mixes={k}>
+      {[...mixes].reverse().map((m, j) => {
+        const i = k - 1 - j;
+        return <Mixed key={m.name} mix={m} x={at[i]} low={low} from={j === 0 ? from : at[i + 1] - hwOf(mixes[i + 1])}
+          to={i === 0 ? to : null} up={up} pick={pick} chosen={chosen} />;
+      })}
+    </g>
+  );
+}
+
+const hwOf = (mix: any) => (mix.fn === "sum" ? RB.SUM / 2 : 22);
+
 /** A second sensor mixed on the return path: a summer with its signs (sum), else a small block saying how (mean, max,
- *  min); the second measurement from below. */
-function Mixed({ mix, x, low, from, to, pick, chosen }: { mix: any; x: number; low: number; from: number; to: number; pick?: Pick; chosen?: string | null }) {
-  const sum = mix.fn === "sum", hw = sum ? RB.SUM / 2 : 22;
+ *  min); the second measurement from below. `to`: the first summer's x, the line turning up into it (null: the next
+ *  mix's line goes on from here). */
+function Mixed({ mix, x, low, from, to, up = RB.Y + RB.SUM / 2, pick, chosen }: { mix: any; x: number; low: number; from: number;
+  to: number | null; up?: number; pick?: Pick; chosen?: string | null }) {
+  const sum = mix.fn === "sum", hw = hwOf(mix);
   const k = mix.weight === 1 ? "1" : `${mix.weight} h`, sy = low + 44;
   return (
     <g className="lr-mix" data-part={mix.name}>
@@ -697,7 +719,7 @@ function Mixed({ mix, x, low, from, to, pick, chosen }: { mix: any; x: number; l
       <Box x={x - RB.W / 2} y={sy} fn={`× ${k}`} part={mix.with} cap={`${mix.with}, measured`} sub="second sensor" to={null}
         pick={pick} chosen={chosen} />
       <Wire pts={[[x, sy], [x, low + (sum ? RB.SUM / 2 : 14)]]} />
-      <Wire pts={[[x - hw, low], [to, low], [to, RB.Y + RB.SUM / 2]]} />
+      {to != null && <Wire pts={[[x - hw, low], [to, low], [to, up]]} />}
     </g>
   );
 }
@@ -721,8 +743,9 @@ function innerLayout(b: any): any {
   const top = RB.Y - RB.H / 2;
   const iy = b.integral ? top + RB.H + 44 : 0;
   const back = Math.max((b.integral ? iy + RB.H : top + RB.H) + 44, ...nested.map((n: number) => n + 34)) + RB.H / 2;
-  const bottom = back + RB.H / 2 + 40;
-  return { w: pick + 14, sumC, ctl, wc, mids, items, valve, wv, dsC, proc, pick, iy, back, bottom };
+  const mixes = b.sensor?.mixes?.length || 0;       // (second sensors mixed inside the frame: their blocks under it)
+  const bottom = back + RB.H / 2 + 40 + (mixes ? 92 : 0);
+  return { w: Math.max(pick + 14, mixes ? sumC + (mixes + 1) * (RB.W + 36) + RB.W + 40 : 0), sumC, ctl, wc, mids, items, valve, wv, dsC, proc, pick, iy, back, bottom };
 }
 
 function InnerLoop({ b, x, compact, pick, chosen, depth = 0 }: { b: any; x: number; compact?: boolean; pick?: Pick; chosen?: string | null; depth?: number }) {
@@ -812,10 +835,22 @@ function InnerLoop({ b, x, compact, pick, chosen, depth = 0 }: { b: any; x: numb
         <Wire pts={[[x + L.proc + RB.W, RB.Y], [x + L.w, RB.Y]]} head={false} />
       </> : <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.w, RB.Y]]} head={false} />}
       <circle cx={x + L.pick} cy={RB.Y} r={3} className="lr-dot" />
-      <Wire pts={[[x + L.pick, RB.Y], [x + L.pick, back], [mid + RB.W / 2, back]]} />
-      <Box x={mid - RB.W / 2} y={back - RB.H / 2} fn={sen.fn || "read"} part={`sensor:${sen.name}`} cap={sen.name} sub="sensor"
-        to={null} compact={compact} />
-      <Wire pts={[[mid - RB.W / 2, back], [cs, back], [cs, RB.Y + RB.SUM / 2]]} />
+      {sen.mixes?.length && !compact ? (() => {
+        // its own second sensors, mixed on its return path inside the frame: the sensor near the pick-off, the
+        // summers between it and the frame's first summer
+        const sx = x + L.pick - 24 - RB.W;
+        return <>
+          <Wire pts={[[x + L.pick, RB.Y], [x + L.pick, back], [sx + RB.W, back]]} />
+          <Box x={sx} y={back - RB.H / 2} fn={sen.fn || "read"} part={`sensor:${sen.name}`} cap={sen.name} sub="sensor"
+            to={null} compact={compact} />
+          <MixedChain mixes={sen.mixes} low={back} from={sx} to={cs} up={RB.Y + RB.SUM / 2} pick={pick} chosen={chosen} />
+        </>;
+      })() : <>
+        <Wire pts={[[x + L.pick, RB.Y], [x + L.pick, back], [mid + RB.W / 2, back]]} />
+        <Box x={mid - RB.W / 2} y={back - RB.H / 2} fn={sen.fn || "read"} part={`sensor:${sen.name}`} cap={sen.name} sub="sensor"
+          to={null} compact={compact} />
+        <Wire pts={[[mid - RB.W / 2, back], [cs, back], [cs, RB.Y + RB.SUM / 2]]} />
+      </>}
     </g>
   );
 }

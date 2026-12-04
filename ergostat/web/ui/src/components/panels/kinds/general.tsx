@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
@@ -65,7 +65,7 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   const panels = useMemo<Panel[]>(() => (exp && !exp.error && exp.queries.length
     ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q) => {
         // (the variables its text names, and those a loop design's binding names: design: $item, version: $version)
-        const vars = varsFor([q.text, (q as any).design, (q as any).version].filter(Boolean).join(" "), q.source, bound);
+        const vars = varsFor([q.text, (q as any).design, (q as any).version, (q as any).move].filter(Boolean).join(" "), q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
@@ -240,6 +240,46 @@ export function sortedBy(rows: Row[], sort: string): Row[] {
   });
 }
 
+/** C1's `input` (a loop design's typed move, built as a prototype ahead of approval, owner's instruction 2026-12-04;
+ *  docs/bible/proposals/loop-design.md section 10): a line above the table whose words set the dashboard variable `set`
+ *  (move) as they are typed, so the table (its first row the move tried, with its verdict and Make) and every panel
+ *  bound to it answer for the move before it is made; the answer's `complete` lists what the line could become. Tab
+ *  takes the first; Escape lets it go. */
+function TypedLine({ set, placeholder, label, complete }: { set: string; placeholder?: string; label?: string;
+  complete: { text: string; said?: string }[] }) {
+  const scope = useScope();
+  const chosen = scope.chosen(set) ?? "";
+  const [text, setText] = useState(chosen);
+  const sent = useRef(chosen);
+  const listId = useId();
+  useEffect(() => { if (chosen !== sent.current) { sent.current = chosen; setText(chosen); } }, [chosen]);
+  const send = (v: string) => { sent.current = v; scope.set(set, v.trim() ? v : null); };
+  useEffect(() => {
+    if (text === sent.current) return;
+    const t = window.setTimeout(() => send(text), 450);
+    return () => window.clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  const first = complete.find((x) => x.text.startsWith(text) && x.text !== text);
+  return (
+    <span className="typed-line">
+      <label>
+        <span className="muted">{label || "Type a move"}</span>{" "}
+        <input type="text" spellCheck={false} autoComplete="off" list={listId} value={text} placeholder={placeholder}
+          aria-label={label || "Type a move"} data-typed-move
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") { setText(""); send(""); }
+            else if (e.key === "Tab" && first && !e.shiftKey) { e.preventDefault(); setText(first.text); send(first.text); }
+            else if (e.key === "Enter") send(text);
+          }} />
+      </label>
+      <datalist id={listId}>{complete.map((x) => <option key={x.text} value={x.text}>{x.said || ""}</option>)}</datalist>
+      {first && <span className="muted" data-next-word>Tab: {first.text}{first.said ? ` (${first.said})` : ""}</span>}
+      {text && <Button variant="ghost" onClick={() => { setText(""); send(""); }}>Clear</Button>}
+    </span>
+  );
+}
+
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const own = (def.draw || {}) as Record<string, any>;
   const list = useListWords(own);
@@ -254,8 +294,11 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const rows = c.draw.sortable && list.sort && !list.n ? sortedBy(fromAnswer, list.sort) : fromAnswer;
   const pick = usePick(def, rows);
   if (def.quiet && c.results && !rows.length && !list.q && !list.offset) return null;
-  const controls = (c.draw.search || list.n) ? (
+  const typedLine = c.draw.input && typeof c.draw.input === "object" ? c.draw.input as { set?: string; placeholder?: string; label?: string } : null;
+  const controls = (c.draw.search || list.n || typedLine) ? (
     <div className="table-controls small">
+      {typedLine && <TypedLine set={typedLine.set || "move"} placeholder={typedLine.placeholder} label={typedLine.label}
+        complete={Array.isArray((main as any)?.complete) ? (main as any).complete : []} />}
       {c.draw.search && <input type="search" aria-label="Search its rows" placeholder="Search" value={list.q}
         onChange={(e) => list.setQ(e.target.value)} />}
       {list.n && <span className="table-pages">

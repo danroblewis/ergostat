@@ -74,9 +74,9 @@ def sensor_of(d: dict, goal: str) -> dict:
     weight and sign), from the auxiliaries add-filter and add-sensor write."""
     g = (d.get("goals") or {}).get(goal) or {}
     aux = d.get("auxiliaries") or {}
-    out: dict = {"filter": None, "mix": None}
+    out: dict = {"filter": None, "mix": None, "mixes": []}
     ref = f"stock.{g['stock']}" if g.get("stock") else f"auxiliary.{g.get('auxiliary')}"
-    for _ in range(4):
+    for _ in range(8):                                     # (mixes nested: a second sensor mixed onto the first)
         if not ref.startswith("auxiliary."):
             break
         name = _name(ref)
@@ -84,21 +84,22 @@ def sensor_of(d: dict, goal: str) -> dict:
         if (m := _SMOOTH.match(eq)) and out["filter"] is None:
             out["filter"] = {"name": name, "tau": float(m.group(2))}
             ref = m.group(1)
-        elif (m := _SUM.match(eq)) and out["mix"] is None:
-            out["mix"] = {"name": name, "fn": "sum", "with": _name(m.group(4)), "sign": m.group(2),
-                          "weight": _weight(d, m.group(3))}
+        elif m := _SUM.match(eq):
+            out["mixes"].append({"name": name, "fn": "sum", "with": _name(m.group(4)), "sign": m.group(2),
+                                 "weight": _weight(d, m.group(3))})
             ref = m.group(1)
-        elif (m := _MEAN.match(eq)) and out["mix"] is None:
-            out["mix"] = {"name": name, "fn": "mean", "with": _name(m.group(3)), "sign": "+",
-                          "weight": _weight(d, m.group(2))}
+        elif m := _MEAN.match(eq):
+            out["mixes"].append({"name": name, "fn": "mean", "with": _name(m.group(3)), "sign": "+",
+                                 "weight": _weight(d, m.group(2))})
             ref = m.group(1)
-        elif (m := _MAXMIN.match(eq)) and out["mix"] is None:
-            out["mix"] = {"name": name, "fn": m.group(1).lower(), "with": _name(m.group(4)), "sign": "+",
-                          "weight": _weight(d, m.group(3))}
+        elif m := _MAXMIN.match(eq):
+            out["mixes"].append({"name": name, "fn": m.group(1).lower(), "with": _name(m.group(4)), "sign": "+",
+                                 "weight": _weight(d, m.group(3))})
             ref = m.group(2)
         else:
             break
     out["read"] = ref
+    out["mix"] = out["mixes"][0] if out["mixes"] else None     # (the outermost: what the controller reads)
     return out
 
 
@@ -239,7 +240,7 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
             from ..durations import human
             s["every"] = f"filtered, τ {human(sn['filter']['tau'] * 3600)}"
         if sn["mix"]:
-            s["mix"] = sn["mix"]
+            s["mix"], s["mixes"] = sn["mix"], sn["mixes"]
         r["sensor"] = s
     elif r.get("sensor"):
         r["sensor"] = {**r["sensor"], "part": "sensor"}
@@ -342,4 +343,7 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None, dep
                           "d": ds, "d_signs": [1 if spec.flows[n].target == kept else -1 for n in ds]}
     t = spec.measured(of.kind).get(of.name)
     out["sensor"] = {"name": of.name, "fn": "read" if t is not None and t.sensors else "measure"}
+    sn = sensor_of(d, goal)                                # (its own second sensors, mixed inside its frame)
+    if sn["mixes"]:
+        out["sensor"].update(name=_name(sn["read"]), mixes=sn["mixes"], fn="read")
     return out

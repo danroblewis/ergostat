@@ -1156,7 +1156,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError("turns follows parts (a resident block), not rows", s.at)
         st.rows = R.turns(a, [x.split(".", 1)[1] for x in sorted(sel.parts) if x.startswith("block.")])
-    elif s.name in ("simulate", "candidates"):      # a loop design's test and next moves (loopdesign/page.py)
+    elif s.name in ("simulate", "candidates", "tunables"):   # a loop design's test, next moves, numbers (loopdesign/page.py)
         from ..loopdesign import page as ldp
         if prev is not None:
             raise QueryError(f"{s.name} follows the design's goal ($slice, with design: NAME), not rows", s.at)
@@ -1168,7 +1168,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if v is not None:
                 part = b.values.get(v.text) if v.kind == "var" else v.text
                 part = part if isinstance(part, str) and part and not part.startswith("$") else None
-            st.rows = ldp.candidates_rows(part)
+            st.rows = (ldp.candidates_rows if s.name == "candidates" else ldp.tunables_rows)(part)
     elif s.name in ("scores", "marks"):
         from ..loopdesign import page as ldp
         if prev is None or prev.kind != "simulate":
@@ -1710,6 +1710,7 @@ def as_table(st: State, at) -> dict:
     return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in every],
             "total": listed["total"] if listed.get("total") is not None else len(rows.rows), "of": rows.kind,
             **({"hidden": listed["hidden"]} if listed.get("hidden") else {}),
+            **({"complete": listed["complete"]} if listed.get("complete") else {}),   # (a loop design's typed move)
             **({"empty": listed["empty"]} if not every and isinstance(listed.get("empty"), str) else {})}
 
 

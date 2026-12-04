@@ -168,3 +168,36 @@ What the verifier found against the owner's ask, fixed on the same components (n
 
 Undoing it: `head: below` off the `3b Every step` panel (its heads go back over the charts), and the branch in
 `InnerLoop`.
+
+## 10. Round 3, hands-on (2026-12-04, late afternoon): built as a prototype ahead of approval, owner's instruction 2026-12-04; the owner decides
+
+The owner asked for "a human user developing a control system themselves, piece by piece, adding and removing
+components and connections in the block diagram" and to "see the behaviour step by step". No new component and no
+new shape: two options on C1 and one more word in the query binding.
+
+- **The binding `move: $move`** beside `design:` and `version:` (bound, never text, as they are): with a move typed and
+  not made, every step answers for the design *after* it (a preview): `as control` draws the part added, `simulate`
+  runs it and `simulate before` is the step shown (drawn in the lighter ink), `scores` judge it against now,
+  `definition` says *a preview of MOVE on step N: not recorded until Make*, `simulate steps` adds its pane last. Nothing
+  is recorded until Make (the existing action set's `make`, its id the design and the move's words).
+- **`candidates`** answers the typed move first (*MOVE (typed)*, its verdict, Make; or refused, saying why), and its
+  answer's `complete`: what the line could become (the move names while the first word is typed, then that move's
+  blocks, parts and keys, a block's numbers at their values now, the catalogue's moves that start so). A click on a
+  block now also offers its removal (`remove BLOCK`, or refused with why: the valve, a cascade's inner controller).
+- **A new step `tunables [PART]`**: the clicked block's numbers (every block's with none), each with the move that
+  sets it (`tune desk.gain={}`).
+- **C1 `input: {set, label, placeholder}`**: the typed move's line above *4 What you could do next*; the words set the
+  variable as they are typed (debounced), Tab takes the first completion, Escape lets it go, Clear too. A datalist
+  offers the completions.
+- **C1 column format `edit` (`set`, `move`)**: *1b Its numbers*, a number in a small field; changed, it sets `move` to
+  `tune BLOCK.KEY=N`, so the plots redraw before Make.
+- **C9, the loop design's row**: second sensors mixed onto each other drawn nested on the return path, one summer
+  each (the first mixed nearest the sensor), also inside an inner frame (an outer loop's); a design's row is scaled to
+  its panel's width (`lr-fit`), never scrolled past 1280.
+
+Considered first and not taken: a new panel kind for the move box (a component of its own: 4.2 says stop); a Make
+button beside the line (the table's first row is already the move with Make, its verdict beside it).
+
+Undoing it: drop `input:` and the `numbers` panel from `current.json`, and `move:` from the bindings; the steps and the
+completion are unused then.
+

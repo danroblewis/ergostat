@@ -5956,6 +5956,11 @@
      "values": "none",
      "default": "none",
      "title": "Part"
+    },
+    "move": {
+     "values": "none",
+     "default": "none",
+     "title": "Move"
     }
    },
    "panels": [
@@ -5967,7 +5972,8 @@
      "query": {
       "model": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
       "design": "$item",
-      "version": "$version"
+      "version": "$version",
+      "move": "$move"
      },
      "draw": {
       "format": "fields",
@@ -6010,11 +6016,12 @@
      "name": "1  The loop",
      "size": "full",
      "fit": true,
-     "note": "the design at the step chosen (Step), drawn as the textbook draws it: summers as circles with their signs, the integral its own block, a cascade's inner loop in its frame; a click on a block narrows 4 What you could do next to its moves",
+     "note": "the design at the step chosen (Step), drawn as the textbook draws it: summers as circles with their signs, the integral its own block, a cascade's inner loop in its frame; a click on a block narrows 4 What you could do next to its moves; with a move typed or a number changed, the design as it would be after it (a preview)",
      "query": {
       "model": "all | as control",
       "design": "$item",
-      "version": "$version"
+      "version": "$version",
+      "move": "$move"
      },
      "draw": {
       "layout": "row",
@@ -6029,6 +6036,40 @@
      }
     },
     {
+     "id": "numbers",
+     "name": "1b  Its numbers",
+     "size": "full",
+     "fit": true,
+     "note": "the numbers of the block clicked in 1 The loop (every block's when none is): change one and the page is drawn as the design would be (a preview: 1, 2, 3 and the typed move in 4), recorded only by Make in 4",
+     "query": {
+      "model": "all | tunables $part | as table",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "said",
+        "title": ""
+       },
+       {
+        "name": "value",
+        "title": "value",
+        "format": "edit",
+        "set": "move",
+        "move": "move"
+       },
+       {
+        "name": "type",
+        "title": "block",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "empty": "No number to tune at this step."
+     }
+    },
+    {
      "id": "scores",
      "name": "2  How good it is",
      "size": "full",
@@ -6037,7 +6078,8 @@
      "query": {
       "model": "all | simulate | scores | as table",
       "design": "$item",
-      "version": "$version"
+      "version": "$version",
+      "move": "$move"
      },
      "draw": {
       "columns": [
@@ -6076,19 +6118,22 @@
        "id": "now",
        "model": "all | simulate | show r, y, e, u | as series",
        "design": "$item",
-       "version": "$version"
+       "version": "$version",
+       "move": "$move"
       },
       {
        "id": "before",
        "model": "all | simulate before | show y, u | as series",
        "design": "$item",
-       "version": "$version"
+       "version": "$version",
+       "move": "$move"
       },
       {
        "id": "marks",
        "model": "all | simulate | marks | as table",
        "design": "$item",
-       "version": "$version"
+       "version": "$version",
+       "move": "$move"
       }
      ],
      "draw": {
@@ -6118,13 +6163,15 @@
        "id": "steps",
        "model": "all | simulate steps | as series",
        "design": "$item",
-       "version": "$version"
+       "version": "$version",
+       "move": "$move"
       },
       {
        "id": "marks",
        "model": "all | simulate | marks | as table",
        "design": "$item",
-       "version": "$version"
+       "version": "$version",
+       "move": "$move"
       }
      ],
      "draw": {
@@ -6149,11 +6196,12 @@
      "name": "4  What you could do next",
      "size": "full",
      "fit": true,
-     "note": "each move of the catalogue that applies (or, with a part clicked in 1 The loop, that part's), already tried on the test, with its verdict against now; Make records it as the next step, by you",
+     "note": "each move of the catalogue that applies (or, with a part clicked in 1 The loop, that part's: its removal too), already tried on the test, with its verdict against now; a move typed in the line above is tried first, and the whole page drawn as it would be (a preview) until Make records it as the next step, by you",
      "query": {
       "model": "all | candidates $part | as table",
       "design": "$item",
-      "version": "$version"
+      "version": "$version",
+      "move": "$move"
      },
      "draw": {
       "answer": "loop-design",
@@ -6193,7 +6241,12 @@
         "title": "what it would change"
        }
       ],
-      "empty": "No move left in the catalogue for this design (or for the part chosen)."
+      "empty": "No move left in the catalogue for this design (or for the part chosen).",
+      "input": {
+       "set": "move",
+       "label": "Type a move",
+       "placeholder": "as the CLI takes it: tune desk.gain=4, add-cascade on=process, remove dl"
+      }
      }
     },
     {
@@ -6258,7 +6311,8 @@
      "query": {
       "model": "all | definition | as document",
       "design": "$item",
-      "version": "$version"
+      "version": "$version",
+      "move": "$move"
      },
      "draw": {
       "format": "code"
@@ -6275,7 +6329,8 @@
        "query": {
         "model": "all | as dynamics",
         "design": "$item",
-        "version": "$version"
+        "version": "$version",
+        "move": "$move"
        },
        "draw": {
         "values": "none"

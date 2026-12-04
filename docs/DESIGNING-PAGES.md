@@ -152,9 +152,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
   - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
-  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside}` (list them always:
+  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside, set, move}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
-    `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
+    `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`, `edit`. A
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
@@ -180,6 +180,15 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `empty`: the words when there is no value (`{column}`s); `width` in px (160); `unit` as a number's (a goal kept
     in hours: its value, setpoint range and ends said as durations: `15m, its setpoint range 0 to 21m`; the band from
     a goal's `allowed lo` and `allowed hi`).
+  - An `edit` cell (a prototype, built ahead of approval at the owner's instruction of 2026-12-04;
+    [the loop design's Bible proposal](bible/proposals/loop-design.md) section 10) is the cell's number in a small
+    field: changed, it sets the dashboard variable `set` (none: `move`) to the row's `move` column (none: `move`) with
+    the number in its `{}` (`tune desk.gain={}`), so every panel bound to that variable answers for it: a loop
+    design's *1b Its numbers*, tried and drawn before Make. Its own value again lets the variable go.
+  - `input: {set: VARIABLE, label, placeholder}` (a prototype, as `edit`): a line typed above the table; its words
+    set the variable as they are typed (a loop design's move: `candidates` answers the typed move first, with its
+    verdict and Make, and every panel bound with `move: $move` draws the design after it); the answer's `complete`
+    lists what the line could become, Tab takes the first, Escape lets it go.
   - `group`: the pivot's hierarchy, rows headed by these columns' values (`source: ec2-feed`), outermost first, each
     heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading; `folded`: with
     `group`, each heading starts folded, its count said beside it (an agent's What it made, by projection);

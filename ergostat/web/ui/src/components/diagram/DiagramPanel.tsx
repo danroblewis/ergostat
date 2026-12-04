@@ -63,9 +63,10 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const bare = def.query && typeof def.query === "object" && typeof def.query.bare === "string" ? def.query.bare : undefined;
   // (a loop design at a step: design: and version: beside model:, bound, never text: loopdesign/page.py)
   const q0: Record<string, any> = def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {};
-  const binding = q0.design != null ? { design: String(q0.design), ...(q0.version != null ? { version: String(q0.version) } : {}) } : undefined;
+  const binding = q0.design != null ? { design: String(q0.design), ...(q0.version != null ? { version: String(q0.version) } : {}),
+    ...(q0.move != null ? { move: String(q0.move) } : {}) } : undefined;
   const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system },
-    varsFor([asked, binding?.design, binding?.version].filter(Boolean).join(" "), "model", bound) || {},
+    varsFor([asked, binding?.design, binding?.version, binding?.move].filter(Boolean).join(" "), "model", bound) || {},
     undefined, undefined, bare, binding);
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   // (no layout said: the answer's own: row when its query is centred on goals, `goal X | as control`; modelquery)

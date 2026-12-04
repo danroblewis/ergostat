@@ -128,7 +128,7 @@ CHOICES_VIEWS = {"views": ("dynamics", "blocks", "process")}   # a parameter →
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off, beside} (or ...: "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off, beside, set, move} (or ...: "
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); aside: words said small and grey after the text's (filled as "
@@ -146,7 +146,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "actions (the row's verbs as buttons, answered through draw.answer; id: the column "
                             "naming what they answer, none: id), indicator (a hairline scale, the setpoint range a "
                             "grey segment, the value an ink tick: {value: COLUMN, band: [LO, HI], scale: [LO, HI or "
-                            "auto]}, numbers or columns; empty: the words when there is no value, {column}s)"),
+                            "auto]}, numbers or columns; empty: the words when there is no value, {column}s), edit (a number in a small "
+                            "field: changed, it sets the dashboard variable set: (none: move) to the row's move: "
+                            "column (none: move) with the number in its {}: a loop design's tune, tried before Make; "
+                            "a prototype, docs/bible/proposals/loop-design.md section 10)"),
         "group": ("list", "the pivot's hierarchy: rows headed by these columns' values (source: ec2-feed), outermost "
                           "first, each heading folding its rows when clicked"),
         "totals": ("list", "with group: the columns summed in each heading (none: no totals)"),
@@ -165,6 +168,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "empty": ("text", "the words when there are no rows"),
         "sortable": ("flag", "a click on a column's heading sorts by it: asked again with :sort (COLUMN, -COLUMN)"),
         "search": ("flag", "a search box over it: asked again with :q, the words typed"),
+        "input": ("data", "a line typed above it ({set: VARIABLE, placeholder: WORDS, label: WORDS}): its words set the "
+                         "dashboard variable as they are typed (a loop design's move: the table's first row the move "
+                         "tried, with Make); the answer's complete: what the line could become, Tab takes the first; "
+                         "a prototype, docs/bible/proposals/loop-design.md section 10"),
         "page": ("number", "rows a page, with Earlier and Later: asked with :n and :offset (said with how many there "
                            "are, when its answer says: a model query's items)"),
         "finished": ("choice", "hide: its finished items left out until asked (asked with :finished hide; a model "
@@ -1916,7 +1923,7 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w, binds=(*binds, *own, *_beside(got)))
 
 
-BINDING = ("design", "version")   # a model query asked of a loop design at a step (loopdesign/page.py): bound, never text
+BINDING = ("design", "version", "move")   # a model query asked of a loop design at a step (loopdesign/page.py): bound, never text
 
 
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:

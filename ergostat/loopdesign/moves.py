@@ -1018,7 +1018,104 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
             uniq.append((op, args))
     if part:
         uniq = [(op, a) for op, a in uniq if part in _abouts(op, a, ctx, d)]
+        if part in blocks and ("remove", [part]) not in uniq:
+            uniq.append(("remove", [part]))           # (a block clicked: its removal offered, or refused with why)
     return uniq
+
+
+# ---- typed on the page: completion, and a part's numbers
+
+USAGE = {"tune": "tune BLOCK.KEY=VALUE", "tune-simc": "tune-simc", "add-integral": "add-integral [BLOCK] [ti=D] [relax=D]",
+         "add-limit": "add-limit BLOCK max=V", "add-delay": "add-delay BLOCK delay=D", "use-onoff": "use-onoff",
+         "remove": "remove BLOCK", "add-filter": "add-filter [tau=D]", "add-sensor": "add-sensor PART [mix=sum|mean|max|min] [weight=W]",
+         "add-feedforward": "add-feedforward [from=FLOW] [gain=K]", "add-cascade": "add-cascade [on=valve|process] [gain=K]",
+         "add-outer-loop": 'add-outer-loop PART hold="<= V" [gain=G]', "add-anti-windup": "add-anti-windup [INTEGRAL] [mode=clamp|back]",
+         "dead-time": "dead-time VALVE=D", "most": "most VALVE=V", "ramp": "ramp VALVE=V", "sensor-lag": "sensor-lag STOCK=D",
+         "noise": "noise FLOW=20%", "does": "does VALVE=60%", "back-to": "back-to N", "expand": "expand"}
+COMPLETIONS_MOST = 24
+
+
+def complete(d: dict, text: str, steps: int | None = None) -> list[tuple[str, str]]:
+    """What the line typed so far could become, each (the whole line, a few words): the move names while the first word
+    is typed, then that move's parts and keys (a block's tunable numbers at their values now), the catalogue's moves
+    that start so first."""
+    words = text.split(" ")
+    head, last = words[:-1], words[-1]
+    out: list[tuple[str, str]] = []
+
+    def add(line: str, said: str = "") -> None:
+        if line.startswith(text) and line != text and all(line != x for x, _ in out):
+            out.append((line, said))
+    if not head:
+        for op in (*DESIGN_OPS, *REALITY, "back-to", "expand"):
+            add(op + ("" if op in ("tune-simc", "use-onoff", "expand") else " "), USAGE.get(op, op))
+        return out[:COMPLETIONS_MOST]
+    op = head[0]
+    try:
+        ctx = context(d)
+        for cop, cargs in candidates(d):
+            if cop == op:
+                add(typed(cop, cargs), "offered by next")
+    except MoveError:
+        ctx = None
+    blocks = {n: b for n, b in (d.get("blocks") or {}).items() if isinstance(b, dict)}
+    pre = " ".join(head) + " "
+    if op == "tune":
+        for n, b in blocks.items():
+            for k in TUNABLE:
+                v = b.get(k)
+                if isinstance(v, int | float) and not isinstance(v, bool):
+                    add(f"{pre}{n}.{k}={_round(float(v))}", f"{n}'s {k} now")
+    elif op in ("add-integral", "add-limit", "add-delay", "remove", "add-anti-windup"):
+        want = {"add-integral": ("proportional",), "add-anti-windup": ("integral",)}.get(op)
+        for n, b in blocks.items():
+            if want is None or b.get("type") in want:
+                add(pre + n + " ", f"{b.get('type')} block")
+        for k in {"add-limit": ["max=", "min=", "rate="], "add-delay": ["delay=15m"], "add-integral": ["ti=", "relax=1h"],
+                  "add-anti-windup": ["mode=clamp", "mode=back", "below=1"]}.get(op, []):
+            add(pre + k, "")
+    elif op in ("add-sensor", "add-outer-loop"):
+        for key, kind in (("flows", "flow"), ("auxiliaries", "auxiliary"), ("stocks", "stock")):
+            for n in d.get(key) or {}:
+                add(pre + n + " ", kind)
+        for k in (["mix=sum", "mix=mean", "mix=max", "mix=min", "weight=0.5"] if op == "add-sensor" else ['hold="<= ', "gain="]):
+            add(pre + k, "")
+    elif op == "add-feedforward":
+        for n in d.get("flows") or {}:
+            add(f"{pre}from={n} ", "a measured disturbance")
+        add(pre + "gain=1", "")
+    elif op == "add-cascade":
+        add(pre + "on=valve", "an inner loop on the valve's flow")
+        add(pre + "on=process", "an inner loop on the stock between the valve and the process")
+        add(pre + "gain=", "")
+    elif op == "add-filter":
+        add(pre + "tau=15m", "its time constant")
+    elif op in REALITY:
+        parts = ([ctx.valve] if ctx and ctx.valve and op in ("dead-time", "most", "ramp", "does") else
+                 list(d.get("stocks") or {}) if op == "sensor-lag" else list(d.get("flows") or {}))
+        example = {"dead-time": "15m", "most": "9", "ramp": "4", "does": "60%", "sensor-lag": "10m", "noise": "20%"}[op]
+        for n in parts:
+            add(f"{pre}{n}={example}", USAGE.get(op, ""))
+    elif op == "back-to" and steps is not None:
+        for i in range(steps):
+            add(f"{pre}{i}", f"step {i}'s loop again")
+    del last
+    return out[:COMPLETIONS_MOST]
+
+
+def tunables(d: dict, part: str | None) -> list[dict]:
+    """A block's numbers a person may tune (a gain, a most, a leak), each with the move that sets it (``tune
+    BLOCK.KEY={}``): every block's when no part is chosen."""
+    out = []
+    for n, b in (d.get("blocks") or {}).items():
+        if not isinstance(b, dict) or (part and n != part):
+            continue
+        for k in TUNABLE:
+            v = b.get(k)
+            if isinstance(v, int | float) and not isinstance(v, bool):
+                out.append({"part": n, "key": k, "value": _round(float(v)), "type": b.get("type"),
+                            "move": f"tune {n}.{k}={{}}", "said": f"{n}'s {k}"})
+    return out
 
 
 def _structural_candidates(d: dict, ctx: Context) -> list[tuple[str, list[str]]]:

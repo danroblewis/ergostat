@@ -372,29 +372,7 @@ def next_moves(p, name: str, part: str | None = None, n: int | None = None) -> d
         if i >= CANDIDATES:
             over.append(mv.typed(op, args))
             continue
-        try:
-            made = mv.apply(d, op, args)
-        except mv.MoveError as e:
-            rows.append({"id": mv.typed(op, args), "move": op, "args": args, "said": f"{op} {' '.join(args)}",
-                         "kind": "design", "part": None, "verdict": "refused", "verdict_said": str(e), "verbs": []})
-            continue
-        r2, s2, _ = tried(made.design)
-        if made.kind == "reality":
-            word, said = "harder", "the test gets harder"
-        elif made.fresh:
-            word = "changed"
-            ok = (s2.get("valid") or {}).get("value", True)
-            said = ("another goal is judged: a new epoch, not compared; on it: "
-                    + ("; ".join((s2.get(k) or {}).get("said") or "" for k in ("missed", "offset") if s2.get(k)) if ok
-                       else "it does not run to the end: " + str((s2.get("valid") or {}).get("said"))))
-        else:
-            word, said = sc.verdict(s2, now, r2 or res) if (r2 or res) is not None else ("", "")
-        rows.append({"id": mv.typed(op, args), "move": op, "args": args, "said": made.said, "kind": made.kind,
-                     "part": made.part, "verdict": word, "verdict_said": said,
-                     **{k: (s2.get(k) or {}).get("value") for k in sc.LOWER},
-                     **{f"{k}_said": (s2.get(k) or {}).get("said") for k in sc.LOWER},
-                     **{f"{k}_now": (now.get(k) or {}).get("value") for k in sc.LOWER},
-                     "scores": _brief(s2), "verbs": ["make"]})
+        rows.append(tried_move(d, res, now, op, args))
     left = _left(st)
     if left and (n is None or cur["n"] == st[-1]["n"]):
         op, args = left[0]
@@ -418,6 +396,33 @@ def next_moves(p, name: str, part: str | None = None, n: int | None = None) -> d
     rest = [r for r in rows if r not in design_rows]
     return {"name": name, "n": cur["n"], "part": part or None, "rows": design_rows + rest,
             "not_tried": [f"{x}: not tried (over the budget of {CANDIDATES})" for x in over]}
+
+
+def tried_move(d: dict, res, now: dict, op: str, args: list[str]) -> dict:
+    """One move from ``d`` tried on the test, as a row of the next moves: its verdict against now (``res``, ``now``:
+    ``d``'s run and scores), or refused with why."""
+    try:
+        made = mv.apply(d, op, args)
+    except (mv.MoveError, DesignError) as e:
+        return {"id": mv.typed(op, args), "move": op, "args": args, "said": f"{op} {' '.join(args)}",
+                "kind": "design", "part": None, "verdict": "refused", "verdict_said": str(e), "verbs": []}
+    r2, s2, _ = tried(made.design)
+    if made.kind == "reality":
+        word, said = "harder", "the test gets harder"
+    elif made.fresh:
+        word = "changed"
+        ok = (s2.get("valid") or {}).get("value", True)
+        said = ("another goal is judged: a new epoch, not compared; on it: "
+                + ("; ".join((s2.get(k) or {}).get("said") or "" for k in ("missed", "offset") if s2.get(k)) if ok
+                   else "it does not run to the end: " + str((s2.get("valid") or {}).get("said"))))
+    else:
+        word, said = sc.verdict(s2, now, r2 or res) if (r2 or res) is not None else ("", "")
+    return {"id": mv.typed(op, args), "move": op, "args": args, "said": made.said, "kind": made.kind,
+            "part": made.part, "verdict": word, "verdict_said": said,
+            **{k: (s2.get(k) or {}).get("value") for k in sc.LOWER},
+            **{f"{k}_said": (s2.get(k) or {}).get("said") for k in sc.LOWER},
+            **{f"{k}_now": (now.get(k) or {}).get("value") for k in sc.LOWER},
+            "scores": _brief(s2), "verbs": ["make"]}
 
 
 def auto(p, name: str, most: int = 3) -> list[dict]:

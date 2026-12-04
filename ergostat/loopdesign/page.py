@@ -41,18 +41,42 @@ class Binding:
     """A design bound to a query: its name, the step asked (None: the newest), the real project (its record), the
     design at that step and that step's data."""
 
-    def __init__(self, p, name: str, version):
+    def __init__(self, p, name: str, version, move: str | None = None):
         from .record import design_at
         self.p, self.name = p, name
         self.version = None if version in (None, "", "latest", "*") else int(version)
         self.design, self.step, self.steps = design_at(p, name, self.version)
+        # a move typed (or a number tuned) and not made: the page drawn as the design would be after it, a preview,
+        # recorded only by Make; only from the newest step (moves are made from it)
+        self.typed = (move or "").strip() or None
+        self.line = (move or "").lstrip()                    # (as typed, its last space kept: what completion reads)
+        self.now = self.design
+        self.preview = None
+        self.refused: str | None = None
+        if self.typed and self.newest:
+            from .moves import MoveError, apply, parse
+            try:
+                op, args = parse(self.typed)
+                if op in ("edit",):
+                    raise MoveError("edit is not made on the page: edit the file, then `ergostat loop-design step NAME edit`")
+                self.preview = apply(self.design, op, args)
+                self.design = self.preview.design
+            except (MoveError, DesignError, ValueError) as e:
+                self.refused = str(e)
+
+    @property
+    def newest(self) -> bool:
+        return self.step["n"] == self.steps[-1]["n"]
 
     @property
     def n(self) -> int:
         return self.step["n"]
 
     def before(self) -> dict | None:
-        """The step before in the same epoch (its data), None at step 0 or after a new epoch."""
+        """The step before in the same epoch (its data), None at step 0 or after a new epoch; with a preview, the step
+        shown (now), whatever the move changes."""
+        if self.preview is not None:
+            return self.step
         prev = [s for s in self.steps if s["n"] < self.n]
         if not prev or prev[-1].get("epoch") != self.step.get("epoch"):
             return None
@@ -79,7 +103,7 @@ def scratch(p, b: Binding):
     ``Live``, so no snapshot of the real model is shared with it)."""
     from ..store import Events
     from .file import dump
-    key = (str(getattr(p.model, "path", "")), b.name, b.n, hash(dump(b.design)))
+    key = (str(getattr(p.model, "path", "")), b.name, b.n, hash(dump(b.design)))      # (a preview: its own)
     with _LOCK:
         got = _SCRATCH.get(key)
         if got is not None:
@@ -118,7 +142,7 @@ class _Still:
         pass
 
 
-def binding_of(p, design, version, values: dict) -> tuple[Binding | None, str | None]:
+def binding_of(p, design, version, values: dict, move=None) -> tuple[Binding | None, str | None]:
     """(the binding, None) or (None, why not)."""
     name = resolve(design, values)
     if not name:
@@ -126,8 +150,9 @@ def binding_of(p, design, version, values: dict) -> tuple[Binding | None, str | 
     from ..spec.ir import LOOP_DESIGN
     name = str(name).removeprefix(f"{LOOP_DESIGN}/")          # (an item's id, as an item page binds $item)
     ver = resolve(version, values)
+    typed = resolve(move, values)
     try:
-        return Binding(p, str(name), ver), None
+        return Binding(p, str(name), ver, None if typed is None else str(typed)), None
     except (DesignError, ValueError) as e:
         return None, str(e)
 
@@ -151,9 +176,9 @@ def simulate_rows(before: bool = False):
         prev = b.before()
         if prev is None:
             return Rows("simulate", cols, [], doc={"empty": "no step before in this epoch" if b.n else "step 0 has no step before"})
-        d, label = load_text(prev["yaml"]), f"step {prev['n']}"
+        d, label = load_text(prev["yaml"]), (f"step {prev['n']}" if b.preview is None else f"now (step {prev['n']})")
     else:
-        d, label = b.design, f"step {b.n}"
+        d, label = b.design, (f"step {b.n}" if b.preview is None else f"after {b.typed} (a preview)")
     res, _, notes = tried(d)
     if res is None:
         return Rows("simulate", cols, [], doc={"empty": "; ".join(notes[:2]) or "it does not run"})
@@ -200,6 +225,11 @@ def steps_rows():
         names.append(f"step {s['n']}: {s.get('said') or ''}" + (f" ({v})" if v and s["n"] else "")
                      + (f", by {s.get('by')}" if s.get("rung") not in (None, "person") else ""))
         runs.append(res)
+    if b.preview is not None:                              # (a move typed, not made: its pane last, said so)
+        res, _, _ = tried(b.design)
+        if res is not None and (last is None or res.plan.ref == last.plan.ref):
+            names.append(f"preview: {b.preview.said} (not recorded until Make)")
+            runs.append(res)
     if not runs:
         return Rows("simulate", cols, [], doc={"empty": "no step runs on its test"})
     cols += [col(n, "number", cls=COMPUTED) for n in names]
@@ -264,15 +294,29 @@ def definition_rows():
     """``definition`` with a design bound: the design's YAML at its step, as its file holds it."""
     from ..modelquery.rows import LITERAL, Rows, col
     from ..modelquery.rows import COMPUTED
+    from .record import tried
     b = bound.get()
     text = b.step["yaml"]
     st, newest = b.step, b.steps[-1]
+    if b.preview is not None:
+        from .file import dump
+        text = dump(b.design)
     row = {"text": text, "id": b.name, "name": b.name, "goal": b.steps[0].get("goal"), "step": st["n"],
            "of": newest["n"], "said": st.get("said"), "by": st.get("by"), "rung": st.get("rung"),
            "epoch": st.get("epoch"), "verdict": st.get("verdict") or "", "verdict_said": st.get("verdict_said") or "",
            "shown": (f"step {st['n']}, the newest" if st["n"] == newest["n"] else
                      f"step {st['n']} of {newest['n']}: an earlier step, as it was then (5 The steps: Back makes it "
                      f"the newest; a click on step {newest['n']} shows the newest again)")}
+    if b.preview is not None:
+        from .record import tried_move
+        from .moves import parse
+        op, args = parse(b.typed)
+        res, now, _ = tried(b.now)
+        r = tried_move(b.now, res, now, op, args)
+        row.update(shown=f"a preview of {b.typed} on step {st['n']}: not recorded until Make (4 What you could do next)",
+                   said=b.preview.said, verdict=r.get("verdict") or "", verdict_said=r.get("verdict_said") or "")
+    elif b.refused:
+        row.update(shown=f"step {st['n']}, the newest; {b.typed} cannot be made: {b.refused}")
     cols = [col("text", cls=LITERAL), col("id", cls=LITERAL)]
     cols += [col(c, "number" if c in ("step", "of", "epoch") else "text", cls=COMPUTED)
              for c in ("name", "goal", "step", "of", "said", "by", "rung", "epoch", "verdict", "verdict_said", "shown")]
@@ -328,7 +372,23 @@ def candidates_rows(part: str | None):
                                                           f"{b.version} in 5 The steps makes it the newest."})
     got = next_moves(b.p, b.name, part or None, b.version)
     rows = []
-    for r in got["rows"]:
+    typed = []
+    if b.typed:                                          # (the move typed, first: tried, with Make, or why not)
+        from .moves import MoveError, parse
+        from .record import tried, tried_move
+        try:
+            op, args = parse(b.typed)
+            res, now, _ = tried(b.now)
+            r = tried_move(b.now, res, now, op, args) if op not in ("back-to", "expand", "edit") else {
+                "id": b.typed, "said": b.typed, "kind": "design", "verdict": "", "verbs": ["make"],
+                "verdict_said": "made from the steps (Make records it)"}
+            if op == "edit":
+                r = {"id": b.typed, "said": b.typed, "verdict": "refused", "verbs": [], "verdict_said": b.refused or ""}
+        except MoveError as e:
+            r = {"id": b.typed, "said": b.typed, "verdict": "refused", "verbs": [], "verdict_said": str(e)}
+        r = {**r, "typed": True}
+        typed = [r]
+    for r in typed + [r for r in got["rows"] if not typed or r["id"] != typed[0]["id"]]:
         x = {k: r.get(k) for k in ("id", "said", "kind", "part", "verdict", "verdict_said")}
         x["id"] = f"{b.name}|{r['id']}"                    # (the action set's id: the design, then the move's words)
         x["move"] = r["id"]
@@ -337,9 +397,28 @@ def candidates_rows(part: str | None):
         x["verbs"] = ["make"]
         if r.get("verdict") == "refused":
             x["verbs"] = []
+        if r.get("typed"):
+            x["move"] = f"{r['id']} (typed)"
         rows.append(x)
     del sc
-    return Rows("candidates", cols, rows)
+    from .moves import complete
+    done = complete(b.now, b.line, len(b.steps)) if b.typed else []
+    return Rows("candidates", cols, rows, doc={"complete": [{"text": t, "said": w} for t, w in done]})
+
+
+def tunables_rows(part: str | None):
+    """``tunables [PART]``: the numbers of the clicked block (every block's with none) a person may tune, each with the
+    move that sets it; a number changed on the page is that move typed (a preview, until Make)."""
+    from ..modelquery.rows import COMPUTED, Rows, col
+    from .moves import tunables
+    cols = [col(c, "number" if c == "value" else "text", cls=COMPUTED) for c in ("part", "key", "value", "type", "move", "said")]
+    b = bound.get()
+    if not isinstance(b, Binding):
+        return Rows("tunables", cols, [], doc={"empty": f"tunables {NEEDS}" if b in (None, NEEDS) else str(b)})
+    if not b.newest:
+        return Rows("tunables", cols, [], doc={"empty": "an earlier step: its numbers are tuned from the newest"})
+    rows = tunables(b.now, part)
+    return Rows("tunables", cols, rows, doc={"empty": f"{part} has no number to tune" if part else "no block has a number to tune"})
 
 
 # ---- the action set: POST /api/loop-design/NAME/VERB
@@ -358,6 +437,8 @@ def act(p, name: str, verb: str, body: dict, who: str | None) -> dict:
             words = words.split("|", 1)[1]
         if words.strip() == "expand":
             return R.expand(p, name, maker, str(body.get("why") or "made on the page"))
+        if words.strip().startswith("back-to "):
+            return R.back(p, name, int(words.split()[1]), maker)
         op, args = parse(words)
         return R.step(p, name, op, args, maker, str(body.get("why") or "made on the page"))
     if verb == "step":

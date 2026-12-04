@@ -90,7 +90,7 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "moved": (frozenset({None, "items"}), "moved"),         # (each move as a row: 21.5)
     # a loop design's test, with a design: binding (loopdesign/page.py)
     "simulate": (_PARTS, "simulate"), "scores": (frozenset({"simulate"}), "scores"),
-    "marks": (frozenset({"simulate"}), "marks"), "candidates": (_PARTS, "candidates"),
+    "marks": (frozenset({"simulate"}), "marks"), "candidates": (_PARTS, "candidates"), "tunables": (_PARTS, "tunables"),
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
