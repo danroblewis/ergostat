@@ -92,10 +92,13 @@ class Case:
     def recording(self, out: Path, minutes: float, seed: int, start: float) -> Path:
         """A recording of the case's streams for ``ergostat run --replay`` (JSON lines {at, event, source, data})."""
         import subprocess
-        if self.kind == "dyn":
+        if self.kind == "dyn":                       # (at the case's own epoch, dyngen.T0: a recording is past)
+            sys.path.insert(0, str(BENCH))
+            import dyngen
             with open(out, "w") as f:
                 subprocess.run([sys.executable, str(HERE / "dynstream.py"), self.dyn, "--recording", "--seed",
-                                str(seed), "--events", str(self.events), "--start", f"{start:.3f}"], stdout=f, check=True)
+                                str(seed), "--events", str(self.events), "--start", f"{dyngen.T0:.3f}"], stdout=f,
+                               check=True)
             return out
         if self.kind == "farm":
             helps = subprocess.run([sys.executable, str(FARM_DIR / "farm_stream.py"), "--help"], capture_output=True,
@@ -104,7 +107,7 @@ class Case:
                 raise SystemExit("farm_stream.py has no --record yet (replay mode's branch adds it)")
             with open(out, "w") as f:
                 subprocess.run([sys.executable, str(FARM_DIR / "farm_stream.py"), "--record", f"{minutes:g}",
-                                "--seed", str(seed)], stdout=f, check=True)
+                                "--seed", str(seed), "--source", "farm-feed"], stdout=f, check=True)
             return out
         raise SystemExit("aws: no recording made here yet; record a live run's world with "
                          "`ergostat event --recording` (replay mode) and pass it with --recording FILE")

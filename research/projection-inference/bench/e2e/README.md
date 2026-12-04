@@ -33,10 +33,16 @@ Scoring only reads: the record's files (segments, head, or an `events.db` opened
 copy of the model compiled to fold the record through its projections. A home under `~/.ergostat` is refused unless
 `--allow-dev`.
 
-**`--replay`** is the same run on replay mode's virtual clock (`ergostat run --replay FILE --fast`), from a recording
-of the case's streams (`dynstream.py --recording`, `farm_stream.py --record`, or `--recording FILE` from
-`ergostat event --recording`). Until replay mode is on main, `--replay` says so and stops; the flags it passes are
-the replay branch's as it stood (a TODO in `e2e.py` marks them to check when it lands).
+**`--replay`** is the same run on replay mode's virtual clock (`ergostat run --replay FILE --fast --for M`,
+docs/DEVELOPMENT.md, *Replaying a recording*), from a recording of the case's streams made at once
+(`farm_stream.py --record`, `dynstream.py --recording`, or `--recording FILE`, e.g. one `ergostat event --recording`
+wrote from a live run's home: the only way for aws-sim so far). `--minutes M` is how many simulated minutes; the
+record's clock is the recording's, so the truth's times are not scaled (`--speed` 1):
+
+```sh
+uv run python e2e.py run farm --replay --minutes 45
+uv run python e2e.py run dyn-workqueue --replay --minutes 600
+```
 
 ## Reading the table
 
@@ -120,6 +126,17 @@ each, the three at once); the rest are earlier live runs left in a scratch folde
   versions' drafts are revised and held out again at 12.3 and 14.3), and the structure finder records no loop at all,
   not even one waiting for its stocks: nothing yet reads the ReplicaSet's or the HPA's events as a controller's. The friction is the HPA projection widened and refused ten times in
   three minutes ("no reason with evidence ergostat can check").
+
+**Replayed** (after replay mode landed, the same main): the farm's first 45 simulated minutes, `--replay
+--minutes 45`, in under 5 minutes of wall time. Unlike the live run at 10x, both stocks are written at 16 minutes and
+match by series (3 of 5 flows: no failed or cancelled job yet when its projection was drafted), and the dispatcher's
+loop is proposed at 31 and still under the judge's test at 45 (it needs 12 decisions the backlog did not cap): the
+difference from the live 10x run: here no change healed the projection while its stocks were under test, so the stocks' change passed its 10-minute hold-out at 16 instead of
+being superseded.
+
+| run | case | min | proj | stocks R | flows R | loops R | t proj | t stock | t stocks | t loop prop | made | acc | unexpl end | runs/sim h | cpu s/sim h | pass |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| farm-replay1 | farm | 44.9 | 1 | 2/2 | 3/5 | 0/1 | 5.2 | 16 | 16 | 31 | 5 | 3 | 0.04 | 252 | 1056 | fail |
 
 Cost: aws-sim is the heavy one (404 template block runs and about 2,900 CPU seconds a simulated hour, the engine and
 its ten streams together), against 31 and 127 for the farm at 10x and 5 and 21 for the workqueue at 60x (per

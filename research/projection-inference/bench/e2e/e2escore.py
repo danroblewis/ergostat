@@ -372,7 +372,8 @@ def cost(run: rc.Run, meta: dict, span_s: float) -> dict:
            and e.get("item") not in mine]
     secs = sum(float((e.get("data") or {}).get("seconds") or 0) for e in ran)
     cpu = _num(meta.get("cpu_s"))
-    wall_sim_h = (float(meta.get("wall_s") or span_s)) * float(meta.get("speed") or 1.0) / 3600.0
+    wall_sim_h = sim_h if meta.get("mode") == "replay" else \
+        (float(meta.get("wall_s") or span_s)) * float(meta.get("speed") or 1.0) / 3600.0    # (a replay: its record)
     return {"sim_hours": round(sim_h, 3), "block_runs": len(ran),
             "runs_per_sim_h": round(len(ran) / sim_h, 1) if sim_h > 0 else None,
             "run_s_per_sim_h": round(secs / sim_h, 1) if sim_h > 0 else None,
@@ -456,7 +457,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
 
     def loop_story(sids):
         found = proposed = judged = verdict = why = None
-        writ = None
+        writ = last_cid = None
         for sid in sids:
             x = loop_items[sid]
             found = min(found or math.inf, x["first"])
@@ -464,13 +465,20 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
                 if st == "proposed":
                     proposed = min(proposed or math.inf, t)
                     cid = (MC_ID.search(str(d.get("change") or "")) or [None, None])[1]
+                    last_cid = cid or last_cid
                     tj, v, wy = _verdict(mc, cid)
                     if tj is not None and (judged is None or tj < judged):
                         judged, verdict, why = tj, v, wy
                     if cid in acc:
                         writ = min(writ or math.inf, acc[cid])
         last = max((loop_items[s] for s in sids), key=lambda x: x["steps"][-1][0], default=None)
-        return {"found": mins(found), "proposed": mins(proposed), "judged": mins(judged), "verdict": verdict,
+        change = None
+        if last_cid in mc:
+            cx = mc[last_cid]
+            ct, cst, cd = cx["steps"][-1]
+            change = {"id": last_cid, "state": cst, "at": mins(ct),
+                      "why": str((cd.get("verdict") or {}).get("why") or cd.get("why") or "")[:200]}
+        return {"change": change, "found": mins(found), "proposed": mins(proposed), "judged": mins(judged), "verdict": verdict,
                 "verdict_why": why, "written": mins(writ),
                 "state": last["state"] if last else None,
                 "why": str((last or {}).get("data", {}).get("why") or "")[:300] if last else None}
@@ -524,6 +532,10 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
                 what = f"its loop {st['state']}"
                 if st.get("verdict"):
                     what += f", judged {st['verdict']} at {st['judged']} min: {st.get('verdict_why') or ''}"
+                elif st.get("change"):
+                    c = st["change"]
+                    what += (f" at {st['proposed']} min; its change {c['id']} {c['state']} at {c['at']} min, no verdict "
+                             f"yet" + (f": {c['why']}" if c["why"] else ""))
                 elif st.get("why"):
                     what += f": {st['why']}"
                 blockers.append(f"loop {l} not written ({what[:400]})")

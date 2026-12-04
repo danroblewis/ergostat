@@ -4,7 +4,8 @@ WRITTEN into its model against the case's truth. README.md beside this file says
 and add a case.
 
     uv run python e2e.py cases
-    uv run python e2e.py run CASE [--live MINUTES | --replay] [--speed X] [--seed N] [--dir DIR] [--rows FILE]
+    uv run python e2e.py run CASE [--live MINUTES | --replay [--minutes M]] [--speed X] [--seed N] [--dir DIR]
+                                  [--rows FILE]
     uv run python e2e.py score RUN_DIR [--case CASE] [--speed X] [--rows FILE] [--detail]
     uv run python e2e.py score --home HOME --model MODEL --case CASE [--speed X] [--label NAME] [--rows FILE]
     python3 e2e.py table [--rows FILE] [--markdown]
@@ -94,7 +95,7 @@ def engine_has_replay() -> bool:
 def cmd_run(a) -> int:
     case = cs.CASES[a.case]
     speed = a.speed if a.speed is not None else (1.0 if a.replay else case.speed)
-    minutes = a.live if a.live is not None else case.minutes
+    minutes = a.live if a.live is not None else a.minutes if a.minutes is not None else case.minutes
     stamp = time.strftime("%Y%m%d-%H%M%S")
     d = Path(a.dir) if a.dir else RUNS / f"{a.case}-{'replay' if a.replay else 'live'}-{stamp}"
     if d.exists() and any(d.iterdir()):
@@ -118,11 +119,9 @@ def cmd_run(a) -> int:
             vm.kill()
             raise SystemExit("--replay: this ergostat has no `run --replay` yet (replay mode, in progress). "
                              "Use --live MINUTES meanwhile.")
-        # TODO(replay): agreed against the replay-mode branch as it stood (ergostat run --replay FILE [--fast |
-        # --speed X] [--seed N] [--for DURATION] [--after DURATION]; a recording is JSON lines {at, event, source,
-        # item, data}, `ergostat event --recording` writes one from a home). Check these flags once it is on main:
-        # --for is simulated time from the first event, and the record's clock is the recording's, so the truth's
-        # time scale is 1 (speed 1 here).
+        # replay mode (docs/DEVELOPMENT.md, *Replaying a recording*): ergostat run --replay FILE [--fast | --speed X]
+        # [--seed N] [--for DURATION]; a recording is JSON lines {at, event, source, item, data}. --for is simulated
+        # time from the first event, and the record's clock is the recording's, so the truth's time scale is 1.
         rec = case.recording(d / "recording.jsonl", minutes, a.seed, start) if not a.recording else Path(a.recording)
         argv += ["--replay", str(rec), "--seed", str(a.seed), "--for", f"{int(minutes * 60)}s"]
         argv += ["--fast"] if a.replay_speed is None else ["--speed", str(a.replay_speed)]
@@ -224,6 +223,7 @@ def main(argv=None) -> int:
     g.add_argument("--live", type=float, metavar="MINUTES", help="run the engine this long against the case's stream")
     g.add_argument("--replay", action="store_true", help="replay the case's recording on the virtual clock "
                                                          "(ergostat run --replay: replay mode)")
+    r.add_argument("--minutes", type=float, help="with --replay: this many simulated minutes of the case")
     r.add_argument("--speed", type=float, help="the stream's simulated seconds a real second (live)")
     r.add_argument("--replay-speed", type=float, help="with --replay: X simulated seconds a second instead of --fast")
     r.add_argument("--recording", help="with --replay: this recording instead of one made from the case")
