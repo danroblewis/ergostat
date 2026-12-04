@@ -432,7 +432,7 @@
      "id": "projection",
      "repeat": {
       "by": {
-       "model": "all | where kind = projection and scope = $system | drop where internal | show quiet | where not quiet | as table"
+       "model": "$slice | projections | drop internal | show quiet | where not quiet | as table"
       }
      },
      "panels": [
