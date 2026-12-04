@@ -413,7 +413,7 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .dialog-head h2:focus { outline: none; }
 .dialog-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--hair); }
 .dialog-tools { display: flex; align-items: baseline; gap: var(--sp-3); white-space: nowrap; }
-.dialog-tools .close { font-size: 18px; line-height: 1; margin-right: calc(-1 * var(--sp-2)); }
+.dialog-tools .close { font-size: var(--text-lg); line-height: 1; margin-right: calc(-1 * var(--sp-2)); }
 .dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 #dialog .dialog-body > .panel { height: auto; flex: 1 0 auto; align-self: stretch; background: none; border-top: 0; }
 #dialog .dialog-body > .panel .panel-title { display: none; }               /* its name is the sheet's title */
