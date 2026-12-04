@@ -195,7 +195,10 @@ def test_a_farm_dispatcher_is_drafted_as_an_observed_loop_once_its_stocks_are_wr
     raw = loop["raw"]
     assert raw is not None and raw["kind"] == "control" and loop["rung"] == "program"
     assert loop["sensor"] == "job-started" and loop["valves"] == ["job-submitted-to-started"]
-    assert 15 <= loop["setpoint"] <= 25, loop["setpoint"]                     # the pool's 20, implied by its decisions
+    assert 18 <= loop["setpoint"] <= 22, loop["setpoint"]                     # the pool's 20, implied by its decisions
+    # (fitted on the decisions the backlog did not cap, with its valves' window; both carried for the loop's judge)
+    assert raw["loop"]["sources"] == ["job-submitted"] and 0 < raw["loop"]["window_s"] <= 10
+    assert abs(raw["loop"]["fit"][1] + 1) < 0.15, raw["loop"]["fit"]            # it admits 20 - rendering
     edits = {e.get("add") or e.get("part"): e for e in raw["edit"]}
     assert edits["blocks"]["set"]["type"] == "external" and edits["blocks"]["set"]["in"] == f"goal.{loop['goal']}"
     assert edits["agents"]["set"] == {**edits["agents"]["set"], "kind": "program", "external": True}

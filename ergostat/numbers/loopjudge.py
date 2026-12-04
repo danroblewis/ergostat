@@ -6,7 +6,8 @@ as its fit said.
 The change carries ``loop`` (``dyndraft.loop_drafts``): the controller's family (its records), its valves' kinds of
 event and each one's effect on what it senses, the sensed stock, its lag, and the line its decisions followed before
 the change was made, ``action = a + b·level``. On each of its records since (at most ``MOST``): the level the stock's
-own sensor read at the lag before it, and its action, the valve events within its ``window`` after it, signed. The fit is
+own sensor read at the lag before it, and its action, the valve events within its ``window`` after it, signed; a
+decision its valves' sources capped (it moved all they held: ``sources``) says nothing of the level and is left out. The fit is
 then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
 level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
 with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
@@ -67,15 +68,27 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     pts = p.measurements.range(ser, since - lag - 3600.0, until) or []
     pts = sorted(pts)
     pt = [t for t, _ in pts]
-    xs, ys = [], []
+    srcs = []                                        # (its valves' sources: a decision they capped is not judged)
+    for s_ in loop.get("sources") or []:
+        sr = _series(spec, str(s_))
+        got_ = sorted(p.measurements.range(sr, since - 3600.0, until) or []) if sr else []
+        if got_:
+            srcs.append(([t for t, _ in got_], [v for _, v in got_]))
+    xs, ys, capped = [], [], 0
     for e in recs:
         t = float(e["time"])
         i = bisect_right(pt, t - lag - TIE)          # (what it read: before the moves stamped with its record)
         if not i:
             continue
         lo, hi = bisect_left(ts, t), bisect_right(ts, t + win)
+        act = sum(s for _, s in marks[lo:hi])
+        if srcs:
+            held = sum(vs[k - 1] for tt, vs in srcs for k in [bisect_right(tt, t - TIE)] if k)
+            if abs(act) >= held:
+                capped += 1
+                continue
         xs.append(pts[i - 1][1])
-        ys.append(sum(s for _, s in marks[lo:hi]))
+        ys.append(act)
     n = len(xs)
     if n < 2:
         return {"n": n, "skill": None, "why": f"{n} decisions held out"}
@@ -87,7 +100,7 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
     skill = 1 - sse / sst if sst > 0 else None
     return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
-            "fitted_slope": round(b, 4), "why": None}
+            "fitted_slope": round(b, 4), "capped": capped, "why": None}
 
 
 def verdict(got: dict, fit_slope: float | None) -> tuple[str | None, str]:

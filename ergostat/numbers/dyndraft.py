@@ -466,10 +466,15 @@ def valve_signs(m: dict, lp: dict) -> dict:
     return out
 
 
-def decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
+CAPPED_LEAST = 8        # decisions not capped by what their valves' sources held, before the line is fitted on them alone
+
+
+def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float, float]]:
     """Each decision of the loop's controller: ``(time, its sensed level at its lag before, its signed action)``, the
     action the valve events within ``loops.window`` after it (``WINDOW`` on the record's own clock), each by its
-    effect on what is sensed."""
+    effect on what is sensed. With ``free``, only those its valves' sources did not cap (it moved less than they held:
+    a dispatcher that admits ``min(backlog, 20 - rendering)`` follows the level only while the backlog is not short),
+    when there are ``CAPPED_LEAST`` of them."""
     from bisect import bisect_left, bisect_right
 
     from .dyninfer.loops import TIE, window
@@ -485,13 +490,19 @@ def decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
     if ser is None:
         return []
     lag = float(lp.get("sensor_lag") or 0.0)
-    out = []
+    srcs = [m["stocks"][m["flows"][v]["from"]]["series"] for v in signs
+            if m["flows"][v].get("from") in m["stocks"] and m["flows"][v]["from"] != lp["sensor"]]
+    out, kept = [], []
     for eid in rec.by_fam[fam]:
         t = rec.when[eid]
         a, b = bisect_left(ts, t), bisect_right(ts, t + win)
-        out.append((t, ser.at(t - lag - TIE), float(sum(s for _, s in marks[a:b]))))   # (what it read: before its moves)
+        row = (t, ser.at(t - lag - TIE), float(sum(s for _, s in marks[a:b])))       # (what it read: before its moves)
+        out.append(row)
+        if srcs and abs(row[2]) < sum(x.at(t - TIE) for x in srcs):
+            kept.append(row)
     out.sort()
-    return out
+    kept.sort()
+    return kept if free and len(kept) >= CAPPED_LEAST else out
 
 
 def fit_line(pts: list[tuple[float, float, float]]) -> tuple[float, float] | None:
@@ -523,7 +534,7 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
         vals = [v for _, v in rec.field(fam, path)] if fam else []
         if vals:
             return float(statistics.median(vals)), f"handed by {hand.rsplit(':', 1)[0]} (a cascade: its median, moved by it)"
-    pts = decisions(m, lp)
+    pts = decisions(m, lp, free=True)
     got = fit_line(pts)
     if got is None or abs(got[1]) < 1e-9:
         return None, "none the record shows"
@@ -614,7 +625,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                 link = -signs[v]                          # a balancing loop: less sensed, more filled toward it
                 edit.append({"part": f"flow.{flow_names[v]}",
                              "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
-        pts = decisions(m, lp) if not inner else []
+        pts = decisions(m, lp, free=True) if not inner else []
         fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
         fm = (m.get("controllers") or {}).get(decides) or {}
         raw = {"kind": "control", "parts": [f"stock.{sensor}", *(f"flow.{v}" for v in valves)],
@@ -627,6 +638,9 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                         for k in (m["flows"][v].get("fams") or {})],
                         "lag_s": float(lp.get("sensor_lag") or 0.0), "sign": lp["sign"], "period_s": period,
                         "window_s": round(_window(rec, fam), 4),      # (its valves' events after a record: its action)
+                        "sources": sorted({names[m["flows"][v]["from"]] for v in lp.get("valves") or []
+                                           if m["flows"].get(v, {}).get("from") in names
+                                           and m["flows"][v]["from"] != lp["sensor"]}),   # (a decision they capped: not judged)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
                         **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
                         "records": fm.get("records")}}
