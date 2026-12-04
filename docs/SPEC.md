@@ -6000,7 +6000,10 @@ thing's own panels (section 4f).
 ### 9.2 Built-in block types
 
 A first set, kept small. Each is a *signal rule*: computed by ergostat from the model, a signal in and a signal out (an
-*event rule*, an event in and one event out, is `type: emit`: section 9.3, *Saying an event*).
+*event rule*, an event in and one event out, is `type: emit`: section 9.3, *Saying an event*). The one exception is
+`judge`: computed by ergostat too, but not a rule. It is a built-in **program** (it runs checks on a scratch copy, its
+own clock), or a **narrow AI** when an intent judge names a model (`judge: intent` with `model:`); its rung says
+which.
 
 | Type | Inputs | Output | Parameters |
 |---|---|---|---|
@@ -6020,7 +6023,7 @@ A first set, kept small. Each is a *signal rule*: computed by ergostat from the 
 | `filter` | one signal | the mean of its last `last` samples, or a level moved `alpha` of the way to each sample | `each` (when it samples), `last` or `alpha` |
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
-| `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e) |
+| `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `judge: model` (the default): `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e); `judge: intent`: the judge of finished work (section 12i), a program, or a narrow AI when it names a `model`. Not a rule (above) |
 | `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 | `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
 | `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least`, `each` |

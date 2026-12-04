@@ -1237,9 +1237,9 @@ class Block:
         return self.type == "emit" or (self.type == "program" and self.params.get("emit") is not None)
 
     @property
-    def ruled(self) -> bool:
-        """Computed by ergostat from the model alone, a rule's rung: a built-in, or an event rule (``type: emit``,
-        SPEC §9.3)."""
+    def computed(self) -> bool:
+        """Computed by ergostat from the model alone: a built-in, or an event rule (``type: emit``, SPEC §9.3). Not
+        always a rule's rung: a judge is a program, or a narrow AI (``builtin_rung``; ``block_rung`` says which)."""
         return self.builtin or self.event_rule
 
     @property
