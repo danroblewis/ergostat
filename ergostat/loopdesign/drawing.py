@@ -202,9 +202,37 @@ def _row(a, g, r: dict, d: dict, by_goal: dict, set_by: dict) -> dict:
         valve_block = r["inner"].get("valve")
     r["chain"] = chain
     if inner and r["inner"].get("process"):
-        # (an outer loop over a loop that keeps the stock: the process, its valve and d are inside the inner frame; what
-        # the outer goal holds is worked out from it, drawn as its own function after the frame)
-        _outer_process(spec, r, goal)
+        ip = r["inner"]["process"]["name"]
+        link = next((f for f in spec.flows.values() if stock and f.source == ip and f.target == stock
+                     and f.equation is not None), None)
+        if link is None:
+            # (an outer loop over a loop that keeps the stock: the process, its valve and d are inside the inner frame;
+            # what the outer goal holds is worked out from it, drawn as its own function after the frame)
+            _outer_process(spec, r, goal)
+            return r
+        # (a cascade on the process: the inner loop keeps the supply line; what it passes on reaches the outer stock
+        # through the line's own flow, drawn after the frame as its gain, then the stock's summer with d, then 1/s)
+        from ..marks import frac, mi, mn
+        tp = next(iter(link.equation.parameters), None)
+        chain.append({"kind": "block", "block": link.name, "rung": "",
+                      "mark": mk("gain", frac(mn(1), mi("T")), "declared",
+                                 f"{link.name} = {link.equation.text}: the supply line empties over T"
+                                 + (f" ({tp})" if tp else ""), linear=True),
+                      "fn": "1/T", "says": link.equation.text})
+        r["chain"] = chain
+        r["valve"] = {"flow": link.name, "block": None, "drawn": False, "value": None, "per": "hour", "sign": 1,
+                      "class": "computed"}
+        r["v"] = {"value": None, "per": "hour", "sign": 1, "class": "computed"}
+        from .test import inputs_of
+        ds = [n for n in inputs_of(spec) if stock in (spec.flows[n].source, spec.flows[n].target)]
+        if ds:
+            r["d"] = {"names": ds, "value": None, "per": "hour",
+                      "signs": [1 if spec.flows[n].target == stock else -1 for n in ds], "class": "computed"}
+        unit = spec.stocks[stock].unit or ""
+        r["process"] = {"fn": "1/s", "identified": False, "integrator": True, "part": f"stock.{stock}", "name": stock,
+                        "says": f"stock{', ' + unit if unit not in ('', '1') else ''}",
+                        "mark": mk("stock", ONE_OVER_S, "structural", "a stock: an integrator of its flows", linear=True)}
+        r["sensor"] = {**(r.get("sensor") or {}), "part": "sensor"}
         return r
 
     # the valve, the process (the stock kept), the disturbance
@@ -337,8 +365,17 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None, dep
                       and m.name == out["valve"]), None)
         unit = spec.stocks[kept].unit or ""
         from ..marks import ONE_OVER_S, mk
-        out["process"] = {"name": kept, "says": f"stock{', ' + unit if unit not in ('', '1') else ''}",
-                          "mark": mk("stock", ONE_OVER_S, "structural", "a stock: an integrator of its flows", linear=True),
+        drain = next((f for f in spec.flows.values() if f.source == kept and f.equation is not None
+                      and [str(x) for x in f.equation.refs] == [f"stock.{kept}"]), None)
+        if drain is not None:                              # (a supply line: it empties over T, a first-order lag)
+            from ..marks import frac as _fr, mi as _mi, mn as _mn, mo as _mo, row as _rw
+            pmark = mk("stock", _fr(_mn(1), _rw(_mi("s"), _mo("+"), _fr(_mn(1), _mi("T")))), "declared",
+                       f"a stock that empties over T: {drain.name} = {drain.equation.text}", linear=True)
+            psays = "stock, lag T"
+        else:
+            pmark = mk("stock", ONE_OVER_S, "structural", "a stock: an integrator of its flows", linear=True)
+            psays = f"stock{', ' + unit if unit not in ('', '1') else ''}"
+        out["process"] = {"name": kept, "says": psays, "mark": pmark,
                           "v_sign": (1 if vflow and spec.flows[vflow].target == kept else -1), "flow": vflow,
                           "d": ds, "d_signs": [1 if spec.flows[n].target == kept else -1 for n in ds]}
     t = spec.measured(of.kind).get(of.name)

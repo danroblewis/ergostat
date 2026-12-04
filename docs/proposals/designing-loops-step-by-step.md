@@ -101,6 +101,42 @@ real change to the query surface (a query binding, four model-query steps, a wri
 > correct); a new reality move, `does PART=60%` (the valve does a share of what it is told: an uncertain gain, form
 > `command`'s `share`), is what makes its inner loop earn its place, as the README's walk-through shows.
 
+> **Round 3, hands-on (2026-12-04, late afternoon): built as a prototype ahead of approval, at the owner's instruction
+> of 2026-12-04; the owner decides.** The owner asked for "a human user developing a control system themselves, piece by
+> piece, adding and removing components and connections in the block diagram" and to "see the behaviour step by step".
+>
+> - **Editing on the page.** A **typed move** line above *4 What you could do next* takes the CLI's words, completes
+>   move names, then blocks, parts and keys (Tab), and tries the move at once: first in the table with its verdict and
+>   **Make** (or refused, saying why), and the whole page drawn as the design would be after it, a **preview** (the
+>   loop with the part in it, the scores against now, the test over now in the lighter ink, the head, the last pane of
+>   3b), nothing recorded until Make. A **click on a block** narrows the moves to it, its **removal** among them (or why
+>   not), and **1b Its numbers** to its numbers in small fields: a number changed is the same preview (`tune
+>   BLOCK.KEY=N`). The query binding `move: $move`; the steps `tunables [PART]` and `candidates`' `complete`; C1's
+>   `input` and column format `edit` (docs/bible/proposals/loop-design.md section 10).
+> - **Anti-windup as a move**: `add-anti-windup [INTEGRAL] mode=clamp|back [below=V]` writes an integral's new
+>   `windup:` (SPEC 9.2): `{clamp: stock.S, below: 1}` holds a rising step while the stock the valve takes from is empty;
+>   `{back: stock.S, track: auxiliary.RATE, gain: 0.5}` moves it back toward what the valve achieves. Offered by `next`
+>   on a cascade's inner integral (both) or the loop's own (clamp). On the review desk it holds the inner loop's ask
+>   (11 an hour, not 30, while the queue is empty) but no score reads that, so it is judged *the same*; with the 15-minute
+>   dead time the clamp was judged *worse* (27% → 28%): kept as found.
+> - **`add-cascade on=process`**: an inner loop on the stock between the valve and the process (a supply line): the
+>   outer chain sets how much should be in it (its level at rest plus what it asks), an inner P with what the line
+>   passes on (measured) added holds it. A feedforward into it adds the disturbance × the line's lag T, less the level
+>   at rest it replaces. The canonical loop of a stock fed through a supply line now keeps the line, its equation, and
+>   the model's own valve and controller.
+> - **Nested mixes drawn**: second sensors mixed onto each other each have their summer on the return path (the first
+>   nearest the sensor), inside an outer loop's inner frame too; a design's diagram is scaled to its panel (never past
+>   1280). A cascade on the process is drawn with the line as `1/(s + 1/T)` in the frame and its outflow `1/T` after it.
+> - **A second worked example**: `examples/loop-design-stockroom/` (a stockroom restocked through a 3-hour supply line):
+>   primitive 62% missed → PI 24% (but the bullwhip: a rebound of 105%) → the cascade on the line 22% (no rebound) →
+>   its integral ×2 11% → the feedforward 0%.
+>
+> **Not built in round 3:** a score that reads the inner loop's ask (so anti-windup on a queue shows in a verdict); a
+> two-sided goal for the stockroom (its floor does not judge the overstock after demand drops; a `==` goal with a
+> filling valve through a supply line ran away in the test and was not pursued); `add-anti-windup` on a valve that fills
+> from outside (its limit is the integral's `limits`); dragging wires on the diagram (moves are typed or picked, each
+> one the catalogue's).
+
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
 Big-O. What is missing is a way to **experience designing** a control system: start from the canonical loop, see what

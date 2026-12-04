@@ -89,6 +89,46 @@ the next part*); **5 The steps**, newest first, each with **Back** (that step's 
 on a step redraws the whole page as the design was then, the head saying *an earlier step* (a click on the newest
 step comes back); **6 The design at this step**, its YAML; and, folded, its stocks and flows.
 
+## Hands-on, on the page (round 3)
+
+Build the loop yourself, a part at a time, and see each part's effect before you keep it:
+
+- **Type a move** in the line above *4 What you could do next*, in the CLI's own words: `add-cascade`,
+  `add-sensor arrivals mix=sum weight=0.5`, `remove dl`, `dead-time reviewer=15m`, `add-anti-windup`. Completion
+  offers the move names, then the blocks, parts and keys (Tab takes the first). The move is tried at once: it is the
+  table's first row (*MOVE (typed)*) with its verdict and **Make**, or refused with why; and the whole page is drawn as
+  the design would be after it (a **preview**): *1 The loop* with the part in it, *2* its scores against now, *3* its
+  run with now in the lighter ink, the head saying *a preview of MOVE on step N: not recorded until Make*, and the last
+  pane of *3b*. **Make** records it as your step; Escape or **Clear** lets it go.
+- **Click a block** in *1 The loop*: *4* narrows to its moves, its removal among them (`remove desk-i`; or refused,
+  saying why: the valve, a cascade's inner controller), and *1b Its numbers* to its numbers, each in a small field.
+  Change one (desk's gain 2 → 4) and the page is drawn as it would be, the same preview, until **Make**.
+
+Second sensors mixed onto each other are drawn nested on the return path, one summer each (the first mixed nearest
+the sensor), also inside an outer loop's inner frame; a design's diagram is scaled to the page's width.
+
+```sh
+ergostat loop-design new mixes --goal queue-short
+ergostat loop-design step mixes add-integral desk
+ergostat loop-design step mixes add-cascade
+ergostat loop-design step mixes add-sensor arrivals mix=sum weight=0.5
+ergostat loop-design step mixes add-sensor served mix=sum weight=-0.5     # a second mix onto the first: two summers
+ergostat loop-design step mixes add-outer-loop wait 'hold=<= 8'           # both drawn inside queue-short's frame
+```
+
+**Anti-windup** (`add-anti-windup [INTEGRAL] mode=clamp|back`): while the queue is empty the reviewers cannot serve
+more than arrives, whatever they are told, and a cascade's inner integral keeps raising what it asks. `clamp` holds it
+(no step that would raise it while fewer than 1 is waiting); `back` moves it back toward what is served (back-calculation).
+On the review desk it changes what the reviewers are *asked*, not the queue: with `add-integral desk relax=10h` and
+`add-cascade` the queue runs empty from about 3h, and the inner loop asks 30 an hour without anti-windup, 11 with the
+clamp; the queue is 0 either way, so the verdict is *the same, as far as the test can tell* (no score reads the inner
+loop's ask). With the reviewers' 15-minute dead time and a faster inner loop (`tune reviewer-loop.gain=1`) the clamp was judged *worse* (missed 27% → 28%) and `back`
+*mixed*: an honest result of the prototype, kept. The stockroom's buyer orders from outside (no stock to run empty), so
+`next` does not offer it there.
+
+The second worked example, where each added part plainly helps (primitive → PI → a cascade on the supply line → the
+feedforward), is [the stockroom](../loop-design-stockroom/README.md).
+
 ## What the numbers mean
 
 - **the test**: 12 hours, a controller pass every 5 minutes; the ceiling lowered from 10 to 6 at 3h (can it follow?),

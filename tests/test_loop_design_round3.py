@@ -170,13 +170,15 @@ def test_the_stockroom_walk_each_part_plainly_helps():
     """The README's walk: primitive, PI, a cascade on the supply line, a stronger integral, the feedforward: the share
     missed falls at every step."""
     d, _ = _stockroom()
-    walk = ["add-integral restock", "add-cascade on=process", "tune restock-i.gain=1", "add-feedforward from=taken gain=3"]
+    walk = ["add-integral restock", "add-cascade on=process", "tune restock-i.gain=1", "add-feedforward from=taken"]
     missed = [tried(d)["missed"]["value"]]
     for mv in walk:
         d = made(d, mv)
         missed.append(tried(d)["missed"]["value"])
     assert all(b < a for a, b in zip(missed, missed[1:])), missed
     assert missed[-1] < 0.05
+    ff = d["blocks"]["taken-ff"]                         # (into the line's setpoint: taken × its lag, less its at-rest 30)
+    assert ff["expr"] == "max(0, p + 3 * d - 30)" and ff["in"]["p"] == "block.on-order-wanted"
 
 
 # ---- the page: a move typed (move: $move), a part's numbers (tunables), completion

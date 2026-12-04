@@ -38,6 +38,8 @@ import copy
 import math
 from dataclasses import dataclass, field
 
+import re
+
 import yaml
 
 from ..durations import human
@@ -656,19 +658,30 @@ def add_feedforward(d: dict, ctx: Context, args: list[str]) -> Made:
     setter = next((n for n, b in (d.get("blocks") or {}).items()
                    if isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out")))), None)
     last = setter or _last_before_valve(d, ctx)
-    k = _num(kv["gain"], "gain") if kv.get("gain") else 1
+    # (into a cascade on the process: the inner setpoint is a level, its at-rest part a constant the feedforward now
+    # replaces: the disturbance times the line's lag T, less what the constant assumed)
+    sb = (d.get("blocks") or {}).get(last) or {}
+    at_rest = re.match(r"^\s*a\s*\+\s*([\d.]+)\s*$", str(sb.get("expr") or "")) if setter else None
+    lag = _supply_lag(d, ctx) if at_rest else None
+    k = _num(kv["gain"], "gain") if kv.get("gain") else (lag or 1)
     vf, df = ctx.spec.flows[ctx.valve_flow], ctx.spec.flows[dist]
     opposed = (vf.source == ctx.stock) != (df.source == ctx.stock)   # one fills, the other drains: cancel it by matching
+    if at_rest:
+        opposed = df.source == ctx.stock                 # (the line fills the stock: a drain is matched by more in it)
     sign = 1 if opposed else -1
     out = copy.deepcopy(d)
     f = out["flows"][dist]
     if not f.get("sensor") and not f.get("sensors"):
         f["sensor"] = {"manual": True}
     name = _name(out, f"{dist}-ff")
+    base = float(at_rest.group(1)) if at_rest else 0.0
     _insert_after(out, last, name, {"type": "expr", "in": {"p": f"block.{last}", "d": f"flow.{dist}"},
-                                    "expr": f"max(0, p {'+' if sign > 0 else '-'} {abs(k):g} * d)",
+                                    "expr": f"max(0, p {'+' if sign > 0 else '-'} {abs(k):g} * d"
+                                            + (f" - {base:g})" if base else ")"),
                                     "description": f"Σ: the feedback plus {abs(k):g} × the measured {dist} "
-                                                   f"(feedforward: acts on the disturbance before {ctx.stock} moves)"})
+                                                   f"(feedforward: acts on the disturbance before {ctx.stock} moves)"
+                                                   + (f", less the {base:g} the inner setpoint assumed at rest"
+                                                      if base else "")})
     return Made("add-feedforward", args, "design", f"added a feedforward from {dist} (measured): {abs(k):g} × {dist} "
                 f"{'added to' if sign > 0 else 'taken from'} what {last} asks, "
                 f"{'the inner loop setpoint' if setter else 'before ' + str(ctx.valve)} ({name})", out,
@@ -787,6 +800,24 @@ def add_anti_windup(d: dict, ctx: Context, args: list[str]) -> Made:
                 [f"while {src} is empty, {ctx.valve} cannot do more than arrives, whatever it is told; without "
                  f"anti-windup {name} keeps adding the error it cannot take out, and when the load comes back the "
                  f"valve is at what the empty moments asked for (it winds up, and overshoots after)"], part=name)
+
+
+def _supply_lag(d: dict, ctx: Context) -> float | None:
+    """The supply line's lag T in hours (its outflow ``stock.LINE / T``, T a parameter or a number), else None."""
+    p = _process_stock(d, ctx)
+    f = next((x for x in ctx.spec.flows.values() if p and x.source == p and x.equation is not None), None)
+    if f is None:
+        return None
+    m = re.match(r"^\s*stock\.[a-z0-9-]+\s*/\s*([a-z0-9.-]+)\s*$", f.equation.text)
+    if not m:
+        return None
+    t = m.group(1)
+    try:
+        return float(t)
+    except ValueError:
+        v = ((d.get("parameters") or {}).get(t) or {})
+        v = v.get("value") if isinstance(v, dict) else v
+        return float(v) if isinstance(v, int | float) else None
 
 
 def _process_stock(d: dict, ctx: Context) -> str | None:

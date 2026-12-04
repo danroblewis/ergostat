@@ -94,6 +94,8 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
         if f.description:
             body["description"] = f.description
         flows[f.name] = _plain(body)
+    if op == "==" and extra_stocks:               # (held at a level through a supply line: the valve fills the line)
+        drains = False
     vflow = "served" if drains else "supplied"
     valve = {"person": "reviewer", "ai": "agent", "program": "program"}.get(valve_kind, "valve")
     into = s.name

@@ -738,7 +738,7 @@ function innerLayout(b: any): any {
   const wv = b.through ? 0 : boxW(b.valve_mark);    // (through: its valve is the nested loop's, drawn there)
   const valve = at; at += wv;
   let dsC = 0, proc = 0;
-  if (b.process) { at += 40; dsC = at + RB.SUM / 2; at += RB.SUM + 32; proc = at; at += RB.W; }
+  if (b.process) { at += 40; dsC = at + RB.SUM / 2; at += RB.SUM + 32; proc = at; at += boxW(b.process.mark); }
   const pick = at + 16;
   const top = RB.Y - RB.H / 2;
   const iy = b.integral ? top + RB.H + 44 : 0;
@@ -817,8 +817,9 @@ function InnerLoop({ b, x, compact, pick, chosen, depth = 0 }: { b: any; x: numb
         to={null} compact={compact} pick={pick} chosen={chosen} />}
       {pr ? <>
         <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.dsC - RB.SUM / 2, RB.Y]]} />
-        {!compact && <text x={x + L.dsC - 24} y={RB.Y - 8} className="lr-sign">{pr.v_sign > 0 ? "+" : "−"}</text>}
-        <circle cx={x + L.dsC} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+        {!compact && pr.d?.length > 0 && <text x={x + L.dsC - 24} y={RB.Y - 8} className="lr-sign">{pr.v_sign > 0 ? "+" : "−"}</text>}
+        {pr.d?.length > 0 ? <circle cx={x + L.dsC} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
+          : <Wire pts={[[x + L.dsC - RB.SUM / 2, RB.Y], [x + L.dsC + RB.SUM / 2, RB.Y]]} head={false} />}
         {!compact && pr.d?.length > 0 && (
           <g className={`lr-dist${pick ? " lr-pickable" : ""}${chosen === pr.d[0] ? " lr-chosen" : ""}`} data-sig="d" data-part={pr.d[0]}
             onClick={pick ? () => pick(pr.d[0]) : undefined} role={pick ? "button" : undefined}>
@@ -830,9 +831,9 @@ function InnerLoop({ b, x, compact, pick, chosen, depth = 0 }: { b: any; x: numb
           </g>
         )}
         <Wire pts={[[x + L.dsC + RB.SUM / 2, RB.Y], [x + L.proc, RB.Y]]} />
-        <Box x={x + L.proc} y={top} mark={pr.mark} fn="1/s" part="process" cap={pr.name} sub={pr.says} to={null} compact={compact}
+        <Box x={x + L.proc} y={top} w={boxW(pr.mark)} mark={pr.mark} fn="1/s" part="process" cap={pr.name} sub={pr.says} to={null} compact={compact}
           pick={pick ? () => pick(pr.name) : undefined} chosen={chosen === pr.name ? "process" : null} />
-        <Wire pts={[[x + L.proc + RB.W, RB.Y], [x + L.w, RB.Y]]} head={false} />
+        <Wire pts={[[x + L.proc + boxW(pr.mark), RB.Y], [x + L.w, RB.Y]]} head={false} />
       </> : <Wire pts={[[x + L.valve + L.wv, RB.Y], [x + L.w, RB.Y]]} head={false} />}
       <circle cx={x + L.pick} cy={RB.Y} r={3} className="lr-dot" />
       {sen.mixes?.length && !compact ? (() => {
