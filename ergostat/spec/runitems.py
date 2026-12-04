@@ -30,6 +30,8 @@ TYPES = ("agent.started", "agent.ran", "agent.failed")
 MARK = "~run"                       # a derived event's mark: only these fold into a run (never one pushed as one)
 STOPPED = ("stopped with ergostat", "stopped as the owner asked")   # (runner.STOPPED_WITH_US, engine.STOPPED_BY_OWNER)
 TIMEOUT = "stopped after its timeout"
+TRACE_START = ("woke", "saw")                  # a run's trace (spec/traces.py): written on its start,
+TRACE_END = ("did", "produced", "effect")      # and on its end
 KEPT = 200                          # each block's newest runs the item index keeps (the older: read from the record by id;
 #                                     the item each took kept past it, itemindex.run_links)
 
@@ -41,7 +43,7 @@ def run_kind(sessions=("session",)) -> ItemKind:
     (the owner, 2026-11-30); the index keeps it past the cap on a block's runs (``itemindex.run_links``)."""
     on = dict(zip(TYPES, STATES, strict=True))
     return ItemKind(RUN, f"{RUN}/*", list(STATES), on,
-                    ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said"], {}, None,
+                    ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said", *TRACE_START, *TRACE_END], {}, None,
                     "one run of a machine block: what started it, how it ended, what it moved, cost and said, and its "
                     "log while kept; folded from its agent.started and agent.ran or agent.failed (built in)",
                     fold={"sessions": "union", "item": "replace"},
@@ -115,7 +117,8 @@ def derive(e: dict) -> dict | None:
         data = {"block": block, "outcome": "running", "started": e.get("time"), "trigger": d.get("trigger"),
                 **{k: d[k] for k in ("rung", "item", "model", "timeout") if d.get(k) is not None},
                 **({"command": cmd.get("amount"), "commanded_by": cmd.get("from")} if cmd else {}),
-                **({"cause": e["causedby"]} if e.get("causedby") else {})}
+                **({"cause": e["causedby"]} if e.get("causedby") else {}),
+                **{k: d[k] for k in TRACE_START if d.get(k) is not None}}      # (its trace: spec/traces.py)
     else:
         run, state = e.get("causedby") or e.get("id"), outcome_of(e)     # (an end with no start: a run of its own)
         ai = d.get("ai") if isinstance(d.get("ai"), dict) else {}
@@ -134,7 +137,8 @@ def derive(e: dict) -> dict | None:
                 **({"cpu": res["cpu"]} if isinstance(res.get("cpu"), (int, float)) else {}),
                 **({"memory": res["memory_peak"]} if isinstance(res.get("memory_peak"), (int, float)) else {}),
                 **({"sessions": sessions} if sessions else {}),
-                **({"error": d.get("note") or "failed"} if state in ("failed", "timed-out") else {})}
+                **({"error": d.get("note") or "failed"} if state in ("failed", "timed-out") else {}),
+                **{k: d[k] for k in TRACE_END if d.get(k) is not None}}
     if not isinstance(run, str) or not run:
         return None
     return {"id": e.get("id"), "seq": e.get("seq"), "time": e.get("time"), "type": t,

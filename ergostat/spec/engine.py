@@ -48,7 +48,7 @@ from ..leases import kill as run_kill
 from ..library import bounds, reap
 from ..reports import crash as reports_crash
 from ..reports import lines as report_lines
-from . import adopt, runitems, runrecord, stream, triggers
+from . import adopt, runitems, runrecord, stream, traces, triggers
 from . import blocks as bl
 from .ir import Block, Ref, Sensor, Spec
 from .legacy import sensor_name, valve_name
@@ -701,8 +701,14 @@ class Engine:
                 get = self.seeing_off(blk.b)
             if blk.b.type in bl.SETTINGS and blk.out is None:
                 self._integral_first(blk)
+            seen: dict = {}                                 # its inputs as read: its trace's, on a change (traces.py)
+
+            def read(r, _get=get, _seen=seen):
+                x = _get(r)
+                _seen[str(r)] = x
+                return x
             try:
-                v = blk.step(get, now)
+                v = blk.step(read, now)
             except Exception as e:                          # one block failing never stops the others
                 self.say(f"block {name}: {type(e).__name__}: {e}")
                 v = None
@@ -726,7 +732,7 @@ class Engine:
                         set_goals.add(t.name)
                     self.setpoint[t.name] = v
             if blk.b.type in bl.SETTINGS:                   # its setting: a stock's level, each step an event (§9.2)
-                changed |= self._integral_out(blk, before, v, now, rows, out)
+                changed |= self._integral_out(blk, before, v, now, rows, out, seen)
             if blk.b.type == "cusum" and before != v and blk.b.goal:   # a drift found, or its reopening seen (§9.2)
                 set_goals.add(blk.b.goal)
                 if v and not before:
@@ -742,7 +748,7 @@ class Engine:
                 self._downstream(key, i, heap, late)
                 said = getattr(blk, "why", None)          # (a block that says why it moved: an error budget's level)
                 if blk.b.type not in (*bl.SETTINGS, "cusum") and (bool(before) != bool(v) or said):
-                    self.decided(self.spec.blocks[name], v, now, crossed, out, said)
+                    self.decided(self.spec.blocks[name], v, now, crossed, out, said, self._evaluated(blk, seen, before, v))
         return changed, set_goals, late
 
     def _integral_first(self, blk) -> None:
@@ -755,7 +761,14 @@ class Engine:
         if got is not None and blk.restored is None:
             blk.restored = got[1]
 
-    def _integral_out(self, blk, before, v, now: float, rows: list, out: list) -> set[str]:
+    def _evaluated(self, blk, seen: dict, before, v) -> dict:
+        """A built-in's evaluation on a change of what it decided (traces.evaluation): never its step's undoing."""
+        try:
+            return traces.evaluation(blk, seen, before, v)
+        except Exception as e:                              # noqa: BLE001
+            return {"did": {"before": before, "after": v, "error": f"{type(e).__name__}: {e}"[:200]}}
+
+    def _integral_out(self, blk, before, v, now: float, rows: list, out: list, seen: dict | None = None) -> set[str]:
         """What an integral block's step sets: the stock its two-way flow steps (its level the value, read back by its
         ``set`` sensor after a restart), and, when it moved, ``setting.stepped`` about the setting (SPEC §9.2)."""
         changed: set[str] = set()
@@ -775,7 +788,8 @@ class Engine:
             self._event(out, "setting.stepped", item=setting.split(".")[1], source=blk.b.name,
                         data={"setting": setting, "value": v, "was": before, "step": v - before,
                               "error": blk.last_error, "goal": blk.b.goal, "block": blk.b.name,
-                              **({"why": blk.cause} if getattr(blk, "cause", None) else {})})
+                              **({"why": blk.cause} if getattr(blk, "cause", None) else {}),
+                              **self._evaluated(blk, seen or {}, before, v)})
         return changed
 
     def _alarm(self, blk, v, before: bool, now: float, crossed: dict, out: list) -> None:
@@ -879,7 +893,7 @@ class Engine:
         return w
 
     def decided(self, b: Block, v: float, now: float, crossed: dict | None = None, out: list | None = None,
-                said: tuple[str, str] | None = None) -> None:
+                said: tuple[str, str] | None = None, trace: dict | None = None) -> None:
         """A built-in's output turning on or off, said as a decision of the goal it serves: caused by that
         goal's crossing, when it crossed in this same pass. ``said``: the decision and its reason, when the block
         gives them (an error budget's level moving)."""
@@ -890,7 +904,8 @@ class Engine:
             ev = self._event(out, "controller.decided", item=g if g in self.spec.goals else b.name, source=b.name,
                              causedby=(crossed or {}).get(g),
                              data={"decision": said[0] if said else f"{verb}{(': ' + ', '.join(cmd)) if cmd else ''}",
-                                   "why": said[1] if said else f"{b.type} {b.name} → {v:g}", "block": b.name, "value": v})
+                                   "why": said[1] if said else f"{b.type} {b.name} → {v:g}", "block": b.name, "value": v,
+                                   **(trace or {})})
             self.cause[b.name] = ev["id"]
 
     # ---- live equations (livedyn.py, SPEC §7b)
@@ -1405,6 +1420,11 @@ class Engine:
                 **self.triggers.of_run(b, ctx, cause),          # what led to it, carried (SPEC §9.3)
                 **({"timeout": b.timeout} if b.timeout else {}),
                 **({"item": item, "lease": fence} if item else {})}
+        try:                                                     # its trace's first parts, bounded (spec/traces.py)
+            data["woke"] = traces.woke_of(why, ctx, cause, b)
+            data["saw"] = traces.saw_of(ctx)
+        except Exception as e:                                   # (a trace never stops a run)
+            self.say(f"{b.name}: its trace: {type(e).__name__}: {e}")
 
         def write(more: dict | None = None) -> dict:
             return ev.add("agent.started", item=b.name, source=SOURCE, id=run_id, causedby=cause, data={**data, **(more or {})})
@@ -1537,6 +1557,7 @@ class Engine:
             logged(got, n)
             said.lines(got)
         lf, back, tail, unread, says = rl.file if rl else None, None, "", "", ""
+        output = None
         kept_end = None                                          # a kept run's files and keeper, let go once it ended
         try:
             if rl is None:                                       # (no log of its own: not started)
@@ -1648,6 +1669,7 @@ class Engine:
                 try:                                             # (read first, whatever the block log's fate)
                     tail = clip(rl.tail(TAIL + 1)) if note or (code == 0 and "ergostat.failure" in spec.items) else ""
                     says = runitems.said_of(tail or rl.tail(SAID_TAIL))   # what it said, on its end (SPEC §9.1)
+                    output = traces.output_of(*rl.output())              # its output kept with it, bounded (traces.py)
                 except Exception as e:
                     tail = f"(its run log {rl.rel} could not be read: {type(e).__name__}: {e})\n"
                     unread = f"its run log could not be read: {type(e).__name__}: {e}"
@@ -1689,6 +1711,10 @@ class Engine:
                 **({"commanded": ctx["command"]["amount"]} if "command" in ctx else {}), "model": version,
                 **({"model_now": self.version} if self.version != version else {}),   # it ran across a change
                 **({"resources": resources} if resources else {}), **({"ai": ai} if (ai := usage.record()) else {})}
+        try:                                                     # its trace's last parts (spec/traces.py)
+            data.update(self.trace_end(b, ctx, said, output, session))
+        except Exception as e:                                   # (a trace never stops a run's end)
+            self.say(f"{b.name}: its trace: {type(e).__name__}: {e}")
         self.moved_by[b.name] = dict(said.moved)
         if ready.workspace:                                      # its run was its lease, when it had none: released
             try:
@@ -1732,6 +1758,30 @@ class Engine:
             if not (item and outcome is not None):
                 adopt.let_go(*kept_end)
         return [f for f, v in said.moved.items() if v]           # moving nothing is not a reason to read again
+
+    def trace_end(self, b: Block, ctx: dict, said: "Said", output: dict | None, session=None) -> dict:
+        """A run's ``did``, ``produced`` and ``effect`` (spec/traces.py), written on its end: by its rung, its output
+        (a program's, kept bounded), its prediction (narrow AI's line), its session (an AI run's) or turn (a
+        resident's, given in its context); what it produced; the goal it serves, as it began and as it ended."""
+        did: dict = {}
+        if output:
+            did["output"] = output
+        if said.prediction:
+            did.update(said.prediction)
+        if session is not None:
+            did["session"] = session.item
+        for k in ("session", "turn"):                            # a resident's turn: its session and turn, as given
+            if ctx.get(k) is not None and k not in did:
+                did[k] = traces.clip(ctx[k])
+        if said.verdict:
+            did["decision"] = said.verdict
+        served = sorted(self.served(b) | {r.name for r in b.reads() if r.kind == "goal"})
+        after = {g: {"value": self.signals.get(str(self.spec.goals[g].of)), "error": self.signals.get(f"goal.{g}.error"),
+                     "status": self.status.get(g)} for g in served if g in self.spec.goals}
+        effect = traces.effect_of(ctx.get("goals") or {}, served, after)
+        produced = traces.produced_of(said)
+        return {**({"did": did} if did else {}), **({"produced": produced} if produced else {}),
+                **({"effect": traces.clip(effect)} if effect else {})}
 
     def after_end(self, b: Block, spec: Spec, begun: dict, data: dict, said: Said, failed: bool, given: dict | None,
                   stdin: str, tail: str, unread: str = "", logged: bool = True) -> None:
@@ -2739,6 +2789,7 @@ class Said:
         self.moved: dict[str, float] = {}
         self.outs: dict[str, float] = {}         # what it commanded on each output, its decision as the ladder reads it
         self.verdict: str | None = None          # the word it decided (a decision line)
+        self.prediction: dict | None = None      # narrow AI's prediction line, its last (spec/traces.py)
         self.made: list[dict] = []               # its event lines as printed, and its proposals: what the ladder compares
         self.drafts: list = []                   # (ladder/effects.py; bounded)
         self.refused: list[str] = []
@@ -2905,6 +2956,9 @@ class Said:
                        data={"decision": str(obj["decision"]), **({"why": str(obj["why"])} if "why" in obj else {})})
             self.counts["decisions"] += 1
             self.verdict = str(obj["decision"])
+            return
+        if "prediction" in obj and "event" not in obj and "out" not in obj:   # narrow AI's report: kept in its trace
+            self.prediction = traces.prediction_of(obj)
             return
         if "propose" in obj:                          # a change to the model, from any block: validated, then queued
             if len(self.drafts) < MOST_MADE:

@@ -1896,6 +1896,8 @@ class Compiler:
             spec.items[SESSION] = session_kind()             # built in, unless declared: AI sessions and their transcripts (SPEC §12h)
         from .runitems import RUN, run_kind
         spec.items[RUN] = run_kind([k.name for k in spec.items.values() if k.matches(f"{SESSION}/x")][:1])   # every run (§9.1)
+        from .episodeitems import EPISODE, episode_kind
+        spec.items[EPISODE] = episode_kind()                 # built in: each episode of a continuous block (§9.1)
         from .modelitems import AGENT, GOAL, agent_kind, goal_kind
         spec.items[GOAL] = goal_kind()                       # built in: each goal, from its crossings (SPEC §8)
         spec.items[AGENT] = agent_kind()                     # built in: each agent, from its runs (SPEC §9.1)

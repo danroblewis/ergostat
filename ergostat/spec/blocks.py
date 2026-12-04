@@ -336,6 +336,7 @@ class Expr(Builtin):
             if v is None:
                 return None
             env[port.replace("-", "_")] = v
+        self.env = env                                     # (what it was evaluated with: its trace's, spec/traces.py)
         try:
             return eval_expr(self.tree, env)
         except (ExprError, ArithmeticError, ValueError, TypeError):

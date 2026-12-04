@@ -99,6 +99,7 @@ from .runitems import MARK as RUN_MARK
 from . import modelitems
 from .modelitems import MARK as OWN_MARK
 from .runitems import RUN
+from . import episodeitems
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
@@ -681,6 +682,9 @@ class Index:
         if str(e.get("item") or "").startswith(RUN + "/"):          # a run's: only what is derived (runitems.py)
             k = self.kinds.get(RUN) if self.kinds else None
             return [(k, e["item"])] if k is not None and e.get(RUN_MARK) else []
+        if str(e.get("item") or "").startswith(episodeitems.EPISODE + "/"):   # an episode's: only what is derived
+            k = self.kinds.get(episodeitems.EPISODE) if self.kinds else None
+            return [(k, e["item"])] if k is not None and e.get(episodeitems.MARK) else []
         if (own := modelitems.ours(e.get("item"))) is not None:      # a goal's or agent's: only its readings
             k = self.kinds.get(own) if self.kinds else None
             return [(k, e["item"])] if k is not None and e.get(OWN_MARK) else []
@@ -882,6 +886,9 @@ class Index:
         runs = runitems.derived(runs)                       # (each run: its events, read as its own)
         if RUN in (self.kinds or {}):                       # (and its lease's end, ack or nack: one lookup of its start)
             runs += runitems.lease_ends(events, [e for e in new if e.get("type") == runitems.LEASE_ENDED])
+        eps = episodeitems.derived([e for e in read if e["type"] in episodeitems.KINDS and e["seq"] <= top]) \
+            if episodeitems.EPISODE in (self.kinds or {}) else []          # (each continuous block's episodes)
+        runs += eps
         want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
         own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
         self._count(read)
@@ -890,7 +897,9 @@ class Index:
         self._count_shared(read, self._took)
         self._took = None
         if runs:
-            self._cap_runs({e["data"]["block"] for e in runs if e["data"].get("block")})
+            self._cap_runs({e["data"]["block"] for e in runs if e["data"].get("block") and not e.get(episodeitems.MARK)})
+        if eps:
+            self._cap_runs({e["data"]["block"] for e in eps if e["data"].get("block")}, episodeitems)
         status = {e["seq"]: e for e in [e for e in new if not every or "/" in str(e.get("item") or "")] + other}
         projections.follow(self, [status[q] for q in sorted(status)])
         self._set_meta(seq=top)
@@ -911,7 +920,7 @@ class Index:
         """After events were taken out: an item none of whose events is left is forgotten."""
         live = events.item_ids()
         keyed = [table_of(k) for k, x in self.kinds.items()
-                 if not x.by_item or k == RUN or k in (modelitems.GOAL, modelitems.AGENT)]   # (not the record's ids)
+                 if not x.by_item or k in (RUN, episodeitems.EPISODE) or k in (modelitems.GOAL, modelitems.AGENT)]   # (not the record's ids)
         gone = [(rid,) for t in self.tables() if t not in keyed
                 for rid, id in self.db.execute(f"select rid, id from {t}") if id not in live]   # (every row of it)
         if RUN in self.kinds:                               # a run whose start is gone (pruned, loose): forgotten
@@ -923,6 +932,11 @@ class Index:
                 self.db.execute("delete from run_links where t < ?", (oldest[0]["time"],))
             else:
                 self.db.execute("delete from run_links")
+        if episodeitems.EPISODE in self.kinds:              # an episode whose event is gone: forgotten
+            oldest = events.query(n=None, type=",".join(episodeitems.TYPES), first=1)
+            t = table_of(episodeitems.EPISODE)
+            gone += [(rid,) for (rid,) in (self.db.execute(f"select rid from {t} where first < ?", (oldest[0]["time"],))
+                                           if oldest else self.db.execute(f"select rid from {t}"))]
         self._take_out(gone)
 
     def _take_out(self, gone: list[tuple]) -> None:
@@ -954,15 +968,15 @@ class Index:
             self._floor = (last, floor)
         return self._floor[1]
 
-    def _cap_runs(self, blocks) -> None:
+    def _cap_runs(self, blocks, kind=runitems) -> None:
         """Each of these blocks' newest ``runitems.KEPT`` runs kept in the index, the older taken out (their page still
         reads them from the record by id, while their events are kept): a busy block's runs cost the index a bounded
         number of rows, whatever its record holds. Its id range alone is read, never the whole table."""
-        t, gone = table_of(RUN), []
+        t, gone = table_of(RUN if kind is runitems else kind.EPISODE), []
         for b in blocks:
-            pre = runitems.id_of(b, "")
+            pre = kind.id_of(b, "")
             gone += self.db.execute(f"select rid from {t} where id >= ? and id < ? order by first desc limit -1 offset ?",
-                                    (pre, pre[:-1] + chr(ord(pre[-1]) + 1), runitems.KEPT)).fetchall()
+                                    (pre, pre[:-1] + chr(ord(pre[-1]) + 1), kind.KEPT)).fetchall()
         self._take_out(gone)
 
     def _count(self, read: list[dict]) -> None:

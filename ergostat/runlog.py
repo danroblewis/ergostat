@@ -103,6 +103,30 @@ class Run:
         got = os.pread(self.fd, chars * 4, max(0, size - chars * 4))
         return got.decode("utf-8", "replace")[-chars:]
 
+    def output(self, part: int = 4000, count_most: int = 4 << 20) -> tuple[str, str, int, int]:
+        """What the run wrote (its standard error, and its standard output's lines that were not events): its first
+        and last ``part`` characters, its size in bytes, and its lines (counted while it is at most ``count_most``
+        bytes; past that, estimated from its head's). Its own descriptor's reads: never the block's log."""
+        self.file.flush()
+        size = os.fstat(self.fd).st_size
+        if not size:
+            return "", "", 0, 0
+        head = os.pread(self.fd, part * 4, 0).decode("utf-8", "replace")[:part]
+        tail = os.pread(self.fd, part * 4, max(0, size - part * 4)).decode("utf-8", "replace")[-part:]
+        if size <= count_most:
+            lines, off = 0, 0
+            while off < size:
+                got = os.pread(self.fd, 1 << 20, off)
+                if not got:
+                    break
+                lines += got.count(b"\n")
+                off += len(got)
+            lines += 0 if tail.endswith("\n") else 1
+        else:
+            per = max(1, len(head.encode()) // max(1, head.count("\n")))
+            lines = size // per
+        return head, tail, size, lines
+
     def close(self) -> None:
         for f in (self.file.close, lambda: os.close(self.fd), lambda: os.close(self.bfd), lambda: os.close(self.lfd)):
             try:

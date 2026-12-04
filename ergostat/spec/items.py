@@ -125,6 +125,10 @@ def routes(spec: Spec, e: dict, left: list | None = None, every: list | None = N
     if str(e.get("item") or "").startswith(RUN + "/"):     # a run's: only what is derived from its block's events
         k = (getattr(spec, "items", None) or {}).get(RUN)
         return [(k, e["item"])] if k is not None and e.get(MARK) else []
+    from . import episodeitems as eps
+    if str(e.get("item") or "").startswith(eps.EPISODE + "/"):   # an episode's: only what is derived (episodeitems.py)
+        k = (getattr(spec, "items", None) or {}).get(eps.EPISODE)
+        return [(k, e["item"])] if k is not None and e.get(eps.MARK) else []
     from . import modelitems
     if (own := modelitems.ours(e.get("item"))) is not None:  # a goal's or agent's: only its readings (modelitems.py)
         k = (getattr(spec, "items", None) or {}).get(own)
@@ -158,6 +162,9 @@ def events_for(events, k: ItemKind | None, id: str, until: float | None = None, 
     from .runitems import RUN, events_of
     if k is not None and k.name == RUN:                      # a run's: derived from its block's events (runitems.py)
         return events_of(events, id, until)
+    from . import episodeitems as eps
+    if k is not None and k.name == eps.EPISODE:              # an episode's: its one event, derived (episodeitems.py)
+        return eps.events_of(events, id, until)
     from . import modelitems
     if k is not None and k.name in (modelitems.GOAL, modelitems.AGENT):   # a goal's or agent's (modelitems.py)
         return modelitems.events_of(events, spec, id, until)
@@ -515,6 +522,10 @@ def fold_all(events, spec: Spec, kind: str | None, until: float | None, transcri
     if RUN in (getattr(spec, "items", None) or {}) and (one_k is None or one_k.name == RUN):
         evs = sorted([e for e in evs if not str(e.get("item") or "").startswith(RUN + "/")] + all_of(events, until),
                      key=lambda e: e.get("seq") or 0)
+    from . import episodeitems as eps
+    if eps.EPISODE in (getattr(spec, "items", None) or {}) and (one_k is None or one_k.name == eps.EPISODE):
+        evs = sorted([e for e in evs if not str(e.get("item") or "").startswith(eps.EPISODE + "/")]
+                     + eps.all_of(events, until), key=lambda e: e.get("seq") or 0)
     from . import modelitems
     want = tuple(n for n in modelitems.kinds(spec) if one_k is None or one_k.name == n)
     if want:                                                 # the goals' and agents' readings (modelitems.py)
@@ -1141,7 +1152,7 @@ def log(events, spec, id: str, until: float | None = None, n: int = LOG_PAGE, of
     if kind is not None and k is None:
         return None
     n, offset = max(1, min(int(n), LOG_MOST)), max(0, int(offset))
-    if after is not None and (k is None or (k.by_item and k.name not in (RUN, "ergostat.goal", "ergostat.agent"))) \
+    if after is not None and (k is None or (k.by_item and k.name not in (RUN, "ergostat.episode", "ergostat.goal", "ergostat.agent"))) \
             and not events.query(n=1, item=id, after_seq=after, until=until):
         return {"id": id, "projection": k.name if k else None, "log": [], "total": 0, "offset": 0, "newest": after}
     evs = events_for(events, k, id, until, spec=spec)
@@ -1173,7 +1184,7 @@ def _folded(events, spec, k, item: str, until: float | None) -> tuple[list[dict]
     from .runitems import RUN
     key = (id(events), id(spec), item, until)
     got = _HISTORIES.get(key)
-    direct = k is None or (k.by_item and k.name not in (RUN, "ergostat.goal", "ergostat.agent"))
+    direct = k is None or (k.by_item and k.name not in (RUN, "ergostat.episode", "ergostat.goal", "ergostat.agent"))
     if got is None or not direct or events.query(n=1, item=item, after_seq=got["newest"], until=until):
         evs = events_for(events, k, item, until, spec=spec)
         got = {"evs": evs, "it": fold(item, evs, k, history=True) if evs else None,
