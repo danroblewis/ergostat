@@ -30,7 +30,9 @@ SLUG_MOST = 24
 def slug(value) -> str:
     """A key's value as it goes into an id: lowercase letters, digits and ``-``, at most 24 characters (``Acme
     Inc/EU``: ``acme-inc-eu``); nothing left: ``none``."""
-    s = re.sub(r"[^a-z0-9]+", "-", str(value if value is not None else "").lower()).strip("-")
+    text = str(value if value is not None else "")
+    text = text.removeprefix("ergostat.")       # (a built-in kind's item: ergostat.goal/queue-short → goal-queue-short)
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return s[:SLUG_MOST].strip("-") or "none"
 
 

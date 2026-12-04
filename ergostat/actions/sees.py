@@ -42,6 +42,20 @@ CHANGES = {"name": "changes", "description": "The model changes made lately, new
 MOST_FILE = 200_000            # characters of a file given
 
 
+# ``drafts:`` on an ``ai`` block: drafting tools, served as its read tools are. A loop design is a drawing with a
+# simulator (docs/proposals/designing-loops-step-by-step.md): its steps are recorded on the design's own object
+# (``ergostat.loop-design/NAME``), each with the block's agent as its maker and its rung; nothing in the model, an item
+# its loops act on or the world changes, and adopting a design (adding roles) stays the owner's (invariant 3): no adopt.
+DRAFTS = {"loop-design": ("loop_design_new", "loop_design_list", "loop_design_show", "loop_design_next",
+                          "loop_design_step", "loop_design_back", "loop_design_expand", "loop_design_play")}
+
+
+def draft_names(raw) -> list[str]:
+    """The tool names a block's ``drafts:`` gives."""
+    got = [raw] if isinstance(raw, str) else list(raw or [])
+    return [t for d in got for t in DRAFTS.get(d, ())]
+
+
 def names(raw) -> list[str]:
     """What a block's ``sees:`` gives, in order: ``all`` is every read tool."""
     got = [raw] if isinstance(raw, str) else list(raw or [])
@@ -53,7 +67,9 @@ def tools(cfg: dict) -> list[dict]:
     from ..mcp import TOOLS
     want = cfg.get("sees") or []
     by = {t["name"]: t for t in TOOLS}
-    out = []
+    out = [{**by[n], "description": f"(a draft: changes nothing in the model or the world; your steps are recorded as "
+                                    f"yours, by your agent) {by[n]['description']}"}
+           for n in cfg.get("drafts") or [] if n in by]
     for n in want:
         t = {"query": QUERY, "model_file": FILE, "changes": CHANGES}.get(n) or by.get(n)
         if t is not None:

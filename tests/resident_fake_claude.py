@@ -8,7 +8,7 @@ JSON file ``$FAKE_RULES``:
 
 - ``rules``: by an item's id, else its state: ``{"act": ACTION, "args": {...}, "status": {...}, "ask": "..."}``; an
   action is called through the session's own MCP server (``--mcp-config``), as a real session's tool call is;
-  ``{item}`` in a value is the item's id; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
+  ``{item}`` in a value is the item's id (``{key}`` its last part); ``same_as``: another state's rule; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
   ``by_state``: a rule by the item's state, under its id's rule; ``if_members``: by its members (the ``with (...)``
   lines a resident of many gives): ``none`` (it has none), ``done`` (each is ``resolved``, or ``done_state``) or
   ``some``; ``nth``: a list of rules, the first for the first time this session was given the item in that state,
@@ -104,7 +104,12 @@ TURNS = 0
 
 
 def fill(v, item):
-    return v.replace("{item}", item) if isinstance(v, str) else v
+    """``{item}`` the item's id; ``{key}`` the last part of it (``ergostat.goal/queue-short`` → ``queue-short``)."""
+    if isinstance(v, str):
+        return v.replace("{item}", item).replace("{key}", item.rsplit("/", 1)[-1])
+    if isinstance(v, list):
+        return [fill(x, item) for x in v]
+    return v
 
 
 def deep(v, mid):
@@ -152,6 +157,8 @@ def answer(text):
     for n, m in enumerate(heads):
         item, state = m.group(1), m.group(2)
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
+        if rule and rule.get("same_as"):             # one rule for several states
+            rule = (RULES.get("rules") or {}).get(rule["same_as"])
         if rule and rule.get("by_state"):
             rule = rule["by_state"].get(state)
         if rule and rule.get("nth"):                 # the Nth time this session was given the item in this state

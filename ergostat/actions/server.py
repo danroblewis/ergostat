@@ -89,6 +89,14 @@ class Server:
             except (OSError, ValueError):
                 pass
         p = self.project()
+        if name in (self.cfg.get("drafts") or []):      # a drafting tool (sees.DRAFTS): a design, never the world
+            from .. import mcp
+            spec = p.model.spec
+            b = spec.blocks.get(self.cfg.get("block") or "")
+            srv = mcp.Server(spec.root)
+            srv.project = lambda: p
+            # (its maker is always the block's agent, whatever by the session passes: its rung said, invariant 4)
+            return srv.call(name, {**(args or {}), "by": b.agent if b is not None and b.agent else None})
         if name in (self.cfg.get("sees") or []):        # a read tool (sees.py): reads, never acts
             from . import sees
             if self._reader is None or self._reader.p is not p:

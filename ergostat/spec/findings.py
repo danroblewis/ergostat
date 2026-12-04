@@ -9,6 +9,29 @@ from .livedyn import live_parts
 from .load import Problem
 
 
+def within_stock(spec: Spec, b) -> str:
+    """What a block with no output does when the events it says (``on: {emits: [...]}``) move a projection's items
+    between two states one stock's sensor counts together (the fan-in rule's ``change.gathered``: split to gathered,
+    both in ``changes-open``): in words, else ``""``."""
+    emits = list(getattr(b.on, "emits", None) or []) if b.on is not None else []
+    said = []
+    for t in emits:
+        for k in spec.items.values():
+            to = (k.on or {}).get(t)
+            if not to:
+                continue
+            for st in spec.stocks.values():
+                for sn in (st.sensors or {}).values():
+                    its = getattr(sn, "items", None) or {}
+                    states = its.get("state") or []
+                    states = [states] if isinstance(states, str) else list(states)
+                    if its.get("kind") == k.name and to in states:
+                        fro = [x for x in (k.moves_from or {}).get(t, ()) if x in states]
+                        said.append(f"moves {k.name} items to {to}" + (f" from {', '.join(fro)}" if fro else "")
+                                    + f" ({t}), inside stock {st.name}")
+    return "; ".join(dict.fromkeys(said))
+
+
 def find(spec: Spec, extremes: bool = True) -> list[Problem]:
     """Every finding; ``extremes=False`` leaves out the extreme-conditions tests (``late``), which run the
     model's equations many times over (a second or more on a large model) and are wanted only where
@@ -36,8 +59,17 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
         if not b.outputs and not collector(b) and not candidate_of(spec, name) and b.type != "cusum":
             # (a collector's effect is the events it prints; a move's candidate's, its decisions, and in approval the
             # incumbent's output it acts through; a cusum's, its goal's status: it holds the goal met, a drift: section)
-            say("no-visible-effect", f"block {name}: no output, so it has no visible effect: either it does nothing worth "
-                f"modelling, or the flow it changes is missing (out: flow.<name>)", b.where, f"block.{name}")
+            inside = within_stock(spec, b)
+            if inside:
+                say("moves-within-stock", f"block {name}: {inside}: a move within one stock, which no flow counts (its "
+                    f"effect is the items' states, seen on their pages and in the stock's sensor's states)", b.where,
+                    f"block.{name}")
+            elif b.params.get("drafts"):
+                say("drafts-only", f"block {name}: drafts only ({', '.join(b.params['drafts'])}): it changes nothing in "
+                    f"the model or the world, by design; what it drafts is the owner's to adopt", b.where, f"block.{name}")
+            else:
+                say("no-visible-effect", f"block {name}: no output, so it has no visible effect: either it does nothing "
+                    f"worth modelling, or the flow it changes is missing (out: flow.<name>)", b.where, f"block.{name}")
         if b.type == "external":
             continue
         moves = [t for t in b.targets() if t.kind == "flow"]

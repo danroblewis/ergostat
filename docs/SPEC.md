@@ -6983,6 +6983,22 @@ taken or ended comes or goes without a reload, and its clocks (taken for, expire
 read that draws the same as the last leaves the panel alone. Its words are taken and
 being worked, never held (docs/vocabulary.md).
 
+#### A designer: a resident bound to a goal
+
+(A prototype, round 3 of docs/proposals/re-entrant-residents.md, at the owner's instruction of 2026-12-04; the owner
+decides. `examples/resident-designer`, docs/RESIDENTS.md.) A resident's `items:` may be a built-in projection:
+`{projection: ergostat.goal, states: [correcting, stuck]}` binds a session to each goal while it is off, and
+`on: {event: goal.delayed}` wakes it once the goal has stayed off past its on-delay. **`drafts: [loop-design]`** on an
+`ai` block serves its session the loop-design tools (`loop_design_new`, `_list`, `_show`, `_next`, `_step`, `_back`,
+`_expand`, `_play`) beside its valves, as `sees:` serves read tools: each step is recorded on the design's own object
+with the block's agent as its maker and its rung (whatever `by` the session passes), nothing in the model, an item
+its loops act on or the world changes, and no adopt is served (adopting adds roles: the owner's, invariant 3). `check`
+refuses another name (`bad-value`) and says such a block with no `out:` *drafts only* (`drafts-only`), never *no
+visible effect*. A block with no `out:` whose `emits:` move a projection's items between two states one stock's
+sensor counts together (a fan-in rule's `change.gathered`) is said as that (`moves-within-stock`). Goals' words and
+on-delays (`goal.stuck`, `goal.acting`, `goal.delayed`) are recorded when the goals' state is looked at; when a block
+wakes on one of them, the engine looks every 5 s itself, so they come with no page open.
+
 #### Operating states
 
 An operating state is a situation of the whole model that schedules its limits
