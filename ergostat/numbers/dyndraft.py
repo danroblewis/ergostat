@@ -715,7 +715,7 @@ def reading_query(series: str, source: str) -> str:
     return f"avg({sel})"
 
 
-def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[dict]:
+def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict, busy=()) -> list[dict]:
     """The families of events no projection reads (``unexplained.why``: unread) as what they are, not objects:
 
     - **records** (one event an occurrence: an access log's requests, a log's lines): a flow counting them an hour
@@ -727,13 +727,15 @@ def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[d
     ``verdicts``: ``{(source, type): "records" | "readings"}``, modelling2's (a candidate it turned away as one or the
     other); a family with none is readings when most of its events carry a number and its collector writes metric
     series, else records. ``series``: ``{source: [metric names]}``. Each draft is ``found`` with a change, the
-    families it takes said (``families``): the coverage measure counts them explained once it is written."""
+    families it takes said (``families``): the coverage measure counts them explained once it is written. ``busy``:
+    the families a change under the judge already takes, left out (drafted again with them, a second change would be
+    superseded the moment the first is written, and held out again from nothing)."""
     from . import unexplained as ux
     recs, reads = ux.read_as(spec)
     fams: dict = {}
     for e in evs:
         k = (str(e.get("source") or ""), str(e.get("type") or ""))
-        if k in recs or k[0] in reads:
+        if k in recs or k[0] in reads or k in busy:
             continue
         x = fams.get(k)
         if x is None:

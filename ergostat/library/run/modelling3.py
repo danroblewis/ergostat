@@ -217,13 +217,18 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     else:
         later = [{**d, "raw": None, "waits": [f"projection {d['projection']}"]} for d in props.get("waiting") or []]
         found = projection_drafts(props, spec) + list(props.get("dynamics") or []) + later
-    found += dd.record_drafts(spec, evs, verdicts(p), free_series(p))
+    held = {d.get("projection") for d in drafts.values() if d.get("state") == "proposed" and d.get("what") == "stocks"}
+    busy = {tuple(f) for d in drafts.values() if d.get("state") == "proposed" for f in d.get("families") or ()}
+    found += dd.record_drafts(spec, evs, verdicts(p), free_series(p), busy)
     for d in found:
         k = d["key"]
         was = drafts.get(k) or {}
         if was.get("state") in ("proposed", "written"):
             out["kept"] += 1
             continue
+        if d["what"] == "stocks" and d.get("raw") and d.get("projection") in held:
+            out["kept"] += 1                              # a projection's stocks under test: another set found for it
+            continue                                      # waits for its verdict (stable drafts, one hold-out at a time)
         if was.get("state") == "turned-down" and len(evs) + seq - int(was.get("seq") or 0) < regrow * max(1, int(
                 was.get("read") or 0)):
             out["kept"] += 1                              # turned down: found again only once the record grew
@@ -240,7 +245,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
             continue
         put(p, k, state, said)
         drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "read": len(evs),
-                     "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {})}
+                     "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {}),
+                     **{k_: d[k_] for k_ in ("projection", "families") if d.get(k_)}}
         out[state] += 1
     _keep(p, drafts, last)
     sr = summ.get("search")

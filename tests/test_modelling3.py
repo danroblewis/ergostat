@@ -723,3 +723,35 @@ def test_a_loop_is_held_out_only_since_what_it_senses_was_last_measured_anew(tmp
                                         "fit": [20.0, -1.0]}}
     lj.judged(p, x, p.model.spec)
     assert seen["since"] == healed
+
+
+def test_a_projections_stocks_under_test_are_not_drafted_again_with_another_set_of_states(tmp_path, monkeypatch):
+    """The workqueue at 60x (2026-12-03): the agents' stocks were drafted three times in four minutes as the search
+    found (called, rostered), then (called, done, on, rostered, started), then (called, on, rostered, started), each a
+    change of its own held out from nothing, each superseded or revised as another landed, so the staffing loop waited
+    for its flow all run. While a projection's stocks are under the judge, another set found for it waits for the
+    verdict; a family of records a change under test takes is not drafted into a second change."""
+    from ergostat.library.run import modelling3 as m3
+    p = project(tmp_path, JOBS)
+    spec = p.model.spec
+    sets = iter([["called", "rostered"], ["called", "on", "rostered", "started"]])
+
+    def drafts(m, spec_):
+        st = next(sets)
+        return [{"key": dd.key_of("stocks", "job", *st), "what": "stocks", "projection": "job", "says": f"job {st}",
+                 "raw": {"kind": "structure"}}]
+    monkeypatch.setattr(m3, "infer", lambda *a, **k: ({"stocks": {}}, [], None))
+    monkeypatch.setattr(dd, "summary", lambda m: {k: 0 for k in ("stocks", "flows", "loops", "cascades", "dormant", "bits")})
+    monkeypatch.setattr(dd, "drafts", drafts)
+    records = dd.record_drafts
+    monkeypatch.setattr(dd, "record_drafts", lambda *a, **k: [])
+    assert m3.find(p, 1000, 1.25)["found"] == 1
+    drafts_, _ = m3._read(p)
+    (k1,) = drafts_
+    m3._keep(p, {k1: {**drafts_[k1], "state": "proposed"}})
+    out = m3.find(p, 1000, 1.25)
+    assert out["found"] == 0 and out["kept"] == 1
+    assert list(m3._read(p)[0]) == [k1]
+    evs = [{"source": "s", "type": "a.b", "data": {"x": "y"}, "time": 1.7e9 + i} for i in range(40)]
+    fams = lambda busy: [f for d in records(spec, evs, {}, {}, busy) for f in d.get("families") or []]  # noqa: E731
+    assert fams(()) == [["s", "a.b"]] and fams({("s", "a.b")}) == []
