@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Marked } from "marked";
 import { apiSend, isPublic } from "../lib/api";
 import { stamp } from "../lib/format";
@@ -316,6 +316,10 @@ export function aboutOf(word: string, value: string | undefined): string | null 
   return word === "agent" ? `block.${value}` : value;
 }
 
+/** A panel drawn as a preview, not live (the panel editor's preview, a dashboard or the Query page's canvas while it is
+ *  edited, the Query page's box): nothing in it acts on the world, so a send box is drawn but sends nothing. */
+export const Previewing = createContext(false);
+
 /** C18's box (`send:`): the owner's words, sent as a message about what the page is of (POST /api/message: an
  *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). A plain
  *  textarea and a Send button; Cmd or Ctrl+Enter sends; under it, what the write answered. */
@@ -325,13 +329,14 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
   const [text, setText] = useState("");
   const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const preview = useContext(Previewing);
   if (isPublic() || !about) return null;
   if (when !== "always" && !running) {
     return <p className="muted small transcript-send-off" data-send-off>Its session is not running: a message sent now waits for its next run.</p>;
   }
   const send = async () => {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || preview) return;
     setBusy(true);
     try {
       const m = await apiSend<any>("message", { text: t, about });
@@ -346,12 +351,12 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
   };
   return (
     <div className="message-box transcript-send" data-send>
-      <textarea rows={2} value={text} placeholder={placeholder || "Say something"} aria-label={placeholder || "Say something"}
+      <textarea rows={2} value={text} disabled={preview} placeholder={placeholder || "Say something"} aria-label={placeholder || "Say something"}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
       <div className="row">
-        <span className="muted small">⌘↵ sends</span>
-        <Button onClick={() => void send()} disabled={busy || !text.trim()}>Send</Button>
+        <span className="muted small" data-send-preview={preview || undefined}>{preview ? "Sending is off in a preview." : "⌘↵ sends"}</span>
+        <Button onClick={() => void send()} disabled={preview || busy || !text.trim()}>Send</Button>
       </div>
       {said && <p className={said.ok ? "muted small" : "small lvl-error"} data-sent>{said.words}</p>}
     </div>

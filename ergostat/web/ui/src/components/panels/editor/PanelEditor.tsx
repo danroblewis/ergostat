@@ -19,6 +19,7 @@ import { SayAssumed, useAnswerColumns, useComponentAnswers } from "../kinds/gene
 import { KINDS } from "../kinds/index";
 import { filled } from "../normalize";
 import { PanelBox } from "../PanelBox";
+import { Previewing } from "../../Transcript";
 import type { PanelDef } from "../types";
 import { isPlan, ONE_RENDERING, SliceView } from "../../../pages/query/SliceView";
 
@@ -714,12 +715,12 @@ export function PanelEditor({ def, adding, bind, onSave, onCancel, onCopy }: {
         : !kinds.error && <p className="muted">Reading the kinds of panel…</p>}
       {/* the panel as the chosen kind draws it, right under its query (whose first rows are the data it draws) */}
       <section className="qe-preview pe-kind-preview" aria-label="The panel as it will draw">
-        {plan
+        <Previewing.Provider value={true}>{plan
           ? <div className="query-page pe-slice"><SliceView plan={plan} text={modelText} bind={bind || {}} onRun={setModel} /></div>
           : notDiagram
           ? <p className="note pe-form-needs" role="status" data-testid="pe-kind-needs">{notDiagram}</p>
           // (a quiet panel previewed even with nothing to say: what it says then, never an empty preview)
-          : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), quiet: undefined, id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}
+          : <SayAssumed.Provider value={true}><PanelBox def={{ ...filled(d, bind), quiet: undefined, id: `${d.id || "panel"}-preview` }} /></SayAssumed.Provider>}</Previewing.Provider>
       </section>
       {schema?.draw && (d.panel === "diagram"
         ? <DrawForm d={d} options={schema.draw} set={set} view={viewOfQuery(String((d.query as any)?.model || "$system | as dynamics"))} />

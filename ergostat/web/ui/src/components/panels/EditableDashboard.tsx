@@ -13,6 +13,7 @@ import { useDesign } from "../../state/design";
 import { useStatus } from "../../state/status";
 import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
 import { DataTable } from "../Table";
+import { Previewing } from "../Transcript";
 import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
@@ -838,9 +839,10 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
       {ed.drafting}
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
-        <DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
+        {/* (while editing, its panels are a preview: a send box in one sends nothing) */}
+        <Previewing.Provider value={ed.editing}><DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
           lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined}
-          tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} />
+          tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} /></Previewing.Provider>
         {ed.arranging}
       </div>
       {ed.dialog}
