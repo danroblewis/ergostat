@@ -52,6 +52,16 @@ class Selection:
     notes: list[str] = field(default_factory=list)
     top: bool = False                       # started from the top level ($system there), not from all
     widened: bool = False                   # a widening step (loops) ran: what it draws is not one goal's alone
+    # the model algebra's slice (docs/proposals/model-algebra.md 3.1): beside the parts (its structure) and the lens
+    # above, the items it is narrowed to, whether a time step set its window, and its focus
+    restriction: set[str] | None = None     # the items it is narrowed to (item X, item in (Q)); None: all of them
+    windowed: bool = False                  # a time step set the window (the first replaces the page's: section 11)
+    focus: str | None = None                # the part the last singular named (goal X): a one-row answer is its
+    unexplained: bool = False               # unexplained: only the data no part of it explains (10.2)
+    via: dict | None = None                 # a group's: each part, the members that hold it (union withsource=)
+    first_of: int | None = None             # first on a slice: how many parts the steps before it left
+    focus_of: int | None = None             # read as its focus (goal X | crossings): the parts the submodel held
+    members: list | None = None             # a group's: (its text, its parts) a member, for overlap and shared
 
 
 class _All:

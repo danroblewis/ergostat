@@ -92,8 +92,8 @@ def test_a_goal_met_or_unmeasured_has_no_steps_so_a_quiet_panel_is_not_drawn(chi
     for step in ("steps", "funnel"):
         got = ask(chirp, f"all | goal pending-short | {step} | as table")
         assert got["rows"] == [] and got["columns"]
-    with pytest.raises(Exception, match="follows a goal"):
-        ask(chirp, "all | projection task | steps | as table")
+    got = ask(chirp, "all | projection task | steps | as table")      # (no goal among them: none, said, 5.4 item 3)
+    assert got["rows"] == [] and any("no goal" in n for n in got.get("notes") or [])
 
 
 def test_a_funnel_is_the_maker_of_changes_steps(monkeypatch, chirp):

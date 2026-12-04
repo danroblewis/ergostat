@@ -38,7 +38,7 @@ def from_address(address: str, system: str | None = None, model=None) -> str:
     steps = [start if start and not start.startswith("$") else start or "all"]
     view = q.get("view") or "dynamics"
     if q.get("internal") == "hide":
-        steps.append("drop where internal")
+        steps.append("drop internal")
     around = q.get("around")
     if around:
         kind, _, name = around.rpartition("/")

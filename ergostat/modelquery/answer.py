@@ -17,7 +17,8 @@ from ..query.spread import box as spread_box
 from . import rows as R
 from .ask import Asker, label, selector, text
 from .graph import EDGE_KINDS, NODE_KINDS, ModelGraph, graph_of
-from .parse import EXPAND, ORDERED, SELECT, Query, QueryError, Step, parse
+from . import algebra as A
+from .parse import EXPAND, NOUN_KIND, ORDERED, SELECT, TIME, Group, Query, QueryError, Step, parse
 from .select import (ALL, Binding, Selection, around, connecting, feedback_loop, goal_loop, loops_through, number_of, part_of, path,
                      prop_of, start_parts, stubs, stuck_of, test, unbound, unfiltered)
 
@@ -40,6 +41,7 @@ class State:
         self.sub: dict | None = None
         self.order: list[str] | None = None
         self.named: list[str] = []          # the parts a step named, in the order it named them (as points: X first)
+        self.text: str = ""                  # the query's text (a group's members are labelled by theirs: via)
 
 
 def _start(q: Query, g: ModelGraph, a: Asker, b: Binding) -> str | None:
@@ -65,6 +67,19 @@ def _kinds(s: Step, default) -> tuple:
     return tuple(s.args.get("along") or default)
 
 
+def _projection_parts(st: State, name: str, at) -> set[str]:
+    """What ``projection P`` keeps (7.2): P, what counts it, the blocks that take its items and the flows they move."""
+    g, a = st.g, st.a
+    if f"projection.{name}" not in g.nodes:
+        raise QueryError(f"{name} is not a projection of the model", at)
+    from ..web.server import _subset
+    sub = _subset(a.p, a.spec, a.snap, None, name)
+    touched = {x for x in sub["parts"] if x in g.nodes}
+    if name not in st.sel.projections:
+        st.sel.projections.append(name)
+    return touched | {f"projection.{name}"}
+
+
 def _select(st: State, s: Step) -> None:
     g, sel, b, a = st.g, st.sel, st.b, st.a
     if st.rows is not None:
@@ -72,9 +87,15 @@ def _select(st: State, s: Step) -> None:
     live = [k for k in EDGE_KINDS if k not in sel.dropped_edges]
     if s.name in ("connecting", "path", "around", "keep"):
         named = [part_of(g, b, v) for v in s.args["parts"]]
-        for v, nid in zip(s.args["parts"], named, strict=True):
-            if nid not in sel.parts:
-                raise QueryError(f"{nid} is not among the parts the steps before left", v.at)
+        gone = [nid for nid in named if nid not in sel.parts]
+        if gone and s.name != "keep":                 # (a walk from a part the steps before left out: none, 5.4 item 3)
+            sel.notes.append(f"{s.name}: {', '.join(gone)} is not among the parts the steps before left: none is left")
+            sel.parts = set()
+            sel.narrowed = sel.cut = True
+            return
+        if gone:                                     # (keep: the input ∩ the parts named; those left out, said)
+            sel.notes.append(f"keep: {', '.join(gone)} is not among the parts the steps before left")
+            named = [nid for nid in named if nid in sel.parts]
         if s.name == "connecting":
             got = connecting(g, named, [k for k in _kinds(s, ("flow",)) if k in live], sel.parts)
         elif s.name == "path":
@@ -84,18 +105,29 @@ def _select(st: State, s: Step) -> None:
         elif s.name == "around":
             got = around(g, named[0], s.args["within"], [k for k in _kinds(s, EDGE_KINDS) if k in live], sel.parts)
         else:
-            got = set(named)
+            got = set(named) & sel.parts
         st.named = list(dict.fromkeys(named))
         sel.parts = got
         sel.narrowed = sel.cut = True
     elif s.name == "goal":
-        name = b.text(s.args["name"])
-        if name.startswith("goal.") and name in g.nodes and f"goal.{name}" not in g.nodes:
-            name = name[5:]                          # (its id, as a model table's first column names it)
-        if f"goal.{name}" not in g.nodes:
-            raise QueryError(f"{name} is not a goal of the model", s.args["name"].at)
-        sel.parts &= goal_loop(g, a.model, name)
-        sel.goals.append(name)
+        names = A.names_of(st, s, "goal")
+        at = s.args["name"].at if "name" in s.args else s.at
+        sel.parts &= A.goals_parts(st, names, at)
+        one = names[0] if len(names) == 1 else None
+        if one is not None and one.startswith("goal.") and f"goal.{one}" not in g.nodes:
+            one = one[5:]
+        sel.focus = f"goal.{one}" if one is not None else None
+        sel.narrowed = True
+    elif s.name == "block":                          # the block and the roles it fills (7.2, D14)
+        names = A.names_of(st, s, "block")
+        at = s.args["name"].at if "name" in s.args else s.at
+        sel.parts &= set().union(*(A.block_parts(g, n, at) for n in names)) if names else set()
+        sel.focus = f"block.{names[0]}" if len(names) == 1 else None
+        sel.narrowed = True
+    elif s.name == "system":                         # everything in S and in the systems inside it (7.2, D5)
+        names = A.names_of(st, s, "system")
+        at = s.args["name"].at if "name" in s.args else s.at
+        sel.parts &= set().union(*(A.system_parts(st, n, at) for n in names)) if names else set()
         sel.narrowed = True
     elif s.name == "loop":
         name = b.text(s.args["name"])
@@ -110,11 +142,27 @@ def _select(st: State, s: Step) -> None:
         sel.goals += [x for x in goals if x not in sel.goals]
         sel.narrowed = True
     elif s.name == "budget":
-        name = b.text(s.args["name"])
-        if f"budget.{name}" not in g.nodes:
-            known = sorted(n.name for n in g.nodes.values() if n.kind == "budget")
-            raise QueryError(f"{name} is not a budget the model declares ({', '.join(known) or 'none'})", s.args["name"].at)
-        sel.parts &= {f"budget.{name}"}
+        names = A.names_of(st, s, "budget")
+        for name in names:
+            if f"budget.{name}" not in g.nodes:
+                known = sorted(n.name for n in g.nodes.values() if n.kind == "budget")
+                raise QueryError(f"{name} is not a budget the model declares ({', '.join(known) or 'none'})",
+                                 s.args["name"].at)
+        sel.parts &= {f"budget.{n}" for n in names}
+        sel.focus = f"budget.{names[0]}" if len(names) == 1 else None
+        sel.narrowed = True
+    elif s.name == "item" and "sub" in s.args:       # item in (Q): the restriction narrowed to Q's items (9.4)
+        _parts, items, _rows = A.sub_ids(st, s.args["sub"], s.at)
+        sel.restriction = set(items) if sel.restriction is None else sel.restriction & set(items)
+        if not items:
+            sel.notes.append("item in (…) gave no items: none is left")
+        sel.narrowed = True
+    elif s.name == "projection" and ("sub" in s.args or len(s.args.get("names") or ()) > 1):
+        names = A.names_of(st, s, "projection")
+        got: set[str] = set()
+        for name in names:
+            got |= _projection_parts(st, name, s.args["name"].at if "name" in s.args else s.at)
+        sel.parts &= got
         sel.narrowed = True
     elif s.name in ("item", "projection"):
         name = b.text(s.args["name"])
@@ -133,8 +181,10 @@ def _select(st: State, s: Step) -> None:
             touched.add(f"projection.{name}")
             sel.projections.append(name)
             sel.projection = name
+            sel.focus = f"projection.{name}"
         else:
             sel.item = name
+            sel.restriction = {name} if sel.restriction is None else sel.restriction & {name}
             k = (sub.get("about") or {}).get("projection")
             if not k:                  # (an item a projection keys by its data, not its id: the item index knows it)
                 got = a.sql("select projection from item_list where id = :id order by last desc limit 1", {"id": name})
@@ -147,7 +197,19 @@ def _select(st: State, s: Step) -> None:
         if "edges" in s.args:
             sel.dropped_edges |= set(s.args["edges"])
             return
-        cond = s.args["where"]
+        if "sub" in s.args:                          # drop (Q): what Q holds left out, with stubs (9.3)
+            parts, _items, _rows = A.sub_ids(st, s.args["sub"], s.at)
+            gone = sel.parts & parts
+            sel.removed |= gone
+            sel.cut = True
+            sel.parts -= gone
+            return
+        if "nouns" in s.args:
+            cond = A.noun_cond(s.args["nouns"]["kinds"], s.args["nouns"]["quals"], s.at)
+        elif "quals" in s.args:
+            cond = A.quals_cond(s.args["quals"], s.at)
+        else:
+            cond = s.args["where"]
         loops = st.a.snap.get("loops") if _needs_state(cond) else None
         gone = {i for i in sel.parts if test(cond, lambda p_, at, i=i: prop_of(g, a.spec, loops, i, p_, at), b,
                                              lambda i=i: g.chains.get(i, []))}
@@ -621,6 +683,91 @@ def _sql_order(columns, expr: dict, types: dict, params: dict) -> str | None:
     return ", ".join(out)
 
 
+def _covered_projections(st: State) -> list[str]:
+    """The projections the slice covers (4.2): those among its parts, those counting a stock or a flow among them, the
+    one counting each goal's stock, and what each box holds (4.4). A union over the parts, so it never grows as parts
+    are left out (L1)."""
+    g, spec = st.g, st.a.spec
+    f = st.sel.focus
+    if f is not None and f.startswith("projection.") and f in st.sel.parts:   # (projection P: its focus, 7.2)
+        return [f.split(".", 1)[1]]
+    parts = A.covered(st)
+    more = set()
+    for x in parts:
+        n = g.nodes.get(x)
+        gl = (getattr(spec, "goals", None) or {}).get(n.name) if n is not None and n.kind == "goal" else None
+        if gl is not None and f"{gl.of.kind}.{gl.of.name}" in g.nodes:
+            more.add(f"{gl.of.kind}.{gl.of.name}")
+    return A.projections_covered(g, parts | more)
+
+
+def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.Rows, int]:
+    """``items`` on a slice covering several projections (20.2, items(*)): each projection's items, read as one
+    projection's are, merged newest first, at most ``MOST_ROWS``; each row says its projection."""
+    got, took = [], None
+    for k in ks:
+        rows, t = _items(st, k, list(steps), i)
+        for r in rows.rows:
+            r.setdefault("projection", k)
+        got.append(rows)
+        took = t if took is None else min(took, t)
+    cols: list[dict] = []
+    for rows in got:
+        cols += [c for c in rows.columns if c["name"] not in {x["name"] for x in cols}]
+    if "projection" not in {c["name"] for c in cols}:
+        cols.insert(1, R.col("projection", role="dim"))
+    every = [r for rows in got for r in rows.rows]
+    every.sort(key=lambda r: (r.get("last") is None, -(r.get("last") or 0) if isinstance(r.get("last"), (int, float))
+                              else 0))
+    totals = [(rows.doc or {}).get("total") if isinstance(rows.doc, dict) else None for rows in got]
+    total = sum(t if isinstance(t, int) else len(rows.rows) for t, rows in zip(totals, got, strict=True))
+    out = R.Rows("items", cols, every[:R.MOST_ROWS], projection=None, doc={"total": total})
+    return out, took or 0
+
+
+def _slice_blocks(st: State) -> list[str]:
+    """The blocks a slice covers, each box opened (4.4): what runs, sessions, made and compared read."""
+    g = st.g
+    return sorted(g.nodes[x].name for x in A.covered(st) if x in g.nodes and g.nodes[x].kind == "block")
+
+
+def _costs_within(st: State) -> None:
+    """``costs`` reads the blocks and daemons the slice covers, boxes included (5.4 item 4)."""
+    if st.rows is None or A.whole(st):
+        return
+    g = st.g
+    cov = A.covered(st)
+    blocks = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "block"}
+    daemons = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "daemon"}
+    st.rows.rows = [r for r in st.rows.rows if (r.get("kind") == "block" and r.get("name") in blocks)
+                    or (r.get("kind") == "daemon" and r.get("name") in daemons)]
+
+
+def _slice_cover(st: State, steps: list[Step], i: int) -> tuple[list[tuple[str, str]], int, bool]:
+    """What a slice covers of the record, for ``events`` (4.2): its items' own events when it is narrowed to items
+    (4.7); every event for ``all`` itself (4.5); else its blocks' (as sources) and the events of the projections it
+    covers (D3: a goal's include its stock's items'). A ``where via = block`` (or ``projection``) right after keeps
+    those of that kind (taken here: its count). Returns (what to read, the steps taken, whether it is every event)."""
+    sel, g, b = st.sel, st.g, st.b
+    via, took = None, 0
+    if i + 1 < len(steps) and steps[i + 1].name == "where" and (v := _via(steps[i + 1].args["where"], b)) is not None:
+        via, took = set(v), 1
+    if sel.restriction is not None:                  # (item X: its own events, not its blocks', 4.7)
+        return [("item", x) for x in sorted(sel.restriction)[:R.MOST_IDS]], took, False
+    if A.whole(st) and via is None:
+        return [], took, True
+    cov = A.covered(st)
+    blocks = [("block", g.nodes[x].name) for x in sorted(cov) if x in g.nodes and g.nodes[x].kind == "block"]
+    if via is not None and not via & {"block", "projection"}:
+        raise QueryError("where via = block (its blocks' own events) or via = projection (its projections' "
+                         "events) after events on parts", steps[i + 1].at)
+    if via is not None and "block" not in via:
+        blocks = []
+    ks = [] if via is not None and "projection" not in via else _covered_projections(st)
+    exprs = [("expr", e) for k in ks if (e := A.projection_events(st.a.spec, k)) is not None]
+    return blocks + exprs, took, False
+
+
 # (the steps after one item's row that read it in its projection: none for an id no projection reads)
 NEEDS_PROJECTION = ("steps", "field", "stays", "follow", "numbers", "buckets", "refused", "spans", "relations",
                     "compare", "placed")
@@ -650,7 +797,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if not sel.parts:
                 st.rows = R.no_rows(s.name, steps[i + 1:])
                 return 0
-            ks = R._projections(g, prev, _with_stocks(st, sel.parts), s.name, None if sel.goals else s.at)
+            ks = _covered_projections(st)
             if not ks:
                 st.rows = R.no_rows(s.name, steps[i + 1:])
                 return 0
@@ -659,6 +806,22 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows = node.writers(a, None, ks[0], s.at) if s.name == "writers" else node.readers(a, g, None, ks, s.at)
         elif s.name == "writers":
             st.rows = node.writers(a, prev, prev.projection, s.at)
+        elif len(prev.rows) > 1:                    # (several items: each one's readers, as one set, 5.4 item 7)
+            if len(prev.rows) > R.MOST_IDS:
+                raise QueryError(f"readers follows at most {R.MOST_IDS} items; these are {len(prev.rows)}: narrow "
+                                 "them first (| where …, | first N)", s.at)
+            merged, seen = None, set()
+            for r in prev.rows:
+                one = R.Rows(prev.kind, prev.columns, [r], projection=r.get("projection") or prev.projection)
+                got = node.readers(a, g, one, [], s.at)
+                if merged is None:
+                    merged = R.Rows("readers", got.columns, [], projection=prev.projection)
+                for x in got.rows:
+                    key = (x.get("id"), x.get("kind"), x.get("name"))
+                    if key not in seen:
+                        seen.add(key)
+                        merged.rows.append(x)
+            st.rows = merged
         else:
             st.rows = node.readers(a, g, prev, [], s.at)
         return 0
@@ -692,16 +855,20 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if not sel.parts:                            # none selected (a projection the model has not yet): no rows,
             st.rows = R.no_rows(s.name, steps[i + 1:])   # the panel's empty words say why, never an error
             return 0
-        ks = R._projections(g, prev, _with_stocks(st, sel.parts), s.name, None if sel.goals else s.at)
-        if not ks:                                   # (a goal's loop no projection counts: no rows, never an error)
+        ks = _covered_projections(st)
+        if not ks:                                   # (a slice no projection is covered by: no rows, said, 5.4 item 3)
             st.rows = R.no_rows(s.name, steps[i + 1:])
+            a.note(f"{s.name}: no projection is covered by these parts (projection NAME selects one)")
             return 0
         if s.name == "states":
             st.rows = R.states(a, ks)
         elif s.name == "counted":                    # (what in the model counts it, each with why: spec/footprint)
             st.rows = R.counted(a, g, ks)
+        elif s.name == "items" and len(ks) > 1:      # items(*): the items of each projection it covers (20.2)
+            st.rows, took = _items_many(st, ks, steps, i)
         elif len(ks) > 1:
-            raise QueryError(f"{s.name} follows one projection; these parts hold {len(ks)}", s.at)
+            raise QueryError(f"{s.name} follows one projection; these parts hold {len(ks)} ({', '.join(ks)}): "
+                             "narrow them first (projection NAME)", s.at)
         elif s.name == "fields":
             st.rows = R.fields(a, ks[0])
         elif s.name == "moves":
@@ -718,16 +885,26 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if not sel.parts:
             st.rows = R.no_rows(s.name, steps[i + 1:])
             return 0
-        gs = sel.goals or R._goals(g, sel.parts, s.name, s.at)
+        gs = [x for x in sel.goals if f"goal.{x}" in sel.parts] or sorted(
+            g.nodes[x].name for x in sel.parts if g.nodes[x].kind == "goal")
+        if not gs:                                   # (no goal among these parts: none, said, never an error)
+            st.rows = R.no_rows(s.name, steps[i + 1:])
+            a.note(f"{s.name}: no goal among these parts (goal NAME selects one)")
+            return 0
         st.rows = {"steps": R.steps, "funnel": R.funnel, "parts": R.loop_parts, "decisions": R.decisions,
                    "crossings": R.crossings, "alarms": R.alarms, "proposals": R.proposals}[s.name](a, gs)
     elif s.name == "costs":                          # (what the start system's work consumed, each consumer's)
         if prev is not None:
             raise QueryError(f"costs follows a system (its blocks' and daemons'), not rows of {prev.kind}", s.at)
         st.rows = R.costs(a, sel.start)
-    elif s.name == "loops":
+        _costs_within(st)
+    elif s.name == "overlap":                        # how coupled a group's members are: a row a pair and sign
         if prev is not None:
-            raise QueryError(f"loops follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
+            raise QueryError(f"overlap follows a group of slices, not rows of {prev.kind}", s.at)
+        st.rows = A.overlap(st, s)
+    elif s.name in ("loops", "feedback"):
+        if prev is not None:
+            raise QueryError(f"{s.name} follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
         st.rows = R.loops(a, g, sel.parts)
     elif s.name == "follow":
         if prev is None or prev.kind != "items":
@@ -791,28 +968,28 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name == "made":                           # (what the blocks' runs made: the items their events landed on)
         if prev is not None:
             raise QueryError(f"made follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
-        st.rows = R.made(a, [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at))
+        st.rows = R.made(a, _slice_blocks(st))
     elif s.name == "compared":                       # (a role's comparisons on its move down the ladder, newest first)
         if prev is not None:
             raise QueryError(f"compared follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
-        st.rows = R.compared(a, [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at))
+        st.rows = R.compared(a, _slice_blocks(st))
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)
-        whole = s.name == "sessions" and sel.parts == set(g.nodes)      # all | sessions: every session
+        whole = s.name == "sessions" and A.whole(st)      # all | sessions: every session (the cover of all, 4.5)
         # a selection that kept no block (where kind = block, and nothing acts for a goal): none, never an error
-        bs = None if whole else [] if not sel.parts else R._blocks(g, sel.parts, s.name, s.at)
+        bs = None if whole else _slice_blocks(st)
         ids = _pushed_id(steps, i, b)
         st.rows = (R.runs if s.name == "runs" else R.sessions)(a, bs, ids)
         took = int(ids is not None)
     elif s.name == "events":
+        kept = 0                                     # (a where via = X right after events on a slice: taken here)
+        whole_ = False
         if prev is None:
-            about = [(g.nodes[x].kind, g.nodes[x].name) for x in sorted(sel.parts) if g.nodes[x].kind == "block"]
-            if not about and not sel.parts:          # a selection that kept nothing (no block of its own here): no
-                st.rows = R.Rows("events", [], [], log=[], doc={"total": 0, "how": "no block selected here"})   # events
-                return 0
-            if not about:
-                raise QueryError("events follows blocks (as sources), items or sessions: select them first", s.at)
+            about, kept, whole_ = _slice_cover(st, steps, i)
+            if not about and not whole_:             # a selection that covers no event (5.4 item 3): none, said
+                st.rows = R.Rows("events", [], [], log=[], doc={"total": 0, "how": "these parts cover no event"})
+                return kept
         elif prev.kind in ("items", "sessions", "runs", "made"):
             about = [("item", x) for x in (_ids_of(prev) if prev.kind != "made" else
                                            list(dict.fromkeys(str(r["item"]) for r in prev.rows)))]
@@ -825,7 +1002,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         # several items (or an item with what is related to it: with): each one's history, merged (its work log)
         worked = prev is not None and prev.kind == "items" and (len(about) > 1 or any(r.get("via") for r in prev.rows))
         terms, n, via = [], SESSION_EVENTS if sessions else 200, None
-        j = i + 1
+        j = i + 1 + kept
         while j < len(steps) and steps[j].name == "where":
             if worked and (v := _via(steps[j].args["where"], b)) is not None:
                 via = v if via is None else [x for x in via if x in v]
@@ -846,8 +1023,15 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             st.rows = R.work_log(a, prev.rows, prev.projection, terms, min(n, 500), offset, via)
             st.rows.doc = {**(st.rows.doc or {}), "terms": terms}
             return took
-        st.rows = R.events(a, about or [], terms, n, whole=sessions, offset=offset)
-        st.rows.doc = {**(st.rows.doc or {}), "about": about or [], "terms": terms}
+        if whole_ and not terms and (got := A.whole_events(a, n, offset, sel.unexplained)) is not None:
+            st.rows = got                            # (all | events: every event of the window, 4.5)
+        else:
+            if whole_:
+                about = [("expr", "unexplained()" if sel.unexplained else "time >= 0")]
+            elif sel.unexplained:
+                terms = [*terms, "unexplained()"]
+            st.rows = R.events(a, about or [], terms, n, whole=sessions, offset=offset)
+        st.rows.doc = {**(st.rows.doc or {}), "about": [x for x in about or [] if x[0] != "expr"], "terms": terms}
     elif s.name in ("refused", "spans", "relations"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
@@ -914,6 +1098,16 @@ def _over(c: str) -> str | None:
 def _parts_rows(st: State) -> R.Rows:
     ids = st.order if st.order is not None else sorted(st.sel.parts)
     ids = [i for i in ids if i in st.sel.parts]
+    got = _parts_rows_of(st, ids)
+    if st.sel.via is not None:
+        # (a group at the start: which member holds each part, 9.1; Kusto's union withsource=)
+        for r in got.rows:
+            r["via"] = ", ".join(st.sel.via.get(r["id"]) or ())
+        got.columns.append(R.col("via", role="dim", cls=R.LITERAL))
+    return got
+
+
+def _parts_rows_of(st: State, ids: list[str]) -> R.Rows:
     over = [c for c in st.shown or [] if _over(c) is not None]
     if not over:
         return R.part_rows(st.a, st.g, ids, st.shown, st.shown_at)
@@ -973,6 +1167,8 @@ def _where(st: State, s: Step) -> None:
             except QueryError:
                 how = R.READINGS.get(g.nodes[i].kind, {}).get(R.ALIASES.get(p_, p_))
                 if how is None:
+                    if any(R.ALIASES.get(p_, p_) in rd for rd in R.READINGS.values()):
+                        return None              # (a reading of another kind of part: not held by this one)
                     raise
                 if (i, p_) not in reads:
                     reads[(i, p_)] = how[2](a, g.nodes[i])
@@ -1071,8 +1267,14 @@ def _more_readings(st: State, cols: list[str], at: dict, columns: bool) -> None:
 
 
 def _sort(st: State, s: Step) -> None:
-    if st.rows is None:
+    if st.rows is None:                             # (on a slice: its parts ordered, still a slice, 5.4 item 2)
         st.rows = _parts_rows(st)
+        try:
+            _sort(st, s)
+            st.order = [str(r["id"]) for r in st.rows.rows]
+        finally:
+            st.rows = None
+        return
     if not st.rows.rows:                            # (nothing to sort: none there yet)
         return
     _more_readings(st, [c for c, _d, _at in s.args["columns"]], {c: at for c, _d, at in s.args["columns"]}, False)
@@ -1091,8 +1293,17 @@ def _sort(st: State, s: Step) -> None:
 
 
 def _first(st: State, s: Step) -> None:
-    if st.rows is None:
-        st.rows = _parts_rows(st)
+    if st.rows is None:                             # (on a slice: its first n parts, still a slice, 5.4 item 2)
+        sel = st.sel
+        ids = [x for x in (st.order if st.order is not None else sorted(sel.parts)) if x in sel.parts]
+        if sel.first_of is None:
+            sel.first_of = len(sel.parts)
+        keep = ids[:s.args["n"]]
+        if len(keep) < len(sel.parts):
+            sel.narrowed = True
+        sel.parts = set(keep)
+        st.order = keep
+        return
     st.rows.rows = st.rows.rows[:s.args["n"]]
     if st.rows.log is not None:
         st.rows.log = st.rows.log[:s.args["n"]]
@@ -1127,43 +1338,147 @@ def _unfiltered_steps(steps: list[Step], b) -> list[Step]:
 
 
 def _widens(steps: list[Step], i: int) -> bool:
-    """``loops`` widens the parts when a drawing (as dynamics, control, process) or a select step follows it; before
-    anything else it lists the feedback loops through them, a row each (rows.loops)."""
+    """``loops`` before a drawing (as dynamics, control, process) or a select step: today's widening, now the alias of
+    ``loops through`` the parts so far, which narrows (6.2); before anything else it lists the feedback loops through
+    them, a row each (rows.loops), the listing now called ``feedback`` (D2)."""
     nxt = steps[i + 1] if i + 1 < len(steps) else None
     if nxt is None:
         return False
-    if nxt.name == "as":
-        return nxt.args.get("shape") in VIEWS
-    return nxt.name in SELECT or nxt.name == "loops"
+    if nxt.name == "as":                         # (as table, a pivot ...: the listing; a drawing, a series: the slice)
+        return nxt.args.get("shape") not in ROWS_SHAPES or bool(nxt.args.get("fork"))
+    # (before a conversion: a listing could not be converted, so it is the narrowing loops through, never an error)
+    return nxt.name in SELECT or nxt.name in A_SLICE or nxt.name == "loops" or nxt.name in EXPAND
 
 
-def _widen_loops(st: State) -> None:
-    """``loops`` (a widening step): the parts selected and every loop through them (select.loops_through), within
-    what the start selects, less what ``drop where`` removed."""
+ROWS_SHAPES = ("table", "pivot", "document", "distribution", "points", "graph", "schema")
+A_SLICE = ("nouns", "quals", "loops through", "in", "group", *TIME, "as of", "unexplained")
+
+
+def _loops_through(st: State, s: Step) -> None:
+    """``loops through X``: the input ∩ every loop through X (6.2), X parts named or a sub-query's parts; ``loops``
+    before a drawing (the old widening) is ``loops through`` the parts so far, which leaves them as they are."""
     sel = st.sel
-    scope = start_parts(st.g, st.a.spec, sel.start, sel.top, stuck_of(st.a)) - sel.removed
-    sel.parts = loops_through(st.g, st.a.model, sel.parts, scope)
-    sel.widened = True
+    if st.rows is not None:
+        raise QueryError("loops through narrows parts: it comes before the rows are expanded", s.at)
+    if s.name == "loops":                         # (the old widening, kept one release as the alias of the rewrite
+        # migrate.py writes, Q | loops -> start | loops through (Q): every loop through the parts, within the start)
+        scope = start_parts(st.g, st.a.spec, sel.start, sel.top, stuck_of(st.a)) - sel.removed
+        sel.parts = A.loops_of(st, set(sel.parts)) & scope
+        sel.widened = sel.narrowed = True
+        sel.notes.append("loops before a drawing widens: it is written loops through X now (6.2)")
+        return
+    if "sub" in s.args:
+        named, _items, _rows = A.sub_ids(st, s.args["sub"], s.at)
+    else:
+        named = {part_of(st.g, st.b, v) for v in s.args["parts"]}
+    sel.parts &= A.loops_of(st, named)
     sel.narrowed = True
 
 
-def evaluate(a: Asker, q: Query, values: dict) -> State:
-    g = graph_of(a.model)
-    b = Binding(values)
-    start = _start(q, g, a, b)
-    a.start = start
-    top = _top(q, b, start)
-    a.top = top                 # (the start is the top level's view: a part from elsewhere says where, rows.elsewhere)
-    st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
-    steps = _unfiltered_steps(q.steps, b)
+def _nouns(st: State, s: Step) -> None:
+    """A plural noun and its words (7.1, 7.3): on a slice, the parts of those kinds for which the words hold; after a
+    conversion, the rows of those kinds (``readers | goals``)."""
+    if s.name == "nouns":
+        cond = A.noun_cond(s.args["kinds"], s.args["quals"], s.at)
+    else:
+        cond = A.quals_cond(s.args["quals"], s.at)
+    if st.rows is None and s.name == "quals":       # (words alone, in a group's member: false of a kind they do not fit)
+        g, a, b = st.g, st.a, st.b
+        loops = a.snap.get("loops") if _needs_state(cond) else None
+
+        def holds(i):
+            try:
+                return test(cond, lambda p_, at, i=i: _value(st, i, p_, at, loops), b, lambda i=i: g.chains.get(i, []))
+            except QueryError:
+                return False
+        st.sel.parts = {i for i in st.sel.parts if holds(i)}
+        st.sel.narrowed = True
+        return
+    _where(st, Step("where", s.at, {"where": cond}))
+    if st.rows is None:
+        st.sel.narrowed = True
+
+
+def _value(st: State, i: str, p_: str, at, loops):
+    try:
+        return prop_of(st.g, st.a.spec, loops, i, p_, at)
+    except QueryError:
+        how = R.READINGS.get(st.g.nodes[i].kind, {}).get(R.ALIASES.get(p_, p_))
+        if how is None:
+            raise
+        return how[2](st.a, st.g.nodes[i])
+
+
+def _in(st: State, s: Step) -> None:
+    """``in (Q)``: the input ∩ what Q holds (9.3): its parts, or the parts its rows name."""
+    if st.rows is not None:
+        raise QueryError("in (…) narrows parts: it comes before the rows are expanded", s.at)
+    parts, _items, _rows = A.sub_ids(st, s.args["sub"], s.at)
+    st.sel.parts &= parts
+    st.sel.narrowed = True
+
+
+def _hoisted(steps: list[Step]) -> list[Step]:
+    """A time step written after ``events`` (``all | events | during 5m``) narrows the window the events are read in:
+    it is moved before the conversion, which reads within the slice's window (section 11)."""
+    out = list(steps)
+    for i, s in enumerate(steps):
+        if s.name in TIME or s.name == "as of":
+            j = i - 1
+            while j >= 0 and (out[j].name in TIME or out[j].name in ("as of", "where")):
+                j -= 1
+            if j >= 0 and out[j].name == "events" and out.index(s) > j:
+                out.remove(s)
+                out.insert(j, s)
+    return out
+
+
+from .migrate import FOCUS_SHAPES, FOCUS_STEPS   # noqa: E402   (the focus rule, one list: doc section 16)
+
+
+def _focus_kind(st: State) -> str | None:
+    f = st.sel.focus
+    return f.split(".", 1)[0] if f is not None and f in st.sel.parts else None
+
+
+def _to_focus(st: State) -> None:
+    """The slice narrowed to its focus: what a one-row answer, a reading or a focus-reading step after a singular reads
+    (``goal X | crossings``, ``block B | runs``, ``goal X | show r, y | as series``)."""
+    if st.sel.focus_of is None:                     # (the answer's part count stays the submodel's, as before)
+        st.sel.focus_of = len(st.sel.parts)
+    st.sel.parts = {st.sel.focus}
+    st.order = [st.sel.focus]
+    st.sel.narrowed = True
+
+
+def _run(st: State, steps: list[Step]) -> None:
+    """The steps, left to right, over one State (a slice, then rows)."""
+    steps = _hoisted(steps)
     i = 0
     while i < len(steps):
         s = steps[i]
+        before = len(st.sel.parts)
         if s.name in SELECT:
             _select(st, s)
-        elif s.name == "loops" and st.rows is None and _widens(steps, i):
-            _widen_loops(st)
+        elif s.name in ("nouns", "quals"):
+            _nouns(st, s)
+        elif s.name == "loops through" or (s.name == "loops" and st.rows is None and _widens(steps, i)):
+            _loops_through(st, s)
+        elif s.name == "in":
+            _in(st, s)
+        elif s.name == "group":
+            A.group_step(st, s, _run)
+        elif s.name in TIME or s.name == "as of":
+            A.time_step(st, s)
+        elif s.name == "unexplained":
+            if st.rows is not None:
+                raise QueryError("unexplained narrows a slice's data: it comes before the rows are expanded", s.at)
+            st.sel.unexplained = True
+        elif s.name == "shared":
+            A.shared(st, s)
         elif s.name in EXPAND:
+            if st.rows is None and s.name in FOCUS_STEPS.get(_focus_kind(st) or "", ()):
+                _to_focus(st)                        # (a step that reads the singular's own: its focus, 7.2, 16)
             i += _expand(st, s, steps, i)
         elif s.name == "where":
             _where(st, s)
@@ -1173,7 +1488,24 @@ def evaluate(a: Asker, q: Query, values: dict) -> State:
             _sort(st, s)
         elif s.name == "first":
             _first(st, s)
+        if s.name != "first" and st.rows is None and len(st.sel.parts) != before:
+            st.sel.first_of = None
         i += 1
+
+
+def evaluate(a: Asker, q: Query, values: dict) -> State:
+    g = graph_of(a.model)
+    b = Binding(values)
+    if isinstance(q.start, Group):                   # a group at the start: the union of its members (9.1)
+        st = A.group_start(a, g, b, q.start, values)
+    else:
+        start = _start(q, g, a, b)
+        a.start = start
+        top = _top(q, b, start)
+        a.top = top             # (the start is the top level's view: a part from elsewhere says where, rows.elsewhere)
+        st = State(a, g, b, Selection(start, start_parts(g, a.spec, start, top, stuck_of(a)), top=top))
+    st.text = q.text
+    _run(st, _unfiltered_steps(q.steps, b))
     return st
 
 
@@ -1181,8 +1513,9 @@ def _shape(q: Query, st: State) -> tuple[str, tuple[int, int] | None]:
     last = q.steps[-1] if q.steps else None
     if last is not None and last.name == "as":
         return last.args["shape"], last.at
-    if st.rows is None:
-        return "dynamics", None
+    if st.rows is None:                  # (a slice its sort or first ordered: its parts as a table, as they always were)
+        return ("table" if st.order is not None and any(x.name in ("sort", "first") for x in q.steps)
+                else "dynamics"), None
     if st.rows.kind == "events":
         return "log", None
     if st.rows.kind == "definition":
@@ -1204,9 +1537,9 @@ def _goal_itself(st: State) -> str | None:
     """The goal a ``goal NAME`` chose, when its loop's parts (no rows) are asked as one row: a document is one row, and
     the one row of a goal's loop is the goal's own (the loop is kept wherever a loop is drawn or listed: as control, as
     dynamics, as table, as series, and the expand steps). None otherwise: one goal, its part still among those kept."""
-    if st.rows is not None or len(st.sel.goals) != 1 or len(st.sel.parts) <= 1:
+    if st.rows is not None or len(st.sel.parts) <= 1:
         return None
-    own = f"goal.{st.sel.goals[0]}"
+    own = st.sel.focus if st.sel.focus is not None else f"goal.{st.sel.goals[0]}" if len(st.sel.goals) == 1 else None
     return own if own in st.sel.parts else None
 
 
@@ -1382,6 +1715,9 @@ def as_series(st: State, at) -> dict:
     if not out and not st.sel.parts:              # none of what it asks for is in the model yet: not measurable yet
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
                 "empty": "not measurable yet: the model has none of the parts it asks for"}
+    if not out and not shown:                     # (a slice whose parts read nothing over time: none, never an error)
+        return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "",
+                "empty": "none of these parts has a reading over the window"}
     if not out:
         raise QueryError("as series: none of these parts has a reading over the window (stocks, flows, sensors, "
                          "valves, goals' r, y and u, blocks' spend and agreement share, budgets)", at)
@@ -1516,7 +1852,7 @@ def _counted_series(st: State, gr, at) -> dict:
     """A block's events (as a source) as a series: how many it recorded a step, a series a block (kind count), from
     the record's index (eventquery.by_source), never the record."""
     doc = st.rows.doc or {}
-    if doc.get("how") == "no block selected here":     # (no block of its own here: no series, never an error)
+    if doc.get("how") in ("no block selected here", "these parts cover no event"):   # (none: no series, no error)
         return {"shape": "series", "times": gr.times, "step": gr.step, "series": [], "unit": "events"}
     blocks = [name for kind, name in doc.get("about") or [] if kind == "block"]
     if not blocks or len(blocks) != len(doc.get("about") or []):
@@ -1780,9 +2116,9 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         want = {"*"}
     elif sel.open_ is not None:
         want = set(sel.open_)
-    every = view == "blocks" and system is None and not sel.top and spec is not None   # (all | as control)
+    every = view in ("blocks", "dynamics") and system is None and not sel.top and spec is not None
     if want is None and every and not sel.folded:
-        want = {"*"}                      # all | as control: every loop of the model, its systems open
+        want = {"*"}                      # all | as control, as dynamics: its systems open (5.4 item 9)
     if sel.folded and spec is not None:
         base = want if want is not None else set(spec.systems) if every else default_open(spec, system)
         base = set(spec.systems) if "*" in base else base
@@ -2367,15 +2703,32 @@ def classes(answer: dict) -> dict:
 
 
 def answer(live, p, text_: str, values: dict, since: float, until: float, points: int, deadline: float,
-           past: bool = False, agg: str | None = None) -> dict:
-    """The answer of one model query (raises QueryError, with where, when it cannot be read or answered)."""
+           past: bool = False, agg: str | None = None, bare: bool = False) -> dict:
+    """The answer of one model query (raises QueryError, with where, when it cannot be read or answered).
+
+    ``bare``: a query that ends in a slice with no ``as`` is the bare slice (docs/proposals/model-algebra.md 12, D8):
+    every rendering it has data for, each bounded, as the Query page will draw it; otherwise (a panel, and every
+    caller until the Query page draws it) such a query is drawn as its dynamics, as before. ``as (…)``, the fork, is
+    answered as one query per member (9.8)."""
     t0 = time.monotonic()
     q = parse(text_)
+    from .analyse import analyse_parsed
+    analyse_parsed(getattr(p, "model", None), q).raise_first()
+    last = q.steps[-1] if q.steps else None
+    if last is not None and last.name == "as" and last.args.get("fork"):
+        return _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0)
     a = Asker(live, p, since, until, points, deadline, past)
     given = {k: v for k, v in values.items() if isinstance(v, str) and v != ""}   # (not ALL: no one value)
     a.page = given
     a.candles = agg == "ohlc"
     st = evaluate(a, q, values)
+    if st.rows is None and last is not None and last.name == "as" and last.args.get("shape") in FOCUS_SHAPES \
+            and _focus_kind(st) is not None:
+        _to_focus(st)                                # (as document, as series after a singular: its focus's)
+        if last.args.get("shape") == "document":
+            st.sel.focus_of = None                   # (one row: one part, as goal X | as document always said)
+    if bare and st.rows is None and (last is None or last.name != "as"):
+        return slice_view(live, p, text_, st, values, since, until, points, deadline, past, t0)
     shape, at = _shape(q, st)
     if shape in VIEWS:
         got = as_drawing(st, shape, at, given)
@@ -2385,10 +2738,109 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
     else:
         raise QueryError(f"as {shape}: this shape is not answered by a model query yet "
                          f"(it answers {', '.join(ANSWERED)})", at)
-    notes = [*st.sel.notes, *a.notes]
-    named = q.steps[-1].args.get("panel") if q.steps and q.steps[-1].name == "as" else None
+    notes = list(dict.fromkeys([*st.sel.notes, *a.notes]))
+    named = last.args.get("panel") if last is not None and last.name == "as" else None
     if named:                                        # (as stat: the kind of panel the query named, to draw it with)
         got = {**got, "panel": named}
-    return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": len(st.sel.parts),
+    parts = st.sel.focus_of if st.sel.focus_of is not None else \
+        st.sel.first_of if st.sel.first_of is not None and st.rows is not None else len(st.sel.parts)
+    return {**got, "compiled": a.compiled, "computed": a.computed, "readings": classes(got), "parts": parts,
             "of_parts": len(start_parts(st.g, a.spec, st.sel.start, st.sel.top, stuck_of(a))),
             **({"notes": notes} if notes else {}), "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+
+
+def _member_text(text_: str, last: Step, m: dict) -> str:
+    """A fork's member as the query it is: what comes before ``as (…)``, its steps, and ``as`` its rendering (L10)."""
+    head = text_[:last.at[0]]
+    steps = text_[m["steps"][0].at[0]:m["steps"][-1].at[1]] + " | " if m["steps"] else ""
+    return f"{head}{steps}as {m['panel'] or m['shape']}"
+
+
+def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, t0) -> dict:
+    """``x | as (a ⏎ b)``: asked as ``x | as a`` and ``x | as b`` (9.8), in order; a member that cannot be answered says
+    why in its place, the others are answered."""
+    last = q.steps[-1]
+    members = []
+    for m in last.args["fork"]:
+        t = _member_text(text_, last, m)
+        try:
+            members.append({"query": t, **answer(live, p, t, values, since, until, points, deadline, past, agg)})
+        except QueryError as e:
+            members.append({"query": t, "shape": "error", "error": e.reason})
+    return {"shape": "fork", "members": members, "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+
+
+# ---- the bare slice (12.2, 12.3): every rendering the slice has data for, each bounded
+BARE = {"parts": 50, "items": 20, "projections": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120}
+SECTIONS = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
+
+
+def slice_view(live, p, text_: str, st: State, values, since, until, points, deadline, past, t0) -> dict:
+    """A slice with no ``as``, rendered whole (12, D8): the fixed fork of 12.2's sections, each asked as an ordinary
+    query under the exploring bounds of 12.3 (D17), each section left out when the slice has no data for it."""
+    g, sel = st.g, st.sel
+    kinds = {g.nodes[x].kind for x in sel.parts if x in g.nodes}
+    ks = _covered_projections(st)
+    q = text_.rstrip()
+    out: list[dict] = []
+    first_ms = None
+
+    def ask(name: str, t: str, **more) -> dict | None:
+        nonlocal first_ms
+        try:
+            got = answer(live, p, t, values, since, until, points, deadline, past)
+        except QueryError:
+            return None
+        if first_ms is None:
+            first_ms = round((time.monotonic() - t0) * 1000, 1)
+        return {"section": name, "query": t, **got, **more}
+
+    # (asked cheapest first, so the page has a section to draw at once; laid out in 12.2's order, the diagrams first)
+    if sel.parts:
+        x = ask("parts", f"{q}\n| as table")
+        if x is not None:
+            x["total"] = len(x.get("rows") or [])
+            x["rows"] = (x.get("rows") or [])[:BARE["parts"]]
+            out.append(x)
+    if kinds & {"stock", "flow", "auxiliary"}:
+        x = ask("dynamics", f"{q}\n| as dynamics")
+        if x is not None and x.get("nodes"):
+            out.append(x)
+    if kinds & {"goal", "sensor", "controller", "valve"}:
+        x = ask("control", f"{q}\n| as control")
+        if x is not None and x.get("nodes"):
+            out.append(x)
+    if ks and sel.restriction is None:
+        x = ask("process", f"{q}\n| as process")
+        if x is not None and x.get("nodes"):
+            out.append(x)
+    for k in ks[:BARE["projections"]]:
+        t = (f"all | projection {k} | items | first {BARE['items']} | as table" if sel.restriction is None
+             else f"{q}\n| items | first {BARE['items']} | as table")
+        x = ask("items", t, projection=k)
+        if x is not None and x.get("rows"):
+            out.append(x)
+        if sel.restriction is not None:
+            break
+    if sel.parts:
+        x = ask("readings", f"{q}\n| as series")
+        if x is not None and x.get("series"):
+            x["total"] = len(x["series"])
+            x["series"] = x["series"][:BARE["series"]]
+            out.append(x)
+    x = ask("events", f"{q}\n| events | first {BARE['events']} | as log")
+    if x is not None and x.get("events"):
+        out.append(x)
+    if "block" in kinds:
+        x = ask("runs", f"{q}\n| runs | first {BARE['runs']} | as table")
+        if x is not None:
+            out.append(x)
+    out.sort(key=lambda x: SECTIONS.index(x["section"]))
+    return {"shape": "slice", "sections": out, "first_ms": first_ms, "parts": len(sel.parts),
+            "took_ms": round((time.monotonic() - t0) * 1000, 1)}
+
+
+def algebra(text_: str, world, values: dict) -> dict:
+    """The model algebra's corpus (tests/model_algebra) asks through this: ``ALGEBRA_ENGINE=
+    ergostat.modelquery.answer:algebra``. A query answered as the Query page will ask it (a bare slice rendered whole)."""
+    return answer(world.live, world.p, text_, values, world.since, world.until, 60, time.monotonic() + 60, bare=True)

@@ -291,8 +291,8 @@ def new_engine() -> bool:
     4), set when it reads the new words with their new meanings (the singular's focus, ``feedback``). Until then a
     rewrite is neither suggested nor written: ``goal $goal | show e | as series`` parses today, but today it reads
     the whole loop, not the goal, so suggesting it early would change a page."""
-    from . import parse
-    return bool(getattr(parse, "ALGEBRA", None))
+    import importlib                                 # (the module: the package's own ``parse`` is the function)
+    return bool(getattr(importlib.import_module("ergostat.modelquery.parse"), "ALGEBRA", None))
 
 
 def readable(text: str) -> bool:

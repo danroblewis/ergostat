@@ -54,10 +54,11 @@ def test_a_deprecated_spelling_is_a_note_with_its_rewrite_not_an_error(tmp_path,
     assert NEW in got[0].message and "answer the same" in got[0].message
 
 
-def test_no_note_until_the_engine_speaks_the_new_words(tmp_path):
-    """Today's parser reads ``projection ticket | items``, but a rewrite is never suggested before the new engine:
-    ``goal $goal | show e`` parses today too, and today reads the whole loop."""
-    assert not mg.new_engine()
+def test_no_note_until_the_engine_speaks_the_new_words(tmp_path, monkeypatch):
+    """An older parser reads ``projection ticket | items``, but a rewrite is never suggested before the new engine:
+    ``goal $goal | show e`` parsed there too, and read the whole loop."""
+    assert mg.new_engine()                       # (the installed one does: parse.ALGEBRA)
+    monkeypatch.setattr(mg, "new_engine", lambda: False)
     _model(tmp_path, f'{{panel: table, query: {{model: "{OLD}"}}}}')
     _, problems = read(tmp_path / "ergostat.yaml", extremes=False)
     assert not [p for p in problems if p.code == "deprecated-query"]
@@ -82,7 +83,8 @@ def test_write_rewrites_the_model_s_dashboards_and_it_still_checks(tmp_path, cap
     assert not [p for p in problems if p.level == "error" or p.code == "deprecated-query"], problems
 
 
-def test_write_writes_nothing_before_the_engine_speaks_the_new_words(tmp_path, capsys):
+def test_write_writes_nothing_before_the_engine_speaks_the_new_words(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(mg, "new_engine", lambda: False)        # (an older parser's: no ALGEBRA)
     text = _model(tmp_path, f'{{panel: table, query: {{model: "{OLD}"}}}}')
     assert main(["-C", str(tmp_path), "check", "--migrate-queries", "--write"]) == 0
     out = capsys.readouterr().out

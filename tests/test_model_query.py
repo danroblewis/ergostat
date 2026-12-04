@@ -116,7 +116,7 @@ def test_the_graph_has_the_model_parts_only_and_its_five_kinds_of_edge(chirp):
     ("chirp | where (kind = goal", (26, 27), "a ) closes"),
     ("chirp | as table | where kind = goal", (8, 16), "as comes last"),
     ("chirp | around stock.x within 99", (30, 32), "at most 20"),
-    ("chirp ; drop", (6, 7), "not part of a model query"),
+    ("chirp ; drop", (6, 7), "a | goes before the next step"),   # (; separates a group's members: 9.2)
     ("", (0, 0), "empty"),
 ])
 def test_a_query_that_cannot_be_read_says_where_and_why(text, at, words):
@@ -318,8 +318,9 @@ def test_events_of_a_selection_that_kept_no_block_are_none_never_an_error(chirp)
     for step in ("runs", "sessions"):
         got = ask(chirp, f"chirp | where kind = block and name = no-such-block | {step} | as table")
         assert "error" not in got and got["rows"] == [], got
-    with pytest.raises(Exception, match="select them first"):        # parts kept, none a block: still said
-        ask(chirp, "chirp | where kind = goal | events | as log")
+    # goals kept, no block: their cover, the events their stocks' projection folds (the model algebra, 4.3, D3)
+    got = ask(chirp, "chirp | where kind = goal | events | as log")
+    assert got["shape"] == "log" and "error" not in got
 
 
 # ---- the readings, in their three classes (5.6), and one handler a shape
@@ -394,7 +395,7 @@ def same(a: dict, b: dict) -> None:
 
 
 @pytest.mark.parametrize("address, text", [
-    ({"view": "dynamics"}, "all | as dynamics"),
+    ({"view": "dynamics", "open": "*"}, "all | as dynamics"),        # (all is opened in all three views: 5.4 item 9)
     ({"view": "dynamics", "system": "chirp"}, "chirp | as dynamics"),
     ({"view": "dynamics", "internal": "hide"}, "all | drop where internal | as dynamics"),
     ({"view": "blocks", "open": "*"}, "all | as control"),          # (all: every loop, its systems open)
@@ -819,9 +820,9 @@ def test_a_built_in_projections_kinds_are_the_types_it_moves_on(chirp):
 
 
 def test_kinds_follow_one_projection(chirp):
-    with pytest.raises(QueryError) as e:
-        ask(chirp, "chirp | keep block.starter | kinds")
-    assert "follows a projection" in e.value.reason
+    # a slice that covers no projection: no rows, said in a note, never an error (the model algebra, 5.4 item 3)
+    got = ask(chirp, "chirp | keep block.starter | kinds")
+    assert got["rows"] == [] and any("no projection" in n for n in got.get("notes") or [])
 
 
 def test_the_index_counts_the_remainder_of_a_projection_read_by_its_ids(tmp_path):

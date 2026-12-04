@@ -3813,6 +3813,8 @@ def events(a: Asker, about: list[tuple[str, str]], terms: list[str], n: int, who
     for kind, name in about:
         if kind == "block":
             ors.append(f"source == {text(name)} or source.startswith({text(name + '/')}) or key == {text(name)}")
+        elif kind == "expr":                         # (an expression of the events language: a projection's query)
+            ors.append(name)
         else:
             ors.append(f"key == {text(name)}")
     if not ors:
