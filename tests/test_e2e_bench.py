@@ -1,0 +1,299 @@
+"""The end-to-end modelling bench (research/projection-inference/bench/e2e): the scorer on a small finished run made
+here (a home with a render farm's record, the model changes and structure items modelling3 records, and a model that
+wrote the farm's stocks, flows and dispatcher loop), and each truth adapter (the farm's truth.json, a dyngen case's
+dynamics.json laid on its own events, aws-sim's loops.yaml)."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+E2E = Path(__file__).resolve().parent.parent / "research" / "projection-inference" / "bench" / "e2e"
+sys.path.insert(0, str(E2E))
+sys.path.insert(0, str(E2E.parent))
+
+import cases  # noqa: E402
+import dynstream  # noqa: E402
+import e2escore  # noqa: E402
+import record  # noqa: E402
+import truth  # noqa: E402
+
+T0 = 1_800_000_000.0
+MIN = 60.0
+
+MODEL = """name: render-farm
+uses:
+  modelling: {use: modelling3, with: {accept: all}}
+daemons:
+  farm-feed: {run: python3 farm_stream.py}
+blocks:
+  farm-feed: {type: program, daemon: farm-feed}
+  observed-dispatch-decision:
+    inferred: ergostat.model-change/c0000003
+    type: external
+    agent: dispatch-decision-controller
+    in: goal.job-started-held
+    out: flow.job-submitted-to-started
+    identify: {input: stock.job-started, output: flow.job-submitted-to-started}
+projections:
+  job:
+    # inferred: ergostat.model-change/c0000001 (drafted by modelling2's programs for events no projection took)
+    query: (source == 'farm-feed' and type == 'job.submitted') or (source == 'farm-feed' and type == 'job.started') or (source == 'farm-feed' and type == 'job.rendered')
+    key: job
+    fields:
+      job: null
+      state: {values: [submitted, started, rendered]}
+    events:
+      submitted: {when: "source == 'farm-feed' and type == 'job.submitted'", job: data.job, state: "set('submitted')"}
+      started: {when: "source == 'farm-feed' and type == 'job.started'", job: data.job, state: "set('started')"}
+      rendered: {when: "source == 'farm-feed' and type == 'job.rendered'", job: data.job, state: "set('rendered')"}
+stocks:
+  job-submitted: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {projection: job, state: submitted}}
+  job-started: {inferred: ergostat.model-change/c0000002, unit: objects, sensor: {projection: job, state: started}}
+  dispatch-decision-recorded:
+    inferred: ergostat.model-change/c0000004
+    cumulative: true
+    sensor: {query: {source: promql, promql: 'sum(ergostat_events_total{source="farm-feed",type="dispatch.decision"})'}}
+flows:
+  job-new-to-submitted:
+    inferred: ergostat.model-change/c0000002
+    to: job-submitted
+    sensor: {projection: job, entering: submitted, from: outside, over: 1h}
+  job-submitted-to-started:
+    inferred: ergostat.model-change/c0000002
+    from: job-submitted
+    to: job-started
+    driven-by: -stock.job-started
+    sensor: {projection: job, entering: started, from: submitted, over: 1h}
+  job-started-to-rendered:
+    inferred: ergostat.model-change/c0000002
+    from: job-started
+    sensor: {projection: job, entering: rendered, from: started, over: 1h}
+goals:
+  job-started-held: {inferred: ergostat.model-change/c0000003, stock: job-started, hold: ">= 20", tolerance: 2}
+agents:
+  dispatch-decision-controller: {inferred: ergostat.model-change/c0000003, kind: program, external: true}
+"""
+
+
+def farm_events(minutes: int = 60, seed: int = 3) -> list[dict]:
+    """A render farm's world, as farm_stream.py prints it (no fails nor cancels: a small one), at speed 1."""
+    rng = random.Random(seed)
+    out, backlog, rendering, n = [], [], {}, 0
+
+    def say(t, typ, **data):
+        out.append({"time": T0 + t, "type": typ, "source": "farm-feed", "item": None, "data": data})
+    for s in range(minutes * 60):
+        t = float(s)
+        if rng.random() < 4 / 60 * (1 + 0.6 * math.cos(2 * math.pi * t / 2400)):
+            n += 1
+            backlog.append(f"job-{n:05d}")
+            say(t, "job.submitted", job=backlog[-1])
+        for j, end in list(rendering.items()):
+            if end <= t:
+                del rendering[j]
+                say(t, "job.rendered", job=j)
+        if s % 60 == 0:                                 # (the first event at T0)
+            admit = max(0, min(len(backlog), 20 - len(rendering)))
+            say(t, "dispatch.decision", limit=20, rendering=len(rendering), admitted=admit)
+            for _ in range(admit):
+                j = backlog.pop(0)
+                rendering[j] = t + 1 + rng.expovariate(1 / 360)
+                say(t + 0.5, "job.started", job=j)
+    return out
+
+
+def own(t_min, typ, item, **data) -> dict:
+    return {"time": T0 + t_min * MIN, "type": typ, "source": "ergostat", "item": item, "data": data}
+
+
+def change(cid, made, verdict_at, verdict="passed", accepted=True, why="") -> list[dict]:
+    it = f"ergostat.model-change/{cid}"
+    evs = [own(made, "ergostat.model-change.made", it, title=cid), own(made, "ergostat.model-change.checked", it),
+           own(made + 0.1, "ergostat.model-change.testing", it),
+           own(verdict_at, f"ergostat.model-change.{verdict}", it, verdict={"verdict": verdict, "why": why})]
+    if accepted:
+        evs.append(own(verdict_at + 0.01, "ergostat.model-change.accepted", it))
+    return evs
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    """A finished run: a home (its project's record) and its model folder."""
+    d = tmp_path_factory.mktemp("e2e")
+    world = farm_events()
+    loop_says = ("farm-feed/dispatch.decision acts as a controller: its decisions follow job-started (sign -1, out "
+                 "of sample R2 0.97, the same sign in both halves), lag 30s, every 60s; setpoint implied by its "
+                 "decisions; a program by how regularly it decides")
+    st_stocks, st_loop = "ergostat.structure/stocks-job-1", "ergostat.structure/loop-dispatch-1"
+    mine = (change("c0000001", 4, 5) + change("c0000002", 6, 15) + change("c0000003", 16, 30) +
+            change("c0000004", 7, 8) + change("c0000005", 9, 9.5, "failed", False, "of 30 events it targets: worse") +
+            [own(3, "ergostat.model-change.refused", "ergostat.model-change/c0000006",
+                 why="the same change is waiting already: ergostat.model-change/c0000001"),
+             own(5.5, "ergostat.structure.found", st_stocks, what="stocks", projection="job"),
+             own(6, "ergostat.structure.proposed", st_stocks, change="ergostat.model-change/c0000002"),
+             own(15.1, "ergostat.structure.written", st_stocks, change="ergostat.model-change/c0000002"),
+             own(10, "ergostat.structure.waiting", st_loop, what="loop", says=loop_says, block="observed-dispatch-decision",
+                 sensor="job-started", decides="farm-feed/dispatch.decision", why="it waits for stock.job-started"),
+             own(16, "ergostat.structure.proposed", st_loop, change="ergostat.model-change/c0000003"),
+             own(30.1, "ergostat.structure.written", st_loop, change="ergostat.model-change/c0000003")] +
+            [own(m, "agent.ran", "judge", seconds=0.5) for m in range(0, 60, 2)])
+    evs = sorted(world + mine, key=lambda e: e["time"])
+    proj = d / "home" / "render-farm-0000"
+    (proj / "events").mkdir(parents=True)
+    with open(proj / "events" / "head.jsonl", "w") as f:
+        for k, e in enumerate(evs, 1):
+            f.write(json.dumps({"id": f"e{k:06d}", "seq": k, "causedby": None, **e}) + "\n")
+    (d / "model").mkdir()
+    (d / "model" / "ergostat.yaml").write_text(MODEL)
+    return d
+
+
+def score(d: Path, model_text: str | None = None) -> dict:
+    if model_text is not None:
+        (d / "model2").mkdir(exist_ok=True)
+        (d / "model2" / "ergostat.yaml").write_text(model_text)
+    m = d / ("model2" if model_text is not None else "model")
+    return e2escore.score_run(d / "home", m, {"case": "farm", "speed": 1.0, "mode": "live", "cpu_s": 36.0,
+                                              "wall_s": 3600.0}, label="fixture")
+
+
+def test_the_record_is_read_as_files(finished):
+    run = record.Run.open(finished / "home", finished / "model")
+    assert run.pdir.name == "render-farm-0000"
+    assert run.sources() == {"farm-feed"}
+    assert all(e["source"] == "farm-feed" for e in run.world())
+    assert run.projection_changes() == {"job": "c0000001"}
+    mc = run.folds(record.MC)
+    assert mc["c0000003"]["state"] == "accepted" and mc["c0000005"]["state"] == "failed"
+    assert not (finished / "home" / "render-farm-0000" / "repo.json").exists()     # (nothing written there)
+
+
+def test_what_was_written_is_matched_to_the_truth_by_series(finished):
+    r = score(finished)
+    d = r["dyn"]
+    assert (d["stocks_found"], d["stocks_true"], d["stocks_P"]) == (2, 2, 1.0)
+    assert set(r["detail"]["stocks"].items()) == {("job-submitted", "backlog"), ("job-started", "rendering")}
+    assert d["flows_found"] == 3 and d["flows_P"] == 1.0            # submit, admit, render (no fails or cancels here)
+    assert d["conserv"] < 0.01                                      # (events on a bin's edge)
+    assert r["written"] == {"projections": 1, "stocks": 2, "flows": 3, "loops": 1, "records": 1, "other": 0}
+    lp = r["loops"]["dispatcher"]
+    assert (lp["sign"], lp["setpoint"], lp["setpoint_err"], lp["lag_ratio"], lp["rung"]) == (-1, 20.0, 0.0, 1.0,
+                                                                                               "program")
+    assert r["pass"] and not r["blockers"]
+
+
+def test_timeline_friction_coverage_and_cost(finished):
+    r = score(finished)
+    tl = r["timeline"]
+    assert (tl["projection"], tl["stock_first"], tl["stocks_all"], tl["flow_first"]) == (5.0, 15.0, 15.0, 15.0)
+    lo = tl["loops"]["dispatcher"]
+    assert (lo["found"], lo["proposed"], lo["judged"], lo["verdict"], lo["written"]) == (10.0, 16.0, 30.0, "passed",
+                                                                                        30.0)
+    assert tl["loop_written"] == 30.0
+    fr = r["friction"]
+    assert (fr["made"], fr["accepted"], fr["refused"], fr["failed"]) == (6, 4, 1, 1)
+    assert fr["reasons"]["refused"][0][0] == "the same change is waiting already"
+    cv = r["coverage"]
+    assert cv["unexplained_end"] == 0.0 and cv["curve"][0][1] > 0.8     # nothing read before the projection was
+    co = r["cost"]
+    assert co["block_runs"] == 30 and 29 <= co["runs_per_sim_h"] <= 31 and co["cpu_s_per_sim_h"] == 36.0
+
+
+def test_a_loop_not_written_says_where_it_is_stuck(finished):
+    text = MODEL.split("goals:")[0].replace(
+        "  observed-dispatch-decision:\n    inferred: ergostat.model-change/c0000003\n    type: external\n"
+        "    agent: dispatch-decision-controller\n    in: goal.job-started-held\n    out: flow.job-submitted-to-started\n"
+        "    identify: {input: stock.job-started, output: flow.job-submitted-to-started}\n", "")
+    r = score(finished, text)
+    assert not r["pass"] and r["dyn"]["loops_found"] == 0
+    assert any(b.startswith("loop dispatcher not written (its loop written") for b in r["blockers"])
+    assert "fail" in e2escore.table([r]) and "dispatcher" in e2escore.table([r])
+
+
+def test_a_wrong_sign_and_setpoint_fail_the_targets(finished):
+    r = score(finished, MODEL.replace("driven-by: -stock.job-started", "driven-by: +stock.job-started")
+              .replace('hold: ">= 20"', 'hold: ">= 25"'))
+    assert not r["pass"]
+    assert any("sign 1" in b for b in r["blockers"]) and any("setpoint 25.0" in b for b in r["blockers"])
+
+
+def test_the_table_has_a_row_and_a_markdown_form(finished):
+    r = score(finished)
+    t = e2escore.table([r], markdown=True).splitlines()
+    assert t[0].startswith("| run | case |") and t[2].startswith("| fixture | farm |") and t[2].endswith("PASS |")
+
+
+# ---- the truth adapters
+
+def test_farm_truth():
+    t = truth.farm(speed=10)
+    assert set(t["stocks"]) == {"backlog", "rendering"} and len(t["flows"]) == 5
+    assert t["flows"]["admit"] == {"from": "backlog", "to": "rendering", "kind": "valve", "families": ["*/job.started"]}
+    lp = t["loops"]["dispatcher"]
+    assert (lp["sensor"], lp["sign"], lp["setpoint"], lp["acts_on"]) == ("rendering", -1, 20, ["flow:admit"])
+    assert t["time_scale"] == 0.1
+    world = farm_events(30)
+    g = truth.on_record(t, world, T0, T0 + 1800, 30)
+    assert g["loops"]["dispatcher"]["lag_s"] == 3.0                 # 30 s of the farm's, at speed 10
+    sub = sum(1 for e in world if e["type"] == "job.submitted")
+    st = sum(1 for e in world if e["type"] == "job.started")
+    rd = sum(1 for e in world if e["type"] == "job.rendered")
+    assert g["stocks"]["backlog"]["levels"][-1] == sub - st and g["stocks"]["rendering"]["levels"][-1] == st - rd
+    assert g["sinks"]["rendered"]["levels"][-1] == rd and sum(g["flows"]["admit"]["counts"]) == st
+    assert all(v is None or 0.1 < v < 0.3 for v in g["decoys"]["electricity"]["levels"])
+
+
+def test_dyn_truth_laid_on_its_own_events_is_its_dynamics():
+    """A dyngen case streamed (its events at their own times, the types a collector may not print renamed) and the
+    truth laid on that record is the case's dynamics.json: the same levels and counts on the same grid."""
+    import dyngen
+    recs, _key, d = dyngen.make("workqueue", 7, 1500)
+    t = truth.from_dynamics("workqueue", d, recs)
+    assert set(t["stocks"]) == set(d["stocks"]) and set(t["loops"]) == {"staffing"}
+    assert t["flows"]["call"]["families"] == ["staff/staff.agent.called"]   # (agent.* is ergostat's own)
+    world = [{"time": dyngen.T0 + x, "source": s, "type": truth.live_type(s, ty), "data": data}
+             for x, s, ty, data, _of in recs]
+    g = truth.on_record(t, world, dyngen.T0, dyngen.T0 + d["bins"] * d["step"], d["bins"])
+    for s, x in d["stocks"].items():
+        assert g["stocks"][s]["levels"] == x["levels"], s
+    for f, x in d["flows"].items():
+        assert g["flows"][f]["counts"] == x["counts"], f
+    import dynscore
+    assert dynscore.score(g, dynscore.oracle(g))["summary"]["stocks_R"] == 1.0
+
+
+def test_aws_truth_is_its_nine_controllers():
+    t = truth.aws_loops()
+    assert len(t["loops"]) == 9 and not t["series"] and not t["stocks"]
+    rs, hpa = t["loops"]["replicaset"], t["loops"]["hpa"]
+    assert "k8s.watch" in rs["shows"] and rs["lag_range"] == [0.0, 60.0] and rs["every_s"] == 60.0 and rs["sign"] == -1
+    assert hpa["sign"] == 1 and "aws.eventbridge" in t["loops"]["cluster-autoscaler"]["shows"]
+    assert t["loops"]["kubelet-restart"]["every_s"] is None
+
+
+def test_aws_loops_match_by_behaviour():
+    t = truth.aws_loops()
+    got = {"loops": {"observed-scaler": {"decides": "k8s-feed/k8s.watch", "every_s": 60.0, "lag_s": 30.0},
+                     "observed-nothing": {"decides": "x-feed/x.thing", "every_s": 60.0, "lag_s": 30.0}}}
+    m = e2escore.match_loops_by_behaviour(t, got, 1.0)
+    assert set(m) == {"observed-scaler"} and m["observed-scaler"] in {"replicaset", "rolling-update", "hpa"}
+
+
+def test_the_cases_and_the_dyn_stream(tmp_path, capsys):
+    assert {"farm", "aws", "dyn-workqueue", "dyn-lagged"} <= set(cases.CASES)
+    assert cases.CASES["farm"].targets["loops"] == ["dispatcher"]
+    cases.CASES["farm"].setup(tmp_path / "farm", 10.0, 2, 0.0)
+    assert "run: python3 farm_stream.py --seed 2 --speed 10" in (tmp_path / "farm" / "ergostat.yaml").read_text()
+    cases.CASES["dyn-workqueue"].setup(tmp_path / "wq", 60.0, 1, 123.0)
+    y = (tmp_path / "wq" / "ergostat.yaml").read_text()
+    assert "use: modelling3" in y and "--source staff" in y and "--start 123.000" in y
+    dynstream.main(["workqueue", "--recording", "--events", "800", "--start", "0"])
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert lines and all(not x["event"].startswith("agent.") for x in lines)
+    assert any(x["event"] == "staff.agent.rostered" and x["source"] == "staff" for x in lines)

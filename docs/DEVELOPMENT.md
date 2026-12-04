@@ -64,6 +64,10 @@ scripts/in_container.sh uv run python scripts/daemon_bench.py 20 170 --mode daem
 scripts/in_container.sh --sandbox uv run python -m pytest -q tests/test_sandbox_attacks.py
 ```
 
+The end-to-end modelling bench (a case run live, then what got written into its model scored against the truth) runs
+on the host, not here, since long container runs corrupt SQLite on the mounted folder:
+`uv run python research/projection-inference/bench/e2e/e2e.py run farm --live 20` (its README.md).
+
 Write results under `/work` (here `/work/.out/`) to keep them: everything else in the container, `/tmp` included,
 is gone when it ends.
 
