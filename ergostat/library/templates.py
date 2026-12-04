@@ -89,14 +89,25 @@ class Template:
                            for n, p in self.params.items()}}
 
 
-class _Loader(yaml.SafeLoader):
-    """YAML 1.2 booleans only (yes and no stay words), as the model's own files are read."""
-
-
-_Loader.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != "tag:yaml.org,2002:bool"]
+def _loader(base: type) -> type:
+    """A safe loader on ``base`` reading YAML 1.2 booleans only (yes and no stay words), as the model's own files are
+    read."""
+    cls = type("_Loader", (base,), {"__doc__": _loader.__doc__})
+    cls.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != "tag:yaml.org,2002:bool"]
                                    for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
-_Loader.add_implicit_resolver("tag:yaml.org,2002:bool", __import__("re").compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+    cls.add_implicit_resolver("tag:yaml.org,2002:bool", __import__("re").compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
                               list("tTfF"))
+    return cls
+
+
+def _fastest() -> type:
+    """libyaml's safe loader when PyYAML was built with it (no dependency of its own: parsing the built-in templates
+    takes a tenth of the time, and every ``${lib}`` process and model load reads them all), else PyYAML's own."""
+    return yaml.CSafeLoader if getattr(yaml, "__with_libyaml__", False) and hasattr(yaml, "CSafeLoader") else yaml.SafeLoader
+
+
+_PyLoader = _loader(yaml.SafeLoader)
+_Loader = _loader(_fastest()) if _fastest() is not yaml.SafeLoader else _PyLoader
 
 
 def trusted(t: Template) -> bool:
