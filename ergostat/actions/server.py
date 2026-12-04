@@ -30,15 +30,21 @@ class Server:
     def __init__(self, cfg: dict, session: str | None = None):
         self.cfg, self.session = cfg, session
         self._p = None
+        self._stamp = None
+        self._reader = None                              # its read tools, on the project as it is (sees.py)
 
     def project(self):
-        if self._p is None:
+        from .. import model as mdl
+        if self._p is not None and self.cfg.get("sees") and mdl.stamp(self._p.model) != self._stamp:
+            self._p = None                              # the model changed (a proposal written): its read tools read
+        if self._p is None:                             # the model as it is now, never the one the session began with
             if self.cfg.get("metrics"):                 # its read tools (sees:) read the readings where its engine does
                 from ..storage import URL_ENV
                 os.environ.setdefault(URL_ENV, str(self.cfg["metrics"]))
             from .. import model as mdl
             from ..store import Project
             self._p = Project(mdl.load(Path(self.cfg["root"])), Path(self.cfg["state"]))
+            self._stamp = mdl.stamp(self._p.model)
         return self._p
 
     def spec(self):
@@ -85,7 +91,9 @@ class Server:
         p = self.project()
         if name in (self.cfg.get("sees") or []):        # a read tool (sees.py): reads, never acts
             from . import sees
-            return sees.Reader(self.project, self.cfg.get("block")).call(name, args or {})
+            if self._reader is None or self._reader.p is not p:
+                self._reader = sees.Reader(lambda: p, self.cfg.get("block"))
+            return self._reader.call(name, args or {})
         if name == "action_status":
             a = rec.get(p, str(args.get("id") or ""))
             if a is None or a.get("block") != self.cfg.get("block"):

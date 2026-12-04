@@ -96,6 +96,7 @@ class Reader:
     def __init__(self, project, block: str | None = None):
         self._project = project
         self.block = block
+        self.p = project()
         self._live = None
 
     def live(self):

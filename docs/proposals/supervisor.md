@@ -1,7 +1,8 @@
 # The Supervisor: a resident agent that designs the model with the owner
 
-Status: **proposal** (2026-12-04), for the owner to read. A prototype is
-[examples/supervisor-sre](../../examples/supervisor-sre/) (phase 2). Builds on
+Status: **proposal** (2026-12-04), for the owner to read; a **prototype is built** and was run live with real Claude:
+[examples/supervisor-sre](../../examples/supervisor-sre/) (its README has the run: four asks, $1.29). §12 says what
+of this is built. Builds on
 [resident-agents.md](resident-agents.md) (SPEC §9.3, *A resident*) and the change path of SPEC §12b and §12e.
 
 ## The need
@@ -243,11 +244,31 @@ its own (a library file is not the model's: Open question 5).
 7. **Which model?** Recommendation: sonnet by default (designs need judgement and YAML that compiles); the prototype's
    README records what a live run cost.
 
-## 12. What would be built
+8. **Should `asked:` need a request for a change?** In the live run, asked only "why does it think search is in an
+   outage?", it proposed the fix in the same turn, citing that message, and the fix was written. Recommendation: keep
+   it (the owner's "don't idle on questions"), but say it in the answer first ("I am changing the rule so that ..."),
+   as it did; revisit if a fix lands that the owner did not want.
+9. **Tell it what became of its changes.** Its next turn is not told; it reads `changes` itself. Recommendation: the
+   resident's batch carries its own changes' verdicts since its last turn, as it carries the Inbox's answers.
+10. **A `when:` edited is classed `parameter`** (`improve.kind_of` reads an expression as a value). The asked path
+    judged it right regardless; the label should say structure (a projection's rule).
+11. **The `spec` tool is the whole SPEC** (1.25 M characters, refused for its size in the run). Recommendation: a
+    section by name.
+
+## 12. What is built, and what would be next
+
+Built (2026-12-04; `ergostat/actions/sees.py`, `actions/server.py`, `actions/prepare.py`, `actions/sandbox.py`,
+`numbers/improve.py`, `numbers/judge.py`; tests/test_supervisor.py):
 
 1. `sees:` on `ai` blocks: compiled, written into the session's sandbox, served by `ergostat.actions.server` (read
-   only; reuses `mcp.Server.call` and `query.drafter.run_query`).
-2. `asked:ergostat.message/ID` evidence in `improve`; the judge passes an asked change on `check` (as words).
-3. `verify:` kept on a change and shown with it.
-4. The prompt (the Supervisor's brief: the model's language, the change path, how to explain), and the example.
-5. Later: block-to-block messages (Q4); `ergostat chat` reopened on the resident; ergostat checking `verify:` (Q2).
+   only; reuses `mcp.Server.call` and `query.drafter.run_query`; plus `model_file` and `changes`; the project read
+   again when the model's files change).
+2. `asked:ergostat.message/ID` evidence in `improve` (the owner's, sent to the proposing block); the judge passes an
+   asked change on `check` and the dry run, reporting the findings it makes; `try_change` checks as the block would.
+3. `verify:` kept on a change.
+4. A projection a block adds is stamped `# inferred:` (invariant 11), as modelling's are.
+5. The example's prompt and the example.
+
+Next: block-to-block messages (Q4); the batch carrying its changes' verdicts (Q9); `ergostat chat` reopened on the
+resident; ergostat checking `verify:` (Q2); a library prompt (`use: supervisor`), so a model adds a Supervisor in one
+line.

@@ -9,7 +9,9 @@ requirement; keep what you add as small as does the job.
 
 - `query`: the model query, SQL over the projections' tables, PromQL, or the events language. Useful ones:
   - `all | where kind = projection | as table`; `all | where kind = goal | as table`
-  - SQL, one table per projection named as it is (quote names with a dash): `select id, state, team, last_text from thread order by last desc limit 20`
+  - SQL: one view per projection, named for it with `-` as `_` (`team-outage` is `team_outage`), with `id, state,
+    first, last, entered` and its fields: `select id, team, last_text from thread order by last desc limit 20`;
+    every field of every item: `select id, field, value from item_fields where projection = 'thread'`
   - why an item's field is what it is ("set in": the run or event that set each field): `all | item $item | items | lineage` with params `{"item": "team-outage/payments"}`
   - a block's runs and what woke each: `all | where kind = block and name = B | runs`
 - `explain` (the model or one part), `check`, `findings`, `status`, `items` (a projection's items), `why` (an item),
