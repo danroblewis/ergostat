@@ -1132,6 +1132,68 @@ alike. The 19 saved queries that write `all | goal $goal | where kind = goal | �
   component is added.
 - **Invariant 9.** The diagrams come first, in the order of the table in 12.2.
 
+### 12.8 Dashboards as a fork of the page's slice (an interpretation; owner-approved)
+
+The owner: "maybe a dashboard is one large model query ... the `all` query by itself shows every structure ... it
+might be possible to make dashboards with a single model query ... then there could be more specific dashboard layout
+rules."
+
+This section adds no syntax. It reads what is already decided:
+
+- an address is a query (12.6);
+- a designed page's panels are written from `$slice` (12.6);
+- a fork is several renderings of one slice (9.8, D10).
+
+So **a designed dashboard is its address's slice plus a curated fork of named members**, and the bare slice (12.2) is
+the automatic fork of everything, bounded. A goal's page (`/tasks/goals/tasks-running-held`, its `$slice` being
+`tasks | goal tasks-running-held`), read that way:
+
+```
+tasks | goal tasks-running-held | as (
+  control                                   # its loop
+  show r, y | series                        # its response
+  crossings | table                         # when it crossed its bound
+  parts | table                             # its loop, part by part
+  steps | table                             # where it stops
+  runs | table                              # what acted for it
+  items | where counted | first 25 | table  # what its stock holds
+)
+```
+
+Its YAML stays as it is, separate named panels (D16), each `$slice | … | as X`:
+
+```yaml
+- name: its loop
+  query: {model: "$slice | as control"}
+- name: its response
+  query: {model: "$slice | show r, y | as series"}
+- name: crossings
+  query: {model: "$slice | crossings | as table"}
+```
+
+The fork is how the page is *understood*, not how it is written. Forks stay off panels (D10). A page is the mixed fork,
+plus the two things a query does not say.
+
+**Kept outside the query:**
+
+- **Layout**: where each member goes, its size, the reading order. The query says what and the layout says where,
+  as HTML and CSS divide the work.
+- **Interaction**: `$row`, the variables one member sets and another reads, the brush.
+- **Panels from elsewhere**: a panel about another slice is a union with it, and that is a widening said in its own
+  query (`(… ⏎ $slice) | …`), never assumed.
+
+**What it gives:**
+
+- **A check.** A panel whose query does not start from its page's `$slice` (or a group holding it) is either a
+  deliberate union, said in the query, or a finding: a page wandering off its topic. `check` names which. Today's 19
+  `all | goal $goal | where kind = goal …` queries are the first to read as derived once rewritten as `$slice | …`.
+- **The page drafter's workflow**, in three steps: pick the slice (the address), choose the fork's members (from the
+  bare view's sections and the slice's focus), then apply the layout rules. That replaces drafting panels one at a time
+  from scratch.
+- **Layout rules over the members' types**: diagrams first (invariant 9); a table beside the drawing it explains;
+  small multiples for comparisons (`against`, a repeat); a limit on how many members a page holds. The rules get their
+  own document later. This section only says that they would read the fork, not the YAML's order.
+
 ## 13. Panels: named, their kind inferred from the shape
 
 ### 13.1 The rule
@@ -1329,9 +1391,11 @@ is renamed (the owner's rule for `pages: true`, NOTES.md). The old `loops` listi
 | 7. Pages and panels | the bare slice view on the Query page and in the panel editor (12.2 to 12.4), as the fixed fork; `as (…)` (9.8); `$slice` for designed pages; Open as a query; named panels with kinds inferred from their `as`; `check` requiring `as` in a panel | the latency budget of 12.4 holds for bare `all` on Story 1 and on a ten-times record; every section's line says its count and narrowing step; L10 holds; `check` refuses `as (…)` in a panel; every address in `tests/fixtures/route_cases.json` has a `$slice`; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
 | 8. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries, then goals over items | `check` refuses what it cannot compile, with why; an auxiliary's value equals the panel answer of the same query over a replay |
 | 9. `against` | comparison of a slice with itself at another time, then with another slice (9.9) | a table, a series and a drawing each say what changed, on Story 1 at two moments built to differ by a known set |
+| 10. Dashboards as forks | the check that each panel derives from its page's `$slice` (or says its union); the page drafter drafting a slice and a fork; the layout rules over the members' types, from their own document (12.8) | `check` names every design panel that is not derived from its page's slice, and each is rewritten or kept as a said union; a drafted page's panels all derive from its slice |
 
 Phases 0 to 3 change no page's look and can land on main one at a time. Phase 7 changes how the owner gets around,
 so its Query-page layout is drawn as a text mockup for the owner's approval first (CLAUDE.md, *Designing a page*).
+Phase 10 comes after the bare slice and named panels (phase 7), since it reads pages written from `$slice`.
 
 ## 18. Open questions for the owner
 
