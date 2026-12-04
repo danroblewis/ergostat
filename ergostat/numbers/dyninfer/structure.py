@@ -45,6 +45,7 @@ EXPLAINED = 0.85                # a gauge's change explained this much by signed
 TERMS = 5                       # ... by at most this many sums
 ATTRIBUTE = 0.8                 # an object attribute: the same value on this share of its objects' events
 EPISODES = 3                    # a dormant stock filled this many times at most in the training record
+TIE = 1e-3                      # (s) a level read at a record's own instant: read this much before it as well
 MIN_RESIDENCE = 60.0            # a stock holds its objects a minute or more on average, else it is a flow's passing
 SPREAD = 0.2                    # ... varying between objects (coefficient of variation) at least this much
 
@@ -133,10 +134,12 @@ def _drop(stocks: dict, flows: dict, name: str) -> None:
             del flows[fn]
 
 
-def transient(stocks: dict, flows: dict, rec: Record, least: float = MIN_RESIDENCE) -> list[str]:
+def transient(stocks: dict, flows: dict, rec: Record, least: float | None = None) -> list[str]:
     """A count stock whose objects stay in it under ``least`` seconds on average (requests served in a second) is a
     flow's passing, not a stock: nothing is ever held there at any step a model would read. It is taken out and its
-    flows' ends go to the cloud (a flow from the cloud to the cloud is no flow)."""
+    flows' ends go to the cloud (a flow from the cloud to the cloud is no flow). ``least``: ``MIN_RESIDENCE`` on the
+    record's own clock (``Record.scale``) unless given."""
+    least = rec.secs(MIN_RESIDENCE) if least is None else least
     out = []
     for name in [n for n, x in stocks.items() if x["kind"] == "count"]:
         se = stocks[name]["series"]
@@ -174,10 +177,14 @@ def readings(rec: Record, stocks: dict) -> dict:
             best = (0.0, None, None, 0.0)
             for s, x in stocks.items():
                 at0 = None
-                for d in sorted(DELAYS, key=lambda d: (d < 0, d)):
+                for d in sorted((rec.secs(d_) for d_ in DELAYS), key=lambda d: (d < 0, d)):
                     lv = [x["series"].at(t - d) for t in r["times"]]
                     c = stats.corr(r["values"], lv)
-                    if d == 0:
+                    if d == 0:                    # (a record that says the level it read before the moves stamped
+                        lv_ = [x["series"].at(t - TIE) for t in r["times"]]      # with it: a dispatcher's)
+                        c_ = stats.corr(r["values"], lv_)
+                        if c_ > c:
+                            lv, c = lv_, c_
                         at0 = c
                     if d < 0 and (at0 or 0.0) < SKEWED:
                         continue          # a value that matches a stock only after it is stamped set it, not read it
@@ -329,7 +336,7 @@ def gauged(rec: Record, reads: dict, taken: set) -> dict:
             cache[r["fam"]] = _terms(rec, r["fam"])
         cand = [x for x in cache[r["fam"]] if (x.fam, x.path) not in taken]
         best = (-1.0, [], 0)
-        for sk in SKEW:
+        for sk in (rec.secs(s_) for s_ in SKEW):
             at = [t - sk for t in ts]
             cols = {id(x): [x.between(at[i - 1], at[i]) for i in range(1, len(at))] for x in cand}
             chosen = _select(dv, cand, cols, tot)

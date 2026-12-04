@@ -68,16 +68,30 @@ READ = 0.8             # a sensor the controller's own records read is taken ove
 DORMANT_R2 = 0.5       # a dormant stock's loop (exercised once: one half of the record never moves it) fitted in sample
 EQUAL = 0.9            # a value handed from one controller to another: equal at this share of the inner's records
 LEAST = 8              # decisions a loop needs at least
+TIE = 1e-3             # (s) a level read at a record's instant is read this much before it: what it saw, not what it did
 INTEGRAL = 0.6         # an integral law taken over a level's when it explains this share of what the level does
 PHASE = 0.9            # a controller's records (or moves) this concentrated in phase keep to its period
 DECISION = 0.2         # a number a controller's records carry is one of its decisions when it follows the error this
                        # much (|r| on the training record): the joint score codes it by the loop
 
 
+def window(rec: Record, fam: tuple | None = None) -> float:
+    """How soon a valve's event follows its controller's record: ``WINDOW`` on the record's own clock
+    (``Record.scale``), and no more than a ``2 * LIFT``-th of the median gap between the family's records (one that
+    records every 6 s cannot have its valves read within 10 s of a record: chance alone would put them there)."""
+    w = rec.secs(WINDOW)
+    ts = [rec.when[e] for e in rec.by_fam.get(fam, [])] if fam is not None else []
+    gaps = sorted(b - a for a, b in zip(ts, ts[1:]) if b > a)
+    if len(gaps) >= 5:
+        w = min(w, gaps[len(gaps) // 2] / (2 * LIFT))
+    return w
+
+
 def link_valves(rec: Record, flows: dict) -> dict:
     """``{family: [flow names]}``: each flow that follows a family's records closely enough, to its best family."""
     out: dict = {}
     span = rec.span()
+    wins: dict = {}
     times = {f: [rec.when[e] for e in rec.by_fam[f] if rec.when[e] <= rec.cut] for f in rec.other_fams}
     for fn, x in flows.items():
         ts = [t for t in x["times"] if t <= rec.cut]
@@ -88,13 +102,14 @@ def link_valves(rec: Record, flows: dict) -> dict:
             if not ds or fam in x["fams"]:
                 continue
             hit, gap = 0, 0.0
+            win = wins.setdefault(fam, window(rec, fam))
             for t in ts:
                 i = bisect_right(ds, t)
-                if i and t - ds[i - 1] <= WINDOW:
+                if i and t - ds[i - 1] <= win:
                     hit += 1
                     gap += t - ds[i - 1]
             frac = hit / len(ts)
-            chance = min(1.0, len(ds) * WINDOW / span)
+            chance = min(1.0, len(ds) * win / span)
             if frac >= LINKED and frac >= LIFT * chance:
                 cands.append((frac, -gap / max(1, hit), fam))
         best = (0.0, None)
@@ -261,10 +276,11 @@ def level(y: list[float]) -> bool:
 
 def _sample(se, own, t: float, L: float) -> float | None:
     """A stock as the controller read it ``L`` before ``t``; at a negative ``L`` (a record stamped before what it saw),
-    without the controller's own moves since ``t``."""
-    v = se.at(t - L)
+    without the controller's own moves since ``t``. A move stamped at its record's very instant is after what it read
+    (a dispatcher's starts printed with its decision): read just before (``TIE``)."""
+    v = se.at(t - L - TIE)
     if v is not None and L < 0 and own is not None:
-        v -= own.at(t - L) - own.at(t)
+        v -= own.at(t - L) - own.at(t - TIE)
     return v
 
 
@@ -480,7 +496,8 @@ def infer(rec: Record, model: dict) -> dict:
             continue
         mine = valves.get(fam, [])
         P = period(ts, [t for v in mine for t in flows[v]["times"] if t <= rec.cut])
-        lags = sorted({L for L in LAGS if L <= span / 10} | {k * P for k in (1, 2, 3) if k * P <= span / 10})
+        lags = sorted({rec.secs(L) for L in LAGS if rec.secs(L) <= span / 10} |
+                      {k * P for k in (1, 2, 3) if k * P <= span / 10})
         acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts)
         if not acts:
             continue

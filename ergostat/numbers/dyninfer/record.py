@@ -11,6 +11,39 @@ import math
 from bisect import bisect_right
 
 LEAST_STATES = 2                 # a projection with fewer distinct states holds no stock (it is about no change)
+CLOCK = 300.0                    # the time scale the thresholds in seconds were set for: work that waits minutes
+LEAST_EXITS = 10                 # exits from a state before its dwell says anything of the record's time scale
+SCALE_MIN = 0.01                 # the record's clock read at most this many times faster than ``CLOCK``
+
+
+def dwell_scale(projections: list[dict], cut: float) -> tuple[float, float | None]:
+    """The record's own time scale against the one dyninfer's thresholds in seconds assume (``CLOCK``): the slowest
+    median dwell of a state its objects leave (``LEAST_EXITS`` exits at least, up to ``cut``), over ``CLOCK``, at most
+    1. A render farm run ten times faster holds its renders 36 s, not six minutes: a state held under a minute is then
+    still a stock, a valve's events follow its controller within a second, and its sensor's lags are seconds. A
+    system whose slowest work waits minutes or longer keeps every threshold as it was (the scale is never above 1).
+    ``(scale, the slowest median dwell or None)``."""
+    import statistics
+    slowest = None
+    for p in projections:
+        stays: dict[str, list[float]] = {}
+        for xs in p["objects"].values():
+            if not xs:
+                continue
+            since, cur = xs[0][0], xs[0][1]
+            for u, s2, _ in xs[1:]:
+                if u > cut:
+                    break
+                if s2 != cur:                       # (left the state it entered at ``since``)
+                    stays.setdefault(cur, []).append(u - since)
+                    since, cur = u, s2
+        for s, v in stays.items():
+            if len(v) >= LEAST_EXITS:
+                m = statistics.median(v)
+                slowest = m if slowest is None or m > slowest else slowest
+    if not slowest:
+        return 1.0, None
+    return max(SCALE_MIN, min(1.0, slowest / CLOCK)), slowest
 
 
 def numbers(data, prefix: str = "") -> dict[str, float]:
@@ -156,7 +189,12 @@ class Record:
                 if eid in self.fam and any(s is not None for s in (of or {}).values()):
                     object_fams.add(self.fam[eid])
         self.object_fams = object_fams
+        self.scale, self.slowest_dwell = dwell_scale(self.projections, self.cut)
         self.other_fams = [f for f in self.by_fam if f not in object_fams]
+
+    def secs(self, s: float) -> float:
+        """A threshold of ``s`` seconds (set for work that waits minutes) on this record's own clock (``scale``)."""
+        return s * getattr(self, "scale", 1.0)
 
     def span(self) -> float:
         return max(1.0, self.cut - self.t0)

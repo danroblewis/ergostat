@@ -457,14 +457,16 @@ def valve_signs(m: dict, lp: dict) -> dict:
 
 def decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
     """Each decision of the loop's controller: ``(time, its sensed level at its lag before, its signed action)``, the
-    action the valve events within ``loops.WINDOW`` after it, each by its effect on what is sensed."""
+    action the valve events within ``loops.window`` after it (``WINDOW`` on the record's own clock), each by its
+    effect on what is sensed."""
     from bisect import bisect_left, bisect_right
 
-    from .dyninfer.loops import WINDOW
+    from .dyninfer.loops import TIE, window
     rec = m["record"]
     fam = _fam(lp["decides"], rec)
     if fam is None:
         return []
+    win = window(rec, fam)
     signs = valve_signs(m, lp)
     marks = sorted((t, signs[v]) for v in signs for t in m["flows"][v]["times"])
     ts = [t for t, _ in marks]
@@ -475,8 +477,8 @@ def decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
     out = []
     for eid in rec.by_fam[fam]:
         t = rec.when[eid]
-        a, b = bisect_left(ts, t), bisect_right(ts, t + WINDOW)
-        out.append((t, ser.at(t - lag), float(sum(s for _, s in marks[a:b]))))
+        a, b = bisect_left(ts, t), bisect_right(ts, t + win)
+        out.append((t, ser.at(t - lag - TIE), float(sum(s for _, s in marks[a:b]))))   # (what it read: before its moves)
     out.sort()
     return out
 

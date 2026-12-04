@@ -99,10 +99,11 @@ SQ2PI = math.sqrt(2 * math.pi)
 def step_for(rec) -> float:
     """The scoring grid's step: the finest of ``LADDER`` with at most ``MOST_STEPS`` steps over the record."""
     span = max(1.0, rec.t1 - rec.t0)
+    k = getattr(rec, "scale", 1.0)              # (on the record's own clock: a farm run ten times faster, steps of seconds)
     for s in LADDER:
-        if span / s <= MOST_STEPS:
-            return s
-    return LADDER[-1]
+        if span / (s * k) <= MOST_STEPS:
+            return s * k
+    return LADDER[-1] * k
 
 
 def score(rec, model: dict, step: float | None = None, b_loop: float = B_LOOP, b_cascade: float = B_CASCADE) -> dict:
@@ -816,7 +817,7 @@ class Scorer:
         p = next((p for p in rec.projections if p["name"] == x.get("projection")), None)
         if p is None or x["into"] not in (p.get("live") or ()):
             return False
-        return (p.get("stay") or {}).get(x["into"], 0.0) >= MIN_RESIDENCE
+        return (p.get("stay") or {}).get(x["into"], 0.0) >= rec.secs(MIN_RESIDENCE)
 
     def extremes(self, model: dict, laws: dict) -> dict:
         """The laws fitted on the training bins run on from the cut with nothing coming in, and with each valve failed:

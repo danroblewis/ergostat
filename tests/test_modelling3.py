@@ -47,14 +47,14 @@ def project(tmp_path: Path, extra: str = "") -> Project:
     return Project(m)
 
 
-def farm(days: float = 2.0, seed: int = 1, t0: float = 1.7e9) -> list[dict]:
+def farm(days: float = 2.0, seed: int = 1, t0: float = 1.7e9, rate: float = 0.3) -> list[dict]:
     """A render farm: jobs submitted at random; a dispatcher every 5 minutes admits 20 less those rendering (oldest
     first), each started a few seconds after its record; a render takes an hour on average."""
     rng = random.Random(seed)
     evs, waiting, rendering, n = [], [], {}, 0
     t = t0
     while t < t0 + days * 86400:
-        for _ in range(sum(1 for _ in range(4) if rng.random() < 0.3)):
+        for _ in range(sum(1 for _ in range(4) if rng.random() < rate)):
             n += 1
             j = f"j{n:05d}"
             evs.append({"id": f"s{n}", "time": t - 1 - rng.random() * 50, "source": "farm", "type": "job.submitted",
@@ -447,3 +447,22 @@ def test_flows_that_count_an_arrival_twice_do_not_conserve_and_are_never_passed_
     x = _judged(tmp_path, p, raw, made, key)
     why = (x.get("verdict") or {}).get("why") or x.get("undecided") or ""
     assert x["state"] not in ("passed", "accepted", "verified") and "conserve" not in why, (x["state"], why)
+
+
+def test_thresholds_scale_with_the_records_own_clock_so_a_fast_farm_keeps_its_stocks_and_loop(tmp_path):
+    """dyninfer's thresholds in seconds (a state held under a minute is no stock, a valve's events within 10 s of its
+    controller's record, the sensor's lags) assume work that waits minutes. The same farm run 80 times faster (renders
+    of 45 s, a dispatcher every 4 s) keeps its rendering stock and its loop: the thresholds scale with the
+    record's slowest median dwell. A farm on its own clock keeps every threshold as it was (scale 1)."""
+    t0 = 1.7e9
+    slow = farm(days=3.0, t0=t0, rate=0.07)                # (about as many submitted as it renders: no backlog grows)
+    fast = [{**e, "time": t0 + (e["time"] - t0) / 80} for e in slow]
+    spec = project(tmp_path, JOBS).model.spec
+    m_slow, _ = dd.infer(None, spec, evs=slow)
+    m_fast, _ = dd.infer(None, spec, evs=fast)
+    assert m_slow["record"].scale == 1.0
+    assert 0.0 < m_fast["record"].scale < 0.2, m_fast["record"].scale
+    for m in (m_slow, m_fast):
+        assert {"job:started", "job:submitted"} <= set(m["stocks"]), (m["record"].scale, sorted(m["stocks"]), m["transient"])
+        lp = next(iter(m["loops"].values()), None)
+        assert lp is not None and lp["sensor"] == "job:started" and lp["sign"] < 0, (m["record"].scale, m["loops"])
