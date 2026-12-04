@@ -867,3 +867,26 @@ def test_a_law_reading_a_stock_another_draft_adds_is_measured_not_written(tmp_pa
     sets = [x["set"] for e in st["raw"]["edit"] for x in [e, *e.get("more", [])]]
     assert st["raw"] is not None and not any("other-x" in str(x.get("equation") or "") for x in sets), sets
     assert "which another draft adds" in str(st["raw"]["edit"])
+
+
+def test_the_judge_never_reads_modellings_own_stocks(tmp_path, monkeypatch):
+    """A change to the model of the world is judged on the world's stocks: modelling's own (its backlogs, a ``once``
+    template's parts) are never among the stocks the judge pairs with the record, near what a change touches or in
+    the rest of the model."""
+    from types import SimpleNamespace
+
+    from ergostat.numbers import fit as ft
+    from ergostat.numbers import judge as jd
+    p = project(tmp_path, JOBS + """\
+stocks:
+  waiting-jobs:
+    unit: jobs
+    description: jobs waiting
+    sensor: {projection: job, state: submitted, every: 1m}
+""")
+    spec = p.model.spec
+    own = [n for n in spec.stocks if n != "waiting-jobs"]
+    assert "candidates-folded" in own
+    monkeypatch.setattr(ft, "pairs", lambda spec_, data, run, ref: [(i, 1.0, 1.0) for i in range(6)])
+    run = SimpleNamespace(how=[f"stock.{n}" for n in spec.stocks])
+    assert set(jd.readings(spec, None, run)) == {"stock.waiting-jobs"}

@@ -126,11 +126,26 @@ def _grid(since: float, until: float) -> ob.Grid:
     return ob.Grid(since, until, max(2, min(series.POINTS, int((until - since) // ob.MIN_BUCKET))))
 
 
+def modellings(spec: Spec, x) -> bool:
+    """A part of ergostat's own modelling (``ir.once_made``: a ``once`` template's), or one a goal of it made (its
+    ``adapt:`` setting, modelling's validate-batch): never the owner's world."""
+    from ..spec.ir import once_made
+    if once_made(spec, x):
+        return True
+    g = (spec.goals or {}).get(getattr(getattr(x, "where", None), "goal", None) or "")
+    return g is not None and once_made(spec, g)
+
+
 def readings(spec: Spec, data: ob.Data, run, first: int = 0) -> dict[str, dict[int, tuple[float, float]]]:
-    """Each stock's replay and record at each bucket with a reading from bucket ``first`` on (five at least)."""
+    """Each stock's replay and record at each bucket with a reading from bucket ``first`` on (five at least). Never
+    ergostat's own (a ``once`` template's, modelling's: ``ir.once_made``): a change to the model of the world is never
+    judged on how modelling's own backlogs replay (aws-sim's stocks changes failed on candidates-folded)."""
     from . import fit as ft
     out = {}
     for ref in run.how:
+        st = spec.stocks.get(ref[6:]) if ref.startswith("stock.") else None
+        if st is not None and modellings(spec, st):
+            continue
         got = [(i, m, a) for i, m, a in ft.pairs(spec, data, run, ref) or [] if i >= first] if ref.startswith("stock.") else []
         if len(got) >= 5:
             out[ref] = {i: (m, a) for i, m, a in got}
