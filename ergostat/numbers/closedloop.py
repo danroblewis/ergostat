@@ -152,6 +152,7 @@ class Shadow:
     _builtin_wiring = en.Engine._builtin_wiring
     _event = en.Engine._event
     decided = en.Engine.decided
+    _evaluated = en.Engine._evaluated
     command_of = en.Engine.command_of
     stale_mode = en.Engine.stale_mode
     own = en.Engine.own
