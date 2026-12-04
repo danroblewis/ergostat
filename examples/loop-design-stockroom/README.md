@@ -77,6 +77,23 @@ the inner loop, two-sided, draws the line back to its at-rest 30 (32 at 12h) and
 too in a test twice as long). Nothing in this goal says 56 is too many; a goal with a ceiling too (a band) would judge
 it, and that is another goal, so another epoch.
 
+**A band, tried (round 5) and not made the walk.** With a goal `in-band: {stock: on-hand, hold: "== 55", tolerance:
+15}` (between 40 and 70) and `restock` on it, the same walk said (run on 2026-12-04):
+
+| step | move | verdict | missed | why |
+|---|---|---|---|---|
+| 0 | the canonical loop | | 75% | runs away to 157: a proportional is a size (gain × \|e\|) and the buyer only orders, so over the band it orders *more* |
+| 1 | add-integral restock | worse | 78% | the same, to 219 |
+| 2 | add-cascade on=process | better | 41% | the outer correction is now signed by the band's error, so over 55 the line's setpoint goes under its rest and the shelves come down (71 at the most) |
+| 3 | tune restock-i.gain=1 | the same | 40% | |
+| 4 | add-feedforward from=taken | worse | 45% | |
+
+Each verdict is honest, but the walk does not read: the first two steps fail for a reason that is the block's (a size,
+not a direction), not the design's; the test lowers a band's setpoint from 55 to 33 (its default for `==`), so the
+band after 3h is 18 to 48, not 40 to 70; and the engine judges an `==` goal off from the moment it leaves the band until
+it is back at 55 itself, so a band is missed long after the shelves are inside 40 to 70. The floor stays the walk; the
+cascade's signing for a goal held both ways is kept (`add-cascade on=process` notes it).
+
 ## The same on the page, hands-on
 
 ```sh

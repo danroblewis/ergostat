@@ -340,7 +340,7 @@ def scores_rows(prev):
     th = sc.thresholds(res)
     for r in rows:
         k = next((k for k, w in sc.WORDS.items() if w == r["score"]), None)
-        c = sc._cmp(k, r["now"], r["before_value"], th.get(k) or 0.0) if before and k in sc.JUDGED else 0
+        c = sc._cmp(k, r["now"], r["before_value"], th.get(k) or 0.0) if before and (k in sc.JUDGED or k == "windup") else 0
         r["better"] = "better" if c > 0 else "worse" if c < 0 else ""
         r["before"] = r["before"] or ("—" if not before else "")
     return Rows("scores", cols, rows)

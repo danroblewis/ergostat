@@ -674,7 +674,8 @@ def add_feedforward(d: dict, ctx: Context, args: list[str]) -> Made:
     # (into a cascade on the process: the inner setpoint is a level, its at-rest part a constant the feedforward now
     # replaces: the disturbance times the line's lag T, less what the constant assumed)
     sb = (d.get("blocks") or {}).get(last) or {}
-    at_rest = re.match(r"^\s*a\s*\+\s*([\d.]+)\s*$", str(sb.get("expr") or "")) if setter else None
+    at_rest = (re.match(r"^\s*(?:a|\(a if e [<>]= 0 else -a\))\s*\+\s*([\d.]+)\s*$", str(sb.get("expr") or ""))
+               if setter else None)
     lag = _supply_lag(d, ctx) if at_rest else None
     k = _num(kv["gain"], "gain") if kv.get("gain") else (lag or 1)
     vf, df = ctx.spec.flows[ctx.valve_flow], ctx.spec.flows[dist]
@@ -914,6 +915,25 @@ def _cascade_on_process(d: dict, ctx: Context, args: list[str], kv: dict) -> Mad
     blocks[last]["out"] = f"block.{sp}"
     blocks[sp] = {"type": "expr", "in": {"a": f"block.{last}"}, "expr": f"a + {base:g}", "out": f"goal.{goal}",
                   "description": f"the inner setpoint: {p} at rest ({base:g} {unit}) plus what {last} asks"}
+    # (an outer goal held both ways, a band: its proportional is a size, so above the setpoint it would still ask for
+    # more in the line; signed by the outer error, the line's setpoint goes under its rest while the stock is over)
+    signed = ""
+    if ctx.spec.goals[ctx.goal].hold.op == "==":
+        osign = ("e >= 0" if any(f.source == p and f.target == ctx.stock for f in ctx.spec.flows.values())
+                 else "e <= 0")          # (the line fills the stock: more in it while the stock is short)
+        sb = blocks[last]
+        pin = (sb.get("in") or {}).get("p") if isinstance(sb.get("in"), dict) else None
+        if sb.get("type") == "expr" and str(sb.get("expr") or "").replace(" ", "") == "p+i" and pin:
+            sb["in"] = {**sb["in"], "e": f"goal.{ctx.goal}.error"}
+            sb["expr"] = f"(p if {osign} else -p) + i"
+            sb["description"] = (str(sb.get("description") or "") +
+                                 f"; the correction signed by {ctx.goal}'s error (less in the line while it is over)")
+            signed = last
+        elif sb.get("type") == "proportional":
+            blocks[sp]["in"] = {"a": f"block.{last}", "e": f"goal.{ctx.goal}.error"}
+            blocks[sp]["expr"] = f"(a if {osign} else -a) + {base:g}"
+            blocks[sp]["description"] += f", signed by {ctx.goal}'s error (under its rest while over)"
+            signed = sp
     drain = next((f for f in ctx.spec.flows.values() if (f.source == p and f.target == ctx.stock)
                   or (f.target == p and f.source == ctx.stock)), None)
     keep = _name(out, f"{p}-sum")
@@ -931,7 +951,10 @@ def _cascade_on_process(d: dict, ctx: Context, args: list[str], kv: dict) -> Mad
                                    f"what leaves, so {p} settles at its setpoint, neither short of it nor over"}
     return Made("add-cascade", args, "design", f"added a cascade on the process: an inner loop holds {p} at the level "
                 f"{last} sets ({goal}, by {ctl}, gain {g:g})", out,
-                [f"the outer controller no longer commands {ctx.valve}: it sets how much should be in {p} (at rest "
+                [*([f"{ctx.goal} is held both ways (a band), so the outer correction is signed by its error ({signed}): "
+                    f"while {ctx.stock} is over its setpoint the line's setpoint goes under its rest and the line is "
+                    f"drawn down"] if signed else []),
+                 f"the outer controller no longer commands {ctx.valve}: it sets how much should be in {p} (at rest "
                  f"{base:g}, plus what it asks); the inner loop replaces what {p} passes on ({drain.name}) and corrects "
                  f"the rest; it sees {p} at once, so it corrects the supply line before "
                  f"{ctx.stock} feels its lag (a supply-line correction: Sterman's ch. 17)"], part=ctl)
