@@ -232,20 +232,128 @@ def own_life(rows, cls, members: list, core: dict) -> bool:
     return sum(1 for ks in objs.values() if len(ks) >= 2) >= 0.5 * len(objs)
 
 
+IDENTITY = 0.9             # an identity: constant on this share of the objects seen twice or more, and one an object
+AGREE = 0.9                # two classes' identities agree on this share of the objects they name alike: the same ones
+
+
+def identities(rows, cls: dict, subj: dict) -> dict:
+    """Each class's objects by their names: ``{class: {field: {object: value}}}``, its key (as ``""``) and each field
+    besides it that names each of its objects one to one (the same value on every event of an object seen twice or more,
+    ``IDENTITY`` of them, and a value of its own for each object): a Kubernetes object's uid beside its name, or its
+    name beside its uid. Found from the values alone."""
+    from .infer import SEP as SEPK, keyable, names_of, scalar
+    out: dict = {}
+    for c, ix in cls.items():
+        if c not in subj:
+            continue
+        by: dict = defaultdict(list)
+        for i in ix:
+            ks = names_of(rows[i], subj[c])
+            if ks:
+                by[ks[0]].append(i)
+        multi = [k for k, js in by.items() if len(js) >= 2]
+        if len(multi) < 2:
+            continue
+        key = set(subj[c].get("key") or ())
+        have = Counter(p for i in ix for p in rows[i])
+        got = {"": {k: str(k).rsplit(SEPK, 1)[-1] for k in by}}
+        for p, n in have.items():
+            if p in key or n < 0.9 * len(ix):
+                continue
+            vals: dict = {}
+            steady = 0
+            for k, js in by.items():
+                vs = {scalar(rows[j].get(p)) for j in js}
+                if len(vs) == 1:
+                    (v,) = vs
+                    if v is not None and isinstance(v, str) and keyable(v):
+                        vals[k] = v
+                        steady += len(js) >= 2
+            if steady >= IDENTITY * len(multi) and len(vals) >= IDENTITY * len(by) and \
+                    len(set(vals.values())) == len(vals):
+                got[p] = vals
+        if len(got) > 1:
+            out[c] = got
+    return out
+
+
+def _form(v: str) -> tuple:
+    """A name's form, coarser than ``infer.value_shape``: its length and the kinds of character in it (two uids are of
+    one form whatever their letters and digits)."""
+    return len(v), any(ch.isalpha() for ch in v), any(ch.isdigit() for ch in v), \
+        "".join(sorted({ch for ch in v if not ch.isalnum()}))
+
+
+def identity(ids: dict, a: str, b: str) -> bool | None:
+    """Whether two classes are about the same objects, by their names (``identities``): their objects matched by a
+    name each holds alike (a value of one name of each), True when another name of each agrees on the matched objects
+    (``AGREE``: a pod's watch and its events, by its uid); False when names of one shape never agree on them (an
+    autoscaler and the Deployment it scales, both named web, each its own uid: two objects); None when it cannot be
+    told. A name that only copies the one they were matched by (a label equal to the name) says nothing."""
+    ia, ib = ids.get(a), ids.get(b)
+    if not ia or not ib:
+        return None
+    alike = False
+    for fa, va in ia.items():
+        for fb, vb in ib.items():
+            inv = {v: o for o, v in vb.items()}
+            matched = [(oa, inv[v]) for oa, v in va.items() if v in inv]
+            if len(matched) < 2:
+                continue
+            for ga, wa in ia.items():
+                if ga == fa or sum(wa.get(oa) == va[oa] for oa, _ in matched) >= AGREE * len(matched):
+                    continue
+                for gb, wb in ib.items():
+                    if gb == fb or sum(wb.get(ob) == vb[ob] for _, ob in matched) >= AGREE * len(matched):
+                        continue
+                    both = [(wa[oa], wb[ob]) for oa, ob in matched if oa in wa and ob in wb]
+                    if len(both) < 2:
+                        continue
+                    same = sum(x == y for x, y in both)
+                    if same >= AGREE * len(both):
+                        return True
+                    if not same and {_form(x) for x, _ in both} & {_form(y) for _, y in both}:
+                        alike = True
+    return False if alike else None
+
+
 def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fields: dict) -> dict:
     """The classes as kinds of object (module docstring): ``{groups: {root: [classes]}, tests: [...], relations:
-    [{from, to, contained, p}]}``. ``fields``: each class's fields (those in 90% of its events)."""
+    [{from, to, contained, p}]}``. ``fields``: each class's fields (those in 90% of its events).
+
+    Two classes whose identities say their objects are others (``identity``: the same names, each its own uid) are never
+    one kind, however their keys' values meet: every union below is refused when it would put two such together, and
+    those whose identities agree are joined first, so that a class naming both (an Event about the Deployment web)
+    goes with the one its identity agrees with."""
     from .infer import LABELS, lifecycle_kin, value_shape
     names = sorted(subj)
     sets = {c: core[c] for c in names if len(core[c]) >= 2}
     tested = test(sets, U, pairs(sets))
     kept = {k for k, e in tested.items() if e["kept"]}
+    ids = identities(rows, cls, subj)
+    told = {}
+    for a in ids:
+        for b in ids:
+            if a < b:
+                told[(a, b)] = told[(b, a)] = identity(ids, a, b)
+    apart = {k for k, v in told.items() if v is False}
     d = DSU()
     for c in names:
         d.find(c)
-    for a, b in kept:
-        if (b, a) in kept:
-            d.union(a, b)                              # contained both ways: one kind of object
+    members = {c: {c} for c in names}
+
+    def union(a, b) -> None:
+        ra, rb = d.find(a), d.find(b)
+        if ra == rb:
+            return
+        if apart and any((x, y) in apart for x in members[ra] for y in members[rb]):
+            return                                     # (two kinds of object by their own identities)
+        d.union(a, b)
+        r = d.find(a)
+        members[r] = members.pop(ra) | members.pop(rb)
+    for a, b in sorted((k for k in kept if (k[1], k[0]) in kept and k[0] < k[1]),
+                       key=lambda k: (told.get(k) is not True, k)):
+        union(a, b)                                    # contained both ways: one kind of object (agreeing ones first)
     # one lifecycle cut by the record read (the flags created in it mostly not done yet, those done in it mostly
     # created before it): few values shared, and no chance test can show it; one source, keyed by one domain, values of
     # one shape (infer.lifecycle_kin)
@@ -253,7 +361,7 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
     for a in names:
         for b in names:
             if a < b and d.find(a) != d.find(b) and frozenset((a, b)) in met and lifecycle_kin(a, b, subj, core):
-                d.union(a, b)
+                union(a, b)
     # one source and type split by a discriminator, keyed by the same field, the fields of one within the other's (an
     # alert per alert name): one kind of object, whatever values they share
     def alone(x):                    # (its group holds only it, or siblings of it keyed by the same field)
@@ -267,7 +375,7 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
                     and d.find(a) != d.find(b) and alone(a) and alone(b) \
                     and (fields.get(a, set()) <= fields.get(b, set()) or fields.get(b, set()) <= fields.get(a, set())) \
                     and _shape(core[a], value_shape) == _shape(core[b], value_shape):
-                d.union(a, b)
+                union(a, b)
     groups = defaultdict(list)
     for c in names:
         groups[d.find(c)].append(c)
@@ -288,7 +396,7 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
         else:
             merge.append((g, h))
     for g, h in merge:
-        d.union(g, h)
+        union(g, h)
     out = defaultdict(list)
     for c in names:
         out[d.find(c)].append(c)

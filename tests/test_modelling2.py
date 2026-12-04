@@ -1414,3 +1414,54 @@ def test_a_change_of_several_turned_away_for_one_projection_is_made_again_withou
     assert any(x["title"].startswith("projection flight") and x["state"] == "failed" for x in made.values()), titles
     p = again(p)
     assert {"order", "parcel"} <= set(p.model.spec.items) and "flight" not in p.model.spec.items
+
+
+def _named_alike(seed: int = 3, hashed: bool = False):
+    """Kubernetes' shape (aws-sim, 2026-12-04): one source and type, objects of several kinds told by a field, the
+    autoscaler and the Deployment of a service both named by the service, each its own uid; the autoscaler's status
+    every minute, the Deployment's replicas when it scales, and an event about the autoscaler (its name and uid) when
+    it rescales."""
+    import hashlib
+    import uuid
+    rng = random.Random(seed)
+    nm = (lambda x: "f" + hashlib.sha256(x.encode()).hexdigest()[:7]) if hashed else (lambda x: x)
+    svcs = ["web", "api", "search", "checkout", "cart", "auth"]
+    uid = {(k, s): str(uuid.UUID(int=rng.getrandbits(128))) for k in ("hpa", "dep") for s in svcs}
+    evs = []
+    for m in range(600):
+        for s in svcs:
+            t = m * 60 + rng.uniform(0, 5)
+            evs.append((t, {"kind": "HorizontalPodAutoscaler", "name": s, "uid": uid["hpa", s],
+                            "current": rng.randint(1, 9)}))
+            if rng.random() < 0.08:
+                evs.append((t + 1, {"kind": "Event", "reason": "SuccessfulRescale", "involved": s,
+                                    "involved_uid": uid["hpa", s], "id": str(uuid.UUID(int=rng.getrandbits(128)))}))
+                evs.append((t + 2, {"kind": "Deployment", "name": s, "uid": uid["dep", s], "replicas": rng.randint(2, 9)}))
+    evs.sort(key=lambda x: x[0])
+    rows = [flat.flatten({"id": f"e{i}", "type": "watch", "source": "k8s", "data": {nm(a): b for a, b in d.items()}})
+            for i, (_, d) in enumerate(evs)]
+    return [t for t, _ in evs], rows, nm
+
+
+def test_two_kinds_of_object_named_alike_are_told_apart_by_their_own_uids():
+    """aws-sim's autoscaler and Deployment of a service share its name: their classes' keys hold the same values both
+    ways, and they were one projection (with the rescale events), so no controller stood out. Each names its objects
+    by its own uid too, never the other's: two kinds of object; the rescale events, naming the autoscaler's uid, are
+    never the Deployment's. The same with every field name hashed."""
+    from ergostat.numbers.projinfer import joins as jn
+    for hashed in (False, True):
+        times, rows, nm = _named_alike(hashed=hashed)
+        res = inf.infer(times, rows)
+        where = {}
+        for i, pj in enumerate(res["projections"]):
+            for c in pj["classes"]:
+                where[c] = i
+        hpa = next(c for c in where if "HorizontalPodAutoscaler" in c)
+        dep = next(c for c in where if "Deployment" in c)
+        assert where[hpa] != where[dep], res["projections"]
+        resc = [c for c in where if "SuccessfulRescale" in c]
+        assert all(where[c] != where[dep] for c in resc), res["projections"]
+    ids = {"a": {"": {"web": "web", "api": "api"}, "u": {"web": "1111-aaaa", "api": "2222-bbbb"}},
+           "b": {"": {"web": "web", "api": "api"}, "u": {"web": "3333-cccc", "api": "4444-dddd"}},
+           "c": {"": {"web": "web", "api": "api"}, "v": {"web": "1111-aaaa", "api": "2222-bbbb"}}}
+    assert jn.identity(ids, "a", "b") is False and jn.identity(ids, "a", "c") is True and jn.identity(ids, "a", "z") is None
