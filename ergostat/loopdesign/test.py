@@ -276,6 +276,9 @@ def models_of(spec, reality: dict, grid: ob.Grid) -> dict[str, BlockModel]:
         cm.dead = seconds(re_["dead-time"], f"reality.{m.block}.dead-time") / 3600.0 if re_.get("dead-time") else 0.0
         cm.most = float(re_["most"]) if re_.get("most") is not None else None
         cm.ramp = float(re_["ramp"]) if re_.get("ramp") is not None else None
+        if re_.get("does") is not None:                      # it does a share of what it is told (an uncertain gain)
+            dz = str(re_["does"]).strip()
+            cm.share = float(dz[:-1]) / 100 if dz.endswith("%") else float(dz)
         out[r] = cm
     return out
 
@@ -340,9 +343,11 @@ def run(d: dict, spec=None) -> Result:
         kind = (spec.blocks[valve].type if valve in spec.blocks else "agent")
         valve_said = (f"{valve} (a {_kind_word(spec, valve)}): the test assumes it does what it is told at once, at the "
                       f"rate it is told; the engine only tells it the rate (as ERGOSTAT_COMMAND)")
-        if m.dead or m.most is not None or m.ramp is not None:
+        share = getattr(m, "share", None)
+        if m.dead or m.most is not None or m.ramp is not None or share is not None:
             valve_said += "; reality: " + ", ".join(
                 x for x in (f"starts {human(m.dead * 3600)} late" if m.dead else "",
+                            f"does {share:.0%} of what it is told" if share is not None else "",
                             f"at most {m.most:g} an hour" if m.most is not None else "",
                             f"changes at most {m.ramp:g} an hour per hour" if m.ramp is not None else "") if x)
         del kind

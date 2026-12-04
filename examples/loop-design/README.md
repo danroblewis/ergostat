@@ -104,7 +104,7 @@ step comes back); **6 The design at this step**, its YAML; and, folded, its stoc
 - **swings**: turns bigger than the tolerance; *keeps swinging* when they last to the end (a gain too high for the dead
   time: Kθ past about π/2).
 - **effort**: how much the command moves in all; the order's last word, never what makes a step worse.
-- **epoch**: a truth of the world (`dead-time`, `most`, `ramp`, `sensor-lag`, `noise`) makes the test harder and starts
+- **epoch**: a truth of the world (`dead-time`, `most`, `ramp`, `sensor-lag`, `noise`, `does`) makes the test harder and starts
   a new epoch; steps are compared only within one.
 
 **The valve is an assumption.** The reviewers are people: the engine only tells them a rate (as `ERGOSTAT_COMMAND`).
@@ -120,10 +120,11 @@ shows the behaviour change as each part was added.
 ```sh
 ergostat loop-design new walk --goal queue-short                          # step 0: r → Σ → Kp → reviewer → Σ ← d → 1/s → y
 ergostat loop-design step walk add-integral desk                          # 1: Kᵢz/(z − 1) its own block under Kp, a summer adding them
-ergostat loop-design step walk add-cascade                                # 2: an inner loop on the reviewers, nested in a dashed frame
-ergostat loop-design step walk add-sensor arrivals mix=sum weight=0.5     # 3: a second sensor, mixed on the return path: queue + 0.5 × arrivals
-ergostat loop-design step walk ramp reviewer=6                            # 4: a truth: the reviewers change pace at most 6 an hour per hour
+ergostat loop-design step walk does reviewer=60%                          # 2: a truth: the reviewers do 60% of what they are told
+ergostat loop-design step walk add-cascade                                # 3: an inner loop on the reviewers, nested in a dashed frame
+ergostat loop-design step walk add-sensor arrivals mix=sum weight=0.5     # 4: a second sensor, mixed on the return path: queue + 0.5 × arrivals
 ergostat loop-design step walk add-filter tau=15m                         # 5: the measurement smoothed: 1/(τs + 1) in the sensor's box
+ergostat loop-design back walk 4                                          # 6: step 4's loop again, as a new step (nothing deleted)
 ergostat loop-design play walk                                            # every step, in words, with a sketch of the queue
 ```
 
@@ -132,21 +133,25 @@ What it said, run on 2026-12-04 (the numbers are the prototype's own):
 ```
 walk: step 1: added integral action to desk (desk-i): integral time 20m (0.5 a reading), within [0, 30]
   better: missed 11% of the test (over its ceiling); settles within its band; settles in 25m
-walk: step 2: added a cascade: an inner loop holds served at the rate desk-sum sets (served-at, by reviewer-loop, 0.5 of the error a reading)
-  better: rebounds 40% of the step
-walk: step 3: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
-  better: settles at once; no rebound
-walk: step 4: reality: reviewer changes its pace at most 6 an hour per hour
-  the test got harder: missed 17% of the test (over its ceiling)
+walk: step 2: reality: reviewer does 60% of what it is told
+  the test got harder: reality: reviewer does 60% of what it is told
+walk: step 3: added a cascade: an inner loop holds served at the rate desk-sum sets (served-at, by reviewer-loop, 0.5 of the error a reading)
+  better: missed 10% of the test (over its ceiling); settles within its band; settles in 20m
+walk: step 4: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
+  better: missed 8% of the test (over its ceiling); settles at once; no rebound
 walk: step 5: filtered the measurement of queue-mixed: smoothed over 15m before the controller reads it (queue-mixed-seen)
-  worse: missed 21% of the test (over its ceiling); settles in 30m; rebounds 47% of the step
+  worse: missed 10% of the test (over its ceiling)
+walk: step 6: back to step 4's loop (added a second sensor on arrivals, mixed with queue by a summer: ...)
+  better: missed 8% of the test (over its ceiling)
 ```
 
-Read it as: integral action takes P's offset away (85% missed to 11%); the cascade changes little while the reviewers
-do exactly what they are told (an ideal valve: the inner loop has nothing to correct), and its rebound is the price of
-the second integrator; the arrivals summed into the measurement make the controller act before the queue grows
-(anticipation), so it settles at once; once the reviewers change pace slowly the test gets harder, and a filter on the
-measurement only adds lag (worse). `ergostat loop-design back walk 4` takes the filter back out, as a new step.
+Read it as: integral action takes P's offset away (85% missed to 11%). Then a truth: the reviewers do only 60% of what
+they are told (an uncertain valve gain); the outer loop alone would have to make up for it slowly. The cascade's inner
+loop measures the rate actually served and holds it at what the desk asks, so the shortfall is taken out inside the
+frame, before the queue sees it (better: 10%, settles in 20m). The arrivals summed into the measurement make the
+controller act before the queue grows (anticipation: 8%, settles at once). A filter on that measurement only adds lag
+(worse), so `back` takes it out again, kept in the record. **3b Every step** on the page shows the seven charts one
+under another on one scale.
 
 The other structural moves: `add-feedforward [from=arrivals] [gain=1]` (the measured disturbance added to the command,
 or to a cascade's inner setpoint: K_ff above the summer before the valve), `add-sensor PART mix=mean|max|min`,

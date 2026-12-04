@@ -71,6 +71,7 @@ class BlockModel:
     dead: float = 0.0                  # hours between a command and the flow following it (command)
     most: float | None = None          # per hour: the most it moves (command)
     ramp: float | None = None          # per hour per hour: the fastest its flow changes (command)
+    share: float | None = None         # the share of what it is told it does: a loop design's reality (command)
     runs: int = 0
     se: dict[str, float] = field(default_factory=dict)   # the standard error of each identified number, for the risk
 
@@ -96,6 +97,8 @@ class BlockModel:
             line.pop(0)
         v = line[0][1] if line[0][0] <= cut else None
         v = 0.0 if v is None else max(0.0, v)
+        if self.share is not None:                          # (a loop design's reality: it does a share of what it is told)
+            v *= self.share
         if self.most is not None:
             v = min(v, self.most)
         last = getattr(self, "_last", None)

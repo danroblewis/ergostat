@@ -26,7 +26,8 @@ The moves, in the CLI's own words (the page and the MCP tools take the same):
   to serve at), an inner integral controller holds the valve's flow at it;
 - ``add-outer-loop PART hold="<= V" [gain=G]``: an outer goal on PART whose integral controller sets this loop's
   setpoint; the test then judges the outer goal (a new epoch: another goal is judged);
-- reality: ``dead-time PART=D``, ``most PART=N``, ``ramp PART=R``, ``sensor-lag PART=D``, ``noise FLOW=S``;
+- reality: ``dead-time PART=D``, ``most PART=N``, ``ramp PART=R``, ``sensor-lag PART=D``, ``noise FLOW=S``,
+  ``does PART=SHARE`` (it does a share of what it is told: an uncertain valve gain, what a cascade's inner loop corrects);
 - ``edit`` (the whole design, from the file or given YAML)."""
 
 from __future__ import annotations
@@ -41,7 +42,8 @@ from ..durations import human
 from .file import DesignError, compile_design, goal_of, refs, seconds
 
 TUNABLE = ("gain", "max", "min", "until", "delay", "limits", "alpha", "rate", "expr", "leak", "deadband")
-REALITY = {"dead-time": "dead-time", "most": "most", "ramp": "ramp", "sensor-lag": "sensor-lag", "noise": "noise"}
+REALITY = {"dead-time": "dead-time", "most": "most", "ramp": "ramp", "sensor-lag": "sensor-lag", "noise": "noise",
+           "does": "does"}
 DESIGN_OPS = ("tune", "tune-simc", "add-integral", "add-limit", "add-delay", "use-onoff", "remove", "add-filter",
               "add-sensor", "add-feedforward", "add-cascade", "add-outer-loop")
 MIXES = ("sum", "mean", "max", "min")
@@ -473,13 +475,15 @@ def reality(d: dict, ctx: Context, op: str, args: list[str]) -> Made:
     if op in ("dead-time", "sensor-lag"):
         secs = seconds(v, op)
         val, words = v, human(secs)
-    elif op == "noise" and str(v).strip().endswith("%"):
+    elif op in ("noise", "does") and str(v).strip().endswith("%"):
         val = _num(str(v).strip()[:-1], op) / 100
         words = f"{val:.0%}"
     else:
         val = _num(v, op)
         words = f"{val:g}"
-    if op in ("dead-time", "most", "ramp") and part not in (out.get("blocks") or {}):
+    if op == "does" and not (0 < float(val) <= 10):
+        raise MoveError("does PART=SHARE: the share of what it is told it does, like does reviewer=60%")
+    if op in ("dead-time", "most", "ramp", "does") and part not in (out.get("blocks") or {}):
         raise MoveError(f"{op}: {part} is not a block (the valve's agent is {ctx.valve})")
     if op == "sensor-lag" and part not in (out.get("stocks") or {}):
         raise MoveError(f"sensor-lag: {part} is not a stock")
@@ -490,7 +494,8 @@ def reality(d: dict, ctx: Context, op: str, args: list[str]) -> Made:
             "most": f"reality: {part} does at most {words} an hour",
             "ramp": f"reality: {part} changes its pace at most {words} an hour per hour",
             "sensor-lag": f"reality: {part} is read {words} late",
-            "noise": f"reality: {part} is noisy, ±{val if isinstance(val, str) else format(val, '.0%')}"}[op]
+            "noise": f"reality: {part} is noisy, ±{val if isinstance(val, str) else format(val, '.0%')}",
+            "does": f"reality: {part} does {val if isinstance(val, str) else format(val, '.0%')} of what it is told"}[op]
     return Made(op, args, "reality", said, out, part="sensor" if op == "sensor-lag" else part)
 
 
@@ -819,6 +824,8 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
             out.append(("dead-time", [f"{ctx.valve}=15m"]))
         if re_.get("most") is None:
             out.append(("most", [f"{ctx.valve}=9"]))
+        if re_.get("does") is None:
+            out.append(("does", [f"{ctx.valve}=60%"]))
     stock = ctx.stock or ctx.spec.goals[ctx.goal].of.name
     if stock in (d.get("stocks") or {}) and not ((d.get("reality") or {}).get(stock) or {}).get("sensor-lag"):
         out.append(("sensor-lag", [f"{stock}=10m"]))

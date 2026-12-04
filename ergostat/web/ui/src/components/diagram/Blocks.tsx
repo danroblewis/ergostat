@@ -717,7 +717,8 @@ function InnerLoop({ b, x, compact, pick, chosen }: { b: any; x: number; compact
       <rect x={x} y={top - 26} width={L.w} height={back + 12 - (top - 26)} className="lr-frame" />
       {!compact && <text x={x + 6} y={back + 28} className="lr-cap">inner loop: <tspan className="lr-name">{b.goal}</tspan></text>}
       <Wire pts={[[x, RB.Y], [cs - RB.SUM / 2, RB.Y]]} />
-      {!compact && <text x={x + 4} y={RB.Y - 8} className="lr-sym">r<tspan baselineShift="sub" className="lr-subs">i</tspan></text>}
+      {!compact && <text x={x + 4} y={RB.Y - 22} className="lr-sym">r<tspan baselineShift="sub" className="lr-subs">i</tspan></text>}
+      {!compact && <text x={cs - 22} y={RB.Y - 8} className="lr-sign">+</text>}
       <circle cx={cs} cy={RB.Y} r={RB.SUM / 2} className="lr-sum" />
       {!compact && <text x={cs + 7} y={RB.Y + 28} className="lr-sign">−</text>}
       <Wire pts={[[cs + RB.SUM / 2, RB.Y], [x + L.ctl, RB.Y]]} />

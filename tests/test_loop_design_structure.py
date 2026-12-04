@@ -133,3 +133,19 @@ def test_the_structural_moves_are_offered_and_narrow_to_their_part():
     assert {op for op, _ in M.candidates(d0(), "reviewer")} >= {"add-feedforward", "add-cascade", "dead-time"}
     filtered = M.apply(d0(), "add-filter", []).design
     assert not [a for op, a in M.candidates(filtered) if op == "add-filter"]
+
+
+def test_a_cascade_corrects_a_valve_that_does_a_share_of_what_it_is_told():
+    told = M.apply(d0(), "does", ["reviewer=60%"])
+    assert told.kind == "reality" and told.design["reality"]["reviewer"]["does"] == 0.6
+    assert told.said == "reality: reviewer does 60% of what it is told"
+    assert ("does", ["reviewer=60%"]) in M.candidates(d0())
+    p_only = T.run(told.design)
+    cascade = T.run(M.apply(told.design, "add-cascade", []).design)
+    ideal = T.run(d0())
+    at = 90                                                   # 7.5 h: under the doubled load
+    assert p_only.series["y"][at] > ideal.series["y"][at] + 1     # P alone: the valve's shortfall shows
+    assert abs(cascade.series["y"][at] - ideal.series["y"][at]) < 0.5   # the inner loop takes it out
+    assert "does 60% of what it is told" in " ".join(p_only.notes)
+    with pytest.raises(M.MoveError):
+        M.apply(d0(), "does", ["reviewer=0"])

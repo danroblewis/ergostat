@@ -97,9 +97,9 @@ real change to the query surface (a query binding, four model-query steps, a wri
 > review desk has none); the inner loop's own process box inside the frame for `add-outer-loop` (the outer row draws
 > the outer goal's part as its process, P); the summers' second sign on the inner loop's left (r_i is written there);
 > the setpoint r on each small multiple (each pane is y alone, on one scale); a typed move box on the page and `auto`
-> on the page (still the CLI's and MCP's). The cascade shows little on the ideal valve (the inner loop has nothing to
-> correct while the reviewers do exactly what they are told): its benefit needs a valve whose gain is uncertain, a
-> reality move not built.
+> on the page (still the CLI's and MCP's). On the ideal valve a cascade shows little (the inner loop has nothing to
+> correct); a new reality move, `does PART=60%` (the valve does a share of what it is told: an uncertain gain, form
+> `command`'s `share`), is what makes its inner loop earn its place, as the README's walk-through shows.
 
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes

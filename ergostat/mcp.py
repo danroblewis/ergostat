@@ -326,7 +326,7 @@ TOOLS = [
      "sensor mixed by a summer, or mix=mean|max|min), add-feedforward ([\"from=arrivals\"]: the measured disturbance "
      "added to the command), add-cascade (an inner loop on the valve; the outer controller sets its setpoint), "
      "add-outer-loop ([\"wait\", \"hold=<= 2\"]: an outer goal setting this loop's setpoint), the reality moves "
-     "dead-time, most, ramp, sensor-lag, noise ([\"reviewer=15m\"]), or edit (yaml: the whole design). It is "
+     "dead-time, most, ramp, sensor-lag, noise, does ([\"reviewer=15m\"], does: [\"reviewer=60%\"], the share of what it is told it does), or edit (yaml: the whole design). It is "
      "compiled, tried on the test, judged against the step before and recorded with you as its maker; the answer "
      "carries the scores and verdict the page shows. A worse step is recorded, never refused; one that does not "
      "compile is refused and nothing is recorded. Say why.",
