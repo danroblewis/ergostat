@@ -83,7 +83,7 @@ params:
   rung:
     type: rung
     default: ai
-    description: who improves the model (ai, program or person); a person is asked, and proposes with ergostat improve
+    description: who improves the model, a rung (ai, narrow-ai, decision, program, rule or person); a person is asked, and proposes with ergostat improve; narrow-ai, decision and rule are filled by an agent of that kind
   prompt:
     type: path
     default: ${folder}/improver.md
@@ -744,6 +744,10 @@ goals:
     hold: "<= ${fit}"
     description: the model follows the record (its replay's scaled error at most ${fit})
 agents:                               # the rungs that fill "answer a question with a page", below the AI agent
+  improving:
+    if: ${rung:agent}
+    kind: ${rung}
+    description: fills the improver, on the ${rung} rung
   saved-pages:
     if: ${pages} != off
     kind: rule
@@ -761,11 +765,14 @@ agents:                               # the rungs that fill "answer a question w
 blocks:
   improver:
     if: ${rung} != person
-    type: ${rung}
+    type: ${rung:type}
+    agent:
+      if: ${rung:agent}
+      value: improving
     function: improve
     goal: model-fits
     prompt:
-      if: ${rung} == ai
+      if: ${rung:type} == ai
       value: ${prompt}
     run:
       if: ${run}
