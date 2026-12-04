@@ -62,7 +62,7 @@ def _who(a: Asker, w: str | None) -> dict:
         if agent is None and hasattr(spec, "agents"):
             from ..spec.ir import block_rung
             rung = block_rung(spec, w)
-        daemon = bool((b.params or {}).get("daemon")) or w in (getattr(spec, "daemons", None) or {})
+        daemon = bool(getattr(b, "collector", False)) or w in (getattr(spec, "daemons", None) or {})   # (Spec.role)
         goal = getattr(b, "goal", None)
         why = b.description or None
         if goal:

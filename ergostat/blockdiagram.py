@@ -1171,8 +1171,8 @@ class _Diagram:
         s = self.s
         b = s.blocks[n]
         ctl, serves = self.served()
-        role = "controller" if any(c == n for c, _ in self.commands) or any(t.kind == "goal" for t in b.targets()) or \
-            self.setting_of.get(n) or n in ctl else "actuator"
+        role = "collector" if s.role(b) == "collector" else "controller" if any(c == n for c, _ in self.commands) or \
+            any(t.kind == "goal" for t in b.targets()) or self.setting_of.get(n) or n in ctl else "actuator"
         T = b.every
         when = f"every {_dur(T)}" if T else ("on a cron schedule" if b.cron else "when commanded" if b.machine else "on every reading")
         if b.on is not None:                              # sampled on events or its level, not by a clock (SPEC §9.3)

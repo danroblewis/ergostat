@@ -379,9 +379,11 @@ def check_yaml(args, path: Path) -> int:
     def n(k, word):
         return f"{k} {word}" + ("" if k == 1 else "s")
     aux = f"{len(spec.auxiliaries)} auxiliar{'y' if len(spec.auxiliaries) == 1 else 'ies'}"
+    cols = sum(1 for b in spec.blocks.values() if spec.role(b) == "collector")   # they measure: not counted as blocks that act
     head = " · ".join([n(len(spec.stocks), "stock"), n(len(spec.flows), "flow"),
                        *([aux] if spec.auxiliaries else []), n(len(spec.sensors()), "sensor"),
-                       n(len(spec.goals), "goal"), n(len(spec.blocks), "block"), n(len(spec.agents), "agent"),
+                       n(len(spec.goals), "goal"), n(len(spec.blocks) - cols, "block"),
+                       *([n(cols, "collector")] if cols else []), n(len(spec.agents), "agent"),
                        n(len(spec.files), "file")])
     print(f"{c('error', 'bad') if errors else c('ok', 'ok')}   {head}")
     for k, w in (getattr(spec, "local", None) or {}).items():         # this machine's settings (SPEC §2)

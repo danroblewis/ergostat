@@ -161,10 +161,12 @@ class Explainer:
         s = self.s
         def n(k, w):
             return f"{k} {w}{'' if k == 1 else 's'}"
+        cols = sum(1 for b in s.blocks.values() if s.role(b) == "collector")   # they measure; not counted as blocks
         out = [f"{s.name}: {n(len(s.stocks), 'stock')}, {n(len(s.flows), 'flow')}, "
                + (f"{len(s.auxiliaries)} auxiliar{'y' if len(s.auxiliaries) == 1 else 'ies'}, " if s.auxiliaries else "")
                + f"{n(len(s.goals), 'goal')}, "
-               f"{n(len(s.blocks), 'block')} ({', '.join(str(f.name) for f in s.files)})."]
+               f"{n(len(s.blocks) - cols, 'block')}" + (f", {n(cols, 'collector')}" if cols else "") +
+               f" ({', '.join(str(f.name) for f in s.files)})."]
         if s.systems:
             def walk(parent, depth):
                 out_ = []
@@ -535,7 +537,9 @@ class Explainer:
         s = self.s
         kids = s.subsystems(name)
         mine = lambda table: [x for x in table.values() if name in s.chain(x.system)]   # noqa: E731
-        stocks, goals, blocks = mine(s.stocks), mine(s.goals), [b for b in mine(s.blocks) if not b.implied]
+        stocks, goals = mine(s.stocks), mine(s.goals)
+        blocks = [b for b in mine(s.blocks) if not b.implied and s.role(b) != "collector"]
+        cols = [b for b in mine(s.blocks) if s.role(b) == "collector"]
         lines = [f"System {name}" + (f": {s.systems[name]}" if s.systems.get(name) else "") + "."]
         from ..remote import system_remote
         if (rn := system_remote(s, name)) is not None:
@@ -543,6 +547,7 @@ class Explainer:
         if s.within.get(name):
             lines.append(f"  Within {' → '.join(s.chain(s.within[name]))}.")
         lines.append(f"  Holds {len(stocks)} stocks, {len(goals)} goals, {len(blocks)} blocks" +
+                     (f", {len(cols)} collector{'' if len(cols) == 1 else 's'}" if cols else "") +
                      (f"; systems inside: {', '.join(kids)}" if kids else "") + ".")
         lines.append(f"  Size: {size_said(size(s, name))}.")
         if nearly_decomposable(s, name):

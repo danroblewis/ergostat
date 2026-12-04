@@ -6487,6 +6487,10 @@ blocks:
 
 Roles are derived (or labelled with `role:`):
 
+- a `program` block whose runs a daemon serves (`daemon:`, section 9.7) and that outputs nothing is a **collector**: it
+  only records what happened outside, so by role it measures and never acts (invariant 2), whatever its type says of
+  its mechanism. `check`'s summary, `ergostat explain` and the Blocks view count and draw it as a collector, not among
+  the blocks that act, as the model query does (a writer's kind `collector`);
 - a block whose output is a flow is an **actuator** (the flow's valve);
 - a block whose output commands another block, or sets a goal's setpoint, and that reads a goal
   or a stock, is a **controller**;

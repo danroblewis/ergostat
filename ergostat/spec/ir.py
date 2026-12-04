@@ -1226,6 +1226,13 @@ class Block:
         return self.type in MACHINE and self.type != "external"
 
     @property
+    def collector(self) -> bool:
+        """A collector: a ``program`` block whose runs a daemon serves (``daemon:``) and that outputs nothing. It only
+        records what happened outside: by role a sensor's instrument (measures, never acts: invariant 2), not an
+        actuator, however its mechanism is written (docs/proposals/block-type-names.md §6)."""
+        return self.type == "program" and bool(self.params.get("daemon")) and not self.outputs and not self.role
+
+    @property
     def judge_mode(self) -> str | None:
         """A judge's: ``model`` (changes to the model, SPEC §12e) or ``intent`` (finished work, §12i); else None."""
         return str(self.params.get("judge") or "model") if self.type == "judge" else None
@@ -2038,8 +2045,11 @@ class Spec:
         return list(self.lookups().by_agent.get(agent, ()))
 
     def role(self, b: Block) -> str:
+        """Its role (SPEC §9.4): as written (``role:``), else a collector, an actuator, a controller or logic."""
         if b.role:
             return b.role
+        if b.collector:                                   # it only records what happened: it acts on nothing
+            return "collector"
         if any(t.kind in ("flow", "auxiliary") for t in b.targets()):
             return "actuator"
         reads_state = any(r.kind in ("goal", "stock", "flow") for r in b.reads())
