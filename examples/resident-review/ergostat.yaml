@@ -251,17 +251,16 @@ dashboards:
         size: full
         fit: true
       - name: Parts
-        note: "fan-out: each part of a change, what it was asked and wrote, and the pool's sessions that wrote it (its page names them) and what they spent"
-        query: {model: "all | projection part | items | show id, change, state, title, result, sessions n, cost | sort id | as table"}
+        note: "fan-out: each part of a change, what it was asked, and the pool's sessions that wrote it and what they spent; a row opens it: what it wrote, and its session"
+        query: {model: "all | projection part | items | show id, change, state, title, sessions n, cost | sort id | as table"}
         on: {click: link}
         draw:
-          flex: result
+          flex: title
           columns:
             - {name: id, format: link, to: item}
             - {name: change, format: link, to: item}
             - state
-            - title
-            - {name: result, none: ""}
+            - {name: title, title: asked}
             - {name: sessions n, title: sessions, format: number}
             - {name: cost, title: spent, format: number, unit: USD}
         size: full
