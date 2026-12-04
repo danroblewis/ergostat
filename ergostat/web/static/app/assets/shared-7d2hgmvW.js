@@ -1,0 +1,1 @@
+import{j as o,ad as n,r as c}from"./index-B_81EAhe.js";const i=c.createContext({}),p=(e,a)=>`${e}?${JSON.stringify(Object.entries(n(a)).sort(([t],[r])=>t<r?-1:1))}`;function x({answers:e,children:a}){var r;const t={};for(const s of e)t[p(s.path,s.params||{})]=s.state,t[r=`${s.path}?*`]??(t[r]=s.state);return o.jsx(i.Provider,{value:t,children:a})}export{x as S};

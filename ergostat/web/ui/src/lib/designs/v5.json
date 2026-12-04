@@ -109,7 +109,7 @@
      "fit": true,
      "says": {
       "query": {
-       "model": "($slice; modelling) | goal events-explained | show state, keeps, y, acting, stuck at | as document"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document"
       },
       "text": [
        "Yes, but its loop is stuck at {stuck at}. Goal events-explained keeps {keeps}; now {y|number}.",
@@ -154,7 +154,7 @@
      "query": [
       {
        "id": "y",
-       "model": "($slice; modelling) | keep stock.unexplained-events | as series"
+       "model": "($slice; all | where in modelling) | where id in (stock.unexplained-events) | as series"
       },
       {
        "id": "written",
@@ -730,7 +730,7 @@
      ],
      "note": "the drafter's AI sessions, newest first: a click opens its conversation",
      "query": {
-      "model": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | as table"
+      "model": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | as table"
      },
      "draw": {
       "columns": [
@@ -798,7 +798,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript"
+      "model": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript"
      },
      "draw": {
       "fold": {

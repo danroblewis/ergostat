@@ -202,7 +202,7 @@
      },
      "repeat": {
       "by": {
-       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | as table"
       }
      },
      "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
@@ -226,7 +226,7 @@
      "compact": true,
      "repeat": {
       "by": {
-       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | as table"
       }
      },
      "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
@@ -271,7 +271,7 @@
      "fit": true,
      "note": "the changes the drafter makes, on their way to being written; levels only",
      "query": {
-      "model": "($slice; modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics"
+      "model": "($slice; all | where in modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics"
      },
      "draw": {
       "levels-only": true,
@@ -279,7 +279,7 @@
      },
      "repeat": {
       "by": {
-       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | as table"
       }
      },
      "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
@@ -473,7 +473,7 @@
      "fit": true,
      "note": "the events loop and the changes chain; the fit's and the requests' chains are on Diagrams",
      "query": {
-      "model": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
+      "model": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
       "loops": [
@@ -485,7 +485,7 @@
      },
      "repeat": {
       "by": {
-       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | as table"
       }
      },
      "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
@@ -497,7 +497,7 @@
      "name": "Modelling's loops",
      "note": "its drafting is off (ai: false): the loop that keeps your events explained is drawn here when it is on; these are the loops that run without AI",
      "query": {
-      "model": "($slice; modelling) | system modelling | as dynamics"
+      "model": "($slice; all | where in modelling) | system modelling | as dynamics"
      },
      "draw": {
       "per": "min"
@@ -1294,7 +1294,7 @@
      "fit": true,
      "note": "each run of modelling's blocks on one time axis; a dashed span is still running",
      "query": {
-      "model": "($slice; modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans"
+      "model": "($slice; all | where in modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -1321,7 +1321,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "($slice; modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table"
+      "model": "($slice; all | where in modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table"
      },
      "draw": {
       "columns": [

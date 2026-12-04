@@ -41,7 +41,7 @@
      "size": "full",
      "note": "the loop that keeps your events explained: each source's arrivals, the changes drafted to take them, rates an hour; modelling's other loops are on its Diagrams",
      "query": {
-      "model": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
+      "model": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
       "loops": [
@@ -58,7 +58,7 @@
      },
      "repeat": {
       "by": {
-       "model": "($slice; modelling) | goals | where name = events-explained | as table"
+       "model": "($slice; all | where in modelling) | goals | where name = events-explained | as table"
       }
      },
      "why": "modelling's own parts (ergostat's built-in system), drawn on every system's page beside the system's slice: the loop that keeps your events explained"
@@ -69,7 +69,7 @@
      "name": "Modelling's loops",
      "note": "its drafting is off (ai: false): the loop that keeps your events explained is drawn here when it is on; these are the loops that run without AI",
      "query": {
-      "model": "($slice; modelling) | system modelling | as dynamics"
+      "model": "($slice; all | where in modelling) | system modelling | as dynamics"
      },
      "draw": {
       "per": "h",
@@ -125,7 +125,7 @@
      "size": "m",
      "note": "modelling's stocks, stepped as their sensors read them",
      "query": {
-      "model": "($slice; modelling) | system modelling | stocks | as series"
+      "model": "($slice; all | where in modelling) | where in modelling | stocks | as series"
      },
      "draw": {
       "style": "step",

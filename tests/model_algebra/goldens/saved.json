@@ -7430,14 +7430,14 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.model-change) | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table",
+   "query": "($slice; all | projections | where name = ergostat.model-change) | projections | where name = ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v4.json: pages > inbox > panels > query"
    ],
    "page": "inbox",
    "today": {
     "shape": "table",
-    "parts": 19,
+    "parts": 1,
     "of": "items",
     "rows": 1,
     "total": 1,
@@ -7453,7 +7453,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.model-change) | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.model-change) | projections | where name = ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7461,38 +7461,9 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | keep projection.ergostat.unexplained | as process",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "process",
-    "parts": 1,
-    "nodes": [
-     "p:ergostat.unexplained:$",
-     "p:ergostat.unexplained:^",
-     "p:ergostat.unexplained:explained",
-     "p:ergostat.unexplained:judging",
-     "p:ergostat.unexplained:reviewing",
-     "p:ergostat.unexplained:sent-back",
-     "p:ergostat.unexplained:unexplained"
-    ],
-    "projections": [
-     "ergostat.unexplained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | keep projection.ergostat.unexplained | as process",
-   "rules": [],
-   "verdict": "changes",
-   "expect": "differs",
-   "why": "as process draws the projections the slice covers, not those counting its stocks (5.4 item 8)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process",
-   "sources": [
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query"
@@ -7515,7 +7486,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process",
    "rules": [],
    "verdict": "changes",
    "expect": "differs",
@@ -7523,8 +7494,9 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process",
    "sources": [
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query"
@@ -7547,7 +7519,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | as process",
    "rules": [],
    "verdict": "changes",
    "expect": "differs",
@@ -7555,7 +7527,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v2.json: pages > overview > panels > query"
    ],
@@ -7583,7 +7555,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort -count | first 50 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7591,7 +7563,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query"
    ],
@@ -7619,7 +7591,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, round, latest | sort source, -count | first 100 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7627,7 +7599,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query"
    ],
@@ -7656,7 +7628,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, count, state, step, round, entered | sort entered | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7664,7 +7636,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
    ],
@@ -7693,7 +7665,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7701,7 +7673,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: pages > agent > panels > query"
    ],
@@ -7721,7 +7693,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where source = $agent | show type, count, state | sort -count | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7729,7 +7701,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > diagrams > panels > says > query"
    ],
@@ -7751,7 +7723,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7759,7 +7731,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > says > query"
    ],
@@ -7783,7 +7755,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, state, count | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7791,7 +7763,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v2.json: pages > diagrams > panels > query"
    ],
@@ -7815,7 +7787,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show source, type, state | first 50 | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7823,7 +7795,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table",
+   "query": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v3.json: pages > diagrams > panels > query"
    ],
@@ -7848,7 +7820,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table",
+   "rewrite": "($slice; all | projections | where name = ergostat.unexplained) | projections | where name = ergostat.unexplained | items | where state != explained and state != ignored | show type, source, count, state | sort entered | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -7878,6 +7850,463 @@
    "unstable": [],
    "rewrite": "($slice; all | systems quiet) | systems quiet | show name, quiet | as table",
    "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "runs",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "ended",
+     "woke",
+     "did",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
+     "asked",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "($slice; all | where in modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "sessions",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost"
+    ],
+    "ids": [
+     "session/drafter-d7c1",
+     "session/drafter-e02b"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "log",
+    "parts": 1,
+    "total": 5,
+    "events": 5
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
+   ],
+   "page": "item:ergostat.unexplained",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "runs",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "block",
+     "started",
+     "ended",
+     "woke",
+     "did",
+     "outcome",
+     "cost",
+     "session",
+     "rung",
+     "took",
+     "produced",
+     "error",
+     "tokens",
+     "item",
+     "lease",
+     "given back",
+     "cpu",
+     "memory",
+     "said",
+     "cost known",
+     "note",
+     "asked",
+     "failed"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "($slice; all | where in modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | goals | where name = events-explained | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > repeat > by",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > repeat > by"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system",
+     "via"
+    ],
+    "ids": [
+     "goal.events-explained"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | goals | where name = events-explained | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | goals | where name = events-explained | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > repeat > by",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > repeat > by"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "parts",
+    "rows": 1,
+    "total": 1,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "system",
+     "via"
+    ],
+    "ids": [
+     "goal.events-explained"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | goals | where name = events-explained | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > says > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "state",
+     "keeps",
+     "y",
+     "acting",
+     "stuck at",
+     "via"
+    ],
+    "ids": [
+     "correcting"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "dynamics",
+    "parts": 8,
+    "nodes": [
+     "cloud:changes-made-by-drafter:in",
+     "flow:changes-accepted",
+     "flow:changes-made-by-drafter",
+     "flow:changes-passed",
+     "flow:tests-started",
+     "stock:accepted-changes",
+     "stock:changes-testing",
+     "stock:passed-changes",
+     "stock:pending-changes",
+     "stub:cut:flow.changes-failed",
+     "stub:cut:flow.changes-sent-back",
+     "stub:cut:flow.changes-superseded",
+     "stub:cut:stock:pending-changes:in"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "dynamics",
+    "parts": 15,
+    "nodes": [
+     "cloud:changes-failed:out",
+     "cloud:changes-made-by-drafter:in",
+     "cloud:changes-made-by-fixer:in",
+     "cloud:changes-sent-back:out",
+     "cloud:events-taken:out",
+     "cloud:unexplained-arrived:in",
+     "flow:changes-accepted",
+     "flow:changes-failed",
+     "flow:changes-made-by-drafter",
+     "flow:changes-made-by-fixer",
+     "flow:changes-passed",
+     "flow:changes-sent-back",
+     "flow:events-taken",
+     "flow:tests-started",
+     "flow:unexplained-arrived",
+     "stock:accepted-changes",
+     "stock:changes-testing",
+     "stock:passed-changes",
+     "stock:pending-changes",
+     "stock:unexplained-events",
+     "stub:cut:flow.changes-superseded",
+     "stub:cut:stock:pending-changes:in"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "dynamics",
+    "parts": 15,
+    "nodes": [
+     "cloud:changes-failed:out",
+     "cloud:changes-made-by-drafter:in",
+     "cloud:changes-made-by-fixer:in",
+     "cloud:changes-sent-back:out",
+     "cloud:events-taken:out",
+     "cloud:unexplained-arrived:in",
+     "flow:changes-accepted",
+     "flow:changes-failed",
+     "flow:changes-made-by-drafter",
+     "flow:changes-made-by-fixer",
+     "flow:changes-passed",
+     "flow:changes-sent-back",
+     "flow:events-taken",
+     "flow:tests-started",
+     "flow:unexplained-arrived",
+     "stock:accepted-changes",
+     "stock:changes-testing",
+     "stock:passed-changes",
+     "stock:pending-changes",
+     "stock:unexplained-events",
+     "stub:cut:flow.changes-superseded",
+     "stub:cut:stock:pending-changes:in"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | system modelling | as dynamics",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
+   ],
+   "page": "goals",
+   "today": {
+    "shape": "dynamics",
+    "parts": 84,
+    "nodes": {
+     "n": 46,
+     "sha1": "f554d9be6428f384"
+    }
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | system modelling | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | system modelling | as dynamics",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
+    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "dynamics",
+    "parts": 84,
+    "nodes": {
+     "n": 46,
+     "sha1": "f554d9be6428f384"
+    }
+   },
+   "unstable": [],
+   "rewrite": "($slice; all | where in modelling) | system modelling | as dynamics",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | where id in (stock.unexplained-events) | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v2.json: pages > overview > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > y"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "series",
+    "parts": 1
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "($slice; all | where in modelling) | where id in (stock.unexplained-events) | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "($slice; all | where in modelling) | where in modelling | stocks | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "series",
+    "parts": 8
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "($slice; all | where in modelling) | system modelling | stocks | as series",
+   "rules": [
+    "where in S -> system S"
+   ],
    "verdict": "keeps",
    "expect": "same",
    "why": "the steps keep their meaning",
@@ -8355,490 +8784,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "($slice; modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
-   ],
-   "page": "item:ergostat.unexplained",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "runs",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "block",
-     "started",
-     "ended",
-     "woke",
-     "did",
-     "outcome",
-     "cost",
-     "session",
-     "rung",
-     "took",
-     "produced",
-     "error",
-     "tokens",
-     "item",
-     "lease",
-     "given back",
-     "cpu",
-     "memory",
-     "said",
-     "cost known",
-     "note",
-     "asked",
-     "failed"
-    ]
-   },
-   "unstable": [
-    "ids"
-   ],
-   "rewrite": "($slice; modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
-   ],
-   "page": "item:ergostat.unexplained",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "sessions",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "started",
-     "took",
-     "turns",
-     "tokens",
-     "cost"
-    ],
-    "ids": [
-     "session/drafter-d7c1",
-     "session/drafter-e02b"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v5.json: items > ergostat.unexplained > panels > query"
-   ],
-   "page": "item:ergostat.unexplained",
-   "today": {
-    "shape": "log",
-    "parts": 1,
-    "total": 5,
-    "events": 5
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | blocks | where name = drafter | sessions | sort -started | first 1 | events | as transcript",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
-   ],
-   "page": "item:ergostat.unexplained",
-   "today": {
-    "shape": "table",
-    "parts": 3,
-    "of": "runs",
-    "rows": 2,
-    "total": 2,
-    "columns": [
-     "id",
-     "block",
-     "started",
-     "ended",
-     "woke",
-     "did",
-     "outcome",
-     "cost",
-     "session",
-     "rung",
-     "took",
-     "produced",
-     "error",
-     "tokens",
-     "item",
-     "lease",
-     "given back",
-     "cpu",
-     "memory",
-     "said",
-     "cost known",
-     "note",
-     "asked",
-     "failed"
-    ]
-   },
-   "unstable": [
-    "ids"
-   ],
-   "rewrite": "($slice; modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | goal events-explained | show state, keeps, y, acting, stuck at | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > says > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "document",
-    "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "state",
-     "keeps",
-     "y",
-     "acting",
-     "stuck at",
-     "via"
-    ],
-    "ids": [
-     "correcting"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | goal events-explained | show state, keeps, y, acting, stuck at | as document",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | goals | where name = events-explained | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > repeat > by"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": [
-     "goal.events-explained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | goals | where name = events-explained | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "dynamics",
-    "parts": 8,
-    "nodes": [
-     "cloud:changes-made-by-drafter:in",
-     "flow:changes-accepted",
-     "flow:changes-made-by-drafter",
-     "flow:changes-passed",
-     "flow:tests-started",
-     "stock:accepted-changes",
-     "stock:changes-testing",
-     "stock:passed-changes",
-     "stock:pending-changes",
-     "stub:cut:flow.changes-failed",
-     "stub:cut:flow.changes-sent-back",
-     "stub:cut:flow.changes-superseded",
-     "stub:cut:stock:pending-changes:in"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | keep stock.unexplained-events | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v2.json: pages > overview > panels > query > y",
-    "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > y"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "series",
-    "parts": 1
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "($slice; modelling) | keep stock.unexplained-events | as series",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "dynamics",
-    "parts": 15,
-    "nodes": [
-     "cloud:changes-failed:out",
-     "cloud:changes-made-by-drafter:in",
-     "cloud:changes-made-by-fixer:in",
-     "cloud:changes-sent-back:out",
-     "cloud:events-taken:out",
-     "cloud:unexplained-arrived:in",
-     "flow:changes-accepted",
-     "flow:changes-failed",
-     "flow:changes-made-by-drafter",
-     "flow:changes-made-by-fixer",
-     "flow:changes-passed",
-     "flow:changes-sent-back",
-     "flow:events-taken",
-     "flow:tests-started",
-     "flow:unexplained-arrived",
-     "stock:accepted-changes",
-     "stock:changes-testing",
-     "stock:passed-changes",
-     "stock:pending-changes",
-     "stock:unexplained-events",
-     "stub:cut:flow.changes-superseded",
-     "stub:cut:stock:pending-changes:in"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "dynamics",
-    "parts": 15,
-    "nodes": [
-     "cloud:changes-failed:out",
-     "cloud:changes-made-by-drafter:in",
-     "cloud:changes-made-by-fixer:in",
-     "cloud:changes-sent-back:out",
-     "cloud:events-taken:out",
-     "cloud:unexplained-arrived:in",
-     "flow:changes-accepted",
-     "flow:changes-failed",
-     "flow:changes-made-by-drafter",
-     "flow:changes-made-by-fixer",
-     "flow:changes-passed",
-     "flow:changes-sent-back",
-     "flow:events-taken",
-     "flow:tests-started",
-     "flow:unexplained-arrived",
-     "stock:accepted-changes",
-     "stock:changes-testing",
-     "stock:passed-changes",
-     "stock:pending-changes",
-     "stock:unexplained-events",
-     "stub:cut:flow.changes-superseded",
-     "stub:cut:stock:pending-changes:in"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | system modelling | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "dynamics",
-    "parts": 83,
-    "nodes": {
-     "n": 46,
-     "sha1": "f554d9be6428f384"
-    }
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | system modelling | as dynamics",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | system modelling | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "dynamics",
-    "parts": 83,
-    "nodes": {
-     "n": 46,
-     "sha1": "f554d9be6428f384"
-    }
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | system modelling | as dynamics",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | system modelling | stocks | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "series",
-    "parts": 8
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "($slice; modelling) | system modelling | stocks | as series",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | where kind = goal and name = events-explained | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > repeat > by"
-   ],
-   "page": "goals",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": [
-     "goal.events-explained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | where kind = goal and name = events-explained | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "($slice; modelling) | where kind = goal and name = events-explained | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by",
-    "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > repeat > by"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "parts",
-    "rows": 1,
-    "total": 1,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system",
-     "via"
-    ],
-    "ids": [
-     "goal.events-explained"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "($slice; modelling) | where kind = goal and name = events-explained | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | blocks | drop ($slice) | show name, system, rung | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > says > query"
@@ -8922,6 +8867,37 @@
    },
    "unstable": [],
    "rewrite": "all | blocks | drop ($slice) | show name, system, rung, runs in window, cost in window | sort system, name | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query"
+   ],
+   "page": "overview",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "state",
+     "keeps",
+     "y",
+     "acting",
+     "stuck at"
+    ],
+    "ids": [
+     "correcting"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10075,37 +10051,6 @@
    },
    "unstable": [],
    "rewrite": "modelling | budget ai-daily | show name, spent, cap | as document",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "modelling | goal events-explained | show state, keeps, y, acting, stuck at | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/v3.json: pages > overview > panels > query"
-   ],
-   "page": "overview",
-   "today": {
-    "shape": "document",
-    "parts": 1,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "state",
-     "keeps",
-     "y",
-     "acting",
-     "stuck at"
-    ],
-    "ids": [
-     "correcting"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "modelling | goal events-explained | show state, keeps, y, acting, stuck at | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

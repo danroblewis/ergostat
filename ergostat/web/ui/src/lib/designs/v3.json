@@ -113,7 +113,7 @@
      "fit": true,
      "note": "events-explained: modelling's goal of every event taken by a projection, and where its loop is",
      "query": {
-      "model": "modelling | goal events-explained | show state, keeps, y, acting, stuck at | as document"
+      "model": "all | goals | where name = events-explained | show state, keeps, y, acting, stuck at | as document"
      },
      "draw": {
       "format": "fields",

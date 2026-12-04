@@ -146,7 +146,7 @@
      "note": "unexplained-events, held at 0 by the goal events-explained",
      "query": {
       "id": "y",
-      "model": "($slice; modelling) | keep stock.unexplained-events | as series"
+      "model": "($slice; all | where in modelling) | where id in (stock.unexplained-events) | as series"
      },
      "draw": {
       "style": "step",
