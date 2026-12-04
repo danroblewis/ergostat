@@ -1,0 +1,70 @@
+name: zoo
+agents:
+  ann: {kind: person}
+  claude: {kind: ai, model: sonnet}
+  tiny: {kind: narrow-ai}
+stocks:
+  queue: {unit: items, sensor: {manual: true}}
+  workers: {unit: workers, sensor: {manual: true}}
+  backlog: {unit: items, sensor: {manual: true}}
+  depth: {unit: items, sensor: {manual: true}}
+  errs: {unit: errors, sensor: {manual: true}}
+  replicas: {unit: pods, sensor: {manual: true}}
+auxiliaries:
+  load: {sensor: {manual: true}}
+  util: {sensor: {manual: true}}
+flows:
+  arrivals: {to: queue}
+  served: {from: queue}
+  hires: {to: workers, two-way: true}
+  intake: {to: backlog}
+  done: {from: backlog}
+  fill: {to: depth}
+  drain: {from: depth}
+  fixes: {from: errs}
+  auto-fixes: {from: errs}
+  served2: {from: queue}
+  incoming-errs: {to: errs}
+  scale: {to: replicas, two-way: true}
+goals:
+  queue-short: {stock: queue, hold: "<= 10", tolerance: 2}
+  backlog-low: {stock: backlog, hold: "<= 5"}
+  depth-ok: {stock: depth, hold: "<= 20"}
+  errs-none:
+    stock: errs
+    hold: "<= 0"
+    drift: {threshold: 5}
+  util-half:
+    auxiliary: util
+    hold: "== 0.5"
+    tolerance: 0.05
+    adapt: {setting: sigma, start: 1, gain: 0.5}
+blocks:
+  relay:
+    type: onoff
+    goal: depth-ok
+    until: "<= 12"
+    out: block.pump
+  pump: {type: program, run: "true", out: flow.drain}
+  pctl:
+    type: proportional
+    goal: queue-short
+    gain: 0.5
+    max: 8
+    out: block.lim
+  lim: {type: limit, in: block.pctl, max: 3, out: block.dl}
+  dl: {type: delay, in: block.lim, delay: 60, out: block.server}
+  server: {type: program, run: "true", out: flow.served}
+  triager: {type: person, agent: ann, ask: "triage", goal: backlog-low, out: flow.done}
+  fixer: {type: ai, agent: claude, prompt: "fix", goal: errs-none, out: flow.fixes}
+  classifier: {type: program, agent: tiny, run: "true", goal: errs-none, out: flow.auto-fixes}
+  hiring: {type: program, run: "true", goal: queue-short, every: 1h, out: flow.hires}
+  hpa:
+    type: external
+    out: flow.scale
+    law: {kind: kubernetes-hpa, target: 0.5, min: 2, max: 10}
+    identify: {input: auxiliary.util, output: stock.replicas}
+  lk: {type: lookup, in: auxiliary.load, table: {0: 0, 100: 10}, out: block.sel}
+  sel: {type: select, pick: max, in: [auxiliary.load, block.lk], out: block.ex}
+  ex: {type: expr, in: {a: block.sel}, expr: "a * 2", out: block.worker2}
+  worker2: {type: program, run: "true", out: flow.served2}
