@@ -725,3 +725,18 @@ def test_window_by_run_id(tmp_path):
 def test_empty_budget_is_two_errors(tmp_path):
     got = [m for m in errors(tmp_path, "budget:") if "budget" in m]
     assert len(got) == 2 and all("missing" in m for m in got), got
+
+
+def test_a_split_take_reserves_its_share_and_the_next_finds_the_rest(tmp_path):
+    """Turns side by side (a resident's at-once): the first take reserves half of what is left, the second the rest;
+    a third, with both unsettled, is refused; settled at their costs, what they did not spend is free again."""
+    run = uuid.uuid4().hex
+    a, got_a = budget.take(tmp_path, run, 1.0, split=2)
+    b, got_b = budget.take(tmp_path, run, 1.0)
+    assert (got_a, got_b) == (0.5, 0.5)
+    with pytest.raises(budget.Refused):
+        budget.take(tmp_path, run, 1.0)
+    budget.settle(tmp_path, run, a, 0.1)
+    budget.settle(tmp_path, run, b, 0.2)
+    _, left = budget.take(tmp_path, run, 1.0)
+    assert left == pytest.approx(0.7)

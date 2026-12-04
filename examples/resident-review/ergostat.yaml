@@ -251,20 +251,23 @@ dashboards:
         size: full
         fit: true
       - name: Parts
-        note: "fan-out: each part of a change, the pool's session that wrote it"
-        query: {model: "all | projection part | items | show id, change, state, title, result | sort id | as table"}
+        note: "fan-out: each part of a change, what it was asked and wrote, and the pool's sessions that wrote it (its page names them) and what they spent"
+        query: {model: "all | projection part | items | show id, change, state, title, result, sessions n, cost | sort id | as table"}
         on: {click: link}
         draw:
+          flex: result
           columns:
             - {name: id, format: link, to: item}
             - {name: change, format: link, to: item}
             - state
             - title
             - {name: result, none: ""}
+            - {name: sessions n, title: sessions, format: number}
+            - {name: cost, title: spent, format: number, unit: USD}
         size: full
         fit: true
       - name: Who worked on what, when
-        note: "a lane per session, a bar per turn: the lead's one, the pool's (one per part), the reviewer's; a block's turns go one after another (a round), its sessions hold their items at once"
+        note: "a lane per session, a bar per turn: the lead's one, the pool's (one per part, two writing at once: at-once: 2), the reviewer's"
         query: {model: "all | blocks | where resident | turns | as spans"}
         draw: {lane: {column: session, link: session}, label: items, start: started, end: ended, range: spans, label_at: auto}
         size: full

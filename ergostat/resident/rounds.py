@@ -442,7 +442,9 @@ class Rounds:
                     put_off.append({"session": h.id, "slot": h.slot, "why": f"turns-an-hour: {r.turns_an_hour}"})
                     continue
                 try:
-                    entry = self.reserve(env, run, self.estimate(f))
+                    # (side by side: each its share of what is left, so the next one finds the rest)
+                    room = min(at_once - len(go), len(todo) - n + 1)
+                    entry = self.reserve(env, run, self.estimate(f), split=max(1, room))
                 except _PutOff as e:
                     say(decision=f"the {h.slot} session's turn put off: {e}", why="the run's reserve (T1)", run=run)
                     put_off.append({"session": h.id, "slot": h.slot, "why": str(e)})
@@ -467,15 +469,16 @@ class Rounds:
             self.add(SHARED, {"put_off": put_off}, causedby=run)
         return code, done
 
-    def reserve(self, env: dict, run: str, estimate: float):
-        """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry, or None (no budget)."""
+    def reserve(self, env: dict, run: str, estimate: float, split: int = 1):
+        """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry, or None (no budget).
+        ``split``: the turns about to start together with it, this one included (its share of what is left)."""
         from ..costs import budget
         raw = (env or {}).get("ERGOSTAT_MAX_COST")
         if raw is None or not run:
             return None
         try:
             most = budget.cap(raw)
-            i, left = budget.take(self.p.dir, run, most)
+            i, left = budget.take(self.p.dir, run, most, split)
         except budget.Refused as e:
             raise _PutOff(f"{e}") from None
         if left < estimate:

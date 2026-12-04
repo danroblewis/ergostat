@@ -87,6 +87,9 @@ export function stamp(t: number | null | undefined): string {
 }
 export const clock = (t: number): string =>
   new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+/** A clock with its seconds ("13:28:12"): an axis whose span is a few minutes, where hour and minute alone repeat. */
+export const clockSec = (t: number): string =>
+  new Date(t * 1000).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const TIME_FIELD = /(^|_)at$|^(raised|since|until|started|ended|asked|answered|first|last|time|entered|left|decided|computed|created|updated|approved|reviewed|written|opened|closed|resolved|due|when|began|last_turn|last_run|first_seen)$/;
 /** A field that holds a time (*_at, raised, since, until, started, ended, asked, answered, first, last, time, entered, began, last_turn, last_run, first_seen,

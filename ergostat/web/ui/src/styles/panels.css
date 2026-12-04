@@ -290,6 +290,7 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .general-spans .span-tick { width: var(--sp-0); margin-left: calc(-1 * var(--hair)); background: var(--ink); border: 0; }
 .general-spans .span-after { position: absolute; top: 0; line-height: var(--lane-h); padding-left: var(--sp-1); color: var(--ink-2);
                              white-space: nowrap; pointer-events: none; font-size: var(--canvas-sm); }
+.general-spans .span-before { padding-left: 0; padding-right: var(--sp-1); }
 .general-spans .spans-now { position: absolute; top: 0; bottom: 0; border-left: var(--hair) dashed var(--ink-2); pointer-events: none; }
 .general-spans .item-timeline-span.is-picked { box-shadow: none; outline: var(--sp-0) solid var(--accent); outline-offset: calc(-1 * var(--sp-0)); }
 

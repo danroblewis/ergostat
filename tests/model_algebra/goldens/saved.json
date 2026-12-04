@@ -10476,7 +10476,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection part | items | show id, change, state, title, result | sort id | as table",
+   "query": "all | projection part | items | show id, change, state, title, result, sessions n, cost | sort id | as table",
    "sources": [
     "examples/resident-review/ergostat.yaml: dashboards > review > panels > query"
    ],
@@ -10484,7 +10484,7 @@
     "error": "part is not a projection of the model"
    },
    "unstable": [],
-   "rewrite": "all | projection part | items | show id, change, state, title, result | sort id | as table",
+   "rewrite": "all | projection part | items | show id, change, state, title, result, sessions n, cost | sort id | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -11268,7 +11268,7 @@
   {
    "query": "all | simulate steps | as series",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query > steps"
    ],
    "page": "item:ergostat.loop-design",
    "today": {

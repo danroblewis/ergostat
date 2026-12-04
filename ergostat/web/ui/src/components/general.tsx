@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost, apiSend } from "../lib/api";
-import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
+import { ago, clock, clockSec, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
 import { RefreshPage } from "../state/refresh";
@@ -823,6 +823,11 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
     if (after) {                                          // after it, unless the next span in its lane is in the way
       const room = ((words(s).length * LETTER + 8) * whole) / bandW;
       const next = spans.some((o) => o !== s && (!lane || o.r[lane] === s.r[lane]) && o.from >= s.to && o.from < s.to + room);
+      // (past the band's right end: before it, unless the span before it in its lane is in the way)
+      if (!next && s.to + room > t1) {
+        const prev = spans.some((o) => o !== s && (!lane || o.r[lane] === s.r[lane]) && o.to <= s.from && o.to > s.from - room);
+        return prev || s.from - room < t0 ? "hover" : "before";
+      }
       return next ? "hover" : "after";
     }
     return at === "inside" || fits ? "inside" : "hover";
@@ -831,6 +836,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const labels = [...new Set(spans.map(words))].filter(Boolean);
   const spent = Object.fromEntries(labels.map((k) => [k, spans.filter((s) => words(s) === k).reduce((a, s) => a + s.to - s.from, 0)]));
   const stamps = [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
+  const tick = whole < 600 ? clockSec : clock;     // (under ten minutes: its seconds too, or 13:28 said four times)
   const nowIn = showNow && now >= t0 && now <= t1 + 1;
   return (
     <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}`} style={shared ? { paddingRight: AXIS.right } : undefined}>
@@ -858,8 +864,9 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
                 </span>
               );
             })}
-            {spans.map((s, i) => ((lane && textOf(s.r[lane]) !== l) || where(s) !== "after" || !words(s) || s.from > t1 ? null : (
-              <span key={`w${i}`} className="span-after small" data-after style={{ left: pct(s.to) }}>{words(s)}</span>
+            {spans.map((s, i) => ((lane && textOf(s.r[lane]) !== l) || !["after", "before"].includes(where(s)) || !words(s) || s.from > t1 ? null : (
+              where(s) === "after" ? <span key={`w${i}`} className="span-after small" data-after style={{ left: pct(s.to) }}>{words(s)}</span>
+                : <span key={`w${i}`} className="span-after span-before small" data-before style={{ right: `calc(100% - ${pct(s.from)})` }}>{words(s)}</span>
             )))}
             {nowIn && <span className="spans-now" data-now style={{ left: pct(now) }} />}
             {hovered != null && hovered >= t0 && hovered <= t1 && <span className="spans-crosshair" data-crosshair style={{ left: pct(hovered) }} />}
@@ -871,8 +878,8 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
         </div>
       ))}
       <div className="item-timeline-axis muted small" style={lane || shared ? { marginLeft: gutter } : undefined}>
-        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${clock(now)}`
-          : range || (i > 0 && whole < 86400) ? clock(t) : stamp(t)}</span>)}
+        {stamps.map((t, i) => <span key={i}>{nowIn && i === stamps.length - 1 ? `now, ${tick(now)}`
+          : range || (i > 0 && whole < 86400) ? tick(t) : stamp(t)}</span>)}
       </div>
       {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
       {!lane && labels.length > 0 && (

@@ -34,7 +34,7 @@ def compressed(tmp_path) -> Path:
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("state"))
     y = (root / "ergostat.yaml").read_text()
     assert y.count("gap: 5s") == 3 and "every: 3s" in y
-    y = y.replace("gap: 5s", "gap: 0.2s").replace("every: 3s", "every: 1s").replace("budget: {daily: 2, max-cost: 0.6}", "")
+    y = y.replace("gap: 5s", "gap: 0.2s").replace("every: 3s", "every: 1s").replace("budget: {daily: 2, max-cost: 0.6}", "budget: {daily: 100, max-cost: 0.6}")   # (each run's ledger kept: two turns side by side each take a share)
     (root / "ergostat.yaml").write_text(y)
     sc = json.loads((root / "sim" / "scenario.json").read_text())
     for s in sc:

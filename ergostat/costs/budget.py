@@ -324,9 +324,11 @@ def _ledger_between() -> None:
     """Called under the ledger's flock, after its read and before the append (a test's hook)."""
 
 
-def take(state_dir, run, most: float) -> tuple[str, float]:
+def take(state_dir, run, most: float, split: int = 1) -> tuple[str, float]:
     """Under ``flock`` on the run's ledger: read it, work out what is left of ``most`` (each entry's cost, or its
-    reserve while unsettled or of unknown cost), and append an entry reserving all of it. Returns (its id, left)."""
+    reserve while unsettled or of unknown cost), and append an entry reserving all of it, or, with ``split`` (turns
+    about to run side by side, a resident's ``at-once``), its share: what is left divided by ``split``, so the next
+    take finds the rest. Returns (its id, what it reserved)."""
     f = ledger(state_dir, run)
     f.parent.mkdir(mode=0o700, exist_ok=True)
     with open(f, "a+", encoding="utf-8") as fh:
@@ -352,6 +354,7 @@ def take(state_dir, run, most: float) -> tuple[str, float]:
         if left <= 0:
             raise Refused(f"nothing is left of the run's cap of {most:g}")
         i = uuid.uuid4().hex
+        left = left / max(1, int(split))
         fh.write(json.dumps({"id": i, "reserve": left}) + "\n")
         fh.flush()
     return i, left
