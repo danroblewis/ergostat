@@ -344,6 +344,7 @@ export function bdSize(n: any): [number, number] {
     n.valued ? BD_SIG.VAL : 0), n.fn?.value || n.valued ? 42 : 22];
   if (n.kind === "port") return [Math.max(40, textWidth(symText(n.fn)) + 22), 22];
   if (n.kind === "sampler") return [36, 24];
+  if (n.role === "sampler" && n.mark?.sketch === "switch") return [Math.max(48, textWidth(n.mark.T) + 20), 34];   // its switch
   if (n.role === "sensor" || n.role === "collector") {
     const lines = sensorLines(n);
     return [sensorWidth(n, lines), Math.max(28 + lines.length * 13, (sideN + 1) * BD.PORT)];
