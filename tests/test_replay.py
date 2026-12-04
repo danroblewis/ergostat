@@ -58,13 +58,14 @@ def test_a_bad_recording_is_refused(tmp_path):
 def test_the_record_gives_back_the_world_events_as_a_recording(tmp_path):
     (tmp_path / "ergostat.yaml").write_text("name: tally\nblocks:\n  mine: {type: program, run: \"true\"}\n")
     pr = Project(mdl.load(tmp_path))
-    pr.events.add("thing.seen", source="world", data={"n": 1}, at=T0)
+    for i in range(150):                                                         # (more than a query's default)
+        pr.events.add("thing.seen", source="world", data={"n": i}, at=T0 - 150 + i)
     pr.events.add("thing.seen", source="mine", data={"n": 2}, at=T0 + 1)          # a block's: made again by a replay
     pr.events.add("loop.off", source="ergostat", item="g", at=T0 + 2)              # ergostat's own
     out = subprocess.run([sys.executable, "-m", "ergostat", "-C", str(tmp_path), "event", "--recording"],
                          capture_output=True, text=True, check=True).stdout
-    assert [json.loads(x) for x in out.splitlines()] == [{"at": T0, "event": "thing.seen", "source": "world",
-                                                           "data": {"n": 1}}]
+    assert [json.loads(x) for x in out.splitlines()] == [{"at": T0 - 150 + i, "event": "thing.seen", "source": "world",
+                                                           "data": {"n": i}} for i in range(150)]
 
 
 @pytest.mark.slow

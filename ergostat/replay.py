@@ -126,7 +126,7 @@ def recording(p, sources: list[str] | None = None, since: float | None = None, u
     spec = getattr(p.model, "spec", None)
     ran = {n for n, b in (spec.blocks.items() if spec is not None else []) if not b.params.get("daemon")}
     own = (*OWN_TYPES, "block.", "sensor.")
-    for e in p.events.query(since=since, until=until):
+    for e in p.events.query(n=None, since=since, until=until):
         src = e.get("source")
         if sources:
             if src not in sources:
