@@ -98,7 +98,20 @@ class Rounds:
         r = b.resident
         _, _, got = its.in_states(self.p.events, self.spec, r.projection, list(r.states) or None, items=True)
         got = sorted(got, key=lambda i: (i.entered or 0, i.id))
+        if r.projection == "ergostat.goal":            # (spec.modelitems.GOAL)
+            got = [i for i in got if self.delayed(i.id.split("/", 1)[1])]
         return [(i.id, asg.key_of(r.by, i.id, i.fields)) for i in got]
+
+    def delayed(self, goal: str) -> bool:
+        """A goal off past its on-delay this spell: its ``goal.delayed`` (state.record_delays, once a spell, about the
+        ``loop.off`` that began it) newer than its last ``loop.holding``. A goal only briefly off (a correcting goal
+        not yet past its on-delay) is never taken; one that comes back on leaves the states and is let go."""
+        ev = self.p.events
+        late = ev.query(n=1, item=goal, type="goal.delayed")
+        if not late:
+            return False
+        back = ev.query(n=1, item=goal, type="loop.holding")
+        return not back or (late[-1].get("seq") or 0) > (back[-1].get("seq") or 0)
 
     # ---- a share-out, as events on each holder's item
 
@@ -433,6 +446,8 @@ class Rounds:
                     n = len(todo)
                     break
                 n += 1
+                if done and self.left_before_turn(b, run, env, h):
+                    continue
                 now = self.now()
                 while self.recent and self.recent[0] < now - 3600:
                     self.recent.popleft()
@@ -468,6 +483,22 @@ class Rounds:
         if put_off or self.fields_of(item_of(self.name)).get("put_off"):
             self.add(SHARED, {"put_off": put_off}, causedby=run)
         return code, done
+
+    def left_before_turn(self, b, run: str, env: dict, h: asg.Holder) -> bool:
+        """After another session's turn this pass: what ``h`` holds shared out again, so an item that left the block's
+        states while it waited (a goal back on before its turn, a ticket another turn resolved) is let go now, and a
+        session left holding nothing takes no turn."""
+        from .wrapper import say
+        if not h.holds:
+            return False
+        with self.lock:
+            self.share_out(b, run, env)
+            now = next((x for x in self.holders() if x.id == h.id), None)
+        if now is not None and now.state == "running" and now.holds:
+            return False
+        say(decision=f"no turn for the {h.slot} session: {', '.join(h.holds)} left its states before its turn (let go)",
+            why="what it held left before its turn", run=run)
+        return True
 
     def reserve(self, env: dict, run: str, estimate: float, split: int = 1):
         """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry, or None (no budget).

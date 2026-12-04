@@ -167,6 +167,9 @@ goal's, *Its loop designs*), its item done: it asks nothing in the Inbox, since 
 never an answer to it. The design keeps the model's own sensor and declared rates, so its test is the model's world
 as the model says it is. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
 changes. A goal that goes off again next week goes back to the same session, which reads its earlier design first.
+A resident of `ergostat.goal` holds only a goal off past its on-delay (its `goal.delayed` newer than its last time
+back on), never one merely correcting for a moment; a goal back on before its session's turn is let go, and that
+session takes no turn.
 
 ```yaml
 designer:

@@ -104,3 +104,42 @@ def test_a_goal_that_stays_off_wakes_its_designer_which_leaves_a_better_design(t
         assert "sim/world.py read" in y0 and "manual" not in y0
     finally:
         e.close()
+
+
+def designer_rounds(tmp_path):
+    from ergostat.resident.rounds import Rounds
+    root = tmp_path / "designer"
+    shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("state"))
+    p = Project(mdl.load(root))
+    r = Rounds.__new__(Rounds)
+    r.p, r.spec = p, p.model.spec
+    return p, r, p.model.spec.blocks["designer"]
+
+
+def test_a_goal_is_held_only_once_off_past_its_on_delay_and_let_go_when_back_on(tmp_path):
+    p, r, b = designer_rounds(tmp_path)
+    goal = [("ergostat.goal/queue-short", "ergostat.goal/queue-short")]
+    off = p.events.add("loop.off", item="queue-short", source="ergostat", data={"value": 14, "error": 4})
+    assert r.items_now(b) == []                            # off, but not yet past its on-delay: briefly off, not taken
+    p.events.add("goal.delayed", item="queue-short", source="ergostat", causedby=off["id"], data={"word": "correcting"})
+    assert r.items_now(b) == goal                          # past its on-delay: taken
+    p.events.add("loop.holding", item="queue-short", source="ergostat", data={"value": 9, "error": 0})
+    assert r.items_now(b) == []                            # back on: let go (it left the states)
+    p.events.add("loop.off", item="queue-short", source="ergostat", data={"value": 14, "error": 4})
+    assert r.items_now(b) == []                            # off again: a new spell, waiting for its own on-delay
+
+
+def test_a_session_whose_goal_came_back_on_while_it_waited_takes_no_turn(tmp_path, capsys):
+    import threading
+    from ergostat.resident import assign as asg
+    _, r, b = designer_rounds(tmp_path)
+    shared = []
+    r.lock = threading.Lock()
+    r.share_out = lambda b, run, env: shared.append(run) or []
+    h = asg.Holder("session/designer-goal-queue-short-1", "ergostat.goal/queue-short", "goal-queue-short",
+                   holds=["ergostat.goal/queue-short"])
+    r.holders = lambda: [asg.Holder(h.id, h.key, h.slot, holds=[])]          # the share-out let it go
+    assert r.left_before_turn(b, "run1", {}, h) and shared == ["run1"]
+    assert "left its states before its turn" in capsys.readouterr().out
+    r.holders = lambda: [h]                                                  # still off: its turn as before
+    assert not r.left_before_turn(b, "run1", {}, h)

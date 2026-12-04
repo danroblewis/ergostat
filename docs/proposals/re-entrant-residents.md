@@ -937,9 +937,18 @@ possible, each with its YAML and the example to run: [docs/RESIDENTS.md](../RESI
   is built (a copy as each file grows, named as the item's `transcript`); `check` says what the gather rule does
   (`moves-within-stock`) and that a designer only drafts (`drafts-only`), never *no visible effect*.
 
-**Not built, and why.** The designer is woken by any goal off at the moment of the wake (the resident holds every
-goal in its states, not only the one delayed): with one goal it is the same; with several, a goal merely correcting
-may be taken too (a `where:` on `items:` would say it; not built). A design's name is the session's choice (the prompt
+**Not built, and why.** A design's name is the session's choice (the prompt
 asks for the goal and the date). The scripted stand-in writes its transcripts under `~/.claude/projects` unless
 `CLAUDE_CONFIG_DIR` is set (seen on the real folder: other runs' stand-in sessions, which the watcher reads as
 sessions with no working folder).
+
+## 18. Round 4 (2026-12-04, before the owner's try)
+
+- **The designer holds only goals off past their on-delay.** A resident of `ergostat.goal` takes a goal only when
+  its `goal.delayed` is newer than its last `loop.holding` (off past its on-delay this spell, declared or measured);
+  a goal merely correcting for a moment is never taken. After another session's turn, a session's items are shared
+  out again before its own: one that left its states while it waited (a goal back on, a ticket resolved) is let go
+  and the session takes no turn (*left its states before its turn*). Round 3's "not built" (a goal merely correcting
+  taken too) is closed.
+- **A residual opened once.** The first look of a fresh record opened a newly significant residual twice (the second
+  with no event): the running engine's item index did not yet hold the first. Fixed in `state.note_residuals`.
