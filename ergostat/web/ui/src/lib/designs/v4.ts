@@ -7,4 +7,4 @@ import set from "./v4.json";
    Level 1 the Overview (each source's events over the window, each goal on its scale, the three views in miniature),
    Level 2 a system's loops (Goals) and its Diagrams, Level 3 a projection's page and an unexplained-events item's,
    Level 4 a model change's diagnostics; the Inbox apart from the levels. Every other page is today's. */
-export const V4: DesignSet = { pages: set.pages as DesignSet["pages"], items: set.items as DesignSet["items"] };
+export const V4: DesignSet = { pages: set.pages as unknown as DesignSet["pages"], items: set.items as unknown as DesignSet["items"] };

@@ -25,8 +25,8 @@ QUERYING = G.load("querying")
 SAVED = G.load("saved")
 
 
-def _values(which: str, text: str, w) -> dict:
-    return querying_values(text, w) if which == "querying" else bind(text, w.values)
+def _values(which: str, e: dict, w) -> dict:
+    return querying_values(e["query"], w) if which == "querying" else bind(e["query"], w.values, e.get("page"))
 
 
 CASES = [("querying", e, G.ident(e, i)) for i, e in enumerate(QUERYING)] + \
@@ -35,7 +35,7 @@ CASES = [("querying", e, G.ident(e, i)) for i, e in enumerate(QUERYING)] + \
 
 @pytest.mark.parametrize("which, e", [pytest.param(w, e, id=f"{w}-{i}") for w, e, i in CASES])
 def test_a_query_answers_as_its_golden(story1, which, e):
-    got = outcome(e["query"], story1, _values(which, e["query"], story1), written=True)
+    got = outcome(e["query"], story1, _values(which, e, story1), written=True)
     if not is_current() and e["query"] in known.ALGEBRA_GOLDENS:
         pytest.xfail(known.ALGEBRA_GOLDENS[e["query"]])
     how, why = G.judged(e, got, is_current())
@@ -59,7 +59,7 @@ def _rewrite_cases():
 @pytest.mark.parametrize("which, e", _rewrite_cases())
 def test_its_rewrite_answers_the_same(story1, which, e):
     """The migration's rewrite keeps the answer: a query in the new words answers what the old words did (16)."""
-    got = outcome(e["rewrite"], story1, _values(which, e["query"], story1))
+    got = outcome(e["rewrite"], story1, _values(which, e, story1))
     if not is_current() and any("focus" in r for r in e["rules"]):
         # a singular read through its focus (7.2, 16): the same rows, ids and series; the answer's part count is the
         # submodel's (as goal X | crossings always said), where the old where kept the one part (known.FOCUS_PARTS)

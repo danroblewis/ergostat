@@ -9,4 +9,4 @@ import set from "./v5.json";
    (decisions only), Diagrams (the stock-and-flow chain, each stock's level drawn under it: C9's spark: level), and the
    page of an unexplained-events item (its loop with where it is now, its response with its stays and its loop's runs
    on one time axis, its attempts, the reviewer's findings, the session, its draft); every other page is today's. */
-export const V5: DesignSet = { pages: set.pages as DesignSet["pages"], items: set.items as DesignSet["items"] };
+export const V5: DesignSet = { pages: set.pages as unknown as DesignSet["pages"], items: set.items as unknown as DesignSet["items"] };

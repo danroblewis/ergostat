@@ -47,15 +47,67 @@ def saved() -> dict[str, list[str]]:
     return {q: sorted(v) for q, v in sorted(out.items())}
 
 
-def bind(text: str, values: dict) -> dict:
-    """The page's words for one saved query on Story 1: ``$row`` is what the query's step takes (a goal after ``goal``,
-    a part id after ``where id =`` or ``keep``)."""
+# a design's page (designs/*.json: pages > NAME, items > PROJECTION, lists > PROJECTION) as the page kind its $slice is
+# read on (``page_of``), and the projections an item page of Story 1 is drawn for (the item its address names)
+def page_of(source: str) -> str | None:
+    """The page a saved query is drawn on, from its place (``FILE: pages > goal > panels > ...``): ``goal``, ``item``,
+    ``item:ergostat.inbox`` (an item page of that projection), ``projection:ergostat.ladder``; None outside a design."""
+    if "/designs/" not in source or ": " not in source:
+        return None
+    path = source.split(": ", 1)[1].split(" > ")
+    if len(path) < 2:
+        return None
+    sect, name = path[0], path[1]
+    return name if sect == "pages" else f"item:{name}" if sect == "items" else f"projection:{name}" if sect == "lists" \
+        else None
+
+
+def pages_of(sources: list[str]) -> list[str | None]:
+    """The distinct pages a saved query is drawn on (a ``$slice`` query is one golden a page: its slice is the page's)."""
+    return sorted({page_of(s) for s in sources}, key=lambda x: x or "")
+
+
+def slice_on(page: str | None, values: dict) -> tuple[str | None, dict]:
+    """``$slice`` on ``page`` of Story 1, as the browser binds it at the top level (modelquery/slices.py ``slice_of``),
+    and the page's words that go with it (an item page's item)."""
+    from ergostat.modelquery.slices import slice_of
     v = dict(values)
+    kind, _, of = (page or "overview").partition(":")
+    if kind in ("goals", "agents"):
+        r = {"kind": "dashboard", "name": kind}
+    elif kind in ("goal", "agent"):
+        r = {"kind": kind, "name": v.get(kind)}
+    elif kind == "projection":
+        v["projection"] = of or v.get("projection")
+        r = {"kind": "projection", "name": v["projection"]}
+    elif kind in ("item", "session"):
+        if kind == "session":
+            v["item"] = v.get("session")
+        if of:
+            from .worlds import ENTRY
+            v["projection"] = of
+            v["item"] = {"ergostat.inbox": ENTRY}.get(of) or v.get(f"item:{of}") or v.get("item")
+        r = {"kind": "item", "id": v.get("item")}
+    else:
+        r = {"kind": "system"}
+    return slice_of(r), v
+
+
+def bind(text: str, values: dict, page: str | None = None) -> dict:
+    """The page's words for one saved query on Story 1: ``$row`` is what the query's step takes (a goal after ``goal``,
+    a part id after ``where id =`` or ``keep``); ``$slice`` the slice of the page it is drawn on (``page``)."""
+    v = dict(values)
+    if page is not None or "$slice" in text:          # (the page's words: an item page's item, a list's projection)
+        got, v = slice_on(page, v)
+        if "$slice" in text:
+            v["slice"] = got
     if re.search(r"\b(asked|answered|subject)\b", text):     # (an Inbox entry's page: its item is the entry)
         from .worlds import ENTRY
         v["item"] = ENTRY
     if "goal $row" in text:
         v["row"] = "tasks-running-held"
+    elif re.search(r"keep \$row \| (show name, title|moves|states)", text):     # (a projection's row: the overview's)
+        v["row"] = "projection.task"
     elif "keep $row" in text:
         v["row"] = "block.stopper"
     elif "$row" in text:

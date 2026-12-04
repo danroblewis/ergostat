@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from collections import Counter
@@ -44,8 +45,11 @@ def querying_values(text: str, w) -> dict:
 CLOCKED = ("series",)          # which series have readings in the window depends on when it is read: never golden
 
 
+_CLOCK = re.compile(r"\(\d\d:\d\d\)")      # a time of day said in words ("stopped (10:09)"): the clock's, never golden
+
+
 def _stable(a: dict, b: dict) -> tuple[dict, list[str]]:
-    keep = {k: v for k, v in a.items() if b.get(k) == v and k not in CLOCKED}
+    keep = {k: v for k, v in a.items() if b.get(k) == v and k not in CLOCKED and not _CLOCK.search(json.dumps(v, default=str))}
     return keep, sorted(k for k in a if k not in keep)
 
 
@@ -59,7 +63,7 @@ def _round_trip(new: str, today: dict, w, values: dict) -> str:
 
 
 def record(entries: list[dict], values_of) -> list[dict]:
-    """Answer each entry's ``query`` on two builds; fill ``today``, ``unstable``, ``rewrite``, ``rules``, the verdict
+    """Answer each entry's ``query`` on two builds (``values_of(entry, world)``: the page's words); fill ``today``, ``unstable``, ``rewrite``, ``rules``, the verdict
     and ``rewrite_today``."""
     from . import migration, spelling, worlds
     from .adapter import outcome
@@ -67,13 +71,13 @@ def record(entries: list[dict], values_of) -> list[dict]:
     w2 = worlds.story1_world(Path(tempfile.mkdtemp(prefix="algebra-b-")))
     for e in entries:
         q = e["query"]
-        a = outcome(q, w1, values_of(q, w1), written=True)
-        b = outcome(q, w2, values_of(q, w2), written=True)
+        a = outcome(q, w1, values_of(e, w1), written=True)
+        b = outcome(q, w2, values_of(e, w2), written=True)
         e["today"], e["unstable"] = _stable(a, b)
         new, rules = spelling.rewrite(q)
         e["rewrite"], e["rules"] = new, rules
         e.update(migration.verdict(q))
-        e["rewrite_today"] = "same" if new == q else _round_trip(new, e["today"], w1, values_of(q, w1))
+        e["rewrite_today"] = "same" if new == q else _round_trip(new, e["today"], w1, values_of(e, w1))
     return entries
 
 
@@ -82,15 +86,17 @@ def main(which: str) -> None:
     GOLDENS.mkdir(exist_ok=True)
     if which in ("querying", "all"):
         es = [{"query": q, "kind": k} for q, k in querying_queries()]
-        record(es, querying_values)
+        record(es, lambda e, w: querying_values(e["query"], w))
         (GOLDENS / "querying.json").write_text(json.dumps(
             {"about": "docs/QUERYING.md's queries on Story 1 (held=True), as today's engine answers them; "
                       "written by python -m tests.model_algebra.record querying", "queries": es},
             indent=1, ensure_ascii=False) + "\n")
     if which in ("saved", "all"):
-        from .saved import bind, saved
-        es = [{"query": q, "sources": src} for q, src in saved().items()]
-        record(es, lambda q, w: bind(q, w.values))
+        from .saved import bind, pages_of, saved
+        # (a $slice query is one golden a page it is drawn on: its slice is that page's)
+        es = [{"query": q, "sources": src, **({"page": pg} if pg else {})}
+              for q, src in saved().items() for pg in (pages_of(src) if "$slice" in q else pages_of(src)[:1])]
+        record(es, lambda e, w: bind(e["query"], w.values, e.get("page")))
         (GOLDENS / "saved.json").write_text(json.dumps(
             {"about": "every saved model query (tests/model_algebra/saved.py) on Story 1 (held=True), as today's "
                       "engine answers it, with its rewrite in the new words; written by "

@@ -28,6 +28,10 @@ def story1_world(dest: Path) -> World:
     from .adapter import run
     runs = run("all | goal tasks-running-held | runs | as table", w, written=True)["rows"]
     w.values["run"] = max(runs, key=lambda r: r[2])[0]          # (the latest run: its id is the record's own)
+    for projection in ("ergostat.unexplained", "ergostat.model-change", "ergostat.run"):   # (an item page of each: its first)
+        got = run(f"all | projection {projection} | items | sort id | first 1 | as table", w, written=True)["rows"]
+        if got:
+            w.values[f"item:{projection}"] = got[0][0]
     return w
 
 

@@ -8,4 +8,4 @@ import set from "./v1.json";
    flows, its events, its runs and sessions, what it records, its daemon), a session's (its head and Transcript), a
    projection's (its schema, its kinds of event and fold rules, its objects in each state), the Inbox, Diagrams, and
    the item pages of ergostat.unexplained and ergostat.model-change; every other page is today's. */
-export const V1: DesignSet = { pages: set.pages as DesignSet["pages"], items: set.items as DesignSet["items"] };
+export const V1: DesignSet = { pages: set.pages as unknown as DesignSet["pages"], items: set.items as unknown as DesignSet["items"] };
