@@ -19,9 +19,9 @@ import { recordRan } from "../../lib/use";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 import { Canvas, type Changing } from "./Canvas";
-import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, slicePanels, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
-import { KeepLine, SectionHandle, type Kept } from "./KeepLine";
-import { isPlan, ONE_RENDERING, SliceView } from "./SliceView";
+import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
+import { KeepLine, type Kept } from "./KeepLine";
+import { isPlan, ONE_RENDERING, SliceView, type ArrangedSection } from "./SliceView";
 
 /* The Query page (/query, /SYSTEM/query; docs/stories/02-query-page.md, the owner's 2026-11-30): one panel built
    without its dashboard, like an explorer. A source (the model query first, SQL, PromQL, the record's events), its
@@ -242,6 +242,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   const named = source === "model" ? kindOfQuery({ model: text }) : undefined;
   const asWord = source === "model" ? /\|\s*as\s+([a-z-]+)\s*$/.exec(text.replace(/#[^\n]*/g, "").trim())?.[1] : undefined;
   const kindWords = `drawn by ${(KINDS[kind]?.label || kind).replace(/\s*\(.*\)$/, "")}${named === kind && asWord ? `, from as ${asWord}` : source === "model" ? "" : `, its kind: ${kind}`}`;
+  // a bare slice's sections as the slice view arranges them (its order and each one's place): what is kept of it
+  const [arranged, setArranged] = useState<ArrangedSection[]>([]);
   const sliceAnswer = !!slice;                       // (a bare slice's or a fork's plan: story 11's SliceView)
   // a kind chosen that the query's `as` does not name: `as KIND` written into the query, the one place it is chosen
   const onKindChosen = (k: string) => {
@@ -329,12 +331,11 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
         </p>
       </fieldset>
 
-      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText}
-        // (story 12's handle on each section's heading: that section dragged onto the dashboard below)
-        handle={(sec, label) => <SectionHandle label={label} make={() => {
-          const p = sectionPanel(sec, text, system);
-          return p ? [p] : [];
-        }} />} /> : <>
+      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText} arrange onArranged={setArranged}
+        // (each section's handle moves it on the slice's grid; let go over the dashboard below, story 12's canvas, it is
+        //  put there, at its place's size)
+        out={{ open: !!choice, drag: (a, e) => drag.drag(() => arrangedPanels([a], text, system), e),
+          put: (a) => drag.put(arrangedPanels([a], text, system)) }} /> : <>
       <div className="query-answer-row">
         <div className="query-answer" data-testid="query-answer">
           {empty ? <span className="muted small">Write a query and run it.</span>
@@ -365,7 +366,8 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
       </section>
       </>}
       {!empty && !result?.error && (sliceAnswer
-        ? <WholeSlice answer={result} text={text} system={system} open={!!choice} />
+        ? <WholeSlice panels={arrangedPanels(arranged, text, system)} open={!!choice}
+            onKeep={(ps) => { setHint(undefined); setQueued(ps); openCanvas({ kind: "new" }); }} />
         : !cant && <KeepLine kept={keptNow} setKept={(k) => setKept({ ...k, for: keyNow, sized: kept.sized || k.size !== keptNow.size })} kindWords={kindWords}
             takesEmpty={!!schema?.draw && "empty" in (schema.draw as object)} make={keptPanel} query={text} canvasOpen={!!choice} />)}
 
@@ -420,22 +422,33 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
   );
 }
 
-/** A bare slice's answer (story 11): no keep line, as a panel draws one rendering (D6); the whole slice dragged on
- *  instead, one panel a section that has data, in its order (Q7). Each section's own handle is story 11's heading's
- *  (SectionHandle). */
-function WholeSlice({ answer, text, system, open }: { answer: unknown; text: string; system: string; open: boolean }) {
+/** A bare slice's sections as panels, in the order and at the places the slice view arranged them (each its query as
+ *  its section asked it, named for the slice and what it shows: building.ts sectionPanel). */
+function arrangedPanels(xs: ArrangedSection[], text: string, system: string): PanelDef[] {
+  return xs.flatMap(({ s, cell }) => {
+    const p = sectionPanel(s, text, system);
+    return p ? [{ ...p, size: cell.size, ...(cell.tall ? { tall: true } : {}), ...(cell.fit ? { fit: true } : {}) } as PanelDef] : [];
+  });
+}
+
+/** A bare slice's answer (story 11): no keep line, as a panel draws one rendering (D6); the whole slice kept instead,
+ *  one panel a section that has something to draw, in the order and at the places it is arranged in: dragged onto
+ *  the dashboard below, put at its end, or Keep as a dashboard (a new one below, with them on it, to name and Save).
+ *  Each section's own handle is the slice view's. */
+function WholeSlice({ panels, open, onKeep }: { panels: PanelDef[]; open: boolean; onKeep: (ps: PanelDef[]) => void }) {
   const drag = useContext(CanvasDragContext);
-  const make = () => slicePanels(answer, text, system);
-  const n = make().length;
+  const n = panels.length;
   if (!drag || !n) return null;
   return (
     <div className="query-keep" role="group" aria-label="Keep the whole slice" data-testid="keep-slice">
       <div className="query-keep-row">
         <button type="button" className="dash-grab" aria-label="Drag the whole slice onto the dashboard" disabled={!open}
           title={open ? "Drag every section onto the dashboard below, a panel each" : "Open a dashboard below, then drag it there"}
-          onPointerDown={(e) => drag.drag(make, e)}>⠿</button>
-        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each</span>
-        <Button onClick={() => drag.put(make())}>Put them all on the dashboard</Button>
+          onPointerDown={(e) => drag.drag(() => panels, e)}>⠿</button>
+        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each, as arranged</span>
+        <Button onClick={() => onKeep(panels)}
+          title="A new dashboard below with every section on it, in this order at these sizes: name it and Save">Keep as a dashboard</Button>
+        <Button onClick={() => drag.put(panels)}>Put them all on the dashboard</Button>
       </div>
     </div>
   );

@@ -129,9 +129,3 @@ export function sectionPanel(x: { section?: unknown; query?: unknown; projection
     : SECTION_WORDS[String(x.section)] || String(x.section || "a part of it");
   return { panel: kind, title: `${focusOf(slice, system)}: ${what}`, query: { model }, size: sizeOfKind(kind) };
 }
-
-/** A whole bare slice (story 11's answer: `{shape: "slice", sections}`) as one panel a section, in its order (Q7). */
-export function slicePanels(answer: unknown, slice: string, system: string): PanelDef[] {
-  const secs = answer && typeof answer === "object" ? (answer as { sections?: unknown }).sections : undefined;
-  return Array.isArray(secs) ? secs.map((x) => sectionPanel(x, slice, system)).filter((d): d is PanelDef => !!d) : [];
-}

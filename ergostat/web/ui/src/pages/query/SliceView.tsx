@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
+  type ReactNode } from "react";
 import { Button } from "../../components/ui";
+import { dropAt, nearestTall, nearestWidth, WIDTH_WORDS, WIDTHS } from "../../lib/arrange";
 import { PanelBox } from "../../components/panels/PanelBox";
 import type { PanelDef } from "../../components/panels/types";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
 import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
+import { arranged, readArrangement, shapeOf, writeArrangement, type Arrangement, type Cell, type Measure } from "./sliceLayout";
 
 /* The slice view of the Query page (docs/stories/11-the-whole-slice-on-the-query-page.md; the model algebra's 12):
    a query that ends in a slice and says no `as`, or ends in a fork `as (…)`, drawn whole. The engine answers its plan
@@ -18,7 +21,14 @@ import config from "../../lib/designs/slice-view.json";
    and the step that keeps it alone: a click puts that query in the box and runs it), its count line (the engine's
    words for what was cut) and its narrowing steps, written as the query text they add. A click on a step adds it to
    the query and runs it, exactly as typing it and pressing ⌘↵ would; typing it, with the box's completion, is the
-   main path (the owner, 2026-12-03). So the page never holds a state its text does not say. */
+   main path (the owner, 2026-12-03). So the page never holds a state its text does not say.
+
+   The sections stand on the dashboard's grid (.panel-grid, twelve columns; the owner, 2026-12-04), each at a place
+   sliceLayout.ts guesses from what it draws (its rules are said there). On the Query page (`arrange`) the viewer moves
+   a section by its handle ⠿ and resizes it by its right and bottom edges, as on a dashboard being edited but always,
+   and with nothing to save: the arrangement is remembered in their browser by the query's shape, and Reset layout
+   forgets it. The same handle, while a dashboard is open below (story 12's canvas), puts the section there when it is
+   let go over it. */
 
 export type Section = { section: string; query: string; heading: string | null; keep: string; narrow: string[];
   ask: string; projection?: string; projections?: number };
@@ -53,18 +63,75 @@ function defOf(s: Section, i: number, fork: boolean, bind: Record<string, string
     query: { model: s.query, bare: s.ask, system: "$system" }, ...(d.draw ? { draw: d.draw } : {}) } as PanelDef, bind);
 }
 
+
 /** A section's name in the index and over it: its word, an Items section's projection, a fork's member as written. */
 const nameOf = (s: { section: string; projection?: string }, fork: boolean) =>
   fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : WORDS[s.section] || s.section;
 const anchor = (i: number) => `slice-section-${i}`;
 
-/** What is drawn at a section heading's start (the Query page's: story 12's drag handle). */
-export type Handle = (s: Section, label: string) => ReactNode;
+/** Each section's key, which its place is remembered by: its section (an Items section's projection with it), or a
+ *  fork's member as written; a second of the same numbered. */
+function keysOf(plan: Plan): string[] {
+  const seen = new Map<string, number>();
+  return plan.sections.map((s) => {
+    const k = plan.shape === "fork" ? s.section : s.projection ? `${s.section}:${s.projection}` : s.section;
+    const n = seen.get(k) || 0;
+    seen.set(k, n + 1);
+    return n ? `${k}#${n + 1}` : k;
+  });
+}
 
-export function SliceView({ plan, text, bind, onRun, handle }: { plan: Plan; text: string; bind: Record<string, string>;
-  handle?: Handle;
+const FORMS: Record<string, Measure["form"]> = { diagram: "diagram", table: "table", "time-chart": "series", log: "log", stat: "stat" };
+
+/** What a section draws, from its panel's kind and (once here) its answer. */
+function measureOf(def: PanelDef, r?: Result): Measure {
+  const form = FORMS[def.panel] || "table";
+  if (!r || r.error) return { form };
+  const a = r as Record<string, any>;
+  const n = form === "diagram" ? a.nodes?.length : form === "series" ? a.series?.length : form === "log" ? a.events?.length
+    : Array.isArray(a.rows) ? a.rows.length : undefined;
+  return typeof n === "number" ? { form, n } : { form };
+}
+
+/** A section as it is arranged: the plan's section and its place on the grid. */
+export type ArrangedSection = { s: Section; cell: Cell };
+
+/** What the Query page does with a section beyond the slice view (story 12's canvas): its handle, let go over the
+ *  dashboard below while one is open, puts it there; Enter on it puts it at that dashboard's end. */
+export interface Out {
+  open: boolean;
+  drag: (a: ArrangedSection, e: ReactPointerEvent<HTMLElement>) => void;
+  put: (a: ArrangedSection) => void;
+}
+
+/** Follows the pointer from `e` until it is let go: `move` on each step, `done` at the end (false: cancelled). */
+function follow(e: ReactPointerEvent<HTMLElement>, move: (ev: PointerEvent) => void, done: (ok: boolean) => void) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const el = e.currentTarget;
+  el.setPointerCapture?.(e.pointerId);
+  const end = (ok: boolean) => () => {
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", cancelled);
+    done(ok);
+  };
+  const up = end(true), cancelled = end(false);
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", cancelled);
+}
+
+export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArranged }: { plan: Plan; text: string;
+  bind: Record<string, string>;
   /** the query put in the box and run (a heading's or a narrowing step's): the address changes, Back returns */
-  onRun: (q: string) => void }) {
+  onRun: (q: string) => void;
+  /** the sections moved and resized by the viewer, remembered by the query's shape (the Query page; not the panel
+   *  editor's preview, which draws the first arrangement) */
+  arrange?: boolean;
+  out?: Out;
+  /** the arrangement drawn, its sections with something to draw in order, each time it changes */
+  onArranged?: (a: ArrangedSection[]) => void }) {
   const fork = plan.shape === "fork";
   // when each section's answer came, from the plan's arrival: "first drawn 140 ms · all 690 ms"
   const t0 = useRef(performance.now());
@@ -73,12 +140,104 @@ export function SliceView({ plan, text, bind, onRun, handle }: { plan: Plan; tex
   useEffect(() => { t0.current = performance.now(); setCame({}); }, [key]);
   const arrived = (i: number) => setCame((c) => (i in c ? c : { ...c, [i]: Math.round(performance.now() - t0.current) }));
   const [empty, setEmpty] = useState<Record<number, string>>({});
-  useEffect(() => setEmpty({}), [key]);
+  const [measures, setMeasures] = useState<Record<string, Measure>>({});
+  useEffect(() => { setEmpty({}); setMeasures({}); }, [key]);
   const times = Object.values(came);
   const items = plan.sections.filter((s) => s.section === "items");
   const shownIndex = plan.sections.flatMap((s, i) => (s.section === "items" && s !== items[0] ? [] : [[s, i] as const]));
   const parts = plan.parts ?? null;
   const of = plan.of_parts ?? null;
+
+  // the grid: the first arrangement, or the viewer's for this query's shape
+  const keys = useMemo(() => keysOf(plan), [plan]);
+  const shape = shapeOf(text);
+  const [own, setOwn] = useState<Arrangement | null>(() => (arrange ? readArrangement(shape) : null));
+  useEffect(() => { setOwn(arrange ? readArrangement(shape) : null); }, [shape, arrange]);
+  const drawnKeys = keys.filter((_, i) => !empty[i]);
+  const { order, cells } = arranged(drawnKeys, measures, own);
+  const byKey = new Map(keys.map((k, i) => [k, i]));
+  const keep = (a: Arrangement) => { setOwn(a); writeArrangement(shape, a); };
+  const reset = () => { setOwn(null); writeArrangement(shape, null); };
+  const told = JSON.stringify(order.map((k) => [k, cells[k]]));
+  useEffect(() => {
+    onArranged?.(order.map((k) => ({ s: plan.sections[byKey.get(k)!], cell: cells[k] })));
+  }, [told, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const grid = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState<CSSProperties | null>(null);
+  const [said, setSaid] = useState("");
+  const boxOf = (k: string) => grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null;
+  const changed = (o: string[], c: Record<string, Cell>, words: string) => { keep({ order: o, cells: c }); setSaid(words); };
+  const label = (k: string) => nameOf(plan.sections[byKey.get(k)!], fork);
+  const sizeWords = (k: string, c: Cell) => `${label(k)}: ${WIDTH_WORDS[c.size]}${c.tall ? ", taller" : c.fit ? ", as tall as it draws" : ""}`;
+  /** The section moved to just before `before` (null: the end). */
+  const placedAt = (k: string, before: string | null) => {
+    const rest = order.filter((x) => x !== k);
+    const at = before == null ? rest.length : rest.indexOf(before);
+    return at < 0 ? order : [...rest.slice(0, at), k, ...rest.slice(at)];
+  };
+  const grab = (k: string) => (e: ReactPointerEvent<HTMLElement>) => {
+    if (out?.open) out.drag({ s: plan.sections[byKey.get(k)!], cell: cells[k] }, e);   // (let go over the dashboard below: put there)
+    let to: string | null | undefined;
+    follow(e, (ev) => {
+      const g = grid.current?.getBoundingClientRect();
+      const inside = !!g && ev.clientX >= g.left - 16 && ev.clientX <= g.right + 16 && ev.clientY >= g.top - 16 && ev.clientY <= g.bottom + 16;
+      const rects = order.filter((x) => x !== k).map((x) => ({ id: x, r: boxOf(x)?.getBoundingClientRect() }))
+        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
+      const got = inside && g ? dropAt(ev.clientX, ev.clientY, rects) : null;
+      if (!got || !g) { to = undefined; setDrop(null); return; }
+      to = got.before;
+      const gap = parseFloat(getComputedStyle(grid.current!).columnGap) || 0;
+      setDrop({ left: got.line.x - g.left + (got.after ? gap / 2 : -gap / 2), top: got.line.top - g.top, height: got.line.height });
+    }, (ok) => {
+      setDrop(null);
+      if (!ok || to === undefined) return;
+      const o = placedAt(k, to);
+      changed(o, cells, `${label(k)}: ${o.indexOf(k) + 1} of ${o.length}`);
+    });
+  };
+  const stretch = (k: string, axis: "x" | "y") => (e: ReactPointerEvent<HTMLElement>) => {
+    const box = boxOf(k), g = grid.current;
+    if (!box || !g) return;
+    const panel = box.querySelector<HTMLElement>(".panel") ?? box;
+    const h0 = panel.getBoundingClientRect().height, y0 = e.clientY, c0 = cells[k];
+    let c = c0;
+    follow(e, (ev) => {
+      if (axis === "x") {
+        const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
+        const size = nearestWidth(ev.clientX - box.getBoundingClientRect().left, g.clientWidth, gap);
+        c = { ...c, size };
+      } else {
+        const { fit: _f, tall: _t, ...rest } = c0;
+        c = nearestTall(h0 + ev.clientY - y0, h0, !!c0.tall) ? { ...rest, tall: true } : rest;
+      }
+      if (JSON.stringify(c) !== JSON.stringify(cells[k])) keep({ order, cells: { ...cells, [k]: c } });
+    }, () => setSaid(sizeWords(k, c)));
+  };
+  // the keyboard's way: arrows earlier or later; shift and arrows narrower, wider, shorter, taller
+  const keyed = (k: string) => (e: KeyboardEvent<HTMLElement>) => {
+    const by = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+    if (!by) return;
+    e.preventDefault();
+    const c = cells[k];
+    if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      const w = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, WIDTHS.indexOf(c.size) + by))];
+      const n = { ...c, size: w };
+      changed(order, { ...cells, [k]: n }, sizeWords(k, n));
+    } else if (e.shiftKey) {
+      const { fit: _f, tall: _t, ...rest } = c;
+      const n: Cell = by > 0 ? { ...rest, tall: true } : rest;
+      changed(order, { ...cells, [k]: n }, sizeWords(k, n));
+    } else {
+      const i = order.indexOf(k), j = Math.max(0, Math.min(order.length - 1, i + by));
+      if (i === j) return;
+      const o = order.filter((x) => x !== k);
+      o.splice(j, 0, k);
+      changed(o, cells, `${label(k)}: ${j + 1} of ${o.length}`);
+    }
+  };
+
+  const hiddenKeys = keys.filter((_, i) => empty[i]);
   return (
     <div className="slice-view" data-testid="slice-view">
       <p className="slice-line small" data-testid="slice-line">
@@ -100,34 +259,67 @@ export function SliceView({ plan, text, bind, onRun, handle }: { plan: Plan; tex
       <p className="muted small slice-times" data-testid="slice-times">
         {times.length ? `first drawn ${Math.min(...times)} ms` : "asking each section…"}
         {times.length === plan.sections.length && times.length ? ` · all ${Math.max(...times)} ms` : ""}
+        {arrange && (own
+          ? <>{" · "}arranged by you, remembered in this browser for queries of this shape{" "}
+            <Button variant="ghost" className="slice-reset" onClick={() => { reset(); setSaid("The first arrangement again"); }}
+              title="Forget your arrangement: the sections are laid out by what each draws again">Reset layout</Button></>
+          : <>{" · "}laid out by what each draws: drag ⠿ to move a section, its right or bottom edge to resize it</>)}
+        {said && <span className="sr-only" role="status">{said}</span>}
       </p>
-      {plan.sections.map((s, i) => (
-        <SectionFrame key={`${i}:${s.query}`} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun} handle={handle}
-          onAnswer={(why) => { arrived(i); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
-      ))}
+      <div ref={grid} className="panel-grid slice-grid" data-testid="slice-grid">
+        {[...order, ...hiddenKeys].map((k) => {
+          const i = byKey.get(k)!;
+          const s = plan.sections[i];
+          const c = cells[k];
+          return (
+            <SectionFrame key={`${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun} cell={c}
+              tools={arrange && c ? <>
+                <button type="button" className="dash-grab" data-testid="section-handle" aria-label={`Arrange ${nameOf(s, fork)}`}
+                  aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Enter"
+                  title={`Drag to move it${out?.open ? "; let go over the dashboard to put it there" : ""}. Arrow keys: earlier or later; shift and arrow keys: narrower, wider, shorter, taller${out ? "; Enter: put it on a dashboard below" : ""}`}
+                  onPointerDown={grab(k)} onKeyDown={keyed(k)}
+                  onClick={(e) => { if (e.detail === 0) out?.put({ s, cell: c }); }}>⠿</button>
+                <span className="dash-edge dash-edge-x" aria-hidden="true" title="Drag to make it narrower or wider" onPointerDown={stretch(k, "x")} />
+                {FORMS[defOf(s, i, fork, bind).panel] !== "diagram" &&
+                  <span className="dash-edge dash-edge-y" aria-hidden="true" title="Drag to make it shorter or taller" onPointerDown={stretch(k, "y")} />}
+              </> : null}
+              onAnswer={(why, m) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
+          );
+        })}
+        {drop && <div className="dash-drop" style={drop} aria-hidden="true" />}
+      </div>
     </div>
   );
 }
 
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
- *  as the text they add, then its panel. The count line is read from the section's own answer (asked as its panel
- *  asks it: the server answers the two once). */
-function SectionFrame({ s, i, fork, text, bind, onRun, onAnswer, handle }: { s: Section; i: number; fork: boolean; text: string;
-  bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null) => void; handle?: Handle }) {
+ *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
+ *  answer (asked as its panel asks it: the server answers the two once). */
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, cell }: { k: string; s: Section; i: number; fork: boolean;
+  text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure) => void;
+  tools: ReactNode; cell?: Cell }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
   const { results } = useComponentAnswers(def);
   const r = results?.[0] as (Result & { cut_line?: string; shape?: string }) | undefined;
   const why = r ? (r.error ? null : emptyOf(r)) : undefined;
   const told = useRef(false);
   useEffect(() => {
-    if (r && !told.current) { told.current = true; onAnswer(why ?? null); }
+    if (r && !told.current) { told.current = true; onAnswer(why ?? null, measureOf(def, r)); }
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
+  // drawn at its place: as tall as it draws, or the taller height (its query and its answer the same)
+  const drawn = useMemo(() => {
+    if (!cell) return def;
+    const { fit: _f, tall: _t, ...rest } = def;
+    return { ...rest, ...(cell.fit ? { fit: true } : {}), ...(cell.tall ? { tall: true } : {}) } as PanelDef;
+  }, [def, cell?.fit, cell?.tall]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = fork ? null : s.heading;
   return (
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
-    <section className="slice-section" id={anchor(i)} data-section={s.section} aria-label={nameOf(s, fork)} hidden={!!why}>
+    <section className={`slice-section panel-${cell?.size || "full"}`} id={anchor(i)} data-section={s.section} data-key={k}
+      data-size={cell?.size} data-tall={cell?.tall ? "" : undefined} data-fit={cell?.fit ? "" : undefined}
+      aria-label={nameOf(s, fork)} hidden={!!why}>
       <div className="slice-head">
-        {handle?.(s, nameOf(s, fork))}
+        {tools}
         <h2 className="slice-title">
           <Button variant="ghost" className="slice-keep" data-testid="slice-heading"
             title={`Keep this one alone, at its own bounds: ${s.keep}`} onClick={() => onRun(s.keep)}>
@@ -152,7 +344,7 @@ function SectionFrame({ s, i, fork, text, bind, onRun, onAnswer, handle }: { s: 
                 onClick={() => onRun(withStep(text, n))}><code>{n}</code></Button>))}
           </span>)}
       </div>
-      {r && !r.error && !why && <PanelBox def={def} />}
+      {r && !r.error && !why && <PanelBox def={drawn} />}
     </section>
   );
 }

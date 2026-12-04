@@ -211,8 +211,13 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     pg = opened(browser, f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
     pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
     pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
+    pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
+                         timeout=WAIT)
+    # (a panel a section that has something to draw, in the slice view's order and at its places)
+    drawn = pg.locator(".slice-section:not([hidden])").evaluate_all("ss => ss.map(s => [s.dataset.section, s.dataset.size])")
+    secs = [s for s in secs if s["section"] in {d for d, _ in drawn}]
     whole = pg.get_by_test_id("keep-slice")
-    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each").wait_for(timeout=WAIT)
+    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each, as arranged").wait_for(timeout=WAIT)
     assert pg.get_by_test_id("keep-line").count() == 0                    # a panel draws one rendering (D6): no keep line
     x, y = beside(pg, "Gamma", after=False)
     drag(pg, whole.get_by_label("Drag the whole slice onto the dashboard"), x, y)
@@ -223,7 +228,9 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     got = saved_desk(p)
     asked = [s["query"].replace("\n| ", " | ") for s in secs]
     assert [g["query"]["model"] for g in got[2:2 + len(secs)]] == asked
-    assert {"name": "Everything: its parts", "query": {"model": f"{BARE} | as table"}, "size": "m"} in got
+    assert [g["size"].split("-")[0] for g in got[2:2 + len(secs)]] == [z for _, z in drawn]   # (size-tall: taller)
+    (parts,) = [g for g in got if g.get("name") == "Everything: its parts"]
+    assert parts["query"] == {"model": f"{BARE} | as table"} and "panel" not in parts and "kind" not in parts
     pg.close()
 
 

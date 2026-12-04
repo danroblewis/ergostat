@@ -6,7 +6,7 @@ draws what docs/proposals/model-algebra.md decides in section 12 (the bare slice
 on the Query page of story 2. The engine already answers it (`answer(..., bare=True)`, modelquery/answer.py
 `slice_view`); only the page is missing.
 
-Tests: tests/test_react_query_slice.py, tests/test_react_component_query.py, tests/test_react_query_canvas.py, tests/test_model_query_process_no_systems.py
+Tests: tests/test_react_query_slice.py, tests/test_react_query_slice_layout.py, tests/test_react_component_query.py, tests/test_react_query_canvas.py, tests/test_model_query_process_no_systems.py
 
 (The page: sections, counts, a narrowing step, a heading's `as`, a fork, the panel buttons; values live, Values off on every diagram, loop state on several loops, `all | as process` on the farm. The panel editor's preview and Save needing an `as`. Story 12's handles on the real sections. G1 to G4 are in tests/model_algebra/test_bare_slice.py.)
 
@@ -294,6 +294,53 @@ sections:
 
 Each is drawn by `PanelBox`, as a dashboard draws a panel, with its query from the plan and `quiet: true`.
 
+## Laid out on the dashboard grid (the owner, 2026-12-04)
+
+The owner, on first use: "Only thing I'd change is to be able to change the width/height of the panels (to a grid),
+and be able to move them around. It would be nice if it had some little algorithm to guess what a nice layout might
+be ... I guess if it could just show them half-width or something I'd be happy." And: the handles (⠿) were there but
+dragging did nothing (story 12's, which acted only while a dashboard was open below).
+
+So the sections stand on the dashboard's grid (`.panel-grid`, twelve columns; a section spans as a panel does, `s` a
+third, `m` half, `l` two thirds, `full`), not in a vertical stack. No new component: each section is still `PanelBox`
+inside the page's section frame; the grid is the one every dashboard is drawn on. The `size:` written in the
+configuration above is replaced by this first arrangement (pages/query/sliceLayout.ts, where the rules are said again):
+
+1. A section that is absent, or answered with nothing to draw, is left out (named in the index, in grey, as before).
+2. A diagram (Dynamics, Control, Process) is full width, or half when it is small (8 parts drawn or fewer).
+3. A table, a series and a log are half width, so two of them stand side by side.
+4. A small one is a third: a table of 3 rows or fewer, a stat.
+5. The rows are filled in 12.2's order, never reordered: a section goes on the row if it fits in what is left of the
+   twelve columns, else a new row begins, and the last section of the row it ends is widened to fill it (a half
+   alone is full width; a third beside a half, two thirds).
+6. Heights by what is drawn: a diagram as tall as its drawing (its own cap, then it pans); a table of 8 rows or fewer
+   as tall as its rows, one of more than 20 the taller height; a log of more than 20 events, and a chart of more
+   than 6 series, the taller height; else the usual. Past its height a section scrolls inside.
+
+Until a section's answer is here it is placed by its kind alone. The rules are deterministic: the same answers, the
+same arrangement. The diagram layout rules (docs/layout-rules.md) are about a drawing's insides and do not apply here.
+
+**Moved and resized, always, with nothing to save.** Each section's handle ⠿ moves it (a hairline where it would go,
+as on a dashboard being edited); its right edge makes it narrower or wider, its bottom edge shorter or taller (both
+seen on hover); from the keyboard, arrows move it earlier or later, shift and arrows resize it. The arrangement is
+remembered in the viewer's browser (localStorage, in try/catch: a convenience, never needed) by the query's shape:
+its start and each step's first word, its values left out, so `all | goal a` and `all | goal b` share one. The line
+over the grid says whether it is laid out by what each draws or arranged by the viewer; **Reset layout** forgets the
+viewer's and draws the first again.
+
+**The handle, and story 12's canvas.** The one handle does both: it always moves the section on the slice's grid, and
+while a dashboard is open below (story 12's canvas) letting it go over that dashboard puts the section there, at its
+place's size (Enter on it puts it at that dashboard's end, as before). Chosen over "a drag opens the canvas" because
+the owner's drag was a move: he expected the section to go where he let it go, on the page he was looking at; opening
+a dashboard on every drag would turn rearranging into building one. Chosen over "handles only while the canvas is
+open" because moving is now always possible, so a handle is always worth showing.
+
+**Keep as a dashboard.** The whole slice's keep line (story 12) says "a panel each, as arranged" and has Keep as a
+dashboard: a new dashboard opens below (story 12's canvas) with every section that has something to draw on it, in the
+arranged order at the arranged widths and heights; the viewer names it and Saves, written in the new form (`name:`,
+its query ending in `as`, `size:` with `-tall` where taller). Drag the whole slice and Put them all on the dashboard
+use the same arrangement.
+
 ## At narrow widths
 
 Under 720 wide every section is already one column. The index wraps to as many lines as it needs. The count line and
@@ -382,6 +429,9 @@ its bounds (`BARE`) and its cache.
   over HTTP: the plan 38 ms, each section 2 to 140 ms (events 940 ms cold).
 - **Page** (pages/query/SliceView.tsx, page code; lib/designs/slice-view.json, configuration): each section an
   existing component through PanelBox, its query the engine's.
+- **On the grid** (2026-12-04; pages/query/sliceLayout.ts): the first arrangement, the viewer's moves and resizes
+  remembered by the query's shape, Reset layout, Keep as a dashboard; story 12's separate section handle
+  (KeepLine.tsx SectionHandle) folded into the slice view's one handle.
 
 ## Reference
 

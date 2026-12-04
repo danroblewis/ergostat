@@ -335,7 +335,7 @@ the page drafter (lib/draftPage.ts, query/pagedrafter.py: its plan, Regenerate, 
 
 - **The keep line** (G2): `pages/query/KeepLine.tsx`. The name is guessed from the query's focus and steps
   (`building.ts` `guessName`), its size follows its kind until chosen in More. A bare slice's answer has the whole
-  slice's handle in its place; a section heading's own handle is `SectionHandle` (story 11's headings put it there).
+  slice's handle in its place; a section's own handle is the slice view's (story 11, 2026-12-04): it moves the section on the slice's grid, and let go over the canvas puts it there.
 - **The canvas** (G3, G4, G5): `pages/query/Canvas.tsx`, `useEditing` with `dragIn`, `putIn`, `replace` (G4's drop
   from outside the grid shares a panel's own drag's placing, `whereAt`). Chosen in the address (`canvas=`): the
   system's Overview, Goals, Agents (each saved at its levels, its slice known), a dashboard it declares, or a new one.

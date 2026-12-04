@@ -85,17 +85,3 @@ export function KeepLine({ kept, setKept, kindWords, takesEmpty, make, query, ca
     </div>
   );
 }
-
-/** The handle on a bare slice's section heading (story 11 draws the sections; this is story 12's hook, row 6): drags
- *  that section onto the canvas as a panel, or (Enter, a click) puts it at the canvas's end. Nothing outside the
- *  Query page. */
-export function SectionHandle({ make, label }: { make: () => PanelDef[]; label: string }) {
-  const canvas = useCanvasDrag();
-  if (!canvas) return null;
-  return (
-    <button type="button" className="dash-grab" aria-label={`Drag ${label} onto the dashboard`} data-testid="section-handle"
-      title="Drag it onto the dashboard below (a click puts it at its end)"
-      onPointerDown={(e) => canvas.drag(make, e)}
-      onClick={(e) => { if (e.detail === 0) canvas.put(make()); }}>⠿</button>
-  );
-}
