@@ -72,12 +72,19 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
     drains = op in ("<=", "<", "==")
     notes = []
     flows: dict = {}
+    extra_stocks: dict = {}
+    extra_params: dict = {}
     for f in inflows + outflows:
         act = spec.actuator_of(f.name)
         if act is not None:
             continue
         body = {("to" if f.target == s.name else "from"): s.name}
-        if f.equation is None:
+        up = _upstream(spec, f, s.name)
+        if up is not None:                         # (a supply line: the stock it drains from kept, its equation as written)
+            body.update(up[0])
+            extra_stocks.update(up[1])
+            extra_params.update(up[2])
+        elif f.equation is None:
             body["rate"] = float(f.rate) if f.rate is not None else 1.0
             if f.rate is None:
                 notes.append(f"{f.name} has no declared rate: taken as 1 an hour (no record is read)")
@@ -88,14 +95,22 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
             body["description"] = f.description
         flows[f.name] = _plain(body)
     vflow = "served" if drains else "supplied"
+    valve = {"person": "reviewer", "ai": "agent", "program": "program"}.get(valve_kind, "valve")
+    into = s.name
+    if extra_stocks and not drains:               # (a supply line: the valve fills it, the model's own flow and valve)
+        into = next(iter(extra_stocks))
+        mf = next((f for f in spec.flows_of(into) if f.target == into and spec.actuator_of(f.name) is not None), None)
+        if mf is not None:
+            vflow, valve = mf.name, spec.actuator_of(mf.name).name
+        notes.append(f"the valve fills {into}, the supply line, which reaches {s.name} through its own flow (the "
+                     f"process has a lag)")
     while vflow in flows:
         vflow += "-2"
-    flows[vflow] = {("from" if drains else "to"): s.name, "description": "the valve's flow"}
-    valve = {"person": "reviewer", "ai": "agent", "program": "program"}.get(valve_kind, "valve")
-    ctl = "desk"
+    flows[vflow] = {("from" if drains else "to"): into, "description": "the valve's flow"}
+    ctl = next((b.name for b in spec.blocks.values() if b.type == "proportional" and b.goal == goal), "desk")
     body_valve: dict = {"type": valve_kind, "out": f"flow.{vflow}", "description": "the valve"}
     if valve_kind == "person":
-        body_valve["ask"] = (f"{'Take from' if drains else 'Add to'} {s.name} at the rate asked (ERGOSTAT_COMMAND, "
+        body_valve["ask"] = (f"{'Take from' if drains else 'Add to'} {into} at the rate asked (ERGOSTAT_COMMAND, "
                              f"{s.unit or 'items'} an hour).")
     elif valve_kind == "ai":
         body_valve["prompt"] = f"Move {s.name} at the rate asked (ERGOSTAT_COMMAND, {s.unit or 'items'} an hour)."
@@ -107,6 +122,7 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
          "stocks": {s.name: _plain({"unit": s.unit or "items", "initial": s.initial if s.initial is not None else 0,
                                     "sensor": {"manual": True}, **({"description": s.description} if s.description else {})})},
          "flows": flows,
+         **({"parameters": extra_params} if extra_params else {}),
          "goals": {goal: _plain({"stock": s.name, "hold": f"{op} {r:g}", "tolerance": g.tolerance or 0,
                                  **({"description": g.description} if g.description else {})})},
          "blocks": {ctl: {"type": "proportional", "goal": goal, "gain": 2, "max": 30, "out": f"block.{valve}",
@@ -115,6 +131,7 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
                     valve: body_valve},
          "test": {"length": human(EVERY * 144), "every": human(EVERY)},
          "reality": {}}
+    d["stocks"].update(extra_stocks)
     _auxiliaries(d, spec)
     from .test import plan_of
     from .file import compile_design
@@ -125,6 +142,29 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
     d["test"]["setpoint"] = {goal: [[_t(a), _plain(v)] for a, v in plan.setpoint]}
     d["test"]["inputs"] = {n: [[_t(a), _plain(v)] for a, v in sch] for n, sch in plan.inputs.items()}
     return d, notes
+
+
+def _upstream(spec, f, stock: str):
+    """An inflow worked out from the stock it drains (``received: stock.on-order / lead-time``, a supply line): its
+    ends, equation and driven-by as written, and that stock and the parameters it names; None for any other flow."""
+    if f.equation is None or f.target != stock or not f.source or f.source not in spec.stocks:
+        return None
+    if any(str(r) != f"stock.{f.source}" for r in f.equation.refs):
+        return None
+    params = {}
+    for name in f.equation.parameters:
+        p = spec.parameters.get(name)
+        if p is None or p.value is None:
+            return None
+        params[name] = _plain({"value": p.value, **({"unit": p.unit} if p.unit else {}),
+                               **({"description": p.description} if getattr(p, "description", "") else {})})
+    up = spec.stocks[f.source]
+    body = {"from": f.source, "equation": f.equation.text,
+            "driven-by": [f"{'-' if f.polarity.get(str(r), 1) < 0 else '+'}{r}" for r in f.driven_by] if f.driven_by
+            else [f"+stock.{f.source}"]}
+    stocks = {f.source: _plain({"unit": up.unit or "items", "initial": up.initial if up.initial is not None else 0,
+                                "sensor": {"manual": True}, **({"description": up.description} if up.description else {})})}
+    return body, stocks, params
 
 
 def _t(seconds: float):

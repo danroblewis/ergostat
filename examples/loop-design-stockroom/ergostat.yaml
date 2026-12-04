@@ -1,0 +1,19 @@
+name: stockroom
+purpose: A stockroom restocked through a slow supply line, to design loops on step by step (docs/proposals/designing-loops-step-by-step.md, examples/loop-design-stockroom/README.md)
+stocks:
+  on-order: {unit: items, initial: 30, sensor: {manual: true}, description: "items ordered and not yet arrived: the supply line"}
+  on-hand: {unit: items, initial: 40, sensor: {manual: true}, description: "items on the shelves"}
+parameters:
+  lead-time: {value: 3, unit: h, description: "how long an order takes to arrive, on average"}
+flows:
+  ordered: {to: on-order, description: "items ordered (the buyer's orders)"}
+  received: {from: on-order, to: on-hand, equation: "stock.on-order / lead-time", driven-by: [+stock.on-order],
+             description: "orders arriving, spread over the lead time (a first-order delay)"}
+  taken: {from: on-hand, rate: 10, description: "items taken off the shelves, about 10 an hour (demand)"}
+goals:
+  in-stock: {stock: on-hand, hold: ">= 30", tolerance: 2, description: "at least 30 on the shelves"}
+blocks:
+  restock: {type: proportional, goal: in-stock, gain: 2, max: 60, out: block.buyer,
+            description: "orders more the further the shelves are under 30"}
+  buyer: {type: person, ask: "Order at the rate restock asks (ERGOSTAT_COMMAND, items an hour).",
+          out: flow.ordered, description: "the buyer (the valve)"}

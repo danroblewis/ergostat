@@ -534,6 +534,9 @@ def readings_key(b: Block, spec: Spec) -> str | None:
     return f"{g.of}.#readings" if g else None
 
 
+SATURATED = 1e-6                       # (an integral's windup: a stock at or under this is empty)
+
+
 class Integral(Builtin):
     """Integral action stepped on a trigger (SPEC §9.2, ``integral``; a goal's ``adapt:``, docs/proposals/goal-types.md):
     once per event of its ``each:`` kind, or per reading of its goal's measure, ``setting += gain × error`` (``scale:
@@ -547,6 +550,7 @@ class Integral(Builtin):
     seen: float | None = None          # the trigger's count at its last look
     last_error: float | None = None
     raw: float | None = None           # (resolution:) the setting before it is rounded: steps smaller than one add up
+    saturated: bool = False            # (windup:) its valve saturated at its last step
 
     def rounded(self, v: float) -> float:
         """``v`` rounded to its ``resolution`` (none: as it is), kept within its ``limits``."""
@@ -611,8 +615,24 @@ class Integral(Builtin):
         log = self.p.get("scale") == "log"
         lim = self.p.get("limits")
         v = self.raw if self.raw is not None else self.out
+        wu = self.p.get("windup")
+        if isinstance(wu, dict):                       # anti-windup: the valve saturated while what it takes from is empty
+            s = get(wu["on"])
+            self.saturated = s is not None and s <= float(wu.get("below") or 0.0) + SATURATED
         for _ in range(steps):
             u = math.log(max(v, 1e-300)) if log else v
+            if isinstance(wu, dict) and self.saturated and abs(e) > band:
+                if wu["mode"] == "clamp":
+                    if float(self.p["gain"]) * e > 0:  # (a step that would raise it: held; one that lowers it is taken)
+                        continue
+                else:                                  # back-calculation: toward what the valve achieves
+                    tr = get(wu["track"])
+                    if tr is not None:
+                        u += float(wu["gain"]) * (float(tr) - u)
+                        v = u
+                        if lim:
+                            v = min(max(v, float(lim[0])), float(lim[1]))
+                        continue
             if abs(e) <= band:
                 if not self.p.get("leak"):
                     return v

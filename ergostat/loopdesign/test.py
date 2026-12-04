@@ -267,6 +267,12 @@ def valve_of(spec, goal: str, stock: str | None = None) -> tuple[str | None, str
             b = spec.actuator_of(f.name)
             if b is not None and not b.builtin:
                 return b.name, f.name
+        for f in spec.flows_of(stock):                     # (a supply line: the valve fills the stock this one drains)
+            up = f.source if f.target == stock and f.equation is not None and f.source in spec.stocks else None
+            for uf in (spec.flows_of(up) if up else ()):
+                b = spec.actuator_of(uf.name)
+                if uf.target == up and b is not None and not b.builtin:
+                    return b.name, uf.name
     lp = spec.loop(goal)
     for a in (lp.actuators if lp else []):
         b = spec.blocks.get(a)

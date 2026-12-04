@@ -6031,7 +6031,7 @@ which.
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `judge: model` (the default): `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e); `judge: intent`: the judge of finished work (section 12i), a program, or a narrow AI when it names a `model`. Not a rule (above) |
-| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
+| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`, `windup`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 | `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
 | `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least`, `each` |
 
@@ -6057,6 +6057,10 @@ goal's error, setpoint − value), or with `scale: log`, `ln setting += gain × 
 poll interval: kept above 0 and moved by a factor). It does not step while |error| is within its `deadband` (its
 goal's `tolerance` when it has none); with `leak` (0 to 1) each step in band moves it that share of the way back to
 `base` (its `start` when none is written): return to base while the goal holds. `limits: [least, most]` clamps it.
+Anti-windup (`windup:`, a prototype of the loop design's round 3, the owner decides): `{clamp: stock.S, below: B}` holds a
+step that would raise it while S is at or under B (0 when not written: the stock its valve takes from is empty, so
+the valve cannot do more than arrives); `{back: stock.S, track: REF, gain: K, below: B}` instead moves it the share K
+of the way back to REF (what the valve achieves, in the setting's units) each such step: back-calculation.
 With `resolution: R` its output is rounded to a multiple of R (1: a whole number of workers), the steps kept
 unrounded inside it so that steps smaller than R add up; it moves, and records a step, only when the rounded value
 does (a leak below 1 on a whole number is no event a reading).

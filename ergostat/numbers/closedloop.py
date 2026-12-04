@@ -390,6 +390,8 @@ class _Control:
                         if x.sensors and all(z.items and z.items.get("measure") in (None, "count") for z in x.sensors.values())}
         self.reads = {str(gl.of) for gl in spec.goals.values()} | {str(r) for b in spec.blocks.values() if b.builtin
                                                                     for r in b.inputs.values() if r.kind in ("stock", "flow", "auxiliary")}
+        self.reads |= {str(r) for b in spec.blocks.values() if isinstance(b.params.get("windup"), dict)
+                       for k in ("on", "track") if (r := b.params["windup"].get(k)) is not None}   # (an integral's anti-windup)
         self.reads -= set(self.settings)                    # a setting's level is the integral's own (G), never the process's
         self.readings = readings_of(spec)
         self.last_read: dict[str, float] = {}
