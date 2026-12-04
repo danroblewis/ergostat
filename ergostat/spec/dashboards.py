@@ -1276,7 +1276,40 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
         got = _panel(c, spec, exists, x, f"{what}.panels[{i}]", m.at("panels"), binds, d.variables)
         if got is not None:
             d.panels.append(got)
+    _off_slice(c, d, _page_of(name, m, binds), what)
     return d
+
+
+def _page_of(name: str, m, binds: tuple) -> str | None:
+    """The page a dashboard is drawn as (its ``page:``, a system's page by its name, a projection's list or item page by
+    the words it binds); None for a dashboard of its own (/d/NAME), whose slice is its system's."""
+    page = m.get("page") if isinstance(m, dict) else None
+    if isinstance(page, str) and page in PAGE_KINDS:
+        return page
+    last = name.rsplit(".", 1)[-1]
+    if last in PAGE_KINDS:
+        return last
+    return "item" if "item" in binds else "projection" if "projection" in binds else None
+
+
+def _off_slice(c, d: Dashboard, page: str | None, what: str) -> None:
+    """A page's panel whose model query is not derived from its page's slice (docs/proposals/model-algebra.md 12.8):
+    a note naming what it reads instead (a page wandering off its topic, or a union not said: write it as one,
+    ``($slice; …) | …``). A panel from ``$slice``, a union holding it, or the page's slice written out says nothing."""
+    if page is None:
+        return
+    from ..modelquery.slices import derivation
+    from .load import Problem
+    for i, p in enumerate(d.panels):
+        q = p.params.get("query")
+        for e in (q if isinstance(q, list) else [q]):
+            if not (isinstance(e, dict) and isinstance(e.get("model"), str)):
+                continue
+            verdict, why = derivation(e["model"], page)
+            if verdict == "off":
+                c.problems.append(Problem("note", f"{what}: panel {p.title or i + 1!r} is not derived from its page's "
+                                          f"slice: {why} (12.8: a union with it is written ($slice; …) | …)",
+                                          p.where or d.where, "off-slice", f"dashboard.{d.name}"))
 
 
 def _is_row(x) -> bool:
@@ -1809,8 +1842,8 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
                  systems) and not any(t.kind == "word" and t.text in ("scope", "in")
                                                                      for t in toks):
         c.__dict__.setdefault("view_starts", []).append((what, w))     # (said once: system_view_note)
-    for t in toks:
-        if t.kind == "var" and t.text not in binds and t.text not in own:
+    for t in toks:      # ($slice: every page's own query, its address's, docs/proposals/model-algebra.md 12.6)
+        if t.kind == "var" and t.text not in binds and t.text not in own and t.text != "slice":
             c.err(f"{what}.query.model: ${t.text} (at character {t.at + 1}) is taken from no address: this page has no "
                   f"word {t.text} and the dashboard no variable {t.text}"
                   + (f" (this page's words: {', '.join(f'${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")

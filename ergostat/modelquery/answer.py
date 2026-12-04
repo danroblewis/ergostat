@@ -1493,9 +1493,39 @@ def _run(st: State, steps: list[Step]) -> None:
         i += 1
 
 
+def _page_slice(a: Asker, q: Query, values: dict) -> State:
+    """``$slice``: the page's query (docs/proposals/model-algebra.md 12.6), its value the page's address
+    (``/tasks/goals/X``, resolved by spec/routes.py) or a query's text; parsed on its own and evaluated first, never
+    spliced into the panel's text, so what follows it reads the slice it is."""
+    v = values.get("slice")
+    if not isinstance(v, str) or not v.strip():
+        raise unbound("slice", q.start.at)
+    text = v
+    if v.startswith("/"):
+        from .slices import slice_of_address
+        text = slice_of_address(a.spec, v)
+        if text is None:
+            raise QueryError(f"$slice: the page's address {v} names nothing here", q.start.at)
+    try:
+        inner = parse(text)
+    except QueryError as e:
+        raise QueryError(f"$slice ({text}) cannot be read: {e.reason}", q.start.at)
+    if not isinstance(inner.start, Group) and inner.start.kind == "var" and inner.start.text == "slice" or any(
+            s.name == "as" or s.name in EXPAND for s in inner.steps):
+        raise QueryError(f"$slice is a page's slice ({text}): a system or all and the steps that narrow it, no "
+                         "conversion and no as", q.start.at)
+    return evaluate(a, inner, {**values, "slice": None, **({"system": values.get("system") or ""}
+                                                             if "$system" in text else {})})
+
+
 def evaluate(a: Asker, q: Query, values: dict) -> State:
     g = graph_of(a.model)
     b = Binding(values)
+    if not isinstance(q.start, Group) and q.start.kind == "var" and q.start.text == "slice":
+        st = _page_slice(a, q, values)               # (the page's query, evaluated first: 12.6)
+        st.text = q.text
+        _run(st, _unfiltered_steps(q.steps, Binding(values)))
+        return st
     if isinstance(q.start, Group):                   # a group at the start: the union of its members (9.1)
         st = A.group_start(a, g, b, q.start, values)
     else:

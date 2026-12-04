@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
@@ -146,6 +146,8 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     : target && "projection" in target ? `projection:${target.projection}` : target && "name" in target ? `dashboard:${target.name}`
     : level ? `page:${level.page}` : "";
   const asker = usePageDraft(location.pathname, place, bind?.system || "", bind || {});
+  // the page's own words, and `$slice`: its address, the query the server resolves it to (docs/proposals/model-algebra.md 12.6)
+  const bound = useMemo(() => ({ ...(bind || {}), slice: bind?.slice ?? location.pathname }), [bind, location.pathname]);
   const aiIds = useRef<Set<string>>(new Set());
   const askedHere = useRef(false);
   const lastAsk = useRef<Asking>({});
@@ -596,10 +598,10 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     editing,
     row,
     // while editing, a quiet panel is drawn too, so it can be moved, changed or removed
-    panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bind)),
+    panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bound)),
     bar: <>{bar}{error && <ErrorNote error={error} />}</>,
     tools,
-    dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bind} onSave={put} onCancel={() => setOpen(null)}
+    dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bound} onSave={put} onCancel={() => setOpen(null)}
       onCopy={(d) => change((ps) => [...ps, { ...d, id: fresh().id }])} />,   // a compiled query, a panel of its own
     begin,
     variables: base?.variables,

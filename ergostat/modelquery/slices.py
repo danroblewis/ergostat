@@ -1,0 +1,127 @@
+"""A page's address as the query its ``$slice`` is (docs/proposals/model-algebra.md 12.6), and whether a panel's query
+is derived from its page's slice (12.8).
+
+- ``slice_of(resolved)``: what an address resolves to (spec/routes.py ``resolve``) as its slice: a system and its
+  overview ``S`` (the top level's ``$system``), its goals ``S | goals``, its agents ``S | blocks``, a goal
+  ``S | goal X``, an agent ``S | block X``, a projection ``S | projection P``, an item ``S | item ID``.
+- ``slice_of_address(spec, path)``: the same from the address itself (``/tasks/goals/tasks-running-held``).
+- ``derivation(text, page)``: how a panel's model query stands to its page's slice: ``derived`` (it starts from
+  ``$slice``), ``union`` (a group at the start holding ``$slice``: a widening said in the query), ``written out``
+  (it starts from what the page's slice is, written in its words: ``$system | goals`` on the goals page, ``all | goal
+  $goal`` on a goal's: ``$slice | …`` says the same) or ``off`` (it reads something else: a page wandering off its
+  topic, or a union not said). ``check`` names the ``off`` ones (12.8).
+
+``$slice`` is a start bound to the page's query, parsed on its own and evaluated first, never spliced into the
+panel's text (answer.py ``evaluate``): its value is the page's address (``/tasks/goals/X``, as the page sends it) or a
+query's text."""
+
+from __future__ import annotations
+
+import re
+
+from .parse import Group, Query, QueryError, parse
+
+_WORD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?\[\]]*\Z")
+# the system's own pages (spec/dashboards.py PAGES) → the step after the system its slice takes
+PAGE_STEP = {"goals": "goals", "agents": "blocks"}
+# a page of one thing → the singular its slice ends in, and the page's word it names
+ONE = {"goal": ("goal", "goal"), "agent": ("block", "agent"), "projection": ("projection", "projection"),
+       "item": ("item", "item"), "session": ("item", "session")}
+
+
+def _name(v: str) -> str:
+    from .parse import STEPS
+    return v if _WORD.match(v) and v not in STEPS and v != "all" else "'" + v.replace("'", "''") + "'"
+
+
+def slice_of(r: dict | None) -> str | None:
+    """A resolved address (spec/routes.py ``resolve``) as its page's slice; None for nothing there."""
+    if not r:
+        return None
+    s = _name(r.get("scope") or "") if r.get("scope") else ""
+    start = s or "$system"
+    kind = r.get("kind")
+    if kind == "system":
+        return start
+    if kind == "dashboard":
+        if r.get("projection"):
+            return f"{start} | projection {_name(r['projection'])}"
+        step = PAGE_STEP.get(str(r.get("name", "")).rsplit(".", 1)[-1])
+        return f"{start} | {step}" if step else start
+    if kind in ("goal", "agent", "projection", "item"):
+        word = ONE[kind][0]
+        name = r.get("id") if kind == "item" else r.get("name")
+        return f"{s or 'all'} | {word} {_name(str(name))}"
+    return None
+
+
+def slice_of_address(spec, path: str) -> str | None:
+    """An address's page as its ``$slice``'s query (12.6): ``/tasks/goals/X`` → ``tasks | goal X``. None when it
+    resolves to nothing (or is the server's own)."""
+    from ..spec.routes import kept_table, resolve
+    try:
+        return slice_of(resolve(kept_table(spec), path))
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+def page_slice(page: str) -> str:
+    """The slice of a page of a kind, written with the page's words (``$system``, ``$goal`` ...), as a design's page
+    is drawn for any system or thing: the form ``written out`` is compared with."""
+    if page in ONE:
+        word, w = ONE[page]
+        return f"$system | {word} ${w}"
+    step = PAGE_STEP.get(page)
+    return f"$system | {step}" if step else "$system"
+
+
+def _steps_text(text: str, q: Query) -> list[str]:
+    return [" ".join(text[s.at[0]:s.at[1]].split()) for s in q.steps]
+
+
+def _same_start(a: Query, b: Query) -> bool:
+    """Two starts the same page reads alike: the same word or variable, ``all`` and ``$system`` alike (a page of one
+    thing names it wherever it is)."""
+    def key(v):
+        return "$system" if v.kind == "var" and v.text == "system" or v.kind == "word" and v.text == "all" else \
+            (v.kind, v.text)
+    return not isinstance(a.start, Group) and not isinstance(b.start, Group) and key(a.start) == key(b.start)
+
+
+def derivation(text: str, page: str) -> tuple[str, str]:
+    """``(verdict, why)``: how a panel's model query stands to its page's slice (12.8): ``derived``, ``union``,
+    ``written out`` or ``off`` (see the module). ``page``: the page's kind (overview, goals, agents, goal, agent,
+    projection, item, session; anything else reads as a system's page). A query that cannot be read is ``off``."""
+    try:
+        q = parse(text)
+    except QueryError as e:
+        return "off", f"it cannot be read: {e.reason}"
+    if isinstance(q.start, Group):
+        if any(not isinstance(m.start, Group) and m.start.kind == "var" and m.start.text == "slice"
+               for m in q.start.members):
+            return "union", "a group at the start holding $slice: a union, said"
+        return "off", "a group at the start without $slice: a union of other slices, not of its page's"
+    if q.start.kind == "var" and q.start.text == "slice":
+        return "derived", "it starts from $slice"
+    want = page_slice(page)
+    w = parse(want)
+    from .migrate import migrate
+    new = migrate(text).new
+    # (the same slice in other words: a singular by where (left by the migration's focus rule), the system's parts
+    # from all by in $system)
+    new = re.sub(r"\|\s*where kind = (goal|block|projection|item) and name = (\$[A-Za-z_][A-Za-z0-9_-]*)\s*(?=\||$)",
+                 r"| \1 \2 ", new)
+    new = re.sub(r"^\s*all\s*\|\s*(goals|blocks|stocks|projections|systems)\s+in \$system\b", r"$system | \1", new)
+    try:
+        mine = parse(new)
+    except QueryError:
+        mine, new = q, text
+    if not _same_start(mine, w):
+        return "off", f"it starts from {text[q.start.at[0]:q.start.at[1]]}, not from its page's slice ({want})"
+    have, need = _steps_text(new, mine), _steps_text(want, w)
+    if have[:len(need)] == need:
+        return "written out", f"it starts from its page's slice written out ({want}): $slice | … says the same"
+    if not need:
+        return "written out", f"it narrows its page's slice ({want}): $slice | … says the same"
+    return "off", f"it reads {' | '.join([text[q.start.at[0]:q.start.at[1]], *have[:len(need)]])}, not its page's " \
+                  f"slice ({want})"

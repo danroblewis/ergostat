@@ -30,10 +30,17 @@ def _name(v: str) -> str:
 def from_address(address: str, system: str | None = None, model=None) -> str:
     """A Diagrams address (``/diagrams?view=blocks&around=…``, ``/SYSTEM/diagrams``) as the model query it is
     (section 7): its ``system`` the start, ``around`` (``loop/NAME``: ``goal NAME``), ``item``, ``projection``,
-    ``open`` and ``internal=hide`` steps, ``view`` its ``as``. ``model``: to name ``around``'s part by its kind."""
+    ``open`` and ``internal=hide`` steps, ``view`` its ``as``. ``model``: to name ``around``'s part by its kind; with it,
+    any other page's address is its page's slice (``/tasks/goals/X``: ``tasks | goal X``, docs/proposals/model-algebra.md
+    12.6: slices.py)."""
     u = urlsplit(address or "")
     q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
     segs = [s for s in u.path.split("/") if s]
+    if model is not None and not (segs and segs[-1] in ("diagrams", "diagram")) and not q.get("view"):
+        from .slices import slice_of_address           # (any other page: its $slice, 12.6)
+        got = slice_of_address(getattr(model, "spec", None), u.path or "/")
+        if got is not None:
+            return got
     start = system or q.get("system") or (segs[-2] if len(segs) >= 2 and segs[-1] in ("diagrams", "diagram") else "")
     steps = [start if start and not start.startswith("$") else start or "all"]
     view = q.get("view") or "dynamics"
