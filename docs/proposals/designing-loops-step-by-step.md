@@ -25,7 +25,8 @@ real change to the query surface (a query binding, four model-query steps, a wri
 >   reference model with one goal added (AI off).
 > - **6** SPEC §12t, NOTES.md's words, this status, the Bible proposal's.
 >
-> **Not built:** stage 7 (the linear check of 4.6; adopt as a model change: `adopt --print` only); the *Every step*
+> **Not built** (as of this first status; superseded by the rounds below, which built the typed move box and the
+> block click's narrowing): stage 7 (the linear check of 4.6; adopt as a model change: `adopt --print` only); the *Every step*
 > strip of small multiples (a repeat by `field steps` whose copies each bind `version: $row`: not tried); the page's
 > typed move box (the endpoint takes `step` with a typed move; no text box on the page: a new control); a click on a
 > block narrowing the candidates to its part (the diagram's click sets a variable only on the Process grid; the

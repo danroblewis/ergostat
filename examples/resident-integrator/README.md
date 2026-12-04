@@ -38,7 +38,7 @@ export ERGOSTAT_HOME=/tmp/ri-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18431
 uv run --project /path/to/ergostat ergostat run --foreground --port 18790    # python3 must find ergostat: run it under uv
 ```
 
-The scenario plays out over about 4 minutes; then the integrator idles (no turns, nothing spent) until its heartbeat.
+**How long to wait.** Give it about 5 minutes before reading the page: the timeline below ends at 234 s. Its one session never ends for being idle (it ends only at a handoff, and its successor takes over). The scenario plays out over about 4 minutes; then the integrator idles (no turns, nothing spent) until its heartbeat.
 Talk to it with `ergostat message --about block.integrator "..."` (or the page's `POST /api/message`). Read it with
 `GET /api/resident/integrator`, `ergostat item ergostat.resident/integrator`, its session's item
 (`session/integrator-...`, its transcript), and the claims (`ergostat claims`). To see a handoff in a short run, lower

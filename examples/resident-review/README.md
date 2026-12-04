@@ -69,6 +69,11 @@ is the whole process, each step said by the block that took it (*by lead*, *by g
 counts the sessions that worked it. `sim/state/` keeps the feed's place and the tracker's world: delete it to play
 again. Stop with Ctrl-C.
 
+**How long to wait.** With the stand-in, change/1 is closed about 17 s after the start: give it half a minute before
+reading the page. Live, one change closed in about 30 s (below); allow a minute. Sessions holding nothing end after
+their `idle:` (30 s for the pool's, 2 min for the lead's and the reviewer's), so about 2.5 minutes after the last turn
+every session shows as ended (*idle*): that is the configuration, not a fault; the next change opens sessions again.
+
 ## What you will see: the stand-in run (2026-12-04, walked again before the owner's try)
 
 With the stand-in every turn takes under a second, so the order is set by the configuration alone (the lead's and the

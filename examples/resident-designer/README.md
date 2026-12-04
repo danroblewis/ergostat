@@ -69,6 +69,10 @@ stand-in (about 15 s live). Then open:
 - the run's line on the agent page says what it left (the design, the step, the missed share from and to); the Inbox
   has nothing to answer.
 
+**How long to wait.** Give it about half a minute with the stand-in, a minute live, before opening the pages above:
+the goal must stay off past its on-delay (20 s) before the designer wakes. Once the goal is *done* its session holds
+nothing, and ends after the default `idle:` of 30 minutes (the session list then says *idle*: not a fault).
+
 `ergostat loop-design play queue-short-1204` (or `-1` with the stand-in) replays its steps in a terminal;
 `ergostat loop-design adopt NAME --print` is what you would paste, if you like it. `sim/state/` keeps the world and
 `loop-designs/` the designs: delete both (and the `ERGOSTAT_HOME` folder) to play again from the start; with

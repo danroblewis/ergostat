@@ -85,6 +85,12 @@ http://127.0.0.1:18790 and look at:
 - **Diagrams → Blocks**: the desk block's caption says *desk · AI agent · a session per topic, at most 3*; the agent
   page's *Its loop* says the same under the desk, with the lead's tickets drawn from below as another loop's valve.
 
+**How long to wait.** With the stand-in, give it a minute before reading the page: milestone/1 closes at about 27 s
+and ticket/3 comes back to its session at 53 s (the table below). Live, give it about three minutes. A session holding
+nothing ends after its `idle:` (90 s for the desk's, 2 min for the lead's), so 2 to 3 minutes after its last turn
+*Its sessions* shows it ended (*idle*): that is the configuration, not a fault, and a ticket that comes back within
+`keep:` takes its session up again.
+
 Stop it with Ctrl-C: each live session is recorded as ended (*ergostat stopped*), still holding its tickets, and the
 next start takes each up again with them, its conversation resumed. `sim/state/` keeps the feed's place and the tracker's world: delete it to play the scenario again.
 To talk to a session: its page's box, or `ergostat message --about session/desk-login-... "..."`; a message about a
