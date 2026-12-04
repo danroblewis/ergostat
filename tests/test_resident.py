@@ -449,6 +449,22 @@ def test_the_days_budget_refuses_a_turn(tmp_path, fake):
         e.close()
 
 
+def test_the_ai_hold_refuses_a_turn(tmp_path, fake):
+    from ergostat import aihold
+    from tests.test_ai_defaults import reset_text
+    fake.rules(sleep=0.1, rules={"ready": {"act": "merge", "args": {"change": "{item}"},
+                                           "status": {"is": "done", "state": "merged"}}})
+    p = project(tmp_path)
+    e = start(p)
+    try:
+        aihold.record(p.dir, reset_text(time.time() + 3600), p.events, block="integrator")
+        ready(p, "change/1")
+        assert wait_for(lambda: any(x.startswith("integrator: not run: ") for x in SAID), 30), SAID[-20:]
+        assert state_of(p, "change/1") == "ready" and fake.given() == [] and not events(p, "agent.started", "integrator")
+    finally:
+        e.close()
+
+
 def test_turns_an_hour_bounds_a_resident_that_spins(tmp_path, fake):
     fake.rules(sleep=0.05, rules={"ready": {"status": {"is": "declined", "says": "no"}}})
     p = project(tmp_path, resident="{items: {projection: change, states: [ready]}, gap: 1s, turns-an-hour: 2}")

@@ -196,6 +196,11 @@ ALLOWED = {
     "spec/engine.py": "an ai block's run started: the run's own permit",
     "repair/fix.py": "inside repair-fix's run: the run's permit covers it (and T1 its cap)",
     "ladder/engine.py:decide": "a candidate deciding beside its role: its own run's permit, and the reserve kept",
+    # A resident's session (docs/proposals/resident-agents.md) is started only inside a turn, and a turn is a run of
+    # its ``ai`` block handed to the wrapper (its daemon) by the engine's run_block: the AI hold refuses it first
+    # (aihold.rung_held: an ai block), then the day's budget permits it (budget.permit), and the turn's cost comes
+    # back as the run's (its own delta of Claude Code's running total), closing that permit.
+    "resident/wrapper.py": "a resident's turn: its block's run, held by the AI hold and permitted by the day's budget",
 }
 SPAWNS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput", "system", "popen",
           "spawnv", "spawnvp", "spawnl", "spawnlp", "execv", "execvp", "execvpe", "execl", "execlp", "posix_spawn",
