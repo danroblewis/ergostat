@@ -5,9 +5,9 @@
    "title": "Overview",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "ai-off",
-     "title": "Modelling",
+     "name": "Modelling",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -20,9 +20,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "goals",
-     "title": "Goals",
+     "name": "Goals",
      "size": "full",
      "fit": true,
      "query": {
@@ -90,9 +89,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "inside",
-     "title": "Inside",
+     "name": "Inside",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -126,9 +124,8 @@
      "id": "costs",
      "panels": [
       {
-       "panel": "time-chart",
        "id": "costs-spend",
-       "title": "AI spend",
+       "name": "AI spend",
        "size": "s",
        "query": {
         "model": "$system | costs | show spend | as series"
@@ -138,31 +135,28 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "costs-cpu",
-       "title": "CPU, cores used on average",
+       "name": "CPU, cores used on average",
        "size": "s",
        "query": {
         "model": "$system | costs | show cpu | as series"
        }
       },
       {
-       "panel": "time-chart",
        "id": "costs-memory",
-       "title": "Memory, the largest peak resident",
+       "name": "Memory, the largest peak resident",
        "size": "s",
        "query": {
         "model": "$system | costs | show memory | as series"
        }
       },
       {
-       "panel": "stat",
        "id": "costs-caps",
-       "title": "AI spend against its cap",
+       "name": "AI spend against its cap",
        "size": "s",
        "fit": true,
        "query": {
-        "model": "$system | where kind = budget | show name, spent, cap | as table"
+        "model": "$system | where kind = budget | show name, spent, cap | as stat"
        },
        "draw": {
         "value": "spent",
@@ -172,9 +166,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "costs-top",
-       "title": "What consumed the most",
+       "name": "What consumed the most",
        "size": "m",
        "fit": true,
        "query": {
@@ -221,9 +214,9 @@
      ]
     },
     {
-     "panel": "stat",
+     "kind": "stat",
      "id": "glance",
-     "title": "At a glance",
+     "name": "At a glance",
      "size": "m",
      "fit": true,
      "query": [
@@ -265,9 +258,9 @@
      }
     },
     {
-     "panel": "stat",
+     "kind": "stat",
      "id": "health",
-     "title": "Health",
+     "name": "Health",
      "size": "s",
      "fit": true,
      "query": [
@@ -309,9 +302,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "dynamics",
-     "title": "Stocks and flows",
+     "name": "Stocks and flows",
      "size": "m",
      "system": "$system",
      "compact": true,
@@ -320,9 +312,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "blocks",
-     "title": "Control loops",
+     "name": "Control loops",
      "size": "m",
      "system": "$system",
      "compact": true,
@@ -331,9 +322,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "process",
-     "title": "Process map",
+     "name": "Process map",
      "size": "full",
      "system": "$system",
      "compact": true,
@@ -342,9 +332,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "stocks",
-     "title": "Its stocks and auxiliaries over the window",
+     "name": "Its stocks and auxiliaries over the window",
      "size": "m",
      "query": {
       "model": "all | where kind in (stock, auxiliary) and scope = $system | as series"
@@ -356,9 +345,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "flows",
-     "title": "Its flows: rates over the window",
+     "name": "Its flows: rates over the window",
      "size": "m",
      "query": {
       "model": "all | where kind = flow and scope = $system | as series"
@@ -368,9 +356,9 @@
      }
     },
     {
-     "panel": "time-chart",
+     "kind": "time-chart",
      "id": "runs",
-     "title": "Runs started, by how they ended",
+     "name": "Runs started, by how they ended",
      "size": "full",
      "fit": true,
      "note": "each block's newest runs, as the index keeps them",
@@ -384,9 +372,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "runs-blocks",
-     "title": "Each block's runs",
+     "name": "Each block's runs",
      "size": "full",
      "fit": true,
      "query": {
@@ -497,9 +484,8 @@
        }
       },
       {
-       "panel": "graph",
        "id": "moves",
-       "title": "Its states and moves",
+       "name": "Its states and moves",
        "size": "s",
        "fit": true,
        "query": {
@@ -507,9 +493,8 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "stages",
-       "title": "In each stage over the window",
+       "name": "In each stage over the window",
        "size": "s",
        "query": {
         "model": "all | where id = $row | states | show stage, items | as series"
@@ -521,9 +506,9 @@
      ]
     },
     {
-     "panel": "document",
+     "kind": "document",
      "id": "no-projection",
-     "title": "No projection yet",
+     "name": "No projection yet",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -536,9 +521,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "quiet",
-     "title": "Nothing in the window",
+     "name": "Nothing in the window",
      "size": "full",
      "fit": true,
      "query": {
@@ -579,9 +563,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "feedback-loops",
-     "title": "Feedback loops",
+     "name": "Feedback loops",
      "size": "m",
      "fit": true,
      "views": [
@@ -621,9 +604,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "control-loops",
-     "title": "Control loops",
+     "name": "Control loops",
      "size": "m",
      "fit": true,
      "views": [
@@ -660,9 +642,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "projections",
-     "title": "Projections",
+     "name": "Projections",
      "size": "m",
      "fit": true,
      "views": [
@@ -704,9 +685,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "relate",
-     "title": "How they relate",
+     "name": "How they relate",
      "size": "full",
      "fit": true,
      "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
@@ -852,9 +832,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "attention",
-     "title": "What needs attention",
+     "name": "What needs attention",
      "size": "full",
      "fit": true,
      "query": {
@@ -906,9 +885,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "states",
-     "title": "Its states",
+     "name": "Its states",
      "size": "full",
      "fit": true,
      "query": {
@@ -916,9 +894,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "quiet",
-     "title": "Quiet systems",
+     "name": "Quiet systems",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -940,9 +917,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "goals",
-     "title": "Every goal",
+     "name": "Every goal",
      "size": "full",
      "fit": true,
      "query": {
@@ -1033,9 +1009,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "inside",
-     "title": "Inside",
+     "name": "Inside",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -1094,9 +1069,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "states-over-time",
-     "title": "Its items in each state over time",
+     "name": "Its items in each state over time",
      "size": "m",
      "fit": true,
      "note": "each state not finished, stacked",
@@ -1118,9 +1092,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Each goal's object",
+     "name": "Each goal's object",
      "size": "full",
      "fit": true,
      "query": {
@@ -1214,9 +1187,9 @@
      }
     },
     {
-     "panel": "stat",
+     "kind": "stat",
      "id": "ladder",
-     "title": "The ladder",
+     "name": "The ladder",
      "size": "full",
      "fit": true,
      "note": "Agents on each rung, most general → most specific.",
@@ -1271,9 +1244,9 @@
      }
     },
     {
-     "panel": "stat",
+     "kind": "stat",
      "id": "standing-out",
-     "title": "Standing out",
+     "name": "Standing out",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -1306,9 +1279,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "states",
-     "title": "Its states",
+     "name": "Its states",
      "size": "full",
      "fit": true,
      "query": {
@@ -1316,9 +1288,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "agents",
-     "title": "Agents, by rung",
+     "name": "Agents, by rung",
      "size": "full",
      "fit": true,
      "note": "What the runs cost over the page's window: dollars their AI sessions cost (as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, the CPU time of each run's processes (user and system), and the most memory one run held. Open an agent for what it is and its history, run by run.",
@@ -1415,9 +1386,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "elsewhere",
-     "title": "Not counted here",
+     "name": "Not counted here",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -1459,9 +1429,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "daemons",
-     "title": "Daemons",
+     "name": "Daemons",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -1547,9 +1516,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "states-over-time",
-     "title": "Its items in each state over time",
+     "name": "Its items in each state over time",
      "size": "m",
      "fit": true,
      "note": "each state not finished, stacked",
@@ -1571,9 +1539,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Each agent's object",
+     "name": "Each agent's object",
      "size": "full",
      "fit": true,
      "query": {
@@ -1667,13 +1634,12 @@
      }
     },
     {
-     "panel": "decisions",
      "id": "decisions",
-     "title": "Waiting for you",
+     "name": "Waiting for you",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | inbox | where state = waiting | sort asked | as table"
+      "model": "all | inbox | where state = waiting | sort asked | as decisions"
      },
      "repeat": "row",
      "draw": {
@@ -1684,9 +1650,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "states",
-     "title": "Its states",
+     "name": "Its states",
      "size": "full",
      "fit": true,
      "query": {
@@ -1694,9 +1659,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Everything asked, answered or not",
+     "name": "Everything asked, answered or not",
      "size": "full",
      "fit": true,
      "query": {
@@ -1743,9 +1707,8 @@
    "title": "An agent",
    "panels": [
     {
-     "panel": "document",
      "id": "agent",
-     "title": "The agent",
+     "name": "The agent",
      "size": "m",
      "fit": true,
      "query": {
@@ -1756,9 +1719,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "move",
-     "title": "Its move down the ladder",
+     "name": "Its move down the ladder",
      "size": "m",
      "fit": true,
      "quiet": true,
@@ -1812,9 +1774,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "agreement",
-     "title": "Its agreement over time",
+     "name": "Its agreement over time",
      "size": "m",
      "quiet": true,
      "note": "on the move down the ladder: the share of the last 50 compared where its candidate decided as it did, at each step of the window (a move begins it afresh)",
@@ -1833,9 +1794,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "comparisons",
-     "title": "Its comparisons",
+     "name": "Its comparisons",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -1894,9 +1854,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "summary",
-     "title": "Summary",
+     "name": "Summary",
      "size": "m",
      "fit": true,
      "query": {
@@ -1972,9 +1931,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "what-it-is",
-     "title": "What it is",
+     "name": "What it is",
      "size": "m",
      "fit": true,
      "query": {
@@ -1989,9 +1947,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "its-definition",
-     "title": "Its definition",
+     "name": "Its definition",
      "size": "m",
      "fit": true,
      "query": {
@@ -2005,9 +1962,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "its-place",
-     "title": "Its place",
+     "name": "Its place",
      "size": "full",
      "fit": true,
      "query": {
@@ -2061,9 +2017,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "what-it-did",
-     "title": "What it did",
+     "name": "What it did",
      "size": "full",
      "fit": true,
      "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held.",
@@ -2076,9 +2031,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "what-it-made",
-     "title": "What it made",
+     "name": "What it made",
      "says": [
       "{#rows} items its runs made; the newest {last|ago}",
       "{#rows} items its runs made"
@@ -2139,9 +2093,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "what-it-made-by-projection",
-     "title": "What it made, by projection",
+     "name": "What it made, by projection",
      "size": "m",
      "fit": true,
      "quiet": true,
@@ -2171,9 +2124,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "its-runs",
-     "title": "Its runs",
+     "name": "Its runs",
      "size": "full",
      "fit": true,
      "query": {
@@ -2250,9 +2202,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "its-log",
-     "title": "End of its log",
+     "name": "End of its log",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2266,9 +2217,9 @@
      }
     },
     {
-     "panel": "table",
+     "kind": "table",
      "id": "sessions",
-     "title": "Its AI sessions",
+     "name": "Its AI sessions",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2303,9 +2254,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "fields",
-     "title": "Fields",
+     "name": "Fields",
      "size": "full",
      "fit": true,
      "query": {
@@ -2317,9 +2267,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "history",
-     "title": "History",
+     "name": "History",
      "size": "full",
      "fit": true,
      "live": true,
@@ -2377,9 +2326,9 @@
      ]
     },
     {
-     "panel": "time-chart",
+     "kind": "time-chart",
      "id": "off",
-     "title": "1  What's off",
+     "name": "1  What's off",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2419,15 +2368,14 @@
      }
     },
     {
-     "panel": "spans",
      "id": "acted",
-     "title": "What acted",
+     "name": "What acted",
      "size": "full",
      "fit": true,
      "quiet": true,
      "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
      "query": {
-      "model": "all | goal $goal | where kind = block | runs | as table"
+      "model": "all | goal $goal | where kind = block | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -2443,9 +2391,8 @@
      "axis": "share"
     },
     {
-     "panel": "diagram",
      "id": "loop",
-     "title": "2  What it's connected to",
+     "name": "2  What it's connected to",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2463,9 +2410,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "parts",
-     "title": "Its parts along the loop",
+     "name": "Its parts along the loop",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2517,9 +2463,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "cause",
-     "title": "3  Likely cause",
+     "name": "3  Likely cause",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2554,9 +2499,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "steps",
-     "title": "Where its loop stops, step by step",
+     "name": "Where its loop stops, step by step",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2582,9 +2526,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "4  Look closer: its items",
+     "name": "4  Look closer: its items",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2629,9 +2572,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "runs",
-     "title": "Runs of its loop's blocks that touched it",
+     "name": "Runs of its loop's blocks that touched it",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -2692,9 +2634,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "log",
-     "title": "Its log",
+     "name": "Its log",
      "size": "full",
      "fit": true,
      "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
@@ -2709,14 +2650,13 @@
      }
     },
     {
-     "panel": "transcript",
      "id": "transcript",
-     "title": "Its AI session's transcript",
+     "name": "Its AI session's transcript",
      "size": "full",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | item $run | sessions | events | as log"
+      "model": "all | item $run | sessions | events | as transcript"
      },
      "draw": {
       "fold": {
@@ -2732,9 +2672,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "its-events",
-     "title": "Its events",
+     "name": "Its events",
      "size": "full",
      "fit": true,
      "note": "the chosen item's own events, its moves and field changes",
@@ -2753,9 +2692,8 @@
      "collapsed": true,
      "panels": [
       {
-       "panel": "document",
        "id": "summary",
-       "title": "Summary",
+       "name": "Summary",
        "size": "full",
        "fit": true,
        "query": {
@@ -2821,9 +2759,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "funnel",
-       "title": "Its changes so far",
+       "name": "Its changes so far",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -2852,9 +2789,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "acting",
-       "title": "What acts on it",
+       "name": "What acts on it",
        "size": "m",
        "fit": true,
        "query": {
@@ -2894,9 +2830,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "measure",
-       "title": "What measures it",
+       "name": "What measures it",
        "size": "m",
        "fit": true,
        "query": {
@@ -2925,9 +2860,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "runbook",
-       "title": "Its runbook",
+       "name": "Its runbook",
        "size": "full",
        "fit": true,
        "query": {
@@ -2938,9 +2872,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "feedback-loops",
-       "title": "Its feedback loops",
+       "name": "Its feedback loops",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -2963,9 +2896,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "control",
-       "title": "Its control loop, from u to y",
+       "name": "Its control loop, from u to y",
        "size": "full",
        "fit": true,
        "query": {
@@ -2976,9 +2908,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "proposals",
-       "title": "Proposed for its loop",
+       "name": "Proposed for its loop",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3010,9 +2941,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "decisions",
-       "title": "Its controller's decisions",
+       "name": "Its controller's decisions",
        "size": "m",
        "fit": true,
        "note": "In the window, alike when only their numbers differ, commonest first.",
@@ -3038,9 +2968,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "fields",
-       "title": "Fields",
+       "name": "Fields",
        "size": "full",
        "fit": true,
        "query": {
@@ -3052,9 +2981,8 @@
        }
       },
       {
-       "panel": "log",
        "id": "history",
-       "title": "History",
+       "name": "History",
        "size": "full",
        "fit": true,
        "live": true,
@@ -3142,9 +3070,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "what",
-     "title": "What it is",
+     "name": "What it is",
      "size": "l",
      "fit": true,
      "quiet": true,
@@ -3167,9 +3094,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "stands-out",
-     "title": "What stands out",
+     "name": "What stands out",
      "size": "s",
      "fit": true,
      "quiet": true,
@@ -3191,9 +3117,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "summary",
-     "title": "Summary",
+     "name": "Summary",
      "size": "full",
      "fit": true,
      "query": {
@@ -3235,9 +3160,8 @@
      "row": "Its life",
      "panels": [
       {
-       "panel": "diagram",
        "id": "where",
-       "title": "Where it is",
+       "name": "Where it is",
        "size": "l",
        "fit": true,
        "note": "its lifecycle: its projection's states and known moves, its own path in ink, where it is now ringed, the moves it has not made faint",
@@ -3254,9 +3178,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "next",
-       "title": "Likely next",
+       "name": "Likely next",
        "size": "s",
        "fit": true,
        "note": "the states its items move to from the state it is in, all time, each with its share of those moves",
@@ -3299,9 +3222,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "why",
-       "title": "Why isn't this done?",
+       "name": "Why isn't this done?",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3313,9 +3235,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "fields",
-       "title": "Its other fields",
+       "name": "Its other fields",
        "size": "s",
        "fit": true,
        "quiet": true,
@@ -3333,9 +3254,8 @@
      "row": "Who shapes it",
      "panels": [
       {
-       "panel": "table",
        "id": "lineage",
-       "title": "Each field, and who set it",
+       "name": "Each field, and who set it",
        "size": "full",
        "fit": true,
        "note": "a row per field: the block (and its rung) whose event last set it, from which event and run, when, and why that block does it; the kinds of event its projection declares to write it beside",
@@ -3392,9 +3312,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "writers",
-       "title": "Its writers",
+       "name": "Its writers",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3452,9 +3371,9 @@
      "row": "Who depends on it",
      "panels": [
       {
-       "panel": "document",
+       "kind": "document",
        "id": "stuck-goals",
-       "title": "Part of a stuck goal",
+       "name": "Part of a stuck goal",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3481,9 +3400,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "readers",
-       "title": "What reads it now",
+       "name": "What reads it now",
        "size": "full",
        "fit": true,
        "note": "what in the model reads it now: the stocks that count it, the flows that counted its moves, the blocks that take or took it, the goals on those, the loops, the dashboards that ask of it",
@@ -3521,9 +3439,9 @@
        }
       },
       {
-       "panel": "time-chart",
+       "kind": "time-chart",
        "id": "goal",
-       "title": "Goal",
+       "name": "Goal",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3590,9 +3508,8 @@
      "row": "Related",
      "panels": [
       {
-       "panel": "table",
        "id": "related",
-       "title": "Related",
+       "name": "Related",
        "size": "full",
        "fit": true,
        "note": "the things it is linked to, under each association: its role, the other kind, how many, its cardinality and where the links come from",
@@ -3645,14 +3562,13 @@
      "row": "Over time",
      "panels": [
       {
-       "panel": "spans",
        "id": "timeline",
-       "title": "Its timeline",
+       "name": "Its timeline",
        "size": "full",
        "fit": true,
        "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
        "query": {
-        "model": "all | item $item | items | with relations | spans | as table"
+        "model": "all | item $item | items | with relations | spans | as spans"
        },
        "draw": {
         "lane": {
@@ -3673,15 +3589,14 @@
        "axis": "share"
       },
       {
-       "panel": "spans",
        "id": "writers-acts",
-       "title": "Its writers, when each acted",
+       "name": "Its writers, when each acted",
        "size": "full",
        "fit": true,
        "quiet": true,
        "note": "each writer a lane, from its first event about it to its last",
        "query": {
-        "model": "all | item $item | items | writers | where events > 0 | as table"
+        "model": "all | item $item | items | writers | where events > 0 | as spans"
        },
        "draw": {
         "lane": {
@@ -3696,9 +3611,9 @@
        "axis": "share"
       },
       {
-       "panel": "time-chart",
+       "kind": "time-chart",
        "id": "events-over-time",
-       "title": "Its events, by kind",
+       "name": "Its events, by kind",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3728,9 +3643,8 @@
      ]
     },
     {
-     "panel": "log",
      "id": "work-log",
-     "title": "Its work log",
+     "name": "Its work log",
      "size": "full",
      "fit": true,
      "live": true,
@@ -3753,15 +3667,14 @@
      "collapsed": true,
      "panels": [
       {
-       "panel": "bars",
        "id": "compare",
-       "title": "How it compares",
+       "name": "How it compares",
        "size": "full",
        "fit": true,
        "quiet": true,
        "note": "its time in each state against its peers': the median solid, the 90th percentile lighter, it marked",
        "query": {
-        "model": "all | item $item | items | compare | as table"
+        "model": "all | item $item | items | compare | as bars"
        },
        "draw": {
         "category": "state",
@@ -3788,9 +3701,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "placed",
-       "title": "Its fields among its peers'",
+       "name": "Its fields among its peers'",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3811,9 +3723,8 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "numbers",
-       "title": "Its numbers over time",
+       "name": "Its numbers over time",
        "size": "full",
        "fit": true,
        "quiet": true,
@@ -3844,9 +3755,8 @@
    "title": "An AI session",
    "panels": [
     {
-     "panel": "document",
      "id": "summary",
-     "title": "Summary",
+     "name": "Summary",
      "size": "full",
      "fit": true,
      "query": {
@@ -3912,14 +3822,13 @@
      }
     },
     {
-     "panel": "transcript",
      "id": "transcript",
-     "title": "Transcript",
+     "name": "Transcript",
      "size": "full",
      "fit": true,
      "live": true,
      "query": {
-      "model": "all | sessions | where id = $item | events | as log"
+      "model": "all | sessions | where id = $item | events | as transcript"
      },
      "draw": {
       "controls": [
@@ -3931,9 +3840,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "fields",
-     "title": "Fields",
+     "name": "Fields",
      "size": "full",
      "fit": true,
      "query": {
@@ -3945,9 +3853,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "history",
-     "title": "History",
+     "name": "History",
      "size": "full",
      "fit": true,
      "live": true,
@@ -4012,9 +3919,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Its objects",
+     "name": "Its objects",
      "size": "full",
      "fit": true,
      "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
@@ -4062,9 +3968,8 @@
      "collapsed": "$state",
      "panels": [
       {
-       "panel": "time-chart",
        "id": "now",
-       "title": "Now",
+       "name": "Now",
        "size": "m",
        "fit": true,
        "note": "its items by stage over the window, stacked: waiting, working, stopped, done",
@@ -4095,9 +4000,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "model",
-       "title": "In the model",
+       "name": "In the model",
        "size": "full",
        "fit": true,
        "query": {
@@ -4130,9 +4034,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "associations",
-       "title": "Its associations",
+       "name": "Its associations",
        "size": "full",
        "fit": true,
        "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
@@ -4187,9 +4090,8 @@
        }
       },
       {
-       "panel": "graph",
        "id": "states",
-       "title": "Its states",
+       "name": "Its states",
        "size": "full",
        "fit": true,
        "query": {
@@ -4202,9 +4104,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "rules",
-       "title": "Its fold rules",
+       "name": "Its fold rules",
        "size": "full",
        "fit": true,
        "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
@@ -4286,9 +4187,8 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "states-over-time",
-       "title": "Its items in each state over time",
+       "name": "Its items in each state over time",
        "size": "m",
        "fit": true,
        "note": "each state not finished, stacked",
@@ -4371,14 +4271,13 @@
      }
     },
     {
-     "panel": "decisions",
      "id": "asked",
-     "title": "What you are asked",
+     "name": "What you are asked",
      "size": "full",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | inbox | where id = $item | where state = waiting | as table"
+      "model": "all | inbox | where id = $item | where state = waiting | as decisions"
      },
      "draw": {
       "answer": "inbox",
@@ -4387,9 +4286,8 @@
      "repeat": "row"
     },
     {
-     "panel": "document",
      "id": "answered",
-     "title": "What you answered",
+     "name": "What you answered",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4424,9 +4322,8 @@
      ]
     },
     {
-     "panel": "table",
      "id": "questions",
-     "title": "Questions you might have",
+     "name": "Questions you might have",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4455,9 +4352,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "decide",
-     "title": "What I'd decide",
+     "name": "What I'd decide",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4499,9 +4395,9 @@
      }
     },
     {
-     "panel": "time-chart",
+     "kind": "time-chart",
      "id": "off",
-     "title": "1  What's off",
+     "name": "1  What's off",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4541,15 +4437,14 @@
      }
     },
     {
-     "panel": "spans",
      "id": "acted",
-     "title": "What acted",
+     "name": "What acted",
      "size": "full",
      "fit": true,
      "quiet": true,
      "note": "the runs of the blocks on its loop, on the same time axis; a failed run in full ink",
      "query": {
-      "model": "all | about $item | where kind = block | runs | as table"
+      "model": "all | about $item | where kind = block | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -4565,9 +4460,8 @@
      "axis": "share"
     },
     {
-     "panel": "diagram",
      "id": "loop",
-     "title": "2  What it's connected to",
+     "name": "2  What it's connected to",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4585,9 +4479,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "parts",
-     "title": "Its parts along the loop",
+     "name": "Its parts along the loop",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4639,9 +4532,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "cause",
-     "title": "3  Likely cause",
+     "name": "3  Likely cause",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4676,9 +4568,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "steps",
-     "title": "Where its loop stops, step by step",
+     "name": "Where its loop stops, step by step",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4704,9 +4595,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "4  Look closer: its items",
+     "name": "4  Look closer: its items",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4751,9 +4641,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "runs",
-     "title": "Runs of its loop's blocks that touched it",
+     "name": "Runs of its loop's blocks that touched it",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -4814,9 +4703,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "log",
-     "title": "Its log",
+     "name": "Its log",
      "size": "full",
      "fit": true,
      "note": "the chosen run's log, its last lines (while it is kept; else what it said)",
@@ -4831,14 +4719,13 @@
      }
     },
     {
-     "panel": "transcript",
      "id": "transcript",
-     "title": "Its AI session's transcript",
+     "name": "Its AI session's transcript",
      "size": "full",
      "fit": true,
      "quiet": true,
      "query": {
-      "model": "all | item $run | sessions | events | as log"
+      "model": "all | item $run | sessions | events | as transcript"
      },
      "draw": {
       "fold": {
@@ -4854,9 +4741,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "its-events",
-     "title": "Its events",
+     "name": "Its events",
      "size": "full",
      "fit": true,
      "note": "the chosen item's own events, its moves and field changes",
@@ -4875,9 +4761,8 @@
      "collapsed": true,
      "panels": [
       {
-       "panel": "log",
        "id": "history",
-       "title": "History",
+       "name": "History",
        "size": "full",
        "fit": true,
        "live": true,
@@ -4946,9 +4831,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "roles",
-     "title": "Every role on the ladder",
+     "name": "Every role on the ladder",
      "size": "full",
      "fit": true,
      "note": "each AI role (where every role starts), and each role moving down the ladder or standing alone since a move: its rung, its candidate and phase, how often they agreed, what a decision costs, and its next step and when",
@@ -5007,9 +4891,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "agreement",
-     "title": "Agreement over time",
+     "name": "Agreement over time",
      "size": "full",
      "quiet": true,
      "note": "each role on the move: the share of its last 50 compared where its candidate decided as it did",
@@ -5027,9 +4910,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Each role's record",
+     "name": "Each role's record",
      "size": "full",
      "fit": true,
      "query": {

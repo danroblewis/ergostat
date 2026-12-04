@@ -141,10 +141,10 @@ def test_the_shipped_designs_migrate_to_the_same_pages(tmp_path):
         shutil.copy(f, tmp_path / f.name)
     before = {f.name: json.loads(f.read_text()) for f in tmp_path.glob("*.json")}
     found = mg.plan_panels(sorted(tmp_path.glob("*.json")), write=True)
-    assert all(x.written for x in found), [x.why_not for x in found]
+    assert all(x.written or not any(r.new for r in x.rewrites) for x in found), [x.why_not for x in found]
     for f in tmp_path.glob("*.json"):
         after = json.loads(f.read_text())
-        was = [(kind_of(x), name_of(x)) for _, x in mg.panels_in(before[f.name])]
+        was = [(kind_of(x), name_of(x)) for _, x in _panels(before[f.name])]
         now = [(kind_of(x), name_of(x)) for _, x in _panels(after)]
         assert was == now, f.name
 

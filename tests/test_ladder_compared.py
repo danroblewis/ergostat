@@ -10,6 +10,7 @@ import json
 import time
 from pathlib import Path
 
+from ergostat.spec.dashboards import kind_of
 from ergostat.ladder import core
 from ergostat.modelquery.answer import answer
 from ergostat.modelquery.select import ALL
@@ -61,7 +62,7 @@ def test_newest_first_filtered_to_the_disagreements_with_what_differed_per_field
 def test_the_agent_page_shows_its_comparisons_filterable_to_disagreements():
     agent = json.loads((DESIGNS / "current.json").read_text())["pages"]["agent"]
     (x,) = [x for x in agent["panels"] if x["id"] == "comparisons"]
-    assert x["panel"] == "table" and x["quiet"]
+    assert kind_of(x) == "table" and x["quiet"]
     assert x["query"]["model"].endswith("compared | where agreed = $compared | as table")
     assert agent["variables"]["compared"]["values"] == ["disagreed", "agreed"]
 

@@ -26,9 +26,9 @@
      }
     },
     {
-     "panel": "document",
+     "kind": "document",
      "id": "ai-off",
-     "title": "Modelling",
+     "name": "Modelling",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -41,9 +41,9 @@
      }
     },
     {
-     "panel": "table",
+     "kind": "table",
      "id": "arriving",
-     "title": "Is my data getting in?",
+     "name": "Is my data getting in?",
      "size": "full",
      "fit": true,
      "says": [
@@ -101,9 +101,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "progress",
-     "title": "Is ergostat doing something with it, and how far along?",
+     "name": "Is ergostat doing something with it, and how far along?",
      "size": "full",
      "fit": true,
      "says": {
@@ -138,9 +137,9 @@
      }
     },
     {
-     "panel": "time-chart",
+     "kind": "time-chart",
      "id": "worked",
-     "title": "Did it work?",
+     "name": "Did it work?",
      "size": "full",
      "says": {
       "from": "y",
@@ -197,9 +196,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Its objects",
+     "name": "Its objects",
      "size": "full",
      "fit": true,
      "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
@@ -247,9 +245,9 @@
      "collapsed": "$state",
      "panels": [
       {
-       "panel": "stat",
+       "kind": "stat",
        "id": "takes",
-       "title": "Did it understand my data?",
+       "name": "Did it understand my data?",
        "size": "full",
        "fit": true,
        "note": "What it takes: the events its kinds of event took in the window, and its remainder: the events it reads that no kind of event takes.",
@@ -271,9 +269,9 @@
        }
       },
       {
-       "panel": "table",
+       "kind": "table",
        "id": "schema",
-       "title": "Its schema",
+       "name": "Its schema",
        "size": "full",
        "fit": true,
        "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many have none, how they spread, and its commonest",
@@ -321,9 +319,8 @@
        }
       },
       {
-       "panel": "diagram",
        "id": "states",
-       "title": "Its states",
+       "name": "Its states",
        "size": "full",
        "fit": true,
        "note": "a box a state, with its objects in it now and their median time there; an arrow the moves along its main path, with their count, the moves off it said under it; double-ruled: finished",
@@ -343,9 +340,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "associations",
-       "title": "Its associations",
+       "name": "Its associations",
        "size": "full",
        "fit": true,
        "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
@@ -431,9 +427,9 @@
      }
     },
     {
-     "panel": "decisions",
+     "kind": "decisions",
      "id": "decisions",
-     "title": "Each decision",
+     "name": "Each decision",
      "size": "full",
      "fit": true,
      "query": {
@@ -465,9 +461,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "dynamics",
-     "title": "What does my system look like?",
+     "name": "What does my system look like?",
      "size": "full",
      "fit": true,
      "says": {
@@ -493,9 +488,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "relate",
-     "title": "How they relate",
+     "name": "How they relate",
      "size": "full",
      "fit": true,
      "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
@@ -615,9 +609,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "loop",
-     "title": "Is it stuck?",
+     "name": "Is it stuck?",
      "size": "full",
      "fit": true,
      "says": {
@@ -642,9 +635,9 @@
      }
     },
     {
-     "panel": "time-chart",
+     "kind": "time-chart",
      "id": "response",
-     "title": "What exactly is happening?",
+     "name": "What exactly is happening?",
      "size": "full",
      "note": "Its response: y, its events no projection takes, against r = 0 (dashed); its stays and its loop's runs under it on the same time axis.",
      "query": {
@@ -674,13 +667,12 @@
      }
     },
     {
-     "panel": "spans",
      "id": "stays",
-     "title": "Its states",
+     "name": "Its states",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | stays | as table"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | stays | as spans"
      },
      "draw": {
       "label": "lane",
@@ -695,13 +687,12 @@
      "axis": "share"
     },
     {
-     "panel": "spans",
      "id": "runs",
-     "title": "Its loop's runs",
+     "name": "Its loop's runs",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | goal events-explained | where kind = block | runs | as table"
+      "model": "all | goal events-explained | where kind = block | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -716,9 +707,8 @@
      "axis": "share"
     },
     {
-     "panel": "table",
      "id": "attempts",
-     "title": "Its attempts",
+     "name": "Its attempts",
      "size": "full",
      "fit": true,
      "says": [
@@ -762,9 +752,9 @@
      }
     },
     {
-     "panel": "table",
+     "kind": "table",
      "id": "findings",
-     "title": "What the reviewer found",
+     "name": "What the reviewer found",
      "size": "full",
      "fit": true,
      "query": {
@@ -789,13 +779,12 @@
      }
     },
     {
-     "panel": "transcript",
      "id": "session",
-     "title": "The latest session",
+     "name": "The latest session",
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = drafter | sessions | sort -started | first 1 | events | as log"
+      "model": "all | where kind = block and name = drafter | sessions | sort -started | first 1 | events | as transcript"
      },
      "draw": {
       "fold": {
@@ -807,9 +796,9 @@
      "live": true
     },
     {
-     "panel": "document",
+     "kind": "document",
      "id": "draft",
-     "title": "Its draft",
+     "name": "Its draft",
      "size": "m",
      "fit": true,
      "note": "the change drafted for it, as the drafter wrote it",

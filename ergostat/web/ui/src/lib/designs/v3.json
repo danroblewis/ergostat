@@ -22,9 +22,9 @@
      }
     },
     {
-     "panel": "document",
+     "kind": "document",
      "id": "ai-off",
-     "title": "Modelling",
+     "name": "Modelling",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -67,12 +67,11 @@
      }
     },
     {
-     "panel": "table",
      "id": "sources",
      "says": [
       "{#rows} sources: {sum(recorded)|number} events in the window, {sum(a minute)|number} in its last minute"
      ],
-     "title": "Your events, by source",
+     "name": "Your events, by source",
      "size": "m",
      "fit": true,
      "note": "each block's events in the record (as their source): in the window, and in its last minute",
@@ -105,14 +104,13 @@
      }
     },
     {
-     "panel": "document",
      "id": "goal",
      "says": [
       "Stuck at {stuck at}",
       "{y|number} events no projection takes at the last read (goal: {keeps}); {acting} acting",
       "events-explained {state}; {acting} acting"
      ],
-     "title": "Is ergostat doing something with them?",
+     "name": "Is ergostat doing something with them?",
      "size": "m",
      "fit": true,
      "note": "events-explained: modelling's goal of every event taken by a projection, and where its loop is",
@@ -126,7 +124,6 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "stream",
      "says": {
       "query": {
@@ -136,7 +133,7 @@
        "{#rows} sources' unexplained events in the stream, {sum(count)|number} events no projection takes yet"
       ]
      },
-     "title": "Modelling's value stream",
+     "name": "Modelling's value stream",
      "size": "full",
      "fit": true,
      "note": "each unexplained-events item (ergostat.unexplained: a source's events that no projection takes), from the queue before Draft to written, in the steps the model declares (modelling's processes: unexplained-stream); a step: who fills it (block, rung), in work now, done, cycle p50; ▵ what waits before it, the count and the oldest wait",
@@ -165,9 +162,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "unexplained",
-     "title": "Each source's unexplained events, and where they are",
+     "name": "Each source's unexplained events, and where they are",
      "size": "full",
      "fit": true,
      "note": "a row an unexplained-events item (the events of one source and type that no projection takes): its state, and the step that holds it (the model's steps); a click opens it",
@@ -234,15 +230,14 @@
      }
     },
     {
-     "panel": "stat",
      "id": "steps",
-     "title": "Its steps now",
+     "name": "Its steps now",
      "size": "full",
      "fit": true,
      "quiet": true,
      "note": "the items this goal's stock counts, by the step that holds them (the steps its projection declares)",
      "query": {
-      "model": "all | goal $goal | states | where step | show step, items now, median stay | as table"
+      "model": "all | goal $goal | states | where step | show step, items now, median stay | as stat"
      },
      "draw": {
       "value": "items now",
@@ -252,9 +247,9 @@
      }
     },
     {
-     "panel": "spans",
+     "kind": "spans",
      "id": "journey",
-     "title": "What exactly is happening? Each unexplained-events item's journey through the steps",
+     "name": "What exactly is happening? Each unexplained-events item's journey through the steps",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -274,17 +269,16 @@
      }
     },
     {
-     "panel": "spans",
      "id": "runs",
      "says": [
       "{#rows} runs in the window; the last started {max(started)|ago}",
       "{#rows} runs in the window"
      ],
-     "title": "The runs that did the work",
+     "name": "The runs that did the work",
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | goal $goal | where kind = block | runs | as table"
+      "model": "all | goal $goal | where kind = block | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -302,9 +296,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "little",
-     "title": "Where does work wait? Little's law per step",
+     "name": "Where does work wait? Little's law per step",
      "size": "full",
      "fit": true,
      "quiet": true,
@@ -353,13 +346,12 @@
      }
     },
     {
-     "panel": "table",
      "id": "sessions",
      "says": [
       "{#rows} sessions, ${sum(cost)|number} spent",
       "{#rows} sessions"
      ],
-     "title": "Its AI sessions",
+     "name": "Its AI sessions",
      "size": "m",
      "fit": true,
      "note": "its blocks' AI sessions, newest first: each one's conversation, turns and cost; a row opens the session's own page",
@@ -399,12 +391,11 @@
      }
     },
     {
-     "panel": "document",
      "id": "ai",
      "says": [
       "${spent|number} of {name}'s ${cap|number} spent today"
      ],
-     "title": "Modelling's AI today",
+     "name": "Modelling's AI today",
      "size": "m",
      "fit": true,
      "query": {
@@ -417,9 +408,8 @@
      }
     },
     {
-     "panel": "time-chart",
      "id": "response",
-     "title": "Is its loop working?",
+     "name": "Is its loop working?",
      "size": "full",
      "note": "the measurement against its setpoint (dashed), the error, and the controller's output under them, on one time axis",
      "query": {
@@ -449,9 +439,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "history",
-     "title": "History",
+     "name": "History",
      "size": "full",
      "fit": true,
      "live": true,
@@ -529,9 +518,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "items",
-     "title": "Its objects",
+     "name": "Its objects",
      "size": "full",
      "fit": true,
      "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
@@ -579,9 +567,8 @@
      "collapsed": "$state",
      "panels": [
       {
-       "panel": "document",
        "id": "counts",
-       "title": "What it holds",
+       "name": "What it holds",
        "size": "full",
        "fit": true,
        "query": {
@@ -594,11 +581,11 @@
        "note": "its objects, those not finished, the events it took in the window, its kinds of event and fields as the model defines them, and its objects arriving an hour"
       },
       {
-       "panel": "table",
+       "kind": "table",
        "id": "schema",
        "size": "full",
        "fit": true,
-       "title": "Its schema",
+       "name": "Its schema",
        "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
        "query": [
         {
@@ -655,9 +642,8 @@
        }
       },
       {
-       "panel": "document",
        "id": "rules",
-       "title": "Its fold rules",
+       "name": "Its fold rules",
        "size": "full",
        "fit": true,
        "note": "which events it reads and the object each is about; its kinds of event, tried in order: the first whose when holds takes the event",
@@ -722,9 +708,8 @@
        }
       },
       {
-       "panel": "diagram",
        "id": "states",
-       "title": "How its objects move: its process map",
+       "name": "How its objects move: its process map",
        "size": "full",
        "fit": true,
        "note": "a box a state: its objects now and the median stay; an arrow a move with its count; double-ruled: finished",
@@ -742,9 +727,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "little",
-       "title": "Little's law per state",
+       "name": "Little's law per state",
        "size": "full",
        "fit": true,
        "note": "over the window: L the mean number in the state, λ its objects arriving an hour, W = L ÷ λ, against the median and p90 of its stays",
@@ -790,12 +774,11 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "levels",
        "says": [
         "{sum(value)|number} objects not finished now, in {#rows} states"
        ],
-       "title": "Behaviour over time: its objects in each state",
+       "name": "Behaviour over time: its objects in each state",
        "size": "full",
        "query": {
         "id": "in",
@@ -812,12 +795,11 @@
        }
       },
       {
-       "panel": "time-chart",
        "id": "inflow",
        "says": [
         "mean {mean|number} objects arrived a minute, the most {max|number}"
        ],
-       "title": "The flow into it, as a control chart",
+       "name": "The flow into it, as a control chart",
        "size": "full",
        "note": "objects arriving a minute: the centre line the mean, dashed the natural limits (mean ± 2.66 × the mean moving range)",
        "query": {
@@ -836,9 +818,8 @@
        }
       },
       {
-       "panel": "table",
        "id": "associations",
-       "title": "Its associations",
+       "name": "Its associations",
        "size": "full",
        "fit": true,
        "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
@@ -923,9 +904,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "process",
-     "title": "What does my system look like? Its process map",
+     "name": "What does my system look like? Its process map",
      "size": "full",
      "fit": true,
      "note": "a row a projection: a box a state (its objects now), an arrow a move with its count; double-ruled: finished",
@@ -943,12 +923,11 @@
      }
     },
     {
-     "panel": "table",
      "id": "pending",
      "says": [
       "{#rows} sources' events, {sum(count)|number} in all, wait for a projection: each one's row on the map comes once its draft is written"
      ],
-     "title": "Not on the map yet",
+     "name": "Not on the map yet",
      "size": "full",
      "fit": true,
      "note": "each source's events that no projection takes yet (an unexplained-events item): its row on the map comes once modelling's draft is written; a click opens it",
@@ -981,9 +960,8 @@
      }
     },
     {
-     "panel": "diagram",
      "id": "dynamics",
-     "title": "The same states as stocks and flows",
+     "name": "The same states as stocks and flows",
      "size": "full",
      "fit": true,
      "note": "a stock a level, a flow a rate: what goals can hold",
@@ -996,9 +974,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "loops",
-     "title": "Its control loops",
+     "name": "Its control loops",
      "size": "full",
      "fit": true,
      "query": {
@@ -1023,9 +1000,8 @@
      }
     },
     {
-     "panel": "graph",
      "id": "relate",
-     "title": "How they relate",
+     "name": "How they relate",
      "size": "full",
      "fit": true,
      "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
@@ -1145,14 +1121,13 @@
      }
     },
     {
-     "panel": "spans",
      "id": "journey",
-     "title": "Its journey through the steps",
+     "name": "Its journey through the steps",
      "size": "full",
      "fit": true,
      "note": "its stays, one lane: the state as a word on each",
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | stays | as table"
+      "model": "all | projection ergostat.unexplained | items | where id = $item | stays | as spans"
      },
      "draw": {
       "label": "lane",
@@ -1166,9 +1141,8 @@
      }
     },
     {
-     "panel": "document",
      "id": "change",
-     "title": "The change drafted for it",
+     "name": "The change drafted for it",
      "size": "m",
      "fit": true,
      "query": {
@@ -1181,9 +1155,8 @@
      }
     },
     {
-     "panel": "table",
      "id": "findings",
-     "title": "Why it came back: the reviewer's findings",
+     "name": "Why it came back: the reviewer's findings",
      "size": "m",
      "fit": true,
      "quiet": true,
@@ -1205,9 +1178,8 @@
      "note": "each finding of the reviewer's on the change drafted for it"
     },
     {
-     "panel": "document",
      "id": "draft",
-     "title": "As drafted",
+     "name": "As drafted",
      "size": "full",
      "fit": true,
      "note": "the change's edit to the model, as a diff",
@@ -1221,9 +1193,8 @@
      }
     },
     {
-     "panel": "log",
      "id": "history",
-     "title": "History",
+     "name": "History",
      "size": "full",
      "fit": true,
      "live": true,

@@ -8,6 +8,7 @@ import json
 import time
 from pathlib import Path
 
+from ergostat.spec.dashboards import kind_of
 from ergostat.ladder import core
 from ergostat.ladder import readings as rd
 from ergostat.modelquery.answer import answer
@@ -53,5 +54,5 @@ def test_every_design_with_the_agent_page_draws_agreement_over_time():
         if agent is None:
             continue
         (x,) = [x for x in agent["panels"] if x["id"] == "agreement"]
-        assert x["panel"] == "time-chart" and x["quiet"], f.name
+        assert kind_of(x) == "time-chart" and x["quiet"], f.name
         assert x["query"]["model"].endswith("show agreement share | as series"), f.name
