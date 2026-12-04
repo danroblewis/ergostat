@@ -303,6 +303,8 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-pane + .tc-pane { margin-top: var(--sp-1); }
 .tc-pane svg { display: block; overflow: visible; }
 .tc-head { margin: 0 0 var(--sp-0) var(--axis-gutter); }
+/* a caption under its chart: tight to it, a clear gap before the next pane, so it reads as this chart's, never the next's */
+.tc-head.tc-head-below { margin: var(--sp-0) 0 var(--sp-5) var(--axis-gutter); }
 .tc-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .tc-area { stroke: none; }
 .tc-line.tc-edge { stroke: var(--ink-2); stroke-width: 0.75; }   /* a stack's band edge: a hairline between its greys */

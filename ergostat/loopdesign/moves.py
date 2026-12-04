@@ -449,9 +449,18 @@ def remove(d: dict, ctx: Context, args: list[str]) -> Made:
         raise MoveError(f"{name} is the loop's valve: a loop design always has one")
     blocks = out["blocks"]
     gone = [name]
-    if b.get("type") == "integral" and any(f"goal.{b.get('goal')}" in refs(x.get("out")) for x in blocks.values()
-                                           if isinstance(x, dict)):
+    if b.get("goal") and any(f"goal.{b.get('goal')}" in refs(x.get("out")) for x in blocks.values() if isinstance(x, dict)):
         raise MoveError(f"{name} is a cascade's inner controller: back-to the step before the cascade takes it out")
+    if b.get("type") == "expr" and re.match(r"^\s*a\s*\+\s*[\d.]+\s*$", str(b.get("expr") or "")) \
+            and any(r.startswith("goal.") for x in [b] + [x for x in blocks.values() if isinstance(x, dict)
+                                                          and f"block.{name}" in refs(x.get("in"))]
+                    for r in refs(x.get("out"))):
+        raise MoveError(f"{name} is a cascade's inner setpoint (the supply line at rest, plus what the outer chain "
+                        f"asks): back-to the step before the cascade takes it out")
+    sets = any(r.startswith("goal.") for r in refs(b.get("out")))
+    if any(r.startswith("goal.") for r in refs(b.get("in"))) or (sets and not any(r.startswith("block.") for r in refs(b.get("in")))):
+        raise MoveError(f"{name} is part of a cascade (it {'sets the inner setpoint' if sets else 'reads the inner error'}): "
+                        f"back-to the step before the cascade takes it out")
     if b.get("type") == "integral":                         # its setting goes with it, and the Σ that read it
         for r in refs(b.get("out")):
             if r.startswith("flow."):
@@ -467,7 +476,8 @@ def remove(d: dict, ctx: Context, args: list[str]) -> Made:
         return Made("remove", args, "design", f"removed {' and '.join(gone)}: no integral action", out, part=name)
     ins = [r for r in refs(b.get("in"))]
     if not ins:
-        raise MoveError(f"{name} reads nothing in the chain (it is where the loop starts): use-onoff replaces a controller")
+        raise MoveError(f"{name} is the loop's controller (where the chain starts, from {b.get('goal') or 'its goal'}'s "
+                        f"error): a loop design always has one; use-onoff replaces it, tune {name}.gain=K changes it")
     _bypass(out, name)
     return Made("remove", args, "design", f"removed {name}", out, part=name)
 
@@ -477,8 +487,11 @@ def _bypass(out: dict, name: str, skip: str | None = None) -> None:
     blocks = out["blocks"]
     b = blocks.pop(name)
     src = next((r for r in refs(b.get("in")) if r != skip), None)
-    if src and src.startswith("block.") and b.get("out") is not None and src[6:] in blocks:
-        blocks[src[6:]]["out"] = b["out"]
+    if src and src.startswith("block.") and src[6:] in blocks:
+        if b.get("out") is not None:
+            blocks[src[6:]]["out"] = b["out"]
+        elif blocks[src[6:]].get("out") == f"block.{name}":   # (wired by its reader's in: alone)
+            blocks[src[6:]].pop("out")
     for x in blocks.values():
         if not isinstance(x, dict):
             continue
@@ -743,38 +756,74 @@ def _inner_integral(d: dict) -> str | None:
                  and b.get("goal") in set_goals and not any(r.startswith("goal.") for r in refs(b.get("out")))), None)
 
 
-def _windup_candidates(d: dict, ctx: Context) -> list[str]:
-    """The integrals that can wind up on this loop's valve, the inner one first: its own goal's or a cascade's."""
+def _windup_candidates(d: dict, ctx: Context, mode: str = "clamp") -> list[str]:
+    """The integrals that can take this anti-windup on this loop's valve, the inner one first: its own goal's or a
+    cascade's; back-calculation only on an integral whose goal measures what the valve does (a cascade's inner loop)."""
     blocks = d.get("blocks") or {}
     inner = _inner_integral(d)
     out = [inner] if inner else []
     out += [n for n in _integrals(d, ctx.goal) if n not in out]
-    return [n for n in out if not isinstance(blocks[n].get("windup"), dict)]
+    if mode == "back":
+        out = [n for n in out if _can_back(d, ctx, n)]
+    return [n for n in out if (blocks[n].get("windup") or {}).get(mode) is None]
+
+
+def _can_back(d: dict, ctx: Context, name: str) -> bool:
+    b = (d.get("blocks") or {}).get(name) or {}
+    g = (d.get("goals") or {}).get(str(b.get("goal"))) or {}
+    return bool(g.get("auxiliary")) and b.get("goal") != ctx.goal
+
+
+def _no_windup_candidate(d: dict, ctx: Context, mode: str) -> str:
+    """Why no integral is left for ``add-anti-windup mode=MODE``, in the words of what the loop has."""
+    blocks = d.get("blocks") or {}
+    ints = ([_inner_integral(d)] if _inner_integral(d) else []) + _integrals(d, ctx.goal)
+    ints = list(dict.fromkeys(ints))
+    has = {n: next(iter(blocks[n]["windup"])) for n in ints if isinstance(blocks[n].get("windup"), dict)}
+    cascade = any(isinstance(b, dict) and any(r.startswith("goal.") for r in refs(b.get("out"))) for b in blocks.values())
+    if not ints:
+        if cascade:
+            return ("add-anti-windup: no integral on this loop to wind up: the cascade's inner controller is a "
+                    "proportional (it holds no sum); add-integral first")
+        return "add-anti-windup: no integral on this loop (add-integral or add-cascade first)"
+    if mode == "back":
+        backs = [n for n in ints if _can_back(d, ctx, n)]
+        if not backs:
+            return ("add-anti-windup mode=back: back-calculation tracks what the valve achieves, which only a "
+                    "cascade's inner integral measures (" + ("this cascade's inner controller is a proportional"
+                                                            if cascade else "add-cascade first")
+                    + f"); mode=clamp works on any integral ({', '.join(ints)})")
+        return f"add-anti-windup: {', '.join(backs)} has back-calculation already"
+    said = ", ".join(f"{n}: {m}" for n, m in has.items())
+    return f"add-anti-windup: every integral on this loop has anti-windup already ({said})"
 
 
 def add_anti_windup(d: dict, ctx: Context, args: list[str]) -> Made:
     """Anti-windup on an integral (``windup:``): while the stock the valve takes from is empty, the valve cannot do more
     than arrives, so the integral is held (``clamp``) or moved back toward what the valve achieves (``back``,
-    back-calculation: only an integral whose goal measures what the valve does, a cascade's inner loop)."""
+    back-calculation: only an integral whose goal measures what the valve does, a cascade's inner loop). On an
+    integral with the other kind already, it switches to this one."""
     pos, kv = _kv(args)
     mode = kv.get("mode", "clamp")
     if mode not in ("clamp", "back"):
         raise MoveError("add-anti-windup [INTEGRAL] mode=clamp|back [gain=K] [below=V]")
-    blocks = d.get("blocks") or {}
-    name = pos[0] if pos else next(iter(_windup_candidates(d, ctx)), None)
+    if not ctx.valve_flow:
+        raise MoveError("add-anti-windup: the loop has no valve")
+    src = ctx.spec.flows[ctx.valve_flow].source
+    if not src:
+        raise MoveError(f"add-anti-windup: {ctx.valve_flow} takes from no stock, so nothing saturates it")
+    name = pos[0] if pos else next(iter(_windup_candidates(d, ctx, mode)), None)
     if not name:
-        raise MoveError("add-anti-windup: no integral without anti-windup on this loop (add-integral or add-cascade first)")
+        raise MoveError(_no_windup_candidate(d, ctx, mode))
     b = _block(d, name)
     if b.get("type") != "integral":
         raise MoveError(f"add-anti-windup: {name} is {b.get('type')}; anti-windup is an integral's")
-    if isinstance(b.get("windup"), dict):
-        raise MoveError(f"{name} has anti-windup already ({', '.join(b['windup'])})")
-    if not ctx.valve_flow:
-        raise MoveError("add-anti-windup: the loop has no valve")
-    f = ctx.spec.flows[ctx.valve_flow]
-    src = f.source
-    if not src:
-        raise MoveError(f"add-anti-windup: {ctx.valve_flow} takes from no stock, so nothing saturates it")
+    was = next(iter(b["windup"]), None) if isinstance(b.get("windup"), dict) else None
+    if was == mode:
+        raise MoveError(f"{name} has anti-windup already ({mode}"
+                        + (f", below {b['windup'].get('below', 1):g}" if b['windup'].get('below') is not None else "")
+                        + ")" + ("; mode=back switches it to back-calculation" if mode == "clamp" and _can_back(d, ctx, name)
+                                 else "; mode=clamp switches it to clamping" if mode == "back" else ""))
     out = copy.deepcopy(d)
     ob = out["blocks"][name]
     if mode == "clamp":
@@ -785,8 +834,10 @@ def add_anti_windup(d: dict, ctx: Context, args: list[str]) -> Made:
         g = (out.get("goals") or {}).get(str(ob.get("goal"))) or {}
         track = g.get("auxiliary")
         if not track or ob.get("goal") == ctx.goal:
-            raise MoveError("add-anti-windup mode=back: back-calculation tracks what the valve achieves, which only a "
-                            "cascade's inner loop measures (add-cascade first); mode=clamp works on any integral")
+            inner = _inner_integral(d)
+            raise MoveError(f"add-anti-windup mode=back: {name} holds {ob.get('goal')}, not what {ctx.valve_flow} "
+                            f"achieves; back-calculation is only for a cascade's inner integral"
+                            + (f" ({inner})" if inner else " (add-cascade first)") + "; mode=clamp works on any integral")
         k = _num(kv["gain"], "gain") if kv.get("gain") else 0.5
         if not 0 < float(k) <= 1:
             raise MoveError("add-anti-windup: gain over 0, at most 1 (the share of the way back a reading)")
@@ -794,9 +845,10 @@ def add_anti_windup(d: dict, ctx: Context, args: list[str]) -> Made:
         ob["windup"] = {"back": f"stock.{src}", "track": f"auxiliary.{track}", "gain": k, "below": below}
         how = (f"moved {k:g} of the way back to what {ctx.valve_flow} achieves ({track}) each reading {src} is empty, "
                f"under {below:g} (back-calculation)")
-    ob["description"] = str(ob.get("description") or "") + f"; anti-windup: {how}"
-    del blocks
-    return Made("add-anti-windup", args, "design", f"added anti-windup to {name}: {how}", out,
+    said = re.sub(r"; anti-windup: .*$", "", str(ob.get("description") or ""))
+    ob["description"] = said + f"; anti-windup: {how}"
+    return Made("add-anti-windup", args, "design",
+                (f"switched {name}'s anti-windup from {was} to {mode}: {how}" if was else f"added anti-windup to {name}: {how}"), out,
                 [f"while {src} is empty, {ctx.valve} cannot do more than arrives, whatever it is told; without "
                  f"anti-windup {name} keeps adding the error it cannot take out, and when the load comes back the "
                  f"valve is at what the empty moments asked for (it winds up, and overshoots after)"], part=name)
@@ -854,7 +906,8 @@ def _cascade_on_process(d: dict, ctx: Context, args: list[str], kv: dict) -> Mad
     goal, sp, ctl = _name(out, f"{p}-held"), _name(out, f"{p}-wanted"), _name(out, f"{p}-ctl")
     unit = st.get("unit") or "items"
     fill = ctx.spec.flows[ctx.valve_flow].target == p
-    out["goals"][goal] = {"stock": p, "hold": f"{'>=' if fill else '<='} {base:g}", "tolerance": 0,
+    # (two-sided: a supply line above its setpoint is drawn down as one under it is filled, else it only ratchets up)
+    out["goals"][goal] = {"stock": p, "hold": f"== {base:g}", "tolerance": 0,
                           "description": f"the inner loop: {p} at the level the outer controller sets"}
     blocks = out["blocks"]
     most = _most(d, ctx, blocks.get(last) or {})
@@ -870,10 +923,12 @@ def _cascade_on_process(d: dict, ctx: Context, args: list[str], kv: dict) -> Mad
     fl = out["flows"][drain.name]
     if not fl.get("sensor") and not fl.get("sensors"):
         fl["sensor"] = {"manual": True}
-    blocks[keep] = {"type": "expr", "in": {"p": f"block.{ctl}", "o": f"flow.{drain.name}"}, "expr": "max(0, p + o)",
-                    "out": f"block.{ctx.valve}",
-                    "description": f"Σ: the inner correction plus what {p} passes on ({drain.name}, measured): it "
-                                   f"replaces what leaves, so {p} settles at its setpoint, not short of it"}
+    sign = "e >= 0" if fill else "e <= 0"                 # (a proportional is its size; the error's sign its way)
+    blocks[keep] = {"type": "expr", "in": {"p": f"block.{ctl}", "o": f"flow.{drain.name}", "e": f"goal.{goal}.error"},
+                    "expr": f"max(0, o + (p if {sign} else -p))", "out": f"block.{ctx.valve}",
+                    "description": f"Σ: what {p} passes on ({drain.name}, measured) plus the inner correction, signed: "
+                                   f"more while {p} is short of its setpoint, less while it holds more; it replaces "
+                                   f"what leaves, so {p} settles at its setpoint, neither short of it nor over"}
     return Made("add-cascade", args, "design", f"added a cascade on the process: an inner loop holds {p} at the level "
                 f"{last} sets ({goal}, by {ctl}, gain {g:g})", out,
                 [f"the outer controller no longer commands {ctx.valve}: it sets how much should be in {p} (at rest "
@@ -1023,7 +1078,11 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
                                         for x in blocks.values())
         ff = t == "expr" and any(r.startswith("flow.") for r in refs(b.get("in")))      # (a feedforward's summer)
         if (t in ("limit", "delay", "integral") and not inner) or ff:
-            out.append(("remove", [n]))
+            try:
+                remove(d, ctx, [n])                              # (never offered when it would be refused)
+                out.append(("remove", [n]))
+            except MoveError:
+                pass
     if any(isinstance(b, dict) and b.get("type") == "proportional" and b.get("goal") == ctx.goal for b in blocks.values()):
         out.append(("use-onoff", []))
     out += _structural_candidates(d, ctx)
@@ -1075,6 +1134,9 @@ def complete(d: dict, text: str, steps: int | None = None) -> list[tuple[str, st
     out: list[tuple[str, str]] = []
 
     def add(line: str, said: str = "") -> None:
+        keys = [w.split("=", 1)[0] for w in line.split() if "=" in w and not w.startswith(("hold=", '"'))]
+        if len(keys) != len(set(keys)):
+            return                                         # (a key typed already: never offered twice)
         if line.startswith(text) and line != text and all(line != x for x, _ in out):
             out.append((line, said))
     if not head:
@@ -1097,18 +1159,42 @@ def complete(d: dict, text: str, steps: int | None = None) -> list[tuple[str, st
                 v = b.get(k)
                 if isinstance(v, int | float) and not isinstance(v, bool):
                     add(f"{pre}{n}.{k}={_round(float(v))}", f"{n}'s {k} now")
+    elif op == "add-anti-windup" and ctx is not None and not (ctx.valve_flow and ctx.spec.flows[ctx.valve_flow].source):
+        pass                                                  # (nothing saturates a valve that takes from no stock)
     elif op in ("add-integral", "add-limit", "add-delay", "remove", "add-anti-windup"):
         want = {"add-integral": ("proportional",), "add-anti-windup": ("integral",)}.get(op)
-        for n, b in blocks.items():
-            if want is None or b.get("type") in want:
-                add(pre + n + " ", f"{b.get('type')} block")
+        named = [w for w in head[1:] if w and "=" not in w]
+        typed_kv = dict(w.split("=", 1) for w in head[1:] if "=" in w)
+        for n, b in blocks.items() if not named else ():          # (one block a move: none once it is named)
+            if want is not None and b.get("type") not in want:
+                continue
+            if ctx is not None and op == "add-anti-windup":
+                mode = typed_kv.get("mode", "clamp")
+                if n not in _windup_candidates(d, ctx, mode) and n not in _windup_candidates(d, ctx, "back"):
+                    continue                                       # (has both it could take, or cannot take one)
+            if ctx is not None and op == "remove":
+                try:
+                    remove(d, ctx, [n])
+                except MoveError:
+                    continue                                       # (refused: the valve, a cascade's parts)
+            add(pre + n + " ", f"{b.get('type')} block")
         for k in {"add-limit": ["max=", "min=", "rate="], "add-delay": ["delay=15m"], "add-integral": ["ti=", "relax=1h"],
                   "add-anti-windup": ["mode=clamp", "mode=back", "below=1"]}.get(op, []):
             add(pre + k, "")
     elif op in ("add-sensor", "add-outer-loop"):
-        for key, kind in (("flows", "flow"), ("auxiliaries", "auxiliary"), ("stocks", "stock")):
-            for n in d.get(key) or {}:
-                add(pre + n + " ", kind)
+        # (the controllers' own parts left out: an integral's setting and its moves, a cascade's inner measurement)
+        own_flows = {r[5:] for b in blocks.values() if b.get("type") == "integral" for r in refs(b.get("out"))
+                     if r.startswith("flow.")}
+        own_stocks = {f.get("to") or f.get("from") for n, f in (d.get("flows") or {}).items()
+                      if n in own_flows and isinstance(f, dict)}
+        own_aux = {g.get("auxiliary") for gn, g in (d.get("goals") or {}).items()
+                   if isinstance(g, dict) and ctx is not None and gn != ctx.goal}
+        own = own_flows | own_stocks | own_aux
+        if not [w for w in head[1:] if w and "=" not in w]:
+            for key, kind in (("flows", "flow"), ("auxiliaries", "auxiliary"), ("stocks", "stock")):
+                for n in d.get(key) or {}:
+                    if n not in own:
+                        add(pre + n + " ", kind)
         for k in (["mix=sum", "mix=mean", "mix=max", "mix=min", "weight=0.5"] if op == "add-sensor" else ['hold="<= ', "gain="]):
             add(pre + k, "")
     elif op == "add-feedforward":

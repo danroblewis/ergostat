@@ -19,6 +19,7 @@ from ..numbers import observe as ob
 from ..numbers import simulate as sim
 from ..numbers.blockmodels import BlockModel
 from .file import EVERY, PASSES, DesignError, compile_design, goal_of, seconds
+from .file import refs as _refs
 
 
 @dataclass
@@ -400,8 +401,15 @@ def run(d: dict, spec=None) -> Result:
                  f"setpoint by more than its tolerance, and off until back within its setpoint")
     sided = plan.op in ("<=", "<", ">=", ">")
     if sided:
-        notes.append(f"one-sided: the controller acts only {'above the ceiling' if plan.op in ('<=', '<') else 'below the floor'}; "
-                     f"{'below' if plan.op in ('<=', '<') else 'above'} it the valve is off")
+        side, other = ("above the ceiling", "below") if plan.op in ("<=", "<") else ("below the floor", "above")
+        # (only a lone proportional leaves the valve off on the met side; an integral's steady part, a cascade's inner
+        # loop or a feedforward go on driving it there)
+        more = [n for n, b in (d.get("blocks") or {}).items() if isinstance(b, dict)
+                and (b.get("type") == "integral" or (b.get("type") == "expr" and str(b.get("expr") or "").strip() not in ("i", "p"))
+                     or any(r.startswith("goal.") for r in _refs(b.get("out"))))]
+        notes.append(f"one-sided: the controller acts only {side}; {other} it the valve is off" if not more else
+                     f"one-sided: the goal's error is 0 {other} the {side.split()[-1]}, so the proportional adds "
+                     f"nothing there; the rest of the chain ({', '.join(sorted(more)[:3])}) still drives the valve")
     aux = {a: list(got.values.get(f"auxiliary.{a}") or []) for a in spec.auxiliaries}
     return Result(plan, times, series, levels, list(ctl.off.get(plan.goal) or []), notes, invalid, valve, valve_said,
                   m.most if m is not None and m.form == "command" else None, sided, aux)

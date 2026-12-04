@@ -6,7 +6,8 @@ be 0); and the order candidates are ranked by. No hidden weighted cost: the page
 Scores (lower is better for each):
 
 - ``missed``: the share of the test the goal is off, as the engine judges it (setpoint and tolerance);
-- ``offset``: just before each change of the test and at its end, the furthest past the band (``==``: |y − r|);
+- ``offset``: just before each change of the test and at its end, the furthest past the band (``==``: |y − r|),
+  said "ends a phase N past" (never "settles": it may settle at once and still end the load's phase short);
 - ``settles``: after the setpoint's step, how long until within the band for good (None: does not settle);
 - ``rebound``: after first reaching the band, the furthest back past it, as a share of the step;
 - ``peak``: after the load's step, the furthest past the band; ``recovers``: until within the band for good;
@@ -85,7 +86,7 @@ def scores(res) -> dict:
     inside = pl.op != "==" and stays_off and pl.tolerance and offset <= pl.tolerance + 1e-9
     out["offset"] = {"value": round(offset, 3),
                      "said": ("settles within its band" if offset < 1e-6 else
-                              f"settles {_n(offset, pl.unit)} {word}" + (f" (inside its tolerance of {pl.tolerance:g}, but the "
+                              f"ends a phase {_n(offset, pl.unit)} {word}" + (f" (inside its tolerance of {pl.tolerance:g}, but the "
                                                                 f"goal went off and stays off until back to "
                                                                 f"{rs[-1]:g})" if inside else ""))}
     sp = [m for m in pl.marks if m["kind"] == "setpoint"]

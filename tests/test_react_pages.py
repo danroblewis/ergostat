@@ -834,6 +834,8 @@ def test_a_loop_design_s_typed_move_and_number_field_preview_then_make(browser, 
         line.wait_for(timeout=WAIT)
         line.fill("add-cas")
         pg.wait_for_selector("[data-next-word]", timeout=WAIT)              # completion: Tab takes the first
+        line.fill("add-")
+        pg.wait_for_selector("[data-also-words]", timeout=WAIT)             # and the others in view, not only in a list
         line.fill("add-integral desk")
         pg.wait_for_selector("text=add-integral desk (typed)", timeout=WAIT)
         pg.wait_for_selector("text=a preview of add-integral desk", timeout=WAIT)   # the head says it is a preview
@@ -853,6 +855,8 @@ def test_a_loop_design_s_typed_move_and_number_field_preview_then_make(browser, 
         assert R.steps_of(p, "tonight")[-1]["said"].startswith("raised desk's gain from 2 to 5")
         pg.wait_for_selector("text=step 1, the newest", timeout=WAIT)
         assert "var-move" not in pg.url                                     # made: the move let go
+        pg.wait_for_function("document.querySelector(\"input.cell-edit[data-edit='tune desk.gain={}']\").value === '5'",
+                             timeout=WAIT)                                  # the field shows the number made, not 2
         assert settled(pg) == []
         pg.close()
     finally:

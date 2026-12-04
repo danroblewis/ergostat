@@ -512,15 +512,18 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
   // as far as both need, so neither is drawn over the other or cut at the left edge
   const others: any[] = row.others || [];             // other loops' valves into the stock: inputs a valve controls, not d
   const lb = blocks[n - 1];
-  const lastSub = lb.kind === "valve" ? (lb.block ? `valve, by ${lb.block}` : "valve") : lb.kind === "none" ? "nothing acts for it" : rungWords(lb);
+  const lastSub = lb.kind === "valve" ? (lb.block ? `valve, by ${lb.block}` : "valve") : lb.kind === "none" ? "nothing acts for it"
+    : (lb.role === "valve" ? "valve, " : "") + rungWords(lb);
   const capRight = xsAt[n - 1] + ws[n - 1] / 2 + Math.max(textWidth(lastSub), textWidth(lb.kind === "valve" ? lb.flow : lb.block)) / 2;
   const othersW = others.length ? Math.max(textWidth(others.map((o) => o.flow).join(", ")),
     textWidth(`valves, by ${[...new Set(others.map((o) => o.block).filter(Boolean))].join(", ")}`)) : 0;
   const room = !compact && others.length ? Math.max(0, Math.ceil(capRight + 16 + othersW + 8 - (xl + 56 + RB.SUM / 2))) : 0;
   const cx2 = xl + 56 + room + RB.SUM / 2, xp = cx2 + RB.SUM / 2 + 48, xb = xp + pw + 40, xe = xp + pw + 100;
-  const W = xe + 8, top = RB.Y - RB.H / 2, H = (compact ? 168 : 272) + lift + under + mixRoom, low = (compact ? 150 : RB.LOW) + under;
-  const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
   const y = row.y || {}, sen = row.sensor;
+  // (no sensor drawn on the return path, as an outer loop's after its frame: no box or caption under the line to room)
+  const W = xe + 8, top = RB.Y - RB.H / 2, H = (compact ? 168 : 272) + lift + under + mixRoom - (!compact && !sen ? 48 : 0),
+    low = (compact ? 150 : RB.LOW) + under;
+  const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
   const per = (p: string) => PER[p] || `/${p}`;
   // a time kept in hours said as the duration it is (38m beside r's ≤ 45m), y, yₘ and e alike; else its unit after it
   const timed = ["h", "hour", "hours", "hr", "hrs"].includes(String(y.unit || "").trim().toLowerCase());
@@ -583,7 +586,7 @@ export function LoopRow({ row, draw = {}, compact = false, pick, chosen }: { row
             <Box x={x} y={top} w={bw} mark={b.kind === "valve" ? undefined : b.mark} fword={b.kind === "valve" ? undefined : b.word}
               sign={negGain && i === 0 && b.kind !== "valve"}
               fn={b.mark && b.kind !== "valve" ? "" : negGain && i === 0 && b.kind !== "valve" && b.fn ? `−${b.fn}` : b.fn} heavy={marked(part) || !!word || (!!draw.live && b.running)} part={part}
-              cap={b.kind === "valve" ? b.flow : b.block} sub={b.kind === "valve" ? (b.block ? `valve, by ${b.block}` : "valve") : rungWords(b)}
+              cap={b.kind === "valve" ? b.flow : b.block} sub={b.kind === "valve" ? (b.block ? `valve, by ${b.block}` : "valve") : (b.role === "valve" ? "valve, " : "") + rungWords(b)}
               word={word} tone={word ? tone : null} to={b.kind === "valve" || pick ? null : agentHref(b.block)} compact={compact}
               pick={b.kind === "valve" ? undefined : pick} chosen={chosen} />
             {wire}

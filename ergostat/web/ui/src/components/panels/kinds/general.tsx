@@ -259,7 +259,12 @@ function TypedLine({ set, placeholder, label, complete }: { set: string; placeho
     const t = window.setTimeout(() => send(text), 450);
     return () => window.clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  const first = complete.find((x) => x.text.startsWith(text) && x.text !== text);
+  const matches = complete.filter((x) => x.text.startsWith(text) && x.text !== text);
+  const first = matches[0];
+  // (the rest in view too, not only in the datalist: each by the words it would add, the first few, then how many more)
+  const tail = (x: { text: string }) => x.text.slice(text.lastIndexOf(" ") + 1).trim() || x.text.trim();
+  const also = matches.slice(1, 7).map(tail);
+  const more = matches.length - 1 - also.length;
   return (
     <span className="typed-line">
       <label>
@@ -275,6 +280,7 @@ function TypedLine({ set, placeholder, label, complete }: { set: string; placeho
       </label>
       <datalist id={listId}>{complete.map((x) => <option key={x.text} value={x.text}>{x.said || ""}</option>)}</datalist>
       {first && <span className="muted" data-next-word>Tab: {first.text}{first.said ? ` (${first.said})` : ""}</span>}
+      {also.length > 0 && <span className="muted" data-also-words>{" "}or: {also.join(", ")}{more > 0 ? `, ${more} more` : ""}</span>}
       {text && <Button variant="ghost" onClick={() => { setText(""); send(""); }}>Clear</Button>}
     </span>
   );

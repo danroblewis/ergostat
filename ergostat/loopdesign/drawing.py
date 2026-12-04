@@ -382,6 +382,9 @@ def _inner(a, g, goal: str, d: dict, by_goal: dict, outer_stock: str | None, dep
     if integ and any(x.get("below") == "integral" for x in out["between"]):
         out["integral"] = {"block": integ, "mark": marks.get(integ), "rung": "rule"}
         out["controller"]["also"] = [x for x in (out["controller"].get("also") or []) if x.get("block") != integ]
+    drawn = {x.get("block") for x in out["between"]}      # (a summer that reads the error's sign: drawn, not said again)
+    if out["controller"].get("also"):
+        out["controller"]["also"] = [x for x in out["controller"]["also"] if x.get("block") not in drawn]
     of = spec.goals[goal].of
     out["measures"] = of.name
     kept = of.name if of.kind == "stock" else None

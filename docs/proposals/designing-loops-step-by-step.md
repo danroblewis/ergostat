@@ -43,7 +43,7 @@ real change to the query surface (a query binding, four model-query steps, a wri
 > - **`auto`** makes only a move whose verdict against now is *better* (no score worse), the best of those by the
 >   order; it stops when there is none.
 > - **`offset`** is judged as `missed` is: while the goal is on, how far past its band; once the goal is off, how far
->   past its setpoint, since an off goal stays off until back to its setpoint ("settles 0.8 items over its ceiling
+>   past its setpoint, since an off goal stays off until back to its setpoint ("ends a phase 0.8 items over its ceiling
 >   (inside its tolerance of 1, but the goal went off and stays off until back to 6)"). `missed` says its own name
 >   ("missed 75% of the test (over its ceiling)"). `add-integral` gives the integral `deadband: 0`: with the goal's
 >   tolerance as its deadband it stops inside the band but past the setpoint, and the goal stays off.
@@ -341,7 +341,7 @@ is defined per kind, measured on the violating side:
 | Score | `<=` ceiling (`>=` floor mirrors it) | `==` | Said |
 |---|---|---|---|
 | `missed` | share of the test off, as the engine judges it (setpoint, tolerance) | the same | "over its ceiling 21% of the test" |
-| `offset` | the furthest past r + tolerance just before each change of the test and at its end (0 when within); once the goal is off, past r (built: see the status) | \|y − r\| there | "settles 2 items over its ceiling" |
+| `offset` | the furthest past r + tolerance just before each change of the test and at its end (0 when within); once the goal is off, past r (built: see the status) | \|y − r\| there | "ends a phase 2 items over its ceiling" |
 | `settles in` | after the setpoint step: until y ≤ r + tolerance for good | until within tolerance for good | "settles in 40 m" / "does not settle" |
 | `rebound` | after first reaching the band: the furthest back past r + tolerance, a share of the step (going under a ceiling is met, never overshoot) | overshoot past r, a share of the step | "rebounds 30% of the step" |
 | `peak` | after the load step: the furthest past r + tolerance | \|y − r\| | "peaks 3 items over" |

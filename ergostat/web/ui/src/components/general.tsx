@@ -151,7 +151,12 @@ function NumberEdit({ v, c, row }: { v: unknown; c: ColumnDef; row: Row }) {
   const mine = chosen != null && template && chosen.startsWith(template.split("{}")[0]) ? chosen.slice(template.split("{}")[0].length) : null;
   const [text, setText] = useState(mine ?? was);
   const sent = useRef<string | null>(mine);
-  useEffect(() => { if (mine !== sent.current) { sent.current = mine; setText(mine ?? was); } }, [mine, was]);
+  const shown = useRef(was);
+  useEffect(() => {
+    if (mine !== sent.current) { sent.current = mine; setText(mine ?? was); }
+    else if (mine == null && was !== shown.current) setText(was);   // (the number made: the field shows it now)
+    shown.current = was;
+  }, [mine, was]);
   useEffect(() => {
     if ((sent.current ?? was) === text) return;
     const t = window.setTimeout(() => {

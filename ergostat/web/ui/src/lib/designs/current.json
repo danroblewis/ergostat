@@ -6117,7 +6117,7 @@
      "name": "2  How good it is",
      "size": "full",
      "fit": true,
-     "note": "each score on the test, in words, beside the step before in the same epoch; lower is better for each",
+     "note": "each score on the test, in words, as the page draws it (this step, or the move typed or a number changed, before Make), beside the step before it in the same epoch (this step, in a preview); lower is better for each",
      "query": {
       "model": "all | simulate | scores | as table",
       "design": "$item",
@@ -6132,11 +6132,11 @@
        },
        {
         "name": "said",
-        "title": "now"
+        "title": "as drawn"
        },
        {
         "name": "before",
-        "title": "step before",
+        "title": "before it",
         "none": ""
        },
        {
@@ -6200,7 +6200,7 @@
      "name": "3b  Every step",
      "size": "full",
      "fit": true,
-     "note": "the queue y on the same test at each step, oldest first, each step's move under its chart, the setpoint r dashed and the test's moments marked, every chart on one scale: scroll down to see the behaviour change as each part was added",
+     "note": "the stock y the goal holds, on the same test at each step, oldest first, each step's move in words under its own chart, the setpoint r dashed and the test's moments marked, every chart on one scale: scroll down to see the behaviour change as each part was added",
      "query": [
       {
        "id": "steps",

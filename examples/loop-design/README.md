@@ -14,6 +14,8 @@ Copy the example into a fresh folder, start a VictoriaMetrics of its own on a fr
 of its own (never your real `~/.ergostat`, never the VictoriaMetrics at 127.0.0.1:8428). From the repository's folder:
 
 ```sh
+REPO=$PWD
+ergostat() { uv run --project "$REPO" ergostat "$@"; }    # this checkout's ergostat (an installed one may be older)
 LD=$(mktemp -d) && cp -R examples/loop-design "$LD/ex"
 free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 VM_PORT=$(free) && WEB_PORT=$(free)
@@ -45,8 +47,8 @@ What you will see after `step`: one line for the step, its verdict against the s
 
 ```
 tonight: step 1: raised desk's gain from 2 to 8 (by the owner (person))
-  better: missed 75% of the test (over its ceiling); settles 1 item over its ceiling (inside its tolerance of 1, but the goal went off and stays off until back to 6); settles in 20m
-  now: missed 75% of the test (over its ceiling); settles 1 item over its ceiling (inside its tolerance of 1, ...); settles in 20m; never swings
+  better: missed 75% of the test (over its ceiling); ends a phase 1 item over its ceiling (inside its tolerance of 1, but the goal went off and stays off until back to 6); settles in 20m
+  now: missed 75% of the test (over its ceiling); ends a phase 1 item over its ceiling (inside its tolerance of 1, ...); settles in 20m; never swings
   · reviewer (a person): the test assumes it does what it is told at once, at the rate it is told; ...
 ```
 
@@ -124,7 +126,9 @@ On the review desk it changes what the reviewers are *asked*, not the queue: wit
 clamp; the queue is 0 either way, so the verdict is *the same, as far as the test can tell* (no score reads the inner
 loop's ask). With the reviewers' 15-minute dead time and a faster inner loop (`tune reviewer-loop.gain=1`) the clamp was judged *worse* (missed 27% → 28%) and `back`
 *mixed*: an honest result of the prototype, kept. The stockroom's buyer orders from outside (no stock to run empty), so
-`next` does not offer it there.
+`next` does not offer it there. Asked again with the other mode, it switches an integral's kind
+(`add-anti-windup reviewer-loop mode=back` after the clamp); with no INTEGRAL named, `mode=back` takes the cascade's
+inner integral, the only kind back-calculation fits, and a refusal says which integrals have which already.
 
 The second worked example, where each added part plainly helps (primitive → PI → a cascade on the supply line → the
 feedforward), is [the stockroom](../loop-design-stockroom/README.md).
@@ -184,7 +188,7 @@ walk: step 2: reality: reviewer does 60% of what it is told
 walk: step 3: added a cascade: an inner loop holds served at the rate desk-sum sets (served-at, by reviewer-loop, 0.5 of the error a reading)
   mixed: missed 26% of the test (over its ceiling); settles in 25m, but peaks 2.5 items past its band; recovers in 6h
 walk: step 4: weakened reviewer-loop's integral action ×0.5 (reviewer-loop: 0.5 → 0.25 ...)
-  mixed: missed 23% of the test (over its ceiling); recovers in 3h10m, but settles 2.4 items over its ceiling; rebounds 38% of the step
+  mixed: missed 23% of the test (over its ceiling); recovers in 3h10m, but ends a phase 2.4 items over its ceiling; rebounds 38% of the step
 walk: step 5: added a second sensor on arrivals, mixed with queue by a summer: queue + 0.5 × arrivals (queue-mixed)
   better: missed 19% of the test (over its ceiling); settles within its band; settles at once
 walk: step 6: filtered the measurement of queue-mixed: smoothed over 15m before the controller reads it (queue-mixed-seen)

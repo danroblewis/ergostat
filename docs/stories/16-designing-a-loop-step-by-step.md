@@ -23,7 +23,7 @@ changes until the owner adopts. No new component.
 
 | # | I do | I expect to see | The question it answers |
 |---|---|---|---|
-| 1 | `ergostat loop-design new tonight --goal queue-short` | the canonical loop: four parts, the reviewer a person; its test run: settles 2 items over its ceiling | What does the simplest loop do? |
+| 1 | `ergostat loop-design new tonight --goal queue-short` | the canonical loop: four parts, the reviewer a person; its test run: ends a phase 2 items over its ceiling | What does the simplest loop do? |
 | 2 | open its page | the loop as a block diagram; the response over the test (ceiling lowered at 3 h, arrivals doubled at 6 h); the scores in words; the moves I could make, each already tried | Is it good enough, and what could I do? |
 | 3 | make "raise the gain 2 → 8" | the new response, the old one beside it in a lighter ink; the verdict: better, settles within its tolerance | What did that change do? |
 | 4 | put in "the reviewers take 15 minutes to start" | it keeps swinging; the verdict: the test got harder, not worse; a new epoch | What does the real world do to my design? |
