@@ -138,6 +138,9 @@ valve, disturbance, residual, agent, rung, retired, owner, Supervisor. Never "ta
   one `sandbox-exec` profile bug); the watchdog alone is not a hard limit. The container limits resources; it is
   not a security boundary (docs/DEVELOPMENT.md).
 - The repository is on GitHub (danroblewis/ergostat); main must always work, since people install from it.
+- An ad-hoc run (a script, a snippet, a live check of a model or example) sets `ERGOSTAT_HOME` to a temporary folder
+  and starts its own VictoriaMetrics on another port: never the owner's real `~/.ergostat`, and never the owner's
+  VictoriaMetrics at 127.0.0.1:8428 (owner, 2026-12-03, after test projects and readings leaked into both).
 - Never write an employer's names (systems, services, metrics, labels, ticket types, people) into
   tracked files; use generic stand-ins.
 - Commit only when the owner asks. End commit messages with
