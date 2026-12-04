@@ -34,7 +34,10 @@ LIMIT = 4096                     # bytes of one text kept in its event; the rest
 FIELDS = ("messages", "tool_calls", "tool_results", "thinking", "other", "tokens_in", "tokens_out")
 EVERY = 2.0                      # seconds between looks at the files
 TOUCHED = 2000                   # events read at once for the items they are about
-IDLE = 600.0                     # seconds a file read to its end, unchanged, is still followed
+IDLE = 600.0                     # seconds a file that has not grown is still looked at every ``EVERY`` seconds
+COLD = 30.0                      # after that, seconds between looks at it (a stat), while it is followed
+FOLLOW = 86400.0                 # seconds a file that has not grown is followed at all; after, only an event wakes it
+SEEN = 16                        # assistant message ids kept in a file's note (a message split over lines, counted once)
 FORMAT = "claude-session"
 META = ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")   # the harness's, not said: ``meta``
 
@@ -148,10 +151,50 @@ def line_event(item: str, raw: str, n: int, file: str, seen: set, before: float)
     return {**ev, "type": t, "data": data}
 
 
+class _Seen(dict):
+    """The assistant message ids whose usage was counted, oldest first."""
+    def add(self, k) -> None:
+        self[k] = None
+
+
 class _File:
     def __init__(self, name: str | None = None, source: str = "claude"):
-        self.offset, self.lines, self.stat, self.seen, self.time = 0, 0, None, set(), 0.0
+        self.offset, self.lines, self.stat, self.seen, self.time = 0, 0, None, _Seen(), 0.0
         self.name, self.source = name, source          # (as the item names it; who started it)
+        self.woke = self.looked = 0.0                  # when it last grew or an event was about it; last looked at
+
+    def note(self, mtime_ns: int) -> dict:
+        return {"offset": self.offset, "lines": self.lines, "time": self.time, "seen": list(self.seen)[-SEEN:],
+                "name": self.name, "source": self.source, "stat": self.stat, "mtime": mtime_ns}
+
+    @classmethod
+    def of(cls, note, path: Path) -> "_File":
+        """A file as its note left it (read to ``offset``, ``lines`` lines). A note from before offsets were kept
+        (``[size, mtime]``: read to its end then) has its lines counted once."""
+        if isinstance(note, list):
+            note = {"offset": note[0], "stat": note, "mtime": note[1]}
+        f = cls(note.get("name"), note.get("source") or "claude")
+        f.offset, f.time = int(note.get("offset") or 0), float(note.get("time") or 0.0)
+        f.stat = note.get("stat")
+        f.woke = int(note.get("mtime") or 0) / 1e9
+        for m in note.get("seen") or ():
+            f.seen.add(m)
+        lines = note.get("lines")
+        if lines is None:
+            lines = 0
+            try:
+                with open(path, "rb") as fh:
+                    left = f.offset
+                    while left > 0:
+                        chunk = fh.read(min(left, 1 << 20))
+                        if not chunk:
+                            break
+                        lines += chunk.count(b"\n")
+                        left -= len(chunk)
+            except OSError:
+                pass
+        f.lines = int(lines)
+        return f
 
 
 class Ingester:
@@ -163,11 +206,23 @@ class Ingester:
         self.files: dict[tuple[str, str], _File] = {}
         self.seq: int | None = None                       # the record read to, for what changed since (none: not yet)
         self.lock = threading.Lock()
-        self.note = project.dir / "transcripts.json"       # files read to their end, as they were then: not read again
-        try:
+        self.note = project.dir / "transcripts.json"       # each file's place: read on from there, never again from
+        try:                                               # its start (an engine restarted mid-session reads on)
             self.done = json.loads(self.note.read_text())
         except (OSError, ValueError):
             self.done = {}
+        if not isinstance(self.done, dict):
+            self.done = {}
+        self.dirty = False
+        now = time.time()
+        for k, v in self.done.items():                      # those still growing lately, followed again
+            item, _, path = k.partition("\n")
+            try:
+                f = _File.of(v, Path(path))
+            except (TypeError, ValueError, AttributeError, IndexError):
+                continue
+            if f.name is not None and now - f.woke < FOLLOW:
+                self.files[(item, path)] = f
 
     def kinds(self) -> list[tuple[str, list[str]]]:
         return [(k.name, [f for f, fmt in k.formats.items() if fmt == FORMAT]) for k in (self.spec.items or {}).values()
@@ -190,21 +245,29 @@ class Ingester:
         new = 0
         with self.lock:
             kinds = dict(self.kinds())
-            if self.seq is None:
+            first = self.seq is None
+            if first:
                 self.seq = self.p.events.last_seq()
                 got = [it for kind in kinds for it in its.project(self.p.events, self.spec, kind, transcript=False)]
             else:
                 got = list(self._touched(kinds).values())
             reading = set()
+            now = time.time()
             for it in got:
                 for f in kinds.get(it.kind, ()):
                     path = self.path_of(it.fields.get(f))
                     if path is not None:
                         reading.add((it.id, str(path)))
                         new += self.read(it.id, str(it.fields[f])[5:], path, self._source(it.id))
-            for key, fl in list(self.files.items()):            # those still growing (a live session's), read on
-                if key not in reading and fl.name is not None:
-                    new += self.read(key[0], fl.name, Path(key[1]), fl.source)
+                        fl = self.files.get((it.id, str(path)))
+                        if fl is not None and not first:
+                            fl.woke = max(fl.woke, now)        # an event about it: looked at often again
+            for key, fl in list(self.files.items()):            # those still growing (a live session's), read on;
+                if key in reading or fl.name is None:           # one quiet a while, now and then (a stat)
+                    continue
+                if now - fl.woke > IDLE and now - fl.looked < COLD:
+                    continue
+                new += self.read(key[0], fl.name, Path(key[1]), fl.source)
             self._forget()
             self._save()
         return new
@@ -220,6 +283,9 @@ class Ingester:
                 for k, key in its.routes(self.spec, e):
                     if k is not None and k.name in kinds and key:
                         ids.add(key)
+                session = (e.get("data") or {}).get("session") if isinstance(e.get("data"), dict) else None
+                if isinstance(session, str) and session:       # a resident's turn names its session (resident/)
+                    ids.add(session)
             if len(evs) < TOUCHED:
                 break
         if not ids:
@@ -227,10 +293,11 @@ class Ingester:
         return {i: it for i, it in its.current(self.p.events, self.spec, ids).items() if it.kind in kinds}
 
     def _forget(self) -> None:
-        """A file read to its end and unchanged for ``IDLE`` seconds is no longer followed (its note says it was read)."""
-        old = time.time() - IDLE
+        """A file read to its end that has not grown for ``FOLLOW`` seconds is no longer followed: its note keeps its
+        place, so an event about its item reads on from there."""
+        old = time.time() - FOLLOW
         for key, fl in list(self.files.items()):
-            if fl.stat is not None and fl.stat[1] / 1e9 < old:
+            if fl.stat is not None and fl.woke < old:
                 del self.files[key]
 
     def _source(self, item: str) -> str:
@@ -245,20 +312,29 @@ class Ingester:
             return 0
         stamp = [st.st_size, st.st_mtime_ns]
         key = (item, str(path))
+        note = f"{item}\n{path}"
         f = self.files.get(key)
         if f is None:
-            if self.done.get(f"{item}\n{path}") == stamp:        # read to its end before, and unchanged since
-                return 0
-            if time.time() - st.st_mtime > self.p.storage.logs["transcripts"] and \
+            if note in self.done:                                # read before (by this ergostat before a restart, or
+                try:                                             # since forgotten): on from where it was left
+                    f = _File.of(self.done[note], path)
+                except (TypeError, ValueError, AttributeError, IndexError):
+                    f = _File(name, source)
+                f.name, f.source = name, source
+                self.files[key] = f
+            elif time.time() - st.st_mtime > self.p.storage.logs["transcripts"] and \
                     self.p.events.query(n=1, item=item, type="claude.*"):   # read before, then forgotten: left as read
                 self.files[key] = f = _File(name, source)
                 f.stat = stamp
                 return 0
-            f = self.files[key] = _File(name, source)
+            else:
+                f = self.files[key] = _File(name, source)
+        f.looked = time.time()
         if f.stat == stamp:
             return 0
         if st.st_size < f.offset:                                # written again from the start: read it again
             self.files[key] = f = _File(name, source)
+            f.looked = time.time()
         start = f.offset
         with open(path, "rb") as fh:
             fh.seek(f.offset)
@@ -278,8 +354,11 @@ class Ingester:
             evs.append({**e, "source": source})
         f.offset += end + 1
         f.stat = stamp if f.offset == st.st_size else None
-        if f.stat:
-            self.done[f"{item}\n{path}"] = stamp
+        f.woke = f.looked
+        while len(f.seen) > SEEN * 4:                           # (only the last few can be split across a read)
+            del f.seen[next(iter(f.seen))]
+        self.done[note] = f.note(st.st_mtime_ns)                 # its place, kept across restarts
+        self.dirty = True
         if evs and start == 0:                                  # read from the start:
             gone = archived_ids(self.p, item)                  # lines rolled up into its snapshot are not new
             evs = [e for e in evs if e["id"] not in gone]
@@ -291,7 +370,16 @@ class Ingester:
 
     def _save(self) -> None:
         old = time.time() - self.p.storage.logs["transcripts"]          # unchanged since: forgotten, never read again
-        self.done = {k: v for k, v in self.done.items() if v[1] / 1e9 > old}
+
+        def mtime(v) -> float:
+            try:
+                return (v[1] if isinstance(v, list) else v["mtime"]) / 1e9
+            except (TypeError, KeyError, IndexError):
+                return 0.0
+        kept = {k: v for k, v in self.done.items() if mtime(v) > old}
+        if len(kept) == len(self.done) and not self.dirty:
+            return
+        self.done, self.dirty = kept, False
         try:
             tmp = self.note.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.done))

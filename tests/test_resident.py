@@ -318,6 +318,39 @@ def test_chat_wakes_it_and_comes_first_and_is_answered(tmp_path, fake):
         e.close()
 
 
+def test_a_restart_mid_session_keeps_its_chat_growing(tmp_path, fake):
+    """The engine restarted mid-session: the resumed session's new turns reach its transcript's events, so the chat
+    shows them, each line once (the reader reads on from where it was left)."""
+    from ergostat.messages import record, route
+    from ergostat.resident import api
+    fake.rules(sleep=0.2, heard="before the restart")
+    p = project(tmp_path)
+
+    def chat():
+        return json.dumps(api.get(p, "integrator")[1]["conversation"])
+    e = start(p)
+    try:
+        m = route.send(p, p.model.spec, "first message", about="integrator", via="page")
+        assert wait_for(lambda: (record.get(p, m["id"]) or {}).get("state") == "answered")
+        assert wait_for(lambda: "heard: before the restart" in chat())
+    finally:
+        e.close()
+    fake.rules(sleep=0.2, heard="after the restart")
+    e = start(p)
+    try:
+        m = route.send(p, p.model.spec, "second message", about="integrator", via="page")
+        assert wait_for(lambda: (record.get(p, m["id"]) or {}).get("state") == "answered")
+        assert fake.given()[-1]["resumed"] and fake.given()[-1]["session"] == fake.given()[0]["session"]
+        assert wait_for(lambda: "heard: after the restart" in chat()), "the resumed session's turn, in the chat"
+        assert "second message" in chat()
+        session = api.get(p, "integrator")[1]["session"]
+        evs = p.events.query(n=None, item=session, type="claude.*")
+        assert len(evs) == len({e["id"] for e in evs})
+        assert len(evs) == len((p.dir / "sessions" / f"{session.split('/', 1)[1]}.jsonl").read_text().splitlines())
+    finally:
+        e.close()
+
+
 def test_a_question_goes_to_the_inbox_and_the_item_comes_back_until_answered(tmp_path, fake):
     """Level-triggered: an item it asked about instead of working stays its own, and is given again (its turns
     unhandled counted); the answer wakes it and is in its next turn."""

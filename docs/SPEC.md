@@ -3885,7 +3885,10 @@ record holds what happened, the file what was said.
 `claude-session` that names a file (`transcript: file:run/sessions/developer-1a2b.jsonl`) is read
 every two seconds as it grows, and each complete line is recorded as an event about the item,
 once: its id is made from the item and the line's `uuid` (a line without one, from its number and
-content), so reading it again records nothing. Its time is the line's `timestamp`; it is caused by
+content), so reading it again records nothing. Where each file was read to (its offset and line count) is kept in
+`transcripts.json`, so a reader started again (an engine restarted mid-session, a resident's session resumed) reads on
+from there, never from the start; a file that has not grown for ten minutes is looked at every 30 seconds, and after a
+day only when an event is about its item (a resident's turn names its session). Its time is the line's `timestamp`; it is caused by
 (`causedby`) the event of its `parentUuid`; its source is whoever started the item. The types:
 
 | Type | `data` |

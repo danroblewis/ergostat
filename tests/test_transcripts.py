@@ -103,6 +103,53 @@ def test_each_line_is_an_event_once_caused_by_its_parent(tmp_path):
     assert evs[0]["id"] == tr.event_id("session/dev-1", "uuid u1")
 
 
+def test_a_restarted_reader_reads_on_from_where_it_was_left(tmp_path, monkeypatch):
+    """An engine restarted mid-session (a resident's, resumed): its file, read to its end before, grows with no new
+    event about its item; the new reader reads on from the offset kept in its note, exactly the new lines."""
+    p = setup(tmp_path)
+    lines = conversation()
+    write(tmp_path, lines[:3])
+    assert tr.Ingester(p, p.model.spec).once() == 3
+    ing = tr.Ingester(p, p.model.spec)                                   # the engine restarted
+    assert ing.once() == 0
+    path = tmp_path / "run" / "s.jsonl"
+    with open(path, "a") as fh:                                          # its resumed session goes on
+        fh.write("".join(json.dumps(x) + "\n" for x in lines[3:]))
+    reads = []
+    real = tr.line_event
+    monkeypatch.setattr(tr, "line_event", lambda *a: reads.append(a[2]) or real(*a))
+    assert ing.once() == 3, "the new lines, though no event is about its item"
+    assert reads == [4, 5, 6], "read on from its offset, its lines numbered on: never again from its start"
+    assert ing.once() == 0
+    evs = p.events.query(n=None, item="session/dev-1", type="claude.*")
+    assert [e["type"] for e in evs] == ["claude.message", "claude.thinking", "claude.tool-use", "claude.tool-result",
+                                        "claude.other", "claude.message"]
+    assert len({e["id"] for e in evs}) == 6
+    with open(path, "a") as fh:                                          # and again after another restart
+        fh.write(json.dumps(line("user", "And the thumbnails?", "a3", "u2")) + "\n")
+    reads.clear()
+    assert tr.Ingester(p, p.model.spec).once() == 1 and reads == [7]
+    f = its.detail(p.events, p.model.spec, "session/dev-1")["fields"]
+    assert f["tokens_out"] == 12, "a message split over lines still counted once"
+
+
+def test_a_file_quiet_a_while_is_still_followed(tmp_path, monkeypatch):
+    """A file not grown for ``IDLE`` seconds is looked at now and then (a stat), not every look, and read when it grows."""
+    p = setup(tmp_path)
+    lines = conversation()
+    write(tmp_path, lines[:3])
+    ing = tr.Ingester(p, p.model.spec)
+    assert ing.once() == 3
+    later = time.time() + tr.IDLE + 1
+    monkeypatch.setattr(tr.time, "time", lambda: later)
+    with open(tmp_path / "run" / "s.jsonl", "a") as fh:
+        fh.write(json.dumps(lines[3]) + "\n")
+    assert ing.once() == 1, "quiet a while: still looked at"
+    with open(tmp_path / "run" / "s.jsonl", "a") as fh:
+        fh.write(json.dumps(lines[5]) + "\n")
+    assert ing.once() == 1, "grown: looked at every time again"
+
+
 def test_a_long_text_keeps_its_head_and_points_to_the_file(tmp_path):
     p = setup(tmp_path)
     write(tmp_path, conversation())
