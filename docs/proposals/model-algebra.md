@@ -1,41 +1,35 @@
 # Proposal: the model algebra, a query language about one type
 
-> **Status: a proposal for the owner (2026-12-03). Nothing here is built.** It builds on the model query as it is
-> ([docs/QUERYING.md](../QUERYING.md), the user guide; [model-query.md](../bible/proposals/model-query.md), the design
-> and its history) and on this week's fixes ([control-queries.md](control-queries.md): a narrowing step never grows the
-> answer, `loops` widens). Where this page says "today", it means the code in `ergostat/modelquery/` at `bdc68adb8`,
-> and every number was measured on Story 1's fixture (`tests/fixtures/story1`, the AWS simulators' example with its
-> drafted `task` projection) in a scratch `ERGOSTAT_HOME`. A query marked *proposed* does not run yet.
+> **Status: a proposal for the owner, revision 2 (2026-12-03). Nothing here is built.** Revision 1 was the first
+> draft ("I like most of the model algebra document ... good first draft"). This revision takes the owner's five
+> points on it (section 1.2). It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
+> guide; [model-query.md](../bible/proposals/model-query.md), the design and its history) and on this week's fixes
+> ([control-queries.md](control-queries.md)). Where this page says "today", it means the code in
+> `ergostat/modelquery/` at `bdc68adb8`. Every number was measured on Story 1's fixture (`tests/fixtures/story1`,
+> the AWS simulators' example with its drafted `task` projection) in a scratch `ERGOSTAT_HOME`, or counted over the
+> 261 distinct model queries saved in the page designs, the presets, the templates and the examples. A query
+> marked `# proposed` does not run yet. One marked `# runs today` does.
 
 ## Summary
 
 The model query reads well, but it is not yet a language about one thing. A query passes along a set of parts, then
 rows of one of thirty kinds, then a shape, and several steps quietly change which of these they hold. This proposal
-makes it a language about one type, the way SQL is about tables:
-
-- **The value a query passes along is a *slice*.** A slice is some of the model's structure, the events, items and
-  readings that structure covers, and a time window. Choosing structure chooses the data it covers, the way slicing
-  an OLAP cube on its dimensions chooses its cells. Here the dimensions are the model.
-- **What a part covers is defined exactly, kind by kind** (section 4), as a union over the parts. That one rule makes
-  "fewer parts, less data" true by construction, and each kind's cover is read from an index that already exists.
-- **Every step has a type** (section 5): it narrows a slice, widens it, converts it to rows (or a series, a log, a
-  graph), shapes rows, or views a slice as a drawing. Eleven steps today do not fit; section 5.4 says what to do
-  with each.
-- **Laws, tested as properties** (section 6): narrowing never grows the answer, narrowing steps commute, views never
-  change the selection, and union, intersection and difference behave as sets.
-- **No `as` means the slice's page** (section 9): its default dashboard. Every page address is then a query.
+makes it a language about one type, the way SQL is about tables, and makes almost every step one that makes the
+model smaller.
 
 | # | decision | section |
 |---|---|---|
-| 1 | The one type is the slice: structure, the data it covers, a window. `all` is the whole model with all its data. | 3 |
-| 2 | Coverage is a union of per-part covers, read from today's indexes, never by scanning the record. | 4 |
-| 3 | Queries combine with `union`, `intersect` and `drop (…)`. A sub-query is only an uncorrelated, bounded semi-join, `goal in (…)`. | 7 |
-| 4 | With no `as`, a query answers with its slice's page, so `/tasks/goals/tasks-running-held` and `tasks \| goal tasks-running-held` are one thing. | 9 |
-| 5 | The residual is a step, `unexplained`, not `drop projections`. Time is a step too (`during`, `since start`, `as of`). | 8, 10 |
+| 1 | **The one type is the slice**: some of the model's structure, the data it covers, a window. `all` is the whole model with all its data. | 3 |
+| 2 | **Coverage is a union of per-part covers**, read from today's indexes, never by scanning the record. | 4 |
+| 3 | **Widening is the exception.** After the audit, two steps grow what they are given: a group (a union) and `with`. Every other step narrows, converts or shapes. The `loops` widening becomes the narrowing `loops through`. A test fails when a new widening step appears. | 6 |
+| 4 | **Parts are named by plural nouns**, `all \| goals stuck` for `all \| where kind = goal and state = stuck`. `where` stays for comparisons. | 7 |
+| 5 | **A union is a group in brackets**, one member a line. Intersection and difference narrow: `\| in (…)`, `\| drop (…)`. | 9 |
+| 6 | **Coverage is an algebra over the record**: a slice's cover, its complement (`unexplained`), and the overlap of two slices, a measure of how coupled two systems are. | 10 |
+| 7 | **No `as` means the slice's page**, and every address is a query. A panel has a name, and its kind is inferred from the shape its query answers. | 12, 13 |
 
 ## 1. The owner's ideas
 
-This proposal takes up six ideas of the owner's, quoted or in close paraphrase:
+### 1.1 The first round
 
 1. **A language about one type.** "Our dataset is the model ... we could think of `all` as returning the entire model
    itself including all metrics and events ... the query language is about filtering it down. Then some of the query
@@ -52,12 +46,28 @@ This proposal takes up six ideas of the owner's, quoted or in close paraphrase:
    tables grouped by projections, every related metric, etc. `all | subsystem asdf | goal some-goal` would show that
    large composition but only in subsystem asdf and only related to some-goal, and `... | as control` would only show
    the control diagram."
-4. **Narrowing never grows the answer.** The exceptions are steps that combine or widen on purpose, as JOIN and UNION
-   do. "A longer query with more filters should have less content."
+4. **Narrowing never grows the answer.** "A longer query with more filters should have less content."
 5. **Sub-queries.** "If someone wanted to get a control diagram for a set of goals, and that set of goals is dynamic,
    they might want a nested query."
 6. **Model queries in the YAML, later.** "A pretty good way to find a value for a particular stock ... shorter and
    easier to understand than a long promql or sql query, and it hides the internals."
+
+### 1.2 The second round, on revision 1
+
+1. **A union is a group, not a step.** `tasks | union (modelling | goal events-explained)` reads as an operation on
+   `tasks`. A group of queries in brackets is the union. It is "the prettier form of
+   `union(tasks, modelling | goal events-explained)`".
+2. **Be suspicious of expansion.** "We do want most of the operations to filter and reduce the size of the model ...
+   there are some cases where we would expand the model based on what's in it, but when we find things that expand
+   the model we need to be suspicious, those are probably anti-patterns sneaking in."
+3. **Plural nouns, not `where kind = X`.** The owner has "never liked" `where` clauses: `all | goals`, `all |
+   blocks`. `all | projection task` stays, meaning the submodel of everything related to that projection.
+4. **Coverage is an algebra.** "I might use a feature like this to check how interrelated two systems are: if they
+   have their own projections that are based on a lot of the same events, or if they share a lot of metrics, they
+   might have flows in common as well, or if they use stocks from a parent system ... there's an algebra part to this
+   as well that was not covered in the document."
+5. **Panels named, their kind inferred from the shape.** A panel always has a name. Its kind is usually left out
+   and inferred from the shape its query answers.
 
 ## 2. The language today, as the code answers it
 
@@ -71,23 +81,21 @@ This proposal takes up six ideas of the owner's, quoted or in close paraphrase:
 | rows | `Rows` (rows.py): a `kind` (one of about thirty: `items`, `runs`, `events`, `states` ...), typed columns, the rows | `_expand`, then `_where`, `_show`, `_sort`, `_first` | the expand steps, then the shape steps |
 | an answer | one of the Bible's shapes, made by its handler | `as_drawing`, `HANDLERS` | `as` |
 
-The data a selection covers is never part of the selection. It is found again by each expand step, each in its own
-way: `items` through the `counts` edge to a projection, `events` through block names used as event sources, `runs`
-through blocks, `steps` through goals. So "what `goal X` covers" exists today, but it is spread over thirty code
-paths rather than said once.
+The data a selection covers is never part of the selection. Each expand step finds it again, each in its own way:
+`items` goes through the `counts` edge to a projection, `events` uses block names as event sources, `runs` goes
+through blocks, and `steps` through goals. So "what `goal X` covers" exists today, but it is spread over thirty code
+paths instead of being said once.
 
 ### 2.2 What `all` is today
 
 `all` selects every node of the model's graph (`start_parts`): 170 parts in Story 1. A system's name (or `$system`)
-selects that system's view: its own parts and those an edge brings in, and a `system.C` node for each child. That
-is 54 parts for `chirp`, which is seen through to its only child, `tasks`. "S and everything below it" is written
-`all | where in S` (55 parts for `tasks`). Many design queries start from `all` and filter by
-`scope = $system` (19 of the 262 distinct model queries in the designs, presets and templates), because a system's
-start leaves out what is inside its children.
+selects that system's view: its own parts and those an edge brings in, plus a `system.C` node for each child. That is
+54 parts for `chirp`, which is seen through to its only child, `tasks`. "S and everything below it" is written
+`all | where in S`, which is 55 parts for `tasks`.
 
 ### 2.3 What was measured
 
-Each row was run on Story 1 through `modelquery.answer.answer`, the function `GET /api/query` calls.
+Each query was run on Story 1 through `modelquery.answer.answer`, the function `GET /api/query` calls.
 
 | query | answer | what it shows |
 |---|---|---|
@@ -95,6 +103,7 @@ Each row was run on Story 1 through `modelquery.answer.answer`, the function `GE
 | `all \| as control` | 69 nodes, 6 loop rows | every control loop, every system open (this week's fix) |
 | `all \| goal tasks-running-held \| as control` | 11 nodes, 1 row, `layout: row` | the goal's loop alone |
 | `all \| goal tasks-running-held \| as table` | 9 parts | the loop's parts |
+| `all \| projection task \| as table` | 20 parts | the projection, the stocks and flows that count it, the blocks that take its items and the flows they move |
 | `all \| goal model-fits \| goal tasks-running-held \| as control` | nothing drawn | two narrowing steps intersect |
 | `all \| goal tasks-running-held \| keep stock.tasks-pending` | **error**: "not among the parts the steps before left" | a narrowing step that empties the slice is an error |
 | `all \| keep stock.tasks-pending \| goal tasks-running-held` | 0 rows | the same two steps in the other order: empty, no error |
@@ -109,14 +118,14 @@ Each row was run on Story 1 through `modelquery.answer.answer`, the function `GE
 
 **What surprised me.** Four things, none of them visible from the guide:
 
-- Three steps change the type behind the reader's back: `first` and `sort` turn parts into rows, and `loops`
-  either widens or lists, depending on what follows it (`_widens`).
+- Three steps change the type without saying so: `first` and `sort` turn parts into rows, and `loops` either widens
+  or lists, depending on what follows it (`_widens`).
 - Narrowing steps do not commute. The same two steps answer empty in one order and fail in the other.
 - `all` does not cover all the data. `all | events` reaches only events whose source is a block of the model, and
   `all | sessions` is every session only because of an equality test against the whole graph (`sel.parts ==
   set(g.nodes)`).
-- The selection of an item or a projection, and every drawing, go through `web/server.py` (`_subset`, `drawn`).
-  The language is answered partly by the web server's code.
+- Selecting an item or a projection, and every drawing, go through `web/server.py` (`_subset`, `drawn`). Part of the
+  language is answered by the web server's code.
 
 ## 3. One type: the slice
 
@@ -131,6 +140,10 @@ A slice is a description, not data. It has four fields:
 | **time** | a window `[since, until]`, and the moment it is read *as of* (now, or a past time) | the request's `since`, `until`, `past` |
 | **lens** | how it will be drawn: systems folded or opened, edge kinds left out | `folded`, `open_`, `dropped_edges` |
 
+A slice may also have a **focus**: the one part its last naming step named (`goal X`, `projection P`, `block B`, `item
+I`). The focus chooses its page (section 12). It is also the part a one-row answer (`as document`) is about, as
+`goal X | as document` already answers "the goal's own row" today.
+
 The **data** of a slice is not stored in it. It is a function of the first three fields:
 
 ```
@@ -141,44 +154,38 @@ data(slice) = cover(structure) ∩ restriction ∩ time
 
 ### 3.2 `all`, a system, `$system`
 
-- **`all`** is every part, every item, all time (the page's window narrows it: section 8), opened. Its data is all
-  of the record and all the metrics. Today's 170 parts plus coverage that reaches every event and every series.
+- **`all`** is every part, every item, all time (the page's window narrows it: section 11), opened. Its data is all of
+  the record and all the metrics.
 - **A system's name** is its view, as today: what it contains (spec/scope.py) and a box for each child. A box is a
   part, `system.C`. What it covers is said in section 4.4.
 - **`$system`** is the page's system, or the top level's view at the top. Unchanged.
 
-### 3.3 Why a slice, and not "the parts"
+### 3.3 The owner's phrases, as slices
 
-Because the owner's second idea is about data: `all | goals` is "a subset of events and metrics and structures that
-have goals related to them." With a slice, `all | where kind = goal | events` answers that directly: the events the
-goals cover. Today it is an error, since `events` reads only blocks as sources.
-
-The owner's four phrases, as slices:
-
-| the owner's phrase | the query | what it covers (section 4) |
+| the owner's phrase | the query (section 7's words) | what it covers |
 |---|---|---|
 | `all` | `all` | every part, every event, every series |
-| `all \| projections` | `all \| where kind = projection` | the projections, every event they fold, their items and their series: the data that has structure |
-| `all \| goals` | `all \| where kind = goal` | the goals and what each covers: their own events and r, y, e, u (the loops' other parts come with `loops`, or `goal X, Y`) |
+| `all \| projections` | `all \| projections` | the projections, every event they fold, their items and their series: the data that has structure |
+| `all \| goals` | `all \| goals` | the goal parts and what each covers: their own events and r, y, e, u |
 | `all \| goal some-specific-goal` | `all \| goal tasks-running-held` | the goal's loop and everything its parts cover (4.3) |
 
-Note the third row. `where kind = goal` keeps the goal parts alone, and a goal part's own cover is small. The data
-"that has goals related to it" is the goals' loops' cover, `all | where kind = goal | loops` (a widening, and it says
-so). Whether `all | goals` should mean the second is a question of the word, and the one-type rule does not decide it.
+Note the third row. `goals` keeps the goal parts alone, and a goal part's own cover is small. The data "that has goals
+related to it" is the cover of the goals' *loops*: `all | loops through (all | goals)` (a narrowing, section 6). The
+plural selects parts and the singular selects a submodel. Section 7.2 has the rule.
 
-A slice also stays small. A slice is about as big as the model (hundreds of part ids), whatever the size of the
-record. It is resolved to data only by a converting step, and then only as much as that step reads (section 11).
+A slice stays small whatever the size of the record: it is about as big as the model, hundreds of part ids. It is
+resolved to data only by a converting step, and then only as much as that step reads (section 14).
 
 ### 3.4 The OLAP comparison, and where it stops
 
 Slicing an OLAP cube on its dimensions picks the cells at those coordinates. Here, choosing parts picks the events,
 items and readings those parts cover. The comparison stops in two places:
 
-- **The dimensions are a graph, not a set of hierarchies.** `connecting`, `path`, `around` and `loops` walk edges. A
-  cube's dicing has nothing like them.
-- **Cells are covered by more than one part.** An event can be a block's (its source) and an item's (folded into it)
-  at once. Coverage is a union, so a cell is in the slice if any part left covers it. Section 6's laws hold because
-  of this.
+- **The dimensions are a graph, not a set of hierarchies.** `connecting`, `path`, `around` and `loops through` walk
+  edges. A cube's dicing has nothing like them.
+- **A cell can be covered by several parts.** An event can be a block's (its source) and an item's (folded into it)
+  at once. Coverage is a union, so a cell is in the slice if any part left covers it. The laws (section 8) and the
+  coverage algebra (section 10) both rest on this.
 
 ## 4. Provenance: what each part covers
 
@@ -190,16 +197,20 @@ The cover of a set of parts is the union of each part's own cover:
 cover(S) = ⋃ { cover(p) : p ∈ S }
 ```
 
-It follows that removing parts never adds data (monotone), and that `cover(A ∪ B) = cover(A) ∪ cover(B)`, so the
-union of two slices covers exactly the data the two cover (section 7). A rule that looked at the whole set at once
-(say, "the events of the blocks that fill a role in a loop that is entirely selected") would lose both properties.
-So none is allowed.
+So removing parts never adds data (monotone), and `cover(A ∪ B) = cover(A) ∪ cover(B)`: a group covers exactly the
+data its members cover (section 9). A rule that looked at the whole set at once would lose both properties, for
+example "the events of the blocks that fill a role in a loop that is entirely selected". No such rule is allowed.
 
 ### 4.2 Each kind of part
 
-A part covers four kinds of data: **events** (in the record), **items** (folds of events, in the item index),
-**readings** (metric series, in VictoriaMetrics) and **runs and sessions** (items of `ergostat.run` and `session`). Each
-cell below says what is covered and the index that answers it. Nothing in the table needs a scan of the record.
+A part covers four kinds of data:
+
+- **events**, in the record;
+- **items**, folds of events, in the item index;
+- **readings**, metric series in VictoriaMetrics;
+- **runs and sessions**, items of `ergostat.run` and `session`.
+
+Each cell below says what is covered and the index that answers it. Nothing in the table needs a scan of the record.
 
 | part | events | items | readings | runs, sessions |
 |---|---|---|---|---|
@@ -216,37 +227,50 @@ cell below says what is covered and the index that answers it. Nothing in the ta
 | `daemon` | its `daemon.*` events | its item in `ergostat.daemon` | its cpu and memory | none |
 | `system.C` (a box) | the cover of everything inside C (4.4) | the same | the same | the same |
 
-**How each is read, bounded.** Events by source are `ev(source, time)` in `eventquery.db`, and by item they are
-`events(item, seq)` and the item index's `item_events(rid, seq)`. A projection's events are counted per minute in
-`kind_events`. Items are `item_list` by `(projection, state)`, and spans are `item_spans`. A flow's moves are
-`transitions`, and `run_links` gives runs by item. Readings are a PromQL selector per part, each named in the model
-(rows.py already writes them as `compiled`). Totals come from the count tables (`kind_events`, `event_counts`,
-`steps`, `stays`), never from counting rows of the record.
+**How each is read, bounded.**
+
+- **Events** by source come from `ev(source, time)` in `eventquery.db`. By item they come from `events(item, seq)`
+  and from the item index's `item_events(rid, seq)`.
+- **A projection's events** are counted per minute in `kind_events`.
+- **Items** come from `item_list` by `(projection, state)`, and their spans from `item_spans`.
+- **A flow's moves** come from `transitions`. `run_links` gives runs by item.
+- **Readings** are a PromQL selector per part, each named in the model. rows.py already writes these as `compiled`.
+- **Totals** come from the count tables (`kind_events`, `event_counts`, `steps`, `stays`), never from counting rows
+  of the record.
 
 ### 4.3 A goal, worked through
 
-`goal tasks-running-held` in Story 1 is 9 parts (`all | goal tasks-running-held | as table`): its stock
-`tasks-running`, the stock's flows, its sensor, its controller, its valves, the goal, and the blocks `stopper` and
-`keep-tasks-running-held` that fill its roles. Its cover is the union of theirs:
+In Story 1, `goal tasks-running-held` is 9 parts (`all | goal tasks-running-held | as table`):
+
+- its stock, `tasks-running`, and the stock's flows;
+- its sensor, its controller and its valves;
+- the goal itself;
+- the blocks `stopper` and `keep-tasks-running-held`, which fill its roles.
+
+Its cover is the union of theirs:
 
 - **its loop's parts:** the 9 above (the structure itself);
-- **its stock's items and their events:** the `task` items while in the states `tasks-running` counts, and the
-  events folded into them (`goal tasks-running-held | items` reads these today, through the `counts` edge);
+- **its stock's items and their events:** the `task` items while they are in the states `tasks-running` counts, and
+  the events folded into them (`goal tasks-running-held | items` reads these today, through the `counts` edge);
 - **its sensors' readings:** the series of `tasks-running`'s sensor, and the goal's r, y, e, u;
-- **its blocks' runs:** the runs and sessions of `stopper` and `keep-tasks-running-held` (`| runs` reads these
-  today: 4 runs).
+- **its blocks' runs:** the runs and sessions of `stopper` and `keep-tasks-running-held` (`| runs` reads these today:
+  4 runs).
 
-`all | goal tasks-running-held | events` would then be the union of the stock's items' events, the blocks' events
-and the goal's own. Today it is only the blocks' events (the 32 above). That is the main change a reader would see.
-Since it reads more, it is bounded as section 11 says.
+`all | goal tasks-running-held | events` would then be the union of the stock's items' events, the blocks' events and
+the goal's own events. Today it is only the blocks' events (the 32 above). This is the main change a reader would
+see. Because it reads more, it is bounded as section 14 says.
 
 ### 4.4 A box covers what is inside it
 
-A system drawn as one box (`system.C` in a view, or a system `fold`ed) covers everything inside it. So
-`$system | events` at the top level counts modelling's events too, as `costs` already counts "a system with
-everything inside it". This keeps two promises at once: a parent's view does not draw its child's inside (the owner's
-2026-12-01 decision), and a parent's totals still add up. A child's inside parts cannot be chosen through the box:
-`open`, `all | where in C`, or starting from `C` reaches them.
+A system drawn as one box (`system.C` in a view, or a system `fold`ed) covers everything inside it. So `$system |
+events` at the top level counts modelling's events too, the way `costs` already counts "a system with everything
+inside it". This keeps both of these true:
+
+- a parent's view does not draw its child's inside (the owner's 2026-12-01 decision);
+- a parent's totals still add up.
+
+A child's inside parts cannot be chosen through the box. `open`, `all | system C`, or starting from `C` reaches them.
+This is data reaching past the structure drawn, so section 6 audits it as a widening.
 
 ### 4.5 What nothing covers
 
@@ -259,28 +283,25 @@ Three kinds of data are covered by no part:
 - **series no part reads**: a collector's free series (freemetrics.py), which modelling's structure finder already
   calls "free series".
 
-These are not left out. `all` covers them: `all` is defined as everything, not as the union of its parts' covers.
-That is the one place where `cover(all)` is bigger than `⋃ cover(p)`. The difference is the residual
-(section 10). After any narrowing step the slice covers only what its parts cover, so the laws hold from the first
-step on.
+`all` covers them anyway, because `all` is defined as everything, not as the union of its parts' covers. That makes
+`all` the one place where `cover(all)` is bigger than `⋃ cover(p)`, and the difference is the complement (section 10).
+After any narrowing step, the slice covers only what its parts cover.
 
 ### 4.6 Defined and inferred; events and metrics
 
 - **Invariant 11.** Each datum carries the provenance of the part that covers it: a row of `items` says whether its
-  projection was declared or inferred, and a series says whether its flow was. Where two parts cover one datum, it
-  is *declared* if either part is. `where inferred` already tests stocks, flows, auxiliaries and parameters. It would
-  test the covering part's provenance after a conversion.
+  projection was declared or inferred, and a series says whether its flow was. When two parts cover one datum, it is
+  *declared* if either of them is.
 - **Invariant 10.** A slice points into both stores and merges neither. Its events and items resolve to the record
-  and the item index (SQL, the events language), and its readings to PromQL selectors. A conversion produces one or
-  the other, as each expand step does today. Nothing copies a metric into the record or an event into the metrics.
+  and the item index (SQL, the events language), and its readings resolve to PromQL selectors. A conversion produces
+  one or the other, as each expand step does today.
 
 ### 4.7 Narrowing the data, not only the structure
 
-`item X` today narrows the structure to the parts the item passed through. Under a slice it also narrows the
-**restriction** to `{X}`, so `all | item X | events` is X's events and not every event of the blocks it passed. The
-`projection P` step narrows the structure to what P counts. Its items are already restricted by the counts. A `where`
-on rows after `items` narrows the rows, not the slice. To carry an item set back into a slice, a sub-query does it
-(`item in (…)`, section 7.3).
+Today `item X` narrows the structure to the parts the item passed through. Under a slice it also narrows the
+**restriction** to `{X}`. So `all | item X | events` is X's events, not every event of the blocks it passed. A `where`
+on rows after `items` narrows the rows, not the slice. To carry an item set back into a slice, use a sub-query
+(`item in (…)`, section 9.4).
 
 ## 5. Types and step signatures
 
@@ -288,11 +309,11 @@ on rows after `items` narrows the rows, not the slice. To carry an item set back
 
 | type | what it is | made by |
 |---|---|---|
-| **Slice** | section 3 | a start; every narrowing and widening step |
+| **Slice** | section 3 | a start or a group; every narrowing step |
 | **Rows(kind)** | typed rows of one kind (items, runs, events, states, readers ...) | a converting step |
-| **Series**, **Log**, **Graph**, **Response**, **Document**, **Pivot**, **Points**, **Distribution**, **Schema** | the Bible's data shapes (DESIGN-BIBLE section 2) | `as` |
+| **Series**, **Log**, **Graph**, **Response**, **Document**, **Pivot**, **Points**, **Distribution**, **Schema** | the Bible's data shapes (DESIGN-BIBLE section 2) | `as`, or inferred (section 13) |
 | **Drawing** | a dynamics, control or process sub-model (S6, S7, S8) | `as dynamics`, `as control`, `as process` |
-| **Page** | the slice's default dashboard (section 9) | no `as`, at the Query page or an address |
+| **Page** | the slice's default dashboard (section 12) | no `as`, at the Query page or an address |
 
 The shapes and the Drawing are the Bible's. The Page is a dashboard, so it adds no shape and no component.
 
@@ -301,300 +322,589 @@ The shapes and the Drawing are the Bible's. The Page is a dashboard, so it adds 
 | kind | signature | promise |
 |---|---|---|
 | narrowing | Slice → Slice | the result's structure, restriction and time are each within the input's |
-| widening | Slice → Slice | grows the slice on purpose, and says so in its name; the result still holds the input |
+| widening | Slice → Slice, Rows → Rows | grows what it is given on purpose; rare, listed, and justified (section 6) |
 | converting | Slice → Rows(kind), or Rows(k) → Rows(k′) along a link the model holds | reads only the data the slice covers |
 | shaping | Rows → Rows | keeps, orders or names columns of rows it was given; never reads new data |
 | viewing | Slice → Drawing, or a lens option on a Slice | never changes the selection |
 
-### 5.3 Every step today, mapped
+### 5.3 Every step, mapped
+
+The steps as proposed, with today's spelling where it differs:
 
 | step | kind | signature | notes |
 |---|---|---|---|
+| `goals`, `blocks`, `stocks`, `flows`, ... (today `where kind = …`) | narrowing | Slice → Slice | section 7 |
 | `connecting`, `path`, `around` | narrowing | Slice → Slice | walk only the parts left |
-| `goal NAME` | narrowing | Slice → Slice | ∩ the goal's loop |
+| `goal NAME`, `goal X, Y`, `goal in (…)` | narrowing | Slice → Slice | ∩ the goals' loops; focus X when one |
 | `loop NAME` | narrowing | Slice → Slice | ∩ a feedback loop |
+| `loops through …` (today `… \| loops` before a drawing) | narrowing | Slice → Slice | ∩ every loop through the parts named (section 6) |
 | `item ID` | narrowing | Slice → Slice | ∩ what it passed through; restriction ∩ {ID} (4.7) |
-| `projection NAME` | narrowing | Slice → Slice | ∩ what it counts, and itself |
-| `budget NAME`, `keep A, B` | narrowing | Slice → Slice | ∩ the parts named |
+| `projection NAME` | narrowing | Slice → Slice | ∩ its submodel (7.2) |
+| `block NAME`, `budget NAME`, `keep A, B` | narrowing | Slice → Slice | ∩ the parts named |
 | `about ENTRY` | narrowing | Slice → Slice | ∩ what the entry names and its goals' loops |
-| `where TEST` (on parts) | narrowing | Slice → Slice | |
-| `drop where TEST` | narrowing | Slice → Slice | with stubs |
-| `loops` (before a drawing or a select step) | widening | Slice → Slice | every loop through the parts, within the start |
-| `with REL` | widening | Rows(items) → Rows(items) | adds related items: a widening on rows |
+| `where TEST` (on parts) | narrowing | Slice → Slice | comparisons the words cannot say (7.4) |
+| `drop …`, `drop (…)` | narrowing | Slice → Slice | with stubs |
+| `in (…)` | narrowing | Slice → Slice | intersection with another query (9.3) |
+| `unexplained`, `shared` | narrowing (data) | Slice → Slice | section 10 |
+| `during`, `since`, `between`, `as of` | narrowing (time) | Slice → Slice | section 11 |
+| a group `( … )` | widening | Slices → Slice | the union (section 9) |
+| `with REL` | widening | Rows(items) → Rows(items) | section 6 |
 | `follow FIELD` | converting | Rows(items) → Rows(items of another projection) | a join along a declared relation |
-| `neighbours` | converting | Rows(items) → Rows(neighbours) | one item's related, upstream and downstream items |
-| `items`, `states`, `moves`, `fields`, `kinds`, `counted`, `readers`, `writers`, `associations` | converting | Slice → Rows | from the projections the slice covers |
+| `neighbours`, `causes`, `caused`, `relations`, `readers`, `writers`, `lineage`, `next`, `associations` | converting | Rows(items) → Rows | rows about other things; the slice does not grow |
+| `items`, `states`, `moves`, `fields`, `kinds`, `counted` | converting | Slice → Rows | from the projections the slice covers |
 | `runs`, `sessions`, `made`, `compared` | converting | Slice → Rows | from the blocks |
-| `steps`, `funnel`, `parts`, `decisions`, `crossings`, `alarms`, `proposals` | converting | Slice → Rows | from the goals |
+| `steps`, `funnel`, `parts`, `decisions`, `crossings`, `alarms`, `proposals` | converting | Slice → Rows | from the goals (the focus, when there is one) |
 | `events` | converting | Slice → Log; Rows(items, runs, sessions, made) → Log | |
-| `loops` (otherwise), `definition`, `attention`, `inbox`, `costs` | converting | Slice → Rows | |
-| `stays`, `spans`, `fields`, `steps`, `compare`, `placed`, `relations`, `refused`, `numbers`, `buckets`, `next`, `lineage`, `causes`, `caused`, `field PATH`, `assist`, `questions` | converting | Rows(items) → Rows | most take one item |
-| `where TEST` (on rows), `show`, `sort`, `first` | shaping | Rows → Rows | `show` also names a slice's readings (next row) |
-| `show` (on a slice) | shaping | Slice → Slice with readings named | changes no part; a table or series uses the names |
+| `feedback` (today `loops` before rows), `definition`, `attention`, `inbox`, `costs` | converting | Slice → Rows | |
+| `overlap` | converting | Slices (a group) → Rows | section 10 |
+| `stays`, `spans`, `compare`, `placed`, `refused`, `numbers`, `buckets`, `field PATH`, `assist`, `questions` | converting | Rows(items) → Rows | most take one item |
+| `where TEST` (on rows), `show`, `sort`, `first` | shaping | Rows → Rows | on a slice: `show` names readings; `sort`, `first` order and cut its parts (5.4) |
 | `fold`, `open`, `drop edges` | viewing (lens options) | Slice → Slice, lens only | never which parts |
-| `as SHAPE` | viewing or converting | Slice or Rows → a shape | the diagrams take a Slice; the rest take Rows (a Slice is first made its parts' rows) |
+| `as SHAPE`, `as KIND` | viewing or converting | Slice or Rows → a shape | section 13 |
 
-The widening steps are three: `loops`, `with` and, proposed, `union` (7.2). `follow` and `neighbours` were listed
-as widening in control-queries.md. They are joins that convert rows to rows of another kind, so this table calls them
-converting. They cannot be compared with what was before them, so the never-grows law does not apply to them.
+### 5.4 Steps that do not fit today, and what to do
 
-### 5.4 Steps that do not fit, and what to do
+1. **`loops` has two meanings.** It widens before a drawing or a select step, and lists feedback loops before
+   anything else. *Do:* the widening becomes the narrowing `loops through` (section 6), and the listing becomes
+   `feedback`. Two saved queries list loops. None widens.
+2. **`first` and `sort` turn a slice into rows.** *Do:* on a slice they stay narrowing and ordering. Then
+   `all | goals | sort -urgency | first 3 | as control` draws the three most urgent goals.
+3. **`keep A` fails when A was narrowed away.** *Do:* answer empty, with a note. That makes narrowing steps
+   commute. A name the *model* does not have stays an error.
+4. **`costs` ignores the slice.** *Do:* read the blocks and daemons the slice covers, boxes included (4.4). Every saved
+   use is `$system | costs`, so none changes.
+5. **`events` on a slice reads only blocks as sources.** *Do:* use the slice's cover (4.2).
+6. **`all | sessions` is "every session" by an equality test.** *Do:* let the cover rule give it.
+7. **`readers` takes one item.** *Do:* allow up to `MOST_IDS` (50) items, as `sessions` does.
+8. **`as process` picks projections, not parts.** *Do:* draw the projections the slice covers, always. For `all`
+   that is every projection, unless the query says `drop internal`.
+9. **`all | as dynamics` folds modelling, while `all | as control` opens it.** *Do:* `all` is opened in all three
+   views, and `fold modelling` folds it.
+10. **`goal X` from a start that does not hold X answers empty with no word.** *Do:* keep it empty, with a note naming
+    the system that holds X.
+11. **`item`, `projection` and the drawings call into `web/server.py`.** *Do:* move `_subset` and `drawn` under
+    `modelquery/`, or into a module both import, so the property tests can call the language without the web server.
 
-1. **`loops` has two meanings.** It widens before a drawing or a select step, and lists the feedback loops before
-   anything else. *Do:* `loops` always widens. Listing feedback loops becomes `feedback` (rows of R1, B1 ...). Two
-   of the 262 saved queries list loops (`$system | loops | show loop, ...` on Diagrams, `all | goal $goal | loops |
-   as table` on a goal's page). They are rewritten, and `check` warns on the old form for one release (13).
-2. **`first` and `sort` on a slice turn it into rows.** *Do:* on a slice, `first N` is narrowing (the first N
-   parts, by the order a `sort` gave, else by id) and `sort` orders a slice's parts without converting. Both leave a
-   Slice, so `all | where kind = goal | sort -urgency | first 3 | as control` draws the three most urgent loops.
-3. **`keep A` fails when A was narrowed away.** *Do:* answer empty, with a note ("stock.tasks-pending is not in
-   the slice"). That makes narrowing steps commute. A name the *model* does not have stays an error.
-4. **`costs` ignores the slice** (it reads the start system). *Do:* the blocks and daemons the slice covers,
-   boxes included (4.4). `$system | costs` is unchanged, since every saved use starts from `$system`.
-5. **`events` on a slice reads only blocks as sources.** *Do:* the slice's cover (4.2). `all | events` is every
-   event, the engine's and the hooks' included.
-6. **`all | sessions` is "every session" by an equality test.** *Do:* the cover rule gives it: `all` covers every
-   session, and a narrowed slice covers its blocks' and items' sessions.
-7. **`readers` takes one item.** *Do:* allow up to `MOST_IDS` (50) items, as `sessions` does. That is needed for
-   the sub-query example in 7.3.
-8. **`as process` picks projections, not parts.** It draws the projections the slice covers (those it holds, and
-   those counting a stock or flow it holds). That is already today's rule when a step narrowed. *Do:* make it the
-   rule always. For `all`, that is every projection, ergostat's own included unless `drop where internal`, as
-   `all | as control` opens every system.
-9. **`all | as dynamics` folds modelling while `all | as control` opens it** (control-queries.md's open question).
-   *Do:* the lens of `all` is *opened* in all three views. `fold modelling` folds it.
-10. **`goal X` from a start that does not hold X answers empty silently** (`shop | goal pods-enough`). *Do:* keep it
-    empty (the law), with a note naming the system that holds X.
-11. **`item`, `projection` and the drawings call into `web/server.py`.** *Do:* move `_subset` and the drawing
-    entry (`drawn`) under `modelquery/` or a module both import. This is layering, not language, but the property
-    tests (6) need it to call the language without the web server.
+## 6. Widening is the exception
 
-## 6. The laws
+### 6.1 The principle
 
-### 6.1 Stated
+A step makes the model smaller, turns it into rows, or shapes rows. **A step that grows what it is given is the
+exception.** It needs a reason that no narrowing form or group can give, and that reason is written beside it in this
+section. The owner: "when we find things that expand the model we need to be suspicious, those are probably
+anti-patterns sneaking in."
 
-For any slices `s`, any narrowing steps `n`, `m`, any viewing step `v` and any query `Q`:
+The principle is kept by code, not by memory:
+
+- **One list.** `parse.py` holds `WIDENING`, the steps allowed to grow what they are given. Every other step is held to
+  the never-grows law (8.1) by the property tests.
+- **A guard test.** `tests/test_model_algebra_laws.py` asserts `WIDENING` equals the known set. A new step that grows
+  its input fails the never-grows law unless it is added to the list, and adding it fails the guard, whose message
+  points here. A new widening step therefore needs a deliberate edit to two places, and a reviewer sees both.
+- **Said in the answer.** A query that used a widening step says so in its answer line ("widened by with: 12 related
+  items added"), the way a cut is said today. `check` does not refuse a saved query that widens: the language allows
+  the listed widenings, and the owner's queries are the owner's.
+
+### 6.2 The audit
+
+Every step and rule that adds something the steps before did not select:
+
+| what widens | what it adds | verdict | instead |
+|---|---|---|---|
+| `loops` before a drawing (`keep stock.X \| loops`) | every loop through the parts, from the whole start | **goes** | `loops through stock.X`: the input ∩ the loops through X. From `all`, the same answer; after a narrowing step, never more |
+| `goal X \| loops` | X's loop and every loop sharing a part with it | **goes** | `loops through (all \| goal X)`: a narrowing with a sub-query (9.4) |
+| `where kind = goal and state = stuck \| loops` | the stuck goals' loops | **goes** | `goal in (all \| goals stuck)`, or `loops through (all \| goals stuck)` |
+| `union (Q)` (revision 1) | Q's slice | **goes** | a group (section 9) |
+| a group `( A ⏎ B )` | the members' union | **kept** | the one way to combine two queries; its brackets mark it |
+| `with REL` (after `items`) | the related items, one hop a relation, beside the item | **kept, watched** | a group of `follow`s would give the items but not one work log merged by time with `via` on each row. It follows only declared relations, is capped at 200, and says each row's `via` |
+| `follow FIELD` | the items a relation names, *instead of* the rows | not widening | a join to another kind of row (converting) |
+| `neighbours`, `causes`, `caused`, `relations`, `readers`, `writers` | rows about other items or parts | not widening | converting: rows of another kind, bounded (story 7's caps) |
+| `about ENTRY` | what the entry names, and the loops of the goals among it | not widening (input ∩ that set) | kept; its loops are the entry's goals' submodels, as `goal X` |
+| `goal X` | the loop's long way round and the blocks filling its roles | not widening (input ∩ the loop) | kept: the loop is defined by the model |
+| a view's start adding a part's sensors, controller and valves (`_view`) | the roles of what the system contains | not widening | the start defines the slice; nothing before it to grow |
+| a box covers its inside (4.4) | data of parts not drawn | **kept, watched** | totals that add up (`costs` does it today); `drop (all \| system C)` leaves C's data out |
+| `as process` drawing the projection counting a selected stock | a projection not selected | **kept, as a view** | a view draws the slice's cover; that projection is the stock's cover |
+| a goal's cover including its stock's items' events (4.3) | events of parts' items | not widening | the cover is defined per part; it never grows the structure |
+| the old implicit whole-loop drawing of `as control` | other goals' loops | **gone** (2026-12-03) | already removed by this week's fix |
+
+After the audit, `WIDENING` is two entries: the group and `with`. The two watched rules, a box's cover and the
+process view's projection, are kept with their reasons and listed in the guard test's message, so they are never
+mistaken for precedent.
+
+## 7. Words for parts: plural nouns
+
+### 7.1 Plural nouns select parts
+
+A plural noun keeps the parts of its kind. Each is a narrowing step:
+
+| noun | today |
+|---|---|
+| `goals`, `blocks`, `stocks`, `flows`, `sensors`, `valves`, `controllers`, `auxiliaries`, `parameters`, `projections`, `systems`, `budgets`, `daemons` | `where kind = goal`, `where kind = block`, ... |
+| `goals, blocks` | `where kind in (goal, block)` |
+
+None of these words is a step name today, so none collides (`parts` stays the goal step it is; `items` stays a
+conversion, since items are not parts).
+
+### 7.2 A singular noun and a name select a submodel
+
+The singular noun with a name selects **the submodel of everything related to that thing**, and makes the thing the
+slice's focus:
+
+| step | its result set (the input ∩ ...) |
+|---|---|
+| `goal X` | X's control loop: its stock, sensors, controller, valves, the flows of the stock and the blocks along it (the long way round too), the goal, and the blocks filling those roles (select.py `goal_loop`) |
+| `projection P` | P itself; each stock and flow that counts it (`counted_in`); each block that takes its items, and the flows those blocks move (spec/footprint.py `kind_footprint`, graph.py `touched`). Story 1's `task`: 20 parts. Its data is all of P's items and the events it folds, plus what those parts cover (4.2) |
+| `block B` *(new)* | B and the roles it fills (its `fills` edges: the sensors, controllers and valves it acts as) |
+| `item I` | what I passed through, and the restriction `{I}` |
+| `loop R1` | a feedback loop's parts |
+| `system S` *(new)* | everything in S and in the systems inside it: today's `where in S`. The owner's `all \| subsystem asdf` is `all \| system asdf` |
+
+Readings and one-row answers after a singular are its focus's. `all | goal $goal | show state, keeps | as document`
+reads the goal, not its eight other parts. Today this is written `all | goal $goal | where kind = goal | ...` (19
+saved queries).
+
+### 7.3 Property words after the noun
+
+A property test reads as words after the noun, all of which must hold:
+
+```
+all | goals stuck | as control                                      # proposed: where kind = goal and state = stuck
+all | blocks ai failing | show name, failing | as table             # proposed: where kind = block and rung = ai and failing
+all | goals stuck, correcting | show name, stuck at | as table       # proposed: state in (stuck, correcting)
+all | projections not internal | as table                           # proposed: where kind = projection and not internal
+all | blocks in $system | as table                                  # proposed: where kind = block and scope = $system
+```
+
+The rules:
+
+- **A word is a value of one property of that kind, or a reading that is true or false.** The property values are a
+  goal's state (`met`, `correcting`, `stuck`, `unmeasured`), a block's rung (`person`, `ai`, `narrow-ai`, `decision`,
+  `program`, `rule`), `internal` and `inferred`. The readings are any yes-or-no reading the kind carries (`failing`,
+  `daemon`, `alarm`, `quiet`, `ran`, `drawn`).
+- **A comma joins values of one property** (either holds). **`not`** comes before a word. Words in sequence all hold.
+- **`in S`** after a noun is "S contains it" (today's `scope = S`). That is the one prepositional word.
+- **`check` refuses a word that means two things for that kind**, naming both. If the model's own names collide with
+  a word (a goal named `stuck`), the name is still written after the singular, `goal stuck`. Words follow only the
+  plural.
+
+**The options weighed:**
+
+| option | example | for | against |
+|---|---|---|---|
+| a. a step per word | `goals \| stuck` | each step is one narrowing | three pipes for one idea; `stuck` alone after `blocks` means nothing |
+| b. **words after the noun** | `goals stuck` | reads as the owner wrote it; one step, one idea; the editor completes the words of that kind | needs one word list per kind |
+| c. adjectives before | `stuck goals` | plainest English | the noun, which says the kind, comes last, so completion cannot offer the right words |
+| d. `where` kept, shorter | `goals where state = stuck` | no new rule | keeps what the owner never liked |
+
+*Recommend b.* It is the owner's own example, and completing after the noun is easy because the noun says which words
+fit.
+
+### 7.4 `where` survives, for comparisons
+
+`where` stays for what words cannot say:
+
+- **comparisons and patterns on parts**: `where name ~ 'tasks-*'`, `where exception ~ 'behind*'`, `where urgency > 3`;
+- **every test on rows** (after a conversion): `where state = waiting`, `where took > 1h`, `where outcome = failed`.
+
+`where kind = X` stays valid as an alias, answered the same. `check` suggests the noun form, and nothing breaks.
+
+### 7.5 Today's `where`, mapped
+
+Over the 261 saved queries, 178 have a `where`, 211 `where` steps in all:
+
+| today | count | proposed |
+|---|---|---|
+| `where kind = X` alone (on parts) | 61 (goal 36, block 10, projection 7, flow 3, stock 3, budget, system, daemon 1 each) | `goals`, `blocks`, ... |
+| `where kind = X and name = …` | 38 (`$agent`, `$row`, literal names) | `block $agent`, `projection ergostat.inbox`, ...: the singular (7.2) |
+| `where kind = X and scope = $system …` | 16 | `blocks in $system …`; first checked against `$system \| blocks` (7.6) |
+| `where kind = X and` a rung, `daemon`, `alarm`, `failing`, `ladder` ... | 18 | words: `blocks daemon`, `blocks alarm`; an `exception ~ …` pattern stays a `where` (4) |
+| `where id = $row` | 3 | `keep $row` |
+| another test on parts (`objects`, `quiet`, `log` ...) | 6 | words where the reading is yes-or-no |
+| `drop where internal` | 19 | `drop internal` |
+| `where` on rows (state, `item = $look`, `counted` ...) | 50 | unchanged |
+
+About three quarters of the `where` steps on parts become nouns and words (142 → about 10 left). Every `where` on
+rows stays.
+
+### 7.6 One question the words raise
+
+`all | where kind = block and scope = $system` (16 saved queries, the Agents page) and `$system | where kind = block`
+should be the same set: a system's view is what it contains (`start_parts`), and `scope = S` is "S contains it". They
+differ in two corners: a system seen through to its only child, and a goal in a view only by `needs:`, shown only
+while stuck. The 16 are rewritten as `$system | blocks` only after a test shows the same rows on Story 1 and on the
+nested `shop` model. Until then, `all | blocks in $system`.
+
+## 8. The laws
+
+### 8.1 Stated
+
+For any slices `s`, any narrowing steps `n`, `m`, any viewing step `v`, and any queries `A`, `B`:
 
 | law | statement | compared on |
 |---|---|---|
 | L1 never grows | `n(s) ⊆ s` | parts; rows' ids after the same converting step; loops drawn; nodes drawn; events, items, series counted |
 | L2 idempotent | `n(n(s)) = n(s)` | the same |
 | L3 commute | `n(m(s)) = m(n(s))` | the same |
-| L4 views select nothing | `parts(v(s)) = parts(s)` and every converting step after `v` answers as without it | parts, rows |
-| L5 union | `s ⊆ union(s, Q)`, `Q ⊆ union(s, Q)`, and `union(s, Q) = union(Q, s)` | parts, data |
-| L6 intersection and difference | `intersect(s, Q) = s ∩ Q`; `drop(s, Q) = s ∖ Q`; `drop(s, Q) ∪ intersect(s, Q) = s` | parts, data |
-| L7 widening holds its input | `w(s) ⊇ s` for `loops`, `union` | parts |
+| L4 views select nothing | `parts(v(s)) = parts(s)`, and every converting step after `v` answers as without it | parts, rows |
+| L5 union | `A ⊆ (A ⏎ B)`, `B ⊆ (A ⏎ B)`, `(A ⏎ B) = (B ⏎ A)`, `(A ⏎ A) = A` | parts, data |
+| L6 intersection and difference | `A \| in (B) = A ∩ B`, `A \| drop (B) = A ∖ B`, `(A \| drop (B) ⏎ A \| in (B)) = A` | parts, data |
+| L7 a step distributes over a group | `(A ⏎ B) \| n = (A \| n ⏎ B \| n)` for `n` an intersection with a fixed set (`goals`, `goal X`, `drop internal` ...) | parts, data |
+| L8 only listed steps widen | a step not in `WIDENING` satisfies L1 | the guard (6.1) |
 
-L3 holds for steps that are intersections with a fixed set (`goal`, `keep`, `where`, `drop where`, `loop`, `item`,
-`projection`, `budget`, `about`). It does not hold for the walking steps (`around`, `connecting`, `path`), whose result
-depends on what is left: `around A within 1` after `goal X` walks only the loop. They satisfy L1 and L2, and L3 is not
-claimed for them.
+`⏎` stands for the newline between a group's members (section 9). L3 and L7 hold for the steps that are an
+intersection with a fixed set: the nouns and words, `goal`, `keep`, `where`, `drop`, `loop`, `item`, `projection`,
+`block`, `budget`, `about`, `in (…)`. They do not hold for the walking steps (`around`, `connecting`, `path`), whose
+result depends on what is left. Those satisfy L1 and L2 only.
 
-**Drawings.** L1 on drawn nodes has one exception today, and it stays: a box. `$system` draws `modelling` as one
-box, and a narrowing step can open what the box held (the box is gone, its insides drawn). The test compares the
-drawn nodes after mapping each to its box in the input (each node to the outermost folded system holding it). The
-same mapping is used by `test_a_narrowing_step_never_grows_the_answer`, which skips that check when a box is present.
+**Drawings.** L1 on drawn nodes has one exception, a box. `$system` draws `modelling` as one box, and a narrowing step
+can open what the box held. The test compares drawn nodes after mapping each one to its box in the input. The same
+mapping is used by `test_a_narrowing_step_never_grows_the_answer`, which today skips the check when a box is present.
 
-### 6.2 As property tests
+### 8.2 As property tests
 
 A new test file, `tests/test_model_algebra_laws.py`, generalises today's table-driven
 `tests/test_model_query_control.py` (two models, eleven steps) to generated ones.
 
-**The model generator** (seeded `random`, stdlib only; no new test dependency):
+**The model generator** uses seeded `random`, stdlib only, with no new test dependency. It makes:
 
 - 2 to 4 systems, nested at random to depth 3, one of them marked internal (as modelling is);
 - 3 to 12 stocks spread over them, chained by flows, some flows across systems;
-- 0 to 4 goals, each on a stock, with a sensor, the implied controller and a valve block (a rule), and sometimes a
-  second goal on the same stock or a block shared by two goals (the cases that broke this week);
-- 0 to 3 projections, each counting one or two stocks by state;
-- written as YAML and loaded through the ordinary loader, so `check` must pass it (a model that fails `check` is
-  redrawn, never tested).
+- 0 to 4 goals, each on a stock, with a sensor, the implied controller and a valve block. Sometimes a second goal
+  shares the stock, or a block is shared by two goals: the cases that broke this week;
+- 0 to 3 projections, each counting one or two stocks by state, two of them sometimes taking the same events (for
+  `overlap`, section 10).
 
-**The record generator:** 200 to 2,000 events from two feed blocks, folding items through the projections' states,
-spread over two hours, a tenth of them of a type no projection takes (the residual), and a few runs of the blocks.
-It is built with the helpers `tests/fixtures/story1/build.py` uses. The metrics are the same fake store the unit
-suite uses.
+Each model is written as YAML and loaded through the ordinary loader, so `check` must pass it. A model that fails is
+redrawn, never tested.
 
-**The query generator:** a start (`all`, a random system, `$system` at the top), then 0 to 3 narrowing steps drawn
-from those valid on the generated model (a goal it has, a part it has, a `where` over a property it holds), then a
-probe: one of `as table`, `as control`, `as dynamics`, `items | as table`, `runs | as table`, `events | as log`,
-`as series`. Each law is checked on one query and its variants: with a step added (L1), doubled (L2), two steps
-swapped (L3), a lens step inserted (L4), and a second query combined (L5, L6).
+**The record generator** makes 200 to 2,000 events from two feed blocks, folding items through the projections'
+states over two hours. A tenth of them are of a type no projection takes (the complement), and there are a few runs.
+It is built with the helpers `tests/fixtures/story1/build.py` uses.
 
-**The oracle** compares the answers only on what the law names: part ids, row ids, the `rows` of a control answer,
-drawn node ids (mapped to boxes), and the totals an answer says (`total` of a log, the number of series). It never
-compares the readings' values, since those depend on the clock.
+**The query generator** builds:
 
-**Size and time.** 200 generated models × 20 queries each is 4,000 answers. At the measured 1 to 250 ms an answer on
-Story 1 (drawings the slowest), that is 1 to 3 minutes. That is too slow for every run, so it is marked
-`@pytest.mark.slow` with a fixed seed and 50 models in the unit suite, and run in full (any seed) by hand or nightly.
-A failure prints its seed, the model's YAML and the two queries, so it can be replayed as a plain test.
+- a start (`all`, a random system, `$system` at the top, or a group of two of these);
+- 0 to 3 narrowing steps valid on the model;
+- a probe: one of `as table`, `as control`, `as dynamics`, `items`, `runs`, `events`, `as series`, `overlap`.
 
-### 6.3 What the laws would find today
+Each law is checked on one query and its variants: with a step added, doubled, swapped, a lens step inserted, a second
+query grouped with it, intersected or dropped.
 
-Run against today's language, L3 fails on `keep` (5.4, item 3) and L1 fails on `costs` (item 4, as a non-narrowing
-that should narrow). The type errors on `first` and `sort` (item 2) are found as L1 failures in the generator, since a
-drawing after them errors. That is phase 0's check (section 14): the failures should be exactly the list in 5.4.
+**The oracle** compares only what the law names: part ids, row ids, the `rows` of a control answer, drawn node ids
+mapped to boxes, and the totals an answer states. It never compares the readings' values, which depend on the clock.
 
-## 7. Combining slices
+**Size and time.** Answers on Story 1 took 1 to 250 ms. A unit-suite run (50 models, fixed seed) is marked
+`@pytest.mark.slow`. A full run (200 models, any seed) is done by hand or nightly. A failure prints its seed, the
+model's YAML and the queries, so it can be kept as a plain test.
 
-### 7.1 Several values in one step stay narrowing
+### 8.3 What the laws would find today
 
-A step that takes several values is still an intersection with one set, so it is narrowing:
+Run against today's language:
 
-```
-all | goal tasks-running-held, tasks-provisioning-held | as control          # proposed
-```
+- L3 fails on `keep` (5.4, item 3).
+- L1 fails on `costs` (item 4) and on `loops` before a drawing (item 1).
+- `first` and `sort` (item 2) show up as errors where the variant expects a slice.
 
-That means `s ∩ (loop(A) ∪ loop(B))`: the two loops, no more. Today the same is written
-`all | where kind = goal and name in (tasks-running-held, tasks-provisioning-held) | loops | as control`, which
-runs and is a widening.
+That is phase 0's check (section 17): the failures should be exactly the list in 5.4.
 
-### 7.2 Union, intersection and difference of queries
+## 9. Combining: groups
 
-Three steps take a whole query in brackets:
+### 9.1 A group is a union
 
-| step | means | kind |
-|---|---|---|
-| `union (Q)` | the slice and Q's slice, as one | widening |
-| `intersect (Q)` | what both hold | narrowing |
-| `drop (Q)` | the slice without what Q holds | narrowing |
+Queries in brackets, one a line, are one slice: the union of theirs.
 
 ```
-tasks | union (modelling | goal events-explained) | as control        # proposed: a system and one loop beside it
-all | drop where internal | union (all | goal model-fits) | as control  # proposed: your loops, and one of modelling's
-all | where kind = goal | drop (all | where in modelling) | as table     # proposed: the same as drop where in modelling
+(
+  tasks
+  modelling | goal events-explained
+) | as control                                     # proposed: a system, and one loop beside it
 ```
 
-The rules:
-
-- **Q is a whole query that answers a slice.** It has no `as`, and it ends before any converting step, or it is an
-  error ("union takes a slice: end the query before items").
-- **One time.** Q is read over the outer query's window. A time step inside Q is an error.
-- **Restriction and lens.** The restriction combines as the set operation does (an item set ∪ all items is all).
-  The lens of the result is the outer query's. A system that is a box on one side and opened on the other is drawn
-  opened.
-- **Invariant 8.** A union is still one system. Its drawing is one diagram, with stubs where a kept part's neighbour
-  is outside both sides, never two diagrams side by side. Two parts that the union leaves unconnected are drawn
-  apart by graph analysis, as any unconnected parts are.
-- **The owner's "combining subsystems"** is `a | union (b)`: two systems' views as one, each child a box as in its
-  own view.
-
-### 7.3 Sub-queries are semi-joins only
-
-A narrowing step may take its values from a query: `in (Q)` where a name goes.
+It is `union(tasks, modelling | goal events-explained)`, written so that no member reads as an operation on another.
+On one line, members are separated by `;`:
 
 ```
-all | goal in (all | where kind = goal and state = stuck) | as control                     # proposed
-all | goal in (all | projection task | readers | where kind = goal) | as control           # proposed
-all | goal in (all | projection task | items | where state = running | readers) | as control   # proposed, needs 5.4 item 7
+(tasks; modelling | goal events-explained) | as control                         # proposed
+(all | goal tasks-running-held; all | goal model-fits) | as control             # proposed
+```
+
+### 9.2 The separator, and the rules that settle it
+
+**The separator is a newline, or `;` on one line. A comma is not a separator.** Commas already join values inside
+steps: `goal X, Y`, `keep A, B`, `show a, b`, `goals stuck, correcting`. In `(all | goal a, b)`, `b` could be a
+second goal or a second member, so a comma cannot do both. The owner asked for newlines or commas, and newlines are
+the one that is never ambiguous. `;` is offered only for one line.
+
+Inside a group's brackets a newline ends a member, **except**:
+
+- when the next line begins with `|` or `)`: the house style already breaks a long query before its pipes, so a long
+  member is written as today;
+- when the line ends with `|`, `,` or `(`: the member is plainly not finished;
+- inside a nested bracket (a `where (a or b)`, a value list, an inner group), whose own rules apply;
+- on a blank or comment-only line: no member.
+
+Outside a group, line breaks are spaces, as today. No existing query changes meaning, since no saved query starts
+with `(`.
+
+```
+(
+  tasks
+    | goals stuck
+  modelling
+    | goal events-explained
+) | as control                                     # proposed: two members, each continued by its pipes
+```
+
+### 9.3 Intersection and difference narrow, so they are steps
+
+A union grows, so it is a group: a shape of its own, symmetric, marked by brackets. An intersection or a difference
+only narrows what is on the left, so each reads naturally as a step that filters it:
+
+| operation | written | kind | today |
+|---|---|---|---|
+| union | `( A ⏎ B )` | widening (the group) | none |
+| intersection | `A \| in (B)` | narrowing: keep what B also holds | `A \| goal X` is already an intersection, with one loop |
+| difference | `A \| drop (B)` | narrowing: leave out what B holds | `drop where …`, by a test |
+
+```
+all | drop internal | in (all | system tasks) | as control                    # proposed: tasks' own parts
+all | goals | drop (all | system modelling) | as table                        # proposed: = all | goals | drop where in modelling
+(tasks; all | goal model-fits) | drop (all | goals met) | as control          # proposed
+```
+
+Intersection is commutative, so `A | in (B)` reads as a filter of A without implying an order. Difference is not
+commutative, and the step form says which side is kept.
+
+### 9.4 Sub-queries are semi-joins only
+
+A narrowing step may take its values from a query, `in (…)` where a name goes:
+
+```
+all | goal in (all | goals stuck) | as control                                          # proposed
+all | goal in (all | projection task | readers | goals) | as control                    # proposed
+all | goal in (all | projection task | items | where state = running | readers | goals) | as control   # proposed
 ```
 
 The owner's example, `all | goal in (all | projection ticket | items | where age > 1d | readers) | as control`, is the
-third, with Story 1's names (`task` for `ticket`; `took > 1d` for `age > 1d`, since items carry `took`). Its inner
-query fails today ("readers follows one item"). The second runs today without the brackets
-(`all | projection task | readers | as table`: 33 rows).
+third, with Story 1's names (`task` for `ticket`; items carry `took`, not `age`). Its inner query fails today with
+"readers follows one item" (5.4, item 7). The second query's inner part runs today as
+`all | projection task | readers | where kind = goal | as table` (3 rows).
 
-**What the inner query may return:** a slice (its parts are used), or rows whose `id` column names parts (`goal.X`,
-`block.Y`: `readers`, `counted`, `attention` and the parts table do), or rows of items (`item in (…)`, whose ids
-narrow the restriction). The step keeps the values of its own kind (`goal in` takes the goals) and ignores the rest.
-It says how many it ignored.
-
-**How it is evaluated:**
-
-- The inner query first, then the outer one, once each. There are no correlated variables, so the inner answer is
-  the same for every row of the outer.
-- **Bounded.** At most 200 values, past which it is cut and said, as `with` is today. At most two levels deep. The
-  inner query shares the outer's deadline and counts toward its 40 steps.
-- **Cached** under its own text and window, as any query is (query/engine.py `Kept`), so a page whose panels share
-  one inner query asks it once.
+- **What the inner query may return:** a slice, or rows whose `id` names parts (`readers`, `counted`, `attention`, a
+  parts table), or rows of items (`item in (…)`, which narrow the restriction). The step keeps the values of its own
+  kind and says how many it ignored.
+- **Evaluated** inner first, then outer, once each. There are no correlated variables.
+- **Bounded:** at most 200 values, two levels deep. The inner query shares the outer's deadline and counts toward its
+  40 steps.
+- **Cached** under its own text and window (query/engine.py `Kept`), so a page whose panels share one inner query asks
+  it once.
 - **Errors** are underlined inside the brackets, at their place in the whole text.
 
-### 7.4 No correlated sub-queries
+`goal in (…)` always takes a query. A list of names is written `goal X, Y`. In a `where`, `name in (a, b)` stays a
+list of values: the step decides, so no bracket is ambiguous.
+
+### 9.5 No correlated sub-queries
 
 A correlated sub-query reads a value of the outer row ("for each goal, the items of *its* stock older than its
-setpoint"). It is not proposed, for three reasons:
+setpoint"). It is not proposed:
 
-- **Readability.** The owner reads queries left to right. A correlated inner query must be read inside-out, against a
-  row the reader cannot see.
-- **Cost.** It runs once per outer row. The bound would be rows × inner cost, which is the shape of the slowdowns the
-  owner has seen on long records.
-- **It is covered elsewhere.** Dashboard variables and `repeat: {by: QUERY}` with `$row` already run a query per row
-  of another, one panel per row, bounded at 24 copies. A converting step that follows a link (`goal X | items`) is a
-  correlated read the model defines.
+- **Readability.** A correlated query must be read inside-out, against a row the reader cannot see.
+- **Cost.** It runs once per outer row, which is the shape of the slowdowns the owner has seen on long records.
+- **It is covered elsewhere.** `repeat: {by: QUERY}` with `$row` already runs a query per row (24 copies at most),
+  and a converting step (`goal X | items`) is a correlated read the model defines.
 
-### 7.5 Many dynamic sets need no sub-query
+### 9.6 Nesting, precedence, and what follows a group
 
-A set chosen by a property of its members is one `where`:
+- **A member is a whole query that answers a slice**: a start (or a group) and narrowing steps. A converting step or
+  an `as` inside a member is an error ("a group's member is a slice: end it before items").
+- **`|` binds within a member.** A `|` after the closing bracket applies to the union. `(A ⏎ B | n) | m` is
+  `union(A, B | n) | m`.
+- **Groups nest**: a member may be a group. `(A ⏎ (B ⏎ C))` is `(A ⏎ B ⏎ C)` (L5).
+- **A group is a start, or an argument** of `in (…)`, `drop (…)`, `goal in (…)`, `loops through (…)`. It cannot stand
+  between two steps of a pipeline, since that would read as an operation on what came before. Write it as the start
+  instead.
+- **One time.** A time step inside a member is an error. The group is read over the outer window.
+- **The lens** of the result opens a system that any member opened. The **focus** is the members' shared focus, else
+  none. The **start** for `$system`-relative readings (`from`) is none, as for `all`.
+- **Invariant 8.** A group is one system. Its drawing is one diagram, with stubs where a kept part's neighbour is in
+  no member. Parts the group leaves unconnected are drawn apart by graph analysis, never as two diagrams side by side.
+
+### 9.7 What it costs in the parser
+
+parse.py's grammar today is `query = start { "|" step }`, and its tokenizer drops all whitespace. The change:
 
 ```
-all | where kind = goal and state = stuck | loops | as control                  # runs today: the stuck goals' loops
-all | where kind = block and rung = ai and failing | as table                   # runs today
+query  = start { "|" step } ;
+start  = value | group ;
+group  = "(" query { SEP query } ")" ;          (* SEP: a newline at the group's own depth, or ";" *)
+step   = ... | "in" "(" query ")" | "drop" "(" query ")"
+             | "loops" "through" ( parts | "(" query ")" )
+             | KIND "in" "(" query ")" | NOUNS [ words ] ;
 ```
 
-A sub-query is needed only when the set is chosen by *data the members cover* (goals whose items are old, blocks whose
-runs failed on one item). Start with `where`, and reach for `in (…)` second.
+- **The tokenizer** keeps a bracket depth and emits a `sep` token for a newline at a group's depth, under 9.2's
+  exceptions, and for `;`. About 40 lines. Token positions are unchanged, so every error keeps its place.
+- **The parser** gains `group`, a query as an argument, and the nouns with their words: about 120 lines. `Query.start`
+  becomes a value or a list of queries, and the steps taking a query hold a parsed `Query`.
+- **answer.py `evaluate`** answers a group by evaluating each member to a `Selection` and joining them (the union of
+  parts, restrictions and opened systems), and an argument query first: about 80 lines.
+- **complete.py** completes inside brackets, and the nouns' words per kind. **The editor's highlighter**
+  (`components/query/modelQuery.ts`) learns the brackets. About 60 and 30 lines.
+- **Limits.** `MOST_TEXT` (4,000) and `MOST_STEPS` (40) count the whole text, members included. Depth is at most 2.
 
-## 8. Time as a step
+## 10. Coverage as an algebra over the record
+
+### 10.1 The sets
+
+The cover of a slice (section 4) is a set of data, so the operations on sets apply. For a slice `s`, write
+`C(s) = (E, I, R, U)`: its events, items, readings (series) and runs, each a set of ids:
+
+| name | what it is | asked as |
+|---|---|---|
+| **the cover** | `C(s)` | any converting step on `s`: `s \| events`, `s \| items`, `s \| as series` |
+| **the complement** | the data no part of `s` *explains*: `C(s) ∖ explained(s)` | `s \| unexplained` |
+| **the overlap** | the data two slices both cover: `C(a) ∩ C(b)` | `(a ⏎ b) \| shared`, `(a ⏎ b) \| overlap` |
+| **a share** | `\|C(a) ∩ C(b)\| ÷ \|C(a) ∪ C(b)\|` per kind of data (Jaccard) | `(a ⏎ b) \| overlap` |
+
+Projections explain events (they fold them), and the sensors on stocks, flows and auxiliaries explain series. That is
+why the complement is not `s | drop projections`: dropping the projection parts leaves the blocks, whose cover still
+holds the events they recorded (4.2).
+
+### 10.2 The complement: `unexplained`, the named special case
+
+```
+all | unexplained | events | as log                   # proposed: events no projection takes (invariant 7)
+all | unexplained | as series                         # proposed: series no part reads
+tasks | unexplained | events | as table               # proposed: what tasks' blocks send that no projection in tasks takes
+```
+
+- **`all | unexplained`** is the residual: the record's `unexplained()` postings, and the free series. Today
+  `all | events | where unexplained | as log` gives the event half (9,357 of Story 1's events), but only among
+  events whose source is a block. Modelling's goal `events-explained` holds the count of `all | unexplained | events`
+  at 0. That count is its stock `unexplained-events`, kept incrementally.
+- **`S | unexplained`** for a system is new: what S's own blocks emit that no projection *in S* takes. When a
+  projection elsewhere takes it, S depends on another system to explain its own data. The coupling below measures
+  exactly that.
+
+### 10.3 The overlap: how coupled two systems are
+
+The owner's question, "how interrelated two systems are", has five signs. Each is either a set the cover gives or a
+fact of the graph:
+
+| sign | how it is found | from |
+|---|---|---|
+| their projections fold the same events | `E(a's projections) ∩ E(b's projections)` | the item index: an event folded by two projections |
+| they read the same metrics | `R(a) ∩ R(b)` by series name | the model's selectors: names, no store read |
+| a flow between them | a `flow` edge from a part of one to a part of the other | the graph (spec/scope.py already finds what crosses) |
+| one uses the other's stocks | an `information` or `signal` edge from b's stock into a (a parent's stock in a child's equation or goal) | the graph: scope.py's "brought in by an edge, ancillary" |
+| one explains the other's data | `(a \| unexplained) ∩ C(b's projections)` | 10.2 |
+
+**`overlap`** converts a group to rows: one row for each pair of members and each sign, with counts and shares.
+
+```
+(
+  tasks
+  modelling
+) | overlap | as table                             # proposed
+```
+
+| a | b | sign | a's | b's | shared | share | parts |
+|---|---|---|---|---|---|---|---|
+| tasks | modelling | events folded by both | ... | ... | ... | ... | the pairs of projections |
+| tasks | modelling | series read by both | | | | | the parts reading them |
+| tasks | modelling | flows between | | | 2 | | `flow.…` |
+| tasks | modelling | stocks used across | | | | | `stock.…` |
+| tasks | modelling | explained by the other | | | | | the projections |
+
+*(The table shows the answer's form. The numbers depend on phase 6 and are left out rather than made up.)*
+
+- **`as graph`** draws the coupling: a node a member, an edge a pair, its width the share of events, each edge's
+  rows as its fields. A group of three or more members is a coupling map of those systems.
+- **`shared`** narrows instead of converting: the group's data covered by more than one member, and the parts that
+  cover it. So `(tasks ⏎ modelling) | shared | events | as log` is the shared events, and `| as dynamics` draws the
+  parts through which the two touch.
+
+### 10.4 Coverage and invariant 8
+
+Invariant 8: one control system; disconnected parts are found by graph analysis, never separated by declaration.
+The coverage algebra is that analysis, extended from edges to data:
+
+- **No interface is declared.** A system's boundary is a grouping (spec/scope.py computes what crosses it), and
+  `overlap` reads it the same way. A system with no shared events, no shared series and no edges to the rest is
+  disconnected by the record. That is a finding to show, drawn apart as today, not a boundary the owner wrote.
+- **Overlap is never used to split.** A high share is shown as coupling, a low one as independence. Neither changes
+  the model. A proposal to move a part between systems is a proposal for the owner, like any other.
+- **The complement is evidence** (invariant 7). `unexplained` is shown, never filtered away by default.
+
+### 10.5 What it costs
+
+- **Series and graph signs** are computed from names and edges: milliseconds, the model's size.
+- **Events folded by two projections** cannot be counted by joining two projections' `item_events` at query time,
+  because that grows with the record. The item index already notes an item "seen by several projections". The
+  proposal is a small count table, kept as events fold, `(projection a, projection b, minute) → shared events`. Its
+  cost per event is the number of projections that take it, squared, usually 1. `overlap` then reads counts in the
+  window. The shared events themselves (`shared | events`) are read a page at a time, the newest first, through the
+  index.
+- **`S | unexplained`** for a system reads the unexplained postings by the system's block sources, through the same
+  index as `all | unexplained`.
+
+## 11. Time as a step
 
 Today the window is the page's (the header's, or a brush). It reaches a query as the request's `since`, `until` and
-`past`, never in its text. So a panel cannot say "since the start" on a page whose window is an hour, and a link to a
-query does not carry its time unless the page's address does.
+`past`, never in its text. So a panel cannot say "since the start" on a page whose window is an hour.
 
-Proposed, three narrowing steps on the slice's time:
+Three narrowing steps on the slice's time are proposed:
 
 | step | means |
 |---|---|
 | `during 1h`, `during $window` | the last hour, or the page's window |
-| `since start`, `since 2026-12-01`, `between T1 and T2` | from the record's first event, or a date |
+| `since start`, `since 2026-12-01`, `between T1 and T2` | from the record's first event, or from a date |
 | `as of 2026-12-02T09:00` | read as it was at that moment: the window ending then, the snapshot of then |
 
 ```
 all | goal tasks-running-held | during 6h | show r, y | as series             # proposed
-all | projection task | since start | states | as table                       # proposed
-all | as of 2026-12-02T09:00 | where kind = goal | show state | as table       # proposed
+all | projection task | since start | states                                  # proposed
+all | as of 2026-12-02T09:00 | goals | show state                             # proposed
 ```
 
-**The rules.** A query that says no time step has the page's window (as today). The first time step a query says
-replaces the page's window, since the query states its own time as it states its own start. Each later time step
-narrows it. A window that reaches outside the earlier one is clipped, never grown, so L1 holds. A time step comes
-before any converting step.
+**The rules:**
 
-**What `as of` can mean today.** The snapshot can be read at a past moment (`Asker` with `past`: state.py's
-snapshot at `until`). The model, though, is today's: the structure as it was at that moment is not kept in a form the
-query can read. So `as of` answers *today's model over the data as it was*. For the judge and for replay that is often
-what is wanted, but for "the page as it looked on Tuesday" it is not. Saying so is part of every `as of` answer
-(an open question: 15).
+- A query with no time step has the page's window, as today.
+- The first time step a query writes replaces the page's window, because the query states its own time as it states
+  its own start.
+- Each later time step narrows that window. A window reaching outside the earlier one is clipped, never grown, so L1
+  holds.
+- A time step comes before any converting step, and never inside a group's member (9.6).
 
-## 9. No `as`: the slice's page
+**What `as of` can mean today.** The snapshot can be read at a past moment (`Asker` with `past`). The model, though,
+is today's: its structure at that moment is not kept in a form the query can read. So `as of` answers *today's model
+over the data as it was*, and every such answer says so.
 
-### 9.1 What it means
+## 12. No `as`: the slice's page
+
+### 12.1 What it means
 
 With no `as`, a query answers with its **slice's page**: the default dashboard for that kind of slice, its panels'
-queries bound to the slice. That is the owner's third idea. The composition already exists for every kind of thing
-the owner looks at: it is a page. So the language does not grow a shape "everything". It names a dashboard.
+queries bound to the slice. That is the owner's third idea. The composition already exists for every kind of thing the
+owner looks at, and it is a page. This applies where a whole page can be shown: the Query page and an address. In a
+panel, section 13 says what no `as` means.
 
-This applies where a whole page can be shown: the Query page and an address. **A panel still draws one shape.** A
-panel's query with no `as` keeps today's defaults (parts are `dynamics`, events a `log`, a definition a `document`,
-other rows a `table`). None of the 262 saved model queries relies on those defaults (all say `as`). So `check`
-could require `as` in a panel. That is an open question (15).
+### 12.2 Which page
 
-### 9.2 Which page
-
-The page is chosen by the slice's **focus**, the last step that named one thing:
+The page is chosen by the slice's focus (3.1):
 
 | the slice | its page (a default dashboard, current.json) |
 |---|---|
 | a start with nothing after it (`tasks`, `$system`, `all`) | that system's Overview |
-| `… \| goal X` (one goal) | the goal's page |
-| `… \| keep block.B` (one block) | the agent's page |
+| `… \| goal X` | the goal's page |
+| `… \| block B` | the agent's page |
 | `… \| projection P` | the projection's list |
-| `… \| item I` | the item's page (the Inbox entry's, an AI session's) |
-| `… \| where kind = goal` (and nothing else) | the Goals page |
-| `… \| where kind = block` (and nothing else) | the Agents page |
-| anything else | the **slice page** (9.4) |
+| `… \| item I` | the item's page (an Inbox entry's, an AI session's) |
+| `… \| goals` (and nothing else) | the Goals page |
+| `… \| blocks` (and nothing else) | the Agents page |
+| a group, or anything else | the **slice page** (12.4) |
 
-### 9.3 Addresses as queries
+### 12.3 Addresses as queries
 
 Every address is read in a system (spec/routes.py), and every one maps onto a query:
 
@@ -602,145 +912,181 @@ Every address is read in a system (spec/routes.py), and every one maps onto a qu
 |---|---|
 | `/overview`, `/tasks/overview`, `/tasks` | `$system`, `tasks` |
 | `/tasks/diagrams` | `tasks`, viewed three ways (`as dynamics`, `as control`, `as process`) |
-| `/tasks/goals` | `tasks \| where kind = goal` |
+| `/tasks/goals` | `tasks \| goals` |
 | `/tasks/goals/tasks-running-held` | `tasks \| goal tasks-running-held` |
-| `/tasks/agents`, `/tasks/agents/stopper` | `tasks \| where kind = block`, `tasks \| keep block.stopper` |
-| `/tasks/task`, `/tasks/task/ID` | `tasks \| projection task`, `tasks \| item task/ID` (its id as its projection writes it) |
+| `/tasks/agents`, `/tasks/agents/stopper` | `tasks \| blocks`, `tasks \| block stopper` |
+| `/tasks/task`, `/tasks/task/ID` | `tasks \| projection task`, `tasks \| item ID` |
 | `/ergostat.inbox/change/KEY` | `all \| item ergostat.inbox/change/KEY` |
 | `/query?q=…` | the query itself |
 
-The owner's `all | subsystem asdf | goal some-goal` is `asdf | goal some-goal` (a system's view as the start) or
-`all | where in asdf | goal some-goal` (everything below it). A step named `system NAME`, the same as `where in NAME`,
-would read as the owner wrote it. Whether to add the word is an open question (15).
-
 The routing rules already make this sound. A goal is addressed under `goals/` only in a scope that contains it, and a
-system's view holds exactly the goals it contains (`start_parts`), so `/S/goals/X` always maps to a query whose slice
-holds X. The redirect to the top-most scope is the address's concern, and the query is the same either way.
+system's view holds exactly the goals it contains (`start_parts`). So `/S/goals/X` always maps to a query whose slice
+holds X. The redirect to the top-most scope is the address's concern. The query is the same either way.
 
-### 9.4 `$slice`: a page's panels as steps after its slice
+### 12.4 `$slice`: a page's panels as steps after its slice
 
-Today a goal's page writes `all | goal $goal | where kind = goal | crossings | as table`, and 19 saved queries
-repeat `all | goal $goal | where kind = goal`. With the slice as a page word, a page's panels are written as the steps
-after it:
+With the slice as a page word, a page's panels are written as the steps after it:
 
 ```yaml
-- panel: diagram
+- name: block diagram
   query: {model: "$slice | as control"}                                  # proposed
-- panel: table
-  query: {model: "$slice | where kind = goal | crossings | as table"}    # proposed
+- name: crossings
+  query: {model: "$slice | crossings"}                                   # proposed: the focus goal's
 ```
 
-`$slice` is a start, bound to the page's query, which is **parsed on its own** and evaluated first. It is never
-spliced into the panel's text, so no value can change what the panel's query means. That is the rule variables follow
-today (select.py `Binding`). The same page then serves `tasks | goal X`, `all | goal X | during 1d`, and
-`tasks | goal X | union (all | goal Y)`.
+`$slice` is a start bound to the page's query. That query is **parsed on its own** and evaluated first. It is never
+spliced into the panel's text, which is the rule variables follow today (select.py `Binding`). The same page then
+serves `tasks | goal X`, `all | goal X | during 1d`, and a group.
 
-**The slice page** is one more default dashboard in `current.json`, configuration only and no new component. It holds
-the three views of `$slice`, its parts as a table by kind (`$slice | as table`), its items grouped by projection (a
-row repeated by `$slice | where kind = projection`, each `$slice | projection $row | items`), and its readings over the
-window (`$slice | as series`). This is the "large composition" of the owner's third idea.
+**The slice page** is one more default dashboard in `current.json`, configuration only, with no new component:
 
-### 9.5 Checked against the rules
+- the three views of `$slice`;
+- its parts as a table by kind;
+- its items grouped by projection (a row repeated by `$slice | projections`);
+- its readings over the window.
 
-- **Every page is a dashboard of panel kinds.** Yes. A query with no `as` is shown as an existing default dashboard
-  (or the slice page, a new default dashboard of existing kinds), editable in place, and the owner's own dashboard
-  for that page still wins.
-- **The Design Bible.** The query makes the data and the component draws it. Here the page's panels each still make
-  one shape. The slice is a page word, as `$goal` is. No shape or component is added, and section 4.4 of the Bible is
-  not touched.
-- **"Each page is about one noun."** The focus table keeps that for every page today. The slice page is the
-  exception, being about a slice. It is the Query page's answer to a query that names no one thing.
-- **Pages are designed one at a time, from a story and a mockup.** The slice page is a page like any other: it
-  needs a story and an approved mockup before it is built (phase 5).
+This is the "large composition" of the owner's third idea. Like any page, it is designed from a story and a mockup.
 
-## 10. The residual as a query
+### 12.5 Checked against the rules
 
-Invariant 7: what the model fails to explain is evidence. The coordinator suggested `all | drop projections` for it.
-That is not quite right: dropping the projection parts leaves the blocks, whose cover still holds the events they
-recorded (4.2), so the residual would come back through them.
+- **Every page is a dashboard of panel kinds.** A query with no `as` is shown as an existing default dashboard, or as
+  the slice page, a new default dashboard of existing kinds. The owner's own dashboard still wins.
+- **The Design Bible.** The query makes the data and the component draws it. Each panel still makes one shape. The
+  slice is a page word, as `$goal` is.
+- **"Each page is about one noun."** The focus table keeps this for every page today. The slice page is the exception,
+  the Query page's answer to a query that names no one thing.
 
-The residual is `cover(all)` less what *explaining* parts cover. Only projections explain events (they fold them), and
-only parts explain series (a sensor on a stock, flow or auxiliary). Proposed, one narrowing step on data:
+## 13. Panels: named, their kind inferred from the shape
 
+### 13.1 The rule
+
+A panel always has a **name**. Its **kind** is left out when the shape its query answers says it:
+
+```yaml
+- name: block diagram
+  query:
+    model: $slice | as control                    # shape control → the Diagram
+- name: goals
+  query:
+    model: $slice | goals | crossings             # rows → a Table
+- name: spend
+  query:
+    model: $system | costs | show spend | as series   # series → a Time chart
+- name: runs
+  query:
+    model: $slice | runs | show took | as bars    # as bars: a table, drawn by Bars
 ```
-all | unexplained | events | as log                # proposed: events no projection takes
-all | unexplained | as series                      # proposed: series no part reads
-all | keep block.ecs-feed | unexplained | events | as log   # proposed: what one feed sent that nothing takes
-```
 
-`unexplained` keeps the slice's structure and narrows its data to what no projection (for events) or no part's sensor
-(for series) covers. The events are the record's `unexplained()` postings, which the index already keeps. The series
-are the names in the metrics store less those the model reads, which modelling's structure finder already computes
-("free series"). Today, `all | events | where unexplained | as log` gives the event half (9,357 of Story 1's events),
-but only among events whose source is a block.
+The kind is chosen in this order:
 
-**Modelling's coverage goal is a goal on its size.** `events-explained` holds `unexplained-events` at 0, and that
-stock is the count of `all | unexplained | events`, kept incrementally by modelling (template.yaml). Once model queries
-can be written in the YAML (12), the stock's definition can *say* that, instead of only being it.
+1. **`as` names a kind** where a kind draws one shape plainly. That is already the language (parse.py `PANELS`):
+   `as stat`, `as bars`, `as spans`, `as decisions`, `as time-chart`, `as candlestick`, `as xy`, `as frequency`,
+   `as transcript`. This is the owner's "final filter that picks the chart type".
+2. **Otherwise, the shape's first component** in the Bible's matrix (DESIGN-BIBLE 2.15, `lib/forms.ts`), as the Query
+   page's "Drawn by" lists it first: table → Table, series → Time chart, log → Log, document → Document,
+   dynamics, control and process → Diagram, graph → Graph, points → XY, distribution → Distribution,
+   response → Frequency, pivot → Table, schema → Table.
+3. **`kind:` in the YAML**, only where neither says it: a SQL, PromQL or preset query, whose shape is known only when
+   it is asked; or a kind that draws a shape the language has no word for (a multi-row table drawn as a Document).
 
-## 11. Evaluation and cost
+So `as table` becomes redundant for rows (a table is their default), and so does `as log` after `events`. They stay
+valid. `as` remains the one place a query picks its rendering, either the shape (`as series`) or the kind
+(`as bars`). In a panel, a query ending in a **slice** must say which drawing: with no `as` it would be the slice's
+page, which a panel cannot hold. `check` says so: "a panel draws one shape: as dynamics, as control or as process".
 
-### 11.1 Laziness
+### 13.2 Checked against the Bible and the schema
+
+- **The Bible (section 1, 4.3)** calls a use case "a query + a component + options". That stays true. The component
+  is now inferred from the shape, the shape being what decides which components can draw it (2.15). This amends 4.3's
+  YAML example (`panel:` was always written), so it is the owner's decision, and the Bible says it beside D9.
+- **The schema (spec/dashboards.py).** `PANEL_KEYS` has `panel` and `title`. `KINDS` maps each kind to the keys it
+  takes (a diagram's `system`, `controls`, `compact`). The change:
+  - `name` is required, and `title` is read as `name` for one release;
+  - `panel` is renamed `kind` and is optional, `panel` read as `kind` for one release;
+  - for a model query, `check` infers the kind *before* checking the kind's keys, from the query's last `as` or, with
+    none, from the kind of rows its steps end in. complete.py already knows that kind of rows from the text alone
+    (`GET /api/query/follows`), never from a store, so the inference is a parse, not an ask;
+  - a `draw:` option the inferred kind does not take is the error it is today, naming the kind it inferred.
+- **`says:`, `repeat:`, rows.** Unchanged. A row's title (`row: "Goal: {goal}"`) is a row's, not a panel's name.
+
+### 13.3 What migrates
+
+The page designs (`designs/*.json`) hold 369 panels. 297 have a title, and 284 ask a model query:
+
+| panels | count | after |
+|---|---|---|
+| model query, drawn by its shape's first component | 251 | `panel:` dropped |
+| a table drawn by Spans, Bars, Stat, Decisions | 11, 3, 2, 2 | `as spans`, `as bars`, `as stat`, `as decisions` |
+| a log drawn as a Transcript | 5 | `as transcript` |
+| a table drawn by a Document | 10 | `kind: document` (or `as document` where the rows are one) |
+| SQL, PromQL, a preset, or a kind with no query | 85 | `kind:` kept |
+| no title | 72 | each given a name (most are a page's head panel: its name is what it shows) |
+
+**Saved dashboards** (the owner's YAML, a project's `pages:`, AI-drafted pages) are read by `check`. For one release
+it accepts `panel:` and `title:` and suggests the new form. The in-page editor writes the new form when a dashboard is
+saved. Nothing is rewritten unasked. The page drafter and the query drafter learn the form from QUERYING.md and their
+briefs.
+
+## 14. Evaluation and cost
+
+### 14.1 Laziness
 
 A slice is never materialised. A query is evaluated in two passes:
 
-1. **Structure**, on the model's graph: every narrowing, widening and lens step, and each `in (…)`'s inner query.
-   This is a few hundred ids, and costs milliseconds (the measured `as table` answers were 0 to 1 ms). It never reads
-   a store.
+1. **Structure**, on the model's graph: every narrowing step, every group, every argument query. This is a few hundred
+   ids and milliseconds (the measured `as table` answers took 0 to 1 ms). It never reads a store.
 2. **Data**, by the first converting step only, from the slice's cover, through the indexes in 4.2, bounded. Nothing
-   reads the cover of a part the converting step does not need. `runs` reads blocks' runs and not their events.
+   reads the cover of a part the converting step does not need.
 
-### 11.2 Each panel reads only what it draws, bounded
+### 14.2 Each panel reads only what it draws, bounded
 
-The bounds that hold today hold for every slice. Those in rows.py and answer.py: 500 rows of `items`
-(`MOST_ROWS`), 50 ids for one-item steps (`MOST_IDS`), 200 events of a log unless `first` says more, at most 500 a page,
-1,000 of a session, 200 items through `with`. The proposals add a bound to each new reach: 200 values from an `in (…)`, two levels
-of nesting, and a union's sides each under the same bounds. A total is read from a count table, never by counting.
+Today's bounds hold for every slice:
 
-### 11.3 Cost must not grow with the record
+- 500 rows of `items`;
+- 50 ids for one-item steps;
+- a log: 200 events unless `first` says more, at most 500 a page, 1,000 of a session;
+- 200 items through `with`.
 
-The owner's ergostats slow down after ten hours on a long record, and that is a bug. Every cover in 4.2 is an
-indexed read by a key the model gives (a source, an item, a projection and state, a metric name) and by time. Its cost
-is the rows returned, bounded, plus a log factor of the index's size. Three places need watching:
+The proposals add: 200 values from an `in (…)`, two levels of nesting, and each group member under the same bounds. A
+total is read from a count table, never by counting.
 
-- **`all | events` with no window** (`since start`, 8): the newest page first, and the total from `event_counts`.
-  Never a count of the record.
+### 14.3 Cost must not grow with the record
+
+The owner's ergostats slow down after ten hours on a long record, and that is a bug. Every cover in 4.2 is an indexed
+read by a key the model gives (a source, an item, a projection and state, a metric name) and by time. Four places need
+watching:
+
+- **`all | events` since the start**: the newest page first, the total from `event_counts`, never a count of the
+  record.
 - **A goal's events** now include its stock's items' events. The item set is bounded first (500), then each item's
-  events through `item_events`.
-- **The 2.2 s measured for `goal tasks-running-held | events`** (32 events) against 8 ms for one feed is a cost the
-  slice would inherit. It should be explained before phase 2. The likely place is the events query that
-  `rows.events` writes for a block (`source == B or source.startswith('B/') or key == B`), whose `startswith` may not
-  be answered by the index for a short-lived source. That is a guess, not measured.
+  events are read through `item_events`.
+- **`overlap` on events**: counts from the pair table kept as events fold (10.5), never a join at query time.
+- **The 2.2 s measured for `goal tasks-running-held | events`** (32 events), against 8 ms for one feed, is a cost the
+  slice would inherit. It should be explained before phase 2. A guess, not measured: the `startswith` in the events
+  query that `rows.events` writes for a block.
 
-A benchmark goes with phase 2: the same twenty queries on Story 1 and on a record ten times longer. A query whose time
-grows more than the log factor fails it.
+A benchmark goes with phase 2: the same twenty queries on Story 1 and on a record ten times longer.
 
-### 11.4 For the YAML: incremental readers and past moments
+### 14.4 For the YAML: incremental readers and past moments
 
-A model query in a panel is asked when the page asks. A model query in the YAML (12) is read by the engine every
-step, for as long as it runs. It cannot re-read its cover each time. So a YAML model query is **compiled to an
-incremental reader**, a number the engine already keeps up to date as events fold:
+A model query in the YAML (section 15) is read by the engine every step, for as long as it runs. It is **compiled to
+an incremental reader**, a number the engine already keeps as events fold:
 
 | the query | compiles to |
 |---|---|
-| `all \| keep stock.X \| show level` | X's sensor's series (a metric) |
-| `all \| projection P \| states \| where state = S \| show items now` | the item index's count per state (`P_items{state=S}`) |
+| `all \| keep stock.X \| show level` | X's sensor's series |
+| `all \| projection P \| states \| where state = S \| show items now` | the count per state (`P_items{state=S}`) |
 | `all \| projection P \| items \| where state = S \| count` *(proposed `count`)* | the same count |
 | `all \| projection P \| items \| show took \| p90` *(proposed)* | the item index's `stays` buckets |
 | `all \| unexplained \| events \| count` *(proposed)* | the unexplained tally modelling keeps |
 
-A query the compiler cannot map to one of these is refused by `check`, with why. Then a YAML query can never be a
-slow query run every step. The judge, replay and simulation need the same queries **as of** a past moment (8). An
-incremental reader that keeps its history (a metric does, and the item index's counts are kept by minute) answers that
-directly.
+`check` refuses a query it cannot compile, and says why. The judge, replay and simulation need the same queries
+*as of* a past moment (section 11), and an incremental reader that keeps its history answers that directly.
 
-## 12. Model queries in the YAML, later
+## 15. Model queries in the YAML, later
 
-The owner's sixth idea: "a pretty good way to find a value for a particular stock ... shorter and easier to
-understand than a long promql or sql query, and it hides the internals." Staged:
-
-1. **Goals over items, and auxiliaries.** An auxiliary's `query: {model: …}` answering one number. A goal on an
-   auxiliary works today, so a goal over items follows from it:
+1. **Auxiliaries, and goals over items.** An auxiliary's `query: {model: …}` answering one number. A goal on an
+   auxiliary works today, so a goal over items follows:
 
    ```yaml
    auxiliaries:
@@ -751,81 +1097,80 @@ understand than a long promql or sql query, and it hides the internals." Staged:
        auxiliary: tasks-running-long
        hold: "<= 5"
    ```
-2. **Later: `takes: where:` and triggers.** A block's `takes:` (which items it works) and a trigger's condition,
-   written as the `where` of a model query over items.
+2. **Later, `takes: where:` and triggers**, written as the `where` of a model query over items.
 3. **Never a sensor of the outside world.** A sensor measures the world (invariant 2). A value worked out from the
-   model's own data is an auxiliary (an equation), and `check` refuses a sensor whose reading is a model query.
+   model's own data is an auxiliary, and `check` refuses a sensor whose reading is a model query.
 
-**Prerequisites:** the language stable (phases 1 to 3 done, with no rename pending), the incremental compiler (11.4),
-and `as of` (8) for the judge and replay. One small language addition is needed too: a converting step to one number
-(`count`, `sum C`, `max C`, `p90 C`), answering a one-row table (the Bible's *stat* profile, so no new shape).
+**Prerequisites:**
 
-**What does not change.** A goal made from a model query on the Query page (numbers/goalfrom.py) stores `stock: NAME`,
-the part the query read, and not the query. Those goals are unaffected by anything here.
+- the language stable (phases 1 to 4 done, no rename pending);
+- the incremental compiler (14.4);
+- `as of` (section 11);
+- converting steps to one number (`count`, `sum C`, `max C`, `p90 C`), each answering a one-row table (the Bible's
+  *stat* profile, so no new shape).
 
-## 13. Migration
+A goal made from a model query on the Query page (numbers/goalfrom.py) stores `stock: NAME`, not the query, so those
+goals are unaffected.
 
-**Today's steps, mapped:**
+## 16. Migration
 
 | today | proposed | saved queries affected |
 |---|---|---|
-| `loops` before `as table`, `show`, `where` on rows | `feedback` | 2 (Diagrams; a goal's page) |
-| `loops` before a drawing or a select step | `loops` (unchanged) | 0 |
-| `first`, `sort` on parts | stay a slice | 0 relies on the conversion |
-| `keep A` when A was narrowed away | empty, with a note (was an error) | 0 |
+| `where kind = X …` on parts | nouns and words (7.5) | 142 `where` steps; about 130 rewritten, `where kind = …` kept as an alias |
+| `drop where internal` | `drop internal` | 19; the old form an alias |
+| `loops` before `as table`, `show`, rows | `feedback` | 2 |
+| `loops` before a drawing or a select step | `loops through …` | 0 |
+| `first`, `sort` on parts | stay a slice | 0 rely on the conversion |
+| `keep A` when A was narrowed away | empty, with a note | 0 |
 | `costs` | narrows to the slice | 0 (all start `$system \| costs`) |
-| `events` on a slice | the slice's cover | 0: the 3 saved uses select blocks only, whose cover is today's (their own events); a goal's or a stock's `events` would read more |
-| `all \| goal $goal \| where kind = goal \| …` | unchanged; `$slice \| where kind = goal \| …` on the goal page once 9.4 is built | 19, rewritten only with phase 5 |
-| `all \| where … and scope = $system` | unchanged | 19 |
+| `events` on a slice | the slice's cover | 0: the 3 saved uses select blocks, whose cover is today's |
+| `goal $goal \| where kind = goal \| …` | `goal $goal \| …` (the focus), or `$slice \| …` | 19 |
+| `panel:`, `title:` | `kind:` (mostly inferred), `name:` | 369 design panels (13.3) |
+| `union (Q)` (revision 1, never built) | a group | 0 |
 
-**Saved and AI-drafted pages.** Owners' dashboards, a project's `pages:` and drafted pages are all YAML that `check`
-already reads. `spec/dashboards.py` `_model_query` parses every model query a dashboard holds, and
-`tests/test_page_designs.py` checks every design set as a dashboard. So a renamed step is found at load, with where it
-is. The page drafter (query/pagedrafter.py) and the query drafter learn the language from QUERYING.md and from their
-briefs, so they change when the guide does. A page they drafted before is a saved dashboard like any other.
+**How.** `spec/dashboards.py` `_model_query` already parses every model query a dashboard holds, and
+`tests/test_page_designs.py` checks every design set as a dashboard. Phase 1 extends the parse to the steps' types
+(5.3), so `items | as control` is said at load. For one release, each old form is accepted, answered the same, and
+named by `check` with its new form. The designs are rewritten in the same commit as each phase, by a script whose diff
+is reviewed. Owners' dashboards are rewritten only when saved. No word is given a new meaning in the same release it
+is renamed (the owner's rule for `pages: true`, NOTES.md). The old `loops` listing therefore stays a listing until
+`feedback` has been out for a release.
 
-**Aliases.** For one release, `loops` before rows keeps its old meaning. `check` says "loops before as table lists
-the feedback loops: write feedback (loops will only widen)", and the in-page editor offers the rewrite. After it,
-`loops` only widens, and the old form is an error naming `feedback`. A word that is renamed is never silently given a
-new meaning in the same release (the owner's rule for `pages: true`, NOTES.md).
-
-**A parse check of every dashboard model query** exists already (above). Phase 1 extends it from *parses* to *types*:
-each step's input type checked (5.3), so `items | as control` is said at `check`, not when a page is opened.
-
-## 14. A phased plan
+## 17. A phased plan
 
 | phase | builds | done when |
 |---|---|---|
-| 0. Laws first | the generators and the law tests (6.2), against today's language, the known failures marked | the failures are exactly 5.4's list; the tests run in under 30 s at 50 models |
-| 1. Fit the steps | 5.4 items 1 to 7 and 10: `feedback`, `first` and `sort` on a slice, `keep` empty, `costs` narrowed, `events` and `sessions` by cover, `readers` of many; the type check in `check` | L1 to L4 pass at 200 models; QUERYING.md's every query still runs (`tests/test_querying_doc.py`); the two saved `loops` uses rewritten |
-| 2. Coverage explicit | `Selection` grows a restriction and a time (3.1); one `cover(part, kind)` function per row of 4.2, used by every converting step; `unexplained` | data laws (L1 on counted events, items, series) pass; the benchmark of 11.3 holds on a ten-times record; the 2.2 s explained |
-| 3. Time | `during`, `since start`, `between`, `as of` | a panel with `since start` on a 1 h page reads since the start; L1 holds for time; `as of` answers say "today's model" |
-| 4. Combining | `goal X, Y`; `union`, `intersect`, `drop (…)`; `in (…)` | L5 to L7 pass; the owner's sub-query example runs on Story 1; inner queries cached once a page |
-| 5. Pages are queries | no `as` on the Query page shows the slice's page; addresses read as queries (9.3); `$slice`; the slice page, from a story and a mockup the owner approves | every address in `tests/fixtures/route_cases.json` maps to a query whose page is the address's page; the goal page's 19 queries written as `$slice` steps, and drawn the same (screenshots) |
-| 6. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries; then goals over items; later `takes: where:` | `check` refuses a query it cannot compile, with why; an auxiliary's value equals the panel answer of the same query, step by step, over a replay |
+| 0. Laws first | the generators and the law tests (8.2), against today's language, the known failures marked; `WIDENING` and its guard | the failures are exactly 5.4's list; 50 models run in under 30 s |
+| 1. Fit the steps | 5.4 items 1 to 7 and 10; `loops through`, `feedback`; the type check in `check` | L1 to L4 and L8 pass at 200 models; QUERYING.md's every query still runs; the two `loops` listings rewritten |
+| 2. Nouns and words | plural nouns, words after them, the singulars `block`, `system`; `drop internal`; the focus | the 142 part `where`s rewritten with the same answers on Story 1 (each pair compared); the 16 `scope = $system` resolved (7.6) |
+| 3. Coverage explicit | `Selection` grows a restriction and a time (3.1); one `cover(part, kind)` per row of 4.2; `unexplained` | data laws pass on counted events, items, series; the benchmark holds on a ten-times record; the 2.2 s explained |
+| 4. Time | `during`, `since start`, `between`, `as of` | a panel with `since start` on a 1 h page reads since the start; L1 holds for time |
+| 5. Groups | the group, `in (…)`, `drop (…)`, `goal X, Y`, `goal in (…)` (9.7) | L5 to L7 pass; the owner's sub-query example runs on Story 1; every old query parses to the same tree |
+| 6. The coverage algebra | `overlap`, `shared`, `S \| unexplained`; the projection-pair count table | on a generated model with two projections built to share a known number of events, `overlap` says that number; its time does not grow with the record |
+| 7. Pages and panels | no `as` shows the slice's page; addresses as queries; `$slice`; named panels with inferred kinds; the slice page from a story and a mockup | every address in `tests/fixtures/route_cases.json` maps to a query whose page is the address's page; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
+| 8. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries, then goals over items | `check` refuses what it cannot compile, with why; an auxiliary's value equals the panel answer of the same query over a replay |
 
-Phases 0 to 2 change no page's look, and they can land one at a time on main. Phase 5 changes how the owner gets
-around, so it waits for the owner's yes on 9 and on the slice page's mockup.
+Phases 0 to 3 change no page's look and can land on main one at a time. Phase 7 changes how the owner gets around,
+so it waits for the owner's yes on sections 12 and 13 and on the slice page's mockup.
 
-## 15. Open questions for the owner
+## 18. Open questions for the owner
 
-1. **The word for the value.** "Slice" (the OLAP word), or "submodel" (the owner's word in control-queries.md:
-   "a submodel that is centered around that goal")? *Recommend: slice in the code and this page, and "the part of
-   the model it selects" in the guide, so no new word reaches the owner's pages.*
-2. **`feedback` for the listing of feedback loops**, freeing `loops` to only widen? *Recommend: yes, with the
-   one-release alias.*
-3. **Should a goal's events include its stock's items' events** (4.3), or stay the blocks' own? Including them is
-   what "related to that goal" means, but a busy stock's log becomes mostly item events. *Recommend: include them,
-   and add `where via = block` (as the work log's `via`) to keep the blocks' own.*
-4. **`union (Q)` and `in (Q)` with brackets**, or a word form (`also tasks`)? *Recommend: brackets. They are what
-   SQL and PromQL readers expect, and they mark the one place a query sits inside another.*
-5. **A `system NAME` step**, the same as `where in NAME`, for the owner's `all | subsystem asdf`? *Recommend: yes,
-   spelled `system`. "Subsystem" is relative and every system is someone's subsystem.*
-6. **Should a panel's model query require `as`?** None of the saved ones leave it out. *Recommend: yes in a panel,
-   checked at load. No `as` then means "the page" everywhere it is allowed.*
-7. **`as of` with today's model.** Is "today's structure over the data as it was" acceptable for the judge and
-   replay, until the model's versions are queryable? *Recommend: yes, said in every such answer; reading the model as
-   of a version is its own proposal.*
-8. **The slice page**, a default dashboard for a slice that names no one thing: wanted, or should such a query show
-   the Query page's table and drawing only? *Recommend: wanted, but designed from a story and a mockup like any page,
-   after phases 0 to 4.*
+1. **The separator.** Newlines, and `;` on one line, with commas left to the steps (9.2)? *Recommend: yes. A comma
+   would make `goal a, b` inside a group mean two things.*
+2. **Words after the noun** (`goals stuck`) or a step a word (`goals | stuck`)? *Recommend: words after the noun
+   (7.3).*
+3. **`where kind = …` kept as an alias**, or removed after one release? *Recommend: an alias for good. It costs
+   nothing and old links keep working. `check` suggests the noun.*
+4. **The singular `block B` is the block and the roles it fills.** Or should it also bring the loops of the goals it
+   acts for, as `goal X` brings a loop? *Recommend: the roles only. A block acting for many goals would otherwise
+   bring many loops, which is the implicit widening this week removed.*
+5. **`system S` as a step for `where in S`**, the owner's "subsystem asdf"? *Recommend: yes, spelled `system`.*
+6. **`overlap`'s signs (10.3).** Are these the five the owner meant, and should the events sign wait for the
+   projection-pair count table, or ship first as a bounded sample ("at least N of the last 10,000")? *Recommend: wait
+   for the table. A sampled share would be a number that is sometimes wrong.*
+7. **`name:` and `kind:` for panels**, `title:` and `panel:` read for one release? *Recommend: yes, with the Bible's
+   4.3 amended to say the kind is inferred.*
+8. **`as of` with today's model** for the judge and replay, until the model's versions are queryable? *Recommend: yes,
+   said in every such answer.*
+9. **The slice page**, a default dashboard for a slice that names no one thing: wanted? *Recommend: wanted, designed
+   from a story and a mockup after phases 0 to 5.*
