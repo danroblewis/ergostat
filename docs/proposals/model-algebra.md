@@ -1452,7 +1452,7 @@ What an implementer needs, and whether this doc gives it:
 | the laws and their tests | 8 | here |
 | what each part covers, cell by cell | 4.2 | here in words; **next**: the exact SQL, PromQL and event query per cell, written as `cover(part, kind)` returns them |
 | the `Slice` structure | 3.1 | here in fields; **next**: as code, grown from `Selection` (select.py), with the union of two |
-| the bare view's sections, bounds and budget | 12.2 to 12.4 | here; the layout **next**, as a text mockup for the owner |
+| the bare view's sections, bounds and budget | 12.2 to 12.4 | here; the layout as a text mockup, waiting for the owner: [story 11](../stories/11-the-whole-slice-on-the-query-page.md) (and 12.8's dashboard building: [story 12](../stories/12-building-a-dashboard-on-the-query-page.md)) |
 | the error messages | 9.6 to 9.8, 12.5, 13.1 | the new ones here; **next**: one list, each with its place, in QUERYING.md's section 5 style |
 | the migration rewrites | 7.5, 13.3, 16 | counted here; **next**: the rewrite script's rules, one per row, each with a before and after test |
 | the projection-pair count table | 10.5 | **next**: its schema in the item index (`spec/itemindex.py`) and its fold |
