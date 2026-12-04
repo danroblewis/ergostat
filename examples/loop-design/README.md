@@ -39,7 +39,7 @@ ergostat loop-design auto tonight --steps 3              # ergostat's program de
 ergostat loop-design step tonight tune desk.gain=3       # (a step to go back from)
 ergostat loop-design back tonight 1                      # step 1's loop, on the test as it is now, as a new step (nothing is deleted)
 ergostat loop-design step tonight noise arrivals=20%     # a truth of the world: arrivals vary ±20%
-ergostat loop-design adopt tonight --print               # the blocks to paste into the model, if you like it (nothing is written)
+ergostat loop-design adopt tonight --step 5 --print      # the best step's blocks to paste into the model (nothing is written)
 ```
 
 What you will see after `step`: one line for the step, its verdict against the step before (*better*, *worse*,
@@ -54,7 +54,25 @@ tonight: step 1: raised desk's gain from 2 to 8 (by the owner (person))
 
 Read it as: a gain of 8 brings the queue down fast after the ceiling drops to 6, but it settles just under 7, inside
 the tolerance and still over 6; once the goal has gone off it stays off until the queue is back to 6, so it misses
-75% of the test. Integral action (step 4) is what brings it back to 6.
+75% of the test.
+
+The rest of the walk, as it scores today:
+
+- **Step 2** (the reviewers' 15-minute wait): *the test got harder*. With the wait, a gain of 8 keeps swinging (11
+  turns, to the end) and misses 30%.
+- **Step 3** (`tune-simc`): SIMC's gain for a 15-minute wait is 1.714, lower than 8. *Mixed*: it never swings, but it
+  is now too slow, and misses 85%.
+- **Step 4** (integral action): *better*, missing 54%: the integral takes the offset away, but slowly (an integral
+  time of 2h20m), so the queue is still over its ceiling for half the test.
+- **Step 5** (`auto`): ergostat's designer adds a feedforward from arrivals (now measured): *better*, missing 0%. The
+  feedforward cancels what arrivals do to the queue before it shows, and the feedback (P plus I) corrects the rest.
+  `auto` then stops: no move is better on every score.
+- **Step 6** (a gain of 3): *the same, as far as the test can tell*.
+- **Step 7** (`back tonight 1`): step 1's loop on today's test, with the 15-minute wait: *worse*, swinging to the end.
+- **Step 8** (noise on arrivals): *the test got harder*, missing 32%.
+
+So the design to adopt is step 5, not the newest step (which is step 1's swinging loop under noise): `adopt tonight
+--step 5 --print` prints step 5's blocks. `adopt` without `--step` prints the newest step.
 
 Then reduce the backlog's own loop to its most primitive form, and put it back one part at a time:
 
