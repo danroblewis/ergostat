@@ -1,8 +1,9 @@
 # Proposal: the model algebra, a query language about one type
 
-> **Status: a proposal for the owner, revision 2 (2026-12-03). Nothing here is built.** Revision 1 was the first
-> draft ("I like most of the model algebra document ... good first draft"). This revision takes the owner's five
-> points on it (section 1.2). It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
+> **Status: a proposal for the owner, revision 3 (2026-12-03). Nothing here is built.** Revision 1 was the first
+> draft ("I like most of the model algebra document ... good first draft"). Revision 2 took the owner's five points
+> on it (section 1.2). Revision 3 records the owner's answers to the open questions (section 19) and rewrites what
+> they change, most of all section 12: a query with no `as` renders the whole slice, bounded. It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
 > guide; [model-query.md](../bible/proposals/model-query.md), the design and its history) and on this week's fixes
 > ([control-queries.md](control-queries.md)). Where this page says "today", it means the code in
 > `ergostat/modelquery/` at `bdc68adb8`. Every number was measured on Story 1's fixture (`tests/fixtures/story1`,
@@ -25,7 +26,9 @@ model smaller.
 | 4 | **Parts are named by plural nouns**, `all \| goals stuck` for `all \| where kind = goal and state = stuck`. `where` stays for comparisons. | 7 |
 | 5 | **A union is a group in brackets**, one member a line. Intersection and difference narrow: `\| in (…)`, `\| drop (…)`. | 9 |
 | 6 | **Coverage is an algebra over the record**: a slice's cover, its complement (`unexplained`), and the overlap of two slices, a measure of how coupled two systems are. | 10 |
-| 7 | **No `as` means the slice's page**, and every address is a query. A panel has a name, and its kind is inferred from the shape its query answers. | 12, 13 |
+| 7 | **No `as` renders the whole slice**, every rendering it has data for, each bounded, on the Query page and in the panel editor only. `as X` restricts what is computed. A panel requires `as`; its kind is inferred from it. | 12, 13 |
+
+The owner's answers to the open questions are recorded in section 19.
 
 ## 1. The owner's ideas
 
@@ -141,7 +144,7 @@ A slice is a description, not data. It has four fields:
 | **lens** | how it will be drawn: systems folded or opened, edge kinds left out | `folded`, `open_`, `dropped_edges` |
 
 A slice may also have a **focus**: the one part its last naming step named (`goal X`, `projection P`, `block B`, `item
-I`). The focus chooses its page (section 12). It is also the part a one-row answer (`as document`) is about, as
+I`). The focus is the part a one-row answer (`as document`) and a goal's steps (`crossings`, `parts`) are about, as
 `goal X | as document` already answers "the goal's own row" today.
 
 The **data** of a slice is not stored in it. It is a function of the first three fields:
@@ -256,8 +259,9 @@ Its cover is the union of theirs:
 - **its blocks' runs:** the runs and sessions of `stopper` and `keep-tasks-running-held` (`| runs` reads these today:
   4 runs).
 
-`all | goal tasks-running-held | events` would then be the union of the stock's items' events, the blocks' events and
-the goal's own events. Today it is only the blocks' events (the 32 above). This is the main change a reader would
+`all | goal tasks-running-held | events` is then the union of the stock's items' events (the events its projection
+folds into them: decided, D3), the blocks' events and the goal's own events. `where via = block` right after
+`events` keeps the blocks' own, as the work log's `via` does. Today it is only the blocks' events (the 32 above). This is the main change a reader would
 see. Because it reads more, it is bounded as section 14 says.
 
 ### 4.4 A box covers what is inside it
@@ -313,9 +317,9 @@ on rows after `items` narrows the rows, not the slice. To carry an item set back
 | **Rows(kind)** | typed rows of one kind (items, runs, events, states, readers ...) | a converting step |
 | **Series**, **Log**, **Graph**, **Response**, **Document**, **Pivot**, **Points**, **Distribution**, **Schema** | the Bible's data shapes (DESIGN-BIBLE section 2) | `as`, or inferred (section 13) |
 | **Drawing** | a dynamics, control or process sub-model (S6, S7, S8) | `as dynamics`, `as control`, `as process` |
-| **Page** | the slice's default dashboard (section 12) | no `as`, at the Query page or an address |
+| **Slice view** | every rendering the slice has data for, each bounded (section 12) | no `as`, on the Query page and in the panel editor |
 
-The shapes and the Drawing are the Bible's. The Page is a dashboard, so it adds no shape and no component.
+The shapes and the Drawing are the Bible's. The slice view is a list of them, so it adds no shape and no component.
 
 ### 5.2 Five kinds of step
 
@@ -876,91 +880,169 @@ all | as of 2026-12-02T09:00 | goals | show state                             # 
   holds.
 - A time step comes before any converting step, and never inside a group's member (9.6).
 
+**`as of` beside `as`** (decision D7). `as` is followed by a shape, a kind, or `of`, and `of` is neither, so the
+parser reads `as of TIME` as a time step and `as SHAPE` as the final step after one word of lookahead
+(`parse.py`'s `as` branch: `of` is checked before the shapes; `of` is reserved as a shape or kind name). "`as`
+comes last" applies to `as SHAPE` only, so `all | as of 2026-12-02 | goals | as table` is valid. In the guide,
+`as of` is listed with the time steps (`during`, `since`, `between`), never with the shapes, and the editor colours
+it as a time word and completes a time after it. An error after `as of` says "a time goes here", and one after `as`
+lists the shapes and `of`.
+
 **What `as of` can mean today.** The snapshot can be read at a past moment (`Asker` with `past`). The model, though,
 is today's: its structure at that moment is not kept in a form the query can read. So `as of` answers *today's model
 over the data as it was*, and every such answer says so.
 
-## 12. No `as`: the slice's page
+## 12. No `as`: the whole slice, rendered and bounded
 
 ### 12.1 What it means
 
-With no `as`, a query answers with its **slice's page**: the default dashboard for that kind of slice, its panels'
-queries bound to the slice. That is the owner's third idea. The composition already exists for every kind of thing the
-owner looks at, and it is a page. This applies where a whole page can be shown: the Query page and an address. In a
-panel, section 13 says what no `as` means.
+The owner (decision D8, section 19): "when someone queries a slice alone with no `as` at the end, it should show all
+of the available things, which would be awful and expensive, so we need to limit each one somehow in the query page
+... We expect people to filter it down to a particular data shape or rendering type, but it's a convenience instead
+of a requirement. We don't have a default dashboard for it, it's just 'render this entire slice' ... the ideal query
+language would let the user iteratively filter down the `all` slice into the part they care most about, with quick
+snappy limited data queries and renders."
 
-### 12.2 Which page
+So a query that ends in a slice and says no `as` is **rendered whole**: every rendering the slice has data for, each
+bounded. That happens in two places only, the Query page and the panel editor. There is no page per kind of slice and
+no focus table. The same rendering serves `all`, `tasks | goals stuck`, `tasks | goal X` and a group.
 
-The page is chosen by the slice's focus (3.1):
+### 12.2 One renderer, and `as` restricts what is computed
 
-| the slice | its page (a default dashboard, current.json) |
-|---|---|
-| a start with nothing after it (`tasks`, `$system`, `all`) | that system's Overview |
-| `… \| goal X` | the goal's page |
-| `… \| block B` | the agent's page |
-| `… \| projection P` | the projection's list |
-| `… \| item I` | the item's page (an Inbox entry's, an AI session's) |
-| `… \| goals` (and nothing else) | the Goals page |
-| `… \| blocks` (and nothing else) | the Agents page |
-| a group, or anything else | the **slice page** (12.4) |
+A slice has one renderer, the **slice view**. It is a fixed list of sections, each one of the Bible's existing
+components drawing one rendering of the slice:
 
-### 12.3 Addresses as queries
+| section | the rendering | component | shown when the slice has |
+|---|---|---|---|
+| Dynamics | `as dynamics` | Diagram | a stock, flow or auxiliary |
+| Control | `as control` | Diagram | a goal, or a role (sensor, controller, valve) |
+| Process | `as process` | Diagram | a projection it covers |
+| Parts | `as table` of its parts, by kind | Table | any part |
+| Items | `projection P \| items \| as table`, one per projection it covers | Table | a projection it covers |
+| Readings | `as series` | Time chart | a part with a series |
+| Events | `events \| as log` | Log | a block, an item, or events it covers |
+| Runs | `runs \| as table` | Table | a block |
 
-Every address is read in a system (spec/routes.py), and every one maps onto a query:
+**`as X` does not switch renderers.** It restricts which data is computed: only section X is asked, and the other
+sections have no data and are not drawn. The slice view with one section is exactly the panel that `as X` draws today.
+So:
 
-| address | the query |
+- **`as` is the cheap path.** One rendering is asked and drawn. It is the form every panel uses (decision D6) and the
+  form a quick test ends in.
+- **A bare slice is the exploring path.** Every section is asked, each with its own bound, so the reader sees what
+  the slice holds before choosing.
+
+**How it is asked.** The bare slice is answered as the list of its sections' queries: `Q | as dynamics`,
+`Q | as control`, ... one request each, through the same engine, cache and budget as any query (query/engine.py). It
+adds no new endpoint and no new answer shape. A section whose query has no data (a slice with no projection has no
+Process) is left out, as a `quiet` panel is today. Sections are asked in parallel and drawn as each arrives, the
+diagrams first (invariant 9). Since each section is an ordinary cached query, narrowing the text and going back asks
+nothing twice.
+
+### 12.3 Bounds, and how they are said
+
+Each section has its own limit, said on the page in the counts' own words. Each count comes from a count table or the
+graph, never from reading what is not shown (section 14):
+
+| section | its limit in a bare slice | said as | to see more |
+|---|---|---|---|
+| Dynamics, Control | 120 parts drawn; past that, systems folded to boxes, largest first, until it fits | "120 of 840 parts drawn: 3 systems folded" | `\| system S`, `\| open S`, or `\| as dynamics` (whose own limit is today's) |
+| Process | 6 projections, the most items first | "6 of 25 projections" | `\| projection P \| as process` |
+| Parts | 50 rows | "first 50 of 170 parts" | a noun: `\| goals`, `\| blocks ai` |
+| Items | 6 projections × 20 items, newest first | "first 20 of 1,240 task items" | `\| projection task \| items \| where …` |
+| Readings | 12 series over the page's window, at the page's points | "12 of 143 series" | `\| stocks`, `\| goal X \| show r, y \| as series` |
+| Events | newest 50 | "newest 50 of 18,162 events" | `\| keep block.ecs-feed \| events`, `\| during 1h` |
+| Runs | newest 20 | "newest 20 of 3,400 runs" | `\| block B \| runs` |
+
+**Narrowing from there.** Each section's line is followed by the step that would narrow it, written as text the
+reader can click to append (`| goals stuck`, `| projection task | items`). A click edits the query box, so the page
+never holds a state the text does not say. The box's completion offers the same steps. Each section's heading appends
+its own `| as X`, which keeps that section and drops the rest. The iterative path the owner describes is always one
+click or one step: narrow the slice, or pick its rendering.
+
+**These limits are the bare slice's own.** A query that says `as X` keeps today's bounds for that shape (500 rows of
+`items`, 500 events a page, a whole drawing). Exploring is cheap because it is shallow, and choosing a rendering is
+how a reader asks for depth.
+
+### 12.4 The latency budget
+
+"Quick snappy" made measurable, for each section on its own:
+
+| | budget | today, on Story 1 |
+|---|---|---|
+| structure (parse, narrow, the graph) | 50 ms | 0 to 1 ms (`as table`) |
+| a table section (Parts, Items, Runs) | 200 ms | 0 to 60 ms |
+| a diagram section | 500 ms | 12 to 245 ms |
+| Readings | 500 ms | 111 ms (`all \| as series`, 143 series) |
+| Events | 300 ms | 8 to 15 ms for one feed or `all`; 2.2 s for one goal's (2.3, to be explained) |
+| the first section drawn | 300 ms after Run | |
+| the whole bare `all` | 1 s | not measured as one |
+
+The budget is held on Story 1 and on a record ten times longer (14.3). A section past its budget is drawn when it
+arrives, and one past the request's limit says "busy" while the rest are shown, as each panel says it today. The
+budget is a test in phase 7, measured on the parallel sections.
+
+### 12.5 Where it applies, and where it does not
+
+- **The Query page and the panel editor** render a bare slice. These are the only places.
+- **A panel requires `as`** (decision D6). `check` refuses a dashboard's model query that ends in a slice with no
+  `as`: "a panel draws one rendering: end with as dynamics, as control, as process, or a shape". The panel editor
+  shows the bare slice while a panel is being written, and Save needs the `as`, so the preview of a section is what
+  the saved panel will draw.
+- **A page address is still a designed dashboard.** `/tasks/goals/tasks-running-held` is the goal's page as
+  current.json designs it, its panels written from `$slice` (12.6). Addresses remain queries (12.6), but the page an
+  address shows is the designed one, not the bare rendering.
+- **No address falls back to the bare rendering.** Every address resolves to a page that exists: a default dashboard,
+  a projection's list or item page, a goal's or an agent's page (spec/routes.py), and an address that resolves to
+  nothing is an error, as today. The bare rendering is reached from any page by **Open as a query**, which opens the
+  Query page with `$slice`'s text. A designed page is what someone decided to show, and the bare rendering is for
+  exploring, so the two do not substitute for each other.
+
+### 12.6 Addresses as queries, and `$slice`
+
+Every address is read in a system (spec/routes.py), and every one maps onto the query that is its page's `$slice`:
+
+| address | its `$slice` |
 |---|---|
 | `/overview`, `/tasks/overview`, `/tasks` | `$system`, `tasks` |
-| `/tasks/diagrams` | `tasks`, viewed three ways (`as dynamics`, `as control`, `as process`) |
+| `/tasks/diagrams` | `tasks` |
 | `/tasks/goals` | `tasks \| goals` |
 | `/tasks/goals/tasks-running-held` | `tasks \| goal tasks-running-held` |
 | `/tasks/agents`, `/tasks/agents/stopper` | `tasks \| blocks`, `tasks \| block stopper` |
 | `/tasks/task`, `/tasks/task/ID` | `tasks \| projection task`, `tasks \| item ID` |
 | `/ergostat.inbox/change/KEY` | `all \| item ergostat.inbox/change/KEY` |
-| `/query?q=…` | the query itself |
 
 The routing rules already make this sound. A goal is addressed under `goals/` only in a scope that contains it, and a
-system's view holds exactly the goals it contains (`start_parts`). So `/S/goals/X` always maps to a query whose slice
-holds X. The redirect to the top-most scope is the address's concern. The query is the same either way.
-
-### 12.4 `$slice`: a page's panels as steps after its slice
-
-With the slice as a page word, a page's panels are written as the steps after it:
+system's view holds exactly the goals it contains (`start_parts`). So `/S/goals/X` always maps to a slice that holds
+X. A designed page's panels are written as the steps after it:
 
 ```yaml
 - name: block diagram
-  query: {model: "$slice | as control"}                                  # proposed
+  query: {model: "$slice | as control"}                    # proposed
 - name: crossings
-  query: {model: "$slice | crossings"}                                   # proposed: the focus goal's
+  query: {model: "$slice | crossings | as table"}          # proposed: the focus goal's
 ```
 
-`$slice` is a start bound to the page's query. That query is **parsed on its own** and evaluated first. It is never
-spliced into the panel's text, which is the rule variables follow today (select.py `Binding`). The same page then
-serves `tasks | goal X`, `all | goal X | during 1d`, and a group.
+`$slice` is a start bound to the page's query, which is **parsed on its own** and evaluated first. It is never spliced
+into the panel's text (select.py `Binding`), so a goal's page serves `tasks | goal X` and `all | goal X | during 1d`
+alike. The 19 saved queries that write `all | goal $goal | where kind = goal | …` become `$slice | …`.
 
-**The slice page** is one more default dashboard in `current.json`, configuration only, with no new component:
+### 12.7 Checked against the rules
 
-- the three views of `$slice`;
-- its parts as a table by kind;
-- its items grouped by projection (a row repeated by `$slice | projections`);
-- its readings over the window.
-
-This is the "large composition" of the owner's third idea. Like any page, it is designed from a story and a mockup.
-
-### 12.5 Checked against the rules
-
-- **Every page is a dashboard of panel kinds.** A query with no `as` is shown as an existing default dashboard, or as
-  the slice page, a new default dashboard of existing kinds. The owner's own dashboard still wins.
-- **The Design Bible.** The query makes the data and the component draws it. Each panel still makes one shape. The
-  slice is a page word, as `$goal` is.
-- **"Each page is about one noun."** The focus table keeps this for every page today. The slice page is the exception,
-  the Query page's answer to a query that names no one thing.
+- **Every page is a dashboard of panel kinds.** The designed pages are unchanged in kind. The slice view is the Query
+  page's own drawing of one query: a fixed list of existing components, each asked an ordinary query. It is written
+  as configuration (the Query page's sections, each `{query: "$q | as X", panel kind, quiet: true}`, the same for
+  every slice), not as React per section. It is not a dashboard chosen by the slice, which the owner ruled out.
+- **The Design Bible.** Each section is one shape drawn by one component, and its query makes its data. No shape or
+  component is added.
+- **Invariant 9.** The diagrams come first, in the order of the table in 12.2.
 
 ## 13. Panels: named, their kind inferred from the shape
 
 ### 13.1 The rule
 
-A panel always has a **name**. Its **kind** is left out when the shape its query answers says it:
+A panel always has a **name**. Its model query always ends in `as` (decision D6). Its **kind** is left out, and
+inferred from that `as`:
 
 ```yaml
 - name: block diagram
@@ -968,7 +1050,7 @@ A panel always has a **name**. Its **kind** is left out when the shape its query
     model: $slice | as control                    # shape control → the Diagram
 - name: goals
   query:
-    model: $slice | goals | crossings             # rows → a Table
+    model: $slice | crossings | as table          # rows → a Table
 - name: spend
   query:
     model: $system | costs | show spend | as series   # series → a Time chart
@@ -989,10 +1071,12 @@ The kind is chosen in this order:
 3. **`kind:` in the YAML**, only where neither says it: a SQL, PromQL or preset query, whose shape is known only when
    it is asked; or a kind that draws a shape the language has no word for (a multi-row table drawn as a Document).
 
-So `as table` becomes redundant for rows (a table is their default), and so does `as log` after `events`. They stay
-valid. `as` remains the one place a query picks its rendering, either the shape (`as series`) or the kind
-(`as bars`). In a panel, a query ending in a **slice** must say which drawing: with no `as` it would be the slice's
-page, which a panel cannot hold. `check` says so: "a panel draws one shape: as dynamics, as control or as process".
+Revision 2 let a panel leave `as table` out for rows. Decision D6 settles it the other way: **a panel's model query
+ends in `as`**, whether it ends in rows or a slice. `as` is the one place a query picks its rendering, either the
+shape (`as series`) or the kind (`as bars`), the owner's "final filter that picks the chart type". With no `as`, a
+query is the bare slice of section 12, which only the Query page and the panel editor draw. `check` says: "a panel
+draws one rendering: end with as and a shape or a kind". All 284 model-query panels in the designs already end in
+`as`, so this rule changes none of them.
 
 ### 13.2 Checked against the Bible and the schema
 
@@ -1147,30 +1231,42 @@ is renamed (the owner's rule for `pages: true`, NOTES.md). The old `loops` listi
 | 4. Time | `during`, `since start`, `between`, `as of` | a panel with `since start` on a 1 h page reads since the start; L1 holds for time |
 | 5. Groups | the group, `in (…)`, `drop (…)`, `goal X, Y`, `goal in (…)` (9.7) | L5 to L7 pass; the owner's sub-query example runs on Story 1; every old query parses to the same tree |
 | 6. The coverage algebra | `overlap`, `shared`, `S \| unexplained`; the projection-pair count table | on a generated model with two projections built to share a known number of events, `overlap` says that number; its time does not grow with the record |
-| 7. Pages and panels | no `as` shows the slice's page; addresses as queries; `$slice`; named panels with inferred kinds; the slice page from a story and a mockup | every address in `tests/fixtures/route_cases.json` maps to a query whose page is the address's page; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
+| 7. Pages and panels | the bare slice view on the Query page and in the panel editor (12.2 to 12.4); `$slice` for designed pages; Open as a query; named panels with kinds inferred from their `as`; `check` requiring `as` in a panel | the latency budget of 12.4 holds for bare `all` on Story 1 and on a ten-times record; every section's line says its count and narrowing step; every address in `tests/fixtures/route_cases.json` has a `$slice`; the 369 design panels migrated and drawn the same (screenshots at 1280, light and dark) |
 | 8. The YAML | `count` and its kin; the incremental compiler; auxiliaries from model queries, then goals over items | `check` refuses what it cannot compile, with why; an auxiliary's value equals the panel answer of the same query over a replay |
 
 Phases 0 to 3 change no page's look and can land on main one at a time. Phase 7 changes how the owner gets around,
-so it waits for the owner's yes on sections 12 and 13 and on the slice page's mockup.
+so its Query-page layout is drawn as a text mockup for the owner's approval first (CLAUDE.md, *Designing a page*).
 
 ## 18. Open questions for the owner
 
-1. **The separator.** Newlines, and `;` on one line, with commas left to the steps (9.2)? *Recommend: yes. A comma
-   would make `goal a, b` inside a group mean two things.*
-2. **Words after the noun** (`goals stuck`) or a step a word (`goals | stuck`)? *Recommend: words after the noun
+1. **Words after the noun** (`goals stuck`) or a step a word (`goals | stuck`)? *Recommend: words after the noun
    (7.3).*
-3. **`where kind = …` kept as an alias**, or removed after one release? *Recommend: an alias for good. It costs
+2. **`where kind = …` kept as an alias**, or removed after one release? *Recommend: an alias for good. It costs
    nothing and old links keep working. `check` suggests the noun.*
-4. **The singular `block B` is the block and the roles it fills.** Or should it also bring the loops of the goals it
+3. **The singular `block B` is the block and the roles it fills.** Or should it also bring the loops of the goals it
    acts for, as `goal X` brings a loop? *Recommend: the roles only. A block acting for many goals would otherwise
    bring many loops, which is the implicit widening this week removed.*
-5. **`system S` as a step for `where in S`**, the owner's "subsystem asdf"? *Recommend: yes, spelled `system`.*
-6. **`overlap`'s signs (10.3).** Are these the five the owner meant, and should the events sign wait for the
+4. **`overlap`'s signs (10.3).** Are these the five the owner meant? Should the events sign wait for the
    projection-pair count table, or ship first as a bounded sample ("at least N of the last 10,000")? *Recommend: wait
    for the table. A sampled share would be a number that is sometimes wrong.*
-7. **`name:` and `kind:` for panels**, `title:` and `panel:` read for one release? *Recommend: yes, with the Bible's
-   4.3 amended to say the kind is inferred.*
-8. **`as of` with today's model** for the judge and replay, until the model's versions are queryable? *Recommend: yes,
-   said in every such answer.*
-9. **The slice page**, a default dashboard for a slice that names no one thing: wanted? *Recommend: wanted, designed
-   from a story and a mockup after phases 0 to 5.*
+5. **`name:` and `kind:` for panels**, with `title:` and `panel:` read for one release? *Recommend: yes, with the
+   Bible's 4.3 amended to say the kind is inferred from the `as`.*
+6. **The bare slice's limits (12.3) and budget (12.4).** Are 50 rows, 20 items a projection, 12 series, 50 events and
+   120 drawn parts the right first sizes, and is 1 s for the whole of `all` snappy enough? *Recommend: start there,
+   and tune from the sensors of understanding (`ergostat.ask`: a query narrowed again at once is a sign the limit hid
+   what was wanted).*
+
+## 19. Decided (owner, 2026-12-03)
+
+The owner's answers to revision 1's questions, numbered as that list was, and where each now lives:
+
+| | question | the owner | decided | where |
+|---|---|---|---|---|
+| D1 | the word for the value | "slice is good" | the slice is the one type | 3 |
+| D2 | `feedback` for listing feedback loops, `loops` freed | "sure, yes to the loops question" | as recommended: the listing is `feedback`; the `loops` widening becomes the narrowing `loops through` (6.2), with the one-release alias | 5.4, 6.2, 16 |
+| D3 | a goal's events include its stock's items' events | "include projection generated events yes" | yes; `where via = block` keeps the blocks' own | 4.3 |
+| D4 | how a union is written | "I addressed the union question differently" | the group in brackets (round 2): members one a line, or `;` on one line; commas stay inside steps ("commas or something, or infer the separation with newlines") | 9 |
+| D5 | a `system NAME` step | "sure to system NAME" | yes: `system S` is everything in S and inside it, today's `where in S` | 7.2 |
+| D6 | a panel's model query requires `as` | "yes to the panel requiring `as`" | yes; the kind is inferred from the `as`; `check` refuses a panel's query without it | 12.5, 13 |
+| D7 | `as of` (today's model over the data as it was) | "`as of` is nice, so yes. It kind of conflicts with `as` but I do like it a lot." | kept; `of` is reserved, so `as of TIME` and `as SHAPE` are told apart by one word; listed with the time steps | 11 |
+| D8 | the slice page (a default dashboard for a slice) | "We don't have a default dashboard for it, it's just 'render this entire slice'" | **changed the design**: no `as` renders every rendering the slice has data for, bounded, on the Query page and in the panel editor only; `as X` restricts what is computed; designed pages stay designed | 12 |
