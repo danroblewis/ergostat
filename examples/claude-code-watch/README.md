@@ -17,7 +17,8 @@ there), each file from where it left off (its place kept in `--state`):
 | `<folder>/<session>.jsonl` | `session/cc-<sid8>`: `observed_as: claude-code`, its title, workdir, model |
 | `<session>/subagents/agent-<id>.meta.json` and `.jsonl` | `session/cc-<sid8>-<agent10>`: `observed_as: subagent`, `parent` (the session, or at depth 2 the subagent that spawned it), `depth`, `agent_type`, `description`, `model`, `prompt` (its first line) |
 | `<session>/subagents/workflows/<run>/agent-*` | a subagent whose `parent` is the workflow `session/cc-<sid8>-wf-<run8>` (made from this folder alone while the workflow runs), with its `phase` and `label` |
-| `<session>/workflows/wf_*.json` (a workflow's journal, written by Claude Code only when the workflow ends) | the workflow `session/cc-<sid8>-wf-<run8>`, corrected: `observed_as: workflow`, its name, `phases`, `agents`, and each agent's `phase` and `label` |
+| `<session>/subagents/workflows/<run>/journal.jsonl` (a running workflow's live journal) | each agent's `label` and `phase` while the workflow runs, and which agents have returned |
+| `<session>/workflows/wf_*.json` (a workflow's final journal, written by Claude Code when the workflow ends) | the workflow `session/cc-<sid8>-wf-<run8>`, corrected: `observed_as: workflow`, its name, `phases`, `agents`, and each agent's `phase` and `label` |
 
 Each is `session.started` (`how: observed`) when first seen and `session.ran` when it ended (a subagent whose meta
 says finished, a workflow whose journal says so, or a file that has not grown for `--idle`), with `turns`, `tokens_in`,
@@ -90,19 +91,21 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
 ```
 
 **Its transcripts too** (`--transcripts state`): each watched file is copied, as it grows, into the state folder's
-`sessions/`, and the item's `transcript` names the copy, so its page shows the conversation (the engine reads it into
+`sessions/` (run by hand with `--once`, `sessions/` beside the `--state` file; `--transcripts DIR` names another), and the item's `transcript` names the copy, so its page shows the conversation (the engine reads it into
 `claude.*` events). Nothing is scrubbed (ergostat gave these sessions nothing to scrub): a key or a name pasted into
 a session is copied into the record. Off unless you add it.
 
 **Ergostat's own sessions are not recorded twice.** Each session ergostat starts is named, before it starts, in
-`claude-sessions.jsonl` in the state folder; the watcher, run as the model's daemon, reads it (`--own FILE` names
-another): it records nothing for that session, and that session's subagents are under ergostat's own item.
+`claude-sessions.jsonl` in its model's state folder and in `$ERGOSTAT_HOME` (`~/.ergostat`). The watcher, run as the
+model's daemon, reads its own model's list (`--own FILE` names another): it records nothing for that session, and that
+session's subagents are under ergostat's own item. It also reads the home's list, every model's on this machine: the
+sessions of any other model (a designer, a desk, a review) are recorded by that model, never here, nor their subagents.
 
 **Checked on a real folder** (2026-12-04, read-only, `--all --since 30d`: 5,000 sessions, 1,766 subagents, 31
 workflows, 27 s, no file failed). What real folders hold beyond the made-up one, each read now and reproduced by hand
 in the tests: a workflow's agent sent to the background (one item over its two files), a running workflow's live
 `journal.jsonl`, sessions derived from another (`derived-from`: by a subprocess, its child; by a resume or a
-compaction, said), `continued-in`, `custom-title` and `agent-name` lines, and compactions (counted; their summary is
+compaction, said; one compacted or resumed under its own id derived from nothing), `continued-in`, `custom-title` and `agent-name` lines, and compactions (counted; their summary is
 never the session's prompt).
 
 ## Tests

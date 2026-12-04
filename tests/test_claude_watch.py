@@ -428,3 +428,64 @@ def test_transcripts_copies_each_file_as_it_grows_and_names_it(tmp_path):
         fh.write(_asst("2026-12-04T10:00:05Z", "m1") + '{"partial": ')
     w.look()
     assert copy.read_text().count("\n") == 2 and "partial" not in copy.read_text()
+
+
+def test_a_session_compacted_or_resumed_under_its_own_id_is_derived_from_nothing(tmp_path):
+    """A real ``derived-from`` line may name the session's own id (compacted or resumed in place): no ``derived_from``
+    pointing at itself."""
+    root = tmp_path / "P"
+    root.mkdir()
+    (root / "dddd0004.jsonl").write_text(
+        _line(type="derived-from", v=1, sessionId="dddd0004",
+              sessions=[{"type": "claude_code_session", "id": "dddd0004", "via": "compact", "started": "x"}])
+        + _line(type="user", timestamp="2026-12-04T09:00:00Z", message={"content": "go on"})
+        + _asst("2026-12-04T09:00:05Z", "m1"))
+    w, got = watch(root, tmp_path)
+    w.look()
+    d = next(g["data"] for g in got if g["event"] == "session.started")
+    assert "derived_from" not in d and "derived_via" not in d
+
+
+def test_another_models_sessions_on_this_machine_are_not_recorded_nor_their_subagents(tmp_path, monkeypatch):
+    """Each session any model starts is also listed in ``$ERGOSTAT_HOME/claude-sessions.jsonl``: a watcher in another
+    model (its own state folder's list empty) records neither it nor its subagents."""
+    from ergostat import sessionlog
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("ERGOSTAT_HOME", str(home))
+    other_state = tmp_path / "other-state"
+    other_state.mkdir()
+    sid = "e0e0e0e0-0000-4000-8000-000000000002"
+    sessionlog.own(other_state, sid, "session/designer-goal-q-e0e0e0e0")
+    assert sid in (home / sessionlog.OWN).read_text()
+    root = tmp_path / "P"
+    sub = root / sid / "subagents"
+    sub.mkdir(parents=True)
+    (root / f"{sid}.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "x"})
+                                       + _asst("2026-12-04T10:00:05Z", "m1"))
+    (sub / "agent-e1234567890.meta.json").write_text(json.dumps({"agentType": "Explore", "finished": True}))
+    (sub / "agent-e1234567890.jsonl").write_text(_asst("2026-12-04T10:00:07Z", "m2"))
+    (root / "abcd0005.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z",
+                                               message={"content": "mine"}))
+    mine = tmp_path / "my-state"
+    mine.mkdir()
+    got: list = []
+    w = cw.Watch(root, tmp_path / "w.json", 86400.0, 200, 600.0, 60.0, now=time.time, emit=got.append,
+                 own=mine / sessionlog.OWN, others=[home / sessionlog.OWN])
+    w.look()
+    assert {g["item"] for g in got} == {"session/cc-abcd0005"}
+
+
+def test_transcripts_state_run_by_hand_is_beside_the_state_file(tmp_path, monkeypatch):
+    """``--transcripts state`` with no daemon's state folder: ``sessions/`` beside ``--state``, never ``./state``."""
+    monkeypatch.delenv("ERGOSTAT_STATE_DIR", raising=False)
+    monkeypatch.setenv("ERGOSTAT_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "P"
+    root.mkdir()
+    (root / "abcd0006.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z",
+                                               message={"content": "x"}))
+    st = tmp_path / "w" / "watch.json"
+    cw.main(["--root", str(root), "--state", str(st), "--once", "--transcripts", "state"])
+    assert (tmp_path / "w" / "sessions" / "cc-abcd0006.jsonl").exists()
+    assert not (tmp_path / "state").exists()

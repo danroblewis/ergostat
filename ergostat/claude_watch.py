@@ -232,11 +232,17 @@ def totals(agg: dict) -> dict:
 
 class Watch:
     def __init__(self, root: Path, state: Path, since: float, most: int, idle: float, progress: float,
-                 all_: bool = False, now=time.time, emit=None, own: Path | None = None, transcripts: Path | None = None):
+                 all_: bool = False, now=time.time, emit=None, own: Path | None = None, transcripts: Path | None = None,
+                 others: list[Path] | None = None):
         self.root, self.state_path, self.since, self.most = root, state, since, most
         self.own_path, self.transcripts = own, transcripts
         self.own: dict[str, str] = {}
         self.own_off = 0
+        # every other model's sessions on this machine (each start also listed in $ERGOSTAT_HOME/claude-sessions.jsonl):
+        # never recorded here at all, nor their subagents: their own model records them
+        self.others = [o for o in (others or []) if o != own]
+        self.foreign: set[str] = set()
+        self.others_off: dict[str, int] = {}
         self.idle, self.progress, self.all, self.now = idle, progress, all_, now
         self.emit = emit or (lambda line: print(json.dumps(line), flush=True))
         try:
@@ -282,26 +288,39 @@ class Watch:
 
     def read_own(self) -> None:
         """The sessions ergostat itself started (``sessionlog.Kept`` writes each one's id and item to ``OWN`` in its
-        state folder before it starts): never recorded again; their subagents' ``parent`` is ergostat's own item."""
-        if self.own_path is None:
-            return
+        state folder before it starts): never recorded again; their subagents' ``parent`` is ergostat's own item.
+        Every other model's (``OWN`` in ``$ERGOSTAT_HOME``): never recorded here, nor their subagents."""
+        if self.own_path is not None:
+            for d in self._read_on(self.own_path, "own"):
+                self.own[str(d["sid"])] = str(d["item"])
+        for o in self.others:
+            for d in self._read_on(o, str(o)):
+                self.foreign.add(str(d["sid"]))
+
+    def _read_on(self, path: Path, key: str) -> list[dict]:
+        off = self.own_off if key == "own" else self.others_off.get(key, 0)
         try:
-            with open(self.own_path, "rb") as fh:          # (read on from where it left off: it only grows)
-                fh.seek(self.own_off)
+            with open(path, "rb") as fh:                   # (read on from where it left off: it only grows)
+                fh.seek(off)
                 chunk = fh.read()
         except OSError:
-            return
+            return []
         end = chunk.rfind(b"\n")
         if end < 0:
-            return
-        self.own_off += end + 1
+            return []
+        if key == "own":
+            self.own_off += end + 1
+        else:
+            self.others_off[key] = off + end + 1
+        out = []
         for line in chunk[:end].decode(errors="replace").splitlines():
             try:
                 d = json.loads(line)
             except ValueError:
                 continue
             if isinstance(d, dict) and d.get("sid") and d.get("item"):
-                self.own[str(d["sid"])] = str(d["item"])
+                out.append(d)
+        return out
 
     def item_of(self, sid: str) -> str:
         """A session's item: ergostat's own when it started it, else the watcher's ``session/cc-<sid8>``."""
@@ -330,6 +349,8 @@ class Watch:
     def session(self, f: Path) -> int:
         sid = f.stem
         own = sid in self.own
+        if not own and sid in self.foreign:          # another model's session: that model records it
+            return 0
         item = self.item_of(sid)
         a, grew = self.agg(f)
         title = a.get("custom") or a["title"]
@@ -342,8 +363,8 @@ class Watch:
                   "model": _main_model(a), "started_at": _time(a["first"]), "agent_name": a.get("agent_name"),
                   "compactions": a.get("compactions") or None,
                   "continued_in": self.item_of(a["continued_in"]) if a.get("continued_in") else None}
-        if a.get("derived"):
-            src, via = a["derived"]
+        if a.get("derived") and a["derived"][0] != sid:    # (a compacted or resumed session that kept its id names
+            src, via = a["derived"]                           # itself: derived from nothing else)
             # (derived-from: a session started by another's subprocess is its child; one resumed or compacted into a
             # new id continues the session it came from: said, not made its parent)
             static.update(derived_from=self.item_of(src), derived_via=via)
@@ -351,8 +372,8 @@ class Watch:
                 static.update(parent=[self.item_of(src)], parent_id=self.item_of(src))
         n = 0 if own else self.item(item, {**static, **self.copied(item, [f])}, a, grew, finished=False)
         sub = f.parent / sid / "subagents"
-        # a workflow's runs: its journal (written by Claude Code only when the workflow ends), or, while it runs, only
-        # its agents' folder: either makes the workflow item, so its agents are under it from their first look
+        # a workflow's runs: its journal (wf_*.json, written by Claude Code only when the workflow ends), or, while it
+        # runs, its agents' folder and live journal.jsonl: either makes the workflow item, so its agents are under it from their first look
         wfs: dict[str, dict] = {}
         for j in sorted((f.parent / sid / "workflows").glob("wf_*.json")):
             try:
@@ -691,9 +712,16 @@ def main(argv=None) -> int:
     own = Path(a.own) if a.own else (Path(state_dir) / OWN if state_dir else None)
     copies = None
     if a.transcripts:
-        copies = Path(state_dir) / "sessions" if a.transcripts == "state" and state_dir else Path(a.transcripts)
+        # 'state': the state folder's sessions/ as a daemon; run by hand, sessions/ beside --state
+        base = Path(state_dir) if state_dir else Path(a.state).resolve().parent
+        copies = base / "sessions" if a.transcripts == "state" else Path(a.transcripts)
+    from .homedir import home
+    try:
+        others = [home() / OWN]                     # every model's sessions on this machine (sessionlog.own)
+    except RuntimeError:
+        others = []
     w = Watch(Path(os.path.expanduser(a.root)), Path(a.state), a.since, a.most, a.idle, a.progress, a.all,
-              own=own, transcripts=copies)
+              own=own, transcripts=copies, others=others)
     if a.once:
         w.look()
         return 0

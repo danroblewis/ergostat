@@ -138,7 +138,8 @@ Not a resident, but how your own Claude Code work becomes items beside them: a p
 `python -m ergostat.claude_watch`, reads one Claude Code project folder **read-only** and records each session, each
 subagent (its `parent`, its depth) and each workflow (its phases; its agents under it) as `session` items, with turns,
 tokens and an estimated cost (charged to no budget). Sessions ergostat itself started are never recorded again (it
-names them in `claude-sessions.jsonl` in its state folder), and their subagents are under ergostat's own item.
+names them in `claude-sessions.jsonl` in its state folder), and their subagents are under ergostat's own item; nor
+are any other model's on the machine (each also named in `$ERGOSTAT_HOME/claude-sessions.jsonl`).
 `--transcripts state` copies the conversations too (unscrubbed: your choice).
 
 ```yaml
