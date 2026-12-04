@@ -27,12 +27,13 @@ on each written projection.
   written. Its evidence is kept across windows instead, from the projection's reference sample on: each family the
   projection does not take, each of its fields' values, which of them are its objects' keys, and which of those
   objects were *live* when the event came (their last kind of event one objects go on after: not a kind no object
-  ever acted after). Key evidence, as joins.py has it: the field's values contained in its objects' keys (nine in
-  ten, ``ORPHAN_FIELD``), and beyond chance: the objects it names live more often than objects drawn at random from
-  its objects would be (``joins.tail``, the hypergeometric tail, at ``joins.Q``, the live ones most of those named,
-  ``joins.FLOOR``). A field colliding with its keys by chance names objects at any point of their lives (most of them
-  long finished), so it never passes, however much it collides; one whose values are mostly not its keys fails the
-  containment. A family that passes is added as a kind of event keyed by that field, with its own state: a
+  ever acted after), and in which kind of event's state. Key evidence, as joins.py has it: the field's values
+  contained in its objects' keys (nine in ten, ``ORPHAN_FIELD``), and beyond chance: the objects it names were live,
+  or in one state (every failed render was rendering, which few jobs are at a time), more often than objects drawn
+  at random from its objects were then (``joins.tail``, the hypergeometric tail, the likeliest of these corrected for
+  how many were tried, at ``joins.Q``; most of those named, ``joins.FLOOR``). A field colliding with its keys by
+  chance names objects at any point of their lives, in the states objects are in, so it never passes, however much it
+  collides; one whose values are mostly not its keys fails the containment. A family that passes is added as a kind of event keyed by that field, with its own state: a
   finished one (last) when no object it named acted again, else after the state its objects were in when it came.
   Proposed by modelling2's healer through the judge, as the repairs above are, with no drift needed; the health
   sensor counts each such family as a violation (goal no-drift), so the healer runs.
@@ -420,6 +421,8 @@ def kin_see(mem: dict, kind, evs: list[dict]) -> None:
     known = names(set(life) | set(str(k) for k in items) | set(str(k) for k in mem.get("keys") or []))
     live_n = sum(1 for k in life if not terminal(k_, life[k]))
     share = live_n / len(life) if life else 1.0
+    in_kind = Counter(life.values())                    # (the share of its objects each kind of event left them in)
+    shares = {kn: c / len(life) for kn, c in in_kind.items()} if life else {}
     memo: dict = {}
     for e in sorted(evs, key=lambda x: (x.get("time") or 0.0, x.get("seq") or 0)):
         ks = key_of.get(e["id"])
@@ -448,7 +451,8 @@ def kin_see(mem: dict, kind, evs: list[dict]) -> None:
                 s = str(val)
                 if not keyable(val):
                     continue
-                y = x["paths"].setdefault(p, {"vals": [], "hits": [], "live": [], "share": 0.0, "k": 0})
+                y = x["paths"].setdefault(p, {"vals": [], "hits": [], "live": [], "share": 0.0, "k": 0, "in": {},
+                                              "shares": {}})
                 if s not in y["vals"] and len(y["vals"]) < KIN_VALUES:
                     y["vals"].append(s)
                 if s not in known or s not in y["vals"]:
@@ -459,6 +463,11 @@ def kin_see(mem: dict, kind, evs: list[dict]) -> None:
                     y["k"] += 1
                     if s in life and not terminal(k_, life[s]):
                         y["live"].append(s)
+                    if s in life:
+                        y.setdefault("in", {})[life[s]] = y.get("in", {}).get(life[s], 0) + 1
+                    sh = y.setdefault("shares", {})
+                    for kn_, v_ in shares.items():
+                        sh[kn_] = sh.get(kn_, 0.0) + v_
                 named.add(s)
         for s in named:
             if s in life:
@@ -491,18 +500,28 @@ def kin_found(mem: dict, body: dict) -> list[dict]:
         best = None
         for p, y in x["paths"].items():
             n, hits, live = len(y["vals"]), len(y["hits"]), len(y["live"])
-            if live < 2 or hits < ORPHAN_FIELD * n or live < jn.FLOOR * hits:
+            if hits < 2 or hits < ORPHAN_FIELD * n:
                 continue
             e = _expr(p)
             if e is None or "each(" in e:
                 continue
-            chance = y["share"] / max(1, y["k"])
-            pv = jn.tail(live, max(K, hits), max(1, round(chance * max(K, hits))), hits)
+            # what its objects were when it came, against what objects drawn at random from its objects were then:
+            # live (their last kind one objects go on after), or in one kind of event's state; the likeliest of
+            # these by chance, corrected for how many were tried (Bonferroni)
+            U = max(K, hits)
+            tests = [(live, y["share"] / max(1, y["k"]), "live")]
+            tests += [(c, (y.get("shares") or {}).get(kn, 0.0) / max(1, y["k"]), kn)
+                      for kn, c in (y.get("in") or {}).items()]
+            tests = [t for t in tests if t[0] >= 2 and t[0] >= jn.FLOOR * hits]
+            if not tests:
+                continue
+            got = min((jn.tail(c, U, max(1, round(sh * U)), hits), -c, w, sh) for c, sh, w in tests)
+            pv, chance, on = min(1.0, got[0] * (1 + len(y.get("in") or {}))), got[3], got[2]
             if pv > jn.Q:
                 continue
             if best is None or (hits, -pv, p) > (best["named"], -best["p"], best["path"]):
                 best = {"family": [None if src == "None" else src, None if typ == "None" else typ], "path": p,
-                        "values": n, "named": hits, "live": live, "p": pv, "chance": round(chance, 4),
+                        "values": n, "named": hits, "live": live, "p": pv, "chance": round(chance, 4), "on": on,
                         "terminal": x["again"] == 0, "before": dict(x["before"]), "again": x["again"],
                         "objects": x["named"]}
         if best is not None:
@@ -551,8 +570,9 @@ def rare_kind(body: dict, mem: dict, tried: dict | None = None) -> dict | None:
         fams.append(f["family"])
         ev.append(f)
         says.append(f"{f['named']} of the {f['values']} values of {f['path']} in {f['family'][0]} {f['family'][1]} "
-                    f"are its objects' keys, {f['live']} of them objects under way when it came (by chance "
-                    f"{f['chance']:.0%} would be: p {f['p']:.2g}): added as {kn} ({how})")
+                    f"are its objects' keys, " + (f"{f['live']} of them objects under way" if f["on"] == "live" else
+                                                  f"{f['before'].get(f['on'], 0)} of them objects {f['on']}")
+                    + f" when it came (by chance {f['chance']:.0%} would be: p {f['p']:.2g}): added as {kn} ({how})")
     if not fams:
         return None
     return {"what": "new-kind", "kind": "additive", "text": dump(b), "families": fams, "evidence": ev,

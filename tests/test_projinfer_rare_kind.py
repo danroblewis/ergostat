@@ -33,6 +33,21 @@ events:
 """
 
 
+JOB = textwrap.dedent("""\
+        description: jobs
+        query: (source == 'farm-feed' and type == 'job.submitted') or (source == 'farm-feed' and type == 'job.started') or (source == 'farm-feed' and type == 'job.rendered')
+        key: job
+        fields:
+          job: null
+          state:
+            values: [submitted, started, rendered]
+        events:
+          submitted: {when: source == 'farm-feed' and type == 'job.submitted', job: data.job, state: set('submitted')}
+          started: {when: source == 'farm-feed' and type == 'job.started', job: data.job, state: set('started')}
+          rendered: {when: source == 'farm-feed' and type == 'job.rendered', job: data.job, state: set('rendered')}
+        """)
+
+
 def _project(tmp_path: Path) -> Project:
     (tmp_path / "ergostat.yaml").write_text("name: t\n")
     return Project(mdl.load(tmp_path))
@@ -147,19 +162,7 @@ def test_the_render_farm_offline_its_job_projection_takes_failed_and_none_stays_
     then every job still in started is rendering in the farm's own count."""
     p = _project(tmp_path)
     comp = _comp(p, "job")
-    job = textwrap.dedent("""\
-        description: jobs
-        query: (source == 'farm-feed' and type == 'job.submitted') or (source == 'farm-feed' and type == 'job.started') or (source == 'farm-feed' and type == 'job.rendered')
-        key: job
-        fields:
-          job: null
-          state:
-            values: [submitted, started, rendered]
-        events:
-          submitted: {when: source == 'farm-feed' and type == 'job.submitted', job: data.job, state: set('submitted')}
-          started: {when: source == 'farm-feed' and type == 'job.started', job: data.job, state: set('started')}
-          rendered: {when: source == 'farm-feed' and type == 'job.rendered', job: data.job, state: set('rendered')}
-        """)
+    job = JOB
     evs, rendering = farm(4 * 3600)
     assert sum(e["type"] == "job.failed" for e in evs) >= 5
     first = sum(1 for e in evs if e["time"] < evs[0]["time"] + 3000)
@@ -167,6 +170,8 @@ def test_the_render_farm_offline_its_job_projection_takes_failed_and_none_stays_
     r = hl.rare_kind(hl.body_of(job), mem)
     assert r and ["farm-feed", "job.failed"] in r["families"], r                   # (and job.cancelled, as rare)
     assert all(f["terminal"] for f in r["evidence"]), r["evidence"]
+    failed = next(f for f in r["evidence"] if f["family"][1] == "job.failed")
+    assert failed["on"] == "started" and failed["before"] == {"started": failed["named"]}, failed   # (all mid-render)
     assert hl.body_of(r["text"])["fields"]["state"]["values"][-2:] in (["cancelled", "failed"], ["failed", "cancelled"])
     k = comp(r["text"])
     items, *_ = wb.fold_all(k, evs)
@@ -174,6 +179,26 @@ def test_the_render_farm_offline_its_job_projection_takes_failed_and_none_stays_
     assert len(stuck) == rendering, (len(stuck), rendering)
     before, *_ = wb.fold_all(comp(job), evs)
     assert len([i for i in before.values() if i.state == "started"]) > rendering      # (the bug: failed kept rendering)
+
+
+def test_the_farms_failed_jobs_are_found_after_a_handful_of_failures(tmp_path):
+    """Each failed job was rendering when it failed, which few jobs are at any time: a handful of failures is evidence
+    enough (the state its objects were in, against chance), however many jobs wait in the backlog."""
+    p = _project(tmp_path)
+    comp = _comp(p, "job")
+    job = JOB
+    for seed in (1, 3, 4, 5):
+        evs, _ = farm(4 * 3600, seed)
+        first = sum(1 for e in evs if e["time"] < evs[0]["time"] + 1200)
+        mem: dict = {}
+        hl.begin(mem, job, comp(job), evs[:first])
+        at = None
+        for a in range(first, len(evs), 100):
+            hl.scored(mem, job, comp, evs[a:a + 100], a)
+            if any(f["family"][1] == "job.failed" for f in hl.kin_found(mem, hl.body_of(job))):
+                at = sum(1 for e in evs[:a + 100] if e["type"] == "job.failed")
+                break
+        assert at is not None and at <= 4, (seed, at)
 
 
 def farm(secs: float, seed: int = 1) -> tuple[list[dict], int]:
