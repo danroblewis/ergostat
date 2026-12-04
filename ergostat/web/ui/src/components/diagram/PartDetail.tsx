@@ -2,6 +2,7 @@ import { useCallback, type ReactNode } from "react";
 import { agentHref, diagramHref, projectionHref } from "../../lib/hrefs";
 import { Chart } from "../charts/Chart";
 import { useDetail } from "../Detail";
+import { asksForPage, useDialog } from "../dialogContext";
 import { Fields } from "../Table";
 import { AppLink, Async, Rich } from "../ui";
 import { useApi } from "../../hooks/useApi";
@@ -130,6 +131,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
                 ["how it is known", now.how || n.how], ["equation", n.equation || d?.equation], ["description", m.description || n.description],
                 ["filled by", d?.agent ? <AppLink to={agentHref(d.agent)}>{d.agent}</AppLink> : null],
               ])} />
+              {d?.agent && <><h3>{`Filled by ${d.agent}`}</h3><BlockLine key={d.agent} name={d.agent} /></>}
             </>
           );
           return (
@@ -180,7 +182,9 @@ const NOW_QUERY = "all | where kind = block and name = $agent | show history, no
 
 /** The side panel's line under a block's name (story 14): where its Now, its history and its page are, the same for
  *  every block whatever its rung; a resident's chat first. Then one grey line of what it is doing now. */
-function BlockLine({ name }: { name: string }) {
+export function BlockLine({ name }: { name: string }) {
+  const dialog = useDialog();
+  const part = useDetail().key;                     // (the part clicked: panned into view as the canvas narrows)
   const now = useModelAnswer(`block-now-${name}`, NOW_QUERY, { agent: name }, {}, 10000);
   const row = (now.data as any)?.rows?.[0] as unknown[] | undefined;
   const cols = ((now.data as any)?.columns || []).map((c: any) => c.name) as string[];
@@ -208,7 +212,10 @@ function BlockLine({ name }: { name: string }) {
         {links.map(([k, w, to], i) => (
           <span key={k}>{i > 0 && " · "}{k === "history" && history === "episodes" && !hasEpisodes
             ? <span className="muted" data-no-link={k}>no history yet</span>
-            : <AppLink to={to} data-link={k}>{w}</AppLink>}</span>))}</p>
+            : k === "chat"           // a dialog (rule 3: one panel; the diagram is the state; about this part)
+              ? <AppLink to={to} data-link={k} title="Open its conversation beside the diagram (Cmd-click: its page)"
+                onClick={(e) => { if (asksForPage(e)) return; e.preventDefault(); dialog.open(to, { reveal: part, box: true }); }}>{w}</AppLink>
+              : <AppLink to={to} data-link={k}>{w}</AppLink>}</span>))}</p>
       {said && <p className="muted small block-now" data-block-now>{String(said)}</p>}
     </div>
   );

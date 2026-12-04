@@ -20,6 +20,7 @@ import { KINDS } from "../kinds/index";
 import { filled } from "../normalize";
 import { PanelBox } from "../PanelBox";
 import { Previewing } from "../../Transcript";
+import { ESCAPE, useEscape } from "../../../lib/escape";
 import type { PanelDef } from "../types";
 import { isPlan, ONE_RENDERING, SliceView } from "../../../pages/query/SliceView";
 
@@ -30,9 +31,9 @@ export const SIZES: [string, string][] = [["s", "Small (a third)"], ["m", "Mediu
  *  it); laid out from the viewport's top and scrolling within itself, so its head is always in view (a column centred
  *  in a box shorter than it starts above the box's top, out of reach: the cut-off editor of 2026-11-29). */
 export function EditorFrame({ heading, onCancel, children }: { heading: string; onCancel: () => void; children: ReactNode }) {
+  useEscape(ESCAPE.modal, onCancel);                    // (a modal: over the dialog and the side panel, lib/escape.ts)
   return createPortal(
-    <div className="pe-overlay pe-frame" role="dialog" aria-modal="true" aria-label="Edit panel"
-      onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
+    <div className="pe-overlay pe-frame" role="dialog" aria-modal="true" aria-label="Edit panel">
       <div className="dash-editor">
         <h2 style={{ margin: 0 }}>{heading}</h2>
         {children}

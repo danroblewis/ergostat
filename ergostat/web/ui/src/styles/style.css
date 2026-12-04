@@ -400,6 +400,31 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .detail { grid-column: 2; grid-row: 2; width: var(--detail-w); background: var(--chrome); border-left: var(--hair) solid var(--line); overflow: auto;
   padding: var(--sp-4) var(--sp-4) var(--sp-7); min-height: 0; }
 .detail[hidden] { display: none; }
+/* the dialog (components/Dialog.tsx): one panel of another page in the side panel's place, as wide as the panel's size;
+   it takes the width and never covers the page; flat: a hairline at its left, no shadow, no dimming (invariant 13) */
+.dialog-sheet { grid-column: 2; grid-row: 2; background: var(--chrome); border-left: var(--hair) solid var(--line); min-height: 0;
+  min-width: 0; display: flex; flex-direction: column; padding: var(--sp-4) var(--sp-4) var(--sp-3); overflow: hidden; }
+.dialog-sheet[hidden] { display: none; }
+.dialog-sheet.dialog-full { position: fixed; left: 0; right: 0; bottom: 0; width: auto; z-index: 20; border-left: 0;
+  border-top: var(--hair) solid var(--line); padding: var(--sp-3); }
+.dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.dialog-head .kind { color: var(--muted); font-size: var(--text-sm); }
+.dialog-head h2 { font-size: var(--text-lg); font-weight: 600; margin: var(--sp-0) 0 0; overflow-wrap: anywhere; }
+.dialog-head h2:focus { outline: none; }
+.dialog-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--hair); }
+.dialog-tools { display: flex; align-items: baseline; gap: var(--sp-3); white-space: nowrap; }
+.dialog-tools .close { font-size: 18px; line-height: 1; margin-right: calc(-1 * var(--sp-2)); }
+.dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+#dialog .dialog-body > .panel { height: auto; flex: 1 0 auto; align-self: stretch; background: none; border-top: 0; }
+#dialog .dialog-body > .panel .panel-title { display: none; }               /* its name is the sheet's title */
+/* a chat in it: the conversation fills the sheet less its head and the box */
+#dialog .dialog-body:has(.transcript-chat) { overflow: hidden; }
+#dialog .dialog-body:has(.transcript-chat) > .panel { flex: 1 1 0; min-height: 0; }
+#dialog .dialog-body:has(.transcript-chat) .panel-body, #dialog .dialog-body .transcript-with-send, #dialog .dialog-body .transcript-chat {
+  flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#dialog .dialog-body .transcript-scroll { height: auto; flex: 1 1 0; min-height: 120px; }
+body:has(#dialog:not([hidden])) .diagram { grid-template-columns: minmax(0, 1fr) 0; }
+body:has(#dialog:not([hidden])) .diagram > .side { display: none; }
 .detail .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .detail .kind { color: var(--muted); font-size: var(--text-sm); }
 .detail .kind::first-letter { text-transform: uppercase; }

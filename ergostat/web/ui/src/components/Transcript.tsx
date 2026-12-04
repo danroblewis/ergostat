@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Marked } from "marked";
 import { apiSend, isPublic } from "../lib/api";
 import { stamp } from "../lib/format";
@@ -197,13 +197,26 @@ function Margin({ t, show, last, running }: { t?: Turn; show: string[]; last: bo
 
 /** Whether the bottom of `el` is on the screen (the reader is at the end). */
 const atEnd = (el: HTMLElement | null) => !el || el.getBoundingClientRect().bottom <= window.innerHeight + 48;
+/** Whether a scroll box is scrolled to within 48 px of its bottom (a chat follows new turns only then). */
+const atBottom = (el: HTMLElement | null) => !el || el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
 
-export function Transcript({ answer, options = {}, live = false }: { answer: TranscriptAnswer; options?: TranscriptOptions; live?: boolean }) {
+/** A message of the owner's still waiting for the resident's next turn (the chat panel's `queue`): drawn grey after the
+ *  last turn until it is a turn. */
+export interface Waiting { id: string; text: string; ahead: number }
+
+/** With `send:`, the transcript is a chat (the Bible proposal dialogs.md 6, transcript-send.md 3a): oldest at the top,
+ *  in a scroll box of a fixed height (`height`; none: 560, the dialog's own in a dialog), what waits grey at its
+ *  bottom, the box under it (drawn by its panel). */
+export interface ChatLayout { height?: number; waiting?: Waiting[] }
+
+export function Transcript({ answer, options = {}, live = false, chat }: {
+  answer: TranscriptAnswer; options?: TranscriptOptions; live?: boolean; chat?: ChatLayout;
+}) {
   const tools = options.fold?.tools ?? "line";
   const thinking = options.fold?.thinking ?? "folded";
   const cut = Number(options.cut) > 0 ? Number(options.cut) : 6;
   const margin = Array.isArray(options.margin) && options.margin.length ? options.margin : MARGIN;
-  const controls = Array.isArray(options.controls) ? options.controls : CONTROLS;
+  const controls = (Array.isArray(options.controls) ? options.controls : CONTROLS).filter((c) => !(chat && c === "follow"));
   const links = options.links !== "none";
   const who = options.who || {};
   const running = !!answer.session?.running;
@@ -212,6 +225,7 @@ export function Transcript({ answer, options = {}, live = false }: { answer: Tra
   const [raw, setRaw] = useState(false);
   const [follow, setFollow] = useState(true);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const wasAtEnd = useRef(true);
   const [seen, setSeen] = useState<number | null>(null);
 
@@ -228,38 +242,58 @@ export function Transcript({ answer, options = {}, live = false }: { answer: Tra
     return list;
   }, [answer]);
   const count = turns.length;
+  const waiting = chat?.waiting || [];
+  // (what waits already said in a turn's words: a turn took it, drawn there, not twice)
+  const said = useMemo(() => (answer.events || []).map((e) => JSON.stringify(e.data || {})).join("\n"), [answer]);
+  const waits = waiting.filter((w) => !said.includes(JSON.stringify(w.text).slice(1, -1)));
 
   useEffect(() => {                                    // B11: following, the end kept in view; else, what is new waits
-    if (!live || !running) return;
+    if (chat || !live || !running) return;
     const onScroll = () => { wasAtEnd.current = atEnd(end.current); if (wasAtEnd.current) setSeen(null); };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [live, running]);
+  }, [live, running, chat]);
+  // a chat: opened at the newest, scrolled to the bottom once there is something to show
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (!chat || opened.current || !count || !box.current) return;
+    opened.current = true;
+    box.current.scrollTop = box.current.scrollHeight;
+  }, [chat, count]);
   const before = useRef(count);
-  useEffect(() => {
-    if (!live || count === before.current) return;
+  const waitsBefore = useRef(waits.length);
+  useLayoutEffect(() => {
+    const grew = count !== before.current, more = waits.length > waitsBefore.current;
+    waitsBefore.current = waits.length;
+    if (!grew && !more) return;
     const old = before.current;
     before.current = count;
+    if (chat) {                                        // follows only while the reader is at the bottom
+      if (wasAtEnd.current) { if (box.current) box.current.scrollTop = box.current.scrollHeight; }
+      else if (grew && opened.current) setSeen((s) => s ?? old);
+      return;
+    }
+    if (!live || !grew) return;
     if (follow && wasAtEnd.current) end.current?.scrollIntoView({ block: "end" });
     else setSeen((s) => s ?? old);
-  }, [count, live, follow]);
+  }, [count, waits.length, live, follow, chat]);
+  const onBoxScroll = () => { wasAtEnd.current = atBottom(box.current); if (wasAtEnd.current) setSeen(null); };
+  const toEnd = () => {
+    if (chat && box.current) box.current.scrollTop = box.current.scrollHeight;
+    else end.current?.scrollIntoView({ block: "end" });
+    wasAtEnd.current = true;
+    setSeen(null);
+  };
 
-  if (!turns.length) return <p className="muted">{options.empty || (running ? "Nothing said yet: the session has just started." : "The session said nothing.")}</p>;
-  const ordered = options.order === "newest" ? turns.slice().reverse() : turns;
+  const empty = options.empty || (running ? "Nothing said yet: the session has just started." : "The session said nothing.");
+  if (!turns.length && !chat) return <p className="muted">{empty}</p>;
+  const ordered = options.order === "newest" && !chat ? turns.slice().reverse() : turns;
   const newer = seen != null ? count - seen : 0;
-  const lastN = turns[turns.length - 1].n;
+  const lastN = turns.length ? turns[turns.length - 1].n : -1;
   const shownThinking = thinking !== "hidden";
-  return (
-    <div className="transcript" data-turns={count}>
-      {controls.length > 0 && (
-        <div className="transcript-controls small">
-          {controls.includes("expand") && <Button variant={expand ? "on" : "ghost"} aria-pressed={expand} onClick={() => setExpand(!expand)}>Expand all</Button>}
-          {controls.includes("thinking") && shownThinking && <Button variant={showThinking ? "on" : "ghost"} aria-pressed={showThinking}
-            onClick={() => setShowThinking(!showThinking)}>Show its thinking</Button>}
-          {controls.includes("raw") && <Button variant={raw ? "on" : "ghost"} aria-pressed={raw} onClick={() => setRaw(!raw)}>Raw JSON</Button>}
-          {live && running && controls.includes("follow") && <Button variant={follow ? "on" : "ghost"} aria-pressed={follow} onClick={() => setFollow(!follow)}>Follow</Button>}
-        </div>
-      )}
+  const body = (
+    <>
+      {!turns.length && <p className="muted">{empty}</p>}
       {answer.total != null && answer.total > (answer.events || []).length && (
         <p className="muted small">{`The newest ${(answer.events || []).length} of its ${answer.total} events.`}</p>
       )}
@@ -268,6 +302,8 @@ export function Transcript({ answer, options = {}, live = false }: { answer: Tra
           <div className="transcript-body">
             {raw ? <pre className="transcript-code" data-raw>{JSON.stringify(evs, null, 2)}</pre> : parts.map((p) => {
               if (p.kind === "said") {
+                const batch = p.role === "user" && !p.meta ? batchOf(p.text) : null;
+                if (batch) return <BatchLine key={p.key} b={batch} text={p.text} you={who.user ?? "you"} links={links} />;
                 const label = p.meta ? "the harness, in the user's name" : who[p.role] ?? (p.role === "user" ? "user" : null);
                 return (
                   <Fragment key={p.key}>
@@ -285,13 +321,95 @@ export function Transcript({ answer, options = {}, live = false }: { answer: Tra
           {margin.length > 0 && <Margin t={info} show={margin} last={n === lastN} running={running} />}
         </div>
       ))}
+      {chat && waits.map((w) => (
+        <div key={w.id} className="transcript-turn transcript-waiting" data-waiting={w.id}>
+          <div className="transcript-body">
+            <div className="transcript-who">{who.user ?? "you"}</div>
+            <Said text={w.text} links={links} />
+            <p className="small">{`waiting for its next turn${w.ahead > 0 ? ` · ${w.ahead} ahead of it` : ""}`}</p>
+          </div>
+          {margin.length > 0 && <div className="transcript-margin" />}
+        </div>
+      ))}
       <div ref={end} />
       {newer > 0 && (
-        <button type="button" className="transcript-new" onClick={() => { end.current?.scrollIntoView({ block: "end" }); setSeen(null); }}>
-          {`${newer} new turn${newer === 1 ? "" : "s"} below`}
+        <button type="button" className="transcript-new" data-new-turns onClick={toEnd}>
+          {chat ? `${newer} new turn${newer === 1 ? "" : "s"} ↓` : `${newer} new turn${newer === 1 ? "" : "s"} below`}
         </button>
       )}
-      {live && running && newer === 0 && <p className="muted small">Following: new turns appear here as they are recorded.</p>}
+    </>
+  );
+  return (
+    <div className={`transcript${chat ? " transcript-chat" : ""}`} data-turns={count}>
+      {controls.length > 0 && (
+        <div className="transcript-controls small">
+          {controls.includes("expand") && <Button variant={expand ? "on" : "ghost"} aria-pressed={expand} onClick={() => setExpand(!expand)}>Expand all</Button>}
+          {controls.includes("thinking") && shownThinking && <Button variant={showThinking ? "on" : "ghost"} aria-pressed={showThinking}
+            onClick={() => setShowThinking(!showThinking)}>Show its thinking</Button>}
+          {controls.includes("raw") && <Button variant={raw ? "on" : "ghost"} aria-pressed={raw} onClick={() => setRaw(!raw)}>Raw JSON</Button>}
+          {live && running && controls.includes("follow") && <Button variant={follow ? "on" : "ghost"} aria-pressed={follow} onClick={() => setFollow(!follow)}>Follow</Button>}
+        </div>
+      )}
+      {chat ? (
+        <div ref={box} className="transcript-scroll" data-chat-scroll onScroll={onBoxScroll}
+          style={{ ["--chat-h" as string]: `${chat.height && chat.height > 0 ? chat.height : 560}px` }}>{body}</div>
+      ) : body}
+      {chat && <p className="sr-only" aria-live="polite" data-chat-live>{newer > 0 ? `${newer} new turn${newer === 1 ? "" : "s"} below` : ""}</p>}
+      {!chat && live && running && newer === 0 && <p className="muted small">Following: new turns appear here as they are recorded.</p>}
+    </div>
+  );
+}
+
+/** A resident's turn as the harness gave it (ergostat/resident/batch.py `text`): its number, why it woke, the owner's
+ *  messages in it, the items it is given and those with something new. */
+export interface Batch { turn: number; why: string; messages: string[]; events: number; items: number; fresh: string[] }
+
+/** The harness's turn prompt read back (none: a user's words of any other kind). */
+export function batchOf(text: string): Batch | null {
+  const m = /^Turn (\d+) of \S+ \(woken by: ([^)]*)\)\./.exec(text || "");
+  if (!m) return null;
+  const lines = text.split("\n");
+  const messages: string[] = [], fresh: string[] = [];
+  let part = "", events = 0, items = 0;
+  for (const l of lines) {
+    if (l.startsWith("## ")) { part = l; const n = /^## Items you are responsible for: (\d+)/.exec(l); if (n) items = Number(n[1]); continue; }
+    if (part.startsWith("## From the owner")) {
+      const w = /^- \S+ from .*? at \S+: (.*)$/.exec(l);          // (- ID from WHO at HH:MM:SS: WORDS)
+      if (w) messages.push(w[1]);
+    } else if (part.startsWith("## Items")) {
+      const id = /^- (\S+) \[/.exec(l);
+      if (id && / NEW to you/.test(l)) fresh.push(id[1]);
+      if (/^ {2}since your last turn:/.test(l)) {
+        events++;
+        const cur = [...lines.slice(0, lines.indexOf(l))].reverse().find((x) => /^- \S+ \[/.test(x));
+        const at = cur && /^- (\S+) \[/.exec(cur)?.[1];
+        if (at && !fresh.includes(at)) fresh.push(at);
+      }
+    } else if (part.startsWith("## Also happened") && l.startsWith("- ")) events++;
+  }
+  return { turn: Number(m[1]), why: m[2], messages, events, items, fresh };
+}
+
+/** The harness's turn prompt folded to one line (the owner's, 2026-12-04: the batch is context, the owner's words and
+ *  the agent's answers the conversation): what woke it, the owner's own words quoted under *you*, the batch a click away. */
+function BatchLine({ b, text, you, links }: { b: Batch; text: string; you: string; links: boolean }) {
+  const [open, setOpen] = useState(false);
+  const woke = b.events > 0 ? `woken by ${b.events} event${b.events === 1 ? "" : "s"}${b.fresh.length ? ` (${b.fresh.slice(0, 3).join(", ")}${b.fresh.length > 3 ? ", ..." : ""})` : ""}`
+    : `woken by ${b.why || "its schedule"}`;
+  const line = [woke, b.messages.length ? (b.messages.length === 1 ? "your message" : `your ${b.messages.length} messages`) : "",
+    `${b.items} item${b.items === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  return (
+    <div className="transcript-batch" data-batch={b.turn}>
+      <button type="button" className="transcript-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {`${open ? "▾" : "▸"} ${line}`}
+      </button>
+      {open && <pre className="transcript-code" data-batch-text>{text}</pre>}
+      {b.messages.map((m, i) => (
+        <Fragment key={i}>
+          <div className="transcript-who">{you}</div>
+          <Said text={m} links={links} />
+        </Fragment>
+      ))}
     </div>
   );
 }

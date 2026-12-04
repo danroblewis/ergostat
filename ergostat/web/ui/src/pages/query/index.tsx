@@ -4,7 +4,6 @@ import { stringify } from "yaml";
 import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
 import { viewOfQuery } from "../../components/diagram/model";
 import { PanelBox, type PanelDef } from "../../components/panels";
-import { Previewing } from "../../components/Transcript";
 import { sizeOfKind } from "../../components/panels/EditableDashboard";
 import { KINDS } from "../../components/panels/kinds";
 import { kindOfQuery, withKind } from "../../components/panels/normalize";
@@ -363,7 +362,7 @@ export default function QueryPage({ system = "", goalAction }: { system?: string
 
       <section className="query-drawn" aria-label="The answer drawn">
         {empty || result?.error || (source === "model" && !result) ? null    // (a model query: drawn once known not a whole slice)
-          : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <Previewing.Provider value={true}><PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} /></Previewing.Provider>}
+          : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
       </section>
       </>}
       {!empty && !result?.error && (sliceAnswer

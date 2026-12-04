@@ -112,12 +112,31 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
       fittedFor.current = scope;
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a dialog opened about a part (components/Dialog.tsx): the canvas narrows, its zoom kept (never fitted again), and
+  // the part is panned into view when the narrowing hid it
+  const pzNow = useRef(pz);
+  pzNow.current = pz;
+  useEffect(() => {
+    const reveal = (ev: Event) => {
+      const id = (ev as CustomEvent<string>).detail;
+      const svg = svgRef.current;
+      const el = id && svg ? svg.querySelector(`[data-id="${CSS.escape(id)}"]`) : null;
+      if (!svg || !el) return;
+      const c = svg.getBoundingClientRect(), b = el.getBoundingClientRect();
+      const pad = 24;
+      const dx = b.right > c.right - pad ? c.right - pad - b.right : b.left < c.left + pad ? c.left + pad - b.left : 0;
+      const dy = b.bottom > c.bottom - pad ? c.bottom - pad - b.bottom : b.top < c.top + pad ? c.top + pad - b.top : 0;
+      if (dx || dy) { pzNow.current.moved.current = true; pzNow.current.panBy(dx, dy); }
+    };
+    window.addEventListener("ergostat:reveal", reveal);
+    return () => window.removeEventListener("ergostat:reveal", reveal);
+  }, []);
   const empty = emptyText(g, view);
 
   return (
     <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
-      <svg ref={svgRef} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
+      <svg ref={svgRef} tabIndex={-1} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
           {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} mark={(draw as any)?.mark} />

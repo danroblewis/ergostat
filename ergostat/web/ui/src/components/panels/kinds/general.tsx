@@ -15,7 +15,8 @@ import { Decisions, entryOf, type Entry } from "../../Decisions";
 import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { ItemHistory, type LogEntry } from "../../itemParts";
-import { aboutOf, SendBox, Transcript, type TranscriptAnswer, type TranscriptOptions } from "../../Transcript";
+import { useDialog } from "../../dialogContext";
+import { aboutOf, SendBox, Transcript, type TranscriptAnswer, type TranscriptOptions, type Waiting } from "../../Transcript";
 import { ADDRESS } from "../normalize";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
@@ -108,8 +109,18 @@ function usePick(def: PanelDef, rows: Row[]): Pick | undefined {
   const scope = useScope();
   const detail = useDetail();
   const navigate = useNavigate();
-  const set = click && typeof click === "object" ? click as { set: string; from: string } : null;
+  const dialog = useDialog();
+  const beside = click && typeof click === "object" && typeof (click as { beside?: unknown }).beside === "string"
+    ? String((click as { beside: string }).beside) : null;
+  const set = click && typeof click === "object" && !beside ? click as { set: string; from: string } : null;
   useOffer(set?.set, set && rows.length ? rows[0][set.from] : null);
+  if (beside) {             // B3 with a panel: the row's page's panel BESIDE, beside this page (the dialog)
+    const to = (r: Row) => { const h = hrefOf(r); return h ? `${h.split("#")[0]}#${beside}` : null; };
+    return {
+      label: "Open it beside the page", picked: (r) => dialog.value === to(r),
+      pick: (r) => { const t = to(r); if (t) dialog.open(t, { opener: document.activeElement }); },
+    };
+  }
   if (set) {
     const now = scope.bound[set.set]?.values;
     const value = (r: Row) => (r[set.from] == null ? null : String(r[set.from]));
@@ -860,21 +871,30 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   const { bound } = useScope();
   const send = c.draw.send as TranscriptOptions["send"] | undefined;
   // its page's words: those its query reads (filled into its params), else a dashboard variable's one value
-  const q = (def.query && typeof def.query === "object" && !Array.isArray(def.query) ? def.query : {}) as Record<string, any>;
+  // (a chat's two queries, transcript and queue: the words each is sent with, its first's first)
+  const qs = (Array.isArray(def.query) ? [...def.query].reverse() : [def.query]).filter((e) => e && typeof e === "object") as Record<string, any>[];
+  const q = Object.assign({}, ...qs, { params: Object.assign({}, ...qs.map((e) => e.params || {})) }) as Record<string, any>;
   const words: Record<string, string> = { ...wordsOf(bound),
     ...Object.fromEntries(ADDRESS.filter((w) => typeof q[w] === "string").map((w) => [w, q[w]])), ...(q.params || {}) };
   const about = send ? aboutOf(send.about, words[send.about]) : null;
   if (def.quiet && got && !got.events?.length) return null;
-  // the box under the conversation read oldest first, above it read newest first (where what was said last is)
+  // with send:, a chat (the Bible proposal dialogs.md 6): oldest first in a box of a fixed height, what waits (its
+  // `queue` query: the owner's messages its next turn takes) grey at its bottom, the box pinned under it
+  const queue = send ? c.by.get("queue") : undefined;
+  const waiting: Waiting[] = [];
+  if (queue) {
+    const { rows } = rowsOf(queue);
+    rows.forEach((r, i) => { if (r.kind === "message" && r.text != null) waiting.push({ id: String(r.id ?? i), text: String(r.text), ahead: i }); });
+  }
   const box = send && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
     running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => ((got as any)?.shape === "log" ? <>
-        {send && c.draw.order === "newest" && box}
-        <Transcript answer={got!} options={c.draw} live={!!def.live} />
-        {send && c.draw.order !== "newest" && box}
-      </>
+      {() => ((got as any)?.shape === "log" ? <div className={send ? "transcript-with-send" : undefined}>
+        <Transcript answer={got!} options={c.draw} live={!!def.live}
+          chat={send ? { height: Number(c.draw.height) || undefined, waiting } : undefined} />
+        {box}
+      </div>
         : <p className="note lvl-error">A transcript draws a session's events: its query is a model query ending in | events | as log.</p>)}
     </Framed>
   );

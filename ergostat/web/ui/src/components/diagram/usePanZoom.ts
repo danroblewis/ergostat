@@ -66,5 +66,8 @@ export function usePanZoom(svgRef: RefObject<SVGSVGElement | null>) {
     setView((v) => { const k = v.k * f; return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k }; });
   }, [svgRef]);
 
-  return { view, fit, zoomBy, moved, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } };
+  /** Move the view by (dx, dy) screen pixels, its zoom kept (a part panned into view as the canvas narrows). */
+  const panBy = useCallback((dx: number, dy: number) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })), []);
+
+  return { view, fit, zoomBy, panBy, moved, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } };
 }

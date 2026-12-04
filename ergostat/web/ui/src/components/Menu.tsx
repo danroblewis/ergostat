@@ -1,3 +1,4 @@
+import { ESCAPE, useEscape } from "../lib/escape";
 import {
   createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode,
 } from "react";
@@ -24,13 +25,12 @@ export function Menu({ label, children, title, className = "", buttonClassName =
   const pop = useRef<HTMLDivElement>(null);
   const id = useId();
   const close = useCallback(() => setOpen(false), []);
+  useEscape(ESCAPE.menu, close, open);                  // (the app's one Escape order: lib/escape.ts)
 
   useEffect(() => {
     if (!open) return;
     const outside = (ev: MouseEvent) => { if (!box.current?.contains(ev.target as Node)) setOpen(false); };
-    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") setOpen(false); };
     document.addEventListener("click", outside);
-    document.addEventListener("keydown", esc);
     // a menu in a row that scrolls (the nav's tabs) is fixed, placed by its button, so the row never clips it; it
     // follows its button as anything under it scrolls
     const p = pop.current, b = box.current;
@@ -48,7 +48,6 @@ export function Menu({ label, children, title, className = "", buttonClassName =
     p?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("click", outside);
-      document.removeEventListener("keydown", esc);
       if (fixed) document.removeEventListener("scroll", scrolled, true);
     };
   }, [open, right]);

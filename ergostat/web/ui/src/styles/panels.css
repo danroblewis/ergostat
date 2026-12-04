@@ -238,6 +238,16 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-new { position: sticky; bottom: var(--sp-2); align-self: center; padding: var(--sp-1) var(--sp-2);
   background: var(--bg); border: var(--hair) solid var(--line-strong); border-radius: var(--radius); }
 @media (max-width: 640px) { .transcript-turn { grid-template-columns: minmax(0, 1fr); } .transcript-margin { text-align: left; } }
+/* C18 with send: a chat (dialogs.md 6): the conversation in a box of a fixed height, oldest at its top, the send box
+   under it outside the scroller; what waits grey at its bottom (waiting is not a warning) */
+.transcript-with-send { display: flex; flex-direction: column; min-height: 0; }
+.transcript-chat { min-height: 0; }
+.transcript-scroll { height: var(--chat-h, 560px); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
+  border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); padding: 0 var(--sp-1); }
+.transcript-waiting, .transcript-waiting .transcript-md { color: var(--muted); }
+.transcript-waiting p.small { margin: 0; }
+.transcript-batch { display: flex; flex-direction: column; gap: var(--sp-1); }
+.transcript-with-send .transcript-send { margin-top: var(--sp-2); }
 
 /* C5 Spans (components/general.tsx SpansView): a lane a row, its name in the shared gutter; spans in greys with their
    words in ink, the emphasised in full ink and the rest lighter (tone, never hue); an open span white with an ink

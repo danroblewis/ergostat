@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from pathlib import Path
 
 from ..durations import DurationError, parse_duration
 from .ir import NAME, Dashboard, Panel, Ref, Row
@@ -126,11 +127,13 @@ CHOICES_VIEWS = {"views": ("dynamics", "blocks", "process")}   # a parameter →
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off} (or ...: "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off, beside} (or ...: "
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); aside: words said small and grey after the text's (filled as "
-                            "text is; left out when they are the same or not all there: an item's key beside its name); off: a column of the "
+                            "text is; left out when they are the same or not all there: an item's key beside its name); beside: ID, the cell a "
+                            "link opening the panel ID of the row's page beside this page, a dialog (the row still "
+                            "goes to its page); off: a column of the "
                             "row, where it is true the cell said in red (its words say what stopped); formats text, "
                             "number, duration, time, ago, share, bar, histogram, list, link (to item, projection, agent, "
                             "goal or system, or path: the value an address ergostat wrote, /...), rung, code (a list: each value in code), json; none: what a cell with no "
@@ -353,7 +356,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                              "(the live tail's Follow)"),
         "links": ("text", "ids: ids of known kinds in the text are links to their pages; none: plain"),
         "who": ("data", "the words for each role ({user: you, assistant: AI}; none: user, assistant)"),
-        "order": ("text", "oldest (the conversation as it was had) or newest first"),
+        "order": ("text", "oldest (the conversation as it was had) or newest first; with send: oldest only (a chat)"),
+        "height": ("number", "with send: the chat's height in pixels, the conversation scrolling inside it and the box "
+                             "under it (none: 560; in a dialog, the dialog's)"),
         "empty": ("text", "the words when the session has said nothing"),
         "send": ("data", "a box under the conversation that sends the owner's words to it, as a message (POST "
                          "/api/message: routed to the work, delivered to its running session as its next turn): {about: "
@@ -1286,7 +1291,78 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
         if got is not None:
             d.panels.append(got)
     _off_slice(c, d, _page_of(name, m, binds), what)
+    _dialogs(c, m, _page_of(name, m, binds), what)
     return d
+
+
+DESIGNS_DIR = Path(__file__).resolve().parent.parent / "web" / "ui" / "src" / "lib" / "designs"
+_DESIGN_IDS: dict[str, set] | None = None
+
+
+def design_panel_ids() -> dict[str, set]:
+    """The panel ids of each page of one thing in the page designs (web/ui/src/lib/designs: current.json, v1 to v5),
+    by page (agent, goal, item: an item's page and each projection's own item page; session): what a dialog's
+    ``beside: ID`` may name. Empty where the designs are not shipped."""
+    global _DESIGN_IDS
+    if _DESIGN_IDS is None:
+        out: dict[str, set] = {"agent": set(), "goal": set(), "item": set()}
+
+        def ids(panels) -> set:
+            got = set()
+            for x in panels or ():
+                if isinstance(x, dict) and isinstance(x.get("panels"), list) and "row" in x:
+                    got |= ids(x["panels"])
+                elif isinstance(x, dict) and isinstance(x.get("id"), str):
+                    got.add(x["id"])
+            return got
+        for f in sorted(DESIGNS_DIR.glob("*.json")) if DESIGNS_DIR.is_dir() else ():
+            try:
+                s = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            for page, d in (s.get("pages") or {}).items():
+                key = "item" if page == "session" else page
+                if key in out and isinstance(d, dict):
+                    out[key] |= ids(d.get("panels"))
+            for d in (s.get("items") or {}).values():
+                if isinstance(d, dict):
+                    out["item"] |= ids(d.get("panels"))
+        _DESIGN_IDS = out
+    return _DESIGN_IDS
+
+
+def _dialogs(c, m, page: str | None, what: str) -> None:
+    """B3 with a panel (the Bible's dialogs): each ``beside: ID`` (a table column's, a click's ``{beside: ID}``) names a
+    panel of the page its row goes to (an item's page; a column ``to: agent`` or ``goal``, that page's) that a page
+    design has, and never one on the page it is opened from (that is a missing variable, B2, not a dialog)."""
+    if not isinstance(m, dict) or not isinstance(m.get("panels"), list):
+        return
+    flat = [y for x in m["panels"] for y in (x["panels"] if _is_row(x) and isinstance(x.get("panels"), list) else [x])]
+    known = design_panel_ids()
+    for i, x in enumerate(flat):
+        if not isinstance(x, dict):
+            continue
+        refs = []
+        on = x.get("on")
+        if isinstance(on, dict) and isinstance(on.get("click"), dict) and isinstance(on["click"].get("beside"), str):
+            refs.append(("on.click.beside", on["click"]["beside"], "item"))
+        draw = x.get("draw")
+        for col in (draw.get("columns") or []) if isinstance(draw, dict) and isinstance(draw.get("columns"), list) else []:
+            if isinstance(col, dict) and "beside" in col:
+                to = col.get("to") if col.get("to") in ("agent", "goal") else "item"
+                if not isinstance(col["beside"], str) or not col["beside"].strip():
+                    c.err(f"{what}.panels: panel {name_of(x) or i + 1!r}, column {col.get('name')!r}: beside: the id of "
+                          "a panel of the row's page", m.at("panels"), "bad-dashboard")
+                    continue
+                refs.append((f"column {col.get('name')!r} beside", col["beside"], to))
+        for where, pid, target in refs:
+            if target == page:
+                c.err(f"{what}.panels: panel {name_of(x) or i + 1!r}, {where}: {pid!r} would be a dialog of a panel of "
+                      f"the {page} page it is opened from: a missing variable (B2), never a dialog", m.at("panels"),
+                      "bad-dashboard")
+            elif known.get(target) and pid not in known[target]:
+                c.err(f"{what}.panels: panel {name_of(x) or i + 1!r}, {where}: no {target} page has a panel {pid!r} "
+                      f"(its panels: {', '.join(sorted(known[target]))})", m.at("panels"), "bad-dashboard")
 
 
 def _page_of(name: str, m, binds: tuple) -> str | None:
@@ -1412,8 +1488,8 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
     on = x.get("on")
     if on is not None:
         if not isinstance(on, dict) or not on:
-            c.err(f"{what}.on: a map of what each use does: {{click: link | beside | {{set: VARIABLE, from: COLUMN}}, "
-                  "hover: detail, drag: window}", at("on"), "bad-dashboard")
+            c.err(f"{what}.on: a map of what each use does: {{click: link | beside | {{beside: ID}} | {{set: VARIABLE, "
+                  "from: COLUMN}}, hover: detail, drag: window}", at("on"), "bad-dashboard")
             return None
         for ev, does in on.items():
             if ev not in ON_EVENTS:
@@ -1426,7 +1502,13 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
                       at("on"), "bad-dashboard")
                 ok = False
                 continue
-            word = "set" if isinstance(does, dict) else does
+            word = ("beside" if ev == "click" and set(does) == {"beside"} else "set") if isinstance(does, dict) else does
+            if word == "beside" and isinstance(does, dict):     # B3 with a panel: checked with its page (_dialogs)
+                if not isinstance(does["beside"], str) or not does["beside"].strip():
+                    c.err(f"{what}.on.{ev}: {{beside: ID}}: the id of the panel of the row's page opened beside",
+                          at("on"), "bad-dashboard")
+                    ok = False
+                continue
             if word not in ON_EVENTS[ev]:
                 c.err(f"{what}.on.{ev}: one of {' | '.join(w if w != 'set' else '{set: VARIABLE, from: COLUMN}' for w in ON_EVENTS[ev])}",
                       at("on"), "bad-dashboard")
@@ -1931,6 +2013,14 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
         return False
     if kind == "transcript" and "send" in v and (bad := _send_problem(v["send"])):
         c.err(f"{what}.draw.send: {bad}", w, "bad-dashboard")
+        return False
+    if kind == "transcript" and "send" in v and v.get("order") == "newest":
+        c.err(f"{what}.draw.order: with send:, a chat reads oldest first, the newest at the bottom over its box (the "
+              f"Bible's dialogs, 6): write order: oldest, or leave it out", w, "bad-dashboard")
+        return False
+    if kind == "transcript" and "height" in v and (isinstance(v["height"], bool) or not isinstance(v["height"], int)
+                                                   or not 160 <= v["height"] <= 2000):
+        c.err(f"{what}.draw.height: a whole number of pixels from 160 to 2000 (the chat's height)", w, "bad-dashboard")
         return False
     if kind == "diagram":
         for o, words in DIAGRAM_DRAW.items():

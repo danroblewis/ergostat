@@ -1,7 +1,9 @@
-"""Story 13 (docs/stories/13-a-chat-with-a-resident-agent.md): the side panel's Open its chat leads to a resident's
-conversation on its page (``#chat``), with a box under it (C18's ``send:``). Words sent there are an ergostat.message
-about the block; they wait for its next turn (first among what waits), then are in its conversation as that turn, and
-the message is answered.
+"""Story 13 (docs/stories/13-a-chat-with-a-resident-agent.md) with the dialog (docs/bible/proposals/dialogs.md, approved
+2026-12-04): the side panel's Open its chat opens a resident's conversation beside the Blocks diagram (rule 3: one
+panel; the diagram is the state; about this part), not on its page. It is a chat (C18 with ``send:``): oldest first in
+a box of a fixed height, the box under it; words sent there are an ergostat.message about the block, drawn grey at the
+bottom while they wait for its next turn, then are that turn. Escape blurs a box with words in it before it closes the
+dialog; scrolled up, new turns say "N new turns ↓". The agent page's own ``chat`` is the same chat, in place.
 
 No AI: the resident's session is the stand-in for Claude Code (tests/resident_fake_claude.py), as tests/test_resident.py
 runs it; each turn works 12 seconds (long enough on a loaded machine), so the words wait while it is busy.
@@ -27,6 +29,7 @@ from tests.test_resident import FAKE, project, ready, start, wait_for
 pytest.importorskip("playwright.sync_api")
 
 TEXT = "hold merges until the flaky test is fixed"
+CHAT = "/agents/integrator#chat"
 
 
 @pytest.fixture(scope="module")
@@ -53,52 +56,164 @@ def resident(tmp_path_factory):
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
 
+SEEN = {"n": 0}
+
+
+@pytest.fixture
+def session(resident):
+    """The resident with a session of its own, whichever test asks first (each test stands alone, on any worker): a
+    change made ready wakes it, and its first turn is recorded."""
+    p, url = resident
+    if not p.events.query(n=1, type="claude.message"):
+        SEEN["n"] += 1
+        ready(p, f"change/{SEEN['n']}")
+        assert wait_for(lambda: p.events.query(n=1, type="claude.message"), 90)
+    return p, url
+
+
 def panel(pg, id: str):
     return pg.locator(f'article[data-panel="{id}"]')
 
 
-def test_from_the_diagram_open_its_chat_goes_to_its_conversation_where_words_wait_then_are_its_turn(browser, resident):  # noqa: F811
-    """Blocks, click the integrator, Open its chat: its page at its conversation, scrolled to it, the box under it;
-    words sent there wait for its next turn (queued, while it is busy), then are its conversation, and are answered."""
-    p, url = resident
-    pg = opened(browser, url + "/diagrams?view=blocks")
+def busy(p, id: str) -> None:
+    """A change made ready: its next turn, 12 seconds, starts (so what is sent now waits)."""
+    ready(p, id)
+    n = len(p.events.query(n=None, type="ergostat.resident.turn"))
+    assert wait_for(lambda: len(p.events.query(n=None, type="ergostat.resident.turn")) > n, 30)
+
+
+def open_chat(pg):
+    """Blocks, the integrator clicked, Open its chat: the dialog."""
     pg.locator('g[data-id="blk:integrator"]').first.click()
     chat = pg.locator('#detail .block-line a[data-link="chat"]')
     chat.wait_for(timeout=WAIT)
+    chat.click()
+    sheet = pg.locator("#dialog")
+    sheet.locator('[data-dialog-panel="chat"] [data-send] textarea').wait_for(timeout=WAIT)
+    return sheet
+
+
+def test_rule_3_open_its_chat_opens_beside_the_diagram_where_words_wait_then_are_its_turn(browser, session):  # noqa: F811
+    """Rule 3 (one panel; the diagram is the state; about this part): Open its chat opens the agent page's `chat` as
+    a dialog over Blocks; the diagram stays, its part in view; the conversation oldest first in its box, the send box
+    under it, focused; words sent wait grey at the bottom, then are its turn, and are answered."""
+    p, url = session
+    pg = opened(browser, url + "/diagrams?view=blocks")
+    pg.locator('g[data-id="blk:integrator"]').first.click()
+    pg.locator('#detail .block-line a[data-link="chat"]').wait_for(timeout=WAIT)
     line = pg.locator("#detail .block-line").inner_text()
     assert line.startswith("Open its chat · Now · Its turns") and "Its page" in line
     hrefs = links_land(browser, pg)                             # each of its links: where it says (#chat, #now, ...)
-    assert hrefs[0].endswith("/agents/integrator#chat") and len(hrefs) == 4
-    ready(p, "change/1")                                        # its first turn: busy for a few seconds
-    chat.click()
-    pg.wait_for_url("**/agents/integrator#chat", timeout=WAIT)
-    convo = panel(pg, "chat")
-    convo.locator(".panel-body", has_text="change/1").wait_for(timeout=WAIT)   # its conversation: the turn under way
-    pg.wait_for_function("() => { const r = document.querySelector('article[data-panel=\"chat\"]')?.getBoundingClientRect();"
-                         " return r && r.top < window.innerHeight && r.bottom > 0; }", timeout=WAIT)   # scrolled to it
-    box = convo.locator("[data-send] textarea")
-    assert box.get_attribute("placeholder") == "Say something to integrator"
-    box.fill(TEXT)
-    convo.locator("[data-send] button", has_text="Send").click()
-    convo.locator("[data-sent]").wait_for(timeout=WAIT)
-    assert box.input_value() == ""
-    (m,) = p.events.query(n=None, type="ergostat.message.received")
-    assert m["data"]["text"] == TEXT and m["data"]["about"] == ["block.integrator"] and m["data"]["via"] == "page"
-    queue = panel(pg, "queue")                                  # queued while it is busy, yours first
-    queue.locator("tbody tr", has_text=TEXT).wait_for(timeout=WAIT)
-    assert "message" in queue.locator("tbody tr").first.inner_text()
-    convo.locator(".panel-body", has_text=TEXT).wait_for(timeout=60_000)   # its next turn took it
+    assert hrefs[0].endswith(CHAT) and len(hrefs) == 4
+    sheet = open_chat(pg)
+    assert "/diagrams" in pg.url and "dialog=" in pg.url and "%2Fagents%2Fintegrator%23chat" in pg.url
+    assert pg.locator("#detail").is_hidden()                    # one thing at the right edge
+    assert sheet.get_attribute("role") == "complementary"
+    assert sheet.locator("[data-dialog-kind]").inner_text() == "Conversation"
+    assert sheet.locator("[data-dialog-title]").inner_text() == "Its conversation"
+    assert sheet.locator("[data-dialog-page]").get_attribute("href").endswith(CHAT)
+    # the diagram stays, live and narrowed, its integrator inside the canvas
+    canvas = pg.locator("#main svg.canvas").first.bounding_box()
+    node = pg.locator('#main g[data-id="blk:integrator"]').first.bounding_box()
+    box = sheet.bounding_box()
+    assert canvas["x"] + canvas["width"] <= box["x"] + 1
+    assert canvas["x"] <= node["x"] and node["x"] + node["width"] <= canvas["x"] + canvas["width"] + 1
+    # a chat: oldest first, in a scroll box, the send box under it, focused (a wide screen, Open its chat)
+    scroll = sheet.locator("[data-chat-scroll]")
+    turns = [int(t) for t in scroll.locator("[data-turn]").evaluate_all("els => els.map(e => e.dataset.turn)")]
+    assert turns and turns == sorted(turns)
+    area = sheet.locator("[data-send] textarea")
+    assert area.bounding_box()["y"] >= scroll.bounding_box()["y"] + scroll.bounding_box()["height"] - 1
+    assert pg.evaluate("document.activeElement?.closest('[data-send]') != null")
+    assert area.get_attribute("placeholder") == "Say something to integrator"
+    busy(p, "change/20")                                        # its next turn under way: what is sent now waits
+    area.fill(TEXT)
+    sheet.locator("[data-send] button", has_text="Send").click()
+    sheet.locator("[data-sent]").wait_for(timeout=WAIT)
+    assert area.input_value() == ""
+    (m,) = [x for x in p.events.query(n=None, type="ergostat.message.received") if x["data"]["text"] == TEXT]
+    assert m["data"]["about"] == ["block.integrator"] and m["data"]["via"] == "page"
+    waiting = scroll.locator("[data-waiting]", has_text=TEXT)   # grey, at the bottom, until its turn takes it
+    waiting.wait_for(timeout=WAIT)
+    assert "waiting for its next turn" in waiting.inner_text()
+    assert waiting.evaluate("e => getComputedStyle(e.querySelector('.transcript-md')).color") == \
+        pg.evaluate("getComputedStyle(document.querySelector('.muted') || document.body).color")
+    scroll.locator(".transcript-batch", has_text=TEXT).wait_for(timeout=60_000)   # its next turn took it: under *you*
+    waiting.wait_for(state="detached", timeout=WAIT)
     assert wait_for(lambda: (record.get(p, m["item"]) or {}).get("state") == "answered", 60)
     assert settled(pg) == []
     pg.close()
 
 
-def test_its_page_has_the_same_conversation_with_the_box(browser, resident):  # noqa: F811
-    _, url = resident
-    pg = opened(browser, url + "/agents/integrator#chat")
-    box = panel(pg, "chat").locator("[data-send] textarea")
-    box.wait_for(timeout=WAIT)
-    assert box.get_attribute("placeholder") == "Say something to integrator"
+def test_escape_blurs_a_box_with_words_first_then_closes_and_focus_goes_back(browser, session):  # noqa: F811
+    """The one Escape order: a menu first, then a send box with words in it (blurred, the words kept), then the
+    dialog; closing never leaves the page, and focus goes back to the part it was about (its opener is gone)."""
+    _, url = session
+    pg = opened(browser, url + "/diagrams?view=blocks")
+    sheet = open_chat(pg)
+    area = sheet.locator("[data-send] textarea")
+    area.fill("a draft")
+    menu = pg.locator("#when .menu").last                       # a menu over the dialog: Escape closes it alone
+    menu.locator(".menu-btn").click()
+    menu.locator(".menu-pop").wait_for(state="visible", timeout=WAIT)
+    pg.keyboard.press("Escape")
+    menu.locator(".menu-pop").wait_for(state="hidden", timeout=WAIT)
+    assert sheet.is_visible()
+    area.focus()
+    pg.keyboard.press("Escape")                                 # the box: blurred, its words kept, the dialog open
+    assert sheet.is_visible() and area.input_value() == "a draft"
+    assert not pg.evaluate("document.activeElement?.tagName === 'TEXTAREA'")
+    pg.keyboard.press("Escape")                                 # then the dialog
+    sheet.wait_for(state="hidden", timeout=WAIT)
+    assert "dialog=" not in pg.url and "/diagrams" in pg.url
+    assert pg.evaluate("document.activeElement?.closest('svg.canvas') != null")   # back to the diagram
+    assert settled(pg) == []
+    pg.close()
+
+
+@pytest.mark.slow
+def test_scrolled_up_new_turns_say_so_and_jump_to_the_newest(browser, session):  # noqa: F811
+    """Following only at the bottom: scrolled up, a new turn is not scrolled to; "N new turns ↓" says it, and goes
+    there."""
+    p, url = session
+    pg = opened(browser, url + "/diagrams?view=blocks&dialog=" + CHAT.replace("/", "%2F").replace("#", "%23"))
+    scroll = pg.locator("#dialog [data-chat-scroll]")
+    scroll.locator("[data-turn]").first.wait_for(timeout=WAIT)
+    pg.add_style_tag(content="#dialog .dialog-body .transcript-scroll { flex: 0 0 60px; min-height: 0; }")   # (short: it scrolls)
+    pg.wait_for_function("() => { const s = document.querySelector('#dialog [data-chat-scroll]');"
+                         " return s && s.scrollHeight > s.clientHeight + 30; }", timeout=WAIT)
+    scroll.evaluate("s => { s.scrollTop = 0; s.dispatchEvent(new Event('scroll')); }")
+    n = int(scroll.locator("[data-turn]").last.get_attribute("data-turn"))
+    ready(p, "change/30")                                       # a new turn
+    jump = pg.locator("#dialog [data-new-turns]")
+    jump.wait_for(timeout=60_000)
+    assert jump.inner_text().endswith("new turn ↓") or jump.inner_text().endswith("new turns ↓")
+    assert int(scroll.locator("[data-turn]").last.get_attribute("data-turn")) > n
+    assert scroll.evaluate("s => s.scrollTop") < 10          # not followed: the reader is where they were
+    assert "new turn" in pg.locator("#dialog [data-chat-live]").inner_text()   # said politely
+    jump.click()
+    pg.wait_for_function("() => { const s = document.querySelector('#dialog [data-chat-scroll]');"
+                         " return s.scrollHeight - s.scrollTop - s.clientHeight < 50; }", timeout=WAIT)
+    jump.wait_for(state="detached", timeout=WAIT)
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_its_page_has_the_same_chat_in_place(browser, session):  # noqa: F811
+    """Rule 3's never: on the agent page its own `chat` is a panel in place, the same chat (oldest first, the box under
+    a box of a fixed height); Open its chat with Cmd goes there."""
+    _, url = session
+    pg = opened(browser, url + CHAT)
+    chat = panel(pg, "chat")
+    area = chat.locator("[data-send] textarea")
+    area.wait_for(timeout=WAIT)
+    assert area.get_attribute("placeholder") == "Say something to integrator"
+    scroll = chat.locator("[data-chat-scroll]")
+    assert 500 <= scroll.bounding_box()["height"] <= 600         # height: 560
+    assert area.bounding_box()["y"] >= scroll.bounding_box()["y"] + scroll.bounding_box()["height"] - 1
+    turns = [int(t) for t in scroll.locator("[data-turn]").evaluate_all("els => els.map(e => e.dataset.turn)")]
+    assert turns and turns == sorted(turns)
     panel(pg, "now").wait_for(timeout=WAIT)
+    assert pg.locator("#dialog").is_hidden()
     assert settled(pg) == []
     pg.close()

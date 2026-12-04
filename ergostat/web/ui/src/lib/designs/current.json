@@ -1791,20 +1791,28 @@
     {
      "id": "chat",
      "name": "Its conversation",
+     "kind": "transcript",
      "size": "l",
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "the session it runs in, newest first; what you send wakes it and goes first in its next turn",
-     "query": {
-      "model": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript"
-     },
+     "note": "the session it runs in, a chat: the newest at the bottom; what you send waits there in grey, then is its next turn",
+     "query": [
+      {
+       "id": "transcript",
+       "model": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript"
+      },
+      {
+       "id": "queue",
+       "model": "all | where kind = block and name = $agent and resident | queue | as table"
+      }
+     ],
      "draw": {
-      "order": "newest",
+      "order": "oldest",
+      "height": 560,
       "controls": [
        "expand",
-       "thinking",
-       "follow"
+       "thinking"
       ],
       "send": {
        "about": "agent",
@@ -1949,6 +1957,9 @@
      "name": "Its runs",
      "size": "full",
      "fit": true,
+     "on": {
+      "click": "link"
+     },
      "query": {
       "model": "all | where kind = block and name = $agent | runs | as table"
      },
@@ -1990,7 +2001,8 @@
        },
        {
         "name": "did",
-        "none": ""
+        "none": "",
+        "beside": "did"
        },
        {
         "name": "produced",
@@ -2037,6 +2049,9 @@
      "name": "Its history",
      "size": "full",
      "fit": true,
+     "on": {
+      "click": "link"
+     },
      "quiet": true,
      "note": "a block that runs on and on: each switch, step, start, restart or stop, newest first; each opens to its trace",
      "query": {
@@ -2068,7 +2083,8 @@
        },
        {
         "name": "did",
-        "none": ""
+        "none": "",
+        "beside": "did"
        },
        {
         "name": "produced",

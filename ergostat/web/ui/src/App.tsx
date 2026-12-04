@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { DetailProvider, Loading } from "./components";
+import { DialogProvider } from "./components/Dialog";
 import { Shell } from "./components/Shell";
 import Resolve from "./Resolve";
 import { DashboardsProvider } from "./state/dashboards";
@@ -16,6 +17,7 @@ export default function App() {
     <TimeProvider>
       <StatusProvider>
         <DashboardsProvider>
+        <DialogProvider>
         <DetailProvider>
           <Shell>
             <Suspense fallback={<Loading />}>
@@ -25,6 +27,7 @@ export default function App() {
             </Suspense>
           </Shell>
         </DetailProvider>
+        </DialogProvider>
         </DashboardsProvider>
       </StatusProvider>
     </TimeProvider>

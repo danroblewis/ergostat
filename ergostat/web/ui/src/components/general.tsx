@@ -11,6 +11,7 @@ import { timeTicks } from "./charts/forms/plotMath";
 import { Code, Markdown } from "./Markdown";
 import { StateGraph } from "./StateGraph";
 import { AppLink, Fold, Rung } from "./ui";
+import { asksForPage, useDialog } from "./dialogContext";
 
 /* The Design Bible's general components (docs/DESIGN-BIBLE.md section 3), drawn from an answer of the table shape (S2:
    typed columns and rows) and configured by their options, knowing nothing of ergostat but what reaches them as data
@@ -100,6 +101,9 @@ export interface ColumnDef {
   aside?: string;
   /** a column of the row: where it is true, the cell is said in red (its words carry what stopped: invariant 13) */
   off?: string;
+  /** B3 with a panel (the Bible's dialogs): the cell a link that opens the panel of this id on the row's page (its id
+   *  and kind, as B1 builds it) beside this page; Cmd, Ctrl or Shift click goes to that page; the row still navigates */
+  beside?: string;
 }
 /** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
 const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
@@ -352,8 +356,34 @@ function linkTo(to: string | undefined, v: string): string | null {
   return null;
 }
 
+/** The page a row is of (B1): its `kind` (item, projection, agent, goal; none: item) and its `id`. */
+export function rowHref(r: Row): string | null {
+  const id = r.id ?? Object.values(r)[0];
+  if (id == null || id === "") return null;
+  const k = String(r.kind || "item");
+  return k === "projection" ? projectionHref(String(id)) : k === "agent" ? agentHref(String(id))
+    : k === "goal" ? goalHref(String(id)) : itemHref(String(id));
+}
+
+/** A cell whose column opens beside (`beside: ID`): a link to the panel on the row's page, opened as a dialog. */
+function BesideLink({ to, id, children }: { to: string; id: string; children: ReactNode }) {
+  const dialog = useDialog();
+  return (
+    <a href={to} data-beside={id} title="Open it beside the page (Cmd-click: its page)"
+      onClick={(e) => { if (asksForPage(e)) return; e.preventDefault(); e.stopPropagation(); dialog.open(to, { opener: e.currentTarget }); }}>
+      {children}
+    </a>
+  );
+}
+
 /** One cell, in its column's format. */
 export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; most: number; row?: Row; ctx?: CellContext }): ReactNode {
+  if (c.beside) {
+    const page = rowHref(row);
+    const inner = <Cell v={v} c={{ ...c, beside: undefined, format: c.format === "link" ? undefined : c.format }} most={most} row={row} ctx={ctx} />;
+    const empty = v == null || v === "" || (Array.isArray(v) && !v.length);
+    return page && !empty ? <BesideLink to={`${page.split("#")[0]}#${c.beside}`} id={c.beside}>{inner}</BesideLink> : inner;
+  }
   if (c.off && row[c.off]) return <span className="cell-off" data-off><Cell v={v} c={{ ...c, off: undefined }} most={most} row={row} ctx={ctx} /></span>;
   if (c.text != null) {          // its words filled from its row (a template: lib/says.ts), its link still its value's
     const t = sayFirst(Array.isArray(c.text) ? c.text : [c.text], row);
