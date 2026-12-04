@@ -51,11 +51,12 @@ def main() -> int:
     t = 0.0
     next_decision, next_price = 5.0, 0.0
     start = time.time()
-    while True:
+    run = format(int(start) % 46656, "x")         # restarted (the daemon is, when it is stopped), its jobs are new ones,
+    while True:                                    # never a finished job's id submitted again
         rate = 4.0 / 60.0 * (1 + 0.6 * math.cos(2 * math.pi * t / CYCLE))   # submissions a second (at the peak first)
         if rng.random() < rate:
             n += 1
-            j = f"job-{a.seed}-{n:06d}"
+            j = f"job-{a.seed}-{run}-{n:06d}"
             backlog.append((j, t))
             say("job.submitted", job=j, user=f"artist{rng.randint(1, 9)}", frames=rng.randint(10, 400))
         for j, end in list(rendering.items()):

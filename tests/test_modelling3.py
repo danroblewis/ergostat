@@ -371,6 +371,7 @@ def test_a_projection_the_search_re_keys_goes_through_modelling2s_path_and_retir
         change = drafts[d["key"]]["change"]
         y = pr.stored(p)[change]
         assert "job-v2:" in y["edit"]["diff"] and "# inferred:" in y["edit"]["diff"]
+        assert "items.job-v2" in y["subject"]["refs"], y.get("subject")     # held to it: a change elsewhere carries it
         monkeypatch.setattr(pr, "stored", lambda p_: {change: {**y, "state": "accepted"}})
         m3.propose(p, submit=False)
         st = m3._store()

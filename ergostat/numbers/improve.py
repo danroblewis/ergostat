@@ -824,6 +824,8 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
             x["parts"] = list(dict.fromkeys([*moved_ctl, *parts]))
     joins = [f"stock.{s}" for n in set(after.flows) - set(spec.flows) for s in (after.flows[n].source, after.flows[n].target) if s]
     counted = [f"items.{r.split('.', 1)[1]}" for r in sorted(_projections_counted(after, x["new_parts"]))]
+    counted += [f"items.{n}" for n in sorted(set(spec.items) | set(after.items))      # a projection it adds, changes
+                if ver._plain(spec.items.get(n)) != ver._plain(after.items.get(n))]   # or takes away
     about = [r for r in [*refs, *joins, *x["gone_parts"], *x["new_parts"], *counted] if pr.kind_known(r)]
     if about:                                            # what it is about, as the model has it: held to it when carried
         x["subject"] = pr.subject(spec, about)           # (the parts it adds, absent as it is made, and the projections
