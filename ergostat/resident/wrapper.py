@@ -37,6 +37,7 @@ from pathlib import Path
 
 from . import ASKED, HANDOFF, STARTED, STOPPED, TURN, TURNED, item_of, write_live
 from . import batch as bt
+from . import protocol
 
 HEARTBEATS = ("heartbeat", "schedule")   # a wake that gives again what stays unhandled, nothing new needed
 STARTUP = 120.0             # seconds a turn waits for the session's first line before it is taken for dead
@@ -176,33 +177,27 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
     lines, statuses, asks = [], {}, []
     for raw in (text or "").splitlines():
         s = raw.strip()
-        obj = None
-        if s.startswith("{"):
-            try:
-                obj = json.loads(s)
-            except ValueError:
-                obj = None
-        if not isinstance(obj, dict):
+        obj = protocol.read(raw)
+        if obj is None:
             if s:
                 lines.append(raw)
             continue
         if isinstance(obj.get("status"), dict):
-            st = obj["status"]
-            it, how = str(st.get("item") or ""), str(st.get("is") or "")
-            if not it or how not in ("done", "waiting", "declined"):
+            got = protocol.status(obj)
+            if got is None:
                 lines.append(json.dumps({"decision": f"a status not read: {s[:200]}",
                                          "why": 'a status names an item and is done, waiting or declined'}))
                 continue
-            rec = {"is": how, **{k: str(st[k])[:500] for k in ("state", "on", "says") if st.get(k)}}
+            it, rec = got
+            how = rec["is"]
             statuses[it] = rec
-            words = f"{it}: {how}" + (f" on {rec['on']}" if rec.get("on") else "") + \
-                (f", now {rec['state']}" if rec.get("state") else "") + (f": {rec['says']}" if rec.get("says") else "")
+            words = protocol.words(it, rec)
             if rec.get("state"):
-                lines.append(json.dumps({"claim": {"says": words[:500], "about": it, "check": {"state": rec["state"]},
+                lines.append(json.dumps({"claim": {"says": words, "about": it, "check": {"state": rec["state"]},
                                                    **({"session": session} if session else {}),
                                                    **({"model": model} if model else {})}}))
             else:
-                lines.append(json.dumps({"decision": words[:500], "why": rec.get("says") or how}))
+                lines.append(json.dumps({"decision": words, "why": rec.get("says") or how}))
             if how == "waiting" and str(rec.get("on") or "").lower() in ("owner", "the owner", "you"):
                 asks.append({"item": it, "question": rec.get("says") or f"{it}: what should I do?", "implied": True})
             continue

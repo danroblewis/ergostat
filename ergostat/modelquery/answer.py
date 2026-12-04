@@ -1588,7 +1588,17 @@ def as_table(st: State, at) -> dict:
     rows = st.rows if st.rows is not None else _parts_rows(st)
     names = rows.names()
     listed = rows.doc if isinstance(rows.doc, dict) else {}
-    return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in rows.rows],
+    every = rows.rows
+    if listed.get("total") is None:      # (a table's page, n from offset, its source did not cut: cut here, of them all)
+        v = st.b.values
+        try:
+            n = int(v["n"]) if isinstance(v.get("n"), str) and v["n"] else None
+            off = max(0, int(v["offset"])) if isinstance(v.get("offset"), str) and v["offset"] else 0
+        except ValueError:
+            n, off = None, 0
+        if n is not None and n > 0:
+            listed, every = {**listed, "total": len(rows.rows)}, rows.rows[off:off + n]
+    return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in every],
             "total": listed["total"] if listed.get("total") is not None else len(rows.rows), "of": rows.kind,
             **({"hidden": listed["hidden"]} if listed.get("hidden") else {})}
 
@@ -1647,24 +1657,26 @@ def as_log(st: State, at) -> dict:
         out.update({"profile": "work", "order": doc.get("order") or "newest", "cut": doc.get("cut")})
     elif any(str(e.get("item") or "").startswith("session/") or str(e.get("type") or "").startswith("claude.")
              for e in st.rows.log):
-        out.update(transcript(st.rows.log))
+        out.update(transcript(st.rows.log, st.a.p))
     return out
 
 
-def transcript(evs: list[dict]) -> dict:
+def transcript(evs: list[dict], p=None) -> dict:
     """The *transcript* profile of a log (the Design Bible C18): a session's events oldest first, each ``claude.*`` one
     given its ``turn``, and each turn's tokens in and out (of them read from the cache), its model and its cost at that
     model's price (costs/prices.py: ``estimated``; none when the model is not priced). A turn starts at what the user
     said (a tool's result is not that) or at the next model call that carries its tokens; the events between are its
     thinking, text, calls and their results. ``session``: its model, and whether it still runs (no ``session.ran`` or
-    ``session.failed`` among its events)."""
+    ``session.failed`` among its events), and the block it ran for (``agent``). A resident's reply (an assistant's
+    text ending in its protocol's JSON lines) is read as the wrapper reads it (``resident/protocol.py``): the message
+    gets its ``reply`` (its words and its lines), each status line that became a claim its verdict (``_verdicts``)."""
     from ..costs.prices import estimate
-    evs = sorted(evs, key=lambda e: e.get("seq") or 0)
-    model = state = None
+    evs = [_replied(e) for e in sorted(evs, key=lambda e: e.get("seq") or 0)]
+    model = state = agent = None
     for e in evs:
         d = e.get("data") if isinstance(e.get("data"), dict) else {}
         if e.get("type") == "session.started":
-            model, state = d.get("model") or model, "running"
+            model, state, agent = d.get("model") or model, "running", d.get("block") or agent
         elif e.get("type") in ("session.ran", "session.failed", "session.lost"):
             state = str(e["type"]).split(".", 1)[1]
             model = d.get("model") or model
@@ -1693,8 +1705,50 @@ def transcript(evs: list[dict]) -> dict:
                                                   "cache_write": wrote, "output": cur["tokens_out"]})
             if cur["cost"] is not None:
                 cur["cost"] = round(cur["cost"], 6)
+    if p is not None:
+        _verdicts(p, evs)
     return {"profile": "transcript", "order": "oldest", "events": evs, "turns": turns,
-            "session": {"model": model, "state": state, "running": state == "running"}}
+            "session": {"model": model, "state": state, "running": state == "running",
+                        **({"agent": agent} if agent else {})}}
+
+
+def _replied(e: dict) -> dict:
+    """An event whose assistant's words end in a resident's protocol lines, each such message given its ``reply``
+    (a copy: the record's own event is not changed)."""
+    d = e.get("data")
+    if not str(e.get("type") or "").startswith("claude.") or not isinstance(d, dict) or not d.get("messages"):
+        return e
+    from ..resident import protocol
+    msgs, changed = [], False
+    for m in d["messages"]:
+        r = protocol.reply(str(m.get("text") or "")) if isinstance(m, dict) and m.get("role") == "assistant" else None
+        msgs.append({**m, "reply": r} if r else m)
+        changed = changed or bool(r)
+    return {**e, "data": {**d, "messages": msgs}} if changed else e
+
+
+def _verdicts(p, evs: list[dict]) -> None:
+    """Each status line that named a state (so became a claim, ``resident/wrapper.py`` ``translate``) given the claim
+    and its verdict: verified, contradicted, unchecked, or made (not checked yet). A claim is the one its session made
+    with the same words about the same item, the first not yet taken, in order."""
+    from ..claims.record import stored
+    from ..resident import protocol
+    wanted = [(e, ln) for e in evs for m in (e.get("data") or {}).get("messages") or () if isinstance(m, dict)
+              for ln in ((m.get("reply") or {}).get("lines") or ()) if ln.get("kind") == "status" and ln.get("state")]
+    if not wanted:
+        return
+    sessions = {str(e.get("item")) for e in evs if str(e.get("item") or "").startswith("session/")}
+    since = min((e.get("time") for e, _ in wanted if e.get("time")), default=None)
+    byk: dict[tuple, list[dict]] = {}
+    for c in sorted(stored(p, since=since - 5 if since else None).values(), key=lambda c: c.get("time") or 0):
+        if c.get("session") in sessions:
+            byk.setdefault(((c.get("about") or {}).get("item") or (c.get("about") or {}).get("text"), c.get("says")),
+                           []).append(c)
+    for _, ln in wanted:
+        got = byk.get((ln["item"], protocol.words(ln["item"], ln)))
+        if got:
+            c = got.pop(0)
+            ln.update(claim=c["id"], verdict=c.get("state") or "made")
 
 
 def as_distribution(st: State, at) -> dict:

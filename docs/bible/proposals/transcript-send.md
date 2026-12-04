@@ -66,9 +66,13 @@ draw:
 
 What it draws, in the textbook look (invariant 13):
 
-- Under the conversation (always: `send:` makes the transcript a chat, oldest first, section 3a): a plain textarea the panel's width, two
-  lines growing to six, the page's border token, no fill; under it, at the right, a plain **Send** button; at the
-  left, grey, "⌘↵ sends". Enter is a new line; Cmd or Ctrl+Enter sends. The accent colour only for focus.
+- Under the conversation (always: `send:` makes the transcript a chat, oldest first, section 3a): one box the
+  conversation's full width, aligned with it: a hairline frame (the control border token, the page's background, no
+  fill or shadow) holding a borderless textarea of two lines that grows with the words to eight, then scrolls; inside
+  the frame under the words, at the left "⌘↵ sends" in grey, at the right a plain **Send** (disabled while the box is
+  empty). Enter is a new line; Cmd or Ctrl+Enter sends. The accent colour only for focus: the whole frame takes it
+  while the textarea has focus. In a preview the frame is dashed on the chrome, the textarea off, and the grey words
+  say "Sending is off in a preview." (built 2026-12-04, the owner: "I wish the textbox looked better").
 - On send: the box empties and keeps focus; one grey line under it says what the write answered ("Sent: waiting for
   its next turn, 1 ahead of it", "Sent: routed to pr/212's run", from the route's answer); the panel asks its query
   again, and so does any panel of the page whose query reads the same block's `queue` or messages, so the message is
@@ -95,6 +99,14 @@ option, turned on by `send:` (dialogs.md section 6 has it in full, and the dialo
 - a second query, `queue` (story 13's G4), its owner's messages still waiting drawn grey after the last turn, "waiting
   for its next turn · 1 ahead of it", until each is a turn (a sent message lands there at once);
 - a resident's harness prompt folded to one line ("woken by 2 events · your message"), the batch a click away;
+- a resident's reply drawn as what it says, not as its JSON lines (the owner, 2026-12-04: "I don't want to read
+  JSON"; read on the server by the wrapper's own reader, `ergostat/resident/protocol.py`, into each message's
+  `reply`): its words under the agent's name; an `answer` its words, as the reply to the owner's message it names
+  ("answering your ..." when that message was in an earlier turn); a `status` one line (the item a link, done, now
+  its state / waiting on whom / declined, what it says, and the verdict of the claim it became as a word: verified in
+  ink, unchecked or checking grey, contradicted red with the word); an `ask` the question it put; a line that does not
+  read stays in the words as written; the lines themselves a click away under each reply ("show raw", opened by
+  Expand all);
 - Escape in a non-empty box blurs it first; one polite live region says "N new turns below";
 - inert in the panel editor's preview ("sends when on the page"): today a word typed there is sent.
 

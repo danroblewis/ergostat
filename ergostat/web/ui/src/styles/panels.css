@@ -248,6 +248,28 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-waiting p.small { margin: 0; }
 .transcript-batch { display: flex; flex-direction: column; gap: var(--sp-1); }
 .transcript-with-send .transcript-send { margin-top: var(--sp-2); }
+/* the box (transcript-send.md 3a): one hairline frame the conversation's width, the textarea borderless in it, two lines
+   growing to eight; under it, inside the frame, the hint grey at the left and Send at the right; the accent only on
+   focus; in a preview the frame on the chrome and the words saying sending is off */
+.transcript-send { width: 100%; }
+.transcript-send-box { display: flex; flex-direction: column; border: var(--hair) solid var(--line-strong);
+  border-radius: var(--radius-menu); background: var(--bg); }
+.transcript-send-box:focus-within { border-color: var(--accent); outline: var(--hair) solid var(--accent); }
+.transcript-send-box textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; line-height: 20px;
+  color: var(--ink); background: transparent; border: 0; outline: none; resize: none; padding: var(--sp-2) var(--sp-3) 0;
+  min-height: calc(2 * 20px + var(--sp-2)); max-height: calc(8 * 20px + var(--sp-2)); overflow-y: auto; }
+.transcript-send-box textarea:focus-visible { outline: none; }
+.transcript-send-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); }
+.transcript-send-hint { font-size: var(--text-sm); color: var(--muted); }
+.transcript-send-foot button { margin-left: auto; }
+.transcript-send-preview .transcript-send-box { background: var(--chrome); border-style: dashed; }
+.transcript-send-preview textarea { cursor: not-allowed; color: var(--muted); }
+.transcript-send > p { margin: var(--sp-1) 0 0; }
+/* a resident's reply (protocol.py): its words, its answers as words, each status one line, the raw lines a click away */
+.transcript-reply { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.transcript-answer p.small { margin: 0; }
+.transcript-status { color: var(--ink-2); overflow-wrap: anywhere; line-height: 18px; }
+.transcript-verdict a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); }
 
 /* C5 Spans (components/general.tsx SpansView): a lane a row, its name in the shared gutter; spans in greys with their
    words in ink, the emphasised in full ink and the rest lighter (tone, never hue); an open span white with an ink

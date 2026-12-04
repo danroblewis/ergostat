@@ -13,7 +13,9 @@ JSON file ``$FAKE_RULES``:
   [OBJ, ...]}``, each tool called on its MCP server (its read tools too: ``sees:``) and each line printed, ``{message}``
   in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
 - ``sleep``: seconds a turn takes; ``fail_resume``: a ``--resume`` ends at once, as one Claude Code cannot find;
-- ``note``: what it writes when asked to hand off.
+- ``note``: what it writes when asked to hand off;
+- ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
+  the owner says (none: ``heard: `` and ``heard``).
 
 Each message it took is appended to ``$FAKE_LOG`` (JSON lines: the session, whether resumed, the text)."""
 
@@ -90,6 +92,7 @@ class Mcp:
 
 
 MCP = Mcp()
+CALLS = []                      # this turn's tool calls: (action, its arguments, what it said)
 SYSTEM = flag(ARGS, "--append-system-prompt") or ""
 TOKENS = 0 if RESUMED or "predecessor" in SYSTEM else int(RULES.get("context_start", 5000))
 COST = 0.0
@@ -125,7 +128,8 @@ def answer(text):
                 TOOLS_SAID.append({"tool": name, "said": MCP.call(name, deep(args, m.group(1)))})
             lines += [json.dumps(deep(o, m.group(1))) for o in rule.get("lines") or []]
             continue
-        lines.append(json.dumps({"answer": {"message": m.group(1), "says": "heard: " + RULES.get("heard", "ok")}}))
+        lines.append(json.dumps({"answer": {"message": m.group(1),
+                                            "says": RULES.get("reply") or "heard: " + RULES.get("heard", "ok")}}))
     for m in re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M):
         item, state = m.group(1), m.group(2)
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
@@ -133,11 +137,15 @@ def answer(text):
             lines.append(json.dumps({"status": {"item": item, "is": "declined", "says": "no rule for it"}}))
             continue
         if rule.get("act"):
-            said.append(MCP.call(rule["act"], {k: fill(v, item) for k, v in (rule.get("args") or {}).items()}))
+            args = {k: fill(v, item) for k, v in (rule.get("args") or {}).items()}
+            said.append(MCP.call(rule["act"], args))
+            CALLS.append((rule["act"], args, said[-1]))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
             lines.append(json.dumps({"status": {k: fill(v, item) for k, v in {"item": item, **rule["status"]}.items()}}))
+    if RULES.get("prose"):          # (its calls kept in its transcript as a real session's are, not said)
+        return "\n".join([RULES["prose"], *lines]) if lines else "nothing to do"
     return "\n".join([*(f"(tool said: {s[:200]})" for s in said), *lines]) or "nothing to do"
 
 
@@ -156,10 +164,15 @@ for raw in sys.stdin:
     keep("user", text)
     time.sleep(float(RULES.get("sleep", 0)))
     TOOLS_SAID.clear()
+    CALLS.clear()
     reply = answer(text)
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
             f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
+    for name, args, said in CALLS:
+        use = f"toolu_{uuid.uuid4().hex[:12]}"
+        keep("assistant", [{"type": "tool_use", "id": use, "name": f"mcp__actions__{name}", "input": args}])
+        keep("user", [{"type": "tool_result", "tool_use_id": use, "content": said}])
     TURNS += 1
     TOKENS += int(RULES.get("context_step", 1000)) + len(text) // 4
     COST += float(RULES.get("cost_step", 0.01))

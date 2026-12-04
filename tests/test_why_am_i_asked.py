@@ -88,6 +88,16 @@ def test_where_a_stuck_loop_stops_is_said_with_its_word_and_tone(site):
     assert next(p for p in parts if p["stops"])["reading"].startswith("failed: ")
 
 
+def test_a_table_s_page_of_runs_is_cut_and_says_its_total(site):
+    """A table's page (`page: 10`: its words n and offset) of a source that does not cut its own rows (runs): cut at
+    the end, of them all, the total said (an agent's Its runs drew all 148 of route-ticket's)."""
+    q = "all | where kind = block and name = stopper | runs | as table"
+    every = rows(ask(site, q))
+    first, then = ask(site, q, {"n": "3", "offset": "0"}), ask(site, q, {"n": "3", "offset": "3"})
+    assert rows(first) == every[:3] and rows(then) == every[3:6]
+    assert first["total"] == then["total"] == len(every)
+
+
 def test_runs_say_which_failed_and_a_run_s_log_is_its_file_s_end(site):
     """Gaps 6 and 7: runs' failed column; one run's log, read by the name its object holds, else what it said."""
     rs = rows(ask(site, "all | where kind = block and name = stopper | runs | as table"))

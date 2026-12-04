@@ -36,9 +36,9 @@ CHAT = "/agents/integrator#chat"
 def resident(tmp_path_factory):
     d = tmp_path_factory.mktemp("resident")
     rules = d / "rules.json"
-    rules.write_text(json.dumps({"sleep": 12.0, "heard": "holding merges",
+    rules.write_text(json.dumps({"sleep": 12.0, "heard": "holding merges", "prose": "I held what is ready.",
                                  "rules": {"ready": {"status": {"is": "waiting", "on": "the owner's hold",
-                                                                "says": "held"}}}}))
+                                                                "state": "ready", "says": "held"}}}}))
     env = {"ERGOSTAT_CLAUDE": f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE))}", "FAKE_RULES": str(rules),
            "FAKE_LOG": str(d / "fake.log"), "CLAUDE_CONFIG_DIR": str(d / "claude")}
     was = {k: os.environ.get(k) for k in env}
@@ -215,5 +215,39 @@ def test_its_page_has_the_same_chat_in_place(browser, session):  # noqa: F811
     assert turns and turns == sorted(turns)
     panel(pg, "now").wait_for(timeout=WAIT)
     assert pg.locator("#dialog").is_hidden()
+    assert settled(pg) == []
+    pg.close()
+
+
+@pytest.mark.slow
+def test_cmd_enter_sends_and_its_answer_is_its_words_under_its_name(browser, session):  # noqa: F811
+    """The box sends on Cmd or Ctrl+Enter as on Send; the turn's reply is drawn as what it says (the owner,
+    2026-12-04: "I don't want to read JSON"): its words and its answer under its name, each status one line with its
+    claim's verdict a word, the JSON lines a click away."""
+    p, url = session
+    pg = opened(browser, url + CHAT)
+    chat = panel(pg, "chat")
+    area = chat.locator("[data-send] textarea")
+    area.wait_for(timeout=WAIT)
+    assert chat.locator("[data-send] .transcript-send-hint").inner_text() == "⌘↵ sends"
+    h = area.bounding_box()["height"]
+    area.fill("are you there?\n" + "\n".join("line" for _ in range(3)))
+    assert area.bounding_box()["height"] > h                       # it grows with its words
+    area.press("Meta+Enter")
+    chat.locator("[data-sent]").wait_for(timeout=WAIT)
+    assert area.input_value() == ""
+    (m,) = [x for x in p.events.query(n=None, type="ergostat.message.received")
+            if x["data"]["text"].startswith("are you there?")]
+    answer = chat.locator(f"[data-answer='{m['item']}']")
+    answer.wait_for(timeout=60_000)
+    assert "heard: holding merges" in answer.inner_text()
+    reply = chat.locator("[data-reply]", has=pg.locator(f"[data-answer='{m['item']}']"))
+    assert reply.locator("[data-who]").inner_text() == "integrator"
+    assert "I held what is ready." in reply.inner_text() and '"answer"' not in reply.inner_text()
+    status = reply.locator("[data-status]").first
+    assert "waiting on the owner's hold" in status.inner_text()
+    status.locator("[data-verdict]").wait_for(timeout=60_000)      # (the claim checked after the run)
+    reply.locator("[data-show-raw]").click()
+    assert f'"message": "{m["item"]}"' in reply.locator("[data-reply-raw]").inner_text()
     assert settled(pg) == []
     pg.close()

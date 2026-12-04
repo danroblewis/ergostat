@@ -213,6 +213,23 @@ def test_translate_reads_status_lines_into_claims_decisions_and_asks():
     assert statuses["change/3"] == {"is": "waiting", "on": "owner", "says": "Merge change/3 over change/4?"}
 
 
+def test_a_reply_is_read_for_the_page_by_the_wrappers_own_reader():
+    """The page draws a reply as the wrapper reads it (resident/protocol.py): its words kept, each protocol line what it
+    says; a line that does not read as one stays in the words, as written."""
+    from ergostat.resident import protocol
+    bad = '{"status": {"item": "change/9", "is": "maybe"}}'
+    text = "\n".join(["Merged one.", json.dumps({"status": {"item": "change/1", "is": "done", "state": "merged"}}), bad,
+                      json.dumps({"answer": {"message": "ergostat.message/abc", "says": "ok"}})])
+    r = protocol.reply(text)
+    assert r["prose"] == "Merged one.\n" + bad
+    assert [(x["kind"], x.get("item") or x.get("message")) for x in r["lines"]] == \
+        [("status", "change/1"), ("answer", "ergostat.message/abc")]
+    assert r["lines"][0]["raw"].startswith('{"status"') and protocol.reply("just words") is None
+    lines, _, _ = translate(text, set(), "session/x", None)        # (the same reading: a claim of the same words)
+    claim = next(json.loads(x)["claim"] for x in lines if x.startswith('{"claim"'))
+    assert claim["says"] == protocol.words("change/1", r["lines"][0])
+
+
 # ---- live, with the stand-in
 
 

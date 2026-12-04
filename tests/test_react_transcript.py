@@ -110,3 +110,85 @@ def test_a_sessions_own_page_has_its_transcript(browser, site):
     check_transcript(pg)
     assert settled(pg) == []
     pg.close()
+
+
+# ---- a resident's reply (ergostat/resident/protocol.py): its JSON lines drawn as what they say
+
+RESIDENT = "session/integrator-tx2"
+MESSAGE = "ergostat.message/m1"
+STATUSES = [{"item": "change/1", "is": "done", "state": "merged", "says": "Merged into main."},
+            {"item": "change/3", "is": "done", "state": "merged", "says": "Merged into main."},
+            {"item": "change/8", "is": "waiting", "on": "builder", "says": "A builder took it."}]
+REPLY = "\n".join(["Both are already merged. It duplicates nothing.",
+                   *(json.dumps({"status": s}) for s in STATUSES),
+                   json.dumps({"answer": {"message": MESSAGE, "says": "Hello. Nothing is **waiting** on me."}}),
+                   '{"status": {"item": "change/9", "is": "maybe"}}'])           # (not a status read: shown as written)
+TURN = (f"Turn 1 of integrator (woken by: chat).\n\n## From the owner (1)\n- {MESSAGE} from you at 10:00:00: hello\n\n"
+        "## Items you are responsible for: 3\n")
+
+
+@pytest.fixture(scope="module")
+def resident_site(tmp_path_factory):
+    from ergostat.resident import protocol
+    p = project_with_items(tmp_path_factory.mktemp("resident-transcript") / EXAMPLE)
+    p.events.add("session.started", item=RESIDENT, source="integrator", data={"role": "integrator", "model": "sonnet",
+                                                                              "block": "integrator"})
+    seen: set = set()
+    p.events.add_many([{**tr.line_event(RESIDENT, json.dumps(x), n, "g.jsonl", seen, time.time()), "source": "integrator"}
+                       for n, x in enumerate([line("user", TURN, "u1"),
+                                              line("assistant", [{"type": "text", "text": REPLY}], "a1", "u1",
+                                                   {"input_tokens": 10, "output_tokens": 60}, "m1")], 1)])
+    for i, (s, verdict) in enumerate(zip(STATUSES[:2], ("verified", "contradicted"), strict=True)):
+        rec = {k: v for k, v in s.items() if k != "item"}
+        cid = f"ergostat.claim/c{i}"
+        made = p.events.add("ergostat.claim.made", item=cid, source="integrator",
+                            data={"says": protocol.words(s["item"], rec), "about": {"item": s["item"]},
+                                  "check": {"state": "merged"}, "block": "integrator", "session": RESIDENT})
+        p.events.add(f"ergostat.claim.{verdict}", item=cid, source="ergostat", causedby=made["id"],
+                     data={"verdict": verdict, "why": "", "evidence": {}})
+    server, url = web.serve(p, 0)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_residents_reply_is_drawn_as_what_it_says_not_as_json(browser, resident_site):
+    """The owner (2026-12-04): "I don't want to read JSON". The answer is the agent's words under its name; each
+    status one line, the item a link, its verdict a word (contradicted in red, with the word); a line that does not
+    read stays as written; the lines themselves a click away (show raw)."""
+    pg = opened(browser, resident_site + f"/item/{quote(RESIDENT, safe='')}")
+    t = drawn_one(pg)
+    reply = t.locator("[data-reply]")
+    assert reply.locator("[data-who]").inner_text() == "integrator"                     # its name, once
+    text = reply.inner_text()
+    assert "Both are already merged" in text and '{"status": {"item": "change/1"' not in text and '"answer"' not in text
+    answer = reply.locator(f"[data-answer='{MESSAGE}']")
+    assert answer.locator("strong", has_text="waiting").count() == 1                     # its words, as Markdown
+    assert "Hello. Nothing is" in answer.inner_text() and "answering" not in answer.inner_text()   # (asked this turn)
+    one = reply.locator("[data-status='change/1']")
+    assert one.locator("a", has_text="change/1").count() == 1
+    assert "done, now merged" in one.inner_text() and "Merged into main." in one.inner_text()
+    assert one.locator("[data-verdict='verified']").inner_text() == "verified"
+    bad = reply.locator("[data-status='change/3'] [data-verdict='contradicted']")
+    assert bad.inner_text() == "contradicted"
+    red = pg.evaluate("(() => { const s = document.createElement('span'); s.style.color = 'var(--bad)';"
+                      " document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove(); return c; })()")
+    assert bad.evaluate("e => getComputedStyle(e).color") == red
+    assert one.locator("[data-verdict]").evaluate("e => getComputedStyle(e).color") != red
+    waiting = reply.locator("[data-status='change/8']")
+    assert "waiting on builder" in waiting.inner_text() and waiting.locator("[data-verdict]").count() == 0
+    assert '"is": "maybe"' in reply.locator(".transcript-md").first.inner_text()           # not read: shown raw
+    assert reply.locator("[data-reply-raw]").count() == 0
+    reply.locator("[data-show-raw]").click()
+    raw = reply.locator("[data-reply-raw]").inner_text()
+    assert '{"status": {"item": "change/1"' in raw and '"answer"' in raw and len(raw.splitlines()) == 4
+    assert settled(pg) == []
+    pg.close()
+
+
+def drawn_one(pg):
+    t = pg.locator(".panel-kind-transcript .transcript")
+    t.locator("[data-reply]").wait_for(timeout=WAIT)
+    return t

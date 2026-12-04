@@ -22,7 +22,7 @@ export interface Turn {
 export type TranscriptEvent = RecordEvent & { turn?: number };
 export interface TranscriptAnswer {
   events: TranscriptEvent[]; turns?: Turn[]; total?: number; profile?: string | null;
-  session?: { model?: string | null; state?: string | null; running?: boolean };
+  session?: { model?: string | null; state?: string | null; running?: boolean; agent?: string | null };
 }
 export interface TranscriptOptions {
   fold?: { tools?: "line" | "open" | "hidden"; thinking?: "folded" | "shown" | "hidden" };
@@ -102,8 +102,16 @@ const usd = (c: number | null | undefined) => (c == null ? "–" : `$${c.toFixed
 /** Thinking's tokens, as its text's length gives them (about four characters a token: the record does not count them). */
 const thinkingTokens = (text: string) => Math.max(1, Math.round(text.length / 4));
 
+/** A resident's reply as the wrapper's own reader reads it (ergostat/resident/protocol.py `reply`, given by the model
+ *  query's transcript): its words, and its protocol lines, each what it says (a status's verdict: the claim it became). */
+export interface ReplyLine {
+  kind: "status" | "answer" | "ask" | "claim"; raw: string; item?: string; is?: string; state?: string; on?: string;
+  says?: string; message?: string; question?: string; about?: string; claim?: string; verdict?: string;
+}
+export interface Reply { prose: string; lines: ReplyLine[] }
+
 type Part =
-  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean }
+  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean; reply?: Reply }
   | { kind: "thinking"; key: string; text: string }
   | { kind: "call"; key: string; name: string; input: unknown; head?: string; result?: Result }
   | { kind: "result"; key: string; result: Result };
@@ -117,7 +125,8 @@ function partsOf(evs: TranscriptEvent[], calls: Map<string, Part & { kind: "call
     const d = (e.data || {}) as Record<string, any>;
     (d.thinking || []).forEach((t: any, i: number) => parts.push({ kind: "thinking", key: `${e.id}:t${i}`, text: String(t.text || "") }));
     (d.messages || []).forEach((m: any, i: number) => parts.push({ kind: "said", key: `${e.id}:m${i}`, role: String(m.role || "assistant"),
-      text: String(m.text || ""), meta: !!m.meta, truncated: !!m.truncated }));
+      text: String(m.text || ""), meta: !!m.meta, truncated: !!m.truncated,
+      ...(m.reply && Array.isArray(m.reply.lines) ? { reply: m.reply as Reply } : {}) }));
     (d.tool_calls || []).forEach((c: any, i: number) => {
       const p = { kind: "call" as const, key: `${e.id}:c${i}`, name: String(c.name || "tool"), input: c.input, head: c.input_head };
       if (c.id) calls.set(String(c.id), p);
@@ -246,6 +255,15 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   // (what waits already said in a turn's words: a turn took it, drawn there, not twice)
   const said = useMemo(() => (answer.events || []).map((e) => JSON.stringify(e.data || {})).join("\n"), [answer]);
   const waits = waiting.filter((w) => !said.includes(JSON.stringify(w.text).slice(1, -1)));
+  // the owner's messages the turns gave, by id (an answer in a later turn says which it answers)
+  const messages = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const t of turns) for (const p of t.parts) {
+      const b = p.kind === "said" && p.role === "user" ? batchOf(p.text) : null;
+      b?.ids.forEach((id, i) => out.set(id, b.messages[i]));
+    }
+    return out;
+  }, [turns]);
 
   useEffect(() => {                                    // B11: following, the end kept in view; else, what is new waits
     if (chat || !live || !running) return;
@@ -291,20 +309,33 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const newer = seen != null ? count - seen : 0;
   const lastN = turns.length ? turns[turns.length - 1].n : -1;
   const shownThinking = thinking !== "hidden";
+  const agent = who.assistant ?? answer.session?.agent ?? null;
   const body = (
     <>
       {!turns.length && <p className="muted">{empty}</p>}
       {answer.total != null && answer.total > (answer.events || []).length && (
         <p className="muted small">{`The newest ${(answer.events || []).length} of its ${answer.total} events.`}</p>
       )}
-      {ordered.map(({ n, evs, info, parts }) => (
+      {ordered.map(({ n, evs, info, parts }) => {
+        // (a resident's turn: its words under its name once, the owner's messages it answers read from the batch)
+        const asked = new Set(parts.flatMap((p) => p.kind === "said" && p.role === "user" ? (batchOf(p.text)?.ids ?? []) : []));
+        let named = false;
+        return (
         <div key={n} className="transcript-turn" data-turn={n}>
           <div className="transcript-body">
             {raw ? <pre className="transcript-code" data-raw>{JSON.stringify(evs, null, 2)}</pre> : parts.map((p) => {
               if (p.kind === "said") {
                 const batch = p.role === "user" && !p.meta ? batchOf(p.text) : null;
                 if (batch) return <BatchLine key={p.key} b={batch} text={p.text} you={who.user ?? "you"} links={links} />;
-                const label = p.meta ? "the harness, in the user's name" : who[p.role] ?? (p.role === "user" ? "user" : null);
+                if (p.reply && !p.meta) {
+                  const name = named ? null : agent;
+                  named = true;
+                  return <ReplyView key={`${p.key}:${expand}`} r={p.reply} who={name} asked={asked} messages={messages}
+                    open={expand} links={links} />;
+                }
+                const label = p.meta ? "the harness, in the user's name" : who[p.role] ?? (p.role === "user" ? "user"
+                  : p.role === "assistant" && chat && !named ? agent : null);
+                if (p.role === "assistant" && !p.meta) named = true;
                 return (
                   <Fragment key={p.key}>
                     {label && <div className="transcript-who">{label}</div>}
@@ -320,7 +351,8 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
           </div>
           {margin.length > 0 && <Margin t={info} show={margin} last={n === lastN} running={running} />}
         </div>
-      ))}
+        );
+      })}
       {chat && waits.map((w) => (
         <div key={w.id} className="transcript-turn transcript-waiting" data-waiting={w.id}>
           <div className="transcript-body">
@@ -362,20 +394,20 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
 
 /** A resident's turn as the harness gave it (ergostat/resident/batch.py `text`): its number, why it woke, the owner's
  *  messages in it, the items it is given and those with something new. */
-export interface Batch { turn: number; why: string; messages: string[]; events: number; items: number; fresh: string[] }
+export interface Batch { turn: number; why: string; messages: string[]; ids: string[]; events: number; items: number; fresh: string[] }
 
 /** The harness's turn prompt read back (none: a user's words of any other kind). */
 export function batchOf(text: string): Batch | null {
   const m = /^Turn (\d+) of \S+ \(woken by: ([^)]*)\)\./.exec(text || "");
   if (!m) return null;
   const lines = text.split("\n");
-  const messages: string[] = [], fresh: string[] = [];
+  const messages: string[] = [], ids: string[] = [], fresh: string[] = [];
   let part = "", events = 0, items = 0;
   for (const l of lines) {
     if (l.startsWith("## ")) { part = l; const n = /^## Items you are responsible for: (\d+)/.exec(l); if (n) items = Number(n[1]); continue; }
     if (part.startsWith("## From the owner")) {
-      const w = /^- \S+ from .*? at \S+: (.*)$/.exec(l);          // (- ID from WHO at HH:MM:SS: WORDS)
-      if (w) messages.push(w[1]);
+      const w = /^- (\S+) from .*? at \S+: (.*)$/.exec(l);        // (- ID from WHO at HH:MM:SS: WORDS)
+      if (w) { ids.push(w[1]); messages.push(w[2]); }
     } else if (part.startsWith("## Items")) {
       const id = /^- (\S+) \[/.exec(l);
       if (id && / NEW to you/.test(l)) fresh.push(id[1]);
@@ -387,7 +419,7 @@ export function batchOf(text: string): Batch | null {
       }
     } else if (part.startsWith("## Also happened") && l.startsWith("- ")) events++;
   }
-  return { turn: Number(m[1]), why: m[2], messages, events, items, fresh };
+  return { turn: Number(m[1]), why: m[2], messages, ids, events, items, fresh };
 }
 
 /** The harness's turn prompt folded to one line (the owner's, 2026-12-04: the batch is context, the owner's words and
@@ -410,6 +442,72 @@ function BatchLine({ b, text, you, links }: { b: Batch; text: string; you: strin
           <Said text={m} links={links} />
         </Fragment>
       ))}
+    </div>
+  );
+}
+
+/** A status's `is` in words: done (now its state), waiting on whom, declined. */
+function isWords(l: ReplyLine): string {
+  if (l.is === "waiting") return l.on ? `waiting on ${l.on}` : "waiting";
+  if (l.is === "done") return l.state ? `done, now ${l.state}` : "done";
+  return l.is || "";
+}
+
+/** A claim's verdict as a word: contradicted in red with its word (invariant 13: red only with the word), the others
+ *  in ink (verified) or grey (unchecked; made: not checked yet). */
+function Verdict({ l }: { l: ReplyLine }) {
+  if (!l.verdict) return null;
+  const word = l.verdict === "made" ? "checking" : l.verdict;
+  const cls = l.verdict === "contradicted" ? "lvl-error" : l.verdict === "verified" ? undefined : "muted";
+  return <span className={`transcript-verdict${cls ? ` ${cls}` : ""}`} data-verdict={l.verdict}>
+    {l.claim ? <ItemLink id={l.claim}>{word}</ItemLink> : word}</span>;
+}
+
+/** A resident's reply (C18, the owner's 2026-12-04: "I don't want to read JSON"): its words as said; each answer to
+ *  the owner its words, as the reply to the message it names; each status one line (the item, what it is, what it
+ *  says, the claim's verdict); an ask the question it put; the lines as written a click away ("show raw"). */
+function ReplyView({ r, who, asked, messages, open, links }: {
+  r: Reply; who: string | null; asked: Set<string>; messages: Map<string, string>; open: boolean; links: boolean;
+}) {
+  const [raw, setRaw] = useState(open);
+  const sep = <span className="muted" aria-hidden> · </span>;
+  return (
+    <div className="transcript-reply" data-reply>
+      {who && <div className="transcript-who" data-who>{who}</div>}
+      {r.prose.trim() && <Said text={r.prose} links={links} />}
+      {r.lines.map((l, i) => {
+        if (l.kind === "answer") {
+          const to = l.message && !asked.has(l.message) ? messages.get(l.message) : undefined;
+          return (
+            <div key={i} className="transcript-answer" data-answer={l.message || ""}>
+              {to != null && <p className="muted small">{`answering your “${to.length > 80 ? `${to.slice(0, 80)}…` : to}”`}</p>}
+              <Said text={l.says || ""} links={links} />
+            </div>
+          );
+        }
+        if (l.kind === "status") return (
+          <div key={i} className="transcript-status small" data-status={l.item} data-is={l.is}>
+            {links ? <ItemLink id={l.item} /> : l.item}{sep}<span>{isWords(l)}</span>
+            {l.says && <>{sep}<span className="transcript-status-says"><Linked text={l.says} links={links} /></span></>}
+            {l.verdict && <>{sep}<Verdict l={l} /></>}
+          </div>
+        );
+        if (l.kind === "ask") return (
+          <div key={i} className="transcript-status small" data-ask={l.item || ""}>
+            {l.item && <>{links ? <ItemLink id={l.item} /> : l.item}{sep}</>}<span>asks you</span>{sep}
+            <span className="transcript-status-says"><Linked text={l.question || ""} links={links} /></span>
+          </div>
+        );
+        return (
+          <div key={i} className="transcript-status small" data-claim-line>
+            <span>claims</span>{sep}<span className="transcript-status-says"><Linked text={l.says || ""} links={links} /></span>
+          </div>
+        );
+      })}
+      <button type="button" className="transcript-fold" aria-expanded={raw} data-show-raw onClick={() => setRaw(!raw)}>
+        {`${raw ? "▾ hide raw" : "▸ show raw"} (${r.lines.length} line${r.lines.length === 1 ? "" : "s"})`}
+      </button>
+      {raw && <pre className="transcript-code" data-reply-raw>{r.lines.map((l) => l.raw).join("\n")}</pre>}
     </div>
   );
 }
@@ -439,8 +537,10 @@ export function aboutOf(word: string, value: string | undefined): string | null 
 export const Previewing = createContext(false);
 
 /** C18's box (`send:`): the owner's words, sent as a message about what the page is of (POST /api/message: an
- *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). A plain
- *  textarea and a Send button; Cmd or Ctrl+Enter sends; under it, what the write answered. */
+ *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). One
+ *  hairline-framed box the conversation's width: the textarea, two lines growing with the words to eight, and under
+ *  them inside the frame "⌘↵ sends" (grey) and Send at the right; the accent only on focus. Cmd or Ctrl+Enter sends;
+ *  under it, what the write answered. */
 export function SendBox({ about, placeholder, running, when, onSent }: {
   about: string | null; placeholder?: string; running: boolean; when?: "running" | "always"; onSent: () => void;
 }) {
@@ -448,6 +548,13 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
   const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const preview = useContext(Previewing);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {                              // grows with its words, two lines to eight (then it scrolls)
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   if (isPublic() || !about) return null;
   if (when !== "always" && !running) {
     return <p className="muted small transcript-send-off" data-send-off>Its session is not running: a message sent now waits for its next run.</p>;
@@ -468,13 +575,17 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
     }
   };
   return (
-    <div className="message-box transcript-send" data-send>
-      <textarea rows={2} value={text} disabled={preview} placeholder={placeholder || "Say something"} aria-label={placeholder || "Say something"}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-      <div className="row">
-        <span className="muted small" data-send-preview={preview || undefined}>{preview ? "Sending is off in a preview." : "⌘↵ sends"}</span>
-        <Button onClick={() => void send()} disabled={preview || busy || !text.trim()}>Send</Button>
+    <div className={`transcript-send${preview ? " transcript-send-preview" : ""}`} data-send>
+      <div className="transcript-send-box">
+        <textarea ref={area} rows={2} value={text} disabled={preview} placeholder={placeholder || "Say something"}
+          aria-label={placeholder || "Say something"}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+        <div className="transcript-send-foot">
+          <span className="transcript-send-hint" data-send-preview={preview || undefined}>
+            {preview ? "Sending is off in a preview." : busy ? "Sending…" : "⌘↵ sends"}</span>
+          <Button onClick={() => void send()} disabled={preview || busy || !text.trim()}>Send</Button>
+        </div>
       </div>
       {said && <p className={said.ok ? "muted small" : "small lvl-error"} data-sent>{said.words}</p>}
     </div>
