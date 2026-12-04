@@ -85,7 +85,8 @@ def test_a_goal_that_stays_off_wakes_its_designer_which_leaves_a_better_design(t
         assert all(s["by"] == "designer-ai" and s["rung"] == "ai" for s in steps), steps
         assert steps[-1]["move"]["op"] == "add-integral" and steps[-1]["verdict"] == "better", steps[-1]
         assert "integral" in steps[-1]["why"]
-        # its session held the goal and said what it left, waiting on the owner; nothing adopted, the model unchanged
+        # its session held the goal and said what it left (done: no question in the Inbox, nothing to approve);
+        # nothing adopted, the model unchanged
         it = wait_for(lambda: (x := its.one(p.events, p.model.spec, "ergostat.goal/queue-short")) and x, 10)
         assert it is not None
         assert not p.events.query(n=None, type="ergostat.loop-design.adopted")
@@ -94,5 +95,12 @@ def test_a_goal_that_stays_off_wakes_its_designer_which_leaves_a_better_design(t
         assert turns and "ergostat.goal/queue-short [" in turns[0]["text"]
         assert wait_for(lambda: [x for x in p.events.query(n=None, type="session.started")
                                  if str(x["item"]).startswith("session/designer-")], 10)
+        ran = wait_for(lambda: [x for x in p.events.query(n=None, type="agent.ran") if x["item"] == "designer"], 10)
+        assert ran and ran[0]["data"].get("item") == "ergostat.goal/queue-short"     # the run names the goal it held
+        assert not p.events.query(n=None, type="ergostat.inbox.asked")
+        assert not [x for x in p.events.query(n=None, type="agent.refused") if x["item"] == "designer"]
+        # the design keeps the model's own sensor (a program's reading, every 2 s), never a person's by hand
+        y0 = (root / "loop-designs" / "queue-short-1.loop-design.yaml").read_text()
+        assert "sim/world.py read" in y0 and "manual" not in y0
     finally:
         e.close()

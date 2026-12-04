@@ -6997,7 +6997,11 @@ refuses another name (`bad-value`) and says such a block with no `out:` *drafts 
 visible effect*. A block with no `out:` whose `emits:` move a projection's items between two states one stock's
 sensor counts together (a fan-in rule's `change.gathered`) is said as that (`moves-within-stock`). Goals' words and
 on-delays (`goal.stuck`, `goal.acting`, `goal.delayed`) are recorded when the goals' state is looked at; when a block
-wakes on one of them, the engine looks every 5 s itself, so they come with no page open.
+wakes on one of them, the engine looks every 5 s itself, so they come with no page open. A design started from the
+model's loop keeps the stock's own sensor (a program's reading drawn as a program's, not a person's by hand) and the
+flows' declared rates. A resident run whose turn held one item names it as the run's `item`; a resident's reply
+lines that start with `{` but are not JSON (a tool's answer quoted across lines) are its words, never refused; and
+`on: {emits: []}` says its runs print no events (no *trigger-no-emits*).
 
 #### Operating states
 

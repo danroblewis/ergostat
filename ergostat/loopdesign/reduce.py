@@ -57,6 +57,23 @@ def block_yaml(b) -> dict:
     return out
 
 
+def sensor_yaml(spec, stock: str) -> dict:
+    """The model's own sensor on a stock as the design keeps it (so its drawing says its rung: a program's reading
+    ``every 2s``, not a person's), or read by hand when the model has none the design can say. The test never runs
+    it: it reads the simulated stock (through ``reality``'s lag)."""
+    t = spec.measured("stock").get(stock)
+    xs = [x for x in (t.sensors.values() if t else []) if x.measured or x.manual]
+    x = xs[0] if xs else None
+    if x is None or x.manual:
+        return {"manual": True}
+    when = {"every": human(x.every)} if x.every else {"cron": x.cron} if x.cron else {}
+    if x.run and not x.builtin:
+        return _plain({"run": x.run, **when})
+    if x.items:
+        return _plain({"items": dict(x.items), **when})
+    return {"manual": True}
+
+
 def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[dict, list[str]]:
     """The canonical loop for a goal on a stock: a proportional controller, a valve (a person by default), the
     process (the stock), the sensor; its inputs at their declared rates. (design, notes)"""
@@ -122,7 +139,7 @@ def canonical(name: str, spec, goal: str, valve_kind: str = "person") -> tuple[d
         raise DesignError("--valve: person, ai or program")
     d = {TOP: name,
          "stocks": {s.name: _plain({"unit": s.unit or "items", "initial": s.initial if s.initial is not None else 0,
-                                    "sensor": {"manual": True}, **({"description": s.description} if s.description else {})})},
+                                    "sensor": sensor_yaml(spec, s.name), **({"description": s.description} if s.description else {})})},
          "flows": flows,
          **({"parameters": extra_params} if extra_params else {}),
          "goals": {goal: _plain({"stock": s.name, "hold": f"{op} {r:g}", "tolerance": g.tolerance or 0,

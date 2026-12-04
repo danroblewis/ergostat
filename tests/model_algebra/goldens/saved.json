@@ -10384,6 +10384,37 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query"
+   ],
+   "page": "goal",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "step",
+     "said",
+     "by",
+     "rung",
+     "verdict"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > written"

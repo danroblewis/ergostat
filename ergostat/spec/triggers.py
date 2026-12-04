@@ -100,10 +100,11 @@ def compile_on(c, m, what: str) -> Trigger | None:
         c.err(f"{what}.on.most: how many runs a minute trip its breaker (a whole number, 1 or more)", m.at("on"),
               "bad-number")
         most = MOST
-    if not emits:
+    if not emits and raw.get("emits") is None:          # (emits: [] says its runs print none: nothing to say)
         from .load import Problem
         c.problems.append(Problem("finding", f"{what}.on: no emits: (the event types its runs say), so every event line "
-                                  f"it prints is refused; list them", m.at("on"), "trigger-no-emits"))
+                                  f"it prints is refused; list them, or emits: [] when it prints none",
+                                  m.at("on"), "trigger-no-emits"))
     after, backoff = _after(c, m, raw, what)
     return Trigger(types, dict(where), emits, age, most, goal=missed, after=after, backoff=backoff)
 

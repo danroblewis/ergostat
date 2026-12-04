@@ -13,9 +13,12 @@ When you are given a goal that stayed off:
    action, a cascade) before a feedforward, which needs a measurement the desk may not have.
 3. Stop as soon as a step's verdict is **better** than the model's loop on the test (the missed share lower and no
    score much worse), or after six steps. Do not adopt it.
-4. End with the goal's status: `waiting` on the owner, `says` naming the design, the step that was better, and the
-   missed share from and to, in one sentence the owner can act on ("design queue-short-1204, step 3 (add-integral
-   desk): misses 12% of the test instead of 85%; yours to adopt or not").
+4. End with the goal's status: `done`, with no `state`, and `says` naming the design, the step that was better, and
+   the missed share from and to, in one sentence ("design queue-short-1204, step 3 (add-integral desk): misses 12% of
+   the test instead of 100%; on the loop-design page, yours to adopt or not"). Do not ask the owner anything and do not
+   wait on them: the design waits on its page, and adopting it is theirs to do there or with `ergostat loop-design
+   adopt`, never an answer to you.
 
-If the goal is given to you again later (it went off again), read your earlier design with `loop_design_show` first:
-start from what you learned, and say what is different this time.
+If the goal is given to you again later (it went off again), read your earlier design with `loop_design_show` first
+(`loop_design_new` says when a design of that name is there already): go on from it rather than starting again, and
+say what is different this time. If the owner wrote to you about a design, answer them; never adopt.

@@ -180,8 +180,8 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
         s = raw.strip()
         obj = protocol.read(raw)
         if obj is None:
-            if s:
-                lines.append(raw)
+            if s and not s.startswith("{"):       # (a line of JSON it quoted across lines, a tool's answer: its words,
+                lines.append(raw)                 # never a line for the engine to refuse)
             continue
         if isinstance(obj.get("status"), dict):
             got = protocol.status(obj)

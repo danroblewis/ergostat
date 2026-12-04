@@ -162,8 +162,10 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
 
 Two ideas joined: a resident bound to a **goal**, and the loop-design tools. When the goal stays off past its
 on-delay (`goal.delayed`), its session wakes, starts a design from the model's own loop, takes moves one at a time
-(each already tried on the design's test) until one is **better**, and leaves the design for the owner, waiting on
-them. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
+(each already tried on the design's test) until one is **better**, and leaves the design on its page (and on the
+goal's, *Its loop designs*), its item done: it asks nothing in the Inbox, since adopting is the owner's to do or not,
+never an answer to it. The design keeps the model's own sensor and declared rates, so its test is the model's world
+as the model says it is. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
 changes. A goal that goes off again next week goes back to the same session, which reads its earlier design first.
 
 ```yaml
@@ -175,7 +177,7 @@ designer:
     items: {projection: ergostat.goal, states: [correcting, stuck]}
     sessions: {by: item, most: 2}
     turns-an-hour: 6
-  on: {event: goal.delayed}
+  on: {event: goal.delayed, emits: []}
   drafts: [loop-design]          # loop_design_new, next, step, expand, back, show, list, play
   tools: []
 ```

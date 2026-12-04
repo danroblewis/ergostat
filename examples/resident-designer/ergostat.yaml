@@ -7,7 +7,7 @@ purpose: Keep the review queue short; when it stays long, have a designer draft 
 agents:
   world:
     kind: program
-    description: "the desk's world, simulated: items arriving, the reviewers serving what they are asked (sim/world.py)"
+    description: "the desk's world, simulated in real time: items arriving, the reviewers serving what they are asked (sim/world.py)"
   designer-ai:
     kind: ai
     model: haiku
@@ -16,12 +16,12 @@ agents:
 stocks:
   queue:
     unit: items
-    initial: 4
+    initial: 14
     description: items waiting for review
     sensor: {run: python3 sim/world.py read, every: 2s}
 
 flows:
-  arrivals: {to: queue, rate: 4, description: "items arriving for review, about 4 an hour (a disturbance)"}
+  arrivals: {to: queue, rate: 36, description: "items arriving for review, about 36 an hour (a disturbance: no valve controls it)"}
   served: {from: queue, description: "items reviewed (the reviewers' valve)"}
 
 goals:
@@ -33,23 +33,17 @@ goals:
     description: at most 10 waiting
 
 blocks:
-  arrive:
-    type: program
-    agent: world
-    description: "the world, not a valve: items arrive (one every 2 s here: the demo's hour is compressed)"
-    run: python3 sim/world.py arrive
-    every: 2s
   desk:
     type: proportional
     goal: queue-short
-    gain: 2
-    max: 30
+    gain: 12
+    max: 120
     out: block.reviewer
-    description: asks for more reviewing the further the queue is over 10
+    description: "asks for 12 items an hour of reviewing for each item over 10: alone, it leaves the queue at 13 (36 an hour arrive)"
   reviewer:
     type: program
     agent: world
-    description: "the reviewers (the valve): they review at the rate the desk asks, but at most a little (sim/world.py)"
+    description: "the reviewers (the valve): they review at the rate the desk asks (sim/world.py), and print how many they served"
     run: python3 sim/world.py serve
     out: flow.served
 

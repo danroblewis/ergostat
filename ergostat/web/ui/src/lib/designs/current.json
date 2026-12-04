@@ -3046,6 +3046,49 @@
      }
     },
     {
+     "id": "designs",
+     "name": "Its loop designs",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "loops drafted for this goal on a fixed test, by you or a designer agent; nothing in the model changes until you adopt one",
+     "query": {
+      "model": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "design",
+        "format": "link",
+        "to": "item",
+        "text": "{name}"
+       },
+       {
+        "name": "step",
+        "format": "number"
+       },
+       {
+        "name": "said",
+        "title": "its newest step"
+       },
+       {
+        "name": "by"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "verdict",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "empty": "No loop design for this goal: ergostat loop-design new NAME --goal GOAL starts one."
+     }
+    },
+    {
      "id": "items",
      "name": "4  Look closer: its items",
      "size": "full",

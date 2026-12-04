@@ -389,7 +389,7 @@ export function stopsOf(rows: any[] | undefined, mark: RowDraw["mark"]): Record<
 export type Pick = (part: string) => void;
 
 export type RowDraw = { values?: "live" | "none"; live?: boolean; mark?: boolean | { part: string; says?: string } | { stops: "off" };
-  notes?: "stuck" | boolean };
+  notes?: "stuck" | boolean; empty?: string };
 
 const RB = { W: 56, H: 44, SLOT: 104, SUM: 24, Y: 96, LOW: 206 };
 const RUNG: Record<string, string> = { ai: "AI", "narrow-ai": "narrow AI", person: "person", decision: "decision", program: "program", rule: "rule" };
@@ -873,7 +873,7 @@ export function LoopNotes({ rows }: { rows: any[] }) {
  *  with `notes`, one line under it: where it is stuck, or what it is doing. */
 export function LoopRows({ rows, draw = {}, compact = false, system = "", pick, chosen }: { rows: any[]; draw?: RowDraw; compact?: boolean;
   system?: string; pick?: Pick; chosen?: string | null }) {
-  if (!rows.length) return <p className="muted small lr-empty">No loop yet: {system || "this system"} has no goal written.</p>;
+  if (!rows.length) return <p className="muted small lr-empty">{draw.empty || `No loop yet: ${system || "this system"} has no goal written.`}</p>;
   return (
     <div className="lr-rows">
       {rows.map((r) => (

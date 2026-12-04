@@ -1,17 +1,50 @@
 {
- "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. Given the goal that stayed off, the designer starts a design from the model's loop, puts its parts back, adds integral action (better on the test) and leaves the design for the owner.",
+ "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. Given the goal that stayed off, the designer starts a design from the model's loop, puts its parts back, adds slow integral action (better on the test) and leaves the design for the owner.",
  "context_step": 1500,
  "cost_step": 0.0,
  "rules": {
   "correcting": {
    "acts": [
-    {"act": "loop_design_new", "args": {"name": "{key}-1", "goal": "{key}", "reduce": true}},
-    {"act": "loop_design_next", "args": {"name": "{key}-1"}},
-    {"act": "loop_design_step", "args": {"name": "{key}-1", "move": "add-integral", "args": ["desk"], "why": "P alone leaves an offset under the steady load; integral action removes it"}},
-    {"act": "loop_design_play", "args": {"name": "{key}-1"}}
+    {
+     "act": "loop_design_new",
+     "args": {
+      "name": "{key}-1",
+      "goal": "{key}",
+      "reduce": true
+     }
+    },
+    {
+     "act": "loop_design_next",
+     "args": {
+      "name": "{key}-1"
+     }
+    },
+    {
+     "act": "loop_design_step",
+     "args": {
+      "name": "{key}-1",
+      "move": "add-integral",
+      "args": [
+       "desk",
+       "ti=2h"
+      ],
+      "why": "P alone leaves an offset under the steady arrivals; slow integral action removes it without swinging"
+     }
+    },
+    {
+     "act": "loop_design_play",
+     "args": {
+      "name": "{key}-1"
+     }
+    }
    ],
-   "status": {"is": "waiting", "on": "the owner", "says": "design {key}-1, step 1 (add-integral desk) is better on the test; yours to adopt or not"}
+   "status": {
+    "is": "done",
+    "says": "design {key}-1, step 1 (add-integral desk, ti=2h) is better on the test: it is on the loop-design page, yours to adopt or not; nothing in the model or the world changed"
+   }
   },
-  "stuck": {"same_as": "correcting"}
+  "stuck": {
+   "same_as": "correcting"
+  }
  }
 }
