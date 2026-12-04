@@ -431,6 +431,11 @@ def quantity_drafts(m: dict, spec) -> list[dict]:
 
 # ---- loops
 
+def _window(rec, fam) -> float:
+    from .dyninfer.loops import window
+    return window(rec, fam)
+
+
 def regular(rec, fam: tuple, period: float) -> bool:
     """A controller deciding on a schedule (a program's): most gaps between its records within a tenth of a whole
     number of its periods (one that records only when it acts skips periods, never shifts them)."""
@@ -615,6 +620,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                         "valve_types": [[list(k), signs[v]] for v in lp.get("valves") or [] if v in flow_names
                                         for k in (m["flows"][v].get("fams") or {})],
                         "lag_s": float(lp.get("sensor_lag") or 0.0), "sign": lp["sign"], "period_s": period,
+                        "window_s": round(_window(rec, fam), 4),      # (its valves' events after a record: its action)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
                         **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
                         "records": fm.get("records")}}

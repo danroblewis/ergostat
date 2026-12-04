@@ -6,7 +6,7 @@ as its fit said.
 The change carries ``loop`` (``dyndraft.loop_drafts``): the controller's family (its records), its valves' kinds of
 event and each one's effect on what it senses, the sensed stock, its lag, and the line its decisions followed before
 the change was made, ``action = a + b·level``. On each of its records since (at most ``MOST``): the level the stock's
-own sensor read at the lag before it, and its action, the valve events within ``WINDOW`` after it, signed. The fit is
+own sensor read at the lag before it, and its action, the valve events within its ``window`` after it, signed. The fit is
 then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
 level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
 with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
@@ -25,6 +25,17 @@ LEAST = 12             # held-out decisions before a verdict
 GIVE_UP = 48           # ... and before a failure
 PASS = 0.1             # the held-out skill a loop passes at
 MOST = 2000            # records read at most
+TIE = 1e-3             # (s) the level a record read: just before the record's own instant (dyninfer's loops.TIE)
+
+
+def window(loop: dict) -> float:
+    """How long after a record its valves' events are its action: the window the fit was made with (``window_s``,
+    dyninfer's on the record's own clock), else ``WINDOW`` and at most a tenth of its period (a dispatcher deciding
+    every 6 s: the next decision's starts are not this one's)."""
+    if loop.get("window_s"):
+        return float(loop["window_s"])
+    p = float(loop.get("period_s") or 0.0)
+    return min(WINDOW, p / 10) if p > 0 else WINDOW
 
 
 def _series(spec, stock: str) -> str | None:
@@ -45,10 +56,11 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     if ser is None:
         return {"n": 0, "skill": None, "why": f"stock {loop.get('sensor')} has no sensor in the model"}
     lag = float(loop.get("lag_s") or 0.0)
+    win = window(loop)
     recs = p.events.query(n=MOST, source=fam[0], type=fam[1], since=since, until=until) or []
     marks = []
     for (f, sign) in loop.get("valve_types") or []:
-        for e in p.events.query(n=MOST * 4, source=f[0], type=f[1], since=since, until=until + WINDOW) or []:
+        for e in p.events.query(n=MOST * 4, source=f[0], type=f[1], since=since, until=until + win) or []:
             marks.append((float(e["time"]), float(sign)))
     marks.sort()
     ts = [t for t, _ in marks]
@@ -58,10 +70,10 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     xs, ys = [], []
     for e in recs:
         t = float(e["time"])
-        i = bisect_right(pt, t - lag)
+        i = bisect_right(pt, t - lag - TIE)          # (what it read: before the moves stamped with its record)
         if not i:
             continue
-        lo, hi = bisect_left(ts, t), bisect_right(ts, t + WINDOW)
+        lo, hi = bisect_left(ts, t), bisect_right(ts, t + win)
         xs.append(pts[i - 1][1])
         ys.append(sum(s for _, s in marks[lo:hi]))
     n = len(xs)
