@@ -72,8 +72,8 @@ params:
   rung:
     type: rung
     default: program
-    choices: [program, ai]
-    description: who fills the answer block, for the diagram and the ladder; an ai rung needs prompt
+    choices: [ai, narrow-ai, decision, program, rule]
+    description: who fills the answer block, for the diagram and the ladder; ai and narrow-ai need prompt (narrow-ai, decision and rule are filled by an agent of that kind)
   prompt:
     type: path
     description: the answer block's prompt (a file), when its rung is ai
@@ -150,9 +150,17 @@ goals:
     auxiliary: oldest
     hold: "<= ${within:hours}"
     description: every item is answered within ${within}
+agents:
+  answerer:
+    if: ${rung:agent}
+    kind: ${rung}
+    description: fills the answer block, on the ${rung} rung
 blocks:
   answer:
-    type: ${rung}
+    type: ${rung:type}
+    agent:
+      if: ${rung:agent}
+      value: answerer
     goal: picked-up
     prompt: ${prompt}
     takes:

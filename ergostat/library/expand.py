@@ -173,6 +173,12 @@ def _num(x: float):
     return int(x) if float(x).is_integer() else round(x, 9)
 
 
+RUNGS = ("person", "ai", "narrow-ai", "decision", "program", "rule")   # a `rung` parameter's words: the ladder's
+RUNG_TYPE = {"person": "person", "ai": "ai", "narrow-ai": "ai", "decision": "program", "program": "program",
+             "rule": "program", "external": "external"}   # each rung's block type (``${rung:type}``); external: as before
+AGENT_RUNGS = ("narrow-ai", "decision", "rule")   # the rungs no type names: an agent of that kind (``${rung:agent}``)
+
+
 def apply(value, how: str | None, name: str = ""):
     if how == "arg":                      # --name VALUE, or nothing; a list, --name for each (a plural's s dropped)
         flag = "--" + name.rsplit(".", 1)[-1]
@@ -196,7 +202,11 @@ def apply(value, how: str | None, name: str = ""):
         return shlex.quote(value if isinstance(value, str) else json.dumps(value))
     if how == "json":
         return json.dumps(value)
-    raise ExpandError(f"${{...:{how}}}: known: hours, seconds, quote, json, arg")
+    if how in ("type", "agent"):          # a rung parameter's block type, and whether it needs an agent of its kind
+        if value not in RUNG_TYPE:
+            raise ExpandError(f"${{...:{how}}}: {value!r} is no rung ({', '.join(RUNGS)})")
+        return RUNG_TYPE[value] if how == "type" else value in AGENT_RUNGS
+    raise ExpandError(f"${{...:{how}}}: known: hours, seconds, quote, json, arg, type, agent")
 
 
 RUN_KEYS = ("run", "prompt", "ask")        # the texts whose ${...} the model may fill as the run starts (SPEC §7b)
@@ -415,8 +425,8 @@ def coerce(p: Param, v):
             raise ExpandError(f"{p.name}: {e}") from None
         return str(raw)
     if t == "rung":
-        if raw not in ("program", "ai", "person", "external"):
-            raise ExpandError(f"{p.name}: program, ai, person or external (not {raw!r})")
+        if raw not in RUNG_TYPE:
+            raise ExpandError(f"{p.name}: a rung, {', '.join(RUNGS)} (or external), not {raw!r}")
         return raw
     if t == "strings":
         raw = [raw] if isinstance(raw, str) else raw

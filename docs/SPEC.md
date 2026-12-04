@@ -299,7 +299,11 @@ that contains it, drawn whole on its own Overview, and shown as its own line in 
 
 - `${param}` is a parameter's value; a whole value that is one `${param}` takes it as it is (a number, a list).
   `${param:hours}` and `:seconds` give a duration as a number, `:quote` quotes it for the shell, `:json` writes it
-  as JSON, `:arg` writes `--param VALUE` (nothing when it is not given; for a list, the flag for each); and
+  as JSON, `:arg` writes `--param VALUE` (nothing when it is not given; for a list, the flag for each); a parameter
+  of type `rung` takes a rung (`person`, `ai`, `narrow-ai`, `decision`, `program`, `rule`; `external` still read), and
+  `${rung:type}` gives its block type (narrow-ai `ai`; decision and rule `program`) and `${rung:agent}` whether it
+  needs an agent of its kind (true for narrow-ai, decision and rule: the template declares one, `kind: ${rung}`, and
+  names it on the block, `agent: {if: "${rung:agent}", value: NAME}`); and
   `${param|text}` is `text` when the parameter is not given;
 - `${name}` is the instance's name, `${lib}` the programs the built-in templates run (below), `${python}` the
   Python ergostat runs on, `${here}` the template's own folder (for the scripts a private template keeps beside

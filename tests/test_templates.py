@@ -607,3 +607,38 @@ def test_where_names_a_fields_field_with_a_dot():
     it.fields = {"lease": {"back": "fix", "holder": None}, "a.b": 1}
     assert field_at(it.fields, "lease.back") == "fix" and field_at(it.fields, "a.b") == 1 and field_at(it.fields, "x.y") is None
     assert matches(it, {"lease.back": "fix"}) and not matches(it, {"lease.back": ["triage", "review"]})
+
+
+@pytest.mark.parametrize("rung,type_", [("person", "person"), ("ai", "ai"), ("narrow-ai", "ai"), ("decision", "program"),
+                                        ("program", "program"), ("rule", "program")])
+def test_a_rung_parameter_takes_the_ladders_words_and_gives_a_type_and_an_agent_of_that_kind(tmp_path, rung, type_):
+    """docs/proposals/block-type-names.md §5: ``rung`` takes a rung, not a block type; each expands to a type and, for
+    the rungs no type names (narrow-ai, decision, rule), an agent of that kind."""
+    from ergostat.spec.ir import block_rung
+    (tmp_path / "fix.md").write_text("Bring it back under.")
+    prompt = ", prompt: fix.md" if type_ in ("ai", "person") else ""
+    spec, ps = read(project(tmp_path, f"""
+        name: t
+        uses:
+          disk:
+            use: keep-under
+            with: {{limit: 80, rung: {rung}{"" if rung == "person" else prompt}}}
+          q:
+            use: respond-to
+            with: {{escalate: false, answer: ./a.sh{prompt}, rung: {"ai" if rung == "person" else rung}}}
+        """))
+    assert not [p for p in ps if p.level == "error"], ps
+    name = "disk-correct-by-hand" if rung == "person" else "disk-correct"
+    assert spec.blocks[name].type == type_ and block_rung(spec, name) == rung
+    if rung in ("narrow-ai", "decision", "rule"):
+        assert spec.agents[spec.blocks[name].agent].kind == rung
+        assert block_rung(spec, "q-answer") == rung and spec.blocks["q-answer"].type == type_
+    else:
+        assert spec.blocks[name].agent is None
+
+
+def test_a_rung_parameter_still_takes_external_and_refuses_a_word_that_is_no_rung(tmp_path):
+    from ergostat.library.expand import ExpandError, coerce
+    assert coerce(tp.Param("rung", "rung"), "external") == "external"
+    with pytest.raises(ExpandError, match="a rung, person, ai, narrow-ai, decision, program, rule"):
+        coerce(tp.Param("rung", "rung"), "robot")

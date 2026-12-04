@@ -134,7 +134,8 @@ uses:
 
 - **Control:** an on-off controller with hysteresis: off past `limit` (plus `tolerance`), the correction runs while
   it is off and stops at `until`. The gap is the deadband that keeps it from chattering; `max` bounds one run's move
-  (saturation). `rung: person` asks a person instead of running a command.
+  (saturation). `rung:` says who fills the correction, a rung: `person` asks a person instead of running a command;
+  `narrow-ai`, `decision` and `rule` put it on an agent of that kind.
 - **System dynamics:** one stock, the level, filled by whatever raises it (measured from its own rises: the
   disturbance) and drained by the correction: a first-order balancing loop.
 

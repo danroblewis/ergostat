@@ -52,7 +52,7 @@ params:
   rung:
     type: rung
     default: program
-    description: who fills the correction (program, ai or person); a person is asked, and reports with ergostat block NAME --done N
+    description: who fills the correction, a rung (person, ai, narrow-ai, decision, program or rule); a person is asked, and reports with ergostat block NAME --done N; narrow-ai, decision and rule are filled by an agent of that kind; ai and narrow-ai are given the prompt
   ask:
     default: The level is over its limit. Bring it back under, then report how much you took off.
     description: what a person is asked, when rung is person
@@ -86,10 +86,18 @@ goals:
     hold: "<= ${limit}"
     tolerance: ${tolerance}
     description: the level stays at or under ${limit} ${unit}
+agents:
+  corrector:
+    if: ${rung:agent}
+    kind: ${rung}
+    description: fills the correction, on the ${rung} rung
 blocks:
   correct:
     if: ${rung} != person
-    type: ${rung}
+    type: ${rung:type}
+    agent:
+      if: ${rung:agent}
+      value: corrector
     goal: under
     until: ${until}
     run: ${act}
