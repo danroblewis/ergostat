@@ -134,6 +134,74 @@ failed requests are printed at the end. The exit code is 0 when every step ran a
 bad shot name are refused with 2 before Chromium starts. Chromium gets no proxy for 127.0.0.1 and localhost; when
 `HTTPS_PROXY` is set, it is the proxy for every other host.
 
+## Replaying a recording
+
+Seeing what modelling does live takes the record's own time: the render farm (`examples/modelling3-farm`) needs half an
+hour or more before its control loop is written. `ergostat run --replay FILE` runs the whole engine on a virtual clock
+instead, with a recording's events in place of the daemons and collectors (which do not run), and stops when the
+recording ends:
+
+```sh
+# a recording: the farm's first hour, at once (farm_stream.py's --record), or any home's world events
+python3 examples/modelling3-farm/farm_stream.py --record 60 > /tmp/farm.jsonl
+ergostat -C SOMEWHERE event --recording > /tmp/live.jsonl          # every event of its record (--since 2h: the last two hours)
+
+# a copy of the model, its own home and its own VictoriaMetrics (never ~/.ergostat, never 127.0.0.1:8428)
+mkdir -p /tmp/farm-replay && cp examples/modelling3-farm/ergostat.yaml /tmp/farm-replay/
+victoria-metrics -storageDataPath=/tmp/farm-vm -retentionPeriod=100y -httpListenAddr=127.0.0.1:18429 &
+ERGOSTAT_HOME=/tmp/farm-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18429 \
+    ergostat -C /tmp/farm-replay run --replay /tmp/farm.jsonl          # --speed 10 instead; --after 30m; --for 20m
+
+# what modelling found and wrote, minute by minute of the record (a live run's home too, to set them side by side)
+ERGOSTAT_HOME=/tmp/farm-home python scripts/replay_timeline.py -C /tmp/farm-replay --source farm-feed
+```
+
+A recording is JSON lines in time order, `{"at": EPOCH, "event": TYPE, "source": NAME, "item": ID, "data": {...}}`
+(`source` and `item` optional). `ergostat event --recording` writes one from a record: the world's events, not
+ergostat's own and not those of the blocks the engine runs (a replay makes those again); `--source NAME` keeps one
+source. The replay runs in the foreground with no page (afterwards `ergostat web` on the same home shows what it made),
+and its run log ends with the speed it reached: `replay: 652 events recorded, 59.8 simulated minutes in 387s (9x)`.
+
+**The clock** (`ergostat/vclock.py`). The replay starts the command again in a fresh interpreter with
+`ERGOSTAT_VCLOCK` set, and ergostat's import installs the clock before anything reads the time: `time.time`,
+`time.monotonic`, `time.sleep`, every `threading.Condition` wait (so an `Event`'s, a `queue.Queue`'s, a `Timer`'s, a
+`Thread.join`'s) and `time.strftime` with no time all read it. `perf_counter` stays real: it measures how long work
+took and bounds searches by wall time.
+
+- `--fast` (the default) never waits. The engine's threads are counted; one is busy unless it waits on the clock. When
+  none is busy the clock jumps to the earliest deadline (the next recorded event, a block or sensor due, a trigger, a
+  heartbeat, the judge's hold-out windows, the change pipeline's shadow windows, a timeout) and wakes that one waiter
+  alone, then waits for quiet again, so a replay is one step at a time, in the same order each time.
+- `--speed X` runs X simulated seconds a real second instead: every sleep and wait lasts 1/X as long.
+- **Child processes** (the programs blocks and sensors run, as modelling's `${lib} modelling3 ...`) read the same
+  time: they inherit `ERGOSTAT_VCLOCK`, the path of a file holding the lead's clock (8 bytes, mapped), and ergostat's
+  import makes their `time.time` read it. A thread waiting on a child counts as busy (`vclock.child()` marks a loop that
+  polls one, as `stream.follow` does), so under `--fast` a child takes no simulated time and its timeout never runs out.
+- **VictoriaMetrics** gets the virtual timestamps (readings carry their time) and PromQL sensors are asked at the
+  virtual now. A recording far in the past needs a VictoriaMetrics with a long retention (`-retentionPeriod=100y`).
+- **Determinism.** `random` and `uuid.uuid4` are seeded (`--seed N`, default 1; each engine thread draws from a stream
+  of its own, named by what it runs, on what and when; a child's from the seed, its arguments and its start time) and
+  the replay runs with `PYTHONHASHSEED` pinned. Children still run side by side, as they do live, and those that read
+  what another writes in the same moment race as they do live: two replays write the same model, but a step can come
+  a pass (10 s) earlier in one than the other. `--serial` runs one child at a time, in the order of their command
+  lines, so the same recording, code, seed and folder give the same record event for event (the change ids hash the
+  model's path), about three times slower.
+- A thread that blocks outside the clock for good (a socket's `accept`, a kqueue) says so with `vclock.apart()`, or it
+  would look busy for ever. When nothing moves for 5 real seconds (`ERGOSTAT_VCLOCK_STALL`) while some thread is busy,
+  the run log says `vclock: stalled ...` with where each busy thread is, and the clock moves on anyway: that replay is
+  then no longer exact, and the place it names wants an `apart()` or a `child()`.
+
+**What replay cannot test**: real-time behaviour. A program that takes 20 s takes none (`--fast`) or its own real
+time against a clock X times faster (`--speed`); a timeout that only a slow program meets, a host asleep, a disk or a
+network slower than usual, two runs racing in wall time, and an engine restarted mid-run (a restart starts the
+replay again) do not happen. Neither do the daemons, journals, transcripts and remotes, which are the world's and not
+read; nor a block that collects from the world on a schedule (its events are in the recording, and it runs again in the
+replay: leave it out of the copy of the model). `datetime.now()` and non-Python programs read the real clock.
+
+**How fast**: as fast as the work. Under `--fast` the wall time is what the programs cost: modelling3's sensors read
+every 10 s, each a Python process, about a second of work a pass, so the farm replays at about 9 times real time (its
+hour in six and a half minutes, on a loaded machine); a model of cheap sensors replays an hour in seconds.
+
 ## Feature flags
 
 Work can land switched off. A change declares a flag in `ergostat/flags.json`:
