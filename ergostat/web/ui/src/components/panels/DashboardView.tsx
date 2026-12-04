@@ -41,7 +41,7 @@ export function sections(panels: PanelDef[]): Section[] {
 
 /** A page's head: a Document drawn with `crumbs:` (its name, its breadcrumbs). */
 const isHead = (d: PanelDef | undefined): boolean =>
-  !!d && d.panel === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
+  !!d && (d.panel ?? d.kind) === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
 
 export function DashboardView({ panels, every, refreshKey, tools, row, lead }: {
   panels: PanelDef[]; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef, i: number) => ReactNode;
