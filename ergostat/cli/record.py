@@ -50,6 +50,12 @@ def cmd_event(args) -> int:
             for x in caused:
                 print("  " + event_line(x))
         return 0
+    if getattr(args, "recording", False):                  # the world's events as a recording (ergostat/replay.py)
+        from ..replay import recording
+        since = time.time() - parse_duration(args.since, "--since") if args.since else None
+        for line in recording(p, [args.source] if args.source else None, since=since):
+            print(json.dumps(line, separators=(",", ":")))
+        return 0
     if args.follow:
         sys.stdout.reconfigure(line_buffering=True)        # each line as it comes, into a pipe too
     since = time.time() - parse_duration(args.since, "--since") if args.since else None

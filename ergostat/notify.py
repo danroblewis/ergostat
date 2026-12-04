@@ -51,6 +51,8 @@ class Board:
         self.watcher.start()
 
     def _follow(self) -> None:
+        from .vclock import apart
+        apart()                                         # (blocks on the kqueue: outside a replay's clock)
         flags = select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND | select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME
         while True:
             kq, fds = select.kqueue(), []

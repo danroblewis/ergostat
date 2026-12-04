@@ -26,6 +26,7 @@ from .objects import item_of
 from .observe import Observed
 from .proc import Process
 from .work import Hands
+from ..vclock import replaying
 
 SOURCE = "ergostat"
 TICK = 0.2
@@ -133,6 +134,8 @@ class Supervisor(Hands):
         used = {b.params["daemon"] for b in spec.blocks.values() if b.params.get("daemon")}
         used |= {STORE} if getattr(getattr(spec, "storage", None), "run", None) and STORE in spec.daemons else set()
         used = {n for n in used | {s.daemon for s in spec.sensors() if s.daemon} if mine(n)}
+        if replaying():                              # a replay's recording stands in for them (ergostat/replay.py)
+            used = set()
         want = {}                                    # a warm one: a process of its own per run held at once, NAME#i
         for n in used:
             d = spec.daemons[n]

@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable
 
 from .. import runner as old
+from .. import vclock
 
 BATCH = 500                 # the most lines taken in one batch
 GRACE = 2.0                 # seconds its file is still read once it ended, while what it started lives on
@@ -37,7 +38,7 @@ def follow(proc: subprocess.Popen, path, timeout: float | None, take: Callable[[
     killed, wait, partial, ended_at, left = False, FIRST, b"", None, False
     base = start or 0                                    # (where ``partial`` begins in the file)
     try:
-        with open(path, "rb") as f:
+        with vclock.child(), open(path, "rb") as f:     # (a replay's clock: the child takes no time)
             f.seek(base)
             while True:
                 if deadline is not None and not killed and time.monotonic() >= deadline:

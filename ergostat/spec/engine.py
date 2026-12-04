@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import aihold, mirror, store
+from .. import aihold, mirror, store, vclock
 from ..ladder import engine as ladder_engine
 from .. import runner as old
 from ..compute.worker import keeper
@@ -2521,6 +2521,8 @@ class Engine:
     def _journals(self) -> None:
         """The journal sensors this engine owns, followed on one thread (none started while it owns none: SPEC §6)."""
         spec = self.spec
+        if vclock.replaying():                                   # a replay's recording is the world (replay.py)
+            return
         mine = {sensor_name(s.of.name, s.name): s for s in spec.sensors()
                 if s.journal is not None and self.own(f"{s.of.kind}.{s.of.name}.{s.name}", spec)}
         if self.journals is None and mine:
@@ -2537,8 +2539,8 @@ class Engine:
 
     def _ingest(self) -> None:
         from .. import transcripts
-        if not self.leads():                                     # (the lead's alone: SPEC §9.8)
-            return
+        if not self.leads() or vclock.replaying():               # (the lead's alone: SPEC §9.8; a replay's recording
+            return                                               # is the world)
         if self.ingester is not None:
             self.ingester.spec = self.spec                       # (swapped: it reads the new model's projections)
             return
@@ -3315,7 +3317,8 @@ def number_in(text: str, parse: str | None) -> tuple[float | None, str]:
 
 
 def prometheus(url: str, promql: str, timeout: float, extra_label: str | None = None) -> tuple[float | None, str]:
-    q = urllib.parse.urlencode({"query": promql, **({"extra_label": extra_label} if extra_label else {})})
+    q = urllib.parse.urlencode({"query": promql, **({"extra_label": extra_label} if extra_label else {}),
+                                **({"time": f"{time.time():.3f}"} if vclock.installed() else {})})   # (a replay's now)
     try:
         with urllib.request.urlopen(f"{url.rstrip('/')}/api/v1/query?{q}", timeout=timeout) as r:  # noqa: S310
             body = json.loads(r.read().decode())

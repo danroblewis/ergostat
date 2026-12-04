@@ -217,6 +217,10 @@ def build() -> argparse.ArgumentParser:
     e.add_argument("--item", help="only events about this item")
     e.add_argument("--source", help="only events from this agent (or ergostat)")
     e.add_argument("--follow", "-f", action="store_true", help="keep printing as events arrive")
+    e.add_argument("--recording", action="store_true", help="the world's events (not ergostat's own, nor of the blocks "
+                                                            "it runs), as a recording for run --replay: JSON lines "
+                                                            "{at, event, source, item, data}; --since as asked (none: "
+                                                            "the whole record), --source to name the one source")
     e.add_argument("--runs", action="store_true", help="also each run's start and end (agent.started, agent.ran), left out by default")
     e.add_argument("--add", metavar="TYPE", help="record an event of this type (ticket.opened): what happened outside")
     e.add_argument("--data", metavar="JSON", help="with --add: its data, a JSON object (folded by the projection's fold: rules)")
@@ -362,6 +366,23 @@ def build() -> argparse.ArgumentParser:
                    help="print a launchd agent (macOS) or systemd user unit (or the one named) that keeps it running "
                         "across crashes and reboots, on the page's current port (--install installs it)")
     r.add_argument("--install", action="store_true", help="with --service: install and load it")
+    r.add_argument("--replay", metavar="FILE", help="replay a recording (JSON lines {at, event, source, item, data}: "
+                                                   "event --recording writes one) on a virtual clock from its first "
+                                                   "event, in place of the daemons and collectors, then stop "
+                                                   "(docs/DEVELOPMENT.md, Replaying a recording); in the foreground")
+    r.add_argument("--fast", action="store_true", help="with --replay: never wait, the clock jumps to whatever is due "
+                                                      "next (the default)")
+    r.add_argument("--speed", type=float, metavar="X", help="with --replay: X simulated seconds a real second instead")
+    r.add_argument("--seed", type=int, default=1, metavar="N", help="with --replay: the seed of every random choice "
+                                                                   "and of Python's hashes (default 1)")
+    r.add_argument("--serial", action="store_true", help="with --replay (fast): one child process at a time, in a fixed "
+                                                        "order, so the same recording, code and seed make the same "
+                                                        "record, not only the same model (slower: children otherwise "
+                                                        "run side by side, racing as they do live)")
+    r.add_argument("--after", metavar="DURATION", help="with --replay: run on this long (simulated) after the last "
+                                                      "event (default none)")
+    r.add_argument("--for", dest="for_", metavar="DURATION", help="with --replay: stop this long (simulated) after "
+                                                                  "the first event, if sooner")
     r.add_argument("--uninstall", action="store_true", help="with --service: unload and remove it")
     topic("projects", cmd_projects, "Every project on this machine, and which are running", named=False)
     cp = topic("compact", cmd_compact, "Roll items' old events up into snapshots (archived) and forget what is past keep: "

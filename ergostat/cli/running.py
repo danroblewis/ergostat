@@ -101,6 +101,21 @@ def _metrics_answer(p) -> bool:
 
 def cmd_run(args) -> int:
     from .. import runner
+    player = None
+    if getattr(args, "replay", None):
+        why = _replay_refused(args)
+        if why:
+            print(why, file=sys.stderr)
+            return 2
+        from .. import vclock
+        if not vclock.replaying():                      # first: the clock set up, and this run again on it
+            from ..replay import prepare
+            try:
+                prepare(args)                           # (does not return)
+            except (OSError, ValueError) as e:
+                print(f"--replay: {e}", file=sys.stderr)
+                return 2
+        args.foreground, args.no_web = True, True      # (the page: ergostat web on its home, once it has run)
     if args.foreground and os.environ.get("ERGOSTAT_LOCK_FD") and not args.stop:
         _wait_for_a_model_that_runs(args)
     p = _stand_in(args) if args.stop or (args.service and args.uninstall) else open_project(args)
@@ -188,7 +203,10 @@ def cmd_run(args) -> int:
         r.start()
         print(f"running {len(r.queues)} agents", flush=True)
     from ..remote import refresh as remote_refresh
-    remote_refresh.start(lambda: p)                     # remotes' models kept current: a new version reloads (SPEC §4c)
+    if getattr(args, "replay", None):                   # the recording in place of the daemons (ergostat/replay.py)
+        player = _player(p, args, say)
+    else:
+        remote_refresh.start(lambda: p)                 # remotes' models kept current: a new version reloads (SPEC §4c)
     started.set()
     from ..goodmodel import keep
 
@@ -203,6 +221,8 @@ def cmd_run(args) -> int:
     try:
         while not stopping:
             time.sleep(0.25)
+            if player is not None and player.done.is_set():
+                break
             wedged = getattr(r, "wedged", None)         # the engine's watchdog could not recover it in place
             if wedged:
                 print(f"the engine is wedged ({wedged}): restarting it (its runs are stopped)", flush=True)
@@ -271,6 +291,30 @@ def cmd_run(args) -> int:
     if kept:                                            # not started again after all: its calls fall back after GONE
         kept.remove()
     return 0
+
+
+def _replay_refused(args) -> str | None:
+    if args.fast and args.speed is not None:
+        return "--fast or --speed, not both"
+    if args.speed is not None and args.speed <= 0:
+        return "--speed is more than 0"
+    if args.stop or args.service:
+        return "--replay runs in the foreground: not with --stop or --service"
+    return None
+
+
+def _player(p, args, say):
+    from ..durations import parse_duration
+    from ..replay import Player, span
+    first, last, n = span(Path(args.replay))
+    after = parse_duration(args.after, "--after") if args.after else 0.0
+    until = first + parse_duration(args.for_, "--for") if args.for_ else None
+    say(f"replaying {n} events, {(last - first) / 60:.1f} simulated minutes from "
+        f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(first))}"
+        + (" as fast as it goes" if args.speed is None else f" at speed {args.speed:g}"))
+    player = Player(p, Path(args.replay), say, after=after, until=until)
+    player.start()
+    return player
 
 
 def _undo(p) -> None:

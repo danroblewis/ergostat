@@ -112,6 +112,8 @@ class Server:
         self.pointer.unlink(missing_ok=True)
 
     def _accept(self) -> None:
+        from ..vclock import apart
+        apart()                                                # (blocks in accept: outside a replay's clock)
         s = self.sock
         while not self.e.stop.is_set() and s is not None:
             try:
