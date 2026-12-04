@@ -137,6 +137,21 @@ real change to the query surface (a query binding, four model-query steps, a wri
 > from outside (its limit is the integral's `limits`); dragging wires on the diagram (moves are typed or picked, each
 > one the catalogue's).
 
+> **Round 5 (2026-12-04, before the owner's try at 6pm): polish; built as a prototype ahead of approval; the owner
+> decides.**
+>
+> - **A score that reads the controller's ask while the valve's source is empty**: *asks past empty* (`windup`), Σ
+>   max(0, u − v) dt while the stock the valve takes from is under 1. It decides a verdict only when every other judged
+>   score is the same, and a *worse* step it improves says so. On the review desk the clamp is now *better: the same on
+>   the test (missed 10%, was 10%), but it asks 29 items more than it can take while queue is empty (was 180 items)*;
+>   `back` after it, 29 → 2.6. Not shown where the valve fills from outside (the stockroom).
+> - **A band on the stockroom, tried and not made the walk** (its README says why, with the run's numbers): a
+>   proportional is a size, so a lone P under an `==` goal with a valve that only fills runs away; the test lowers an
+>   `==` setpoint by 40%; an `==` goal is off until back at its setpoint. Kept from it: `add-cascade on=process` under
+>   an `==` goal signs the outer correction by its error (the line's setpoint goes under its rest while the stock is over).
+> - The Blocks view's sampled sensor keeps room for `T = ...` (it overlapped `H(s) = e−sT`); the typed move's
+>   placeholder in any design's words; the spacing tokens on the typed line and number fields.
+
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
 Big-O. What is missing is a way to **experience designing** a control system: start from the canonical loop, see what
