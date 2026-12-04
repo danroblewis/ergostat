@@ -759,6 +759,26 @@ def steptest_kind() -> ItemKind:
                     "SPEC §12d)", finished=["dismissed", "finished", "abandoned"], lost=["dismissed", "abandoned"])
 
 
+LOOP_DESIGN = "ergostat.loop-design"   # the built-in projection: one loop designed step by step (ergostat/loopdesign/)
+LOOP_DESIGN_STATES = ["designing", "adopted", "abandoned"]
+
+
+def loop_design_kind() -> ItemKind:
+    """One loop design (``ergostat/loopdesign/``, docs/proposals/designing-loops-step-by-step.md): its key the design's
+    name, folded from its ``ergostat.loop-design.*`` events: started (step 0: the canonical loop for a goal, or the
+    model's own reduced), stepped (each step: the move, who made it and their rung, its epoch, its scores and its
+    verdict; ``steps`` holds a row a step), adopted, abandoned. Only ergostat writes one, on behalf of whoever made the
+    step. Its list and show pages are its own dashboards (``loop-designs``, ``loop-design``)."""
+    on = {f"{LOOP_DESIGN}.started": "designing", f"{LOOP_DESIGN}.stepped": "designing",
+          f"{LOOP_DESIGN}.adopted": "adopted", f"{LOOP_DESIGN}.abandoned": "abandoned"}
+    k = ItemKind(LOOP_DESIGN, f"{LOOP_DESIGN}/*", list(LOOP_DESIGN_STATES), on,
+                 ["goal", "from", "step", "epoch", "said", "by", "rung", "verdict_said", "best"], {}, None,
+                 "a loop designed step by step: each step tried on a fixed test, judged against the step before, with "
+                 "who made it and their rung (built in)", sealed=True, finished=["adopted", "abandoned"],
+                 lost=["abandoned"], fold={"steps": "append"}, bounds={"steps": 200})
+    return k
+
+
 FIT = "ergostat.fit"                 # the built-in projection: one model version's fit to the record over time (SPEC §12e)
 PARAMETER = "ergostat.parameter"     # the built-in projection: one parameter's estimate from the record over time (SPEC §12e)
 

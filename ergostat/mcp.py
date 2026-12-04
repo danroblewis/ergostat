@@ -302,6 +302,40 @@ TOOLS = [
      "removed and added, values moved, and the errors and findings it adds (a broken reference first); ok: false when "
      "it adds an error. Show the owner what it breaks before anyone runs fetch --update.",
      "inputSchema": _obj({"name": {"type": "string"}, "version": {"type": "string"}}, ["name"])},
+    # designing a loop step by step (ergostat/loopdesign/; the CLI's ergostat loop-design, the same verbs)
+    {"name": "loop_design_new", "description": "Start a loop design (simulation only: nothing in the model or the world "
+     "changes): step 0 is the canonical loop for a goal on a stock (a proportional controller, a valve, the process, "
+     "the sensor), or with reduce: true the model's own loop for the goal reduced to those, the rest put back one "
+     "step at a time by loop_design_expand. Returns its scores on its test in words. by: the agent you are, when the "
+     "model declares it under agents: (else the step is recorded as an AI agent's, undeclared).",
+     "inputSchema": _obj({"name": {"type": "string"}, "goal": {"type": "string"}, "reduce": {"type": "boolean"},
+                          "valve": {"type": "string", "description": "person, ai or program"},
+                          "stand_in": {"type": "boolean"}, "by": {"type": "string"}}, ["name", "goal"])},
+    {"name": "loop_design_list", "description": "The loop designs: each one's goal, steps, last step and its maker.",
+     "inputSchema": _obj({})},
+    {"name": "loop_design_show", "description": "A loop design at a step (newest: no step): its scores and the step "
+     "before's, in words and numbers, its notes (what the test assumes), its steps with who made each and their rung, "
+     "its YAML.", "inputSchema": _obj({"name": {"type": "string"}, "step": {"type": "integer"}}, ["name"])},
+    {"name": "loop_design_next", "description": "What could be done next to a loop design: each move of the catalogue "
+     "that applies, already tried on its test, with its scores and its verdict against now (design moves first, best "
+     "first; reality moves make the test harder). part: one block's moves.",
+     "inputSchema": _obj({"name": {"type": "string"}, "part": {"type": "string"}}, ["name"])},
+    {"name": "loop_design_step", "description": "Make one step of a loop design: move is one of tune (args "
+     "[\"desk.gain=8\"]), tune-simc, add-integral, add-limit, add-delay, use-onoff, remove, the reality moves "
+     "dead-time, most, ramp, sensor-lag, noise ([\"reviewer=15m\"]), or edit (yaml: the whole design). It is "
+     "compiled, tried on the test, judged against the step before and recorded with you as its maker; the answer "
+     "carries the scores and verdict the page shows. A worse step is recorded, never refused; one that does not "
+     "compile is refused and nothing is recorded. Say why.",
+     "inputSchema": _obj({"name": {"type": "string"}, "move": {"type": "string"},
+                          "args": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"},
+                          "yaml": {"type": "string"}, "by": {"type": "string"}}, ["name", "move"])},
+    {"name": "loop_design_back", "description": "A loop design as at step n, made a new step (nothing is deleted).",
+     "inputSchema": _obj({"name": {"type": "string"}, "n": {"type": "integer"}, "by": {"type": "string"}},
+                         ["name", "n"])},
+    {"name": "loop_design_expand", "description": "Put back the next part a reduced loop design left out, as a step.",
+     "inputSchema": _obj({"name": {"type": "string"}, "by": {"type": "string"}}, ["name"])},
+    {"name": "loop_design_play", "description": "Every step of a loop design so far, in words, with a text sketch of "
+     "the stock over the test at each.", "inputSchema": _obj({"name": {"type": "string"}}, ["name"])},
 ]
 
 
@@ -323,6 +357,8 @@ class Server:
         return Project(m)
 
     def call(self, name: str, a: dict) -> dict:
+        if name.startswith("loop_design_"):
+            return self.loop_design(name[len("loop_design_"):], a)
         if name == "check":
             from .spec import read
             path = mdl.find(self.root)
@@ -675,6 +711,43 @@ class Server:
                                   standins=bool(a.get("standins"))))
         except (au.AuthorError, KeyError, ValueError) as e:
             return {**_text(f"{type(e).__name__}: {e}" if not isinstance(e, au.AuthorError) else str(e)), "isError": True}
+
+    def loop_design(self, verb: str, a: dict) -> dict:
+        """The loop-design tools: the CLI's verbs (``loopdesign/record.py``), the maker derived from ``by`` (an agent
+        the model declares, else an AI agent, undeclared). No adopt: adopting adds roles to the model, the owner's or
+        the Supervisor's to do (invariant 3)."""
+        from . import loopdesign as L
+        p = self.project()
+        spec = p.model.spec
+        maker = L.maker_mcp(spec, a.get("by"))
+        name = str(a.get("name") or "")
+        try:
+            if verb == "new":
+                return _text(L.new(p, name, str(a.get("goal") or ""), maker, bool(a.get("reduce")),
+                                   str(a.get("valve") or "person"), bool(a.get("stand_in"))))
+            if verb == "list":
+                return _text(L.listing(p))
+            if verb == "show":
+                got = L.show(p, name, a.get("step"))
+                got.pop("run", None)
+                return _text(got)
+            if verb == "next":
+                got = L.next_moves(p, name, a.get("part") or None)
+                for r in got["rows"]:
+                    r.pop("scores", None)
+                return _text(got)
+            if verb == "step":
+                return _text(L.step(p, name, str(a.get("move") or ""), [str(x) for x in a.get("args") or []], maker,
+                                    str(a.get("why") or ""), a.get("yaml")))
+            if verb == "back":
+                return _text(L.back(p, name, int(a.get("n")), maker))
+            if verb == "expand":
+                return _text(L.expand(p, name, maker))
+            if verb == "play":
+                return _text(L.play(p, name))
+        except L.DesignError as e:
+            return {**_text(str(e)), "isError": True}
+        return {**_text(f"no tool loop_design_{verb}"), "isError": True}
 
     def handle(self, msg: dict) -> dict | None:
         mid, method = msg.get("id"), msg.get("method", "")

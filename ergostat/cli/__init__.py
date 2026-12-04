@@ -70,6 +70,8 @@ AI sessions and programs: where they work and what they may do
                  (to change the token: claude setup-token, set CLAUDE_CODE_OAUTH_TOKEN where ergostat runs, then resume)
 
 see it
+  loop-design    Design a loop step by step on a fixed test (simulation only): new NAME --goal G [--reduce],
+                 next NAME, step NAME MOVE [ARGS], show NAME, play NAME, back NAME N, expand NAME, auto NAME
   system         Draw a system (--blocks: each loop as a block diagram; --wiring: who talks to whom)
   loop           The feedback loops: what each holds, how far off, each part along it
   item           The items (instance/i-0a1, order/12): each one's projection, state and fields, folded from its events; --search WORDS
@@ -447,6 +449,8 @@ def build() -> argparse.ArgumentParser:
     worker_topic(sub, common)
     from .trying import register as trying_topics
     trying_topics(sub, common)
+    from .loopdesign import register as loop_design_topics
+    loop_design_topics(sub, common)
     return ap
 
 

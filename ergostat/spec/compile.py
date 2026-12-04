@@ -1891,6 +1891,8 @@ class Compiler:
         spec.items[LADDER] = ladder_kind()                   # built in: each role's moves down the ladder
         from .ir import STEPTEST, steptest_kind
         spec.items[STEPTEST] = steptest_kind()               # built in: each step test of a loop (SPEC §12d)
+        from .ir import LOOP_DESIGN, loop_design_kind
+        spec.items[LOOP_DESIGN] = loop_design_kind()         # built in: each loop designed step by step (loopdesign/)
         from .ir import FIT, PARAMETER, fit_kind, parameter_kind
         spec.items[FIT] = fit_kind()                         # built in: each model version's fit over time (SPEC §12e)
         spec.items[PARAMETER] = parameter_kind()             # built in: each parameter's estimate over time (SPEC §12e)

@@ -1,0 +1,112 @@
+"""The moves a loop design is changed by (ergostat/loopdesign/moves.py): each compiles with no error, wires itself, never
+collides with a name, and a reality move changes only reality:."""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+import yaml
+
+from ergostat.control import tuning
+from ergostat.loopdesign import file as F
+from ergostat.loopdesign import moves as M
+from ergostat.loopdesign import test as T
+
+CANON = yaml.safe_load("""\
+loop-design: tonight
+stocks:
+  queue: {unit: items, initial: 4, sensor: {manual: true}}
+flows:
+  arrivals: {to: queue, rate: 4}
+  served: {from: queue}
+goals:
+  queue-short: {stock: queue, hold: "<= 10", tolerance: 1}
+blocks:
+  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer}
+  reviewer: {type: person, ask: "Review the queue at the rate asked.", out: flow.served}
+test: {length: 12h, every: 5m}
+reality: {}
+""")
+
+
+def d0() -> dict:
+    return copy.deepcopy(CANON)
+
+
+@pytest.mark.parametrize("op,args", [
+    ("tune", ["desk.gain=8"]), ("tune-simc", []), ("add-integral", ["desk"]), ("add-limit", ["desk", "max=9", "rate=2"]),
+    ("add-delay", ["desk", "delay=15m"]), ("use-onoff", []), ("dead-time", ["reviewer=15m"]), ("most", ["reviewer=9"]),
+    ("ramp", ["reviewer=2"]), ("sensor-lag", ["queue=10m"]), ("noise", ["arrivals=0.3"])])
+def test_each_move_compiles_and_runs(op, args):
+    made = M.apply(d0(), op, args)
+    spec, errors, _ = F.compile_design(made.design)
+    assert spec is not None, errors
+    assert T.run(made.design).valid
+    assert made.said
+
+
+def test_add_integral_wires_a_setting_and_a_sum_and_tune_simc_matches_simc():
+    made = M.apply(d0(), "add-integral", ["desk"])
+    b = made.design["blocks"]
+    assert b["desk-i"]["type"] == "integral" and "leak" not in b["desk-i"] and b["desk-i"]["limits"] == [0, 30.0]
+    assert b["desk-i"]["gain"] < 0                       # the valve drains the queue: e < 0 asks for more
+    assert b["desk-sum"]["in"] == {"p": "block.desk", "i": "stock.desk-base"} and b["desk-sum"]["out"] == "block.reviewer"
+    assert "out" not in b["desk"]
+    simc = M.apply(made.design, "tune-simc", [])
+    th = (300 / 2) / 3600.0                              # no dead time: half the period
+    want = tuning.simc({"form": "integrating", "K": 1.0, "theta": th}, "PI")
+    assert simc.design["blocks"]["desk"]["gain"] == round(want["Kc"], 3)
+    T_ = 300 / 3600.0
+    assert simc.design["blocks"]["desk-i"]["gain"] == round(-round(want["Kc"], 3) * T_ / want["Ti"], 4)
+
+
+def test_names_never_collide():
+    a = M.apply(d0(), "add-limit", ["desk", "max=9"]).design
+    b = M.apply(a, "add-limit", ["desk", "max=5"]).design
+    assert "desk-lim" in b["blocks"] and "desk-lim-2" in b["blocks"]
+    spec, errors, _ = F.compile_design(b)
+    assert spec is not None, errors
+
+
+def test_remove_closes_the_chain():
+    a = M.apply(d0(), "add-delay", ["desk", "delay=15m"]).design
+    assert a["blocks"]["desk-wait"]["out"] == "block.reviewer"
+    b = M.apply(a, "remove", ["desk-wait"]).design
+    assert b["blocks"]["desk"]["out"] == "block.reviewer" and "desk-wait" not in b["blocks"]
+    pi = M.apply(d0(), "add-integral", ["desk"]).design
+    back = M.apply(pi, "remove", ["desk-i"]).design
+    assert set(back["blocks"]) == {"desk", "reviewer"} and back["blocks"]["desk"]["out"] == "block.reviewer"
+    assert "desk-base" not in back["stocks"] and "desk-base-moves" not in back["flows"]
+
+
+def test_a_move_that_does_not_compile_is_refused():
+    with pytest.raises(M.MoveError):
+        M.apply(d0(), "tune", ["desk.gain=lots"])
+    with pytest.raises(M.MoveError):
+        M.apply(d0(), "remove", ["reviewer"])             # the valve
+    with pytest.raises(M.MoveError):
+        M.apply(d0(), "tune", ["nobody.gain=2"])
+
+
+def test_reality_moves_change_only_reality():
+    for op, args in (("dead-time", ["reviewer=15m"]), ("most", ["reviewer=9"]), ("sensor-lag", ["queue=10m"])):
+        made = M.apply(d0(), op, args)
+        assert made.kind == "reality"
+        assert {k: v for k, v in made.design.items() if k != "reality"} == {k: v for k, v in CANON.items() if k != "reality"}
+
+
+def test_edit_of_test_or_reality_alone_is_reality():
+    new = d0()
+    new["reality"] = {"reviewer": {"most": 5}}
+    assert M.apply(d0(), "edit", [], F.dump(new)).kind == "reality"
+    new["blocks"]["desk"]["gain"] = 5
+    assert M.apply(d0(), "edit", [], F.dump(new)).kind == "design"
+
+
+def test_candidates_cover_the_catalogue_and_narrow_to_a_part():
+    got = M.candidates(d0())
+    ops = {op for op, _ in got}
+    assert {"tune", "tune-simc", "add-integral", "use-onoff", "dead-time", "most", "sensor-lag"} <= ops
+    assert all(M._about(op, a, M.context(d0()), d0()) == "reviewer" for op, a in M.candidates(d0(), "reviewer"))
+    assert M.candidates(d0(), "reviewer")

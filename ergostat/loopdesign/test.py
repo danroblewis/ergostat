@@ -113,8 +113,9 @@ def plan_of(d: dict, spec) -> Plan:
             inputs[n] = [(0.0, rate), (length / 2, rate * 2), (length * 3 / 4, rate)]
     for n, sched in inputs.items():
         for (_, x), (b, y) in zip(sched, sched[1:], strict=False):
-            marks.append({"at": b, "said": f"{n} {x:g} → {y:g} an hour" if x and y / x not in (2.0, 0.5) else
-                          f"{n} ×{y / x:g}" if x else f"{n} {x:g} → {y:g} an hour", "kind": "load"})
+            words = (f"{n} back to {y:g} an hour" if y == sched[0][1] else f"{n} ×{y / x:g}" if x and y / x == 2.0
+                     else f"{n} {x:g} → {y:g} an hour")
+            marks.append({"at": b, "said": words, "kind": "load"})
     if not inputs:
         untested.append("disturbance rejection: the goal's stock has no input from outside")
     marks.sort(key=lambda m: m["at"])

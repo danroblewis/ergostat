@@ -1,0 +1,27 @@
+name: review-desk
+purpose: A review desk and a backlog, to design loops on step by step (docs/proposals/designing-loops-step-by-step.md)
+stocks:
+  queue: {unit: items, initial: 4, sensor: {manual: true}, description: "items waiting for review"}
+  backlog: {unit: items, initial: 2, sensor: {manual: true}, description: "items waiting to be filed away"}
+auxiliaries:
+  wait: {unit: h, equation: "ZIDZ(stock.queue, flow.served)", driven-by: [+stock.queue, -flow.served],
+         description: "how long an item waits, by Little's law"}
+flows:
+  arrivals: {to: queue, rate: 4, description: "items arriving for review, about 4 an hour"}
+  served: {from: queue, description: "items reviewed"}
+  filed: {to: backlog, rate: 3, description: "items to file, about 3 an hour"}
+  cleared: {from: backlog, description: "items filed away"}
+goals:
+  queue-short: {stock: queue, hold: "<= 10", tolerance: 1, description: "at most 10 waiting"}
+  backlog-low: {stock: backlog, hold: "<= 5", description: "at most 5 to file"}
+blocks:
+  desk: {type: proportional, goal: queue-short, gain: 2, max: 30, out: block.reviewer,
+         description: "asks for more reviewing the further the queue is over 10"}
+  reviewer: {type: person, ask: "Review the queue at the rate the desk asks (ERGOSTAT_COMMAND, items an hour).",
+             out: flow.served, description: "the reviewers (the valve)"}
+  pctl: {type: proportional, goal: backlog-low, gain: 0.5, max: 8, out: block.lim,
+         description: "asks for filing the further the backlog is over 5"}
+  lim: {type: limit, in: block.pctl, max: 3, out: block.dl, description: "at most 3 an hour asked"}
+  dl: {type: delay, in: block.lim, delay: 15m, out: block.clerk, description: "the ask waits 15 minutes"}
+  clerk: {type: person, ask: "File the backlog at the rate asked (ERGOSTAT_COMMAND, items an hour).",
+          out: flow.cleared, description: "the clerk (the valve)"}
