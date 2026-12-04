@@ -360,7 +360,19 @@ CASES: list[Case] = [
          lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 170 and len(s.get("rows")) == 50
                                   for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 170'"),
          section="12.3"),
+    # ---- 4.5, 5.4 item 4: all covers all the data, a consumer the model no longer has too
+    Case("all's costs keep a block that is gone", "all | costs | as table",
+         lambda w, g: _cost_names(g, {"feed-x", "gone"}), world="twins", section="4.5, 5.4 item 4"),
+    Case("the top level's costs keep a block that is gone", "$system | costs | as table",
+         lambda w, g: _cost_names(g, {"feed-x", "gone"}), world="twins", section="4.5, 5.4 item 4"),
+    Case("a system's costs hold only what it covers", "a | costs | as table",
+         lambda w, g: _cost_names(g, {"feed-x"}), world="twins", section="5.4 item 4"),
 ]
+
+
+def _cost_names(got, want: set) -> None:
+    rows = _ok(got).get("rows") or []
+    assert {r[0] for r in rows} == want, rows
 
 # the twins model: two systems, each with a projection; b's also takes a's events, so they share exactly N of them
 TWINS = """\
@@ -416,6 +428,9 @@ def twins(tmp_path_factory):
         p.events.add("x.moved", item=f"x/{i % 9}", source="feed-x", data={"state": "new"}, at=now - 3000 + i)
     for i in range(23):
         p.events.add("y.moved", item=f"y/{i % 5}", source="feed-y", data={"state": "new"}, at=now - 2000 + i)
+    for i, block in enumerate(("feed-x", "gone")):      # (gone: a block the model no longer has, its run kept)
+        p.events.add("agent.ran", item=block, source="ergostat", at=now - 600 + 60 * i, data={
+            "seconds": 3.0, "exit": 0, "ai": {"cost_usd": 0.05, "cost": "reported", "tokens": {"total": 10}}})
     return World("twins", p, Live(p), now, now - 3600, now + 5, {"system": ""})
 
 

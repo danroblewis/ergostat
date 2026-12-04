@@ -732,15 +732,24 @@ def _slice_blocks(st: State) -> list[str]:
 
 
 def _costs_within(st: State) -> None:
-    """``costs`` reads the blocks and daemons the slice covers, boxes included (5.4 item 4)."""
+    """``costs`` reads the blocks and daemons the slice covers, boxes included (5.4 item 4). ``all``, and the top level
+    as it starts (``$system`` there), cover all the data, so they keep a consumer the model no longer has: a block (or
+    daemon) that is gone, its runs still on the record, is a row of its own by its name, its ``line`` none (no
+    subsystem holds it) and its ``link`` its agent's page. A narrowed slice holds no part that is gone, so it keeps
+    only the consumers it covers."""
     if st.rows is None or A.whole(st):
         return
-    g = st.g
+    g, sel = st.g, st.sel
+    every = sel.start is None and not sel.narrowed and not sel.removed and not sel.internal \
+        and sel.restriction is None                  # (all, or the top level, unnarrowed: gone ones too)
     cov = A.covered(st)
     blocks = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "block"}
     daemons = {g.nodes[x].name for x in cov if x in g.nodes and g.nodes[x].kind == "daemon"}
+
+    def gone(r) -> bool:
+        return every and f"{r.get('kind')}.{r.get('name')}" not in g.nodes
     st.rows.rows = [r for r in st.rows.rows if (r.get("kind") == "block" and r.get("name") in blocks)
-                    or (r.get("kind") == "daemon" and r.get("name") in daemons)]
+                    or (r.get("kind") == "daemon" and r.get("name") in daemons) or gone(r)]
 
 
 def _slice_cover(st: State, steps: list[Step], i: int) -> tuple[list[tuple[str, str]], int, bool]:
