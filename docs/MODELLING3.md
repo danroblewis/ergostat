@@ -156,6 +156,12 @@ at the same times (NOTES.md, 2026-12-03).
   it so (a part's PromQL over `ergostat_events_total` for it). An adapt block's own steps (`setting.stepped`) are
   ergostat's own record, never counted.
 
+  All the records and readings a pass finds are one change (each written change supersedes the others waiting, so
+  several small ones would take a hold-out each). On aws-sim (3 runs, 30 minutes, the host, AI off) the share of
+  events no projection takes was 0.66 to 0.79 at 25 minutes before (lb.access, helpdesk.views, the metric streams
+  turned away); with them it is 0.70 to 0.90 until the change is written (at about 14 minutes: found at 4, held out
+  10), then 0.002 to 0.003.
+
 ## What you will see, and where
 
 - **`/ergostat.structure`**: every piece of structure found, what it says (the fit, the lag, the setpoint and how it
