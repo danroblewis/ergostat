@@ -227,7 +227,9 @@ def cmd_check(args) -> int:
     if args.example:
         print(EXAMPLE_CRON if args.example == "cron" else EXAMPLE)
         return 0
-    from .spec_cmds import check_yaml, here
+    from .spec_cmds import check_yaml, here, migrate_queries
+    if getattr(args, "migrate_queries", False) or getattr(args, "shipped", False) or getattr(args, "write", False):
+        return migrate_queries(args)
     path = mdl.find(here(args))
     if path is not None and path.name == mdl.YAML:
         return check_yaml(args, path)

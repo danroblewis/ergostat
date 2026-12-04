@@ -2225,14 +2225,14 @@
    "unstable": [
     "ids"
    ],
-   "rewrite": "all | goal $goal | goals | crossings | as table",
+   "rewrite": "all | goal $goal | crossings | as table",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | items | where counted | show id, name, state, entered, waiting | sort entered | first 25 | as table",
@@ -2315,14 +2315,14 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | parts | as table",
+   "rewrite": "all | goal $goal | parts | as table",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document",
@@ -2351,9 +2351,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document",
+   "rewrite": "all | goal $goal | show control says, law, process, fit, time off, settling, saturation, behaviour, not proposed | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2372,14 +2372,14 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | goal $goal | goals | show e | as series",
+   "rewrite": "all | goal $goal | show e | as series",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | show name, state, keeps, stuck at, who acts | as document",
@@ -2404,9 +2404,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show name, state, keeps, stuck at, who acts | as document",
+   "rewrite": "all | goal $goal | show name, state, keeps, stuck at, who acts | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2439,9 +2439,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show name, state, keeps, y, e, acting, stuck at | as document",
+   "rewrite": "all | goal $goal | show name, state, keeps, y, e, acting, stuck at | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2495,14 +2495,14 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | goal $goal | goals | show r, y | as series",
+   "rewrite": "all | goal $goal | show r, y | as series",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | show root, who acts, how, holds, root evidence | as document",
@@ -2527,9 +2527,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show root, who acts, how, holds, root evidence | as document",
+   "rewrite": "all | goal $goal | show root, who acts, how, holds, root evidence | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2634,9 +2634,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document",
+   "rewrite": "all | goal $goal | show state, keeps, why, value, how far, time off, times off, answers in, back in, slowest back, acted, open loop, remedy, control loop, description | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2666,9 +2666,9 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | show stock, sensors, last read, measured from, measured by | as document",
+   "rewrite": "all | goal $goal | show stock, sensors, last read, measured from, measured by | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
@@ -2687,14 +2687,14 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | goal $goal | goals | show u | as series",
+   "rewrite": "all | goal $goal | show u | as series",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | show y | as series",
@@ -2708,14 +2708,14 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | goal $goal | goals | show y | as series",
+   "rewrite": "all | goal $goal | show y | as series",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $goal | where kind = goal | steps | as table",
@@ -2742,14 +2742,14 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal $goal | goals | steps | as table",
+   "rewrite": "all | goal $goal | steps | as table",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | goal $row | alarms | as table",
@@ -4935,14 +4935,14 @@
    "unstable": [
     "series"
    ],
-   "rewrite": "all | projection $projection | projections | show arrivals | as series",
+   "rewrite": "all | projection $projection | show arrivals | as series",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: parts"
   },
   {
    "query": "all | projection $projection | where kind = projection | show name, objects, open, events taken, kinds of event, fields | as document",
@@ -4968,14 +4968,14 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | projections | show name, objects, open, events taken, kinds of event, fields | as document",
+   "rewrite": "all | projection $projection | show name, objects, open, events taken, kinds of event, fields | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: columns, ids, parts, rows, shape"
   },
   {
    "query": "all | projection $projection | where kind = projection | show objects, open, events taken, kinds of event, fields, arrivals | as document",
@@ -5001,14 +5001,14 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | projections | show objects, open, events taken, kinds of event, fields, arrivals | as document",
+   "rewrite": "all | projection $projection | show objects, open, events taken, kinds of event, fields, arrivals | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: columns, ids, parts, rows, shape"
   },
   {
    "query": "all | projection $projection | where kind = projection | show query, key, id pattern | as document",
@@ -5034,14 +5034,14 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | projections | show query, key, id pattern | as document",
+   "rewrite": "all | projection $projection | show query, key, id pattern | as document",
    "rules": [
-    "where kind = X -> the plural noun"
+    "X V | where kind = X -> X V (its focus)"
    ],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
+   "rewrite_today": "differs: columns, ids, parts, rows, shape"
   },
   {
    "query": "all | projection ergostat.agent | items | show id, name, state, its fields, entered, events, latest, last | as table",
@@ -6502,14 +6502,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = block and name = $agent | show serves, roles, rung over versions, commanded by, commands, working now, on blocks | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "unsupported: block B (7.2: the block and the roles it fills)"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = block and name = $agent | show what, what heading | as document",
@@ -7286,14 +7284,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal events-explained | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = goal and name = events-explained | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: ids, parts, rows, total"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = goal and name = events-explained | show state, acting, stuck at | as table",
@@ -7317,14 +7313,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal events-explained | show state, acting, stuck at | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = goal and name = events-explained | show state, acting, stuck at | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: ids, parts, rows, total"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = goal and name = events-explained | show state, keeps, y, acting, stuck at | as document",
@@ -7382,14 +7376,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | goal events-explained | show state, keeps, y, acting, stuck at | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = goal and name = events-explained | show state, keeps, y, acting, stuck at | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: ids, parts, rows, total"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = projection and name = $projection | show finished, finished states, median took, process map | as table",
@@ -7414,14 +7406,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | show finished, finished states, median took, process map | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = $projection | show finished, finished states, median took, process map | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: ids, parts, rows, total"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = projection and name = $projection | show name, title, id pattern, objects, not finished, system, description | as table",
@@ -7452,14 +7442,12 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection $projection | show name, title, id pattern, objects, not finished, system, description | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = $projection | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "differs: ids, parts, rows, total"
+   "rewrite_today": "same"
   },
   {
    "query": "all | where kind = projection and name = ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
@@ -7487,10 +7475,8 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = ergostat.agent | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
@@ -7523,10 +7509,8 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = ergostat.goal | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
@@ -7558,10 +7542,8 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.inbox | show name, title, id pattern, objects, not finished, system, description | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = ergostat.inbox | show name, title, id pattern, objects, not finished, system, description | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
@@ -7590,10 +7572,8 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.inbox | show name, title, objects, open | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = ergostat.inbox | show name, title, objects, open | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
@@ -7622,10 +7602,8 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projection ergostat.run | show name, title, open, arrived | as table",
-   "rules": [
-    "where kind = X and name = V -> X V (the singular, its focus)"
-   ],
+   "rewrite": "all | where kind = projection and name = ergostat.run | show name, title, open, arrived | as table",
+   "rules": [],
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",

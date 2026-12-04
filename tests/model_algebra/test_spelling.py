@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from .spelling import Unsupported, downgrade, rewrite, split
+from .spelling import Unsupported, downgrade, migrate, rewrite, split
 
 REWRITES = [
     ("all | where kind = goal | as control", "all | goals | as control"),
@@ -30,6 +30,18 @@ REWRITES = [
     ("$system | loops | as table", "$system | feedback | as table"),
     ("all | keep stock.tasks-running | loops | as control", "all | loops through stock.tasks-running | as control"),
     ("all | goal X | loops | as control", "all | loops through (all | goal X) | as control"),
+    # the singular hands its focus a reading or a one-row answer (7.2), or a step that reads only the focus
+    ("all | goal $goal | where kind = goal | show state | as document", "all | goal $goal | show state | as document"),
+    ("all | goal $goal | where kind = goal | steps | as table", "all | goal $goal | steps | as table"),
+    ("all | goal $goal | where kind = goal | items | as table", "all | goal $goal | goals | items | as table"),
+    ("all | goal $goal | where kind = goal | show state | as table", "all | goal $goal | goals | show state | as table"),
+    # left: a singular before as table would answer its whole submodel (the corpus's 5 saved tables)
+    ("all | where kind = goal and name = events-explained | as table",
+     "all | where kind = goal and name = events-explained | as table"),
+    ("all | where kind = projection and name = $projection | show name | as table",
+     "all | where kind = projection and name = $projection | show name | as table"),
+    ("all | where kind = goal and name = x | events | as log", "all | where kind = goal and name = x | events | as log"),
+    ("all | where kind = goal and name = x | as control", "all | where kind = goal and name = x | as control"),
     # a where on rows stays
     ("all | projection task | items | where kind = goal | as table", "all | projection task | items | where kind = goal | as table"),
     ("all | projection task | items | where state = running | as table",
@@ -40,6 +52,19 @@ REWRITES = [
 @pytest.mark.parametrize("old, new", REWRITES, ids=[o for o, _ in REWRITES])
 def test_a_rewrite_rule(old, new):
     assert rewrite(old)[0] == new
+
+
+def test_what_is_left_says_why():
+    got = migrate("all | where kind = goal and name = events-explained | as table")
+    assert not got.changed and got.new == got.old and "whole submodel" in got.left[0]
+
+
+def test_the_goldens_hold_the_rewrite_as_the_migration_writes_it():
+    """The corpus's goldens and the migration agree (one implementation: ergostat/modelquery/migrate.py)."""
+    from . import goldens as G
+    for name in ("saved", "querying"):
+        for e in G.load(name):
+            assert rewrite(e["query"]) == (e["rewrite"], e["rules"]), e["query"]
 
 
 DOWN = [

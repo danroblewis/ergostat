@@ -158,6 +158,12 @@ def build() -> argparse.ArgumentParser:
                     help="print an example ergostat.toml: disk (one program, the default) or cron (one-liners, nothing to write)")
     ch.add_argument("--no-coherence", action="store_true", help="leave out the coherence check (the Process, Dynamics "
                                                                "and Blocks views held against each other)")
+    ch.add_argument("--migrate-queries", action="store_true", help="the model's saved model queries (its dashboards) "
+                    "in the model algebra's words (docs/QUERYING.md, the language changelog): shown, a dry run")
+    ch.add_argument("--shipped", action="store_true", help="with --migrate-queries: ergostat's own page designs, presets "
+                    "and templates instead of the model's")
+    ch.add_argument("--write", action="store_true", help="with --migrate-queries: write the rewrites (once this "
+                    "ergostat's engine speaks the new words)")
     cv = topic("convert", cmd_convert, "Write ergostat.toml as ergostat.yaml (the new format)", named=False)
     cv.add_argument("--stdout", action="store_true", help="print it instead of writing the file")
     cv.add_argument("--force", action="store_true", help="replace an ergostat.yaml that is already there")

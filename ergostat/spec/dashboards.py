@@ -1765,6 +1765,12 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
                   f"word {t.text} and the dashboard no variable {t.text}"
                   + (f" (this page's words: {', '.join(f'${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
             return False
+    from ..modelquery.migrate import suggested
+    if (rw := suggested(v["model"])) is not None:     # an old spelling: answered the same, its new words named
+        from .load import Problem
+        c.problems.append(Problem("note", f"{what}.query.model: {rw.old.strip()!r} is written {rw.new!r} now "
+                                  f"({'; '.join(rw.rules)}); the old words still answer the same "
+                                  "(ergostat check --migrate-queries)", w, "deprecated-query", f"query.{what}"))
     return True
 
 

@@ -281,6 +281,41 @@ def discovery_line(spec) -> str | None:
             f"ergostat.discovery), a hint for the improver, never written but through a judged change.")
 
 
+def migrate_queries(args) -> int:
+    """``ergostat check --migrate-queries [--shipped] [--write]``: the saved model queries in the model algebra's words
+    (modelquery/migrate.py): the model's own files (its dashboards), or with ``--shipped`` ergostat's designs, presets
+    and templates. A dry run unless ``--write``; a rewrite is written only once this ergostat's engine speaks the new
+    words."""
+    from ..modelquery import migrate as mg
+    if not args.migrate_queries:
+        print("--shipped and --write go with --migrate-queries", file=sys.stderr)
+        return 2
+    if args.shipped:
+        root = Path(__file__).resolve().parents[2]
+        files = mg.shipped_files(root)
+        if not files:
+            print("no shipped designs, presets or templates beside this ergostat (installed without its sources?)",
+                  file=sys.stderr)
+            return 2
+    else:
+        path = mdl.find(here(args))
+        if path is None or path.name != mdl.YAML:
+            print(f"no {mdl.YAML} here or above {here(args)}", file=sys.stderr)
+            return 2
+        from ..spec import read
+        spec, _ = read(path, extremes=False)
+        root = path.parent
+        files = list(dict.fromkeys(getattr(spec, "files", None) or [path]))
+    found = mg.plan(files, write=args.write)
+    if args.json:
+        return out_json({"engine": mg.new_engine(), "written": args.write, "queries": [
+            {"file": str(x.file), "line": x.line, "old": x.rewrite.old, "new": x.rewrite.new, "rules": x.rewrite.rules,
+             "left": x.rewrite.left, "written": x.written, "why_not": x.why_not} for x in found]}) or 0
+    for line in mg.report(found, args.write, root):
+        print(line)
+    return 0
+
+
 def check_yaml(args, path: Path) -> int:
     from ..remote.compose import fresh
     from ..spec import read
