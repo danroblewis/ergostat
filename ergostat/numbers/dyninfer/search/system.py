@@ -36,9 +36,11 @@ class Context:
     """The events, the base projections, the judge and the scorer one search shares."""
 
     def __init__(self, events: list[dict], projections: list[dict], cut: float | None = None,
-                 hold_out: float = HOLD_OUT, declared=(), b_loop: float | None = None, learn_to=False):
+                 hold_out: float = HOLD_OUT, declared=(), b_loop: float | None = None, learn_to=False, apart=()):
         """``learn_to`` (a time, or None for all of it): not a search's context but the final one: every event
-        observed, everything learnt up to ``learn_to`` (as ``dyninfer.infer`` does with its ``cut``)."""
+        observed, everything learnt up to ``learn_to`` (as ``dyninfer.infer`` does with its ``cut``). ``apart``:
+        families (``source/type``) known not to be objects' events (modelling2 turned them away as readings or
+        records): never keyed by a projection the search adds."""
         evs = sorted(events, key=lambda e: float(e["time"]))
         if learn_to is not False:
             self.cut = float(evs[-1]["time"]) if evs else 0.0
@@ -58,7 +60,8 @@ class Context:
         self.declared = {p["name"] for p in self.base if p.get("declared")}
         self.judge = pj.Judge(self.ev, self.base)
         self.prof = pj.Profiles(self.ev)
-        self.proto = pj.Prototypes(self.prof, self.base, self.ev)
+        self.apart = frozenset(apart)
+        self.proto = pj.Prototypes(self.prof, self.base, self.ev, self.apart)
         rec0 = Record(self.train, self.base, self.inner)
         self.step = bt.step_for(rec0)
         self.scorer = bt.Scorer(rec0, self.step, b_loop=bt.B_LOOP if b_loop is None else b_loop)

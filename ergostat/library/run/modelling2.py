@@ -380,7 +380,9 @@ def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, al
             variants[v] = x["yaml"]
             if v == "full":
                 state_path = x.get("state_field")
-    fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else [])]
+    # (a candidate turned away keeps its families too: what it was turned away as is said of them, ``verdicts``)
+    fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else
+                                                         sorted({inf.LABELS.get(c, (c, ()))[0] for c in pj["classes"]}))]
     return ident, {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                    "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                    "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),

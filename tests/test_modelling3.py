@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import textwrap
+import time
 from pathlib import Path
 
 from ergostat import model as mdl
@@ -934,3 +935,51 @@ def test_a_fitted_stocks_change_carried_over_a_widening_is_redrafted_afresh(tmp_
     assert pr.changes(p)[out["id"]][0] == "superseded" and "from now" in was["why"], was
     new = next(x for x in pr.stored(p).values() if x["id"] != out["id"])
     assert new["made"] > 1000.0
+
+
+def test_families_turned_away_as_readings_are_never_keyed_by_the_search(tmp_path, monkeypatch):
+    """The workqueue replayed (2026-12-04): modelling2 turned the depth gauge and the staffing decisions away as
+    readings, but kept no families for it (its candidate had no draft), so nothing knew; four hours in, the joint
+    search keyed a projection by the depth (the gauge's value, and the depth each decision logs beside it), the
+    controller's records went into it, and the staffing loop was never found (found offline once that projection is
+    left out). A candidate turned away keeps its families (``verdicts``), and the search never keys them (``apart``)."""
+    from ergostat.library.run import modelling2 as m2
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers.dyninfer import search
+    from ergostat.numbers.dyninfer.search import projections as pj_
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.numbers.projinfer import flat
+    from ergostat.numbers.projinfer import infer as inf
+    rng = random.Random(2)
+    rows, times = [], []
+    for k in range(120):
+        for g in ("main", "backup", "night"):
+            rows.append(flat.flatten({"id": f"e{len(rows)}", "type": "queue.depth", "source": "queue",
+                                      "data": {"queue": g, "value": rng.randint(0, 10)}}))
+            times.append(900.0 * k + 2 + rng.random())
+    res = inf.infer(times, rows)
+    pres, allc = dr.presence(rows, inf.cls_of_row), list(res["classes"])
+    parts = [{**x, "_group": g} for g, pj in enumerate(res["projections"]) for x in m2.split(pj, rows)]
+    got = [m2.draft_of(pj, n, [{"id": r["id"]} for r in rows], rows, pres, allc, res["vc"])[1]
+           for n, pj in enumerate(parts)]
+    assert got and all(d["why"].startswith("readings") and d["families"] == [["queue", "queue.depth"]] for d in got)
+    p = project(tmp_path, JOBS)
+    _recorded(p, farm(days=0.3))
+    monkeypatch.setattr(m3, "verdicts", lambda p_: {("queue", "queue.depth"): "readings"})
+    seen = {}
+
+    def improve(*a, **k):
+        seen.update(k)
+        raise RuntimeError("enough")
+    monkeypatch.setattr(search, "improve", improve)
+    with m3.own_state():
+        m3.infer(p, p.model.spec, 50_000)
+    assert seen["apart"] == {"queue/queue.depth"}
+    evs = [{"id": f"e{i}", "time": float(i), "source": "queue", "type": "queue.depth", "data": {"v": f"w{i // 2}"}}
+           for i in range(40)] + [{"id": f"f{i}", "time": i + 0.5, "source": "queue", "type": "staffing.decision",
+                                   "data": {"d": f"w{i // 2}"}} for i in range(40)] + \
+          [{"id": f"h{i}", "time": i + 0.7, "source": "x", "type": "beat", "data": {"up": "1"}} for i in range(40)]
+    ev = pj_.Events(evs)
+    prof = pj_.Profiles(ev)
+    assert pj_.Prototypes(prof, [], ev).eligible(("queue/queue.depth", "data.v"))
+    assert not pj_.Prototypes(prof, [], ev, {"queue/queue.depth"}).eligible(("queue/queue.depth", "data.v"))

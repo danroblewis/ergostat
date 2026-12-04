@@ -50,7 +50,8 @@ __all__ = ["improve", "proposals", "search", "realise", "moves", "projections", 
 
 def search(events: list[dict], projections_: list[dict], cut: float | None = None,
            budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
-           challengers: bool = True, temperature: float = schedule.T0, work: float | None = schedule.WORK) -> dict:
+           challengers: bool = True, temperature: float = schedule.T0, work: float | None = schedule.WORK,
+           apart=()) -> dict:
     """The search alone, on the events up to ``cut`` (its moves judged on their newest ``system.HOLD_OUT``), within
     ``work`` units of work (``schedule.Budget``; None: no bound but ``budget_s``) and ``budget_s`` seconds of wall time
     (a ceiling): ``{"changes", "score", "start", "steps", "history", "branches", "challengers", "mode", "seconds",
@@ -58,7 +59,7 @@ def search(events: list[dict], projections_: list[dict], cut: float | None = Non
     say = log or (lambda *a: None)
     t0 = time.perf_counter()
     budget = schedule.Budget(budget_s, work)
-    ctx = system.Context(events, projections_, cut, declared=declared)
+    ctx = system.Context(events, projections_, cut, declared=declared, apart=apart)
     budget.ctx = ctx
     if mode == "population":
         # (the population's seeds: the moves that pay alone on the start, judged once)
@@ -114,12 +115,12 @@ def unsaid(c, projections_: list[dict]) -> bool:
 
 def improve(events: list[dict], projections_: list[dict], cut: float | None = None,
             budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
-            challengers: bool = True, sayable: bool = False, work: float | None = schedule.WORK) -> dict:
+            challengers: bool = True, sayable: bool = False, work: float | None = schedule.WORK, apart=()) -> dict:
     """The improved system over ``events`` (learnt up to ``cut``) as a dyninfer model, with ``model["search"]``.
     ``sayable``: realised with only the changes the model can say (``unsaid`` left out, and said in
     ``model["search"]["unsaid"]``), as a model drafted from it must be."""
     got = search(events, projections_, cut, budget_s=budget_s, mode=mode, seed=seed, declared=declared, log=log,
-                 challengers=challengers, work=work)
+                 challengers=challengers, work=work, apart=apart)
     if sayable and any(unsaid(c, projections_) for c in got["changes"]):
         ctx_ = got["context"]
         got["unsaid"] = [c.label() for c in got["changes"] if unsaid(c, projections_)]

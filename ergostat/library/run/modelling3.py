@@ -123,8 +123,12 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
     if budget and budget > 0:
         try:
             from ...numbers.dyninfer import search
+            try:                                     # (turned away as readings or records: no objects' events)
+                apart = {f"{s_}/{t_}" for s_, t_ in verdicts(p)}
+            except Exception:                        # noqa: BLE001  (modelling2's state unread: none known)
+                apart = set()
             m = search.improve(evs, projs, cut, work=budget, budget_s=SEARCH_CAP_S, declared=declared(spec),
-                               sayable=True)
+                               sayable=True, apart=apart)
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
