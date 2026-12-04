@@ -231,8 +231,10 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "the times that query's rows cover, its first start (or time) to its last end, an open "
                             "one to now (one item's life, as a Spans panel of the same rows draws it with range: "
                             "spans: the two on one axis)"),
-        "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
-                           "never a hue)"),
+        "series": ("data", "a query's own drawing, by its id: {style, dash, ink} (dash: auto, each series a dash of its "
+                           "own, never a hue; ink: light, the same ink in a lighter weight: a step before, beside now)"),
+        "x": ("choice", "elapsed: the series' times are seconds from a start (a loop design's test), the axis and the "
+                        "readout said as durations from it (0, 3h, 6h), the range its series' own (none: clock times)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
                              "its last; none"),
         "y": ("data", "the scale: {min, max, clip} (clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
@@ -444,7 +446,8 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "time-chart": {"style": ("line", "smooth", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit", "series"),
                    "range": ("window", "series"),
                    "stack": ("none", "stacked", "percent"), "nulls": ("gap", "connect", "zero"), "points": ("auto", "always"),
-                   "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
+                   "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr"),
+                   "x": ("elapsed",)},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},
@@ -543,7 +546,7 @@ DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live"
                 "per": ("min", "h", "day"), "spark": ("level",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
-ANSWERS = ("inbox", "control")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
+ANSWERS = ("inbox", "control", "loop-design")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # What the panel editor's "How it is drawn" form offers for each draw: option beyond its type (the Bible 5.4 step 4;
 # GET /api/panel-kinds): the words one may be (a select; a list's: a box each), the options that name a column of the
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
@@ -1876,7 +1879,7 @@ def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) 
                 c.err(f"{what}.{k}: a SQL query or a preset takes the page's words without them written beside it: its "
                       f":{k} reads the page's word {k} itself; drop {k}:", w, "bad-dashboard")
                 ok = False
-            elif isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or k != x[1:]):
+            elif isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or (k != x[1:] and k not in BINDING)):
                 c.err(f"{what}.{k}: {x!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
                 ok = False
@@ -1910,6 +1913,9 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w, binds=(*binds, *own, *_beside(got)))
 
 
+BINDING = ("design", "version")   # a model query asked of a loop design at a step (loopdesign/page.py): bound, never text
+
+
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
     """A model query (``{model: TEXT}``: modelquery/), a diagram's or a component's: its text read, the parts,
     goals, projections and budgets it names the model's (the flat model, once it is made: ``check``)."""
@@ -1918,7 +1924,7 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
               f"page's word {beside[0]} itself; drop {beside[0]}:", w, "bad-dashboard")
         return False
     if not isinstance(v, dict) or not isinstance(v.get("model"), str) or not v["model"].strip() or \
-            (not entry and set(v) - {"model", "id"}):
+            (not entry and set(v) - {"model", "id", *BINDING}):
         c.err(f"{what}.query: {{model: TEXT}}, the model query, like {{model: \"$system | as dynamics\"}}", w,
               "bad-dashboard")
         return False

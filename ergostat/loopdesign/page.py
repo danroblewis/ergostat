@@ -1,0 +1,295 @@
+"""The loop design's page (docs/bible/proposals/loop-design.md): a model query bound to a design at a step, the query
+steps that ask its test, and the action set its buttons answer through.
+
+- **The binding** ``design: NAME`` and ``version: N | latest`` beside ``model:`` (as ``draft:`` is): the query is asked of
+  a scratch project holding the design at that step (its spec; a record of its own, empty), so ``$slice | as control``
+  draws the design's loop. ``bound`` holds the binding while the query is answered.
+- **The steps** (modelquery: ``simulate``, ``simulate before``, then ``scores`` or ``marks``; ``candidates [PART]``):
+  only with a binding; without one each answers empty, saying so.
+- **The action set** ``loop-design``: ``POST /api/loop-design/NAME/VERB`` with ``{id, input}``; verbs ``make`` (a
+  candidate's id), ``step`` (a move typed in the CLI's words), ``back`` (a step's n), ``expand``."""
+
+from __future__ import annotations
+
+import atexit
+import contextvars
+import copy
+import shutil
+import tempfile
+import threading
+from pathlib import Path
+
+from .file import DesignError, compile_design, load_text
+
+bound: contextvars.ContextVar = contextvars.ContextVar("loop_design_bound", default=None)
+VERBS = ("make", "step", "back", "expand")
+NEEDS = "needs a loop design: give the query design: NAME (and version: N)"
+KEPT = 8
+
+_LOCK = threading.Lock()
+_SCRATCH: dict[tuple, object] = {}
+_DIRS: list[str] = []
+
+
+@atexit.register
+def _clean() -> None:
+    for d in _DIRS:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+class Binding:
+    """A design bound to a query: its name, the step asked (None: the newest), the real project (its record), the
+    design at that step and that step's data."""
+
+    def __init__(self, p, name: str, version):
+        from .record import design_at
+        self.p, self.name = p, name
+        self.version = None if version in (None, "", "latest", "*") else int(version)
+        self.design, self.step, self.steps = design_at(p, name, self.version)
+
+    @property
+    def n(self) -> int:
+        return self.step["n"]
+
+    def before(self) -> dict | None:
+        """The step before in the same epoch (its data), None at step 0 or after a new epoch."""
+        prev = [s for s in self.steps if s["n"] < self.n]
+        if not prev or prev[-1].get("epoch") != self.step.get("epoch"):
+            return None
+        return prev[-1]
+
+
+def resolve(value, values: dict):
+    """A binding's value as written (``$design``, ``$version``, ``tonight``, 3), its ``$WORD`` read from the query's
+    words; None when the word has no value (all, none, unset)."""
+    if value is None:
+        return None
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return int(value)
+    v = str(value)
+    if v.startswith("$"):
+        v = values.get(v[1:])
+        if v is None or not isinstance(v, str) or v in ("", "*", "__all__") or v.startswith("$"):
+            return None
+    return v
+
+
+def scratch(p, b: Binding):
+    """(the project as a query asked of the design reads it: the design's spec, an empty record of its own; its own
+    ``Live``, so no snapshot of the real model is shared with it)."""
+    from ..store import Events
+    from .file import dump
+    key = (str(getattr(p.model, "path", "")), b.name, b.n, hash(dump(b.design)))
+    with _LOCK:
+        got = _SCRATCH.get(key)
+        if got is not None:
+            return got
+    spec, errors, _ = compile_design(b.design)
+    if spec is None:
+        raise DesignError("step does not compile: " + "; ".join(errors[:2]))
+    folder = Path(tempfile.mkdtemp(prefix="ergostat-loop-design-page-"))
+    sp = copy.copy(p)
+    from ..spec.legacy import to_model
+    m = to_model(spec, [])                                    # (the design's own parts, as the drawings read a model)
+    m.path = p.model.path
+    sp.model, sp.events = m, Events(folder)
+    from ..web.server import Live
+    lv = Live(sp)
+    lv.watch = _Still()                                       # (never the model's files re-read in the design's place)
+    sp = (sp, lv)
+    with _LOCK:
+        _DIRS.append(str(folder))
+        if len(_SCRATCH) >= KEPT:
+            _SCRATCH.pop(next(iter(_SCRATCH)))
+        _SCRATCH[key] = sp
+    return sp
+
+
+class _Still:
+    """A scratch project's watch on its files: none ever due (its spec is the design's, never the file's)."""
+
+    def due(self):
+        return None
+
+    def took(self, *_a):
+        pass
+
+    def refused(self, *_a):
+        pass
+
+
+def binding_of(p, design, version, values: dict) -> tuple[Binding | None, str | None]:
+    """(the binding, None) or (None, why not)."""
+    name = resolve(design, values)
+    if not name:
+        return None, "no loop design chosen"
+    from ..spec.ir import LOOP_DESIGN
+    name = str(name).removeprefix(f"{LOOP_DESIGN}/")          # (an item's id, as an item page binds $item)
+    ver = resolve(version, values)
+    try:
+        return Binding(p, str(name), ver), None
+    except (DesignError, ValueError) as e:
+        return None, str(e)
+
+
+# ---- the query steps' rows
+
+SERIES = ("r", "y", "e", "u", "v", "d")
+WORDS = {"r": "r", "y": "y", "e": "e", "u": "u", "v": "the valve's flow", "d": "the load"}
+
+
+def simulate_rows(before: bool = False):
+    """The test's run of the bound design (``before``: of the step before): a row per point, ``time`` the elapsed
+    seconds, then r, y, e, u, v, d and each stock's level; the series answer kept in ``doc``."""
+    from ..modelquery.rows import COMPUTED, Rows, col
+    from .record import tried
+    b = bound.get()
+    cols = [col("time", "number", cls=COMPUTED, unit="s")] + [col(s, "number", cls=COMPUTED) for s in SERIES]
+    if not isinstance(b, Binding):
+        return Rows("simulate", cols, [], doc={"empty": f"simulate {NEEDS}" if b in (None, NEEDS) else str(b)})
+    if before:
+        prev = b.before()
+        if prev is None:
+            return Rows("simulate", cols, [], doc={"empty": "no step before in this epoch" if b.n else "step 0 has no step before"})
+        d, label = load_text(prev["yaml"]), f"step {prev['n']}"
+    else:
+        d, label = b.design, f"step {b.n}"
+    res, _, notes = tried(d)
+    if res is None:
+        return Rows("simulate", cols, [], doc={"empty": "; ".join(notes[:2]) or "it does not run"})
+    stocks = sorted(res.levels)
+    cols += [col(s, "number", cls=COMPUTED) for s in stocks if s not in SERIES]
+    rows = []
+    for i, t in enumerate(res.times):
+        r = {"time": t}
+        for s in SERIES:
+            v = res.series[s][i] if i < len(res.series[s]) else None
+            r[s] = None if v is None else round(float(v), 6)
+        for s in stocks:
+            if s not in SERIES:
+                v = res.levels[s][i] if i < len(res.levels[s]) else None
+                r[s] = None if v is None else round(float(v), 6)
+        rows.append(r)
+    return Rows("simulate", cols, rows, doc={"label": label, "result": res, "before": before, "unit": res.plan.stock})
+
+
+def as_series(rows, shown: list[str] | None) -> dict:
+    """``simulate | show r, y, e, u | as series``: elapsed seconds on the x axis, each series with its role."""
+    doc = rows.doc or {}
+    if not rows.rows:
+        return {"shape": "series", "times": [], "step": 0, "series": [], "unit": "", "empty": doc.get("empty") or "no run"}
+    times = [r["time"] for r in rows.rows]
+    names = shown or ["r", "y", "e", "u"]
+    res = doc.get("result")
+    unit = res.plan.stock if res is not None else ""
+    stock_unit = "items"
+    out = []
+    label = doc.get("label") or ""
+    for n in names:
+        if n not in rows.rows[0]:
+            continue
+        role = n if n in ("r", "y", "e", "u") else ("rate" if n in ("v", "d") else "level")
+        name = (WORDS.get(n, n) if not doc.get("before") else f"{WORDS.get(n, n)}, {label}")
+        out.append({"name": name, "values": [r[n] for r in rows.rows], "role": role, "kind": "level" if role in (
+            "r", "y", "e", "level") else "rate", "reading": n, **({"unit": stock_unit} if role in ("r", "y", "level") else {})})
+    step = times[1] - times[0] if len(times) > 1 else 0
+    del unit
+    return {"shape": "series", "times": times, "step": step, "series": out, "unit": "", "x": "elapsed"}
+
+
+def definition_rows():
+    """``definition`` with a design bound: the design's YAML at its step, as its file holds it."""
+    from ..modelquery.rows import LITERAL, Rows, col
+    b = bound.get()
+    text = b.step["yaml"]
+    return Rows("definition", [col("text", cls=LITERAL), col("id", cls=LITERAL)], [{"text": text, "id": b.name}],
+                doc={"format": "yaml", "text": text})
+
+
+def scores_rows(prev):
+    from ..modelquery.rows import COMPUTED, Rows, col
+    from . import scores as sc
+    from .record import tried
+    cols = [col(c, "number" if c in ("now", "before_value") else "text", cls=COMPUTED)
+            for c in ("score", "now", "said", "before", "before_value", "better")]
+    b = bound.get()
+    if not isinstance(b, Binding) or prev is None or not prev.rows:
+        return Rows("scores", cols, [], doc={"empty": (prev.doc or {}).get("empty") if prev is not None else NEEDS})
+    res = prev.doc["result"]
+    _, now, _ = tried(b.design) if not prev.doc.get("before") else (None, sc.scores(res), None)
+    pb = b.before()
+    before = tried(load_text(pb["yaml"]))[1] if pb else None
+    rows = sc.table(now, before)
+    th = sc.thresholds(res)
+    for r in rows:
+        k = next((k for k, w in sc.WORDS.items() if w == r["score"]), None)
+        c = sc._cmp(k, r["now"], r["before_value"], th.get(k) or 0.0) if before and k in sc.JUDGED else 0
+        r["better"] = "better" if c > 0 else "worse" if c < 0 else ""
+        r["before"] = r["before"] or ("—" if not before else "")
+    return Rows("scores", cols, rows)
+
+
+def marks_rows(prev):
+    from ..modelquery.rows import COMPUTED, Rows, col
+    cols = [col("time", "number", cls=COMPUTED, unit="s"), col("said", "text", cls=COMPUTED), col("kind", "text", cls=COMPUTED)]
+    if prev is None or not prev.rows:
+        return Rows("marks", cols, [])
+    res = prev.doc["result"]
+    return Rows("marks", cols, [{"time": m["at"], "said": m["said"], "kind": m["kind"]} for m in res.plan.marks])
+
+
+def candidates_rows(part: str | None):
+    from ..modelquery.rows import COMPUTED, Rows, col
+    from . import scores as sc
+    from .record import next_moves
+    cols = [col(c, "text", cls=COMPUTED) for c in ("id", "said", "kind", "part", "verdict", "verdict_said")]
+    cols += [col(k, "number", cls=COMPUTED) for k in ("missed", "offset", "swings", "rebound")]
+    cols += [col(f"{k} said", "text", cls=COMPUTED) for k in ("missed", "offset", "swings", "rebound")]
+    cols += [col("verbs", "list", cls=COMPUTED)]
+    b = bound.get()
+    if not isinstance(b, Binding):
+        return Rows("candidates", cols, [], doc={"empty": f"candidates {NEEDS}" if b in (None, NEEDS) else str(b)})
+    got = next_moves(b.p, b.name, part or None, b.version)
+    rows = []
+    for r in got["rows"]:
+        x = {k: r.get(k) for k in ("id", "said", "kind", "part", "verdict", "verdict_said")}
+        x["id"] = f"{b.name}|{r['id']}"                    # (the action set's id: the design, then the move's words)
+        x.update({k: r.get(k) for k in ("missed", "offset", "swings", "rebound")})
+        x.update({f"{k} said": r.get(f"{k}_said") for k in ("missed", "offset", "swings", "rebound")})
+        x["verbs"] = ["make"] if b.version is None or b.version == b.steps[-1]["n"] else []
+        if r.get("verdict") == "refused":
+            x["verbs"] = []
+        rows.append(x)
+    del sc
+    return Rows("candidates", cols, rows)
+
+
+# ---- the action set: POST /api/loop-design/NAME/VERB
+
+def act(p, name: str, verb: str, body: dict, who: str | None) -> dict:
+    """A button's answer (``make``, ``step``, ``back``, ``expand``), by the person signed in (a public reader is refused
+    before this is called, as every write)."""
+    from . import record as R
+    from .moves import parse
+    maker = R.maker_page(who)
+    if verb not in VERBS:
+        raise DesignError(f"no verb {verb}: {', '.join(VERBS)}")
+    if verb == "make":
+        words = str(body.get("id") or "")
+        if "|" in words:
+            words = words.split("|", 1)[1]
+        op, args = parse(words)
+        return R.step(p, name, op, args, maker, str(body.get("why") or "made on the page"))
+    if verb == "step":
+        words = str(body.get("input") or body.get("id") or "").strip()
+        if words.startswith("back-to "):
+            return R.back(p, name, int(words.split()[1]), maker)
+        if words == "expand":
+            return R.expand(p, name, maker)
+        op, args = parse(words)
+        if op == "edit":
+            raise DesignError("edit is not made on the page: edit the file, then `ergostat loop-design step NAME edit`")
+        return R.step(p, name, op, args, maker, str(body.get("why") or "typed on the page"))
+    if verb == "back":
+        return R.back(p, name, int(body.get("id") if body.get("id") is not None else body.get("input")), maker)
+    return R.expand(p, name, maker)

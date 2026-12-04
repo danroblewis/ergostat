@@ -210,7 +210,7 @@ def new(p, name: str, goal: str, maker: Maker = OWNER, reduce: bool = False, val
     if spec_d is None:
         raise DesignError("step 0 does not compile: " + "; ".join(errors[:3]))
     res, s, run_notes = tried(d)
-    data = {"n": 0, "goal": goal, "from": "model" if reduce else "canonical", "yaml": dump(d), "said": said,
+    data = {"n": 0, "name": name, "goal": goal, "from": "model" if reduce else "canonical", "yaml": dump(d), "said": said,
             "kind": "design", "epoch": 1, "by": maker.by, "rung": maker.rung, "scores": _brief(s),
             "notes": notes + run_notes, "path": [[op, a] for op, a in path], "step": 0, "best": 0, "verdict": "",
             "verdict_said": "", "steps": _row({"n": 0, "said": said, "kind": "design", "epoch": 1, "by": maker.by,
@@ -264,7 +264,7 @@ def _make(p, name: str, was: dict, cur: dict, st: list[dict], op: str, args: lis
             prev_res, prev_s, _ = tried(load_text(before["yaml"]))
             verdict = sc.verdict(s, prev_s, res or prev_res) if (res or prev_res) is not None else ("", "")
     rows = st + [{"n": n, "epoch": epoch, "scores": s}]
-    data = {"n": n, "move": {"op": op, "args": args}, "kind": kind, "epoch": epoch, "said": said, "why": why,
+    data = {"n": n, "name": name, "move": {"op": op, "args": args}, "kind": kind, "epoch": epoch, "said": said, "why": why,
             "by": maker.by, "rung": maker.rung, "yaml": dump(d), "diff": _diff(was, d), "scores": _brief(s),
             "before": before["n"], "verdict": verdict[0], "verdict_said": verdict[1], "notes": notes + run_notes,
             "step": n, "best": _best(rows, epoch)}

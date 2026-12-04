@@ -252,16 +252,18 @@ def tune_simc(d: dict, ctx: Context, args: list[str]) -> Made:
     kc = round(got["Kc"], 3)
     was = b.get("gain")
     b["gain"] = kc
-    said = (f"tuned by SIMC (θ = {human(th * 3600)}: the valve's start plus half a reading's period; τc = "
-            f"{human(got['tc'] * 3600)}): {ctl}'s gain {_fmt(was)} → {kc:g}, Kc = 1/(k(τc + θ))")
-    notes = [f"the queue taken as an integrator: one item more an hour served takes one item an hour off it (k = 1)"]
+    said = f"tuned by SIMC: {ctl}'s gain {_fmt(was)} → {kc:g}"
+    notes = [f"SIMC (Skogestad): Kc = 1/(k(τc + θ)), θ = {human(th * 3600)} (the valve's start plus half a reading's "
+             f"period), τc = {human(got['tc'] * 3600)}; the queue taken as an integrator: one item more an hour served "
+             f"takes one item an hour off it (k = 1)"]
     if ints:
         ti = got["Ti"]
         T = ctx.every / 3600.0
         g = round(_sign(ctx) * kc * T / ti, 4)
         for n in ints:
             out["blocks"][n]["gain"] = g
-        said += f"; integral time {human(ti * 3600)} (τI = 4(τc + θ)), so {', '.join(ints)}'s gain {g:g} a reading"
+        said += f", integral time {human(ti * 3600)} ({', '.join(ints)}'s gain {g:g} a reading)"
+        notes.append("τI = 4(τc + θ); an integral's gain a reading = ±Kc·T/τI")
     return Made("tune-simc", args, "design", said, out, notes, part=ctl)
 
 

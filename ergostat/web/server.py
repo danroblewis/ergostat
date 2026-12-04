@@ -1762,6 +1762,9 @@ def handler(project):
                 elif u.path.startswith("/api/control/"):   # a loop's process, tuning or step test: the owner's answer
                     from .control_api import post as control
                     code, data = control(live, u.path.removeprefix("/api/"))
+                elif u.path.startswith("/api/loop-design/"):   # a loop design's step, made on its page (loopdesign/)
+                    from .loopdesign_api import post as loop_design
+                    code, data = loop_design(live, u.path.removeprefix("/api/"), body)
                 elif u.path.startswith("/api/report/"):    # the owner marking a report upstream (SPEC §12m)
                     from .reports_api import post as report
                     code, data = report(live, u.path.removeprefix("/api/"), q)

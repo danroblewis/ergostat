@@ -64,7 +64,7 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episo
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
-          "queue", "moved", "turns")
+          "queue", "moved", "turns", "simulate", "scores", "marks", "candidates")
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
@@ -689,6 +689,11 @@ class _Parser:
                 a["names"].append(self.value("a relation's name"))
         elif name == "field":
             a["path"] = self.value("the field, and its part (field review.findings)")
+        elif name == "simulate":                      # a loop design's test (loopdesign/page.py): simulate [before]
+            a["before"] = self.word("before")
+        elif name == "candidates":                    # ... and its next moves: candidates [PART] (none, or empty: all)
+            if self.tok.kind in ("word", "string", "var") and not self.member_ends():
+                a["part"] = self.value("a block of the design")
         elif name == "keep":
             if self.tok.kind == "word" and self.tok.text == "where":
                 self.fail("keep names parts; a filter is its own step, where (revision 4)")

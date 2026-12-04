@@ -812,3 +812,37 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_path):
+    """The loop design's pages (current.json's ergostat.loop-design list and item dashboards): the design's loop, its
+    scores, its test over elapsed time with the step before in a light ink, the candidates with Make, its steps."""
+    from ergostat.loopdesign import record as R
+    d = tmp_path / "desk"
+    shutil.copytree(ROOT / "examples" / "loop-design", d, ignore=shutil.ignore_patterns("loop-designs"))
+    p = Project(mdl.load(d))
+    R.new(p, "tonight", "queue-short")
+    R.step(p, "tonight", "tune", ["desk.gain=8"])
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/ergostat.loop-design")
+        pg.wait_for_selector("text=tonight", timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        pg = opened(browser, url + "/item/ergostat.loop-design/tonight")
+        pg.wait_for_selector(".time-chart[data-mode=response]", timeout=WAIT)
+        pg.wait_for_selector("[data-ink=light]", timeout=WAIT)              # the step before, beside now
+        assert "3h" in pg.locator(".tc-xaxis").first.inner_text()           # x: elapsed, said as durations
+        pg.wait_for_selector('button[data-answer="make"]', timeout=WAIT)
+        pg.locator('button[data-answer="make"]').first.click()
+        for _ in range(50):
+            if len(R.steps_of(p, "tonight")) == 3:
+                break
+            pg.wait_for_timeout(100)
+        assert len(R.steps_of(p, "tonight")) == 3
+        assert R.steps_of(p, "tonight")[-1]["by"] == "the owner"
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()

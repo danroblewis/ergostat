@@ -1137,6 +1137,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)
+        from ..loopdesign import page as ldp
+        if isinstance(ldp.bound.get(), ldp.Binding):  # (with a loop design bound: the design's own YAML at its step)
+            st.rows = ldp.definition_rows()
+            return took
         # (projection NAME, goal NAME: that one's own definition, never the blocks and parts its selection brings)
         named = {*([f"projection.{sel.projection}"] if sel.projection else ()), *(f"goal.{x}" for x in sel.goals)}
         st.rows = R.definition(a, g, (named & sel.parts) or sel.parts)
@@ -1152,6 +1156,24 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError("turns follows parts (a resident block), not rows", s.at)
         st.rows = R.turns(a, [x.split(".", 1)[1] for x in sorted(sel.parts) if x.startswith("block.")])
+    elif s.name in ("simulate", "candidates"):      # a loop design's test and next moves (loopdesign/page.py)
+        from ..loopdesign import page as ldp
+        if prev is not None:
+            raise QueryError(f"{s.name} follows the design's goal ($slice, with design: NAME), not rows", s.at)
+        if s.name == "simulate":
+            st.rows = ldp.simulate_rows(bool(s.args.get("before")))
+        else:
+            v = s.args.get("part")
+            part = None
+            if v is not None:
+                part = b.values.get(v.text) if v.kind == "var" else v.text
+                part = part if isinstance(part, str) and part and not part.startswith("$") else None
+            st.rows = ldp.candidates_rows(part)
+    elif s.name in ("scores", "marks"):
+        from ..loopdesign import page as ldp
+        if prev is None or prev.kind != "simulate":
+            raise QueryError(f"{s.name} follows simulate: $slice | simulate | {s.name}", s.at)
+        st.rows = (ldp.scores_rows if s.name == "scores" else ldp.marks_rows)(prev)
     elif s.name == "queue":                         # what waits for a resident's next turn (resident/batch.py)
         if prev is not None:
             raise QueryError("queue follows parts (a resident block), not rows", s.at)
@@ -1890,6 +1912,9 @@ def as_series(st: State, at) -> dict:
             return _own_series(st)
         if st.rows.kind == "costs":
             return _costs_series(st, at)
+        if st.rows.kind == "simulate":               # a loop design's test: elapsed seconds on x (loopdesign/page.py)
+            from ..loopdesign import page as ldp
+            return ldp.as_series(st.rows, st.shown)
         if (got := AG.rows_series(st, at)) is not None:      # (rows with a time and numbers: 21.6)
             return got
         raise QueryError(f"as series: rows of {st.rows.kind} have no series (a part's readings over the window do)", at)

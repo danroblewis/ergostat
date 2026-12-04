@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
-import { apiPost } from "../lib/api";
+import { apiPost, apiSend } from "../lib/api";
 import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
@@ -216,8 +216,15 @@ const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>
   inbox: (id, verb) => apiPost(`inbox/${encodeURIComponent(id)}/${encodeURIComponent(verb)}`, {}),
   // a loop's proposals (a goal's `proposals`): accepted (a step test approved) or dismissed, as its control box did
   control: (id, verb) => apiPost(`control/${encodeURIComponent(id)}/${verb === "approve" ? "accept" : encodeURIComponent(verb)}`),
+  // a loop design's next moves (its `candidates`): each one made a step, by whoever is signed in (loopdesign/page.py);
+  // the row's id is the design's name, then the move in the CLI's words
+  "loop-design": (id, verb) => {
+    const [name, ...move] = id.split("|");
+    return apiSend(`loop-design/${encodeURIComponent(name)}/${encodeURIComponent(verb)}`, { id: move.join("|") });
+  },
 };
-const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed" };
+const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed",
+  make: "Made a step" };
 
 /** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; then said in
  *  words, and the panel asks its query again. */
@@ -1210,8 +1217,10 @@ interface ChartProps {
   points?: string;
   /** a line's width in px */
   width?: number;
-  /** a query's own style and dash, by its id */
-  styles?: Record<string, { style?: string; dash?: string }>;
+  /** a query's own style and dash, by its id; `ink: light`, the same ink in a lighter weight (a step before) */
+  styles?: Record<string, { style?: string; dash?: string; ink?: string }>;
+  /** `elapsed`: the times are seconds from a start (a loop design's test), the axis and readout said as durations */
+  x?: string;
   legend?: string; y?: { min?: number; max?: number; clip?: unknown };
   band?: Band | null; marks?: Mark[]; delta?: boolean;
   limits?: string; exclude?: { first?: number; at?: number[]; say?: string };
@@ -1227,6 +1236,25 @@ interface ChartProps {
 }
 
 interface PaneDraw { key: string; head: string; height: number; series: TSeries[]; kind: string; unit: string; role?: string }
+
+/** An elapsed axis's ticks (`x: elapsed`): a round step (a minute to a day) at most one per `px` pixels, each said as a
+ *  duration from the start (0, 3h, 6h). */
+function elapsedTicks(t0: number, t1: number, width: number, px = 80): { major: number[]; words: string[] } {
+  const steps = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+  const most = Math.max(2, Math.floor(width / px));
+  const step = steps.find((s) => (t1 - t0) / s <= most) ?? steps[steps.length - 1];
+  const major: number[] = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t1 + 1e-6; t += step) major.push(t);
+  return { major, words: major.map(elapsedWords) };
+}
+
+/** Seconds from a start in words: 0, 45m, 3h, 1h 30m, 2d. */
+export function elapsedWords(t: number): string {
+  if (t <= 0) return "0";
+  if (t % 86400 === 0) return `${t / 86400}d`;
+  const h = Math.floor(t / 3600), m = Math.round((t % 3600) / 60);
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
 
 /** Each step's share of the pane's total, in percent (`stack: percent`): what is then stacked. */
 function percentOf(series: TSeries[]): TSeries[] {
@@ -1271,6 +1299,7 @@ export function TimeChartView(given: ChartProps) {
   const [t0, t1] = p.range === "series" ? seriesRange(p.series, p.window) : p.window;
   const span = Math.max(1, t1 - t0);
   const response = p.mode === "response";
+  const elapsed = p.x === "elapsed";
   const endLegend = p.legend === "end";
   const G = AXIS.left, R = p.shared ? AXIS.right : endLegend ? 128 : 12;
   const plotW = Math.max(40, width - G - R);
@@ -1281,12 +1310,14 @@ export function TimeChartView(given: ChartProps) {
   // ---- the panes
   const role = (r: string) => p.series.find((s) => s.role === r);
   const y = role("y"), r = role("r"), u = role("u");
+  // (another query's y or u: a step before, drawn beside it in the same pane, in its own ink: its `series` style)
+  const also = (rl: string, one?: TSeries) => p.series.filter((s) => s.role === rl && s !== one);
   const e = role("e") ?? (y ? { ...y, role: "e", name: "e", values: errorOf(y, r) } : undefined);
   const drawnAll: PaneDraw[] = response
     ? [
-      ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
+      ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r, ...also("y", y)].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
-      ...(u ? [{ key: "u", head: "u", height: 52, series: [u], kind: "count", unit: "", role: "u" }] : []),
+      ...(u ? [{ key: "u", head: "u", height: elapsed ? 64 : 52, series: [u, ...(elapsed ? also("u", u) : [])], kind: elapsed ? "level" : "count", unit: "", role: "u" }] : []),
     ]
     : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
         : p.split === "unit" ? unitWord(pn.unit)
@@ -1365,7 +1396,13 @@ export function TimeChartView(given: ChartProps) {
       parts.push(<rect key="band" className="tc-band" data-band x={G} y={Math.min(a, b)} width={plotW} height={Math.max(1, Math.abs(b - a))} />);
     }
     const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
-    if (setpoint != null) {
+    // (elapsed: a test's setpoint steps, so r is drawn as it moved, a muted dash stepping where it changed)
+    const rMoved = elapsed && d.role === "yr" && r && new Set(numbers(r.values)).size > 1;
+    if (rMoved) {
+      const pts = r!.times.map((t, i) => [t, r!.values[i]] as const).filter(([, v]) => v != null) as [number, number][];
+      const dd = pts.map(([t, v], i) => (i ? `H ${X(t)} V ${Y(v)}` : `M ${X(t)} ${Y(v)}`)).join(" ") + ` H ${G + plotW}`;
+      parts.push(<path key="sp" className="tc-setpoint" data-setpoint style={{ fill: "none" }} d={dd} />);
+    } else if (setpoint != null) {
       parts.push(<line key="sp" className="tc-setpoint" data-setpoint x1={G} x2={G + plotW} y1={Y(setpoint)} y2={Y(setpoint)} />);
       if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">
         {bandOn?.label || `setpoint ${d.unit === "s" ? dur(setpoint) : fmt(setpoint)}`}</text>);
@@ -1383,8 +1420,8 @@ export function TimeChartView(given: ChartProps) {
       parts.push(
         <g key="lab" className="tc-lab" data-symbol={d.head}>
           <text className="tc-symbol" x={0} y={H / 2 - 10}>{d.head}</text>
-          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" ? `${fmt(made ?? 0)} made` : now == null ? "–" : inUnitSaid(now, d.unit)}</text>
-          <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
+          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" && !elapsed ? `${fmt(made ?? 0)} made` : d.role === "u" ? fmt(numbers(u!.values).slice(-1)[0] ?? 0) : now == null ? "–" : inUnitSaid(now, d.unit)}</text>
+          <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" && elapsed ? "commanded, an hour" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
             : d.unit === "s" ? `${sc.lo <= 0 ? "0" : dur(sc.lo)} to ${dur(sc.hi)}`        // (a time: its ends as durations)
             : `${short(sc.lo)} to ${short(sc.hi)}${d.unit && !/^[0-9.]+$/.test(d.unit) ? ` ${d.unit}` : ""}`}</text>
         </g>,
@@ -1402,7 +1439,7 @@ export function TimeChartView(given: ChartProps) {
     parts.push(<line key="base" className="tc-axis" x1={G} x2={G + plotW} y1={base + 0.5} y2={base + 0.5} />);
     if (d.role === "e") parts.push(<line key="zero" className="tc-zero" x1={G} x2={G + plotW} y1={Y(0)} y2={Y(0)} />);
     // u: the effort bar under the impulses, a dot a change made, a hollow dot a run that made none
-    if (d.role === "u" && u) {
+    if (d.role === "u" && u && !elapsed) {
       for (const [i, run] of effort.entries()) {
         const a = X(run.start), b = X(run.end ?? p.now);
         if (b < G || a > G + plotW) continue;
@@ -1524,7 +1561,8 @@ export function TimeChartView(given: ChartProps) {
           if (!floor && (st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
             style={{ fill: TONES[si % TONES.length] }} d={`${path(run)} V ${Y(Math.max(sc.lo, 0))} H ${run[0][0]} Z`} />);
           parts.push(run.length === 1 ? <circle key={`l${si}${ri}`} className="tc-dot" data-series={s.name} cx={run[0][0]} cy={run[0][1]} r={1.75} />
-            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : "tc-line"} data-series={s.name} strokeDasharray={dash || undefined} style={lineW} d={path(run)} />);
+            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : conf.ink === "light" ? "tc-line tc-light" : "tc-line"} data-series={s.name}
+              data-ink={conf.ink === "light" ? "light" : undefined} strokeDasharray={dash || undefined} style={lineW} d={path(run)} />);
           if (p.points === "always" && run.length > 1) for (const [x, yy, t] of run) parts.push(<circle key={`pa${si}${t}`} className="tc-dot" data-point cx={x} cy={yy} r={1.75} />);
         }
       }
@@ -1581,9 +1619,11 @@ export function TimeChartView(given: ChartProps) {
   // the time axis, under the last pane
   // (at a clock's own steps, each its own words as the span wants them: never five of 10:56; plotMath.timeTicks)
   // (the series' own range over a day or more: each tick its date and time, so as wide as a stamp)
-  const dated = p.range === "series" && span >= 86400;
-  const xt = timeTicks(t0, t0 + span, plotW, dated ? 200 : 96);
-  const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
+  const dated = p.range === "series" && span >= 86400 && !elapsed;
+  // (elapsed: seconds from the test's start, each tick a duration at a round step: 0, 3h, 6h)
+  const xt = elapsed ? elapsedTicks(t0, t0 + span, plotW) : timeTicks(t0, t0 + span, plotW, dated ? 200 : 96);
+  const at = (t: number) => (elapsed ? elapsedWords(t) : clock(t));
+  const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [at(hovered), ...(response
     ? [y && ["y", valueAt(y, hovered)], e && ["e", valueAt(e, hovered)],
       u && ["u", effort.some((x) => x.start <= hovered && (x.end ?? p.now) >= hovered) ? "running" : "idle"]]
     : p.series.slice(0, 4).map((s) => { const v = valueAt(s, hovered); return [s.name, s.unit === "s" && typeof v === "number" ? dur(v) : v]; }))

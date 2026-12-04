@@ -5895,6 +5895,276 @@
      }
     }
    ]
+  },
+  "ergostat.loop-design": {
+   "title": "A loop design",
+   "variables": {
+    "version": {
+     "values": "none",
+     "default": "latest",
+     "title": "Step"
+    }
+   },
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | items | show name, goal, step, said, by, rung, verdict_said | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "layout": "row",
+      "crumbs": "address",
+      "kind": "loop design",
+      "name": "name",
+      "columns": [
+       {
+        "name": "goal",
+        "title": "the loop of",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "step",
+        "title": "step",
+        "format": "number"
+       },
+       {
+        "name": "said",
+        "title": "newest"
+       },
+       {
+        "name": "by"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "verdict_said",
+        "title": "its verdict",
+        "none": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "loop",
+     "name": "1  The loop",
+     "size": "full",
+     "fit": true,
+     "note": "the design at the step chosen (Step): the controller, the valve with its agent's kind, the process, the sensor",
+     "query": {
+      "model": "all | as control",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "none",
+      "empty": "The design does not draw at this step."
+     }
+    },
+    {
+     "id": "scores",
+     "name": "2  How good it is",
+     "size": "full",
+     "fit": true,
+     "note": "each score on the test, in words, beside the step before in the same epoch; lower is better for each",
+     "query": {
+      "model": "all | simulate | scores | as table",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "score",
+        "title": ""
+       },
+       {
+        "name": "said",
+        "title": "now"
+       },
+       {
+        "name": "before",
+        "title": "step before",
+        "none": ""
+       },
+       {
+        "name": "better",
+        "title": "",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "empty": "Not tried: the design does not run at this step."
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "test",
+     "name": "3  What it does on the test",
+     "size": "full",
+     "fit": true,
+     "note": "the same test every step is tried on: the setpoint r and the stock y, the error e, and what the controller commands u, over the test's elapsed time; the step before in a lighter ink",
+     "query": [
+      {
+       "id": "now",
+       "model": "all | simulate | show r, y, e, u | as series",
+       "design": "$item",
+       "version": "$version"
+      },
+      {
+       "id": "before",
+       "model": "all | simulate before | show y, u | as series",
+       "design": "$item",
+       "version": "$version"
+      },
+      {
+       "id": "marks",
+       "model": "all | simulate | marks | as table",
+       "design": "$item",
+       "version": "$version"
+      }
+     ],
+     "draw": {
+      "mode": "response",
+      "x": "elapsed",
+      "series": {
+       "before": {
+        "ink": "light"
+       }
+      },
+      "marks": {
+       "query": "marks",
+       "label": "said"
+      },
+      "empty": "Not tried: the design does not run at this step."
+     }
+    },
+    {
+     "id": "next",
+     "name": "4  What you could do next",
+     "size": "full",
+     "fit": true,
+     "note": "each move of the catalogue that applies, already tried on the test, with its verdict against now; Make it records it as the next step, by you",
+     "query": {
+      "model": "all | candidates | as table",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "answer": "loop-design",
+      "flex": "verdict_said",
+      "columns": [
+       {
+        "name": "verbs",
+        "title": "",
+        "format": "actions"
+       },
+       {
+        "name": "said",
+        "title": "move"
+       },
+       {
+        "name": "kind",
+        "title": ""
+       },
+       {
+        "name": "verdict_said",
+        "title": "what it would change"
+       }
+      ],
+      "empty": "No move left in the catalogue for this design."
+     }
+    },
+    {
+     "id": "steps",
+     "name": "5  The steps",
+     "size": "m",
+     "fit": true,
+     "note": "newest first: who made each step and their rung, its epoch (a truth of the world put in starts a new one) and its verdict; a click shows the design as it was then",
+     "query": {
+      "model": "$slice | items | field steps | sort -n | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "n",
+        "title": "",
+        "format": "number"
+       },
+       {
+        "name": "said",
+        "title": "step"
+       },
+       {
+        "name": "by"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "epoch",
+        "format": "number"
+       },
+       {
+        "name": "verdict",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "empty": "No step yet."
+     },
+     "on": {
+      "click": {
+       "set": "version",
+       "from": "n"
+      }
+     }
+    },
+    {
+     "kind": "document",
+     "id": "yaml",
+     "name": "6  The design at this step",
+     "size": "m",
+     "fit": true,
+     "note": "ordinary model YAML, the same keys the model uses; test: and reality: are the design's own, never adopted",
+     "query": {
+      "model": "all | definition | as document",
+      "design": "$item",
+      "version": "$version"
+     },
+     "draw": {
+      "format": "code"
+     }
+    },
+    {
+     "row": "The process",
+     "collapsed": true,
+     "panels": [
+      {
+       "id": "dyn",
+       "size": "full",
+       "fit": true,
+       "query": {
+        "model": "all | as dynamics",
+        "design": "$item",
+        "version": "$version"
+       },
+       "draw": {
+        "values": "none"
+       },
+       "name": "Its stocks and flows"
+      }
+     ]
+    }
+   ]
   }
  },
  "lists": {
@@ -6063,6 +6333,58 @@
       ],
       "page": 25,
       "flex": "id"
+     }
+    }
+   ]
+  },
+  "ergostat.loop-design": {
+   "title": "Loop designs",
+   "panels": [
+    {
+     "id": "designs",
+     "name": "Loop designs",
+     "size": "full",
+     "fit": true,
+     "note": "each loop being designed step by step on a fixed test (simulation only: nothing in the model or the world changes); start one with ergostat loop-design new NAME --goal GOAL",
+     "query": {
+      "model": "all | projection ergostat.loop-design | items | show id, goal, step, said, by, rung, verdict_said | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "design",
+        "format": "link",
+        "to": "item"
+       },
+       {
+        "name": "goal",
+        "format": "link",
+        "to": "goal"
+       },
+       {
+        "name": "step",
+        "format": "number"
+       },
+       {
+        "name": "said",
+        "title": "its newest step"
+       },
+       {
+        "name": "by"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "verdict_said",
+        "title": "verdict",
+        "none": ""
+       }
+      ],
+      "flex": "said",
+      "empty": "No loop design yet: ergostat loop-design new NAME --goal GOAL starts one."
      }
     }
    ]

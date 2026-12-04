@@ -73,7 +73,9 @@ export function expand(v: unknown, presets: Presets): { queries: Query[]; error?
       // projection's draft as tried while it is edited (`draft`: the try's id, bound, never text)
       // (`bare`: a section of a bare slice on the Query page, asked under its exploring bounds: story 11)
       queries.push({ id: String(e.id ?? i), source: "model", text: String(e.model), params: words(e),
-        ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}) });
+        ...(e.draft ? { draft: String(e.draft) } : {}), ...(e.bare != null ? { bare: e.bare } : {}),
+        // (a loop design at a step: its name and step, bound, never text: loopdesign/page.py)
+        ...(e.design != null ? { design: String(e.design) } : {}), ...(e.version != null ? { version: String(e.version) } : {}) });
     } else if (e.sql != null || e.promql != null) {
       queries.push({ id: String(e.id ?? i), source: e.sql != null ? "sql" : "promql", text: String(e.sql ?? e.promql), params: words(e) });
     } else if (e.source) {

@@ -64,7 +64,8 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   const form = familyOf(def.panel, def.draw || {}) || "component";
   const panels = useMemo<Panel[]>(() => (exp && !exp.error && exp.queries.length
     ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q) => {
-        const vars = varsFor(q.text, q.source, bound);
+        // (the variables its text names, and those a loop design's binding names: design: $item, version: $version)
+        const vars = varsFor([q.text, (q as any).design, (q as any).version].filter(Boolean).join(" "), q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
@@ -532,7 +533,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             each point {dur(stepOf(series[0]))}: {coarse.k} of the query's steps merged, at most {Number(d.coarsen)} drawn
           </p>) : null;
         return (<>
-          <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.range} styles={d.series}
+          <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.x === "elapsed" ? "series" : d.range} styles={d.series} x={d.x}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
             legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
