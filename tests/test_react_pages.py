@@ -554,8 +554,9 @@ dashboards:
 """
 
 
-@pytest.mark.parametrize("title, drawn", [("Its stocks and flows", "svg.canvas g.node"), ("Its loop", "svg.canvas.bd g.node"),
+@pytest.mark.parametrize("title, drawn", [("Its stocks and flows", "svg.canvas g.node"), ("Its loop", "svg.lr[data-goal='inbox-short']"),
                                           ("Its tickets", "svg.canvas g.node"), ("Around the inbox", "svg.canvas g.node")])
+# (a goal's loop with no layout said: its row, the answer's own layout; docs/QUERYING.md *Narrowing and widening*)
 def test_a_diagram_panel_draws_each_view_from_its_model_query(browser, tmp_path, title, drawn):
     p = project_with_items(tmp_path / EXAMPLE)
     p.model.path.write_text(p.model.path.read_text() + MODEL_DIAGRAMS)

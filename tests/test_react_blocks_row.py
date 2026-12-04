@@ -1,6 +1,7 @@
 """The Blocks diagram's `layout: row` on the page (the component sheet K-Blocks; v2's Proposal 1): a control panel from
 `modelling | goal events-explained | as control` drawn as one textbook row, its options (values, mark, notes,
-compact), and one repeated per goal; each with no page errors."""
+compact), and one repeated per goal; a goal's loop drawn as its row with no layout said (docs/QUERYING.md *Narrowing and
+widening*), and `all | as control` on the Query page drawing every loop; each with no page errors."""
 
 from __future__ import annotations
 
@@ -46,6 +47,15 @@ dashboards:
         query: {model: "modelling | goal events-explained | as control"}
         draw: {layout: row}
         compact: true
+      - panel: diagram
+        title: One goal, no layout said
+        query: {model: "all | goal events-explained | as control"}
+        size: full
+      - panel: diagram
+        title: One goal, the whole diagram
+        query: {model: "all | goal events-explained | as control"}
+        draw: {layout: system}
+        size: full
 """
 
 
@@ -109,5 +119,31 @@ def test_a_loop_repeated_per_goal_is_one_row_each_with_the_same_geometry(browser
     glance = panel(pg, "At a glance").locator("svg.lr.lr-compact")
     glance.wait_for(timeout=WAIT)
     assert glance.locator(".lr-cap").count() == 0 and glance.locator("[data-part='sensor']").count() == 0
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_a_goal_is_drawn_as_its_row_when_no_layout_is_said(browser, site):
+    pg = opened(browser, site + "/loops")
+    one = panel(pg, "One goal, no layout said")
+    one.locator("svg.lr[data-goal='events-explained']").wait_for(timeout=WAIT)
+    assert one.locator("svg.lr").count() == 1 and one.locator("g.bd-node").count() == 0    # its loop alone, as a row
+    whole = panel(pg, "One goal, the whole diagram")                    # layout: system, the block diagram all the same
+    whole.locator("g.bd-node[data-id='sum:events-explained']").wait_for(timeout=WAIT)
+    assert whole.locator("svg.lr").count() == 0
+    assert whole.locator("g.bd-node.bd-comparator").count() == 1        # one loop: never another that shares its blocks
+    assert settled(pg) == []
+    pg.close()
+
+
+def test_all_as_control_on_the_query_page_draws_every_loop(browser, site):
+    from urllib.parse import urlencode
+    pg = opened(browser, site + "/query?" + urlencode({"source": "model", "q": "all | as control", "kind": "diagram"}))
+    drawn = pg.locator("section.query-drawn")
+    drawn.locator("g.bd-node[data-id='sum:pending-short']").wait_for(timeout=WAIT)
+    sums = {drawn.locator("g.bd-node.bd-comparator").nth(i).get_attribute("data-id")
+            for i in range(drawn.locator("g.bd-node.bd-comparator").count())}
+    assert sums == {"sum:pending-short", "sum:events-explained", "sum:model-fits", "sum:requests-handled"}
+    assert drawn.locator("g.bd-node.bd-subsystem").count() == 0          # (modelling's loops drawn, not its box)
     assert settled(pg) == []
     pg.close()

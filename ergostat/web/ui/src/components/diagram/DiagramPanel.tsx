@@ -26,6 +26,8 @@ import type { GridActs } from "./Process";
    `compact: true` it is drawn reduced (reduce.ts), its head a link to the whole one: a system's Overview's three.
    The Blocks diagram's `draw: {layout: row}` draws each goal's loop as one textbook row (Blocks.tsx LoopRows) from
    the answer's `rows`, with `values`, `live`, `mark` and `notes`; `compact` then the sums, actuators and stock alone.
+   With no `layout` said, the answer's own `layout` chooses: row when the query is centred on goals (`goal X | as
+   control`, `about ENTRY`), else the whole diagram; `layout: system` draws the whole diagram always.
    The dashboard's variables its text names (a repeated copy's `$row`) are sent as its vars, bound by the server.
    The Dynamics view's `draw:` (dynamicsDraw.ts: loops, subscript, pending, levels-only, layout: snake, per-row), each
    drawn from the model query's answer alone (a subscript from its flow's rate by source). Every view's `draw:
@@ -58,7 +60,8 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const wrong = def.controls ? null : notADiagram(def.query);     // (another shape: said, never asked and waited on)
   const got = useModelAnswer(def.id || "diagram", def.controls || wrong ? "" : asked, system == null ? words : { ...words, system }, varsFor(asked, "model", bound) || {});
   const draw = useMemo(() => (def.draw && typeof def.draw === "object" ? def.draw : {}), [JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const row = view === "blocks" && draw.layout === "row";
+  // (no layout said: the answer's own: row when its query is centred on goals, `goal X | as control`; modelquery)
+  const row = view === "blocks" && (draw.layout ?? got.data?.layout) === "row";
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;

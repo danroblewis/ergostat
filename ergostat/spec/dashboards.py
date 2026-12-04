@@ -488,8 +488,9 @@ KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
 # that draws a model query's `as control`: how each loop is laid out, what it says on it
 DRAW["diagram"] = {
     "layout": ("text", "row: each goal's loop as one textbook row, r → Σ → controller → actuators → Σ ← d → process → "
-                       "y, the sensor on the return path below, the same geometry for every loop; system (none): the "
-                       "whole control system, as the Diagrams page draws it. Dynamics: chain (none: the main chain on "
+                       "y, the sensor on the return path below, the same geometry for every loop; system: the "
+                       "whole control system, as the Diagrams page draws it; none: the answer's own, row when its "
+                       "query is centred on goals (goal X | as control), else system. Dynamics: chain (none: the main chain on "
                        "one row left to right, wrapped at the width, side chains under it), or snake: the same in "
                        "rows of per-row stocks, each row turning back at the edge, a flow that skips stocks "
                        "dropping between the rows"),
