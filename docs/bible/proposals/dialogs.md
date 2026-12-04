@@ -400,7 +400,226 @@ both at 1280 in light and dark and at 390 wide.
 
 ## 11. Review
 
-*(A reviewer who did not write this: approve, reject, or "an option on C-N instead", with the reasons.)*
+**Reviewer:** an independent session that did not write this proposal, 2026-12-04, against the Bible (sections 1 to 4,
+5.5), CLAUDE.md *The page* and invariant 13, DESIGNING-PAGES.md, stories 13 and 14, transcript-send.md and
+model-algebra.md (9.8, 12.6, 12.8), and the owner's words since it was written (below). **Seen live:** a copy of
+examples/resident-integrator with the scripted fake (tests/resident_fake_claude.py, three turns, one owner's message),
+its own `ERGOSTAT_HOME` and VictoriaMetrics on spare ports, at 1280x900 and 390 wide: Blocks with the integrator's side
+panel, *Open its chat* to the agent page's `chat` panel, the agent page whole, a run's page (`/item/ergostat.run/…`),
+the panel editor's dialog, the Query page. (aws-sim was not run: the runs table and a run's trace were seen on the
+resident example, which has both.)
+
+### Verdict: **approve with changes**
+
+The core is right and should be built: **one panel, by reference to a panel a page already has, shown in the right-hand
+column without leaving the page, kept in the query string.** It adds no shape and no component, it keeps the diagram
+primary (invariant 9), and it matches the model algebra (a panel draws one rendering, D6; a fork is a page). But the
+proposal carries more than its first use needs (inline `dialogs:`, a list of fallback panel ids, a centred variant, a
+back link to the side panel), it names its behaviour for what it does not do ("open over", when the sheet opens
+*beside*), its history rule makes × and Back fight, and it must be revised for the owner's new word on the chat: a
+conventional chat, oldest at the top, newest at the bottom, the box pinned under a fixed-height conversation. Each
+issue below has the change I recommend.
+
+### What the owner has said since (weighed)
+
+1. *"I would rather see a chat interface as a fixed-height box and a send message thing at the bottom. It will be
+   better in a dialog."* Mockup 7.1 already draws oldest first with the box at the bottom, but the agent page's `chat`
+   panel (current.json, `order: newest`, commit 3905a107e) and transcript-send.md put the box on top and the newest
+   first. Live, that reads in two directions at once: the turns are newest first, but **inside a turn** the harness's
+   prompt is on top and the answer under it, so the eye reads down a turn and up the conversation. And the panel is not
+   a box: three turns of the fake made it about 1,500 px tall (`fit: true`), so the box and the newest turn are never on
+   one screen together. Issue 6 settles this.
+2. *"Figure out what situations we would use dialog boxes vs redirects."* Section 3 has the right instincts but no
+   test a builder or a reviewer can apply. Issue 7 gives one, with examples across the page.
+3. *"A single panel with a model query; maybe two or more panels, unsure."* One panel holds (issue 2), with the one
+   real exception (the chat's queue) folded into the panel, not beside it.
+
+### Issues and recommended changes
+
+**1. Soundness against the Bible: the frame is not a component (agreed); B12 should be B3 with a panel, not a new
+behaviour named "open over".**
+The frame draws no shape and fetches nothing; the panel inside does both (via `/api/query`). Recording it beside *Not
+a component: actions are not queries* as *Not a component: the dialog frame* is right, and 4.2 rule 2 (a new `.tsx`
+under `components/`) is why it needed this proposal. No shape or component is missing: C18 draws the chat, C7/C8 the
+output, C1 the conditions.
+But section 5 makes the sheet a column of the page that **takes the width and never covers** it: in the side panel's
+place, one thing at the right edge, replacing the side panel. That is B3's place and B3's behaviour ("open beside"),
+with a panel instead of PartDetail's code. Two behaviours for one place on screen is the duplication 4.2 rule 4 warns
+about, and "open over" misdescribes it.
+*Change:* spell it as B3's second form: `on: {click: beside}` (the part's side panel, as today) and
+`on: {click: {beside: PANEL_ID}}`, a column's `beside: PANEL_ID`. Keep the owner's word **dialog** for the thing on
+screen and in the docs (and `dialog=` in the address, issue 3), but do not add a B12. Question 8 (the side panel as
+this frame drawing a part's head panels) then falls out without a rename later. If the owner prefers a centred box
+over the diagram after seeing both (issue 4), *then* it is a different behaviour and B12 is the right name.
+
+**2. One panel: agreed; the chat's queue goes inside the chat panel, not beside it.**
+Each of the owner's cases is one rendering of one thing, and model-algebra D6 says a panel draws one rendering; a
+two-to-four-panel dialog is a page without an address, which is what CLAUDE.md *The page* rules out. The one real
+second panel is story 13's *Waiting for its next turn*: in a chat the owner must see their message land, and today it
+lands in a separate table (D) that the dialog would not show. A conventional chat shows a sent-but-undelivered message
+at the bottom of the conversation, marked as waiting. *Change:* the chat panel gets two queries (4.3 already allows a
+list, each with an `id`): `transcript` and `queue`, the latter the existing `… | queue | as table`; C18 with `send:`
+draws the queue's messages from the owner after the last turn, in grey, "waiting for its next turn · 1 ahead of it",
+until each becomes a turn. That is a C18 option reading a second query by id (as C1's sparkline column and `says:`'s
+`from` already do), ordinary reviewed code. The frame's `says:` line ("busy 4m on a batch of 3 · 2 waiting") stays,
+from the `now` reading. So "one panel" holds for every use, and section 2's table should say so for the chat.
+
+**3. The address: a query string, yes; but replace, don't push a second dialog, and × must never leave the page.**
+`dialog=` in the query string is right, and has a precedent the proposal should cite: the Query page keeps its open
+canvas as `canvas=` with `replace`. Problems with the rules as written:
+- *"Closing it goes back"* breaks on a shared or refreshed link: the dialog is then the first history entry of the
+  tab, and `history.back()` leaves the app (or the page before it). *Change:* × and Escape remove `dialog=` with
+  `replace` unless this page pushed the entry itself (keep a flag in history state: `{dialogPushed: true}`), in which
+  case they go back.
+- *Opening a second dialog pushes again*: Back then reopens dialogs one by one, and × after two opens reopens the
+  first. *Change:* the first open pushes one entry; a second open while one is open replaces it. Back always closes the
+  dialog in one step and then leaves the page, as phones expect.
+- *The value is a path inside a URL.* *Change:* accept only an in-app path the router resolves to a known page whose
+  design has the named panel id; anything else (another origin, an unknown page or id, a design without it after a
+  switch) opens nothing and says one grey line in the page's notice place, never an error state. Test it.
+- *`← integrator` back to the side panel* cannot survive a refresh (the side panel has no address), so it works only
+  some of the time. *Change:* cut it from the first build; × returns to the page, and a click on the part reopens its
+  side panel. (When the side panel becomes this frame, question 8, its own `dialog=` value gives the back link for
+  free.)
+- *Inline* `dialog=why&row=species` adds page-level words to the address that collide with variables (`row` is a word
+  the page owns, 5.5). Moot if inline is cut (issue 8).
+
+**4. Side sheet, widths, the phone, stacking.**
+The side sheet that narrows the diagram is the right default (it keeps the diagram live: invariant 9), but the owner
+said *dialog*, which most people picture as a centred box. *Change:* put both in front of the owner as screenshots of
+mockup 7.1 at 1280 (sheet at 560 px; centred box with no scrim, the diagram visible around it), and record the choice;
+build the sheet only.
+- Widths: at 1280, `l` = min(960, 60%) = 768 px leaves the diagram about 480 px, too little to read a loop. *Change:*
+  `s` 420 (the side panel's), `m` 560, `l` 50% of the width at most; the chat's default `m`; never let the page keep
+  less than 560 px (at a narrower window the sheet takes the full width as on a phone).
+- The canvas narrows but keeps its zoom (no re-fit) and pans the opener into view: agreed, and the browser test
+  should assert the opener's box is still inside the canvas.
+- Phone (under 760 px): a full-screen sheet under the header, Back closes it: agreed. Do not focus the textarea on
+  open there (the keyboard covers the conversation); focus the title.
+- Stacking: the header's menus and the window select open over the sheet; hover detail from the narrowed diagram
+  must not draw under it; the panel editor (modal) over everything. Today three document-level Escape listeners
+  (Detail.tsx, Menu.tsx, the editor's frame) all fire on one key. *Change:* one Escape order, innermost first (an open
+  menu or completion popup, then a modal, then the sheet, then the side panel), each handler stopping the rest; tested.
+
+**5. Focus and accessibility.** "No focus trap" is right for a non-modal sheet, but the rest needs tightening against
+WAI-ARIA practice:
+- `role="dialog"` with `aria-modal="false"` is announced as a dialog and leads screen-reader users to expect
+  containment the sheet does not have. *Change:* the side sheet is a landmark, `<aside role="complementary"
+  aria-labelledby=TITLE>` (as `aside.detail` is), in DOM order right after the page's main region so Tab reaches it
+  naturally from the page and back (no portal to the end of `body`). Keep `role="dialog" aria-modal="true"` for a
+  modal only, which then **must** trap focus and give it back (the panel editor's frame does neither today: fix it
+  when it moves onto the frame, not before).
+- On open, focus the sheet's title (`tabindex="-1"`), not the textarea, except when the opener was *Open its chat* on
+  a wide screen, where the box is the obvious next step; on close, focus back to the opener, or to the diagram's
+  canvas if the opener has gone (a refreshed link).
+- Escape inside a non-empty send box must not close the sheet and lose the draft: first Escape blurs the box, the
+  second closes.
+- Live turns: one polite live region for "N new turns below" only, never the turns themselves.
+
+**6. The chat layout (the owner's ask): an option on C18, implied by `send:`; not a variant.**
+Same shape (S10, *transcript* profile), same rendering, a different scroll and box placement: that is an option by
+4.2, not a component. *Change, in transcript-send.md and Transcript.tsx, and this proposal's 7.1:*
+- **With `send:`, the transcript is a chat:** oldest at the top, newest at the bottom; `check` refuses `order: newest`
+  with `send:` (drop the "box above when newest first" rule and the agent page's `order: newest`).
+- **A fixed-height scroll box**, the conversation scrolling inside it, the box **pinned under it**, outside the
+  scroller: on a page, `height: 560px` by default (a `height:` draw option; the panel's `fit` ignored for a chat); in
+  the sheet, the sheet's height less its head and the box.
+- **Opened at the newest**, scrolled to the bottom on first draw; follows new turns only while the reader is within
+  48 px of the bottom; scrolled up, a line pinned at the scroller's bottom, *"2 new turns ↓"*, jumps to the latest.
+  The *Follow* toggle goes (auto-follow at the bottom is the convention). Today's following measures against the
+  *window* (`atEnd` uses `window.innerHeight` and listens to window scroll): it must measure the scroll box, or it
+  will not work in the sheet at all.
+- **Sent messages land at the bottom at once**, grey, "waiting for its next turn" (issue 2), then become the turn.
+- **The harness's turn prompt** (the "Turn 3 of integrator (woken by: event) … Items you are responsible for …" block,
+  2,000 characters of JSON fields live) folds to one line ("woken by 2 events · your message"), with the owner's own
+  words quoted under *you*; the owner's message is the conversation, the batch is context. This is most of why the
+  owner called it "a bad chat interface".
+- Without `send:`, C18 is unchanged (a session's page reads a finished session as a document, oldest first).
+
+**7. Dialog, page or side panel: a rule set.** Section 3 should open with this, and the browser tests should name
+the rule each use follows.
+
+- **Page** (navigate; B1) when you are *going to a thing*: you click its name or its row, it is an object (an id, a
+  history), you might come back or share it, or it needs more than one panel. Lists of objects always navigate.
+- **Side panel** (B3) when you ask *what is this part of the diagram*: its kind, definition, loops, links. Code, one
+  per click on a shape; it is where dialogs on a diagram are opened from.
+- **Dialog** (B3 with a panel, issue 1) only when **all three** hold: (a) **one panel** of some page answers it;
+  (b) the place you are reading **holds state you would lose** and still matters while you look (a diagram's pan, zoom
+  and live values; a Query page's result; a long table scrolled to a row); (c) it is **about one value or one part on
+  that place** (a cell, a node, a field), not the place's main subject. Fail any one: navigate.
+- **Never a dialog:** a decision (the Inbox), a confirmation (none new), editing configuration (the panel editor is a
+  modal tool, a separate thing), a list of objects, anything you would bookmark.
+- **Always an escape:** Cmd, Ctrl or Shift click navigates; *Open as a page* in every dialog's head.
+
+| Where | Click | Opens | Why |
+|---|---|---|---|
+| Blocks / Dynamics / Process | a node, a valve, a stock | side panel | what is this part |
+| side panel of a resident | *Open its chat* | **dialog**: the agent page's `chat` | one panel; the diagram is the state; about this node |
+| side panel | *Its page*, *Now*, *Its runs* | page | going to the agent; *Now* is its page's first screen |
+| agent page | its own `chat` panel | in place (a panel) | the page's own subject: no dialog from the page it lives on |
+| a block's runs table | the row, the time | page (the run's trace) | an object; the trace is several panels |
+| a block's runs table | the `did` cell | **dialog**: the run page's `did` | one panel about one value; the list keeps its scroll |
+| a run's or an episode's trace | *Woken by*'s commander, *Produced*'s items | page | following a chain of objects is navigation; Back walks it |
+| a run's *Its output* | *Show all 212 lines* | in place (B6 fold) | more of the same panel |
+| an item's page | a field's value | B2: sets a variable (`values: none`) the page's `lineage` table (*Each field, and who set it*) filters by | the panel is already on the page: a dialog from the page it lives on is a missing variable, not a dialog |
+| a table of items elsewhere (a projection's, the Query page's) | a field's value | **dialog**: that item page's `lineage`, `$row` bound | one panel, about one value; the table is the state |
+| the Inbox | an entry's verbs | in place (C12 answers) | a decision is never a dialog |
+| the Inbox | an entry's evidence (*its loop*) | **dialog** (later): the goal page's `loop` | one panel; you look back and forth between the question and its evidence |
+| the Query page | an id in the result | page | the query is in the address (`q=`); Back restores it |
+| a session's table (any page) | a row | page (the session) | the owner, 2026-11-29: never a transcript beside the list |
+
+**8. Cut from the first build.**
+- **Inline `dialogs:` on a dashboard.** It is hidden configuration (panels a reader cannot see until a click), a new
+  dashboard key, a second binding route (`with:`), and its only use (7.4) is answered without it: the item page already
+  has a `lineage` table (a row per field, who set it, from which event and run), so on the item page it is B2 on that table, and from elsewhere it is a dialog by reference to
+  it. Re-propose it with two uses no page's panel answers.
+- **`dialog: [output, conditions, did]`** (the first that is not quiet): it asks up to three queries to choose one,
+  and the run page's `did` panel already draws by rung. Use `beside: did`.
+- **`place: centre`** and moving `window.confirm` and `EditorFrame` onto the frame: no use needs them now; when the
+  editor moves, it moves to a modal that traps focus (issue 5).
+- **The `← integrator` back link** (issue 3).
+- **7.3's rule conditions** as its own use: `did` covers it.
+- *Keep:* the frame (sheet only), B3 with a panel id (in code for *Open its chat*, and as a C1 column key), `dialog=`,
+  `check` refusing an unknown panel id, the chat layout (issue 6), and the two uses: the chat over Blocks and Dynamics,
+  the runs table's `did` cell.
+
+**9. Invariant 13.** The sheet as specified complies: the tinted surface, a hairline at its left, no shadow, no
+radius, no scrim, the kind word small and grey, the title 17/600, the accent only for *Open as a page*, the focus ring
+and links; tokens only, light and dark. Keep it that way in the build: no drop shadow "to lift it", no coloured top
+stripe, the waiting message grey (not amber: a message waiting is not a warning), *busy* and *ready* words, never dots.
+The centred box's scrim (if ever built) is acceptable as the editor's already is: a wash, not a shadow.
+
+**10. Risks.**
+- *Two ways to the same panel:* `beside: chat` from a diagram and the panel on the agent page must stay one panel by
+  reference, never copied into a design; `check` should refuse a dialog whose target is a panel on the same page.
+- *Live cost:* a live transcript in a sheet plus a live diagram doubles polling on a busy page; the sheet's panel must
+  stop asking when closed (unmounted) and share the window's tick.
+- *The editor preview writes:* the panel editor's preview draws C18's live send box (seen live), so a word typed in a
+  preview is sent to the resident. Make the box inert in the preview ("sends when on the page") before dialogs put the
+  same panel in more places.
+- *Discoverability of a cell that opens beside while its row navigates:* the cell is drawn as a link (the accent) and
+  says what it opens on hover (B10); test that a row click outside it still navigates.
+- *The words a reference binds* (`$agent`, `$item`) shadow the page's own inside the sheet: test a page whose own
+  `$agent` differs from the dialog's (an agent page opening another agent's chat).
+
+### Changes for the author (short list)
+
+1. Spell the behaviour as B3 with a panel (`{beside: ID}`, a column's `beside:`), keep "dialog" as the word; no B12.
+2. Section 2: one panel holds for every use; the chat's queue is a second query of the chat panel, its waiting
+   messages drawn at the conversation's bottom.
+3. Section 3: open with the rule set and examples table of issue 7.
+4. Section 3's address: push once, replace on a second open, × and Escape replace unless this page pushed; validate
+   `dialog=` against the router and the design; say nothing broken when it does not resolve.
+5. Section 5: `role="complementary"` landmark in DOM order, focus to the title (the box only for *Open its chat* on a
+   wide screen), back to the opener; one Escape order across the app; Escape in a non-empty box blurs first; widths
+   420/560/50% with 560 px kept for the page; no textarea focus on a phone.
+6. Section 7.1 and transcript-send.md: the chat layout of issue 6 (oldest first, fixed-height scroller, box pinned
+   under it, auto-follow at the bottom, "N new turns ↓", the harness's prompt folded), and the agent page's `chat`
+   panel to `order: oldest` with `height:`.
+7. Cut inline `dialogs:`, the panel-id list, `place: centre`, the `← integrator` link and 7.3 from the first build;
+   redo 7.4 as B2 on the item page and by reference elsewhere.
+8. Add screenshots of 7.1 as a sheet and as a centred box for the owner's choice; add the risk tests of issue 10 to
+   section 8's cost.
 
 ## 12. The owner's decision
 
