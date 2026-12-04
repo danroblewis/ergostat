@@ -177,3 +177,32 @@ What blocks each case now:
   loop is never found in the replay (the live run at 60x found it, waiting for a flow).
 - **aws**: the structure finder's search spends its whole 60-second wall-time budget on every run, and runs nearly
   every minute (a written change makes it due), so a replay goes at about 2x; 33 minutes held no loop structure yet.
+
+## After (2026-12-04, main at ca666c239, the host)
+
+| run | case | how | min | stocks R | flows R | loops R | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| aws-base | aws | replay --serial, main at a9519066b | 30.1 | - | - | 0/9 | 724 s | 1471 | fail |
+| aws-after2 | aws | replay --serial, the work budget | 30.1 | - | - | 0/9 | 322 s | 654 | fail |
+| aws-120a | aws | replay | 120 | - | - | 0/9 | 1149 s | 592 | fail |
+| farm-r5 | farm | replay | 59.9 | 2/2 | 3/5 | 1/1 (sign right, setpoint 0 off, lag x1) | - | 73 | PASS |
+| farm-live5 | farm | live 10x | 20.1 | 2/2 | 5/5 | 1/1 (sign right, setpoint 0.01 off, lag x1) | 20 min | 27 | PASS |
+| wq-r5 | dyn-workqueue | replay, 20 simulated hours | 1198 | 4/5 | 6/8 | 0/1 | 855 s | 43 | fail |
+
+What changed: the joint search's budget is work, not wall seconds (a build 100 units, a score one, 6,000 a pass; ten
+minutes of wall time a ceiling), and a challenger that changes nothing is never tried: a replay's pass stops at the
+same move on any machine, and aws-sim's passes take some 20 s, not 60. The judge never judges a change on modelling's
+own stocks. The search never keys by a time, nor takes a family modelling2 turned away. The healer never adds a
+family of readings as a kind of event. dyninfer reads the record's clock from lifecycles only (aws-sim's was read 77
+times too fast). A fitted stocks change carried over a widening is redrafted afresh (the farm at 10x).
+
+What blocks each case now:
+
+- **dyn-workqueue**: the joint search still keys a projection by the depth gauge's value and the depth each staffing
+  decision logs (`value`), taking the controller's records into it (no verdict of modelling2's covers those families);
+  offline, without it, the staffing loop is found. agents_on: the agent's states include its items' started and done
+  (the item events name the agent), so the agents on shift are on + started + done; no stock is drafted over the
+  phase its objects cycle within.
+- **aws**: stage 1 finds a loop on the ReplicaSet's records over two hours of the replay (offline), but the joint
+  search's moves (re-keys) and its inner hold-out lose it; the Deployment and pod-ip projections still take event
+  kinds as states (modelling2's draft).
