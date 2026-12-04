@@ -223,6 +223,7 @@ def check_panel(live, p, x, system: str, window: float, bind: dict, rows: dict |
 def as_asked(panel: dict) -> dict | None:
     """A saved panel as a drafter writes one (``{title, source, query, kind, draw, size, note, says}``), so a kept page
     is checked, and shown to the adapter, the same way; None for one of several queries or a preset."""
+    from ..spec.dashboards import kind_of as _kind_of, name_of as _name_of
     q = panel.get("query")
     if not isinstance(q, dict):
         return None
@@ -233,7 +234,7 @@ def as_asked(panel: dict) -> dict | None:
         if len(got) != 1:
             return None
         src, text = got[0]
-    return {k: v for k, v in {"title": panel.get("title"), "source": src, "query": text, "kind": panel.get("panel"),
+    return {k: v for k, v in {"title": _name_of(panel), "source": src, "query": text, "kind": _kind_of(panel),
                               "draw": panel.get("draw"), "size": panel.get("size"), "note": panel.get("note"),
                               "says": panel.get("says")}.items() if v not in (None, "", {}, [])}
 

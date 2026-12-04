@@ -4,8 +4,31 @@ import type { DashboardDef, PanelDef } from "./types";
 /* A panel as written anywhere, made one shape: a draft kept by an older page (a query panel with no `panel`, a
    diagram as `form: diagram` with `diagram: {view, system}`), or one the model declares (its size with -tall). */
 
+/** A shape's first component (the Bible's 2.15; spec/dashboards.py kind_of, modelquery/analyse.py FIRST_KIND), and the
+ *  kinds `as` may name itself (parse.py PANELS): a panel's kind inferred from its model query's `as` (D16). */
+const FIRST_KIND: Record<string, string> = { table: "table", series: "time-chart", log: "log", document: "document",
+  dynamics: "diagram", control: "diagram", process: "diagram", graph: "graph", points: "xy", distribution: "distribution",
+  response: "frequency", pivot: "table", schema: "table" };
+const AS_KINDS = ["stat", "bars", "spans", "decisions", "time-chart", "candlestick", "xy", "frequency", "transcript"];
+
+/** The kind a model query's last `as` draws it with (none: no `as`, a fork, or not a model query). */
+export function kindOfQuery(q: unknown): string | undefined {
+  const text = q && typeof q === "object" && !Array.isArray(q) ? (q as { model?: unknown }).model : undefined;
+  if (typeof text !== "string") return undefined;
+  const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
+  const m = /\|\s*as\s+([a-z-]+)\s*$/.exec(plain);
+  if (!m) return undefined;
+  return AS_KINDS.includes(m[1]) ? m[1] : FIRST_KIND[m[1]];
+}
+
 export function normalizePanel(x: any, i = 0): PanelDef {
   const p: PanelDef = { ...x };
+  // named panels (docs/proposals/model-algebra.md 13, D16): `name:` its heading, `kind:` its kind, inferred from its
+  // model query's `as` when left out; `title:` and `panel:` their old words, read as they were
+  if (p.name != null && p.title == null) p.title = String(p.name);
+  if (!p.panel && p.kind) p.panel = String(p.kind);
+  if (!p.panel && !p.form && kindOfQuery(p.query)) p.panel = kindOfQuery(p.query)!;
+  delete p.name; delete p.kind;
   if (!p.panel) {
     if (p.form === "diagram") {
       const d = p.diagram || {};
@@ -145,7 +168,7 @@ export function flatten(list: unknown[]): PanelDef[] {
     out.push(p);
   };
   for (const x of list as any[]) {
-    if (x && typeof x === "object" && "row" in x && !("panel" in x)) {
+    if (x && typeof x === "object" && "row" in x && !("panel" in x) && !("kind" in x)) {
       rows++;
       let id = typeof x.id === "string" && x.id ? x.id : `row-${rows}`;
       while (out.some((y) => y.id === id)) id = `${id}-${rows}`;

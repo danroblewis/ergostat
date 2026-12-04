@@ -48,7 +48,7 @@ PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox"
               "session": ("item",)}
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
-PANEL_KEYS = {"panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views"}   # fit: as tall
+PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views"}   # fit: as tall
 #                                                  as what it shows (a page made of panels); quiet: not drawn while it has
 #                                                  nothing to say (an item's part, quiet systems); on, axis, repeat, live:
 #                                                  what it does when used (the behaviours: ON_EVENTS below); views: drawn
@@ -920,8 +920,11 @@ ABOUT = {
 # words; many when it is in LISTS), duration, name (of a part of the model: `$WORD` takes it from the page's address),
 # data (edited by the kind's own editor: a query's queries).
 OPTIONS: dict[str, tuple[str, str]] = {
-    "panel": ("choice", "the kind of panel"),
-    "title": ("text", "its heading"),
+    "name": ("text", "its name, its heading (a panel's own, required: docs/proposals/model-algebra.md 13)"),
+    "kind": ("choice", "the kind of panel; a model query's is inferred from its as, so written only for SQL, PromQL, "
+                       "a preset, or a kind its as cannot say"),
+    "panel": ("choice", "the kind of panel (the old word for kind:, read for one release)"),
+    "title": ("text", "its heading (the old word for name:, read for one release)"),
     "note": ("text", "a line under its heading"),
     "size": ("choice", "its width: a third, half, two thirds or the whole row"),
     "fit": ("flag", "as tall as what it shows, not the grid's fixed height"),
@@ -1277,8 +1280,8 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
 
 
 def _is_row(x) -> bool:
-    """Whether an entry of a dashboard's panels is a row of them (``row:``, no ``panel:``)."""
-    return isinstance(x, dict) and "row" in x and "panel" not in x
+    """Whether an entry of a dashboard's panels is a row of them (``row:``, no ``panel:`` or ``kind:``)."""
+    return isinstance(x, dict) and "row" in x and "panel" not in x and "kind" not in x
 
 
 def _variables(c, m, what: str, binds: tuple) -> dict:
@@ -1510,19 +1513,61 @@ def _nav(c, m, what: str) -> str | None:
     return None
 
 
+def kind_of(x) -> str | None:
+    """A panel's kind (docs/proposals/model-algebra.md 13.1, D16): ``kind:`` as written (``panel:``, its old word, read
+    for one release), else inferred from its model query's ``as`` (as table → table, as series → time-chart, as stat →
+    stat ...). None when neither says it."""
+    if not isinstance(x, dict):
+        return None
+    if x.get("kind") is not None or x.get("panel") is not None:
+        return x.get("kind", x.get("panel"))
+    q = x.get("query")
+    if isinstance(q, dict) and isinstance(q.get("model"), str):
+        from ..modelquery.analyse import panel_kind
+        return panel_kind(q["model"])
+    return None
+
+
+def name_of(x) -> str:
+    """A panel's name (13.1): ``name:``, else ``title:`` (its old word, read for one release)."""
+    return str((x.get("name") if x.get("name") is not None else x.get("title")) or "") if isinstance(x, dict) else ""
+
+
 def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: dict | None = None,
            own: tuple = ()) -> Panel | None:
     if not isinstance(x, dict):
-        c.err(f"{what}: a map, {{panel: KIND, ...}}", near, "bad-dashboard")
+        c.err(f"{what}: a map, {{name: NAME, query: ...}}", near, "bad-dashboard")
         return None
     at = x.at if isinstance(x, Map) else (lambda k: near)
-    kind = x.get("panel")
-    if kind in DELETED:                                  # (no compatibility: the panel it is now, said)
-        c.err(f"{what}.panel: {kind!r} is not a kind of panel any more: write {instead(kind, x)}", at("panel"),
+    if x.get("kind") is not None and x.get("panel") is not None and x["kind"] != x["panel"]:
+        c.err(f"{what}.kind: {x['kind']!r}, and panel: {x['panel']!r}: panel: is the old word for kind:; write one",
+              at("kind"), "bad-dashboard")
+        return None
+    if x.get("name") is not None and x.get("title") is not None and x["name"] != x["title"]:
+        c.err(f"{what}.name: {x['name']!r}, and title: {x['title']!r}: title: is the old word for name:; write one",
+              at("name"), "bad-dashboard")
+        return None
+    kind = kind_of(x)
+    if kind is None and x.get("kind") is None and x.get("panel") is None:
+        q = x.get("query")
+        model = isinstance(q, dict) and isinstance(q.get("model"), str)
+        c.err(f"{what}: " + ("its model query says no kind: end it with as and a shape or a kind (as table, "
+                             "as series, as control, as stat ...), or write kind:" if model else
+                             "a panel names its kind: kind: KIND (a model query's is inferred from its as; SQL, PromQL "
+                             "and a preset say theirs: kind: table, kind: time-chart ...)"),
+              at("query") or near, "bad-dashboard")
+        return None
+    if x.get("panel") is None and x.get("name") is None and x.get("title") is None:
+        c.err(f"{what}: a panel has a name: name: NAME, its heading (13.1, D16)", at("kind") or at("query") or near,
               "bad-dashboard")
         return None
+    if kind in DELETED:                                  # (no compatibility: the panel it is now, said)
+        c.err(f"{what}.panel: {kind!r} is not a kind of panel any more: write {instead(kind, x)}",
+              at("panel") or at("kind"), "bad-dashboard")
+        return None
     if kind not in KINDS:
-        c.err(f"{what}.panel: {kind!r} is not a kind of panel (known: {', '.join(KINDS)})", at("panel"), "bad-dashboard")
+        c.err(f"{what}.{'kind' if 'kind' in x else 'panel'}: {kind!r} is not a kind of panel (known: {', '.join(KINDS)})",
+              at("kind") or at("panel"), "bad-dashboard")
         return None
     if kind == "diagram" and "address" in x:            # (no compatibility: the model query it is, said)
         from ..modelquery import from_address
@@ -1531,7 +1576,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
               at("address"), "bad-dashboard")
         return None
     c.keys(x, PANEL_KEYS | KINDS[kind], f"{what} ({kind})")
-    _words(c, x, ("title", "note"), what)
+    _words(c, x, ("name", "title", "note"), what)
     size = x.get("size", "m")
     if size not in SIZES:
         c.err(f"{what}.size: one of {', '.join(SIZES)}", at("size"), "bad-dashboard")
@@ -1542,7 +1587,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
         return None
     if NEEDS.get(kind) and x.get(NEEDS[kind]) is None and not (kind in INSTEAD and x.get(INSTEAD[kind]) is not None) \
             and not written:
-        c.err(f"{what}: a {kind} panel needs {NEEDS[kind]}:", at("panel"), "bad-dashboard")
+        c.err(f"{what}: a {kind} panel needs {NEEDS[kind]}:", at("panel") or at("kind") or near, "bad-dashboard")
         return None
     variables = variables or {}
     params: dict | None = _behaviours(c, kind, x, at, what, variables)
@@ -1628,7 +1673,7 @@ def _panel(c, spec, exists, x, what: str, near, binds: tuple = (), variables: di
             ok = False
     if not ok:
         return None
-    return Panel(kind, str(x.get("title") or ""), size if size in SIZES else "m", str(x.get("note") or ""), params,
+    return Panel(kind, name_of(x), size if size in SIZES else "m", str(x.get("note") or ""), params,
                  getattr(x, "where", None) or near)
 
 
@@ -1752,6 +1797,11 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
         parse(v["model"])
     except QueryError as e:
         c.err(f"{what}.query.model: {e.reason} (at character {(e.at or (0, 0))[0] + 1})", w, "bad-dashboard")
+        return False
+    from ..modelquery.analyse import analyse
+    if (d := next((x for x in analyse(None, v["model"], panel=True).errors
+                   if x.code in ("fork-in-panel", "panel-needs-as")), None)) is not None:
+        c.err(f"{what}.query.model: {d.reason} (at character {d.at[0] + 1})", w, "bad-dashboard")
         return False
     toks = list(tokens(v["model"]))
     systems = {*(getattr(spec, "systems", None) or {}), *(getattr(c.doc, "sections", {}).get("systems") or {})}

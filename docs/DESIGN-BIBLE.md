@@ -842,14 +842,27 @@ as code. Is it a new **component** or **shape**? That is the process in 4.4, and
 
 ### 4.3 A use case is a configuration
 
-A panel is `{panel: COMPONENT, query: ..., draw: {...options}, title, note, says, size, fit, quiet, on, axis, repeat,
-live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5):
+A panel is `{name, query: ..., kind: COMPONENT, draw: {...options}, note, says, size, fit, quiet, on, axis, repeat,
+live}`, in YAML (`on`, `axis`, `repeat` and `live` are its behaviours: 5.5). **Amended 2026-12-03 (the owner's D16,
+[model-algebra.md](proposals/model-algebra.md) 13):** a panel has a `name` (its heading), and its `kind` is inferred
+from its model query's `as`: a kind `as` names (`as stat`, `as bars`, `as spans`, `as decisions`, `as transcript` ...),
+else the shape's first component in 2.15's matrix (table → Table, series → Time chart, log → Log, document →
+Document, dynamics, control and process → Diagram, graph → Graph, points → XY, distribution → Distribution, response →
+Frequency). `kind:` is written only where neither says it: a SQL, PromQL or preset query, whose shape is known only
+when it is asked, or a kind its shape has no word for (a table drawn as a Document). A panel's model query ends in
+`as` and draws one rendering (D6, D10). `panel:` and `title:`, the old words, are still read for one release
+(`ergostat check --migrate-queries` writes the new form). So a use case is still a query + a component + options; the
+component is inferred from the shape:
 
 ```yaml
-- panel: table
-  title: Its fields
-  query: {preset: projection-schema}
+- name: Its fields
+  query: {model: "$slice | as schema"}          # schema → a Table
   draw: {columns: [field, type, values, filled, nulls, distinct, spread], emphasis: key}
+- name: What acted
+  query: {model: "$slice | runs | as spans"}     # as spans: a table, drawn by Spans
+- name: Stays
+  kind: bars                                       # a preset: its kind written
+  query: {preset: projection-stays}
 ```
 
 - `query:` is one of: `{model: TEXT}`, `{sql: TEXT}`, `{promql: TEXT}`, `{events: TEXT}`, `{preset: NAME, ...its

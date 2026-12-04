@@ -307,11 +307,17 @@ def migrate_queries(args) -> int:
         root = path.parent
         files = list(dict.fromkeys(getattr(spec, "files", None) or [path]))
     found = mg.plan(files, write=args.write)
+    panels = mg.plan_panels(files, write=args.write)      # (named panels, 13.3: after the queries, read again)
     if args.json:
         return out_json({"engine": mg.new_engine(), "written": args.write, "queries": [
             {"file": str(x.file), "line": x.line, "old": x.rewrite.old, "new": x.rewrite.new, "rules": x.rewrite.rules,
-             "left": x.rewrite.left, "written": x.written, "why_not": x.why_not} for x in found]}) or 0
+             "left": x.rewrite.left, "written": x.written, "why_not": x.why_not} for x in found], "panels": [
+            {"file": str(x.file), "written": x.written, "why_not": x.why_not, "panels": [
+                {"path": list(r.path[1:]), "name": r.title, "rules": r.rules, "left": r.why, "query": r.query}
+                for r in x.rewrites]} for x in panels]}) or 0
     for line in mg.report(found, args.write, root):
+        print(line)
+    for line in mg.report_panels(panels, args.write, root):
         print(line)
     return 0
 

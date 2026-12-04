@@ -73,13 +73,13 @@ def _shown(data: dict) -> dict:
 
 
 def _panel(x) -> dict:
-    from ..spec.dashboards import KINDS, PANEL_KEYS, ROW_KEYS
-    if isinstance(x, dict) and "row" in x and "panel" not in x:     # a row of panels: its keys, its panels each
+    from ..spec.dashboards import KINDS, PANEL_KEYS, ROW_KEYS, kind_of
+    if isinstance(x, dict) and "row" in x and "panel" not in x and "kind" not in x:     # a row of panels: its keys, its panels each
         if not isinstance(x.get("panels", []), list):
             raise pr.ProposalError("not kept: a row's panels are a list")
         return {**{k: v for k, v in x.items() if k in ROW_KEYS - {"panels"} and v not in (None, "", False)},
                 "panels": [_panel(y) for y in x.get("panels", [])]}
-    kind = x.get("panel") if isinstance(x, dict) else None
+    kind = kind_of(x) if isinstance(x, dict) else None
     if isinstance(x, dict) and kind in (None, "query") and isinstance(x.get("queries"), list):
         # (a draft an older page kept, a chart of queries: the component its chart family is now, spec/query_panel.py)
         from ..spec.query_panel import as_component

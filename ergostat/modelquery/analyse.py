@@ -233,6 +233,26 @@ class _Typer:
                 self.say(INFO, f"where kind = {k} is written {noun} (D13: the old form stays an alias)", s.at, "alias")
 
 
+# a panel's kind from its model query's ``as`` (docs/proposals/model-algebra.md 13.1, D16): a kind named after ``as``
+# (as stat, as spans ...), else the shape's first component in the Bible's matrix (DESIGN-BIBLE 2.15, lib/forms.ts)
+FIRST_KIND = {"table": "table", "series": "time-chart", "log": "log", "document": "document", "dynamics": "diagram",
+              "control": "diagram", "process": "diagram", "graph": "graph", "points": "xy",
+              "distribution": "distribution", "response": "frequency", "pivot": "table", "schema": "table"}
+
+
+def panel_kind(text: str) -> str | None:
+    """The kind of panel a model query draws by its last ``as`` (13.1): None when it cannot be read, ends in no ``as``,
+    or in a fork. A parse, never an ask."""
+    try:
+        q = parse(text)
+    except QueryError:
+        return None
+    last = q.steps[-1] if q.steps else None
+    if last is None or last.name != "as" or last.args.get("fork"):
+        return None
+    return last.args.get("panel") or FIRST_KIND.get(last.args.get("shape"))
+
+
 def problem(model, text: str) -> dict | None:
     """The first error in ``text`` and where it is, as the editor underlines it (complete.py ``problem``)."""
     got = analyse(model, text)
@@ -245,4 +265,4 @@ def diagnostics(model, text: str, panel: bool = False) -> list[dict]:
     return [d.as_dict() for d in analyse(model, text, panel).diagnostics]
 
 
-__all__ = ["Analysis", "Diagnostic", "analyse", "analyse_parsed", "problem", "diagnostics", "walk"]
+__all__ = ["Analysis", "Diagnostic", "analyse", "analyse_parsed", "problem", "diagnostics", "panel_kind", "walk"]

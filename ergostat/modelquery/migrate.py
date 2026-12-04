@@ -458,3 +458,249 @@ def report(found: list[Found], write: bool, root=None) -> list[str]:
     if changed and not new_engine():
         lines.append("this ergostat's engine does not speak the new words yet: nothing is written until it does")
     return lines
+
+
+# ---------------------------------------------------------------- named panels (13.3, 16: panel: and title:)
+# A panel in the old form (``panel: KIND``, ``title: T``) is written in the new (``name: T``, its kind inferred from its
+# model query's ``as`` and left out, else ``kind: KIND``): docs/proposals/model-algebra.md 13 (D16). A panel with no
+# title is left as it is: a name is its heading, so naming one is the owner's (a head panel drawn without one would
+# gain a heading); ``panel:`` is still read for it.
+
+@dataclass
+class PanelRewrite:
+    """One panel's migration: where it is (its keys' path), what changes, and why one is left."""
+    path: tuple
+    title: str | None
+    old: dict
+    new: dict | None                # None: left as it is (``why``)
+    rules: list[str] = field(default_factory=list)
+    why: str = ""
+    query: tuple[str, str] | None = None    # its model query's text rewritten (as table -> as spans), old and new
+
+
+def _as_word(text: str) -> tuple[int, int, str] | None:
+    """Where the last ``as``'s word is in ``text`` (its start, end and the word), when it ends the query."""
+    from .parse import QueryError, parse
+    try:
+        q = parse(text)
+    except QueryError:
+        return None
+    last = q.steps[-1] if q.steps else None
+    if last is None or last.name != "as" or last.args.get("fork"):
+        return None
+    m = re.search(r"([a-z-]+)\s*$", text[:last.at[1]])
+    return (m.start(1), m.end(1), m.group(1)) if m else None
+
+
+def panel_rewrite(x: dict, path: tuple = ()) -> PanelRewrite:
+    """A panel's new form (13.3): ``title`` → ``name`` in its place; ``panel`` dropped where its model query's ``as``
+    infers it, the ``as`` naming the kind where it draws that shape plainly (``as table`` drawn by Spans → ``as
+    spans``), else ``panel`` → ``kind``."""
+    from .analyse import panel_kind
+    from .parse import PANELS
+    kind = x.get("panel")
+    got = PanelRewrite(path, x.get("title"), x, None)
+    if x.get("title") in (None, "") and x.get("name") is None:
+        got.why = "no title: give it a name: by hand (its heading), then its panel: can go"
+        return got
+    q = x.get("query")
+    model = q.get("model") if isinstance(q, dict) and isinstance(q.get("model"), str) else None
+    inferred = panel_kind(model) if model is not None else None
+    new_query = None
+    if model is not None and inferred != kind and kind in PANELS and (w := _as_word(model)) is not None \
+            and w[2] == PANELS[kind]:
+        new_query = model[:w[0]] + kind + model[w[1]:]
+        got.query = (model, new_query)
+        got.rules.append(f"as {w[2]} drawn by {kind}: as {kind} (13.3)")
+        inferred = kind
+    out: dict = {}
+    for k, v in x.items():
+        if k == "title":
+            out["name"] = v
+        elif k == "panel":
+            if inferred == kind:
+                continue
+            out["kind"] = v
+        elif k == "query" and new_query is not None:
+            out["query"] = {**v, "model": new_query}
+        else:
+            out[k] = v
+    if "title" in x:
+        got.rules.append("title: is name: (13.1)")
+    got.rules.append("panel: inferred from its as, left out (13.1)" if inferred == kind and kind is not None
+                     else "panel: is kind: (13.1)")
+    got.new = out
+    return got
+
+
+def panels_in(o, path: tuple = (), under: bool = False):
+    """Every panel in the old form (a map with ``panel:``, not a row) in a loaded design or dashboard file, with the
+    keys that lead to it."""
+    if isinstance(o, dict):
+        if under and "panel" in o and "row" not in o and o.get("panel") != "row":
+            yield path, o
+        for k, v in o.items():
+            yield from panels_in(v, (*path, k), k == "panels" and isinstance(v, list))
+    elif isinstance(o, list):
+        for i, x in enumerate(o):
+            yield from panels_in(x, (*path, i), under)
+
+
+def _put(o, path: tuple, v):
+    for k in path[:-1]:
+        o = o[k]
+    o[path[-1]] = v
+
+
+def _yaml_edits(text: str, rws: list[PanelRewrite]) -> str | None:
+    """The YAML text with each panel's keys renamed and its ``panel:`` taken out, in place (block or flow style), by
+    the composed nodes' marks; None when one cannot be placed."""
+    import yaml
+    try:
+        docs = list(yaml.compose_all(text, Loader=yaml.SafeLoader))
+    except yaml.YAMLError:
+        return None
+
+    def node_at(n, path):
+        for k in path:
+            if isinstance(n, yaml.MappingNode):
+                n = next((v for kk, v in n.value if kk.value == k), None)
+            elif isinstance(n, yaml.SequenceNode) and isinstance(k, int) and k < len(n.value):
+                n = n.value[k]
+            else:
+                return None
+            if n is None:
+                return None
+        return n
+    edits: list[tuple[int, int, str]] = []
+    for rw in rws:
+        n = node_at(docs[rw.path[0]] if docs else None, rw.path[1:]) if docs else None
+        if not isinstance(n, yaml.MappingNode):
+            return None
+        pairs = n.value
+        for i, (k, v) in enumerate(pairs):
+            if k.value == "title":
+                edits.append((k.start_mark.index, k.end_mark.index, "name"))
+            elif k.value == "query" and rw.query is not None:
+                mv = next((vv for kk, vv in v.value if kk.value == "model"), None) if isinstance(v, yaml.MappingNode) \
+                    else None
+                if mv is None:
+                    return None
+                raw = text[mv.start_mark.index:mv.end_mark.index]
+                w = _as_word(rw.query[0])
+                m = list(re.finditer(rf"\bas\s+{re.escape(w[2])}\b", raw))
+                if not m:
+                    return None
+                at = mv.start_mark.index + m[-1].end() - len(w[2])
+                edits.append((at, at + len(w[2]), rw.old["panel"]))
+            elif k.value == "panel":
+                if "kind" in rw.new:
+                    edits.append((k.start_mark.index, k.end_mark.index, "kind"))
+                    continue
+                s, e = k.start_mark.index, v.end_mark.index
+                if n.flow_style:
+                    if i + 1 < len(pairs):
+                        e = pairs[i + 1][0].start_mark.index
+                    elif i > 0:
+                        s = pairs[i - 1][1].end_mark.index
+                    edits.append((s, e, ""))
+                else:
+                    ls = text.rfind("\n", 0, s) + 1
+                    le = text.find("\n", e)
+                    le = len(text) if le < 0 else le + 1
+                    lead = text[ls:s]
+                    if text[e:le].strip() or i + 1 >= len(pairs):
+                        return None
+                    if lead.strip() == "-":                    # (- panel: X: the next key takes the dash)
+                        nk = pairs[i + 1][0].start_mark
+                        nls = text.rfind("\n", 0, nk.index) + 1
+                        if text[nls:nk.index].strip():
+                            return None
+                        edits.append((ls, le, ""))
+                        edits.append((nls, nk.index, lead))
+                    elif lead.strip():
+                        return None
+                    else:
+                        edits.append((ls, le, ""))
+    for s, e, new in sorted(edits, reverse=True):
+        text = text[:s] + new + text[e:]
+    return text
+
+
+@dataclass
+class PanelsFound:
+    file: object
+    rewrites: list[PanelRewrite]
+    written: bool = False
+    why_not: str = ""
+
+
+def plan_panels(files, write: bool = False) -> list[PanelsFound]:
+    """Each file's panels in the old form and their new (13.3); with ``write``, the file written, checked by reading it
+    back (one that would not read back as rewritten is left as it was, and says so)."""
+    import copy
+    import json
+    from pathlib import Path
+    out = []
+    for f in files:
+        f = Path(f)
+        if f.suffix not in (".json", ".yaml", ".yml"):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        docs = _load(f, text)
+        rws = [panel_rewrite(x, (i, *p)) for i, d in enumerate(docs) for p, x in panels_in(d)]
+        if not rws:
+            continue
+        got = PanelsFound(f, rws)
+        out.append(got)
+        doing = [r for r in rws if r.new is not None]
+        if not write or not doing:
+            continue
+        want = copy.deepcopy(docs)
+        for r in doing:
+            _put(want[r.path[0]], r.path[1:], r.new)
+        if f.suffix == ".json":
+            new_text = json.dumps(want[0], indent=1, ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+        else:
+            new_text = _yaml_edits(text, doing)
+        if new_text is not None and _load(f, new_text) == want:
+            f.write_text(new_text, encoding="utf-8")
+            got.written = True
+        else:
+            got.why_not = "not written: the file would not read back as rewritten; rewrite its panels by hand"
+    return out
+
+
+def report_panels(found: list[PanelsFound], write: bool, root=None) -> list[str]:
+    """The lines ``ergostat check --migrate-queries`` prints for the panels: each file's counts, each left with why."""
+    from collections import Counter
+    from pathlib import Path
+    lines: list[str] = []
+    for x in found:
+        p = Path(x.file)
+        try:
+            p = p.relative_to(root) if root else p
+        except ValueError:
+            pass
+        done = [r for r in x.rewrites if r.new is not None]
+        left = [r for r in x.rewrites if r.new is None]
+        lines.append(f"{p}: {len(done)} panel{'' if len(done) == 1 else 's'} take name: (and kind: where their as cannot "
+                     f"say it); {len(left)} left" + (" (written)" if x.written else f" ({x.why_not})" if x.why_not
+                                                     else ""))
+        for r in done:
+            if r.query is not None:
+                lines += [f"  {r.title}: {'; '.join(r.rules[:1])}", f"    - {r.query[0]}", f"    + {r.query[1]}"]
+        for r in left:
+            lines.append(f"  = {'/'.join(str(k) for k in r.path[1:])} ({r.old.get('panel')}): {r.why}")
+    by = Counter(rule for x in found for r in x.rewrites if r.new is not None for rule in r.rules)
+    if found:
+        lines.append("")
+        lines.append(f"{sum(1 for x in found for r in x.rewrites if r.new is not None)} panels take the new form; "
+                     f"{sum(1 for x in found for r in x.rewrites if r.new is None)} left as written"
+                     + ("" if write else " (a dry run: --write writes them)"))
+        for r, n in by.most_common():
+            lines.append(f"  {n:4}  {r}")
+    return lines
