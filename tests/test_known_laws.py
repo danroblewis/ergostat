@@ -147,7 +147,7 @@ def test_a_model_with_no_law_compiles_to_an_identical_ir(tmp_path):
 
 
 # the whole Blocks answer of KUBE with no law, as main drew it before declared laws were drawn: sha256 of its JSON
-GOLDEN = "f36112a7505b7c091f36011e0100178e52468ce49e8722c8be6b8410607dbebe"
+GOLDEN = "a0323d7aa13f47bae00a6045ba2805a20ad71813a20b83806d92563707a49c15"   # (with each block's mark: block-symbols, 2026-12-04)
 HPA = "law: {kind: kubernetes-hpa, target: 0.6, min: 2, max: 10}\n"
 SAID = "scales to ceil(replicas x utilisation / 0.6), within 2..10, down only after 5m"
 

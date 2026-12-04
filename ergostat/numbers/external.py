@@ -124,6 +124,28 @@ def cached(p, spec: Spec, now: float | None = None) -> dict[str, dict] | None:
     return {k[1]: _CACHE[k] for k in keys} if all(k in _CACHE for k in keys) else None
 
 
+_HELD: dict = {}         # (project, block, its identify:) -> its law, as last fitted, and when
+
+
+def held(p, spec: Spec, now: float | None = None) -> dict[str, dict]:
+    """Each identified block's law as the drawings show it (its mark, docs/bible/proposals/block-symbols.md section 4,
+    *No flapping*): the law from the moment it is fitted, kept until a new fit replaces it or the block's ``identify:``
+    changes; never dropped because one window had no fit, or the next window is not fitted yet. ``at``: when it was
+    fitted."""
+    got = cached(p, spec, now) or {}
+    out = {}
+    for n, io in blocks(spec).items():
+        key = (str(getattr(p, "dir", id(p))), n, str(io))
+        law = (got.get(n) or {}).get("law")
+        if law is not None:
+            d = law.as_dict()
+            was = _HELD.get(key)
+            _HELD[key] = was if was is not None and {k: v for k, v in was.items() if k != "at"} == d else {**d, "at": time.time()}
+        if key in _HELD:
+            out[n] = _HELD[key]
+    return out
+
+
 def laws(p, spec: Spec, now: float | None = None) -> dict[str, dict]:
     """Each identified block on the reference window → its identification."""
     from . import observe as ob

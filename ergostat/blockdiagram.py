@@ -479,7 +479,7 @@ class _Diagram:
         s = self.s
         # the blocks of the control system, each once
         for n in self.control:
-            self.node(f"blk:{n}", kind="block", system=s.blocks[n].system, label=n, tier=self.tier(n), **self.block_fn(n),
+            self.node(f"blk:{n}", kind="block", system=s.blocks[n].system, label=n, tier=self.tier(n), **self.marked(n),
                       **({"alarm": "raised", **({"alarm_item": (self.snap["alarms"][n] or {})["item"]}
                                                  if (self.snap["alarms"][n] or {}).get("item") else {})}
                          if n in (self.snap.get("alarms") or {}) else {}))
@@ -1173,6 +1173,22 @@ class _Diagram:
         row = table.get(b.pool_now.name) if isinstance(table, dict) else None
         v = row.get("value") if isinstance(row, dict) else None
         return f"{'no reading' if poolnow.unread(v) else f'{poolnow.now(b, v)} now'}, at most {b.pool} ({b.pool_now})"
+
+    def marked(self, n: str) -> dict:
+        """A block's function (``block_fn``) with its mark (marks.py: decided once, read by the loop row too), its
+        source said in the side panel, and its ``function:`` word, written small beneath the mark."""
+        from .marks import mark, mi, mo, row
+        got = self.block_fn(n)
+        m = mark(self, n)
+        b = self.s.blocks[n]
+        got["rows"] = [*got.get("rows", []), ["mark", f"{m['text']}, {m['source']}: {m['said']}"]]
+        if m["key"] == "resident":                     # the state-space form in full (3.6)
+            got["math"] = [*got.get("math", []),
+                           row(["msup", mi("x"), mo("+")], mo("="), mi("g"), mo("("), mi("x"), mo(","), mi("w"), mo(")")),
+                           ["mtext", "its context, turn by turn; reset to x₀, its handoff note, at each handoff"],
+                           row(mi("u"), mo("="), mi("f"), mo("("), mi("x"), mo(","), mi("w"), mo(")")),
+                           ["mtext", "f not identified"]]
+        return {**got, "mark": m, **({"word": b.function} if getattr(b, "function", None) else {})}
 
     def block_fn(self, n: str) -> dict:
         """A block's function: its symbol and what is known of it, and its definition as MathML."""
@@ -1927,6 +1943,8 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
     d = _Diagram(spec, snap)
     d.build()
     identified(d)
+    from .marks import parts as marked_parts
+    marked_parts(d)                    # the marks of the parts that are not blocks: processes, sensors, samplers, holds
     keep = None
     if parts is not None:              # chosen from the model alone: a goal never read yet is touched like any other
         goals = {g for g in spec.goals if loop_parts(spec, g) & parts}

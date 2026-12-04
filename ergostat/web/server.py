@@ -370,7 +370,7 @@ def _laws(p, spec) -> dict:
             finally:
                 _FITTING.discard(p.dir)
         threading.Thread(target=fit, daemon=True, name="identify-laws").start()
-    return {n: x["law"].as_dict() for n, x in (got or {}).items() if x["law"] is not None}
+    return ex.held(p, spec)       # (a law fitted kept while the next window is fitted, or has no fit: no flapping)
 
 
 _FITTING: set = set()   # the projects whose laws are being fitted

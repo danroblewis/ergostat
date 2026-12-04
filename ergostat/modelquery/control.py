@@ -18,7 +18,7 @@ LAWS = {"judge": "test", "onoff": "on/off", "proportional": "Kâ‚š", "expr": "f(Â
 def verb(name: str) -> str:
     """A block's function, the short word drawn inside it, when it writes no ``function:``, from its name: drafter draft, model-reviewer review,
     improver improve, modeller model; a flow's from its name: events-taken take, task-starts start. A name it cannot
-    read is its last word as it is."""
+    make a verb of is its last word whole, never cut (classifier, hiring)."""
     w = (name or "").split("-")[-1].lower()
     base = w
     for suf in ("er", "or"):
@@ -33,12 +33,38 @@ def verb(name: str) -> str:
         elif w.endswith("s") and not w.endswith("ss") and len(w) > 4:
             return w[:-1]
         else:
-            return w[:10]
+            return w
+    if base[-1:] == "i" or not any(c in "aeiouy" for c in base):
+        return w                                          # classifi, rul: no verb made, the word kept whole
     if len(base) > 2 and base[-1] == base[-2] and base[-1] not in "s":
         return base[:-1]                                  # modell, writt: model, writ
-    if base[-1:] in ("v", "c", "z", "g") or (base.endswith("s") and base[-2:-1] in "aeiou"):
-        return base + "e"                                 # improv, rais, chang: improve, raise, change
+    if base[-1:] in ("v", "c", "z", "g") or (base.endswith("s") and base[-2:-1] in "aeiou") or \
+            base[-2:] in ("at", "ut", "ul", "ur", "ot", "al") or base == "writ":
+        return base + "e"                                 # improv, rais, chang, integrat, rul: improve ... rule
     return base
+
+
+_MARKS: list = [None, None, {}]          # (spec, the snapshot's moment and laws, block -> its mark)
+
+
+def marks_of(spec, snap: dict) -> dict[str, dict]:
+    """Each block's mark (marks.py), as the whole Blocks view draws it: the same function on the same reading of the
+    model and the same identified laws (``snap["laws"]``), so the row and the system agree."""
+    key = (snap.get("at"), repr(sorted((snap.get("laws") or {}).items(), key=lambda x: x[0])))
+    if _MARKS[0] is spec and _MARKS[1] == key:
+        return _MARKS[2]
+    from ..blockdiagram import _Diagram
+    from ..marks import mark
+    d = _Diagram(spec, snap)
+    out = {}
+    for n in spec.blocks:
+        try:
+            out[n] = mark(d, n)
+        except Exception as e:                         # (said, never the row's undoing)
+            out[n] = {"key": "error", "math": None, "sketch": None, "source": "structural", "said": f"{type(e).__name__}: {e}",
+                      "linear": False, "text": ""}
+    _MARKS[:] = [spec, key, out]
+    return out
 
 
 def _block(spec, g, snap: dict, name: str, role: str) -> dict:
@@ -50,8 +76,9 @@ def _block(spec, g, snap: dict, name: str, role: str) -> dict:
     ag = (snap.get("agents") or {}).get(name) or {}
     said = getattr(b, "function", None)
     fn = said or LAWS.get(getattr(b, "type", ""), "") or verb(name)
+    mark = marks_of(spec, snap).get(name) if b is not None else None
     return {"block": name, "rung": rung, "model": props.get("model"), "type": getattr(b, "type", None), "fn": fn,
-            "fn_class": LITERAL if said else COMPUTED,
+            "fn_class": LITERAL if said else COMPUTED, "mark": mark, "word": said,
             "role": role, "running": bool(ag.get("running_since")), "implied": bool(getattr(b, "implied", False)),
             "pool": getattr(b, "pool", 1) or 1}
 
@@ -150,6 +177,12 @@ def loop_row(a, g, name: str) -> dict:
     """Goal ``name``'s loop as the row the Blocks diagram draws (``layout: row``)."""
     from ..blockdiagram import _hold, process_text
     spec, snap = a.spec, a.snap
+    if getattr(a, "p", None) is not None and "laws" not in snap:   # the identified laws the whole view draws (no flapping)
+        from ..numbers import external as ex
+        try:
+            snap = {**snap, "laws": ex.held(a.p, spec)}
+        except Exception:                          # (never the row's undoing: drawn with the rung's marks)
+            pass
     gl = spec.goals[name]
     lp = spec.loop(name)
     snl = (snap.get("loops") or {}).get(name) or {}
@@ -226,9 +259,15 @@ def loop_row(a, g, name: str) -> dict:
 
     if gl.process:
         num, den = process_text(gl.process)
-        process = {"fn": f"{num}/({den})", "identified": True}
+        from ..marks import mk, process_math
+        how = f"identified {gl.process['identified']}" if gl.process.get("identified") else "declared"
+        process = {"fn": f"{num}/({den})", "identified": True,
+                   "mark": mk("process", process_math(gl.process), "identified" if gl.process.get("identified") else
+                              "declared", f"the loop {name}'s process ({how})", linear=True, above=how)}
     elif what.kind == "stock" and flows_of:
-        process = {"fn": "1/s", "identified": False, "integrator": True}     # a stock: an integrator
+        from ..marks import ONE_OVER_S, mk
+        process = {"fn": "1/s", "identified": False, "integrator": True,      # a stock: an integrator
+                   "mark": mk("stock", ONE_OVER_S, "structural", "a stock: an integrator of its flows", linear=True)}
     else:
         process = {"fn": "P", "identified": False}
     process.update({"part": f"{what.kind}.{what.name}", "name": what.name,
