@@ -22,7 +22,7 @@
    "title": "Overview",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -33,7 +33,8 @@
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "kind": "document",
@@ -48,7 +49,8 @@
      "draw": {
       "format": "markdown",
       "column": "says"
-     }
+     },
+     "why": "says modelling's drafting is off: a block present (fixer) and another absent (drafter); the model query cannot test that a part is absent"
     },
     {
      "id": "sources",
@@ -60,7 +62,7 @@
      ],
      "note": "each collector's events in the window, a minute now, and a minute over the window: a minute above 60 cut, with a break (the backfill it printed as it started)",
      "query": {
-      "model": "$system | drop where internal | where kind = block and daemon | show name, rung, recorded, a minute, recorded over window | sort name | as table"
+      "model": "$slice | drop internal | blocks daemon | show name, rung, recorded, a minute, recorded over window | sort name | as table"
      },
      "draw": {
       "columns": [
@@ -107,7 +109,7 @@
      ],
      "note": "each goal's value now on its scale; the setpoint is in its words (keeps)",
      "query": {
-      "model": "$system | where kind = goal | show name, system, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
+      "model": "$slice | goals | show name, system, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -169,7 +171,7 @@
      "quiet": true,
      "note": "ergostat.unexplained: a box a state, its unexplained-events items now; an arrow a move along its main path with its count, the moves off it said under it",
      "query": {
-      "model": "all | projection ergostat.unexplained | as process"
+      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process"
      },
      "draw": {
       "node": {
@@ -182,7 +184,8 @@
        "most": 0
       }
      },
-     "compact": true
+     "compact": true,
+     "why": "ergostat's own projection ergostat.unexplained (its items are no part of this system's slice): a union with it"
     },
     {
      "id": "dynamics-events",
@@ -191,7 +194,7 @@
      "fit": true,
      "note": "unexplained-events between its arrivals and the events a written projection takes, a minute",
      "query": {
-      "model": "all | goal $row | as dynamics"
+      "model": "($slice; modelling | goal $row) | goal $row | as dynamics"
      },
      "draw": {
       "per": "min",
@@ -199,9 +202,10 @@
      },
      "repeat": {
       "by": {
-       "model": "all | where kind = goal and name = events-explained | as table"
+       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
       }
-     }
+     },
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
     },
     {
      "id": "loop",
@@ -210,7 +214,7 @@
      "quiet": true,
      "note": "events-explained: each block's name, rung and what it does now",
      "query": {
-      "model": "all | goal $row | as control"
+      "model": "($slice; modelling | goal $row) | goal $row | as control"
      },
      "draw": {
       "layout": "row",
@@ -222,9 +226,10 @@
      "compact": true,
      "repeat": {
       "by": {
-       "model": "all | where kind = goal and name = events-explained | as table"
+       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
       }
-     }
+     },
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
     },
     {
      "id": "ai",
@@ -235,7 +240,7 @@
       "${spent|number} of {name}'s ${cap|number}"
      ],
      "query": {
-      "model": "all | budget ai-daily | show name, spent, cap | as document"
+      "model": "$slice | budget ai-daily | show name, spent, cap | as document"
      },
      "draw": {
       "format": "fields",
@@ -250,7 +255,7 @@
      "fit": true,
      "note": "each chain drafted from a projection of yours, a row each: a box a stock, its level in it; a thick line a flow; levels only (Diagrams has the rates)",
      "query": {
-      "model": "$system | drop where internal | as dynamics"
+      "model": "$slice | drop internal | as dynamics"
      },
      "draw": {
       "levels-only": true,
@@ -266,7 +271,7 @@
      "fit": true,
      "note": "the changes the drafter makes, on their way to being written; levels only",
      "query": {
-      "model": "modelling | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics"
+      "model": "($slice; modelling) | keep stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.changes-made-by-drafter, flow.tests-started, flow.changes-passed, flow.changes-accepted | as dynamics"
      },
      "draw": {
       "levels-only": true,
@@ -274,9 +279,10 @@
      },
      "repeat": {
       "by": {
-       "model": "all | where kind = goal and name = events-explained | as table"
+       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
       }
-     }
+     },
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
     }
    ]
   },
@@ -284,7 +290,7 @@
    "title": "Loops",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -296,7 +302,8 @@
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "id": "loops",
@@ -308,7 +315,7 @@
      ],
      "note": "each goal's value on its scale, what acts for it and, when stuck, where",
      "query": {
-      "model": "$system | where kind = goal | show name, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
+      "model": "$slice | show name, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -365,7 +372,7 @@
      "id": "goal",
      "repeat": {
       "by": {
-       "model": "$system | where kind = goal and state in (stuck, correcting) | show state | sort state | as table"
+       "model": "$slice | goals stuck, correcting | show state | sort state | as table"
       }
      },
      "panels": [
@@ -376,7 +383,7 @@
        "fit": true,
        "note": "setpoint, controller, actuators, process, sensor and back; a heavier box is working now",
        "query": {
-        "model": "all | goal $row | as control"
+        "model": "($slice; all | goal $row) | goal $row | as control"
        },
        "draw": {
         "layout": "row",
@@ -384,7 +391,8 @@
         "live": true,
         "mark": true,
         "notes": "stuck"
-       }
+       },
+       "why": "each goal's whole loop (its stock, sensor, controller, valves and blocks), which the goals page's slice holds only the goal of: a union with the goal's loop"
       },
       {
        "id": "response",
@@ -392,7 +400,7 @@
        "size": "full",
        "note": "y and r (dashed), e = r − y, and u, on one time axis",
        "query": {
-        "model": "all | goal $row | show r, y, e, u | as series"
+        "model": "$slice | goal $row | show r, y, e, u | as series"
        },
        "draw": {
         "mode": "response",
@@ -413,7 +421,7 @@
      "id": "goal-held",
      "repeat": {
       "by": {
-       "model": "$system | where kind = goal and state in (met, unmeasured) | show state | sort state | as table"
+       "model": "$slice | goals met, unmeasured | show state | sort state | as table"
       }
      },
      "panels": [
@@ -424,7 +432,7 @@
        "fit": true,
        "note": "setpoint, controller, actuators, process, sensor and back; a heavier box is working now",
        "query": {
-        "model": "all | goal $row | as control"
+        "model": "($slice; all | goal $row) | goal $row | as control"
        },
        "draw": {
         "layout": "row",
@@ -432,7 +440,8 @@
         "live": true,
         "mark": true,
         "notes": "stuck"
-       }
+       },
+       "why": "each goal's whole loop (its stock, sensor, controller, valves and blocks), which the goals page's slice holds only the goal of: a union with the goal's loop"
       },
       {
        "id": "response-held",
@@ -440,7 +449,7 @@
        "size": "full",
        "note": "y and r (dashed), e = r − y, and u, on one time axis",
        "query": {
-        "model": "all | goal $row | show r, y, e, u | as series"
+        "model": "$slice | goal $row | show r, y, e, u | as series"
        },
        "draw": {
         "mode": "response",
@@ -464,7 +473,7 @@
      "fit": true,
      "note": "the events loop and the changes chain; the fit's and the requests' chains are on Diagrams",
      "query": {
-      "model": "modelling | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
+      "model": "($slice; modelling) | keep stock.unexplained-events, stock.pending-changes, stock.changes-testing, stock.passed-changes, stock.accepted-changes, flow.unexplained-arrived, flow.events-taken, flow.changes-made-by-drafter, flow.changes-made-by-fixer, flow.tests-started, flow.changes-failed, flow.changes-passed, flow.changes-sent-back, flow.changes-accepted, goal.events-explained | as dynamics"
      },
      "draw": {
       "loops": [
@@ -476,9 +485,10 @@
      },
      "repeat": {
       "by": {
-       "model": "all | where kind = goal and name = events-explained | as table"
+       "model": "($slice; modelling) | where kind = goal and name = events-explained | as table"
       }
-     }
+     },
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling"
     },
     {
      "size": "full",
@@ -487,7 +497,7 @@
      "name": "Modelling's loops",
      "note": "its drafting is off (ai: false): the loop that keeps your events explained is drawn here when it is on; these are the loops that run without AI",
      "query": {
-      "model": "modelling | as dynamics"
+      "model": "($slice; modelling) | system modelling | as dynamics"
      },
      "draw": {
       "per": "min"
@@ -496,7 +506,8 @@
       "by": {
        "sql": "select 'off' as row where exists (select 1 from model_contains where kind = 'block' and name = 'fixer') and not exists (select 1 from model_goals where goal = 'events-explained')"
       }
-     }
+     },
+     "why": "modelling's loop (ergostat's own system, outside this system's slice), drawn beside it: a union with modelling; drawn while modelling's drafting is off, which its repeat tests in SQL: a block present (fixer) and a goal absent (events-explained), and the model query cannot test that a part is absent"
     },
     {
      "id": "stocks",
@@ -504,7 +515,7 @@
      "size": "m",
      "note": "levels, stepped",
      "query": {
-      "model": "$system | where kind = stock | as series"
+      "model": "($slice; $system | stocks) | stocks | as series"
      },
      "draw": {
       "style": "step",
@@ -514,7 +525,8 @@
      "axis": "share",
      "on": {
       "drag": "window"
-     }
+     },
+     "why": "the system's stocks and flows over time, beside its goals: the goals page's slice holds the goals alone, so a union with the system's parts"
     },
     {
      "id": "flows",
@@ -522,7 +534,7 @@
      "size": "m",
      "note": "rates, as bars",
      "query": {
-      "model": "$system | where kind = flow | as series"
+      "model": "($slice; $system | flows) | flows | as series"
      },
      "draw": {
       "style": "bars",
@@ -535,7 +547,8 @@
      "axis": "share",
      "on": {
       "drag": "window"
-     }
+     },
+     "why": "the system's stocks and flows over time, beside its goals: the goals page's slice holds the goals alone, so a union with the system's parts"
     },
     {
      "id": "progress",
@@ -545,7 +558,7 @@
      "quiet": true,
      "note": "ergostat.unexplained: a box a state, its items now; a line a move, how many and the median time",
      "query": {
-      "model": "all | projection ergostat.unexplained | as process"
+      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | as process"
      },
      "draw": {
       "node": {
@@ -555,7 +568,8 @@
       "counts": true,
       "times": "median",
       "empty": "No unexplained-events item yet: modelling makes them only while its drafting is on."
-     }
+     },
+     "why": "ergostat's own projection ergostat.unexplained (its items are no part of this system's slice): a union with it"
     },
     {
      "id": "unexplained",
@@ -565,7 +579,7 @@
      "quiet": true,
      "note": "an unexplained-events item a source and type; a click opens it",
      "query": {
-      "model": "all | projection ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table"
+      "model": "($slice; all | projection ergostat.unexplained) | projection ergostat.unexplained | items | show source, type, state, count, round, last, latest | sort -count | as table"
      },
      "draw": {
       "columns": [
@@ -605,7 +619,8 @@
      },
      "on": {
       "click": "link"
-     }
+     },
+     "why": "ergostat's own projection ergostat.unexplained (its items are no part of this system's slice): a union with it"
     }
    ]
   },
@@ -613,7 +628,7 @@
    "title": "Diagrams",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -625,7 +640,8 @@
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "id": "dynamics",
@@ -634,7 +650,7 @@
      "fit": true,
      "note": "a box a stock, its level in it; a thick line with a valve a flow, its name and rate; a dashed rounded box outside the boundary",
      "query": {
-      "model": "$system | drop where internal | as dynamics"
+      "model": "$slice | drop internal | as dynamics"
      },
      "draw": {
       "layout": "snake",
@@ -649,7 +665,7 @@
      "fit": true,
      "note": "each goal here, its loop drawn below",
      "query": {
-      "model": "$system | drop where internal | where kind = goal | show name, state, keeps | sort state | as table"
+      "model": "$slice | drop internal | goals | show name, state, keeps | sort state | as table"
      },
      "draw": {
       "columns": [
@@ -674,7 +690,7 @@
      "id": "blocks",
      "repeat": {
       "by": {
-       "model": "$system | drop where internal | where kind = goal | show state | sort state | as table"
+       "model": "$slice | drop internal | goals | show state | sort state | as table"
       }
      },
      "panels": [
@@ -685,7 +701,7 @@
        "fit": true,
        "note": "a dashed box: no block fills that role",
        "query": {
-        "model": "all | goal $row | as control"
+        "model": "$slice | goal $row | as control"
        },
        "draw": {
         "layout": "row",
@@ -703,7 +719,7 @@
      "fit": true,
      "note": "a box a state with its objects now; a line a move seen, how many and the median time; the double box where they finish",
      "query": {
-      "model": "$system | drop where internal | as process"
+      "model": "$slice | drop internal | as process"
      },
      "draw": {
       "node": {
@@ -722,7 +738,7 @@
      "fit": true,
      "note": "its kinds of thing and the links between them: a line's ends say how many of that kind one of the other has; dashed, inferred",
      "query": {
-      "model": "$system | where kind = projection | drop where internal | associations | as graph"
+      "model": "$slice | projections | drop internal | associations | as graph"
      },
      "draw": {
       "layout": "right",
@@ -753,7 +769,7 @@
      }
     },
     {
-     "panel": "table",
+     "kind": "table",
      "id": "associations",
      "size": "full",
      "fit": true,
@@ -762,7 +778,7 @@
       "{#rows} associations"
      ],
      "query": {
-      "model": "$system | where kind = projection | drop where internal | associations | as table"
+      "model": "$slice | projections | drop internal | associations | as table"
      },
      "draw": {
       "columns": [
@@ -828,7 +844,7 @@
    },
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -840,7 +856,8 @@
       "layout": "row",
       "crumbs": "address",
       "trail": true
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "id": "items",
@@ -849,7 +866,7 @@
      "fit": true,
      "note": "what each is and why it matters (its representative fields); filtered to a state, the oldest still open first, else the newest first, its finished behind the toggle",
      "query": {
-      "model": "all | projection $projection | items | where state = $state | show id, name, state, its fields, $with, entered, last | as table"
+      "model": "$slice | items | where state = $state | show id, name, state, its fields, $with, entered, last | as table"
      },
      "draw": {
       "columns": [
@@ -901,7 +918,7 @@
        "query": [
         {
          "id": "rows",
-         "model": "all | projection $projection | as schema"
+         "model": "$slice | as schema"
         },
         {
          "id": "head",
@@ -946,15 +963,16 @@
         ],
         "flex": "commonest",
         "empty": "Nothing is folded into its objects yet."
-       }
+       },
+       "why": "its caption's id as the model writes it (task/*): the projection's `id pattern` reading is empty for a projection keyed by its fields"
       },
       {
-       "panel": "document",
+       "kind": "document",
        "id": "definition",
        "size": "full",
        "fit": true,
        "query": {
-        "model": "all | projection $projection | definition | as document"
+        "model": "$slice | definition | as document"
        },
        "draw": {
         "format": "yaml",
@@ -968,7 +986,7 @@
        "fit": true,
        "note": "median dark, 90th percentile light; a click lists its objects",
        "query": {
-        "model": "all | projection $projection | states | show items now, median stay, p90 stay | as bars"
+        "model": "$slice | states | show items now, median stay, p90 stay | as bars"
        },
        "draw": {
         "category": "state",
@@ -1000,7 +1018,7 @@
        "fit": true,
        "note": "the stocks and flows that count its objects; left out while nothing does",
        "query": {
-        "model": "all | projection $projection | where kind != projection | show name, kind, system, level, rate | sort kind, name | as table"
+        "model": "$slice | where kind != projection | show name, kind, system, level, rate | sort kind, name | as table"
        },
        "draw": {
         "columns": [
@@ -1037,13 +1055,13 @@
        "quiet": true,
        "note": "one of ergostat's own projections: what it keeps it for",
        "query": {
-        "sql": "select description as does from model_projections where projection = :projection and substr(projection, 1, 9) = 'ergostat.'"
+        "model": "$slice | projections | where name ~ 'ergostat.*' | show description | as document"
        },
        "draw": {
         "format": "fields",
         "columns": [
          {
-          "name": "does",
+          "name": "description",
           "title": ""
          }
         ]
@@ -1056,7 +1074,7 @@
        "fit": true,
        "note": "the kinds of thing its items are linked to, and how many at each end; a role opens the items it links",
        "query": {
-        "model": "all | projection $projection | associations | as table"
+        "model": "$slice | associations | as table"
        },
        "draw": {
         "columns": [
@@ -1113,7 +1131,7 @@
    "title": "Inbox",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -1124,7 +1142,8 @@
       "format": "fields",
       "layout": "row",
       "crumbs": "address"
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "kind": "decisions",
@@ -1133,7 +1152,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "preset": "inbox-decisions"
+      "model": "$slice | inbox | where state = waiting | sort asked | as decisions"
      },
      "repeat": "row",
      "draw": {
@@ -1148,7 +1167,7 @@
      "fit": true,
      "note": "not waiting: the changes the judge wrote by your accept: policy, recorded as by policy, never as yours",
      "query": {
-      "model": "all | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table"
+      "model": "($slice; all | projection ergostat.model-change) | projection ergostat.model-change | items | where state = accepted and by = judge | show title, kind, made_by, last | sort -last | first 50 | as table"
      },
      "draw": {
       "columns": [
@@ -1175,7 +1194,8 @@
        }
       ],
       "empty": "Nothing has been written by policy."
-     }
+     },
+     "why": "ergostat's own projection ergostat.model-change (the changes the judge wrote), outside this system's slice: a union with it"
     }
    ]
   }
@@ -1185,7 +1205,7 @@
    "title": "An unexplained-events item",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -1200,7 +1220,8 @@
       "kind": "ergostat.unexplained",
       "name": "source: {source} · {type}",
       "empty": "Nothing is recorded about this item yet."
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column"
     },
     {
      "id": "steps",
@@ -1209,7 +1230,7 @@
      "fit": true,
      "says": {
       "query": {
-       "model": "all | projection ergostat.unexplained | items | where id = $item | show state, round | as table"
+       "model": "$slice | items | show state, round | as table"
       },
       "text": [
        "state {state} · round {round}",
@@ -1218,7 +1239,7 @@
      },
      "note": "each step of modelling's loop, as the model declares them, and how far it has come",
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | steps | as table"
+      "model": "$slice | items | steps | as table"
      },
      "draw": {
       "columns": [
@@ -1263,7 +1284,8 @@
       "style": "step",
       "legend": "none",
       "empty": "Not measurable yet: its count has not been read."
-     }
+     },
+     "why": "an item's numeric field over time as a line: `numbers` answers rows of its changes, and `as series` draws parts' readings, never an item's field"
     },
     {
      "id": "attempts",
@@ -1272,7 +1294,7 @@
      "fit": true,
      "note": "each run of modelling's blocks on one time axis; a dashed span is still running",
      "query": {
-      "model": "all | where kind = block and (name = drafter or name = judge or name = model-reviewer) | runs | as spans"
+      "model": "($slice; modelling) | blocks | where name in (drafter, judge, model-reviewer) | runs | as spans"
      },
      "draw": {
       "lane": "block",
@@ -1290,7 +1312,8 @@
       "range": "window",
       "empty": "No block of modelling has run in this window."
      },
-     "axis": "share"
+     "axis": "share",
+     "why": "modelling's blocks (drafter, judge, model-reviewer), outside this item's slice: a union with modelling"
     },
     {
      "id": "runs",
@@ -1298,7 +1321,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = drafter | runs | sort -started | first 20 | as table"
+      "model": "($slice; modelling) | blocks | where name = drafter | runs | sort -started | first 20 | as table"
      },
      "draw": {
       "columns": [
@@ -1328,7 +1351,8 @@
       ],
       "empty": "The drafter has not run yet."
      },
-     "note": "each run of the drafter: its session, what it cost and how it ended"
+     "note": "each run of the drafter: its session, what it cost and how it ended",
+     "why": "modelling's blocks (drafter, judge, model-reviewer), outside this item's slice: a union with modelling"
     },
     {
      "id": "drafts",
@@ -1337,7 +1361,7 @@
      "fit": true,
      "note": "the changes drafted for it (its change, followed); a click opens the change",
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | follow change | show title, made_by, state, last | sort -last | as table"
+      "model": "$slice | items | follow change | show title, made_by, state, last | sort -last | as table"
      },
      "draw": {
       "columns": [
@@ -1375,7 +1399,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | projection ergostat.unexplained | items | where id = $item | events | as log"
+      "model": "$slice | items | events | as log"
      },
      "draw": {
       "compact": true,
@@ -1389,7 +1413,7 @@
    "title": "A model change",
    "panels": [
     {
-     "panel": "document",
+     "kind": "document",
      "id": "head",
      "size": "full",
      "fit": true,
@@ -1403,7 +1427,8 @@
       "kind": "ergostat.model-change",
       "name": "what",
       "trail": true
-     }
+     },
+     "why": "a page's head: literal words (its name, its heading level) the model query cannot write as a column; its verdict inside the review field's JSON"
     },
     {
      "kind": "document",
@@ -1429,7 +1454,8 @@
       "diff": {
        "against": "before"
       }
-     }
+     },
+     "why": "the draft's text inside its drafted field (a JSON map keyed by the projection's name) and the projection's YAML as it stood: the model query reads no key named by another field's value"
     },
     {
      "kind": "table",
@@ -1438,17 +1464,12 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select 1 as n, json_extract(value, '$.findings[0].check') as part, json_extract(value, '$.findings[0].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[0]') is not null union all select 2 as n, json_extract(value, '$.findings[1].check') as part, json_extract(value, '$.findings[1].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[1]') is not null union all select 3 as n, json_extract(value, '$.findings[2].check') as part, json_extract(value, '$.findings[2].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[2]') is not null union all select 4 as n, json_extract(value, '$.findings[3].check') as part, json_extract(value, '$.findings[3].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[3]') is not null union all select 5 as n, json_extract(value, '$.findings[4].check') as part, json_extract(value, '$.findings[4].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[4]') is not null union all select 6 as n, json_extract(value, '$.findings[5].check') as part, json_extract(value, '$.findings[5].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[5]') is not null union all select 7 as n, json_extract(value, '$.findings[6].check') as part, json_extract(value, '$.findings[6].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[6]') is not null union all select 8 as n, json_extract(value, '$.findings[7].check') as part, json_extract(value, '$.findings[7].says') as says from item_fields where id = :item and field = 'review' and json_extract(value, '$.findings[7]') is not null"
+      "model": "$slice | items | field review.findings | show check, says | as table"
      },
      "draw": {
       "columns": [
        {
-        "name": "n",
-        "title": "#",
-        "format": "number"
-       },
-       {
-        "name": "part",
+        "name": "check",
         "format": "code"
        },
        {
@@ -1466,7 +1487,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "sql": "select json_extract(value, '$.verdict') as verdict, json_extract(value, '$.why') as why, json_extract(value, '$.by') as by from item_fields where id = :item and field = 'verdict' and value is not null"
+      "model": "$slice | items | field verdict | show verdict, why, by | as document"
      },
      "draw": {
       "format": "fields",
@@ -1481,7 +1502,7 @@
      "fit": true,
      "note": "each event of it, with the move and the fields it changed",
      "query": {
-      "model": "all | projection ergostat.model-change | items | where id = $item | events | as log"
+      "model": "$slice | items | events | as log"
      },
      "draw": {
       "changes": true,
