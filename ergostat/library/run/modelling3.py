@@ -156,6 +156,41 @@ def several_raw(p, d: dict, key: str) -> dict:
     return raw
 
 
+def free_series(p) -> dict:
+    """``{collector: [metric names]}`` of the metric samples the project's collectors write (free series, SPEC §6,
+    *Metric samples*: labelled ``ergostat_sensor``); {} when the metrics store does not answer."""
+    import json as _json
+    m = p.measurements
+    try:
+        sel = "{" + f'project="{m.project}",ergostat_sensor!=""' + "}"
+        got = _json.loads(m._req("/api/v1/series", {"match[]": sel, "start": str(int(time.time() - 3 * 86400))}))
+    except Exception:                                         # noqa: BLE001  (no store, or another kind of store)
+        return {}
+    out: dict = {}
+    for x in got.get("data") or []:
+        if x.get("ergostat_sensor") and x.get("__name__"):
+            out.setdefault(x["ergostat_sensor"], set()).add(x["__name__"])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def verdicts(p) -> dict:
+    """``{(source, type): "records" | "readings"}``: the families modelling2's candidate finder turned away as one or
+    the other (a candidate rejected as readings, a metric series; or as one event each, named nowhere else)."""
+    st = _store()
+    with st.opened(p) as c:
+        cands = st.meta(c, "candidates", {}) or {}
+    out: dict = {}
+    for x in cands.values():
+        why = str(x.get("why") or "")
+        kind = "readings" if why.startswith("readings:") else "records" if "records, not objects" in why else None
+        if kind is None:
+            continue
+        for fam in x.get("families") or []:
+            if len(fam) == 2:
+                out.setdefault((str(fam[0] or ""), str(fam[1] or "")), kind)
+    return out
+
+
 def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     """The structure finder (see the module's words): what the joint structure search found, each draft said as an
     object."""
@@ -182,6 +217,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     else:
         later = [{**d, "raw": None, "waits": [f"projection {d['projection']}"]} for d in props.get("waiting") or []]
         found = projection_drafts(props, spec) + list(props.get("dynamics") or []) + later
+    found += dd.record_drafts(spec, evs, verdicts(p), free_series(p))
     for d in found:
         k = d["key"]
         was = drafts.get(k) or {}
@@ -196,7 +232,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
         why = d.get("unexpressed") or (f"it waits for {', '.join(d['waits'])} in the model" if d.get("waits") else None)
         said = {"what": d["what"], "says": d["says"], **({"why": why} if why else {}),
                 **{k_: d[k_] for k_ in ("projection", "decides", "rung", "sensor", "valves", "setpoint", "skill", "block",
-                                        "goal", "agent", "stocks", "flows", "outer", "inner", "supersedes")
+                                        "goal", "agent", "stocks", "flows", "outer", "inner", "supersedes",
+                                        "families")
                    if d.get(k_) is not None}}
         if was.get("state") == state and was.get("says") == d["says"] and state != "found":
             out["kept"] += 1

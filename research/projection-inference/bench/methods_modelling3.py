@@ -84,4 +84,26 @@ def run(events: list[dict], apply_to: list[dict] | None = None, log=None) -> lis
     return out
 
 
-METHODS = {"modelling3": run}
+def run_search(events: list[dict], apply_to: list[dict] | None = None, log=None, budget_s: float = 60.0,
+               seed: int = 0) -> list[dict]:
+    """modelling3 as its structure finder runs now: the joint structure search (``methods_search``: modelling2's
+    projections improved with the dynamics by one score, within ``budget_s``), then dyndraft's drafts of the model it
+    realised, scored as ``run``'s are."""
+    for d in (str(REPO), str(HERE)):
+        if d not in sys.path:
+            sys.path.insert(0, d)
+    import methods_search as ms
+    from ergostat.numbers import dyndraft
+    global DYNAMICS, DRAFTS
+    say = log or (lambda *a: None)
+    out = ms.run(events, apply_to, log=log, budget_s=budget_s, seed=seed)
+    m = ms.MODEL
+    drafts = dyndraft.drafts(m, _spec())
+    DRAFTS = [{k: d.get(k) for k in ("what", "says", "unexpressed", "waits")} for d in drafts]
+    DYNAMICS = drafted(m, drafts)
+    say(f"modelling3 (search): {len(DYNAMICS['stocks'])} stocks, {len(DYNAMICS['flows'])} flows, "
+        f"{len(DYNAMICS['loops'])} loops drafted")
+    return out
+
+
+METHODS = {"modelling3": run, "modelling3-search": run_search}

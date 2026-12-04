@@ -466,3 +466,76 @@ def test_thresholds_scale_with_the_records_own_clock_so_a_fast_farm_keeps_its_st
         assert {"job:started", "job:submitted"} <= set(m["stocks"]), (m["record"].scale, sorted(m["stocks"]), m["transient"])
         lp = next(iter(m["loops"].values()), None)
         assert lp is not None and lp["sensor"] == "job:started" and lp["sign"] < 0, (m["record"].scale, m["loops"])
+
+
+
+def _logs(t0=1.7e9, n=200):
+    """An access log (a record each request, no object named twice) and a metric stream (a collector's minute
+    readings), as aws-sim's lb-feed and rds-feed send them."""
+    evs = []
+    for i in range(n):
+        evs.append({"id": f"r{i}", "time": t0 + i * 7, "source": "lb-feed", "type": "lb.access",
+                    "data": {"client": f"192.0.2.{i % 250}:{40000 + i}", "request": "GET /", "sent_bytes": 100 + i}})
+    for i in range(60):
+        evs.append({"id": f"m{i}", "time": t0 + i * 60, "source": "rds-feed", "type": "aws.metricstream",
+                    "data": {"metric_name": "CPUUtilization", "value": {"max": 40 + i % 7}}})
+    evs.sort(key=lambda e: e["time"])
+    return evs
+
+
+def test_records_are_counted_by_a_flow_and_metric_streams_read_as_readings(tmp_path):
+    """Events no projection reads that are not objects: an access log is records (a flow counting them an hour into
+    their running total, sensed over ergostat_events_total for the family); a collector's metric stream is readings
+    (an exogenous auxiliary for each of its metric series); one with no series is unexpressed, saying why. Both are
+    proposed through ergostat's check."""
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    p = project(tmp_path)
+    evs = _logs()
+    got = dd.record_drafts(p.model.spec, evs, {("lb-feed", "lb.access"): "records"},
+                           {"rds-feed": ["aws_rds_cpuutilization_average", "aws_rds_read_iops_sum"]})
+    rec = next(d for d in got if d["what"] == "records")
+    rd = next(d for d in got if d["what"] == "readings")
+    assert rec["families"] == [["lb-feed", "lb.access"]] and rec["flows"] == ["lb-access"]
+    flow = next(e for e in rec["raw"]["edit"] if e["add"] == "flows")["set"]
+    assert flow["to"] == "lb-access-recorded" and 'ergostat_events_total{source="lb-feed",type="lb.access"}' in \
+        flow["sensor"]["query"]["promql"]
+    aux = next(e for e in rd["raw"]["edit"] if e["add"] == "auxiliaries")
+    assert aux["set"]["exogenous"] is True and 'ergostat_sensor="rds-feed"' in aux["set"]["sensor"]["query"]["promql"]
+    assert rd["families"] == [["rds-feed", "aws.metricstream"]]
+    for d in (rec, rd):
+        m3.put(p, d["key"], "found", {"what": d["what"], "says": d["says"]})
+        out = im.submit(p, "structure-writer", d["raw"])
+        assert out["status"] == "proposed", out
+    none = dd.record_drafts(p.model.spec, evs, {("rds-feed", "aws.metricstream"): "readings"}, {})   # no series
+    assert next(d for d in none if d["families"] == [["rds-feed", "aws.metricstream"]])["unexpressed"]
+
+
+def test_what_the_model_reads_as_records_or_readings_is_explained(tmp_path):
+    """The coverage measure counts an event no projection reads explained when the model counts its family as records
+    (PromQL over ergostat_events_total for it) or reads its collector's metric series and it carries a measurement;
+    an integral block's setting.stepped is ergostat's own, never the world's."""
+    from ergostat.numbers import unexplained as ux
+    p = project(tmp_path, textwrap.dedent("""\
+        stocks:
+          lb-access-recorded:
+            unit: records
+            cumulative: true
+            sensor: {query: {source: promql, promql: 'sum(ergostat_events_total{source="lb-feed",type="lb.access"})'}}
+        flows:
+          lb-access:
+            to: lb-access-recorded
+            sensor: {query: {source: promql, promql: 'sum(increase(ergostat_events_total{source="lb-feed",type="lb.access"}[1h]))'}}
+        auxiliaries:
+          rds-cpu:
+            exogenous: true
+            sensor: {query: {source: promql, promql: 'avg(aws_rds_cpuutilization_average{ergostat_sensor="rds-feed"})'}}
+        """))
+    spec = p.model.spec
+    evs = _logs()
+    assert all(ux.why(spec, e) is None for e in evs)
+    assert ux.why(spec, {"source": "rds-feed", "type": "aws.eventbridge", "data": {"detail": "backup"}}) == "unread"
+    assert ux.why(spec, {"source": "lb-feed", "type": "lb.target", "data": {"x": 1}}) == "unread"
+    adapt = next(n for n, b in spec.blocks.items() if b.type == "integral")    # (the template's validate-batch adapt)
+    step = {"type": "setting.stepped", "source": adapt, "data": {"value": 7}}
+    assert ux.own(step, spec) and not ux.own(step) and not ux.own({**step, "source": "someone"}, spec)

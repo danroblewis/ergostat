@@ -157,7 +157,7 @@ def fold(p, chunk: int = CHUNK, backfill: int = BACKFILL, events=None, path: Pat
         miner = tp.Miner.load(meta(c, "templates"))
         flats = []
         for e in evs:                                   # the templates learned from the chunk first, then each row
-            if own(e):                                  # read by them (its derived fields)
+            if own(e, getattr(getattr(p, "model", None), "spec", None)):   # (read by them: its derived fields)
                 own_n += 1
                 continue
             r = flat.flatten(raw(e))

@@ -71,7 +71,8 @@ def newest(p, most: int = MOST) -> list[dict]:
     """The record's newest ``most`` events, oldest first, ergostat's own left out."""
     from ..spec import trying
     from .unexplained import own
-    evs = [e for e in (p.events.query(n=max(1, int(most)), skip=trying.SKIP) or []) if not own(e)]
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    evs = [e for e in (p.events.query(n=max(1, int(most)), skip=trying.SKIP) or []) if not own(e, spec)]
     evs.sort(key=lambda e: (float(e.get("time") or 0.0), e.get("seq") or 0))
     return evs
 
@@ -649,3 +650,130 @@ def summary(m: dict) -> dict:
 
 def finite(x):
     return x if isinstance(x, int | float) and math.isfinite(x) else None
+
+
+# ---- records and readings: what no projection takes because it is not objects
+
+RECORDS_LEAST = 20        # a family's unexplained events read before it is drafted as records or readings
+READINGS_MOST = 12        # auxiliaries a collector's readings are drafted as, at most (its series by name)
+MEASURED = 0.8            # a family this share of whose events carry a number may be readings
+
+
+def _promql_str(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def reading_query(series: str, source: str) -> str:
+    """PromQL for one of a collector's metric series, summed or averaged over its labels as its name says: a counter
+    (``_total``) as its rate an hour, a sum or count (``_sum``, ``_count``) summed, the rest (averages, percentiles,
+    gauges) averaged."""
+    sel = f'{series}{{ergostat_sensor="{_promql_str(source)}"}}'
+    if series.endswith("_total"):
+        return f"sum(rate({sel}[10m])) * 3600"
+    if series.endswith(("_sum", "_count")):
+        return f"sum({sel})"
+    return f"avg({sel})"
+
+
+def record_drafts(spec, evs: list[dict], verdicts: dict, series: dict) -> list[dict]:
+    """The families of events no projection reads (``unexplained.why``: unread) as what they are, not objects:
+
+    - **records** (one event an occurrence: an access log's requests, a log's lines): a flow counting them an hour
+      into a running total (a cumulative stock), both sensed by PromQL over ``ergostat_events_total`` for the family;
+    - **readings** (a metric stream: a collector's measurements, invariant 10): an auxiliary for each of its
+      collector's metric series (its free series, SPEC §6 *Metric samples*), ``exogenous`` (measured from outside),
+      when the collector writes them; else unexpressed, with why.
+
+    ``verdicts``: ``{(source, type): "records" | "readings"}``, modelling2's (a candidate it turned away as one or the
+    other); a family with none is readings when most of its events carry a number and its collector writes metric
+    series, else records. ``series``: ``{source: [metric names]}``. Each draft is ``found`` with a change, the
+    families it takes said (``families``): the coverage measure counts them explained once it is written."""
+    from . import unexplained as ux
+    recs, reads = ux.read_as(spec)
+    fams: dict = {}
+    for e in evs:
+        k = (str(e.get("source") or ""), str(e.get("type") or ""))
+        if k in recs or k[0] in reads:
+            continue
+        x = fams.get(k)
+        if x is None:
+            if ux.why(spec, e) != "unread":
+                fams[k] = False                             # (read by a projection: its remainder is the projection's)
+                continue
+            x = fams[k] = {"n": 0, "measured": 0}
+        if x is False:
+            continue
+        x["n"] += 1
+        x["measured"] += ux.measurement(e)
+    out, by_source = [], {}
+    for (src, typ), x in sorted(fams.items()):
+        if not x or x["n"] < RECORDS_LEAST or not src:
+            continue
+        kind = verdicts.get((src, typ)) or (
+            "readings" if x["measured"] >= MEASURED * x["n"] and series.get(src) else "records")
+        if kind == "readings":
+            by_source.setdefault(src, []).append((typ, x["n"]))
+            continue
+        flow = name_of(typ)
+        if flow in spec.flows or flow in spec.stocks:
+            flow = name_of(src, typ)
+        stock = name_of(flow, "recorded")
+        key = key_of("records", src, typ)
+        sel = f'ergostat_events_total{{source="{_promql_str(src)}",type="{_promql_str(typ)}"}}'
+        says = (f"{typ} from {src}: records, one event an occurrence ({x['n']} read, none an object's), counted: a "
+                f"flow of them an hour into their running total")
+        if stock in spec.stocks or flow in spec.flows:
+            out.append({"key": key, "what": "records", "says": says, "raw": None, "families": [[src, typ]],
+                        "unexpressed": "the model has these parts already"})
+            continue
+        edit = [{"add": "stocks", "name": stock, "set": {
+                    "unit": "records", "cumulative": True,
+                    "description": f"the {typ} records {src} has sent, a running total (inferred by modelling3)",
+                    "sensor": {"query": {"source": "promql", "promql": f"sum({sel})"}, "every": "1m",
+                               "description": f"the {typ} events recorded from {src}, counted"}}},
+                {"add": "flows", "name": flow, "set": {
+                    "to": stock, "unit": "records",
+                    "description": f"{typ} records arriving from {src} (each an occurrence, not an object; inferred "
+                                   f"by modelling3)",
+                    "sensor": {"query": {"source": "promql", "promql": f"sum(increase({sel}[1h]))"}, "every": "1m",
+                               "description": f"the {typ} events recorded from {src} in the last hour"}}}]
+        raw = {"kind": "structure", "parts": [f"stock.{stock}", f"flow.{flow}"],
+               "title": f"{typ} from {src}: records, counted", "edit": edit, "confidence": 0.6,
+               "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
+               "dynamics": {"by": "modelling3", "records": [src, typ]}}
+        out.append({"key": key, "what": "records", "says": says, "raw": raw, "families": [[src, typ]],
+                    "stocks": [stock], "flows": [flow], "unexpressed": None})
+    for src, typs in sorted(by_source.items()):
+        key = key_of("readings", src, *sorted(t for t, _ in typs))
+        names = sorted(series.get(src) or [])
+        fam_words = ", ".join(f"{t} ({n} read)" for t, n in typs)
+        if not names:
+            out.append({"key": key, "what": "readings", "raw": None, "families": [[src, t] for t, _ in typs],
+                        "says": f"{fam_words} from {src}: readings, a metric stream, not objects",
+                        "unexpressed": f"{src} writes no metric series a sensor can read: with metrics: true on its "
+                                       f"block, its samples are series (SPEC §6, Metric samples), drafted as readings"})
+            continue
+        auxes = []
+        for s in names[:READINGS_MOST]:
+            a = name_of(s.replace("_", "-"))
+            if a in spec.auxiliaries or a in spec.stocks or a in spec.flows:
+                continue
+            auxes.append({"name": a, "set": {
+                "unit": "1", "exogenous": True,
+                "description": f"{s}, a reading {src} sends (a metric stream: measured, not counted from objects; "
+                               f"inferred by modelling3)",
+                "sensor": {"query": {"source": "promql", "promql": reading_query(s, src)}, "every": "1m",
+                           "description": f"{s} as {src} writes it, over its labels"}}})
+        says = (f"{fam_words} from {src}: readings, a metric stream (its events carry measurements, nothing that "
+                f"changes state), read as {len(auxes)} of its collector's metric series")
+        if not auxes:
+            out.append({"key": key, "what": "readings", "says": says, "raw": None, "families": [[src, t] for t, _ in typs],
+                        "unexpressed": "the model reads these series already"})
+            continue
+        raw = {"kind": "structure", "parts": [f"auxiliary.{a['name']}" for a in auxes],
+               "title": f"{src}'s metric stream as readings", "confidence": 0.6,
+               "edit": [{"add": "auxiliaries", **auxes[0], **({"more": auxes[1:]} if auxes[1:] else {})}],
+               "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}]}
+        out.append({"key": key, "what": "readings", "says": says, "raw": raw, "families": [[src, t] for t, _ in typs],
+                    "unexpressed": None})
+    return out

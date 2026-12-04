@@ -124,6 +124,31 @@ Waiting for the judge is not stuck: `structures-proposed` counts what waits, and
   ```
 
 - **A cascade**: the outer controller's external block sets the inner loop's goal (`out: goal.INNER`).
+- **Records and readings** (events no projection reads that are not objects; modelling2 turns them away as such):
+  - **records** (an access log's requests, a log's lines: one event an occurrence): a flow counting them an hour into
+    their running total (a cumulative stock), both sensed by PromQL over `ergostat_events_total{source, type}` for the
+    family:
+
+    ```yaml
+    stocks:
+      lb-access-recorded:
+        unit: records
+        cumulative: true
+        sensor: {query: {source: promql, promql: 'sum(ergostat_events_total{source="lb-feed",type="lb.access"})'}}
+    flows:
+      lb-access:
+        to: lb-access-recorded
+        sensor: {query: {source: promql, promql: 'sum(increase(ergostat_events_total{source="lb-feed",type="lb.access"}[1h]))'}}
+    ```
+
+  - **readings** (a metric stream: CloudWatch's, a load balancer's minute, a helpdesk's view counts; invariant 10): an
+    `exogenous` auxiliary for each of its collector's metric series (at most 12), read by PromQL over the series the
+    collector writes with `metrics: true` (SPEC §6, *Metric samples*). A collector that writes none leaves its stream
+    `unexpressed`, saying so.
+
+  The coverage measure (`unexplained-share`, goal `events-covered`) counts a family explained once the model reads it
+  so: counted as records, or a measurement from a collector whose metric series a part reads. An adapt block's own
+  steps (`setting.stepped`) are ergostat's own record, never counted.
 
 ## What you will see, and where
 

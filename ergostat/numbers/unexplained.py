@@ -5,10 +5,15 @@ drafts the projections that take it.
 
 **What counts.** An event is unexplained when no projection of the model takes it: none reads it (``unread``), or one
 reads it and no kind of event takes it (``remainder:P``, its residual's remainder), or a kind takes it and its key
-finds nothing (``no-key:P``). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
+finds nothing (``no-key:P``). An event no projection reads is explained all the same when the model reads it as what
+it is, not objects (``read_as``): a family the model counts as **records** (a part's PromQL over
+``ergostat_events_total{source="S", type="T"}``: an access log's requests, a log's lines), or a **reading** (it carries
+a measurement, and a part reads its collector's metric series, ``{ergostat_sensor="S"}``: a metric stream, invariant
+10). Left out, counted nowhere: ergostat's own events, known by where ergostat marks them as
 its own (``own``): their source is ``ergostat``, or they are about one of its built-in items (``ergostat.KIND/ID``), or
 their type is one only ergostat may write (``runner.OWN_TYPES`` and ``block.``, ``person.``, ``sensor.``: refused from
-any agent, collector or tool), or the record's own bookkeeping (an item's snapshot); and a projection's own published
+any agent, collector or tool), the record's own bookkeeping (an item's snapshot), or an integral block's step
+(``setting.stepped`` under an ``integral`` block's name: an adapt: goal stepping a setting, ``stepped``); and a projection's own published
 events (``source: projection:*``, SPEC §5a, *Emitted events*): they are not the world's. Never a guess from a type's
 name: a user's ``run.started`` or ``session.opened`` is theirs (an AI session's own events are taken by the built-in
 ``session`` projection, transcripts are never read here).
@@ -46,6 +51,7 @@ import fnmatch
 import hashlib
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -67,7 +73,7 @@ VERSION = 1
 
 # ---- what counts
 
-def own(e: dict) -> bool:
+def own(e: dict, spec=None) -> bool:
     """Ergostat's own event, or a projection's published one: never unexplained, counted nowhere. Known by where
     ergostat marks it as its own, never by guessing from a type's name: its source (``ergostat``, ``projection:*``),
     an item of ergostat's built-in kinds (``ergostat.KIND/ID``), a type ergostat refuses from any agent, collector or
@@ -77,7 +83,83 @@ def own(e: dict) -> bool:
     from ..spec.items import SNAPSHOT
     t, s = str(e.get("type") or ""), str(e.get("source") or "")
     return (s == "ergostat" or s.startswith("projection:") or t == SNAPSHOT or t.startswith(OWN_TYPES)
-            or t.startswith(WRITTEN_ONLY_BY_ERGOSTAT) or str(e.get("item") or "").startswith("ergostat."))
+            or t.startswith(WRITTEN_ONLY_BY_ERGOSTAT) or str(e.get("item") or "").startswith("ergostat.")
+            or (spec is not None and stepped(spec, e)))
+
+
+def stepped(spec, e: dict) -> bool:
+    """An integral block's step (``setting.stepped``, an adapt: goal's block stepping its setting, SPEC §9.2): written by
+    ergostat's engine about the model's own setting, under the block's name; never the world's."""
+    if str(e.get("type") or "") != "setting.stepped":
+        return False
+    b = (getattr(spec, "blocks", None) or {}).get(str(e.get("source") or ""))
+    return b is not None and getattr(b, "type", None) == "integral"
+
+
+# ---- records and readings, read by the model's parts (no projection: they are not objects)
+
+EVENTS_TOTAL = "ergostat_events_total"
+_MATCH = re.compile(r'(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"')
+_SELECTOR = re.compile(r'([A-Za-z_:][\w:]*)?\s*\{([^{}]*)\}')
+_READ: dict = {}
+
+
+def _promqls(spec):
+    for sec in ("stocks", "flows", "auxiliaries"):
+        for x in (getattr(spec, sec, None) or {}).values():
+            for sn in (getattr(x, "sensors", None) or {}).values():
+                q = getattr(sn, "query", None) or {}
+                if isinstance(q, dict) and q.get("source") in ("promql", "ergostat") and q.get("promql"):
+                    yield str(q["promql"])
+
+
+def read_as(spec) -> tuple[frozenset, frozenset]:
+    """What the model reads of the record beside its projections: ``(records, readings)``. A family counted by a part
+    (PromQL over ``ergostat_events_total{source="S", type="T"}``: a log's lines, an access log's requests: records, one
+    an occurrence, not objects) is in ``records`` as ``(S, T)``; a collector whose metric samples a part reads (PromQL
+    over its free series, ``{ergostat_sensor="S"}``, SPEC §6 *Metric samples*) is in ``readings`` as ``S``: its
+    metric streams are readings (invariant 10), not objects."""
+    key = id(spec)
+    got = _READ.get(key)
+    if got is not None and got[0] is spec:
+        return got[1]
+    recs, reads = set(), set()
+    for text in _promqls(spec):
+        for name, body in _SELECTOR.findall(text):
+            labels = dict(_MATCH.findall(body))
+            if name == EVENTS_TOTAL or labels.get("__name__") == EVENTS_TOTAL:
+                if labels.get("source") and labels.get("type"):
+                    recs.add((labels["source"], labels["type"]))
+            elif labels.get("ergostat_sensor"):
+                reads.add(labels["ergostat_sensor"])
+    out = (frozenset(recs), frozenset(reads))
+    if len(_READ) > 64:
+        _READ.clear()
+    _READ[key] = (spec, out)
+    return out
+
+
+def measurement(e: dict) -> bool:
+    """An event that carries a measurement: a number (or a quantity written with its unit, ``1205m``, ``365466Ki``)
+    somewhere in its data."""
+    stack, n = [e.get("data")], 0
+    while stack and n < 400:
+        x = stack.pop()
+        n += 1
+        if isinstance(x, bool):
+            continue
+        if isinstance(x, int | float):
+            return True
+        if isinstance(x, str) and _QTY.match(x):
+            return True
+        if isinstance(x, dict):
+            stack.extend(x.values())
+        elif isinstance(x, list):
+            stack.extend(x[:50])
+    return False
+
+
+_QTY = re.compile(r"^-?\d+(\.\d+)?\s*([a-zA-Z%]{1,3})?$")
 
 
 def why(spec, e: dict) -> str | None:
@@ -96,6 +178,11 @@ def why(spec, e: dict) -> str | None:
         except Exception:                       # an event a query cannot read is not taken by it
             continue
         said = said or (f"remainder:{name}" if took is None else f"no-key:{name}")
+    if said is None:                            # read by no projection: perhaps records or readings the model reads
+        recs, reads = read_as(spec)
+        src = str(e.get("source") or "")
+        if (src, str(e.get("type") or "")) in recs or (src in reads and measurement(e)):
+            return None
     return said or "unread"
 
 
@@ -176,7 +263,8 @@ def kinds_hash(spec) -> str:
     from ..spec.itemindex import kinds_key
     own_kinds = type("S", (), {"items": {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.")},
                                "functions_hash": getattr(spec, "functions_hash", "")})()
-    return hashlib.sha256(repr(kinds_key(own_kinds)).encode()).hexdigest()[:16]
+    recs, reads = read_as(spec) if getattr(spec, "stocks", None) is not None else ((), ())
+    return hashlib.sha256((repr(kinds_key(own_kinds)) + repr((sorted(recs), sorted(reads)))).encode()).hexdigest()[:16]
 
 
 def count_of(g: dict) -> int:
@@ -243,7 +331,7 @@ def update(p, spec=None, most: int = CHUNK) -> dict:
         found = []
         for e in new:
             st["read"] = int(st.get("read") or 0) + 1
-            if own(e):
+            if own(e, spec):
                 st["own"] = int(st.get("own") or 0) + 1
                 continue
             r = why(spec, e)
