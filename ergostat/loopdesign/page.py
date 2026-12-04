@@ -245,7 +245,7 @@ def as_series(rows, shown: list[str] | None) -> dict:
     names = shown or ["r", "y", "e", "u"]
     res = doc.get("result")
     unit = res.plan.stock if res is not None else ""
-    stock_unit = "items"
+    stock_unit = res.plan.unit if res is not None else "items"      # (y's own: a wait's hours, a queue's items)
     out = []
     label = doc.get("label") or ""
     for n in names:
