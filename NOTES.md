@@ -441,3 +441,13 @@ a disturbance is added to the model.
   p50 60 s to 29 s, p95 238 s to 118 s, its runs 32 to 48 an hour. But blocks whose pacing auto does not change (every:
   10 s, so their spacing is their every:) differed as much between the two runs (candidate-writer 351 and 84 runs an
   hour): one run each is the world's noise, not pacing's. Not flipped: repeated runs are wanted first.
+
+- **modelling2 and modelling3 paced by events** (2026-12-03, stage (b) repeated, kept): the profiler and the key finder
+  started by a level crossing on fields-waiting and keys-due (again a minute after a run that left some), the
+  candidate finder by `rises-by: 25` on unexplained-events (at most 5 minutes), the drift checker and the change
+  pipeline `pacing: auto`. aws-sim with modelling3 (`accept: all`, AI off), 3 runs each side at once, 25 minutes, on the
+  host: CPU 997, 1000, 993 s (clock) against 934, 962, 925 s; block runs 425, 409, 413 an hour against 220, 241,
+  220 (the candidate finder 241 to 42); the unexplained share at 10, 15, 25 minutes the same within a point, as the
+  projections written (10 to 11 each side). A first try (a crossing re-armed 10 minutes after, `rises-by: 100`) was
+  slower to draft (the share 0.88 against 0.65 for its first 12 minutes): a key finder whose work was not all done
+  waited out its heartbeat.

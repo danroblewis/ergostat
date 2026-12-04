@@ -82,6 +82,12 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
 
 Waiting for the judge is not stuck: `structures-proposed` counts what waits, and no goal reads off for it.
 
+**Paced by events.** modelling2's steps run as their work arrives, not on a 10-second clock: the profiler and the key
+finder when fields or families wait (and a minute after a run that left some), the candidate finder on each 25 more
+unexplained events (at most 5 minutes apart), the drift checker and the change pipeline `pacing: auto`. On aws-sim
+(3 runs each, 25 minutes) that is 220 to 241 block runs an hour against 409 to 425, 6% less CPU, and the same drafts
+at the same times (NOTES.md, 2026-12-03).
+
 ## What it drafts
 
 - **Only lifecycles**: a projection whose "state" is only the kind of its last event (an organisation created, then
