@@ -549,7 +549,9 @@ def test_the_check_as_typed_says_why_and_where(chirp, text, at, words):
 def test_api_query_check_answers_the_span_and_reason(chirp):
     p, live = chirp
     got = _answer(live, "query/check", {"source": ["model"], "text": ["chirp | keep stock.nowhere"]}, p)
-    assert got == {"error": "stock.nowhere is not a part of the model", "error_span": [13, 26]}
+    assert got == {"error": "stock.nowhere is not a part of the model", "error_span": [13, 26],
+                   "diagnostics": [{"severity": "error", "reason": "stock.nowhere is not a part of the model",
+                                    "at": [13, 26], "code": "name"}]}       # (every finding, with its severity)
     assert _answer(live, "query/check", {"source": ["model"], "text": ["chirp | as table"]}, p) == {}
 
 

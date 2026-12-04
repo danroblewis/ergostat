@@ -74,3 +74,14 @@
 /* the Events dashboard's query: the workbench's box, one line high, as wide as the filter bar lets it */
 .events-query { flex: 1 1 24em; min-width: 16em; }
 .events-query .qe .qe-box .cm-scroller { min-height: 0; }
+
+/* the model algebra's time words (as of, during, since start, against 1d ago): the steps' ink, in italic */
+.qe .qe-box .mq-time { color: var(--ink); font-weight: 600; font-style: italic; }
+/* the analyser's findings under the box: an error red with its word, a warning amber with its word, a note in ink
+   (invariant 13: hue only with the word) */
+.qe-msg.qe-warning { color: var(--warn); }
+.qe-msg.qe-info { color: var(--ink-2); }
+.qe .qe-box .cm-diagnostic-warning { border-left-color: var(--warn); }
+.qe .qe-box .cm-lintRange-warning { background-image: none; text-decoration: underline wavy var(--warn); }
+.qe .qe-box .cm-diagnostic-info { border-left-color: var(--line-strong); }
+.qe .qe-box .cm-lintRange-info { background-image: none; text-decoration: underline dotted var(--ink-2); }

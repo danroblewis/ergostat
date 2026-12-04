@@ -14,7 +14,7 @@ import { suggestClient } from "./promqlClient";
 import { addEvents, addShape, emptyShape, expressionCompletion, expressionLanguage, type Shape } from "./expression";
 import type { Follows } from "./follows";
 import { emptyVocabulary, modelQueryLanguage, type Vocabulary } from "./modelQuery";
-import type { CodeEditorProps } from "./types";
+import type { CodeEditorProps, Suggested } from "./types";
 
 /* A query's text in CodeMirror 6: highlighted (lezer's tokens, drawn as tok-* classes by query-editor.css from the
    page's tokens) and completed at the cursor, a popup the keyboard moves through (arrows, Enter or Tab to take one,
@@ -27,7 +27,7 @@ import type { CodeEditorProps } from "./types";
    with ``at``). Loaded lazily (index.tsx), so the rest of the page does not carry it. */
 
 interface Known { shape: () => Shape; vocabulary: () => Vocabulary; variables: () => string[];
-  follows?: (prefix: string) => Promise<Follows | null> }
+  follows?: (prefix: string) => Promise<Follows | null>; complete?: (before: string) => Promise<Suggested | null> }
 
 /** SQL's columns without their view's name: those of the views the text reads (`from V`, `join V`), first in the list. */
 export function namedColumns(views: Record<string, string[]>) {
@@ -49,7 +49,7 @@ function language(source: CodeEditorProps["source"], views: Record<string, strin
     return [lang, lang.language.data.of({ autocomplete: namedColumns(views || {}) })];
   }
   if (source === "yaml") return [yaml(), lintGutter()];       // a projection's definition (its check errors on their lines)
-  if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables, k.follows);
+  if (source === "model") return modelQueryLanguage(k.vocabulary, k.variables, k.follows, k.complete);
   if (source === "expression") {                              // an expression of the event (a projection's query)
     return [expressionLanguage, expressionLanguage.data.of({ autocomplete: expressionCompletion(k.shape) })];
   }
@@ -60,7 +60,7 @@ function language(source: CodeEditorProps["source"], views: Record<string, strin
 const functions = tagHighlighter([{ tag: tags.function(tags.variableName), class: "tok-function" }]);
 
 export default function CodeEditor({ source, value, onChange, views, label, placeholder, problems, events, shape, onSubmit,
-  vocabulary, variables, follows }: CodeEditorProps) {
+  vocabulary, variables, follows, complete }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
@@ -83,6 +83,8 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
   vars.current = variables || [];
   const after = useRef(follows);                      // what may follow the text so far, as the page asks it now
   after.current = follows;
+  const typed = useRef(complete);                     // what may be written at the cursor, as the page asks it now
+  typed.current = complete;
 
   useEffect(() => {
     const v = new EditorView({
@@ -98,7 +100,8 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
             ...historyKeymap, ...defaultKeymap]),
           syntaxHighlighting(functions), syntaxHighlighting(classHighlighter),
           lang.current.of(language(source, views, { shape: () => known.current, vocabulary: () => words.current, variables: () => vars.current,
-            follows: (prefix) => after.current ? after.current(prefix) : Promise.resolve(null) })),          EditorView.lineWrapping,
+            follows: (prefix) => after.current ? after.current(prefix) : Promise.resolve(null),
+            complete: (before) => typed.current ? typed.current(before) : Promise.resolve(null) })),          EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": label || `${source} query`, spellcheck: "false" }),
           placeholder ? placeholderText(placeholder) : [],
           EditorView.updateListener.of((u) => { if (u.docChanged && !outside.current) changed.current(u.state.doc.toString()); }),
@@ -132,10 +135,10 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
         const from = Math.min(Math.max(0, p.at[0]), doc.length);
         const to = Math.min(Math.max(from, p.at[1]), doc.length);
         return { from: to > from ? from : Math.max(0, from - 1), to: to > from ? to : Math.max(from, Math.min(doc.length, from + 1)),
-          severity: "error" as const, message: p.message };
+          severity: p.severity || "error", message: p.message };
       }
       const line = doc.line(Math.min(Math.max(1, p.line || 1), doc.lines));
-      return { from: line.from, to: line.to, severity: "error" as const, message: p.message };
+      return { from: line.from, to: line.to, severity: p.severity || "error", message: p.message };
     })));
   }, [problems]);
 

@@ -854,10 +854,25 @@ def _query(live: Live, p, parts: list, q: dict, reader: bool = False):
     if name == "suggest":
         return _suggest(p, q, reader)
     if name == "check":                            # a model query checked as it is typed (modelquery/complete.py)
+        from ..modelquery.analyse import diagnostics
         from ..modelquery.complete import problem
         text = (q.get("text") or [""])[0]
-        got = problem(p.model, text) if (q.get("source") or ["model"])[0] == "model" and p.model is not None else None
-        return {"error": got["reason"], "error_span": got["at"]} if got else {}
+        model = (q.get("source") or ["model"])[0] == "model" and p.model is not None
+        got = problem(p.model, text) if model else None
+        # (every finding, each with its severity: error, warning, info; panel=1: as a panel's, which needs as)
+        said = diagnostics(p.model, text, panel=(q.get("panel") or [""])[0] == "1") if model and text.strip() else []
+        return {**({"error": got["reason"], "error_span": got["at"]} if got else {}),
+                **({"diagnostics": said} if said else {})}
+    if name == "complete":                         # what may be written at the cursor (modelquery/complete.py suggest)
+        from ..modelquery.complete import suggest
+        try:
+            values = json.loads((q.get("values") or ["{}"])[0])
+        except ValueError:
+            values = {}
+        values = {k: v for k, v in values.items() if isinstance(k, str) and isinstance(v, str)} \
+            if isinstance(values, dict) else {}
+        return suggest(p.model, (q.get("text") or [""])[0], values) if p.model is not None else \
+            {"from": 0, "options": [], "held": None}
     if name == "follows":                          # what may follow a model query's text (modelquery/complete.py)
         from ..modelquery.complete import follows
         try:

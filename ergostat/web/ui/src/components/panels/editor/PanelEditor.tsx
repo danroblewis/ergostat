@@ -175,7 +175,7 @@ function DiagramQuery({ d, words, about, set, bind, onCopy }: {
   return (
     <div className="pe-model" title={about}>
       <span>{words} (a model query)</span>
-      <QueryEditor source="model" value={text} label="Model query" placeholder="$system | drop where internal | as dynamics"
+      <QueryEditor source="model" panel value={text} label="Model query" placeholder="$system | drop where internal | as dynamics"
         variables={[...new Set([...declared, ...MODEL_WORDS])]} values={bind} onChange={(t) => set("query", { ...q, model: t })} />
       <ModelNotes result={asked.data?.meta?.query === text ? asked.data : undefined} onCopy={onCopy} />
       <span className="pe-help muted small">{about}</span>
@@ -384,7 +384,7 @@ function ComponentQuery({ d, words, about, set, bind, onCopy, onResults, onPrese
             {src === "preset" || src === "other"
               ? <p className="muted small qe-flush">{src === "preset" ? `The preset ${e.preset}, with its words` : `A ${e.source} query`}: change it in
                   the YAML below, or choose a source to write it anew{src === "preset" ? " (its own writes its query out)" : ""}.</p>
-              : <QueryEditor key={src} source={EDITOR[src]} value={textOf(e)} label={named} placeholder={PLACEHOLDER[src]}
+              : <QueryEditor key={src} source={EDITOR[src]} panel={src === "model"} value={textOf(e)} label={named} placeholder={PLACEHOLDER[src]}
                   variables={src === "model" ? vars : undefined} values={bind} answered={src === "model" ? answeredOf(textOf(e), result) : null}
                   problems={result?.error && src === "model" && Array.isArray(result.error_span)
                     ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}

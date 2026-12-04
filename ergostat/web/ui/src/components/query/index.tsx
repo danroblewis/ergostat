@@ -6,7 +6,7 @@ import { itemHref } from "../../lib/hrefs";
 import { AppLink, Button } from "../ui";
 import { withAnswered, type Follows } from "./follows";
 import type { Vocabulary } from "./modelQuery";
-import type { QueryEditorProps } from "./types";
+import type { QueryEditorProps, Suggested } from "./types";
 import "../../styles/query-editor.css";
 
 export { ModelNotes } from "./LivePreview";
@@ -33,22 +33,53 @@ export const CHECK_WAIT = 250;   // ms after the last change
 interface Listed { datasources?: { name: string; views?: Record<string, string[]>; vocabulary?: Vocabulary }[] }
 type Problem = NonNullable<QueryEditorProps["problems"]>[number];
 
-/** What the model query's check says of ``text``, a moment after it last changed. */
-function useModelCheck(text: string, on: boolean): { checked: string; problem: Problem | null } {
-  const [got, setGot] = useState<{ checked: string; problem: Problem | null }>({ checked: "", problem: null });
+interface Diagnostic { severity: "error" | "warning" | "info"; reason: string; at: number[]; code?: string }
+
+/** What the model query's check says of ``text``, a moment after it last changed: its first error (the one that
+    stops it), and every finding of the one analyser with its severity (modelquery/analyse.py: an error; a warning,
+    such as a widening by with; info, a better spelling). */
+function useModelCheck(text: string, on: boolean, panel = false): { checked: string; problem: Problem | null; said: Problem[] } {
+  const [got, setGot] = useState<{ checked: string; problem: Problem | null; said: Problem[] }>({ checked: "", problem: null, said: [] });
   useEffect(() => {
     if (!on) return;
-    if (!text.trim()) { setGot({ checked: text, problem: null }); return; }
+    if (!text.trim()) { setGot({ checked: text, problem: null, said: [] }); return; }
     let live = true;
     const t = setTimeout(() => {
-      apiGet<{ error?: string; error_span?: number[] }>("query/check", { source: "model", text })
-        .then((r) => { if (live) setGot({ checked: text, problem: r.error ? { at: r.error_span, message: r.error } : null }); })
-        .catch(() => { if (live) setGot({ checked: text, problem: null }); });   // (no check: nothing said, never an error)
+      apiGet<{ error?: string; error_span?: number[]; diagnostics?: Diagnostic[] }>("query/check", { source: "model", text, ...(panel ? { panel: "1" } : {}) })
+        .then((r) => {
+          if (!live) return;
+          const said = (r.diagnostics || []).map((d): Problem => ({ at: d.at, message: d.reason, severity: d.severity }));
+          const first = r.error ? { at: r.error_span, message: r.error, severity: "error" as const } : null;
+          // (the first error as the check says it, then every other finding, errors first)
+          const rest = said.filter((d) => !first || d.message !== first.message);
+          setGot({ checked: text, problem: first, said: [...(first ? [first] : []), ...rest.filter((d) => d.severity === "error"),
+            ...rest.filter((d) => d.severity === "warning"), ...rest.filter((d) => d.severity === "info")] });
+        })
+        .catch(() => { if (live) setGot({ checked: text, problem: null, said: [] }); });   // (no check: nothing said, never an error)
     }, CHECK_WAIT);
     return () => { live = false; clearTimeout(t); };
-  }, [text, on]);
+  }, [text, on, panel]);
   return got;
 }
+
+/** What may be written at the cursor, typed from the text before it (GET /api/query/complete), asked once a prefix. */
+function useComplete(on: boolean, values: Record<string, string> | undefined) {
+  const asked = useRef(new Map<string, Promise<Suggested | null>>());
+  const key = JSON.stringify(values || {});
+  useEffect(() => { asked.current.clear(); }, [key]);
+  return useCallback((before: string): Promise<Suggested | null> => {
+    if (!on) return Promise.resolve(null);
+    let got = asked.current.get(before);
+    if (!got) {
+      if (asked.current.size > 200) asked.current.clear();
+      got = apiGet<Suggested>("query/complete", { text: before, values: key }).catch(() => null);
+      asked.current.set(before, got);
+    }
+    return got;
+  }, [on, key]);
+}
+
+const SAID: Record<string, string> = { error: "Error", warning: "Warning", info: "Note" };
 
 /** What may follow a model query's prefix, asked once a prefix and the variables' values (never on every key). */
 function useFollows(on: boolean, values: Record<string, string> | undefined, answered: QueryEditorProps["answered"]) {
@@ -80,10 +111,13 @@ export function QueryEditor(props: QueryEditorProps) {
   // an expression completes the paths of the newest events on the record too, beside the events it is given
   const shape = useApi<{ paths?: { path: string; examples?: unknown[] }[] }>(props.source === "expression" ? "events/shape" : null,
     { limit: 2000 }, { window: false });
-  const check = useModelCheck(props.value, model);
-  // the check's word first, while it is of the text as it is; else what the caller was told (the answer's)
-  const own = model && check.checked === props.value && check.problem ? [check.problem] : [];
-  const problems = model ? (own.length ? own : props.problems || []) : props.problems;
+  const complete = useComplete(model, props.values);
+  const check = useModelCheck(props.value, model, !!props.panel);
+  // the check's words first, while they are of the text as it is; else what the caller was told (the answer's)
+  const current = model && check.checked === props.value;
+  const own = current && check.problem ? check.said : [];
+  const problems = model ? (own.length ? own : [...(props.problems || []), ...(current ? check.said : [])]) : props.problems;
+  const shown = (problems || []).slice(0, 4);
   const draft = props.draft;
   const making = !!draft && makes(props.value);
   const keys = (e: KeyboardEvent) => {
@@ -100,11 +134,12 @@ export function QueryEditor(props: QueryEditorProps) {
           placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
       }>
         <CodeEditor key={props.source} {...props} draft={undefined} draftButton={undefined} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary}
-          follows={model ? follows : undefined} />
+          follows={model ? follows : undefined} complete={model ? complete : undefined} />
       </Suspense>
-      {model && problems && problems.length > 0 && (
-        <p className="qe-msg small" data-testid="qe-problem">Error: {problems[0].message}</p>
-      )}
+      {model && shown.map((p, i) => (
+        <p key={i} className={`qe-msg small qe-${p.severity || "error"}`} data-testid={(p.severity || "error") === "error" && i === 0 ? "qe-problem" : "qe-diagnostic"}
+          data-severity={p.severity || "error"}>{SAID[p.severity || "error"]}: {p.message}</p>
+      ))}
       {draft && ((making && props.draftButton) || draft.busy || draft.said) && (
         <p className="qe-draft small" role="status" data-testid="qe-draft">
           {draft.busy ? <span>Drafting with AI: the query drafter (AI agent, rung 1) tries queries and tests its draft…</span>
