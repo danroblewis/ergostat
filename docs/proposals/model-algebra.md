@@ -5,7 +5,7 @@
 > on it (section 1.2). Revision 3 records the owner's answers to the open questions (section 19) and rewrites what
 > they change, most of all section 12: a query with no `as` renders the whole slice, bounded. Revision 4 adds groups
 > after a pipe, the fork `as (…)` and `against` (D9 to D11), records the last six answers (D12 to D17), and a section for whoever builds it (20: the grammar and
-> the type rules). It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
+> the type rules). Section 21 (approved 2026-12-04, built) adds the aggregations and what the design sets still needed (D18 to D25). It builds on the model query as it is ([docs/QUERYING.md](../QUERYING.md), the user
 > guide; [model-query.md](../bible/proposals/model-query.md), the design and its history) and on this week's fixes
 > ([control-queries.md](control-queries.md)). Where this page says "today", it means the code in
 > `ergostat/modelquery/` at `bdc68adb8`. Every number was measured on Story 1's fixture (`tests/fixtures/story1`,
@@ -1417,7 +1417,7 @@ None. The owner answered every question (2026-12-03), taking the recommendations
 ## 19. Decided (owner, 2026-12-03)
 
 The owner's answers to revision 1's questions (D1 to D8, numbered as that list was), and to the review of groups
-after a pipe (D9 to D11), then the last six (D12 to D17), with where each now lives:
+after a pipe (D9 to D11), then the last six (D12 to D17), and the aggregates and the remaining gaps (D18 to D25, 2026-12-04, section 21), with where each now lives:
 
 | | question | the owner | decided | where |
 |---|---|---|---|---|
@@ -1438,6 +1438,14 @@ after a pipe (D9 to D11), then the last six (D12 to D17), with where each now li
 | D15 | `overlap`'s signs | (the same) | the five signs of 10.3; the events sign waits for the projection-pair count table, never a sample | 10.3, 10.5 |
 | D16 | panels' keys | (the same) | `name:` required and `kind:` optional, inferred from the `as`; `title:` and `panel:` read for one release; the Bible's 4.3 amended | 13 |
 | D17 | the bare slice's limits and budget | (the same) | as 12.3 and 12.4 (50 rows, 20 items in each of 6 projections, 12 series, 50 events, 20 runs, 120 drawn parts; 1 s for bare `all`), tuned later from `ergostat.ask` | 12.3, 12.4 |
+| D18 | aggregations (owner, 2026-12-04: "maybe you can spec it out and do it, I don't care") | (approved with the spec) | `count`, `rate`, `sum`, `mean`, `min`, `max`, `p50`, `p90`, joined by commas, `by` columns and `time [D]`: converting steps, Rows or Slice → Rows(aggregate); pushed down to the item index, the projections' count table and the transitions index; otherwise over the rows read, a cut said | 21.2 |
+| D19 | a literal row | (the same) | `say C = V, …`: one row from a slice (none when it is empty), each row re-said from rows; values a word, a text with `{$var}`, `{$var or words}`, `{column}`, `count (Q)`, `(Q)` | 21.3 |
+| D20 | a test of absence | (the same) | `has` and `lacks`, parts or `(Q)`: the slice whole or nothing; `WALKING` | 21.4 |
+| D21 | each move as a row | (the same) | `moved`: a slice's moves in the window, or items' whole history; `moves` keeps its meaning | 21.5 |
+| D22 | rows over time | (the same) | `as series` of any rows with a time and numbers | 21.6 |
+| D23 | a key inside a field | (the same) | a column path after `items` (`show review.round`); a key named by another field not built | 21.7, 21.9 |
+| D24 | the `id pattern` reading | (the same) | the id as routes write it, declared or by key | 21.8 |
+| D25 | the engine's three limits | (the same) | `via` only when named; a union of rows of one kind; `$slice` bound in sub-queries, members and `say` | 21.10 |
 
 ### 19.1 Proposed, for the owner: the corpus's five conflicts (2026-12-03)
 
@@ -1627,3 +1635,199 @@ output. A step whose input type is not one it takes is an error at the step, nam
   singulars, `keep`, `where`, `drop` (every form but `edges`), `loops through`, `about`, `in (…)`, and a group after a
   pipe whose members are all `FIXED`.
 - **`WALKING`**, which satisfy L1 and L2 only: `around`, `connecting`, `path`, `first`.
+
+## 21. Aggregates and the remaining gaps
+
+> **Approved by the owner, 2026-12-04** ("some of those sound like aggregate queries ... maybe you can spec it out and
+> do it, I don't care"): specified here, then built. The decisions are D18 to D25 (section 19).
+
+The design sets' conversion to model queries (2026-12-04) left about 54 panels in SQL or a preset, each with a `why:`,
+and listed what the language could not yet say. This section takes each in turn. Most were one missing idea: rows
+could be selected and converted, never summarised. The rest were a literal row, a test of absence, a move as a row, a
+key inside a field, and three limits of the engine.
+
+### 21.1 What was missing, and the step that says it
+
+| # | the gap (as the designs' `why:` said it) | said now by | section |
+|---|---|---|---|
+| 1 | a literal row of words for a page's head | `say` | 21.3 |
+| 2 | a test that a part is absent ("fixer there, drafter not") | `has`, `lacks` | 21.4 |
+| 3 | counting rows per time step (runs by outcome, events by kind, arrivals per bucket) | the aggregations: `count … by time` | 21.2 |
+| 4 | an item's numeric field over time | `numbers` (it already was: `item $item \| items \| numbers \| as series`), and `as series` of any rows with a time | 21.6 |
+| 5 | each move into a state, with its time and from-state | `moved` | 21.5 |
+| 6 | a key inside a field as a column; a key whose name another field holds | `show review.round` (a column path); the second: not built (21.9) | 21.7 |
+| 7 | a projection's id pattern as routes write it, for one keyed by its fields | the `id pattern` reading, fixed | 21.8 |
+| 8 | counts of parts by kind in one row | `say … stocks = count (stocks)`, or `count by kind` for a row each | 21.3 |
+| 9 | a spans lane named by a field | not built (21.9) | 21.9 |
+| 10 | a union always adds `via`; a union's member cannot end in a conversion; `$slice` has no value in a sub-query | fixed in the engine | 21.10 |
+
+### 21.2 The aggregations
+
+```
+aggregate = measure { "," measure } [ "by" group { "," group } ] ;
+measure   = "count" | "rate" [ "per" ( "second" | "minute" | "hour" ) ]
+          | ( "sum" | "mean" | "min" | "max" | "p50" | "p90" ) column ;
+group     = "time" [ duration | variable ] | column ;
+```
+
+**Type.** Rows(k) → Rows(aggregate); Slice → Rows(aggregate), over its parts as rows (their readings: `count by kind`).
+An aggregation is a **converting** step (5.2), never a narrowing one: it makes new rows, so the laws L1 to L3 do not
+apply to it, and it is in none of `WIDENING`, `FIXED`, `WALKING`.
+
+**Its rows.** A row for each group of the input's rows that share the `by` columns' values (one row when there is no
+`by`), its columns the groups in order, then the measures: `count`, `rate`, and `sum C`, `mean C`, `min C`, `max C`,
+`p50 C`, `p90 C` named so. A group's value that is none is said `none`. `time` groups by the rows' own time (an
+aggregation's `time`, else the first time column the rows carry: a run's `started`, an item's `first`, an event's
+`time`, a move's `time`), in buckets of the duration written, else of the window's step (the page's grid), each bucket
+named by its start; rows outside the window are left out, and a bucket with no rows is there with a count of 0 (sums
+and rates 0; means and percentiles none), so a time chart's bars do not skip. `rate` is `count` over the bucket's
+length (the window's, with no `time`), per second unless `per minute` or `per hour` says otherwise, its unit so named.
+
+```query
+chirp | blocks | runs | count by time, outcome | as time-chart          # runs started a step, by how they ended
+all | projection task | events | rate per minute by time, kind | as series  # a projection's events by kind
+all | projection ergostat.inbox | items | count by state | as bars
+all | blocks | runs | count, sum cost, p90 took by block | as table
+chirp | count by kind | as table                                          # the system's parts, counted by kind
+```
+
+**Cost.** Never a scan, always bounded:
+
+- after `items`, the aggregation is asked of the item index itself (`group by` over `item_list`, the fields by their
+  index), so it counts every item the `where` steps before it keep, never only the first 500;
+- after `events` of a slice that covers projections, `count` and `rate` by `time` and `kind` read the projections'
+  count table (`projection_events`: the events each kind of event took, a row a minute), never an event;
+- after `moved`, it is asked of the transitions index (`group by` over `transitions`) in the window;
+- otherwise it reads the rows the conversion before it read, each conversion bounded as it is (500 runs, 50 events
+  ...). When that conversion was cut (it says its total, and read fewer), the answer says so in its notes: "counted
+  over the newest 500 of 1,204 runs", never silently.
+
+**Laws** (8.1, new): **A1** `count` answers the input's total (its rows, or what its source counted). **A2** a
+partition: the counts of `count by X` add up to `count`. **A3** `count by time` adds up to the input's rows within the
+window. **A4** an aggregation never changes the slice: `s | agg | …` reads only what `s` covers.
+
+### 21.3 `say`: a row of words
+
+```
+say  = "say" said { "," said } ;
+said = column "=" value ;
+value = word | number | text | variable | "count" sub | sub ;   (* text may hold {$var}, {$var or words}, {column} *)
+```
+
+**Type.** Slice → Rows(said): one row of the columns said, none when the slice holds no part (so `has` and `lacks`
+before it decide whether it is said). Rows(k) → Rows(said): each row as the columns said, a `{column}` of it filled in
+(Kusto's `project`). A converting step.
+
+**Values.** A word is itself (a number when it reads as one: `level = 2`); a quoted text may name a variable,
+`"{$system}: its loops"`, with words for when it has none, `"{$system or every system}: its loops"`, and after rows a
+column of the row, `"{title}"` (a text that is one `{column}` alone keeps the column's type: a number stays a number);
+a variable is its value. `count (Q)` is how many rows or parts Q answers (its total, as its source counted it), and
+`(Q)` the last column of Q's first row (`show C` chooses it; none when Q answers nothing). Q is a query of its own when
+it begins with a start, or the input slice's steps when it begins with a step, as a group's member is
+(`count (stocks)` counts the input's stocks).
+
+```query
+all | say name = Overview, level = 1 | as document
+all | say name = "{$system or every system}: its loops", level = 2 | as document
+chirp | say name = Diagrams, stocks = count (stocks), flows = count (flows) | as document
+all | say name = Inbox, decisions waiting = count (all | projection ergostat.inbox | items | where state = waiting) | as document
+all | item $item | items | say level = 4, what = "{title}", state = "{state}", round = "{review.round}" | as document
+```
+
+**Cost.** None of its own: each sub-query is bounded as any query is, and a `count (Q)` asks Q's source for its total
+(an item index's count), never its rows.
+
+### 21.4 `has` and `lacks`: is a part there
+
+```
+has  = "has" ( parts | sub ) ;     lacks = "lacks" ( parts | sub ) ;
+```
+
+**Type.** Slice → Slice, narrowing: the input whole, or nothing. `has P, Q` keeps the input when it holds every part
+named, `lacks P, Q` when it holds none of them; `has (Q)` when the query Q (on its own, as `in (Q)` reads it) answers
+any part or row, `lacks (Q)` when it answers none. They never grow what they are given (L1) and are idempotent (L2);
+with parts they depend on what is left, so they are `WALKING` (20.2); with a sub-query they are an intersection with
+everything or nothing, which the input does not change.
+
+```query
+all | has block.fixer | lacks block.drafter | say says = "Modelling's drafting is off." | as document
+```
+
+**Cost.** A lookup in the model's graph; a sub-query is bounded as any is.
+
+### 21.5 `moved`: each move as a row
+
+**Type.** Slice → Rows(moved): every move in the window of the projections the slice covers (the focus's when there is
+one), newest first, at most 500, its total counted. Rows(items(P)) of at most 50 → Rows(moved): every move each item
+made, its whole history, oldest first. A converting step; `moves` stays what it is, a count of each move from one
+state to another.
+
+**Columns.** `time`, `item`, `from` (none: it arrived), `to`, `event` (the kind of event that moved it), `projection`,
+`arrived` and `finished` (1 or 0: it arrived, it moved into a finished state, so `sum arrived, sum finished by time`
+draws arrivals beside finishes), `title` (the item's title, name, question or summary, as `made` says one).
+
+```query
+all | item $item | items | moved | as table
+all | projection ergostat.model-change | moved | where to = accepted | as table
+all | projection task | moved | sum arrived, sum finished by time | as series
+```
+
+**Cost.** The transitions index by projection and time (a slice), or by the items' ids (items); a `where` on `to`,
+`from` or `item` right after it, and an aggregation, are asked of the index, never of the 500 rows.
+
+### 21.6 `as series` of rows with a time
+
+`as series` drew parts' readings, a projection's states, events counted by block, an item's `numbers` and `buckets`,
+and costs. It now draws **any rows with a time and a number**: an aggregation by `time` (a line for each measure, and
+for each value of its other groups), or rows whose first shown column is a time and whose other shown columns are
+numbers (a line a column, each over the rows' own times: `block $agent | sessions | show started, cost | as series`,
+each AI session's cost at its start). An item's numeric field over time was already `numbers` (its `why:` was wrong):
+`item $item | items | numbers | where field = count | as series`.
+
+### 21.7 A key inside a field, as a column
+
+After `items`, a column may be a path into a JSON field: `show review.round`, `where review.verdict = pass`, `sort
+-edit.lines`, and `{review.round}` in `say`. It is read with the item's other fields in one query (SQLite's
+`json_extract`, the path bound, each key quoted), never by reading the field's whole value into the answer. `field
+PATH` stays what it is, a list or map field's elements as rows of their own.
+
+### 21.8 The `id pattern` reading
+
+A projection's `id pattern` is now its items' id as routes write it (`task/*`) whether it is declared or made from
+its key fields, not only the declared one. `projections | where name = $projection | show key, id pattern, objects`
+is the head a schema's caption reads.
+
+### 21.9 Not built, and why
+
+- **A key whose name another field holds** (a model change's `drafted`, a map keyed by the projection's name). Taking
+  the text out is easy (`field drafted.*`, each entry as `key` and `value`), but the panels that need it draw a diff
+  against the projection's YAML as it stood, written as a whole `projections:` document, which `definition` does not
+  write (it answers the projection's own body). Both sides need building together; until then the draft panels stay
+  SQL.
+- **A spans lane named by a field** (`spans by source`). `spans` reads at most 24 items, a lane each; the one panel
+  that wants it draws every `ergostat.unexplained` item's stays in the window, lanes by source, which is an
+  aggregation of stays, not spans. It stays SQL until stays can be grouped.
+- **A state's lane by who acts in it** (the draft over time: drafter, judge, model-reviewer, you). A mapping the
+  model does not hold; it belongs in the projection's definition (a `lanes:` beside its states), not in the language.
+- **Text composed of a count and a list** ("none takes the 41 events ec2-feed, ecs-feed recorded"), a correlated
+  sub-query (each session's model changes made while it ran: 9.5 forbids them), and a value made of two fields
+  (`coalesce`). Each stays SQL with its `why:`.
+
+### 21.10 Three limits of the engine, fixed
+
+- **`via` only when asked.** A union's rows carry `via` (which member holds each) as a column only when the query
+  names it (`show …, via`, `where via = …`, `sort via`); a stat or a document of a union no longer draws a `via` it
+  never asked for.
+- **A union of rows.** A group at the start whose members each end in a conversion to the same kind of rows (`(all |
+  inbox ⏎ $slice | inbox)`) answers those rows, each member's in turn, each row with its `via`. Members of different
+  kinds stay an error, naming `as (…)` (9.7). A group after a pipe is still an OR filter of slices (D9).
+- **`$slice` everywhere in a query.** The page's slice is bound inside sub-queries (`in ($slice | goals)`), a group's
+  members, and `say`'s values, as it is at the start.
+
+### 21.11 Names, checked against the language's
+
+The words follow the steps the language already has: verbs for what makes rows from rows (`show`, `sort`, `first`, now
+`say`, `count`, `sum`), plural nouns and past participles for conversions (`made`, `refused`, `compared`, now
+`moved`), and short tests that read as English after a pipe (`has`, `lacks`, like `in` and `drop`). `by` is reserved
+after a measure, as `of` is after `as` (D7). `count` was already in 20.1's grammar (`count`, `sum C` …, Rows → one
+row); 21.2 adds `by`, `rate` and time buckets, and keeps that spelling.
