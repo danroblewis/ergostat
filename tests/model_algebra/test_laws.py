@@ -1,8 +1,11 @@
 """The laws of the model algebra (docs/proposals/model-algebra.md 8.1) as property tests on generated models (8.2),
 and the guard on the widening steps (6.1, L8).
 
-Each law runs on ``ALGEBRA_MODELS`` models (50 by default; the doc's full run is 200, by hand), seeds from
-``ALGEBRA_SEED`` (0). A failure prints the seed, each violating pair of queries and the model's YAML is
+Each law runs on ``ALGEBRA_MODELS`` models, seeds from ``ALGEBRA_SEED`` (0). The default is the fast run, 12 models:
+the fewest from seed 0 on which every failure ``known.LAWS_TODAY`` lists shows (the last to show, L2's ``loops``, first
+does on the eleventh), so the check that a known failure is gone still means it; a violation only a larger sample
+draws is the fuller runs' to find. They are asked for: ``ALGEBRA_MODELS=50`` (the implementer's loop, and section 8.2's unit-suite run), 200 the doc's full run, by hand
+(README.md, *Fast and full*). A failure prints the seed, each violating pair of queries and the model's YAML is
 rebuilt by ``python -m tests.model_algebra.show SEED``.
 
 Against today's engine (``ALGEBRA_ENGINE=current``) a law's violations must be exactly ``known.LAWS_TODAY``:
@@ -20,7 +23,8 @@ import pytest
 from . import known, laws
 from .adapter import is_current
 
-MODELS = int(os.environ.get("ALGEBRA_MODELS", "50"))
+FAST = 12                     # the fast run (the default): every known failure shows from seed 0 (see above)
+MODELS = int(os.environ.get("ALGEBRA_MODELS", str(FAST)))
 SEED = int(os.environ.get("ALGEBRA_SEED", "0"))
 
 

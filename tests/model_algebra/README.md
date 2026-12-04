@@ -24,14 +24,44 @@ The conformance suite for [docs/proposals/model-algebra.md](../../docs/proposals
    ```
 
    The container does not inherit the host's environment, so the settings go after `env` inside it. They are not
-   named `ERGOSTAT_*` because each test's home fixture clears those. `ALGEBRA_MODELS` (50) and `ALGEBRA_SEED` (0) set
-   the laws' generated models; the doc's full run is 200, by hand.
+   named `ERGOSTAT_*` because each test's home fixture clears those. `ALGEBRA_MODELS` and `ALGEBRA_SEED` (0) set
+   the laws' generated models: the fast run by default, the full one when you ask (*Fast and full*, below).
 3. **Against today's engine, everything passes**: the known failures are listed (`known.py`) or xfail(strict). As
    your engine lands a construct, its xfail turns into an XPASS, which fails: take the mark off (`new=False` in
    `test_new_syntax.py`'s row) or the entry out of `known.py`. Against any other engine, nothing is excused.
 4. **When the saved queries change** (a design, a preset, a template), write the goldens again with today's engine:
    `scripts/in_container.sh uv run python -m tests.model_algebra.record saved` (or `querying`, or `all`), and
    `python -m tests.model_algebra.record report` for the summary. Goldens are only written by today's engine.
+
+## Fast and full
+
+The laws are the corpus's cost: each asks every one of its models dozens of queries.
+
+- **Fast** (the default, in the unit suite): 12 models from seed 0 (`test_laws.FAST`), every law. 12 is the fewest
+  on which every failure `known.LAWS_TODAY` lists shows (the last, L2's `loops`, first shows on the eleventh), so
+  against today's engine each check still says whether a known failure is gone. About 5 to 10 s a law.
+- **Full**: `ALGEBRA_MODELS=50` (section 8.2's unit-suite run; your loop as an implementer), or 200 with any
+  `ALGEBRA_SEED` (the doc's full run, by hand). 50 is about 40 s for the laws at `-n 8`:
+
+  ```
+  scripts/in_container.sh env ALGEBRA_MODELS=50 uv run python -m pytest -q -n 8 --dist worksteal tests/model_algebra/test_laws.py
+  ```
+
+  With another seed, ask for 50 or more: on fewer, a known failure may not show, and the check that it is gone fails.
+
+## What it costs
+
+Measured in the container at `-n 8` on `tests/model_algebra` alone (2026-12-03): 62 s and 423 MB at most in a worker
+with 50 models; 24 to 28 s and 325 MB with the fast run. What the corpus must not do to the rest of the unit suite:
+
+- **Keep worlds.** Story 1's world is built once a worker (session); the generated ones once a module (`generated`),
+  let go when the worker leaves `test_laws.py`. Each is built under a home of its own (`conftest.session_home`), never
+  in the home of the test that first asked for it, which is removed when that test passes.
+- **Add serial tests.** A serial test holds its worker until no other test of the run is running (tests/conftest.py),
+  minutes in the unit suite; each one more is another worker held. The budgets of 12.4 are one serial test
+  (`test_each_section_within_its_budget`, every section measured and each one over named); the bare slice's two are
+  serial only against an engine that has one (today they fail before they time anything).
+- **Take 10 s without** `@pytest.mark.slow`, so a parallel run starts it first.
 
 ## What is in it
 
@@ -44,7 +74,7 @@ The conformance suite for [docs/proposals/model-algebra.md](../../docs/proposals
 | `laws.py`, `test_laws.py` | L1 to L4 on generated models, L5 to L10 (groups, sub-queries, forks), the cover check (C1), the `WIDENING` guard (L8) |
 | `goldens/querying.json`, `goldens/saved.json`, `test_goldens.py` | docs/QUERYING.md's queries and every saved model query, as today answers them on Story 1; each with its rewrite and verdict |
 | `test_new_syntax.py` | each new construct, table-driven, against a reference both languages keep |
-| `test_latency.py` | 12.4's budget: each section's query, and the bare `all` (serial) |
+| `test_latency.py` | 12.4's budget: each section's query (one serial test), and the bare `all` |
 | `test_spelling.py` | the rewrite rules, one before and after a rule |
 | `saved.py`, `record.py`, `show.py` | where saved queries live; writing the goldens; a generated model's YAML by seed |
 

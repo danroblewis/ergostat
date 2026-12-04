@@ -2,9 +2,12 @@
 query is asked once to warm the indexes, then three times; the fastest of the three is held to the budget (a
 measurement taken so, never a bound raised). Marked serial: a time bound that holds on a quiet machine.
 
-The sections' own queries run today and are plain tests. The bare slice (no ``as``: the first section within 300 ms,
-the whole of ``all`` within 1 s) is xfail(strict) against today's engine, which has no bare slice. The doc's second
-measure, a record ten times longer (14.3), comes with phase 7."""
+The sections are one serial test, each section measured and every one over its budget named: a serial test holds its
+worker until no other test of the run is running (tests/conftest.py), minutes of a worker in a parallel run, so the
+corpus has as few of them as it can (README.md, *What it costs*). The sections' own queries run today. The bare slice
+(no ``as``: the first section within 300 ms, the whole of ``all`` within 1 s) is xfail(strict) against today's engine,
+which has no bare slice: there it fails before it times anything, so it is serial only against another engine. The
+doc's second measure, a record ten times longer (14.3), comes with phase 7."""
 
 from __future__ import annotations
 
@@ -39,17 +42,20 @@ def fastest(w, text: str, n: int = 3) -> float:
 
 
 @pytest.mark.serial
-@pytest.mark.parametrize("section, text, budget", SECTIONS, ids=[s[0] for s in SECTIONS])
-def test_a_section_within_its_budget(story1, section, text, budget):
-    took = fastest(story1, text)
-    assert took <= budget, f"{section}: {text} took {took:.0f} ms, its budget {budget} ms (12.4)"
+def test_each_section_within_its_budget(story1):
+    took = {section: fastest(story1, text) for section, text, _ in SECTIONS}
+    over = [f"{section}: {text} took {took[section]:.0f} ms, its budget {budget} ms"
+            for section, text, budget in SECTIONS if took[section] > budget]
+    assert not over, "over the budget (12.4):\n  " + "\n  ".join(over)
 
 
-BARE = pytest.mark.xfail(is_current(), reason="no bare slice yet (12)", strict=True)
+def _bare(f):
+    """xfail(strict) against today's engine, which has no bare slice and so times nothing; serial against another."""
+    f = pytest.mark.xfail(is_current(), reason="no bare slice yet (12)", strict=True)(f)
+    return f if is_current() else pytest.mark.serial(f)
 
 
-@pytest.mark.serial
-@BARE
+@_bare
 def test_the_first_section_of_bare_all_within_300_ms(story1):
     """The engine says when its first section was ready (``first_ms``, adapter.py): the first drawn 300 ms after Run."""
     got = run("all", story1, written=True)
@@ -58,8 +64,7 @@ def test_the_first_section_of_bare_all_within_300_ms(story1):
     assert got["first_ms"] <= 300, f"the first section after {got['first_ms']:.0f} ms"
 
 
-@pytest.mark.serial
-@BARE
+@_bare
 def test_bare_all_within_1_s(story1):
     assert run("all", story1, written=True).get("shape") == "slice", "bare all renders the whole slice (12.2)"
     try:

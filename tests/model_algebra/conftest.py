@@ -1,5 +1,5 @@
-"""Fixtures of the model algebra's corpus: Story 1's world, and generated worlds by seed (each built once a process,
-in the test run's own temporary folders: the run's ERGOSTAT_HOME, never ~/.ergostat)."""
+"""Fixtures of the model algebra's corpus: Story 1's world, and generated worlds by seed (each built once a module, in
+the test run's own temporary folders: the run's ERGOSTAT_HOME, never ~/.ergostat)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import os
 import pytest
 
 from . import worlds
-
-_GENERATED: dict[int, object] = {}
 
 
 @contextlib.contextmanager
@@ -35,16 +33,21 @@ def story1(tmp_path_factory):
         return worlds.story1_world(tmp_path_factory.mktemp("algebra-story1"))
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def generated(tmp_path_factory):
-    """``generated(seed)``: the world drawn from seed, or the next seed's when it does not load."""
+    """``generated(seed)``: the world drawn from seed, or the next seed's when it does not load. Each is built once and
+    kept while the module's tests run (the laws ask the same models), then let go with the module: a worker that goes
+    on to other tests does not carry the worlds, their records and their answers with it for the rest of the run."""
+    built: dict[int, object] = {}
+
     def get(seed: int):
         s = seed
         while True:
-            if s not in _GENERATED:
+            if s not in built:
                 with session_home(tmp_path_factory):
-                    _GENERATED[s] = worlds.generated_world(s, tmp_path_factory.mktemp(f"algebra-gen{s}") / "m")
-            if _GENERATED[s] is not None:
-                return _GENERATED[s]
+                    built[s] = worlds.generated_world(s, tmp_path_factory.mktemp(f"algebra-gen{s}") / "m")
+            if built[s] is not None:
+                return built[s]
             s += 10_000
-    return get
+    yield get
+    built.clear()
