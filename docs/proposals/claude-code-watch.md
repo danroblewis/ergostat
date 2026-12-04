@@ -1,6 +1,16 @@
 # Watching Claude Code's own subagents, as session items
 
-Status: **proposal, 2026-12-04**. Split out of [re-entrant-residents.md](re-entrant-residents.md) after its two reviews
+Status: **built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.**
+Built in round 2 of re-entrant-residents.md (its section 16): `ergostat/claude_watch.py`, `examples/claude-code-watch`,
+`tests/test_claude_watch.py`. Where it differs from this text: workflows are read too (a workflow's journal,
+`<session>/workflows/wf_*.json`, is an item of its own, `observed_as: workflow`, with its `phases`, and its agents,
+under `<session>/subagents/workflows/<run>/`, are subagents whose `parent` is the workflow, with `phase` and `label`);
+a subagent's `prompt` is the first line of its own first message, not looked up in the parent's `Agent` call; the
+whole projects folder is refused unless `--all` is given (so the owner can still choose it); `session.progress` says
+a running one's turns, tokens and cost (tokens as what is new since the last event, since the projection sums them);
+times (`started_at`, `ended_at`) are seconds since the epoch; heads are 300 characters. Not built: `--transcripts`,
+and a session ergostat itself started is not recognised (recorded again if its folder is watched). Originally:
+**proposal, 2026-12-04**. Split out of [re-entrant-residents.md](re-entrant-residents.md) after its two reviews
 (A12, A13, B6, B9: section 6 here). To be built today only after that proposal's stages 1 to 5, as a prototype at the
 owner's instruction of 2026-12-04; the owner decides. Its page needs no new component (the Bible check:
 [bible/proposals/resident-sessions.md](../bible/proposals/resident-sessions.md), questions 5a to 5d).

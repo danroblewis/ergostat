@@ -360,15 +360,26 @@ class Watch:
         if not s["ended"] and (finished or (quiet and a["off"])):
             out = outcome or ("idle" if quiet else "finished")
             self.emit({"event": "session.ran", "item": item,
-                       "data": {**totals(a), "outcome": out, "said": a["said"], "ended_at": _time(a["last"]),
+                       "data": {**self.delta(s, totals(a)), "outcome": out, "said": a["said"], "ended_at": _time(a["last"]),
                                 **({"why": f"no news for {int(self.idle)} s"} if out == "idle" else {})}})
             s.update(ended=True, at=a["off"])
             n += 1
         elif not s["ended"] and grew and now - s["progress"] >= self.progress:
-            self.emit({"event": "session.progress", "item": item, "data": totals(a)})
+            self.emit({"event": "session.progress", "item": item, "data": self.delta(s, totals(a))})
             s["progress"] = now
             n += 1
         return n
+
+    @staticmethod
+    def delta(s: dict, t: dict) -> dict:
+        """The session projection sums ``tokens_in`` and ``tokens_out`` (as a transcript's lines add them): each event
+        carries what is new since the last one this item was given, never the running total again."""
+        sent = s.setdefault("sent", {"tokens_in": 0, "tokens_out": 0})
+        out = dict(t)
+        for k in ("tokens_in", "tokens_out"):
+            out[k] = max(0, int(t.get(k) or 0) - int(sent.get(k) or 0))
+            sent[k] = int(t.get(k) or 0)
+        return out
 
     def _emit_simple(self, item: str, static: dict, end: dict, done: bool, sig: str) -> int:
         s = self.st["items"].setdefault(item, {"started": False, "ended": False, "sig": ""})

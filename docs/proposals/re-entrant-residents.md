@@ -1,8 +1,9 @@
 # Re-entrant residents: long-lived AI sessions bound to the work they hold
 
 Status: **built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.**
-Stages 1 to 5 of section 11 are built and on main; the Claude Code watcher (stage 6) is not. Section 15 says what was
-built, where it differs from this text, and what was not. The proposal, revised after two reviews the same day
+Stages 1 to 6 of section 11 are built and on main: the Claude Code watcher (stage 6) in round 2, with an example of
+the subagent and workflow patterns as residents (`examples/resident-review`). Section 15 says what round 1 built,
+where it differs from this text, and what was not; section 16, round 2. The proposal, revised after two reviews the same day
 (section 14 answers each finding), follows as written. It extends the resident agent as built
 ([resident-agents.md](resident-agents.md), SPEC §9.3, story 13). Its page needs no new component (the Bible check:
 [bible/proposals/resident-sessions.md](../bible/proposals/resident-sessions.md)); its user story is
@@ -841,3 +842,57 @@ Transcript's send box; SPEC §9.3; `examples/resident-desk` with its README, sta
   where they fit; *Each turn* lists the same as a table; *Tickets* replaces the grouped table whose heads were raw
   lists; costs say dollars. The agent page's `key` column is the key's value (`login`), as 5.1 says.
 - The Inbox entry of a session's ask still links to the asked item (or the resident's object), not to the session.
+  (Fixed in round 2: section 16.)
+
+## 16. Round 2 (2026-12-04, the same day)
+
+Built as a prototype ahead of approval, at the owner's instruction; the owner decides. Each stage committed to main
+with its targeted tests passing in the container.
+
+**Stage 6: Claude Code watched** ([claude-code-watch.md](claude-code-watch.md), its own status). `python -m
+ergostat.claude_watch --root DIR` reads one Claude Code project folder read-only and prints session items for each
+session, each subagent (its `parent`: the session, or at depth 2 the subagent that spawned it) and each workflow run
+(its phases; its agents under it). The session projection's `parent` relation (inverse `subagents`) is now built in
+for every model, not only one with a resident of many, so the watcher's items follow from any session's page (its new
+panel *Its subagents*). `examples/claude-code-watch` plays a made-up folder; its README says how to point it at the
+owner's own. Checked read-only on this machine's own folder: one session, 425 subagents, three workflows in the last
+two days, read in about 5 s.
+
+**The patterns as residents: `examples/resident-review`.** Claude Code's fan-out (a session spawning subagents),
+fan-in (waiting for them all) and verify step (another agent checking the result) written as a control system:
+
+- the **lead**, a resident of a session per change, splits a change into parts with its `open-part` valve;
+- the **pool**, a resident of a session per part (`by: item`, `most: 2`), writes each part: two hold parts at once, a
+  third waits for a seat;
+- the **gather rule**, a program block of rung *rule*, moves a change to `gathered` once every part is done (fan-in);
+- the **reviewer**, another agent, a session per change, approves a draft or sends it back (`ask-revision`);
+- propose, review, revise are the change's states (`gathered`, `in-review`, `revise`, `approved`, `closed`); the lead's
+  one session is taken up again at each step, and the reviewer's own session sees its first findings when the revision
+  comes back. The tracker refuses every move the process does not allow.
+
+Run with the stand-in (20 s, nothing spent) and live (sonnet for the lead and reviewer, haiku for the pool: one change
+in 46 s, 9 turns, **$0.125**). Live, the reviewer found a real inconsistency (the docs part left the limits to be set
+while the design fixed them) and the lead's revision fixed exactly that.
+
+**The gaps round 1 left, closed.**
+
+- A session's question in the Inbox links to **that session** (its page: what it holds, its conversation) and says
+  which (*desk's session desk-login-1a2b3c4d asks about ticket/1: ...*); a resident of one session links as before.
+- `last_turn` (and `began`, `last_run`, `first_seen`) read as times in an item's history, as `*_at` fields do; the
+  watcher's `started_at` and `ended_at` read as times in a session's fields.
+- Tested at last: an item whose key changes is let go by its session (*its key changed*) and taken by its new key's
+  session, through the wrapper; a key past its share of `turns-an-hour` goes last in a round.
+- The stand-in's rules take `nth` (the Nth time a session was given an item in a state), so a review can send back
+  the first draft and approve the second.
+
+**Not built, and why.**
+
+- A session ergostat itself started is still recorded a second time if the watcher is pointed at the folder where
+  that session's transcript lies (claude-code-watch.md section 3's last row): the watcher reads files, not the record.
+  Met only when the watched folder is the one Claude Code keeps for a directory where ergostat's own AI blocks run
+  (Claude Code names the folder after the working directory).
+- An observed session's page shows the box to say something to a running session; sending to one does nothing ergostat
+  can deliver (it is the owner's own Claude Code). Hiding it needs an option on the Transcript component.
+- The pool's turns run one after another within a round, as every resident's do (section 4.1): two parts are *held*
+  at once, not *worked* at once. Parallel turns are not built.
+- `tickets-from-customers` and `tickets-from-lead` are still tested by their items' `origin`, not by the sensors' values.

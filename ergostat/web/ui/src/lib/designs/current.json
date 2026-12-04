@@ -4372,6 +4372,54 @@
      "why": "field holds, not follow holds: every session's page has this panel, and the session projection has the relation holds only in a model with a resident of many sessions (a follow of a relation a projection lacks is refused, never quiet)"
     },
     {
+     "id": "subagents",
+     "name": "Its subagents",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "the sessions it spawned (Claude Code's subagents, a workflow's agents: ergostat/claude_watch.py); a row opens one",
+     "query": {
+      "model": "$slice | items | follow subagents | show id, observed_as, description, state, outcome, turns, seconds, cost_usd | as table"
+     },
+     "on": {
+      "click": "link"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "format": "link",
+        "to": "item"
+       },
+       {
+        "name": "observed_as",
+        "title": "what"
+       },
+       "description",
+       "state",
+       {
+        "name": "outcome",
+        "none": ""
+       },
+       {
+        "name": "turns",
+        "format": "number"
+       },
+       {
+        "name": "seconds",
+        "format": "duration"
+       },
+       {
+        "name": "cost_usd",
+        "title": "spent",
+        "format": "number",
+        "unit": "USD"
+       }
+      ],
+      "empty": "It spawned none."
+     }
+    },
+    {
      "id": "transcript",
      "name": "Transcript",
      "size": "full",

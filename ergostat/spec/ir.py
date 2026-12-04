@@ -393,7 +393,8 @@ def modelling_systems(spec) -> set[str]:
 OWN_TIMES = frozenset({
     "since", "until", "at", "started", "ended", "raised", "cleared", "asked", "answered", "made", "created", "decided",
     "testing", "judged", "checked", "sent", "taken", "began", "expires", "renewed", "first_seen", "resolved_at",
-    "gone_at", "last_run", "probe_at", "held", "kept", "when", "first", "last", "latest_at", "seen", "last_turn"})
+    "gone_at", "last_run", "probe_at", "held", "kept", "when", "first", "last", "latest_at", "seen", "last_turn",
+    "started_at", "ended_at"})
 OWN_DURATIONS = frozenset({"lasted", "seconds", "waited"})
 
 

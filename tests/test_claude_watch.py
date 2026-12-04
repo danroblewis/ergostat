@@ -185,3 +185,17 @@ def test_the_example_passes_check_and_its_panels_answer(demo, tmp_path):
                  time.monotonic() + 20, False)
     assert not sub.get("error"), sub
     assert f"{S}-a111111111" in json.dumps(sub) and f"{S}-wf-b1d0e5a7" in json.dumps(sub)
+
+
+def test_tokens_are_sent_as_news_so_the_session_projection_sums_them_right(tmp_path):
+    """The session projection sums tokens_in and tokens_out: progress and ran carry what is new, never the total again."""
+    root = tmp_path / "projects" / "demo"
+    done = play.write(root, 40, 0)
+    w, got = watch(root, tmp_path, progress=0.0)
+    w.look()
+    for upto in (100, 1e9):
+        done = play.write(root, upto, done)
+        w.look()
+    r1 = [g["data"] for g in got if g["item"] == f"{S}-a111111111"]
+    assert sum(d.get("tokens_out") or 0 for d in r1) == 3 * 400 + 900
+    assert r1[-1]["turns"] == 4

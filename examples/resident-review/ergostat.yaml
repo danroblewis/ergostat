@@ -246,7 +246,7 @@ dashboards:
             - {name: id, format: link, to: item}
             - state
             - title
-            - {name: parts_done, label: parts, none: ""}
+            - {name: parts_done, title: parts, none: ""}
             - {name: revisions, format: number, none: ""}
             - {name: verdict, none: ""}
         size: full
@@ -265,9 +265,9 @@ dashboards:
         size: full
         fit: true
       - name: Who worked on what, when
-        note: "a lane per session, a bar per turn: the lead's, the pool's (one per part) and the reviewer's"
+        note: "a lane per session, a bar per turn: the lead's one, the pool's (one per part), the reviewer's; a block's turns go one after another (a round), its sessions hold their items at once"
         query: {model: "all | blocks | where resident | turns | as spans"}
-        draw: {lane: {column: key, link: session}, label: items, start: started, end: ended, range: spans, label_at: auto}
+        draw: {lane: {column: session, link: session}, label: items, start: started, end: ended, range: spans, label_at: auto}
         size: full
         fit: true
       - name: Each turn
