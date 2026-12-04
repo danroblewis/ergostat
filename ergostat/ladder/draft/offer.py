@@ -3,7 +3,7 @@
 all` removes human approval").
 
 ``record`` keeps the candidate's file in the project (``drafted/ROLE.py`` or ``drafted/ROLE.rule.json``, where the owner
-can read and edit it) and records ``ladder.drafted`` about the role's object (``ergostat.ladder/ROLE``): what it is, its
+can read and edit it; none for a rule said as ``type: emit``, whose ``emit:`` is all of it, in the YAML) and records ``ladder.drafted`` about the role's object (``ergostat.ladder/ROLE``): what it is, its
 replay, its sandbox, and who must answer (``hold``: ``ask``, or ``owner`` with ``drafted-programs: owner``).
 
 ``entry`` is its Inbox decision (kind ``ladder``, ``ladder/ROLE:draft``): the program (or the rule) and the YAML it
@@ -47,17 +47,19 @@ def name_for(spec, role: str, rung: str) -> str:
 
 
 def record(p, spec, role: str, rung: str, text: str, replay: dict, how: str, hold: str = "ask",
-           sandbox: str | None = None, cost: float | None = None, by: str = DRAFTER) -> dict:
-    """The candidate's file written and ``ladder.drafted`` recorded."""
-    rel = file_of(role, rung)
-    f = Path(spec.root) / rel
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(text, encoding="utf-8")
+           sandbox: str | None = None, cost: float | None = None, by: str = DRAFTER, emit: dict | None = None) -> dict:
+    """The candidate's file written and ``ladder.drafted`` recorded. ``emit``: a rule said as an event rule (``type:
+    emit``, its ``emit:``): no file, no process."""
+    rel = None if emit else file_of(role, rung)
+    if rel:
+        f = Path(spec.root) / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
     keep = {k: replay.get(k) for k in ("agreed", "n", "share", "said", "failed")}
     keep["misses"] = [{"run": m.get("run"), "how": m.get("how")} for m in (replay.get("misses") or [])][:3]
     return core._add(p, "drafted", role, {"candidate": name_for(spec, role, rung), "rung": rung, "file": rel,
                                           "how": how, "replay": keep, "hold": hold,
-                                          **({"sandbox": sandbox} if sandbox else {}),
+                                          **({"sandbox": sandbox} if sandbox else {}), **({"emit": emit} if emit else {}),
                                           **({"cost": round(cost, 6)} if cost is not None else {})}, by=by)
 
 
@@ -94,11 +96,15 @@ def _role_lines(spec, role: str) -> tuple[Path, int, list[str]]:
     return path, at, out
 
 
-def block_lines(spec, role: str, rung: str, cand: str, rel: str, said: str) -> tuple[Path, int, list[str]]:
+def block_lines(spec, role: str, rung: str, cand: str, rel: str | None, said: str,
+                emit: dict | None = None) -> tuple[Path, int, list[str]]:
     path, at, kept = _role_lines(spec, role)
+    desc = f"drafted to replace {role}: {said}"
+    if emit:                                  # an event rule: its rung always a rule, no agent, no process (SPEC §9.3)
+        return path, at, [f"  {cand}:", "    type: emit", f"    drafted: {DRAFTER}", f"    description: {json.dumps(desc)}",
+                          f"    emit: {json.dumps(emit)}", *kept]
     run = (f"{PY} -m ergostat.ladder.draft.boxed {rel}" if rung == "program"
            else f"{PY} -m ergostat.ladder.draft.rule {rel}")
-    desc = f"drafted to replace {role}: {said}"
     lines = [f"  {cand}:", "    type: program", *([f"    agent: {RULE_AGENT}"] if rung == "rule" else []),
              f"    drafted: {DRAFTER}", f"    description: {json.dumps(desc)}", f"    run: '{run}'", *kept]
     return path, at, lines
@@ -113,10 +119,10 @@ def edits(spec, d: dict) -> list:
         raise OfferError(f"{cand} is a block already: draft again")
     if spec.blocks[role].moving is not None:
         raise OfferError(f"{role} is moving already (to {spec.blocks[role].moving.to})")
-    path, at, lines = block_lines(spec, role, rung, cand, d["file"], d.get("how") or "")
+    path, at, lines = block_lines(spec, role, rung, cand, d.get("file"), d.get("how") or "", d.get("emit"))
     out = [ye.add_entries(path, "blocks", [lines]),
            ye.set_key(path, at, "moving", f"{{to: {cand}, phase: shadow, sample: 1}}")]
-    if rung == "rule" and RULE_AGENT not in spec.agents:
+    if rung == "rule" and not d.get("emit") and RULE_AGENT not in spec.agents:
         out.insert(0, ye.add_entries(path, "agents", [[f"  {RULE_AGENT}: {{kind: rule, description: \"a rule drafted "
                                                         f"by modelling from a role's kept runs\"}}"]]))
     return [ye.placed(ye.merge(out))]           # (insertions at one line go in last first: the role's key, its block,
@@ -134,14 +140,15 @@ def diff(p, spec, d: dict) -> str:
             out.append(ye.unified(Path(f).read_text(encoding="utf-8"), text, Path(f).name))
     except Exception as e:                                    # noqa: BLE001  (said in its place)
         out.append(f"# the YAML cannot be written now: {e}\n")
-    f = Path(spec.root) / d["file"]
-    try:
-        out.append(ye.unified("", f.read_text(encoding="utf-8"), d["file"]))
-    except OSError as e:
-        out.append(f"# {d['file']}: {e}\n")
+    if d.get("file"):                                         # (an event rule has none: its emit: is in the YAML)
+        f = Path(spec.root) / d["file"]
+        try:
+            out.append(ye.unified("", f.read_text(encoding="utf-8"), d["file"]))
+        except OSError as e:
+            out.append(f"# {d['file']}: {e}\n")
     from ...inbox.entries import MOST_DIFF
     text = "\n".join(out)
-    return text if len(text) <= MOST_DIFF else text[:MOST_DIFF] + f"\n… (cut: the whole in {d['file']})\n"
+    return text if len(text) <= MOST_DIFF else text[:MOST_DIFF] + f"\n… (cut: the whole in {d.get('file') or 'the YAML'})\n"
 
 
 # ---- the Inbox
@@ -181,7 +188,7 @@ def entry(p, spec, d: dict) -> dict:
             else "drafted-programs: owner: a drafted program is yours to approve" if owner else "drafted for you",
             "buttons": [{"verb": "approve", "label": f"Add it and shadow it beside {role}"},
                         {"verb": "deny", "label": "Drop it"}],
-            "change": {"summary": f"add {d['candidate']} ({rung}, {d['file']}) and shadow it beside {role}",
+            "change": {"summary": f"add {d['candidate']} ({rung}, {d.get('file') or 'type: emit'}) and shadow it beside {role}",
                        "diff": diff(p, spec, d)},
             "evidence": {"why": evidence(d), "findings": []},
             "from": {"name": DRAFTER, "rung": "program"},

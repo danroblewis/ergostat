@@ -7,7 +7,8 @@
 - **Approval** and the **retired check** (``instead``): the role's run is the candidate's, its action checked (a
   sample) by the incumbent, held for a person in the Inbox; or, in the check, nothing runs.
 
-Deciding without acting (``decide``): a built-in is stepped once on the engine's readings; a program or an AI block
+Deciding without acting (``decide``): a built-in is stepped once on the engine's readings; an event rule (``type:
+emit``) says its event in this process, read as a decision; a program or an AI block
 is run as a process on the role's input, with no socket (it can ask for no action), its output lines read as a
 decision and nothing of them recorded but that; its run is recorded (``agent.started``, ``agent.ran`` with ``ladder``)
 so its cost counts in the day's budget like any other."""
@@ -72,6 +73,16 @@ def decide(eng, spec, b, ctx: dict, role: str) -> tuple[dict, float | None, str 
         from ..spec.blocks import make_builtin
         v = make_builtin(b, spec).step(eng.get, time.time())
         return core.decision({str(t): v for t in b.targets()} if v is not None else {}), 0.0, None
+    if b.event_rule and b.emitter is not None:            # an event rule: worked out here, nothing run (SPEC §9.3)
+        import json
+
+        from ..spec import emitblock
+        from . import effects
+        try:
+            lines = [json.loads(x) for x in emitblock.line(b.emitter, ctx, time.time())]
+        except ValueError as e:
+            raise Skip(f"the candidate's run: {e}") from None
+        return effects.of_lines(b, lines, ctx.get("item") if isinstance(ctx.get("item"), str) else None), 0.0, None
     from ..costs import ai as costs_ai
     from ..costs import budget
     run = uuid.uuid4().hex

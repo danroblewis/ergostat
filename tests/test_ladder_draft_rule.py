@@ -170,3 +170,52 @@ def test_an_event_about_an_item_an_input_field_names_is_reproduced_for_each_inpu
     ctx = {"event": {"data": {"ticket": {"id": 7, "category": "bug"}}}}
     assert rule.lines(rule.decide(r, ctx), None, rule.fields(ctx)) == \
         [{"event": "ticket.routed", "item": "ticket/7", "data": {"queue": "Eng"}}]
+
+
+# ---- a rule an event rule can say: drafted as type: emit (docs/proposals/block-type-names.md §3)
+
+ONLY_EVENTS = """
+import json, sys
+ctx = json.loads(sys.stdin.read().strip().splitlines()[-1])
+ev = ctx["event"]
+kind = {"pro": "priority", "free": "queue"}.get(ev["data"]["plan"])
+if kind:
+    print(json.dumps({"event": "ticket.sorted", "item": ev["item"], "data": {"queue": kind, "by": "rule"}}))
+"""
+
+
+def test_a_lookup_saying_one_event_or_nothing_is_said_as_an_emit_block():
+    ks = [{"run": str(i), "input": {"event": {"item": f"t/{i}", "data": {"plan": p}}},
+           "made": {"outs": {}, "verdict": None, "events": [] if p == "team" else
+                    [{"type": "t.sorted", "item": f"t/{i}", "data": {"q": {"pro": "a"}.get(p, "b"), "by": "r"}}]}}
+          for i, p in enumerate(PLANS * 4)]
+    r = rule.distill(ks)
+    em = rule.as_emit(r)
+    assert em["event"] == "t.sorted" and "item" not in em and em["data"]["by"] == '"r"', em
+    assert "data.plan" in em["when"] and "data.plan" in em["data"]["q"], em
+    c = rule.emitter(em)
+    for k in ks:
+        ctx = k["input"]
+        assert rule.emit_lines(c, ctx) == rule.lines(rule.decide(r, ctx), rule.item_of(ctx), rule.fields(ctx))
+    assert rule.as_emit({**r, "default": {"outs": {}, "verdict": "x", "events": []}}) is None   # a decision: no emit
+
+
+def test_a_role_that_only_says_an_event_gets_its_rule_drafted_as_type_emit(tmp_path):
+    p = project(tmp_path)
+    (tmp_path / "role.py").write_text(ONLY_EVENTS)
+    runs(p, dr.MIN_KEPT)
+    got = dr.run(p)
+    assert got["drafted"] and got["drafted"][0]["rung"] == "rule", got
+    assert not (tmp_path / "drafted" / "triage.rule.json").exists()          # no file, no process: all in its emit:
+    (e,) = [x for x in entries.entries(p) if x["id"] == "ladder/triage:draft"]
+    assert "+    type: emit" in e["change"]["diff"] and "type: emit" in e["change"]["summary"], e["change"]
+    answer.answer(p, p.model.spec, e["id"], "approve")
+    p = Project(mdl.load(tmp_path))
+    spec = p.model.spec
+    c = spec.blocks["triage-rule"]
+    assert c.type == "emit" and c.event_rule and c.agent is None and "drafted-rule" not in spec.agents
+    from ergostat.claims.record import rung_of
+    assert rung_of(spec, "triage-rule") == "rule"
+    runs(p, 6, start=100)                                              # it says its event beside each run, compared
+    r = rd.readings(p, spec, "triage")
+    assert r["phase"] == "shadow" and r["agreement"]["said"] == "matched 6 of the 6 sampled", r["agreement"]

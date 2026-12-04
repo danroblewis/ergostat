@@ -13,11 +13,18 @@ run never looks right); for a number, a **threshold** (below and above it, the o
 only when it reproduces at least ``SHARE`` of them (``run.py``).
 
 ``python -m ergostat.ladder.draft.rule FILE`` is the rule as a block: its input on standard input, its outcome printed as
-the role's lines would be."""
+the role's lines would be.
+
+**As an event rule** (``as_emit``; docs/proposals/block-type-names.md §3). A rule whose every outcome is nothing or one
+event (no decision word, no output moved), each the same type about the same item, on fields its trigger's data has,
+is said as ``type: emit`` instead: ``when:`` the cases it says something in, each data field that differs a chain of
+``A if COND else B``. It is offered so (no process, no file) only when it reproduces the kept runs as well as the
+JSON rule does (``run.py``)."""
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import Counter
 
@@ -208,6 +215,144 @@ def said(rule: dict) -> str:
     if k == "threshold":
         return f"a threshold on {on} at {rule['at']:g}"
     return f"a lookup on {on} ({len(rule.get('table') or [])} values)"
+
+
+# ---- the rule as an event rule (type: emit)
+
+READS = ("event.data.", "item.fields.")     # an input field an emit block reads as data.X (its event's, its item's)
+NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+KEY = re.compile(r"^[A-Za-z0-9_-]+$")       # a data field an emit block says by name (emitblock.SEGMENT)
+LONGEST_EMIT = 2000                         # characters of emit: at most; longer, the JSON rule reads better
+
+
+def _read(f: str) -> str | None:
+    """An input field as an emit block's expression reads it (``event.data.plan`` → ``data.plan``), or None."""
+    for head in READS:
+        rest = f[len(head):] if f.startswith(head) else None
+        if rest and all(NAME.match(x) for x in rest.split(".")):
+            return "data." + rest
+    return None
+
+
+def _lit(v) -> str | None:
+    """A value as an expression's literal (JSON: "text", 3, true, null, [1, "a"]), or None (a map is no literal)."""
+    if isinstance(v, dict) or (isinstance(v, list) and any(isinstance(x, dict | list) for x in v)):
+        return None
+    return json.dumps(v)
+
+
+def _event(out: dict) -> dict | None | bool:
+    """An outcome as the one event an emit block says (``{type, item, data}``); False when it says nothing; None when
+    an emit block cannot say it (a decision word, an output moved, several events, a patch)."""
+    if out.get("outs") or out.get("verdict"):
+        return None
+    evs = out.get("events") or []
+    if not evs:
+        return False
+    if len(evs) != 1 or set(evs[0]) - {"type", "item", "data"} or not isinstance(evs[0].get("data") or {}, dict):
+        return None
+    return evs[0]
+
+
+def _cases(rule: dict) -> tuple[list, object] | None:
+    """``([(condition, outcome)], default)`` as expressions an emit block reads, or None."""
+    kind = rule.get("kind")
+    if kind == "always":
+        return [], rule["then"]
+    xs = [_read(f) for f in rule.get("fields") or []]
+    if not xs or None in xs:
+        return None
+    if kind == "threshold":
+        x, at = xs[0], float(rule["at"])
+        return [(f"{x} != null and {x} < {at!r}", rule["below"]), (f"{x} != null and {x} >= {at!r}", rule["above"])], \
+            rule["default"]
+    got = []
+    for row in rule.get("table") or []:
+        lit = _lit(row["when"][0] if len(xs) == 1 else row["when"])
+        if lit is None:
+            return None
+        got.append((f"{xs[0]} == {lit}" if len(xs) == 1 else f"[{', '.join(xs)}] == {lit}", row["then"]))
+    return got, rule["default"]
+
+
+def as_emit(rule: dict) -> dict | None:
+    """The rule as an emit block's ``emit:`` (``{event, item?, when?, data}``), or None when an emit block cannot say
+    it (module docstring)."""
+    got = _cases(rule)
+    if got is None:
+        return None
+    cases, default = got
+    said = [(c, _event(o)) for c, o in cases]
+    dflt = _event(default)
+    if dflt is None or any(e is None for _, e in said):
+        return None
+    events = [e for _, e in said if e] + ([dflt] if dflt else [])
+    if not events:
+        return None                                           # (it never says anything)
+    first = events[0]
+    if any(e["type"] != first["type"] or e.get("item") != first.get("item") or
+           set(e.get("data") or {}) != set(first.get("data") or {}) for e in events):
+        return None
+    em: dict = {"event": first["type"]}
+    it = first.get("item")
+    if it != "$item":
+        if not isinstance(it, str) or "{" in it:
+            return None
+        em["item"] = json.dumps(it)
+    quiet = [c for c, e in said if e is False]
+    loud = [(c, e) for c, e in said if e]
+    if quiet or not dflt:                                     # says nothing in some cases
+        em["when"] = (f"not ({' or '.join(quiet)})" if quiet else "true") if dflt else " or ".join(c for c, _ in loud)
+    by_out: dict = {}                                         # each distinct event, its conditions
+    for c, e in loud:
+        by_out.setdefault(json.dumps(e, sort_keys=True), []).append(c)
+    order = list(by_out.items())
+    last = json.dumps(dflt, sort_keys=True) if dflt else order[-1][0]
+    data = {}
+    for k in first.get("data") or {}:
+        if not KEY.match(str(k)):
+            return None
+        vals = {json.dumps(json.loads(o)["data"][k], sort_keys=True) for o, _ in order} | \
+            ({json.dumps(dflt["data"][k], sort_keys=True)} if dflt else set())
+        if len(vals) == 1:
+            v = first["data"][k]
+            data[k] = json.dumps(v) if isinstance(v, str) else v       # (text is an expression; the rest a constant)
+            continue
+        expr = _lit(json.loads(last)["data"][k])
+        for o, cs in reversed(order):
+            if o == last:
+                continue
+            lit = _lit(json.loads(o)["data"][k])
+            if lit is None or expr is None:
+                return None
+            expr = f"{lit} if ({' or '.join(cs)}) else ({expr})"
+        if expr is None:
+            return None
+        data[k] = expr
+    em["data"] = data
+    return em if len(json.dumps(em)) <= LONGEST_EMIT else None
+
+
+def emitter(em: dict):
+    """An ``emit:`` as the engine runs it (spec/emitblock.py): ValueError when an expression does not parse."""
+    from ...spec.emitblock import NAMES, Emitter
+    from ...spec.handlers import BadExpr, compile_value
+    try:
+        out = Emitter(em["event"], item=compile_value(em["item"], {}, NAMES) if em.get("item") else None,
+                      when=compile_value(em["when"], {}, NAMES) if em.get("when") else None)
+        out.data = [([k], compile_value(v, {}, NAMES)) for k, v in (em.get("data") or {}).items()]
+    except BadExpr as e:
+        raise ValueError(str(e)) from None
+    return out
+
+
+def emit_lines(compiled, ctx: dict) -> list[dict]:
+    """What the emit block says for an input, as the role's lines."""
+    import time
+
+    from ...spec.emitblock import event
+    got = event(compiled, ctx, time.time())
+    return [got] if got is not None else []
 
 
 def main(argv: list[str]) -> int:

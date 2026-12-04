@@ -7666,9 +7666,12 @@ file a run under `STATE/ladder/inputs/ROLE/`, the newest 200 (`ergostat/ladder/i
 are kept, the role drafter tries, cheapest first: a **rule** (`ladder/draft/rule.py`, no AI): each run's outcome (its
 decision, its outputs, its events, one about the run's own item said as about `$item`, one about an item an input field names by that field: `ticket/{event.data.ticket.id}`), and a lookup or threshold on
 one or two of its input's fields (each judged without the run itself, so a field unique to each run never wins), or
-always one outcome; replayed and offered when it reproduces 95% of the kept runs, kept as `drafted/ROLE.rule.json` and
-run by `"$ERGOSTAT_PYTHON" -m ergostat.ladder.draft.rule FILE` (an agent `drafted-rule` of rung `rule` added when the
-model has none). Else, for a **decision-like** role (no run drafted or asked for an action, and its outcomes repeat)
+always one outcome; replayed and offered when it reproduces 95% of the kept runs. When its every outcome is nothing or
+one event (no decision word, no output moved), each of one type about one item, on fields of its trigger's data, it is
+offered as an **event rule**, `type: emit` (section 9.3, *Saying an event*: `when:` the cases it says something in, a
+field that differs `A if COND else B`; shadowed in ergostat's process, no file, no agent), if that reproduces the kept
+runs as well. Else it is kept as `drafted/ROLE.rule.json` and run by `"$ERGOSTAT_PYTHON" -m ergostat.ladder.draft.rule
+FILE` (an agent `drafted-rule` of rung `rule` added when the model has none). Else, for a **decision-like** role (no run drafted or asked for an action, and its outcomes repeat)
 and with `ai: true`, a **program** (`ladder/draft/program.py`): one call of the AI tier (tools off, $0.25 reserved,
 within `ai-daily`) given the role's prompt, its outputs and its last 40 runs (each input and the lines it printed)
 writes a Python program, standard library only; it is replayed on every kept run under the sandbox (section 12q:

@@ -4,7 +4,8 @@ Each run, for each role a candidate may be drafted for (``inputs.eligible``: an 
 alone) with at least ``MIN_KEPT`` runs kept, no draft waiting, none dismissed in the last week and none tried in the
 last ``RETRY`` (unless ``MIN_KEPT`` more runs were kept since):
 
-1. **a rule** (no AI, no money): distilled from the kept runs (``rule.py``); offered when it reproduces at least 95%;
+1. **a rule** (no AI, no money): distilled from the kept runs (``rule.py``); offered when it reproduces at least 95%,
+   as ``type: emit`` (an event rule) when one can say it as well, else as a program running its ``.rule.json``;
 2. else, for a **decision-like** role (``program.decision_like``) and with AI on, **a program** written by the AI
    tier and replayed sandboxed on every kept input (``program.py``); offered when it agrees on at least 90%. At most
    ``most`` programs a run, each call within ``ai-daily``.
@@ -65,7 +66,9 @@ def run(p, ai: bool = False, model: str = "haiku", daily: float = 10.0, programs
             rp = replay(b, kept, lambda ctx, r=r: rule.lines(rule.decide(r, ctx), rule.item_of(ctx), rule.fields(ctx)))
             if rp["share"] is not None and rp["share"] >= rule.SHARE:
                 text = json.dumps({k: v for k, v in r.items() if k != "reproduced"}, indent=1, sort_keys=True) + "\n"
-                d = offer.record(p, spec, role, "rule", text, rp, rule.said(r), by=by)
+                em = as_emit(b, kept, r, rp)
+                d = offer.record(p, spec, role, "rule", text, em[1] if em else rp, rule.said(r), by=by,
+                                 emit=em[0] if em else None)
                 out["drafted"].append({"role": role, "rung": "rule", "candidate": d["data"]["candidate"],
                                        "said": rp["said"]})
                 continue
@@ -97,6 +100,21 @@ def run(p, ai: bool = False, model: str = "haiku", daily: float = 10.0, programs
             offer.tried(p, role, "program", got.get("why") or "no program agreed well enough", got.get("replay"), by=by)
             out["tried"].append({"role": role, "why": got.get("why")})
     return out
+
+
+def as_emit(b, kept: list[dict], r: dict, rp: dict) -> tuple[dict, dict] | None:
+    """The rule as an event rule (``type: emit``) and its replay, when an emit block can say it and it reproduces the
+    kept runs as well as the JSON rule (docs/proposals/block-type-names.md §3); else None (a ``program`` running it)."""
+    from .replay import replay
+    em = rule.as_emit(r)
+    if em is None:
+        return None
+    try:
+        compiled = rule.emitter(em)
+    except ValueError:
+        return None
+    ep = replay(b, kept, lambda ctx: rule.emit_lines(compiled, ctx))
+    return (em, ep) if ep["agreed"] >= rp["agreed"] and not ep["failed"] else None
 
 
 def _share(r: dict | None) -> str:
