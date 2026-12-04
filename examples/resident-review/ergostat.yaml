@@ -57,7 +57,6 @@ projections:
       state: {values: [open, done]}
       title: text
       result: text
-      change: list of text            # (a relation's field folds as a set of ids: one change here)
     relations:
       change: {projection: change, group: true, inverse: parts}
     events:
@@ -189,11 +188,11 @@ blocks:
     prompt: prompts/pool.md
     resident:
       items: {projection: part, states: [open], with: [change]}
-      sessions: {by: item, most: 2, warm: 5s, idle: 30s, keep: 1h}
+      sessions: {by: item, most: 2, at-once: 2, warm: 5s, idle: 30s, keep: 1h}
       handoff: 60000
       gap: 5s
       turns-an-hour: 60
-    on: {event: [part.opened], emits: []}
+    on: {event: [part.opened], after: 2s, emits: []}   # (2 s after: the lead opens its parts one after another, all taken up together)
     every: 10m
     actions: [finish-part]
     tools: []

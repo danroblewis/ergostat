@@ -129,6 +129,14 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
         assert {i["id"] for i in ask(p, "all | projection ticket | items | where origin = lead | as table")} == \
             {"ticket/4", "ticket/5"}
         assert len(ask(p, "all | projection ticket | items | where origin = customer | as table")) == 3
+        # ... and by the two flows' own sensors (entering open, each with its where: on origin): 3 customers' to the
+        # lead's 2, over the same window
+        flows = {x.of.name: x for x in p.model.spec.sensors() if x.items and x.of.kind == "flow"}
+        now = time.time()
+        rate = {n: its.measure(p.events, p.model.spec, flows[n], now=now)[0]
+                for n in ("tickets-from-customers", "tickets-from-lead")}
+        assert rate["tickets-from-lead"] and rate["tickets-from-customers"], rate
+        assert abs(rate["tickets-from-customers"] / rate["tickets-from-lead"] - 1.5) < 1e-6, rate
         # (a second login session, and an item waiting for a session, depend on the turns' timing: the stand-in's
         # sessions test and the assign test hold them; the example's README shows them at its own times)
         sess = [s for s in ask(p, "all | blocks | where name = desk and resident | sessions | as table")]

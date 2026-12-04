@@ -3039,6 +3039,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
     got = a.sql(sql, params)
     names = [*ITEM_COLUMNS, *extra]
     rows = [dict(zip(names, r, strict=False)) for r in (got[1] if got else [])]
+    kind = (getattr(a.spec, "items", None) or {}).get(k)
+    related = set(getattr(kind, "relations", None) or {}) - set(made_from_events(a.spec, k))
     for n in extra:
         if n in ITEM_MORE and fields[n] == ITEM_MORE[n][0]:      # (its own, not a field of that name)
             if n in shown:
@@ -3047,6 +3049,8 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
         ty = types.get(n)
         for r in rows:
             r[n] = _typed(r.get(n), ty)
+            if n in related:                        # (a relation's ids, folded as a set: one is its id, a link)
+                r[n] = _ids_of(r[n])
         if ty is None:                              # (untyped: ergostat's own time or duration, by its name and values;
             vals = [r[n] for r in rows if r.get(n) is not None]     # else a number when every value it holds is one)
             from ..spec.ir import own_type
@@ -3070,6 +3074,19 @@ def items(a: Asker, k: str, fields: dict[str, str], shown: list[str], where: str
         _item_computed(a, k, rows, computed)
         cols += [ITEM_COMPUTED[n] for n in computed if n in shown]
     return Rows("items", cols, rows, projection=k)
+
+
+def _ids_of(v):
+    """A relation's field as stored (its set of ids, as JSON text): the one id it holds, or the list of them; anything
+    else as it is."""
+    if isinstance(v, str) and v.startswith("["):
+        try:
+            got = json.loads(v)
+        except ValueError:
+            return v
+        if isinstance(got, list) and all(isinstance(x, str) for x in got):
+            return got[0] if len(got) == 1 else got
+    return v
 
 
 def _why_of(a: Asker, item: str, out: dict | None = None) -> dict | None:

@@ -69,6 +69,8 @@ def _brief(fields: dict) -> dict:
     for k, v in fields.items():
         if k in SKIP_FIELDS or k.startswith("_") or v in (None, "", [], {}):
             continue
+        if isinstance(v, (list, tuple, set)) and v and all(isinstance(x, str) for x in v):
+            v = ", ".join(sorted(v)) if len(v) > 1 else next(iter(v))   # (a relation's ids: change/1, never ["change/1"])
         s = v if isinstance(v, (int, float, bool)) else json.dumps(v, default=str) if not isinstance(v, str) else v
         if isinstance(s, str) and len(s) > MOST_FIELD:
             s = s[:MOST_FIELD] + "..."

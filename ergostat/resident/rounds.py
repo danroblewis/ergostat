@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import statistics
+from concurrent.futures import ThreadPoolExecutor
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -419,31 +420,48 @@ class Rounds:
         todo.sort(key=order)
         code, done = 0, 0
         put_off: list[dict] = []
-        for n, (h, f, batch) in enumerate(todo):
-            if self.cancel.is_set():
-                put_off += [{"session": x[0].id, "slot": x[0].slot, "why": "the run was cancelled"} for x in todo[n:]]
-                break
-            now = self.now()
-            while self.recent and self.recent[0] < now - 3600:
-                self.recent.popleft()
-            if len(self.recent) >= r.turns_an_hour:
-                say(decision=f"no turn for the {h.slot} session: {len(self.recent)} turns in the last hour "
-                             f"(turns-an-hour: {r.turns_an_hour})", why="its breaker", run=run)
-                put_off.append({"session": h.id, "slot": h.slot, "why": f"turns-an-hour: {r.turns_an_hour}"})
-                continue
-            entry = None
-            try:
-                entry = self.reserve(env, run, self.estimate(f))
-            except _PutOff as e:
-                say(decision=f"the {h.slot} session's turn put off: {e}", why="the run's reserve (T1)", run=run)
-                put_off.append({"session": h.id, "slot": h.slot, "why": str(e)})
+        at_once = max(1, min(r.at_once, r.most))
+        n = 0
+        while n < len(todo):
+            # (with at-once: N, up to N sessions take their turns together, each its own process; else one after
+            # another, as built. Each is let through the breaker and the run's reserve before any of them starts.)
+            go: list[tuple] = []
+            while n < len(todo) and len(go) < at_once:
+                h, f, batch = todo[n]
+                if self.cancel.is_set():
+                    put_off += [{"session": x[0].id, "slot": x[0].slot, "why": "the run was cancelled"} for x in todo[n:]]
+                    n = len(todo)
+                    break
+                n += 1
+                now = self.now()
+                while self.recent and self.recent[0] < now - 3600:
+                    self.recent.popleft()
+                if len(self.recent) + len(go) >= r.turns_an_hour:
+                    say(decision=f"no turn for the {h.slot} session: {len(self.recent)} turns in the last hour "
+                                 f"(turns-an-hour: {r.turns_an_hour})", why="its breaker", run=run)
+                    put_off.append({"session": h.id, "slot": h.slot, "why": f"turns-an-hour: {r.turns_an_hour}"})
+                    continue
+                try:
+                    entry = self.reserve(env, run, self.estimate(f))
+                except _PutOff as e:
+                    say(decision=f"the {h.slot} session's turn put off: {e}", why="the run's reserve (T1)", run=run)
+                    put_off.append({"session": h.id, "slot": h.slot, "why": str(e)})
+                    continue
+                go.append((h, f, batch, entry))
+            if not go:
                 continue
             left = (b.timeout or 3600.0) - (self.now() - began)
-            share_t = max(LEAST_TURN, left / max(1, len(todo) - n))
-            got, cost = self.turn_of(b, run, h, f, batch, env, share_t, began)
-            self.settle(env, run, entry, cost)
-            done += 1
-            code = code or got
+            share_t = max(LEAST_TURN, left / max(1, -(-(len(todo) - n + len(go)) // at_once)))
+            if len(go) == 1:
+                got = [self.turn_of(b, run, go[0][0], go[0][1], go[0][2], env, share_t, began)]
+            else:
+                with ThreadPoolExecutor(max_workers=len(go), thread_name_prefix=f"turn-{self.name}") as ex:
+                    futs = [ex.submit(self.turn_of, b, run, h, f, batch, env, share_t, began) for h, f, batch, _ in go]
+                    got = [fu.result() for fu in futs]
+            for (_, _, _, entry), (c, cost) in zip(go, got):
+                self.settle(env, run, entry, cost)
+                done += 1
+                code = code or c
         self.put_off = {x["session"] for x in put_off}
         if put_off or self.fields_of(item_of(self.name)).get("put_off"):
             self.add(SHARED, {"put_off": put_off}, causedby=run)

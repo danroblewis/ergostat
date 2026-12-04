@@ -10540,7 +10540,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, state, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "query": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
    "sources": [
     "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
@@ -10548,7 +10548,7 @@
     "error": "parent_id is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, state, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "rewrite": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10572,7 +10572,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, state, outcome, seconds, said | as table",
+   "query": "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
    "sources": [
     "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
@@ -10580,7 +10580,7 @@
     "error": "workflow is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, state, outcome, seconds, said | as table",
+   "rewrite": "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

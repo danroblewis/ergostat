@@ -117,6 +117,13 @@ def test_split_pool_gather_review_revise_and_close(tmp_path, monkeypatch):
             holding += 1 if x["type"] == "hold.assigned" else -1
             most = max(most, holding)
         assert most <= 2
+        # at-once: 2: two of the pool's sessions took their turns together (their spans overlap)
+        from ergostat.resident import TURNED
+        spans = sorted((x["data"]["started"], x["data"]["ended"]) for x in p.events.query(n=None, type=TURNED)
+                       if str(x["data"].get("session", "")).startswith("session/pool-"))
+        assert len(spans) >= 3 and any(b[0] < a[1] for a, b in zip(spans, spans[1:])), spans
+        # a part's change is its relation's one id, a link (never a list written out as text)
+        assert {r["change"] for r in parts} == {"change/1"}, parts
         # re-entry: the lead's one session for change/1 took each of its turns; the reviewer's own session took both
         # reviews, the second given its first findings in the same conversation
         turns = [json.loads(x) for x in log.read_text().splitlines() if '"text"' in x]

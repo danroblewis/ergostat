@@ -16,7 +16,8 @@ blocks:
 ``sessions:`` shares its items out between sessions (docs/proposals/re-entrant-residents.md, SPEC §9.3): ``by: one``
 (none: the one session, as built), ``item`` (a session each) or a field its projection declares (a session per value:
 affinity), at most ``most`` sessions holding items, ``items-each`` items in each, an idle process kept ``warm``, a
-session holding nothing ``idle`` long ended, and taken up again for its items within ``keep``. ``with:`` under
+session holding nothing ``idle`` long ended, and taken up again for its items within ``keep``; ``at-once`` sessions
+take their turns together, each in its own process (none: 1, one after another; at most ``most``). ``with:`` under
 ``items:`` names relations of the projection whose items each held item is given with (its members)."""
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from . import daemon_of
 
 KEYS = {"items", "handoff", "gap", "turns-an-hour", "description", "sessions"}
 ITEM_KEYS = {"projection", "states", "with"}
-SESSION_KEYS = {"by", "most", "items-each", "warm", "idle", "keep"}
+SESSION_KEYS = {"by", "most", "items-each", "warm", "idle", "keep", "at-once"}
 WARM = 240.0                # seconds an idle process is kept open (the prompt cache lives about 5 minutes)
 IDLE = 1800.0               # seconds a session holding nothing lives on
 KEEP = 7 * 86400.0          # seconds an ended session may be taken up again for its items
@@ -57,6 +58,7 @@ class Resident:
     idle: float | None = None            # by: one never ends for being idle
     keep: float = KEEP
     with_: tuple = ()                    # relations whose items come with each held item
+    at_once: int = 1                     # sessions taking their turns together (each its own process), at most most
 
     @property
     def many(self) -> bool:
@@ -207,7 +209,7 @@ def _sessions(c, b, spec, raw: dict, proj, what: str) -> dict:
         return {}
     w = f"{what}.sessions"
     if not isinstance(s, dict):
-        c.err(f"{w}: a map: by, most, items-each, warm, idle, keep", b.where, "bad-resident")
+        c.err(f"{w}: a map: by, most, items-each, warm, idle, keep, at-once", b.where, "bad-resident")
         return {}
     if hasattr(s, "at"):
         for k in s:
@@ -237,6 +239,15 @@ def _sessions(c, b, spec, raw: dict, proj, what: str) -> dict:
         out["items_each"] = 1
     if by == "one":
         out["most"] = 1
+    v = s.get("at-once", 1)
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        c.err(f"{w}.at-once: a whole number, 1 or more (sessions taking their turns together)", b.where, "bad-number")
+        v = 1
+    elif v > out["most"]:
+        c.err(f"{w}.at-once: {v} is more than most ({out['most']}): no more sessions than hold items can take turns "
+              "together", b.where, "bad-resident")
+        v = out["most"]
+    out["at_once"] = v
     for key, default in (("warm", WARM), ("idle", None if by == "one" else IDLE), ("keep", KEEP)):
         v = c.duration(s, key, w, default) if hasattr(s, "at") else (s.get(key) if s.get(key) is not None else default)
         out[key] = float(v) if v is not None else None

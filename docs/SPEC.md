@@ -6511,7 +6511,10 @@ bank of identical controllers on separate channels, one role.
   changes (`rekeyed`), or its session fails three turns in a row (`failed`: the session is `failed`, its items given
   out again marked *FROM a failed session*). A pure function shares them out (`resident/assign.py`).
 - **A round**: each run of the block is one round; every session with news takes a turn, **one after another** (the
-  owner's messages first, then the oldest news; a key past its share of `turns-an-hour` last), each given only the
+  owner's messages first, then the oldest news; a key past its share of `turns-an-hour` last), or, with `at-once: N`
+  under `sessions:` (at most `most`; none: 1), up to N of them **together**, each in its own process (a pool's parts
+  written at once; each let through the breaker and the reserve before any of them starts; check `bad-number`,
+  `bad-resident` past `most`), each given only the
   items it holds, with their `with:` members (a member's event is news for its holder) and a mark: *NEW to you*,
   *BACK to you* (with what it last said of it), *FROM an ended session*, *FROM a failed session*. Before each turn the
   run's own ledger (T1, section 9.9) is asked whether that session's last turn cost (none yet: the block's median turn)

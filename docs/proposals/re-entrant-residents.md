@@ -891,8 +891,24 @@ while the design fixed them) and the lead's revision fixed exactly that.
   that session's transcript lies (claude-code-watch.md section 3's last row): the watcher reads files, not the record.
   Met only when the watched folder is the one Claude Code keeps for a directory where ergostat's own AI blocks run
   (Claude Code names the folder after the working directory).
-- An observed session's page shows the box to say something to a running session; sending to one does nothing ergostat
-  can deliver (it is the owner's own Claude Code). Hiding it needs an option on the Transcript component.
-- The pool's turns run one after another within a round, as every resident's do (section 4.1): two parts are *held*
-  at once, not *worked* at once. Parallel turns are not built.
-- `tickets-from-customers` and `tickets-from-lead` are still tested by their items' `origin`, not by the sensors' values.
+
+**Round 2's review, answered (2026-12-04, the afternoon).**
+
+- **Turns side by side** (question 6, decided "later", built now at the owner's instruction for a working prototype;
+  the owner decides): `sessions: {at-once: N}` (none: 1; at most `most`) lets up to N sessions take their turns
+  together, each in its own process, each let through the breaker and the run's reserve before any of them starts.
+  Per-session records stay race-free (each session's own item is written by its own turns only; 5.1); what two
+  sessions share (the ledger, the block's turn counts) is taken before they start and settled after. The pool of
+  `examples/resident-review` writes two parts at once (`at-once: 2`), woken 2 s after a part opens (`after: 2s`) so
+  the lead's three parts are taken up together; the test asserts two of its turns overlap. A part's writer sees its
+  change but not its sibling parts (they are written at the same time): the lead's prompt now puts in each part's
+  title what it needs of the others.
+- A relation's field (folded as its set of ids) reads as its one id in a table and in a turn's batch (`change/1`,
+  a link), never as the JSON text `["change/1"]`.
+- A watched session's page says what is known of it (watched, not run by ergostat; its turns, what it was asked,
+  its last words) and draws no box to send to it.
+- Tested by value at last: `tickets-from-customers` and `tickets-from-lead`, by their sensors (3 to 2 over the same
+  window).
+- The watcher: a workflow watched while it runs (Claude Code writes its journal only at its end) is an item from its
+  agents' folder, its agents under it from their first look; what a first look got wrong is corrected
+  (claude-code-watch.md).
