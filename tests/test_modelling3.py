@@ -650,3 +650,30 @@ def test_two_states_the_search_merged_in_the_models_projection_are_never_drafted
     assert m["search"]["unsaid"] and not m["search"]["accepted"]
     st = next(d for d in dd.drafts(m, spec) if d["what"] == "stocks")
     assert st["raw"] is not None and set(st["stocks"]) == {"job-submitted", "job-started"}, st
+
+
+def test_a_loop_is_held_out_only_since_what_it_senses_was_last_measured_anew(tmp_path, monkeypatch):
+    """The owner's farm at speed 4 (2026-12-03): the loop was drafted while failed jobs still counted as rendering, and
+    the job projection was healed to take job.failed three minutes later; the decisions before the heal were read
+    against a stock 2 to 5 above what the dispatcher saw, and the loop failed held out. Its decisions are judged only
+    since the stock it senses, or the projection its sensor counts, was last changed by a change written."""
+    import time as _t
+    from ergostat.numbers import proposals as pr
+    from ergostat.numbers import trial as tr
+    p = project(tmp_path, JOBS + "stocks:\n  job-started: {unit: objects, sensor: {projection: job, state: started}}\n")
+    assert lj.measured_since(p, p.model.spec, "job-started") is None
+    healed = _t.time() - 600
+    pr.event(p, "heal1", "made", {"title": "projection job healed", "kind": "structure", "parts": ["items.job"]})
+    pr.event(p, "heal1", "accepted", {"decided": healed})
+    pr.event(p, "other", "made", {"title": "elsewhere", "kind": "structure", "parts": ["stock.elsewhere"]})
+    pr.event(p, "other", "accepted", {"decided": _t.time() - 60})
+    assert lj.measured_since(p, p.model.spec, "job-started") == healed
+    seen = {}
+    monkeypatch.setattr(tr, "edits_of", lambda x: [])
+    monkeypatch.setattr(tr, "spec_after", lambda p_, e: p_.model.spec)
+    monkeypatch.setattr(lj, "held_out", lambda p_, spec, loop, since, until: seen.setdefault("since", since) and
+                        {"n": 0, "skill": None, "why": "none"})
+    x = {"made": healed - 600, "loop": {"decides": ["farm", "dispatch.decision"], "sensor": "job-started",
+                                        "fit": [20.0, -1.0]}}
+    lj.judged(p, x, p.model.spec)
+    assert seen["since"] == healed

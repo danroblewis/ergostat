@@ -139,9 +139,33 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
         return "passed", (f"an outer loop: its records go on ({n} since it was made), and the inner goal it sets is in "
                           f"the model; whether it is the loop you run is yours to say (its inner loop is judged by its "
                           f"decisions held out)"), {"n": n}
+    moved = measured_since(p, spec, str(loop.get("sensor")))
+    if moved and moved > since:                # what it senses was measured otherwise before: judged from then on
+        since = moved
     got = held_out(p, spec, loop, since, time.time())
     v, why = verdict(got, (loop.get("fit") or [None, None])[1])
+    if moved and moved >= since:
+        why += f" (held out since {loop.get('sensor')} was last measured anew, {time.time() - moved:.0f}s ago)"
+        got["since"] = since
     return v, why, got
+
+
+def measured_since(p, spec, stock: str) -> float | None:
+    """When what ``stock`` reads last changed: the latest change written that touches the stock or the projection its
+    sensor counts (``items.NAME``; a projection healed to take a kind of event it missed, so that failed jobs stop
+    counting as rendering). Its readings before then measured something else, and judge nothing of a loop on it."""
+    st = spec.stocks.get(stock)
+    refs = {f"stock.{stock}"} | {f"items.{(s.items or {}).get('kind')}" for s in (st.sensors.values() if st else ())
+                                 if (s.items or {}).get("kind")}
+    from . import proposals as pr
+    at = None
+    for y in pr.stored(p).values():
+        if y["state"] not in pr.WRITTEN or not y.get("decided"):
+            continue
+        said = {*(y.get("parts") or []), *((y.get("subject") or {}).get("refs") or []), *str(y.get("target") or "").split(", ")}
+        if said & refs:
+            at = max(at or 0.0, float(y["decided"]))
+    return at
 
 
 def verify(p, spec, x: dict, since: float, until: float) -> tuple[str | None, str]:
