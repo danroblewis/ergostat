@@ -172,7 +172,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     matched to each row); `bucket`: seconds a point, its counts summed (60: a point a minute, as the Time chart's);
     `width` in px (120).
   - An `actions` cell is the row's verbs (a list, or comma-separated) as buttons, answered through the table's
-    `answer: inbox` (or `control`: a loop's proposals, `goal G | proposals`, accepted or dismissed); `id`: the column naming what they answer (none: `id`).
+    `answer: inbox` (or `control`: a loop's proposals, `goal G | proposals`, accepted or dismissed; or `loop-design`: a
+    loop design's candidates and steps, each made a step or gone back to, the row's id the design's name then the move,
+    and every panel asked again); `id`: the column naming what they answer (none: `id`).
   - An `indicator` cell is a value against its setpoint on a hairline scale: `{value: COLUMN, band: [LO, HI],
     scale: [LO, HI or auto]}`, each a number or a column (the setpoint range a grey segment, the value an ink tick);
     `empty`: the words when there is no value (`{column}`s); `width` in px (160); `unit` as a number's (a goal kept
@@ -210,7 +212,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     share); several bar series unstacked stand side by side, each its grey. `nulls`: gap, connect or zero. `points`:
     auto or always (a dot at each value of a line). `width`: a line's width in px, 1 to 4. `split`: role
     (each kind, level, rate, count, its own pane) or unit. `series`: a query's own drawing by its id, `{ID: {style,
-    dash}}` (dash: auto, never a hue). `legend`: end, below, none.
+    dash, ink}}` (dash: auto, never a hue; ink: light, the same ink in a lighter weight: a step before, beside now).
+    `legend`: end, below, none. `x`: elapsed (the series' times are seconds from a start, a loop design's test: the
+    axis and readout said as durations from it, 0, 3h, 6h, the range its series' own; none: clock times).
   - `y`: `{min, max, clip}`, clip `p95`, `outliers` or a number (a value above it cut, with a break, named under the
     chart).
   - `band`: a setpoint as a muted dash, or a region shaded: `{query: ID}` (that query's one row's `value`, or `lo`
@@ -284,8 +288,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     export; it then draws the address's diagram and keeps no `draw:` option but `legend`), `compact`. Any panel's
     `views: [dynamics | blocks | process]` draws it only beside those of the address's diagrams (the lists under the
     Diagrams page's drawing).
-- **`decisions`**: `answer: inbox` (the Inbox's own) or `answer: control` (a goal's control proposals: accept or
-  dismiss), `empty`, `why` (a column of each entry's row said under its title, "why: ...": the `inbox` step's `root`,
+- **`decisions`**: `answer: inbox` (the Inbox's own), `answer: control` (a goal's control proposals: accept or
+  dismiss) or `answer: loop-design` (a loop design's moves, as the table's), `empty`, `why` (a column of each entry's row said under its title, "why: ...": the `inbox` step's `root`,
   what holds the goal it is about), `link: entry` (each entry's title opens its own page, `/ergostat.inbox/KIND/KEY`;
   none: what it is about). Drawn once per entry with `repeat: row`; its query `all | inbox | where state = waiting |
   sort asked | as table` (or one entry: `all | inbox | where id = $item | as table`); the preset `inbox-decisions`.
