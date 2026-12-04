@@ -320,3 +320,57 @@ def test_a_state_found_later_re_points_the_flow_it_feeds_never_a_second_flow(tmp
     assert into == ["job-new-to-started"] and p.model.spec.flows["job-new-to-started"].source == "job-submitted"
     loop = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "loop")
     assert loop["valves"] == ["job-new-to-started"] and not loop.get("waits"), loop
+
+
+def _recorded(p, evs, shift_to_now=True):
+    import time as _t
+    d = _t.time() - evs[-1]["time"] if shift_to_now else 0.0
+    p.events.add_many([{"type": e["type"], "source": e["source"], "data": e["data"], "at": e["time"] + d,
+                        "id": e["id"]} for e in evs])
+
+
+def test_the_structure_finder_drafts_what_the_joint_search_realised(tmp_path):
+    """The structure finder runs the joint structure search (``dyninfer.search.improve``) within its budget, and
+    drafts its proposals: the stocks and flows of the model it realised; its summary says what the search took."""
+    from ergostat.library.run import modelling3 as m3
+    p = project(tmp_path, JOBS)
+    _recorded(p, farm(days=1.0))
+    with m3.own_state():
+        got = m3.find(p, 50_000, 1.25, budget=20)
+        drafts, last = m3._read(p)
+    assert got["found"] >= 1, got
+    assert "search" in last["summary"] and last["summary"]["search"]["seconds"] <= 60, last["summary"]
+    assert any(d["what"] == "stocks" and d["state"] == "found" for d in drafts.values()), drafts
+    assert m3.declared(p.model.spec) == ["job"]                       # declared: the search never changes it
+
+
+def test_a_projection_the_search_re_keys_goes_through_modelling2s_path_and_retires_the_old(tmp_path, monkeypatch):
+    """A projection the search re-keys is drafted as a new version beside the old (modelling2.several, then
+    improve.submit, citing the structure it was found as); once its change is written the old one, when inferred, is
+    left to modelling2's cleanup (superseded); the owner's declared one never is."""
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import proposals as pr
+    from ergostat.numbers.dyninfer.search.changes import projection_draft
+    inferred = JOBS.replace("  job:\n", "  job:\n    # inferred: ergostat.model-change/abc123 (drafted by modelling2's programs)\n", 1)
+    p = project(tmp_path, inferred)
+    x = projection_draft({"name": "job", "key": {"farm/job.submitted": "data.job", "farm/job.started": "data.job",
+                                                 "farm/job.finished": "data.job"}})
+    props = {"projections": [{**x, "supersedes": "job", "saved": 120.0, "move": "re-key job"}]}
+    (d,) = m3.projection_drafts(props, p.model.spec)
+    assert d["projection"] == "job-v2" and d["supersedes"] == "job" and d["what"] == "projection"
+    with m3.own_state():
+        m3.put(p, d["key"], "found", {"what": "projection", "says": d["says"]})
+        m3._keep(p, {d["key"]: {"state": "found", "says": d["says"], "raw": d["raw"], "what": "projection",
+                                "proj": d["proj"]}})
+        out = m3.propose(p)
+        assert out["proposed"] == 1, out
+        drafts, _ = m3._read(p)
+        change = drafts[d["key"]]["change"]
+        y = pr.stored(p)[change]
+        assert "job-v2:" in y["edit"]["diff"] and "# inferred:" in y["edit"]["diff"]
+        monkeypatch.setattr(pr, "stored", lambda p_: {change: {**y, "state": "accepted"}})
+        m3.propose(p, submit=False)
+        st = m3._store()
+        with st.opened(p) as c:
+            sup = st.meta(c, "superseded", {})
+    assert sup["job"]["by"] == "job-v2" and sup["job"]["change"] == change

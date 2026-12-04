@@ -78,15 +78,22 @@ def newest(p, most: int = MOST) -> list[dict]:
 
 def theirs(spec) -> dict:
     """The model's own projections of two states or more (declared or inferred; ergostat's built-ins left out)."""
-    return {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.") and len(k.states or []) >= 2
-            and not getattr(k, "sealed", False)}
+    return {n: k for n, k in every_projection(spec).items() if len(k.states or []) >= 2}
 
 
-def projections(spec, evs: list[dict]) -> list[dict]:
-    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}}``."""
+def every_projection(spec) -> dict:
+    """The model's own projections, of any number of states (ergostat's built-ins left out): what the joint search is
+    handed, so that a key it proposes is never one a one-state projection already has."""
+    return {n: k for n, k in (spec.items or {}).items() if not n.startswith("ergostat.") and not getattr(k, "sealed", False)
+            and getattr(k, "where", None) is not None}     # (built in, as the sessions and runs: written nowhere)
+
+
+def projections(spec, evs: list[dict], every: bool = False) -> list[dict]:
+    """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}}`` (those of
+    two states or more; with ``every``, all of the model's own)."""
     from ..spec import workbench as wb
     out = []
-    for name, kind in theirs(spec).items():
+    for name, kind in (every_projection(spec) if every else theirs(spec)).items():
         try:
             items, by_key, *_ = wb.fold_all(kind, evs, history=False)
         except Exception:                                   # noqa: BLE001  (one that cannot fold is left out)

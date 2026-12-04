@@ -87,6 +87,12 @@ params:
     min: 1000
     max: 500000
     description: the newest events of the record the structure finder reads, at most (never the whole record)
+  search:
+    type: number
+    default: 60
+    min: 0
+    max: 600
+    description: 'the joint structure search''s budget each time the structure finder runs, in seconds of wall time (it stops at it; 0: stage 1''s inference alone, no search): it improves the projections, stocks, flows and loops together by one score, and proposes what it changed'
   churn:
     type: number
     default: 20
@@ -557,7 +563,7 @@ blocks:
     function: infer
     description: infers the record's dynamics on the model's projections (dyninfer over the newest dynamics-events events) and drafts each stock, flow, quantity, observed loop and cascade as an object of ergostat.structure - found with the change the model can express, waiting for what it stands on, or unexpressed with why
     goal: {name: dynamics-current, fresh: true}
-    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow}
+    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow} --search ${search}
     every: 1m
     timeout: 10m
     in: +stock.dynamics-due

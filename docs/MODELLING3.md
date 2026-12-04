@@ -35,6 +35,7 @@ and one more:
 | Setting | Default | What it does |
 |---|---|---|
 | `dynamics-events` | 50000 | the newest events of the record the structure finder reads (never the whole record) |
+| `search` | 60 | the joint structure search's budget each time the structure finder runs, in seconds of wall time (it stops at it); 0 runs stage 1's inference alone |
 
 Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or written). Then `ergostat check`.
 
@@ -42,10 +43,19 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
 
 1. **Projections first**, as modelling2 does them, every step unchanged.
 2. **When the projections change, or the record has grown by a quarter** (`dynamics-due`), the **structure finder**
-   reads the newest events, folds them through your projections (yours and the inferred ones alike) and asks dyninfer
-   what they hold: which states things wait in (stocks), how they move (flows, the finished states clouds), which
+   reads the newest events, folds them through your projections (yours and the inferred ones alike) and runs the
+   **joint structure search** on them ([joint-structure-search.md](proposals/joint-structure-search.md) §16:
+   stage 1's layers, then improved a move at a time by one score, at most `search` seconds a pass, 60 by default),
+   which says what they hold: which states things wait in (stocks), how they move (flows, the finished states clouds), which
    numbers are quantities, which families of events are a controller's records (its actions follow them within
    seconds), and whether its decisions follow a stock's level (a loop), out of sample, the same sign in both halves.
+   The search may also add or re-key a projection (a kind of object modelling2 missed, a projection keyed by the
+   wrong root). Each such projection is a draft too (`what: projection`), proposed through modelling2's path
+   (`modelling2.several`, then the judge and the change pipeline, as any projection modelling2 drafts). A re-key is
+   written as a new version beside the old one (`NAME-v2`). Once the new version is verified and nothing reads the
+   old one, modelling2's cleanup retires the old. The search never changes a projection you declared, nor its stocks
+   and flows. Stocks and flows on a projection the search proposes wait for it (`waiting`) and are drafted on the
+   pass after it is written.
 3. **Each thing found is an object** of `ergostat.structure`, with a page and a history, in one of these states:
    - *found*: a change is ready to propose;
    - *waiting*: it stands on something not yet in the model (a loop waits for the stocks it senses and the flows it

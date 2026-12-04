@@ -88,13 +88,82 @@ def due(p, regrow: float) -> int:
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
 
 
-def find(p, most: int, regrow: float) -> dict:
-    """The structure finder (see the module's words): what dyninfer found, each draft said as an object."""
+SEARCH_S = 60.0             # the joint structure search's budget a pass (s of wall time; at most this, then it stops)
+
+
+def declared(spec) -> list[str]:
+    """The model's projections the owner declared (not stamped ``# inferred:``): the search never changes them, nor
+    their stocks and flows."""
+    from ...numbers import dyndraft as dd
+    inferred = set(m2.inferred_projections(spec))
+    return sorted(n for n in dd.every_projection(spec) if n not in inferred)
+
+
+def infer(p, spec, most: int, budget: float = SEARCH_S, evs: list[dict] | None = None):
+    """The model of the newest ``most`` events over the model's projections: the joint structure search's
+    (``dyninfer.search.improve``, at most ``budget`` seconds, the owner's declared projections never changed) and its
+    proposals (``search.proposals``); with no budget, or when the search fails, stage 1's (``dyninfer.infer``) and no
+    proposals. ``(model or None, events, proposals or None)``."""
+    from ...numbers import dyndraft as dd
+    from ...numbers import dyninfer
+    evs = dd.newest(p, most) if evs is None else evs
+    if len(evs) < 50:
+        return None, evs, None
+    projs = dd.projections(spec, evs, every=True)
+    t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
+    cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
+    if budget and budget > 0:
+        try:
+            from ...numbers.dyninfer import search
+            m = search.improve(evs, projs, cut, budget_s=budget, declared=declared(spec))
+            return m, evs, search.proposals(m, spec)
+        except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
+            note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
+    return dyninfer.infer(evs, projs, cut), evs, None
+
+
+def projection_drafts(props: dict, spec) -> list[dict]:
+    """The projections the search added or re-keyed, as drafts of ``ergostat.structure`` (``what: projection``): each
+    proposed through modelling2's path (``modelling2.several``, then ``improve.submit``); a re-key's new version is
+    named beside the old (``NAME-v2``), which modelling2's cleanup retires once the new one is verified and nothing
+    reads the old."""
+    from ...numbers import dyndraft as dd
+    out = []
+    for x in (props or {}).get("projections") or []:
+        name = x["name"]
+        if name in (spec.items or {}):
+            name = m2._version(spec, name)
+        sup = x.get("supersedes")
+        key = dd.key_of("projection", *x.get("families") or [], *x.get("key") or [], x.get("state_field") or "")
+        saved = x.get("saved")
+        says = (f"a projection {name} keyed by {' + '.join(x.get('key') or [])} on {', '.join(x.get('families') or [])}"
+                f" ({x.get('move')}): the joint structure search found it saves "
+                f"{saved if saved is not None else '?'} bits of the record held out" +
+                (f"; it supersedes {sup}, retired once it is verified and nothing reads it" if sup else ""))
+        out.append({"key": key, "what": "projection", "says": says, "projection": name, "supersedes": sup,
+                    "proj": {"name": name, "yaml": x["yaml"], "supersedes": sup, "saved": saved},
+                    "raw": {"several": True}, "unexpressed": None})
+    return out
+
+
+def several_raw(p, d: dict, key: str) -> dict:
+    """A search's projection as modelling2's change (``modelling2.several``), citing the structure it was found as."""
+    x = d["proj"]
+    raw = m2.several(p, [{"name": x["name"], "yaml": x["yaml"]}], [])
+    raw["title"] = (f"projection {x['name']} inferred by the joint structure search" +
+                    (f" (a new version of {x['supersedes']})" if x.get("supersedes") else ""))[:200]
+    raw["reasons"] = [{"says": d.get("says") or raw["title"], "evidence": f"structure:{STRUCTURE}/{key}"}]
+    return raw
+
+
+def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
+    """The structure finder (see the module's words): what the joint structure search found, each draft said as an
+    object."""
     from ...numbers import dyndraft as dd
     spec = p.model.spec
     t = time.perf_counter()
     seq = p.events.last_seq()
-    m, evs = dd.infer(p, spec, most)
+    m, evs, props = infer(p, spec, most, budget)
     drafts, _ = _read(p)
     out = {"found": 0, "waiting": 0, "unexpressed": 0, "kept": 0, "read": len(evs)}
     last = {"signature": dd.signature(spec), "seq": seq, "read": len(evs), "at": time.time()}
@@ -103,8 +172,17 @@ def find(p, most: int, regrow: float) -> dict:
         note(f"dynamics: {len(evs)} events: too few to infer from")
         return out
     summ = dd.summary(m)
+    if props is not None:
+        sr = m.get("search") or {}
+        summ["search"] = {"saved": sr.get("saved"), "changes": len(props.get("changes") or []),
+                          "projections": len(props.get("projections") or []), "seconds": sr.get("seconds")}
     last["summary"] = summ
-    for d in dd.drafts(m, spec):
+    if props is None:
+        found = dd.drafts(m, spec)
+    else:
+        later = [{**d, "raw": None, "waits": [f"projection {d['projection']}"]} for d in props.get("waiting") or []]
+        found = projection_drafts(props, spec) + list(props.get("dynamics") or []) + later
+    for d in found:
         k = d["key"]
         was = drafts.get(k) or {}
         if was.get("state") in ("proposed", "written"):
@@ -118,17 +196,21 @@ def find(p, most: int, regrow: float) -> dict:
         why = d.get("unexpressed") or (f"it waits for {', '.join(d['waits'])} in the model" if d.get("waits") else None)
         said = {"what": d["what"], "says": d["says"], **({"why": why} if why else {}),
                 **{k_: d[k_] for k_ in ("projection", "decides", "rung", "sensor", "valves", "setpoint", "skill", "block",
-                                        "goal", "agent", "stocks", "flows", "outer", "inner") if d.get(k_) is not None}}
+                                        "goal", "agent", "stocks", "flows", "outer", "inner", "supersedes")
+                   if d.get(k_) is not None}}
         if was.get("state") == state and was.get("says") == d["says"] and state != "found":
             out["kept"] += 1
             continue
         put(p, k, state, said)
         drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "read": len(evs),
-                     "what": d["what"]}
+                     "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {})}
         out[state] += 1
     _keep(p, drafts, last)
-    note(f"dynamics: dyninfer over {len(evs)} events: {summ['stocks']} stocks, {summ['flows']} flows, "
-         f"{summ['loops']} loops ({summ['cascades']} in cascades), {summ['dormant']} dormant; {summ['bits']} bits")
+    sr = summ.get("search")
+    note(f"dynamics: {'the search' if sr else 'dyninfer'} over {len(evs)} events: {summ['stocks']} stocks, "
+         f"{summ['flows']} flows, {summ['loops']} loops ({summ['cascades']} in cascades), {summ['dormant']} dormant; "
+         f"{summ['bits']} bits" + (f"; the search took {sr['changes']} changes ({sr['projections']} projections), "
+                                    f"{sr['saved']} bits saved, in {sr['seconds']}s" if sr else ""))
     out["seconds"] = round(time.perf_counter() - t, 2)
     return out
 
@@ -157,6 +239,9 @@ def propose(p, submit: bool = True) -> dict:
                 put(p, k, "written", {"change": pr.item_of(y["id"]), "why": f"its change was written ({st})"})
                 d["state"] = "written"
                 out["written"] += 1
+                sup = (d.get("proj") or {}).get("supersedes")
+                if sup and sup in m2.inferred_projections(p.model.spec):   # (the owner's is never retired by policy)
+                    m2.superseded(p, None, sup, d["proj"]["name"], y["id"])
             elif st == "superseded":                    # the model changed under it (another draft written first):
                 put(p, k, "waiting", {"change": pr.item_of(y["id"]), "why": "its change was superseded by another "
                                       "written first: drafted again on the model as it is now"})
@@ -170,8 +255,12 @@ def propose(p, submit: bool = True) -> dict:
             continue
         if not submit or d.get("state") != "found" or not d.get("raw"):
             continue
-        got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "structure-writer", d["raw"],
-                        run=os.environ.get("ERGOSTAT_RUN") or None)
+        try:
+            raw = several_raw(p, d, k) if d.get("proj") else d["raw"]
+            got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "structure-writer", raw,
+                            run=os.environ.get("ERGOSTAT_RUN") or None)
+        except Exception as e:                           # noqa: BLE001 - one that cannot be made is said, the rest go on
+            got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
         if got.get("status") == "proposed":
             put(p, k, "proposed", {"change": pr.item_of(got["id"]), "why": f"proposed to the judge: {got.get('title')}"})
             d.update(state="proposed", change=got["id"])
@@ -194,6 +283,8 @@ def main(argv: list[str]) -> int:
         ap.add_argument("command", choices=mine)
         ap.add_argument("--events", type=int, default=50_000)
         ap.add_argument("--regrow", type=float, default=1.25)
+        ap.add_argument("--search", type=float, default=SEARCH_S,
+                        help="the joint structure search's budget a pass, in seconds (0: stage 1's inference alone)")
         a = ap.parse_args(argv)
         with own_state():
             p = project()
@@ -202,7 +293,7 @@ def main(argv: list[str]) -> int:
             elif a.command == "follow":
                 print(follow(p))
             elif a.command == "dynamics":
-                got = find(p, max(1000, min(a.events, 500_000)), a.regrow)
+                got = find(p, max(1000, min(a.events, 500_000)), a.regrow, max(0.0, min(a.search, 600.0)))
                 note("dynamics: " + ", ".join(f"{k} {v}" for k, v in got.items()))
             else:
                 got = propose(p)
