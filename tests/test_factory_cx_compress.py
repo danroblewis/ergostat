@@ -181,8 +181,14 @@ for sha in sys.argv[4:]:
     t0, c0 = time.monotonic(), cpu()
     doc = cx.measure(ctx, sha)
     out[sha] = [doc["families"]["compress"]["state"], round(cpu() - c0, 2), round(time.monotonic() - t0, 2)]
-rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-print(json.dumps({"runs": out, "mb": rss / (1 << 20 if sys.platform == "darwin" else 1 << 10)}))
+# this process's own peak: on Linux ru_maxrss also counts the RSS of the process that started it (the pytest worker,
+# whose image it was until exec), so it is read from VmHWM there, which is this process's alone
+if sys.platform.startswith("linux"):
+    kb = next(int(l.split()[1]) for l in open("/proc/self/status") if l.startswith("VmHWM:"))
+    mb = kb / 1024
+else:
+    mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)
+print(json.dumps({"runs": out, "mb": mb}))
 """
 
 
