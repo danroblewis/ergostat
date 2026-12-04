@@ -1053,13 +1053,23 @@
      "id": "schema",
      "size": "m",
      "fit": true,
-     "query": {
-      "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | as schema"
-     },
-     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
+     "query": [
+      {
+       "id": "rows",
+       "model": "($slice; all | projection ergostat.goal) | projection ergostat.goal | as schema"
+      },
+      {
+       "id": "head",
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = 'ergostat.goal') as objects from model_projections m where m.projection = 'ergostat.goal'"
+      }
+     ],
+     "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one",
      "name": "Its schema",
      "draw": {
+      "rows": "rows",
       "key": "key",
+      "caption": "{objects} objects, id {id}",
+      "emphasis": "key",
       "columns": [
        {
         "name": "field",
@@ -1070,7 +1080,8 @@
        },
        {
         "name": "values",
-        "format": "list"
+        "format": "list",
+        "none": ""
        },
        {
         "name": "distinct",
@@ -1078,17 +1089,17 @@
        },
        {
         "name": "empty",
+        "title": "nulls",
         "format": "number"
        },
        {
         "name": "spread",
-        "title": "distributions",
         "format": "histogram"
        }
       ],
-      "emphasis": "key",
       "empty": "Nothing is folded into its objects yet."
-     }
+     },
+     "kind": "table"
     },
     {
      "kind": "time-chart",
@@ -1572,13 +1583,23 @@
      "id": "schema",
      "size": "m",
      "fit": true,
-     "query": {
-      "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | as schema"
-     },
-     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
+     "query": [
+      {
+       "id": "rows",
+       "model": "($slice; all | projection ergostat.agent) | projection ergostat.agent | as schema"
+      },
+      {
+       "id": "head",
+       "sql": "select m.key, m.id, (select count(*) from item_list where projection = 'ergostat.agent') as objects from model_projections m where m.projection = 'ergostat.agent'"
+      }
+     ],
+     "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one",
      "name": "Its schema",
      "draw": {
+      "rows": "rows",
       "key": "key",
+      "caption": "{objects} objects, id {id}",
+      "emphasis": "key",
       "columns": [
        {
         "name": "field",
@@ -1589,7 +1610,8 @@
        },
        {
         "name": "values",
-        "format": "list"
+        "format": "list",
+        "none": ""
        },
        {
         "name": "distinct",
@@ -1597,17 +1619,17 @@
        },
        {
         "name": "empty",
+        "title": "nulls",
         "format": "number"
        },
        {
         "name": "spread",
-        "title": "distributions",
         "format": "histogram"
        }
       ],
-      "emphasis": "key",
       "empty": "Nothing is folded into its objects yet."
-     }
+     },
+     "kind": "table"
     },
     {
      "kind": "time-chart",
@@ -4458,12 +4480,22 @@
        "id": "schema",
        "size": "m",
        "fit": true,
-       "query": {
-        "model": "$slice | as schema"
-       },
+       "query": [
+        {
+         "id": "rows",
+         "model": "$slice | as schema"
+        },
+        {
+         "id": "head",
+         "sql": "select m.key, m.id, (select count(*) from item_list where projection = :projection) as objects from model_projections m where m.projection = :projection"
+        }
+       ],
        "name": "Its schema",
        "draw": {
+        "rows": "rows",
         "key": "key",
+        "caption": "{objects} objects, id {id}",
+        "emphasis": "key",
         "columns": [
          {
           "name": "field",
@@ -4474,7 +4506,8 @@
          },
          {
           "name": "values",
-          "format": "list"
+          "format": "list",
+          "none": ""
          },
          {
           "name": "distinct",
@@ -4482,17 +4515,18 @@
          },
          {
           "name": "empty",
+          "title": "nulls",
           "format": "number"
          },
          {
           "name": "spread",
-          "title": "distributions",
           "format": "histogram"
          }
         ],
-        "emphasis": "key",
         "empty": "Nothing is folded into its objects yet."
-       }
+       },
+       "kind": "table",
+       "why": "SQL for its head only; its caption's id as the page writes its items' ids, beside its key, in SQL: the model's id pattern reading is only the declared one"
       },
       {
        "id": "model",
