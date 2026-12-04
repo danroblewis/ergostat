@@ -261,12 +261,55 @@ export async function layoutDynamics(g: any, snake?: { perRow: number }): Promis
     children: top, edges: rootEdges }, g);
 }
 
+/* ---- a block's mark (marks.py; docs/bible/proposals/block-symbols.md section 4): its maths tree as runs of text, each
+   at its level (in ems of the mark's size, down positive: a subscript's) and scale, so one renderer draws it as tspans
+   in the box, the row and Export SVG alike, with no glyph that hangs on a font (no Unicode sub- or superscripts, no
+   combining hat: a hat is drawn as a path over its letter) */
+export type MarkRun = { t: string; it: boolean; lvl: number; sc: number; hat?: boolean };
+const SPACED: Record<string, string> = { "−": " − ", "+": " + ", "=": " = ", "∈": " ∈ ", ",": ", ", ":": ": " };
+const kidsOf = (t: any[]): any[] => t.slice(1).filter((k) => !(k && typeof k === "object" && !Array.isArray(k)));
+export function markRuns(t: any, lvl = 0, sc = 1, out: MarkRun[] = [], first = false): MarkRun[] {
+  if (t == null) return out;
+  if (typeof t === "string") { out.push({ t, it: false, lvl, sc }); return out; }
+  const tag = t[0], kids = kidsOf(t);
+  if (tag === "mi") { const x = kids.join(""); out.push({ t: x, it: [...x].length === 1 && /\p{L}/u.test(x), lvl, sc }); }
+  else if (tag === "mn" || tag === "mtext") out.push({ t: kids.join(""), it: false, lvl, sc });
+  else if (tag === "mo") { const o = kids.join(""); out.push({ t: first && o === "−" ? "−" : SPACED[o] ?? o, it: false, lvl, sc }); }
+  else if (tag === "msub") { markRuns(kids[0], lvl, sc, out); markRuns(kids[1], lvl + 0.3 * sc, sc * 0.72, out, true); }
+  else if (tag === "msup") { markRuns(kids[0], lvl, sc, out); markRuns(kids[1], lvl - 0.42 * sc, sc * 0.72, out, true); }
+  else if (tag === "mover") { const n = out.length; markRuns(kids[0], lvl, sc, out); for (let i = n; i < out.length; i++) out[i].hat = true; }
+  else if (tag === "mfrac") { markRuns(kids[0], lvl, sc, out); out.push({ t: "/", it: false, lvl, sc }); markRuns(kids[1], lvl, sc, out); }
+  else kids.forEach((k, i) => markRuns(k, lvl, sc, out, i === 0));
+  return out;
+}
+/** A mark's lines, top to bottom: a fraction's numerator and denominator (with a bar between), a two-line law's lines,
+ *  else the one line. */
+export function markLines(math: any): { lines: any[]; bar: boolean } {
+  if (Array.isArray(math) && math[0] === "mfrac") return { lines: kidsOf(math), bar: true };
+  if (Array.isArray(math) && math[0] === "mtable") return { lines: kidsOf(math).map((r: any) => kidsOf(r)[0]), bar: false };
+  return { lines: [math], bar: false };
+}
+/** A run's width at ``size`` px (an estimate, as the layout's are): letters at CH a character at 12 px. */
+export const runsWidth = (rs: MarkRun[], size: number): number =>
+  rs.reduce((w, r) => w + [...r.t].length * CH * r.sc * (size / 12), 0);
+/** How wide a mark is drawn at ``size`` px: its widest line, or its sketch (28 px). */
+export function markWidth(m: any, size = 13): number {
+  if (!m) return 0;
+  if (!m.math) return m.sketch ? 30 : 0;
+  return Math.max(...markLines(m.math).lines.map((l) => runsWidth(markRuns(l), size)));
+}
+/** A rung's mark (f, f̂, f(x, ·), Σ f(e_k)): the agent's operator, not a law (section 4: the kind is not dropped for it). */
+export const RUNG_MARKS = new Set(["f", "narrow", "decision", "resident", "accumulate", "external"]);
+
 /* ---- the Blocks view (blocks.js: bdSize, simplified: no fractions measured in their own font) */
 const BD = { SUM: 24, PORT: 18, TIER: 12 };
 export const BD_TIER: Record<string, string> = { person: "person", ai: "AI agent", "narrow-ai": "narrow AI", decision: "decision", program: "program", rule: "rule" };
 export const symText = (fn: any) => `${fn?.sym || ""}${fn?.sub || ""}${fn?.arg ? `(${fn.arg})` : ""}`;
 export function bdCaption(n: any): string {
   const fn = n.fn || {}, tier = n.tier ? BD_TIER[n.tier] || n.tier : "";
+  // a block with its mark: name · rung (the mark is the kind: block-symbols section 4), never a fourth item
+  if (n.mark && n.kind === "block" && !["sensor", "collector", "process", "sampler", "hold", "deadband", "delay", "subsystem"].includes(n.role))
+    return [n.label, tier].filter(Boolean).join(" · ");
   // its name, its kind where that says more than the name (a judge named judge: not twice), and its rung (invariant 4)
   if (fn.name) return [n.label, fn.kind && fn.kind !== n.label && fn.kind !== tier ? fn.kind : null, tier].filter(Boolean).join(" · ");
   return tier;
@@ -276,7 +319,8 @@ export function bdCaption(n: any): string {
 const GOLDEN = 1.618;
 const noteW = (t: string) => textWidth(t) * 0.9;
 function sensorWidth(n: any, lines: string[]): number {
-  return Math.max(84, textWidth(n.fn?.head || n.fn?.sym || n.label) + 20, ...lines.map((l) => noteW(l) + 20));
+  const head = n.mark?.math ? markWidth(n.mark) + (n.mark.sampled ? 44 : 0) + 8 : textWidth(n.fn?.head || n.fn?.sym || n.label);
+  return Math.max(84, head + 20, ...lines.map((l) => noteW(l) + 20));
 }
 export function sensorLines(n: any): string[] {
   const reads: string[] = [].concat(n.fn?.reads || []).map(String);
@@ -306,7 +350,12 @@ export function bdSize(n: any): [number, number] {
   }
   const fn = n.fn || {};
   let w = Math.max(84, textWidth(symText(fn)) + 28), h = 46;
-  if (fn.name) w = Math.max(w, textWidth(fn.name) + 28);
+  if (bdBlockMark(n)) {                     // its mark on top, its function: word small beneath (the owner, 2026-12-04)
+    const m = n.mark, two = markLines(m.math).lines.length > 1;
+    w = Math.max(84, markWidth(m) + 28, textWidth(n.word) * 0.85 + 20, textWidth(n.label) + 16);
+    h = (m.sketch && !m.math ? 52 : two ? 62 : 46) + (n.word ? 12 : 0) + (m.sketch === "cusum" ? 10 : 0);
+  } else if (n.mark && n.role === "process") { w = Math.max(w, markWidth(n.mark) + 28); h = 64; }
+  else if (fn.name) w = Math.max(w, textWidth(fn.name) + 28);
   else if (fn.expr) { w = Math.max(w, textWidth(fn.expr) + 24); h = 54; }
   if (n.role === "subsystem") { w += 18; h = Math.max(h, 54); }
   if (n.upkeep) { w = Math.max(w, textWidth(UPKEEP) * 0.9 + 20); h += 16; }
@@ -315,6 +364,9 @@ export function bdSize(n: any): [number, number] {
   if (cap) w = Math.max(w, textWidth(cap) * 0.9 + 12);
   return [Math.round(w), Math.max(h, (sideN + 1) * BD.PORT) + (cap ? BD.TIER : 0)];
 }
+/** A block drawn by its mark (not a process, sensor or system: those keep their letter, the mark beneath it). */
+export const bdBlockMark = (n: any): boolean => !!n.mark && n.kind === "block" &&
+  !["sensor", "collector", "process", "subsystem"].includes(n.role) && !(n.role === "sampler" && n.mark.sketch === "switch");
 const SIDE: Record<string, string> = { W: "WEST", E: "EAST", N: "NORTH", S: "SOUTH" };
 
 export async function layoutBlocks(g0: any, values = false): Promise<Layout> {

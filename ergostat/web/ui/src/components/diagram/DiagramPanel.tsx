@@ -99,11 +99,19 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
       {draw.legend === true && (
         <div className="diagram-legend" data-legend={read}>
           <p className="muted small">How to read the {LEGEND_TYPE[read] || read}.</p>
-          <Legend view={read} />
+          <Legend view={read} marks={marksIn(got.data)} />
         </div>
       )}
     </PanelFrame>
   );
+}
+
+/** The block marks a Blocks answer draws (its nodes', and its rows' controllers' and chains'), for the legend's lines. */
+function marksIn(data: any): Set<string> {
+  const out = new Set<string>();
+  for (const n of data?.nodes || []) if (n?.mark?.key) out.add(n.mark.key);
+  for (const r of data?.rows || []) for (const b of [r?.controller, ...(r?.chain || [])]) if (b?.mark?.key) out.add(b.mark.key);
+  return out;
 }
 
 /** What a click does on the Process map's grid (the panel's `on:`): `{set: VARIABLE, from: state}` sets the dashboard's

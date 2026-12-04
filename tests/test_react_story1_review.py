@@ -239,13 +239,17 @@ def test_a_time_goal_reads_in_its_setpoint_s_unit_and_its_open_loop_says_so(brow
 
 def test_a_loop_whose_valve_lowers_its_stock_has_one_minus_on_each_side_of_its_controller(browser, site):
     """Round 3 (engineer 17): v2's events-explained loop had − at both sums and an unsigned controller, which reads as
-    positive feedback. The feedback subtracts at r's sum, the valve's outflow at the stock's: its controller is −K."""
+    positive feedback. The feedback subtracts at r's sum, the valve's outflow at the stock's: its controller is −K. Since
+    block-symbols (accepted 2026-12-04, section 4), the − goes before a linear gain only: this loop's controller is an
+    AI, f(·), unsigned, and the stock's sum carries the valve's − (the summing junction carries the direction)."""
     pg = opened(browser, site + "/goals/events-explained?design=v2")
     loop = pg.locator("svg.lr").first
     loop.wait_for(timeout=WAIT)
     settled(pg)
-    ctl = loop.locator(".lr-block").first.locator(".lr-fn").text_content()
-    assert ctl.startswith("−"), ctl
+    ctl = loop.locator(".lr-block").first
+    assert ctl.get_attribute("data-mark") == "f"
+    assert not ctl.locator("text.bd-math").first.text_content().startswith("−")
+    assert "−" in loop.locator("text.lr-sign").all_text_contents()
     assert settled(pg) == []
     pg.close()
 

@@ -390,7 +390,7 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 .looprow .sub { grid-column: 1 / -1; color: var(--muted); font-size: var(--text-sm); }
 .change { font-size: var(--text-sm); padding: var(--sp-0) 0; overflow-wrap: anywhere; }
 .change .what { font-family: var(--mono); }
-.legend { font-size: var(--text-sm); display: grid; grid-template-columns: var(--sp-6) auto; gap: var(--sp-1) var(--sp-2); align-items: center; color: var(--ink-2); margin-top: var(--sp-2); }
+.legend { font-size: var(--text-sm); display: grid; grid-template-columns: minmax(var(--sp-6), max-content) auto; gap: var(--sp-1) var(--sp-2); align-items: center; color: var(--ink-2); margin-top: var(--sp-2); }
 .legend svg { display: block; }
 .legend .sym { font-style: italic; color: var(--ink); text-align: center; }
 .diagram-legend { padding: var(--sp-2) var(--sp-3) 0; }
@@ -714,6 +714,19 @@ svg.bd { color: var(--ink); }
 .bd .bd-count { fill: var(--ink); font-size: var(--canvas-sm); font-family: var(--font); }
 .bd .bd-sketch .bd-axis { stroke: var(--muted); stroke-width: .8; fill: none; }
 .bd .bd-sketch .bd-curve { stroke: var(--ink); stroke-width: 1.3; fill: none; }
+/* a block's mark (block-symbols): the maths in ink, italic where marks.py says, a hat a path; the function: word small
+   beneath it; at small zoom the name in the box in its place (DiagramCanvas zoomClass) */
+:is(.bd, svg.lr, .legend) .bd-math { fill: var(--ink); font-family: var(--font); }
+:is(.bd, svg.lr, .legend) .bd-hat { fill: none; stroke: var(--ink); stroke-width: 1; }
+:is(.bd, svg.lr, .legend) .bd-head-s { fill: var(--ink); stroke: none; }
+:is(svg.lr, .legend) .bd-sketch .bd-axis { stroke: var(--muted); stroke-width: .8; fill: none; }
+:is(svg.lr, .legend) .bd-sketch .bd-curve, :is(svg.lr, .legend) .bd-line { stroke: var(--ink); stroke-width: 1.3; fill: none; }
+:is(svg.lr, .legend) .bd-dot { fill: var(--ink); }
+svg.lr .lr-fword { fill: var(--muted); font-size: var(--canvas-sm); }
+.bd .bd-zname { display: none; font-weight: 500; font-family: var(--font); }
+.bd:is([data-zoom="small"], [data-zoom="tiny"]) .bd-markg { visibility: hidden; }   /* (laid out still: its hats placed) */
+.bd:is([data-zoom="small"], [data-zoom="tiny"]) .bd-zname { display: inline; }
+.bd[data-zoom="tiny"] .bd-tier { display: none; }
 .bd .bd-wire { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .bd .bd-vec .bd-wire { stroke-width: 2.6; }
 .bd .bd-slash { stroke: var(--ink); stroke-width: 1.2; }

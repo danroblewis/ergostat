@@ -49,6 +49,7 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   const b = svg.querySelector<SVGGElement>(".viewport")?.getBBox();
   copy.querySelector(".viewport")?.removeAttribute("transform");
+  copy.removeAttribute("data-zoom");            // (saved at full size: every mark drawn, not the names of small zoom)
   if (b) copy.setAttribute("viewBox", `${b.x - 14} ${b.y - 14} ${b.width + 28} ${b.height + 28}`);
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   const css = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => r.cssText); } catch { return []; } }).join("\n");
@@ -60,6 +61,10 @@ export function exportSvg(svg: SVGSVGElement | null, file: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** The Blocks view at small zoom (block-symbols section 4, identity before law): below 60 % a block's box holds its
+ *  name, not its mark and word; below 35 % its caption band goes too. */
+export const zoomClass = (k: number): string | undefined => (k < 0.35 ? "tiny" : k < 0.6 ? "small" : undefined);
 
 /** Where a viewer's Values (on or off) is kept for a diagram: by what it draws. */
 export const valuesKey = (scope: string) => `ergostat:blocks-values:${scope}`;
@@ -137,9 +142,11 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
     <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
       <svg ref={svgRef} tabIndex={-1} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
+        data-zoom={view === "blocks" ? zoomClass(pz.view.k) : undefined}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
-          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} mark={(draw as any)?.mark} />
+          {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} mark={(draw as any)?.mark}
+            zoom={Math.round(pz.view.k * 20) / 20} />
             : view === "process" ? <ProcessDrawing g={g} lay={lay} acts={acts} show={show} />
               : <DynamicsDrawing g={g} lay={lay} acts={acts} draw={draw} />)}
         </g>
