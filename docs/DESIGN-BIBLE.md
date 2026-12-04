@@ -1152,7 +1152,7 @@ a page of their own (`ergostat.unexplained`'s, `ergostat.model-change`'s). Which
 `?design=`, else the header's **Design** select (a plain select of words, remembered in this browser), else the
 project's `page-design:` (the main file only, one of spec/dashboards.py `DESIGNS`, checked: `bad-page-design`), else
 `current`. An owner's own dashboard (copied per D5) still wins over any set's default. v3's panels still in SQL say
-why the model query does not answer them yet (v3.json `why_sql`).
+why the model query does not answer them yet (each panel's `why:`).
 
 The colour theme (06cdb903b): one small button at the header's right end steps Auto (the system's), Light and Dark,
 set as `data-theme` on `<html>` before the first paint and remembered in this browser (state/theme.ts); the
