@@ -1057,14 +1057,14 @@
       },
       {
        "id": "head",
-       "model": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table"
+       "model": "all | projections | where name = ergostat.goal | show key fields, id pattern, objects | as table"
       }
      ],
      "why": "a union: this page's goals and their records, ergostat's own projection ergostat.goal, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
-      "key": "key",
+      "key": "key fields",
       "caption": "{objects} objects, id {id pattern}",
       "emphasis": "key",
       "columns": [
@@ -1590,14 +1590,14 @@
       },
       {
        "id": "head",
-       "model": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table"
+       "model": "all | projections | where name = ergostat.agent | show key fields, id pattern, objects | as table"
       }
      ],
      "why": "a union: this page's agents and their records, ergostat's own projection ergostat.agent, which the system's slice does not hold",
      "name": "Its schema",
      "draw": {
       "rows": "rows",
-      "key": "key",
+      "key": "key fields",
       "caption": "{objects} objects, id {id pattern}",
       "emphasis": "key",
       "columns": [
@@ -4492,13 +4492,13 @@
         },
         {
          "id": "head",
-         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
+         "model": "all | projections | where name = $projection | show key fields, id pattern, objects | as table"
         }
        ],
        "name": "Its schema",
        "draw": {
         "rows": "rows",
-        "key": "key",
+        "key": "key fields",
         "caption": "{objects} objects, id {id pattern}",
         "emphasis": "key",
         "columns": [

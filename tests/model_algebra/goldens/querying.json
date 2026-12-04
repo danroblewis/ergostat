@@ -5129,7 +5129,7 @@
    "query": "chirp | where kind = stock | where name > 3 | as table",
    "kind": "fails",
    "today": {
-    "error": "name is not a number or a duration ('tasks-running'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
+    "error": "name is not a number or a duration ('tasks-provisioning'): > compares a number or a duration (5, 1.5, 30s, 5m, 2h, 1d)"
    },
    "unstable": [],
    "rewrite": "chirp | stocks | where name > 3 | as table",

@@ -9812,7 +9812,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projections | where name = $projection | show key, id pattern, description, objects | as table",
+   "query": "all | projections | where name = $projection | show key fields, id pattern, description, objects | as table",
    "sources": [
     "ergostat/web/presets.yaml: projection-schema > query > head"
    ],
@@ -9824,7 +9824,7 @@
     "total": 1,
     "columns": [
      "id",
-     "key",
+     "key fields",
      "id pattern",
      "description",
      "objects"
@@ -9834,7 +9834,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projections | where name = $projection | show key, id pattern, description, objects | as table",
+   "rewrite": "all | projections | where name = $projection | show key fields, id pattern, description, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9842,7 +9842,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projections | where name = $projection | show key, id pattern, objects | as table",
+   "query": "all | projections | where name = $projection | show key fields, id pattern, objects | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query > head",
     "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query > head",
@@ -9859,7 +9859,7 @@
     "total": 1,
     "columns": [
      "id",
-     "key",
+     "key fields",
      "id pattern",
      "objects"
     ],
@@ -9868,7 +9868,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projections | where name = $projection | show key, id pattern, objects | as table",
+   "rewrite": "all | projections | where name = $projection | show key fields, id pattern, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9876,7 +9876,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projections | where name = $projection | show key, objects | as table",
+   "query": "all | projections | where name = $projection | show key fields, objects | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > panels > query > head"
    ],
@@ -9889,7 +9889,7 @@
     "total": 1,
     "columns": [
      "id",
-     "key",
+     "key fields",
      "objects"
     ],
     "ids": [
@@ -9897,7 +9897,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projections | where name = $projection | show key, objects | as table",
+   "rewrite": "all | projections | where name = $projection | show key fields, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9905,7 +9905,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table",
+   "query": "all | projections | where name = ergostat.agent | show key fields, id pattern, objects | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > head"
    ],
@@ -9918,7 +9918,7 @@
     "total": 1,
     "columns": [
      "id",
-     "key",
+     "key fields",
      "id pattern",
      "objects"
     ],
@@ -9927,7 +9927,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projections | where name = ergostat.agent | show key, id pattern, objects | as table",
+   "rewrite": "all | projections | where name = ergostat.agent | show key fields, id pattern, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9935,7 +9935,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table",
+   "query": "all | projections | where name = ergostat.goal | show key fields, id pattern, objects | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goals > panels > query > head"
    ],
@@ -9948,7 +9948,7 @@
     "total": 1,
     "columns": [
      "id",
-     "key",
+     "key fields",
      "id pattern",
      "objects"
     ],
@@ -9957,7 +9957,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | projections | where name = ergostat.goal | show key, id pattern, objects | as table",
+   "rewrite": "all | projections | where name = ergostat.goal | show key fields, id pattern, objects | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10062,7 +10062,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key), objects = count (all | projection $projection | items) | as document",
+   "query": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key fields), objects = count (all | projection $projection | items) | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > query"
    ],
@@ -10084,7 +10084,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key), objects = count (all | projection $projection | items) | as document",
+   "rewrite": "all | say kind = projection, name = $projection, key = (all | projections | where name = $projection | show key fields), objects = count (all | projection $projection | items) | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10347,7 +10347,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "query": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projections | where name = ergostat.unexplained | show open | where open > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query"
    ],
@@ -10370,7 +10370,7 @@
     ]
    },
    "unstable": [],
-   "rewrite": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
+   "rewrite": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projections | where name = ergostat.unexplained | show open | where open > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

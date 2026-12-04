@@ -1127,7 +1127,13 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
     elif s.name in ("numbers", "buckets"):
         if prev is None or prev.kind != "items":
             raise QueryError(f"{s.name} follows one item's row: item I | items | {s.name}", s.at)
-        st.rows = (R.numbers if s.name == "numbers" else R.buckets)(a, prev.projection, _ids_of(prev), s.at)
+        named = None                                 # (numbers | where field = F: that field, from its first reading)
+        if s.name == "numbers" and i + 1 < len(steps) and steps[i + 1].name == "where":
+            c = steps[i + 1].args["where"]
+            if c.op == "cmp" and c.prop == "field" and c.value[0] == "=" and not b.any(c.value[1]):
+                named, took = b.text(c.value[1]), 1
+        st.rows = R.numbers(a, prev.projection, _ids_of(prev), s.at, named) if s.name == "numbers" else \
+            R.buckets(a, prev.projection, _ids_of(prev), s.at)
     elif s.name == "definition":
         if prev is not None:
             raise QueryError("definition follows a projection, a block or a goal, not rows", s.at)

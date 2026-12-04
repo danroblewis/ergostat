@@ -575,6 +575,9 @@ def rows_series(st, at) -> dict | None:
         kind = "count" if all(m in ("count", "rate") or m.startswith("sum ") for m in measures) else "level"
         out = [{"name": x["name"], "times": times, "values": [x["values"].get(t) for t in times], "role": kind,
                 "kind": kind, "unit": x["unit"] or ("events" if rows.kind == "events" else "")} for x in lines.values()]
+        # (each line in the order it first has a value, as rows in time order would give them; never by its name)
+        first = {x["name"]: next((k for k, v in enumerate(x["values"]) if v), len(times)) for x in out}
+        out.sort(key=lambda x: first[x["name"]])
         unit = out[0]["unit"] if out and len({x["unit"] for x in out}) == 1 else ""
         return {"shape": "series", "times": times, "step": doc.get("step"), "series": out, "unit": unit,
                 **({} if out else {"empty": "none in the window"})}

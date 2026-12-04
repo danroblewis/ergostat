@@ -1794,8 +1794,9 @@ PATH` stays what it is, a list or map field's elements as rows of their own.
 ### 21.8 The `id pattern` reading
 
 A projection's `id pattern` is now its items' id as routes write it (`task/*`) whether it is declared or made from
-its key fields, not only the declared one. `projections | where name = $projection | show key, id pattern, objects`
-is the head a schema's caption reads.
+its key fields, not only the declared one. `projections | where name = $projection | show key fields, id pattern, objects`
+is the head a schema's caption reads. Beside it, `key fields` is the key's fields as a list, none when each event's own
+item is its key (`key` says that in words, which a caption's key would draw as a field's name).
 
 ### 21.9 Not built, and why
 

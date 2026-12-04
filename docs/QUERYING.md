@@ -321,7 +321,7 @@ Each says its class on the page: **literal** (from the model as written), **comp
 | budget | `cap`, `spent`, `covers` |
 | daemon | `state`, `why`, `serves`, `restarts`, `restarts in all`, `last line`, `in flight`, `concurrency`, `cpu`, `memory`, `alarm`, `object`, `run` |
 | system | `quiet`, `goals`, `goals inside`, `stuck`, `state`, `inside`, `shows`, `needs` (its `needs:`, the goals inside it its own working depends on: `goal.NAME` each), `description` |
-| projection | `items now`, `objects`, `open`, `not finished`, `title`, `description`, `by state`, `arrived`, `events taken`, `kinds of event`, `fields`, `arrivals`, `finished an hour`, `quiet`, `finished`, `finished states`, `median took`, `process map`, `drawn`, `read since`, `capped`, `query`, `key`, `id pattern`, `states` |
+| projection | `items now`, `objects`, `open`, `not finished`, `title`, `description`, `by state`, `arrived`, `events taken`, `kinds of event`, `fields`, `arrivals`, `finished an hour`, `quiet`, `finished`, `finished states`, `median took`, `process map`, `drawn`, `read since`, `capped`, `query`, `key`, `key fields` (its key's fields as a list; none when each event's own item is its key), `id pattern`, `states` |
 
 Four short names: `items` is `items now`, `spend` is `spend today`, `setpoint` is `r`, `error` is `e`.
 
@@ -1338,7 +1338,8 @@ an item with no sessions has none.
 - **`moved`**: each move as a row, a projection's in the window or items' whole history. `moves` is unchanged.
 - **`as series`** draws an aggregation by `time`, and rows whose first shown column is a time.
 - **A key inside a field** is a column after `items`: `show review.round`.
-- **`id pattern`** is the id as routes write it, for a projection keyed by its fields too (`task/*`).
+- **`id pattern`** is the id as routes write it, for a projection keyed by its fields too (`task/*`); **`key fields`**
+  is its key's fields as a list (none when each event's own item is its key), as a caption's key draws them.
 - **Changed**: a union's `via` is a column only when the query names it (`show …, via`); a group at the start may be
   a union of rows of one kind (`(all | inbox ⏎ $slice | inbox)`); `$slice` has its value inside sub-queries and
   groups' members.

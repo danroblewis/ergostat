@@ -46,6 +46,15 @@ def test_an_items_numbers_are_its_fields_that_changed_twice_each_a_series_of_its
     assert none["series"] == [] and none["empty"] == "no numeric field has changed twice"
 
 
+def test_a_field_named_is_read_from_its_first_reading(busy):
+    """``numbers | where field = F`` (model-algebra.md 21.6): that field's every reading, once or more, so a count read
+    once is drawn as a point, not "not measurable yet"."""
+    got = ask(busy, "all | item $item | items | numbers | where field = tries | as table", {"item": "task/9"})
+    assert [(r["field"], r["value"]) for r in rows(got)] == [("tries", 1)]
+    s = ask(busy, "all | item $item | items | numbers | where field = cost | as series", {"item": "task/9"})
+    assert s["series"][0]["values"] == [1, 3, 4]
+
+
 def test_an_items_events_in_buckets_over_its_whole_life_by_kind(busy):
     got = ask(busy, "all | item $item | items | buckets | as table", {"item": "task/9"})
     assert not got.get("error"), got

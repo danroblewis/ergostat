@@ -917,12 +917,12 @@
         },
         {
          "id": "head",
-         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
+         "model": "all | projections | where name = $projection | show key fields, id pattern, objects | as table"
         }
        ],
        "draw": {
         "rows": "rows",
-        "key": "key",
+        "key": "key fields",
         "caption": "id {id pattern} · {objects} objects",
         "emphasis": "key",
         "columns": [

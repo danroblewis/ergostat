@@ -1533,6 +1533,8 @@ READINGS: dict[str, dict[str, tuple]] = {
                               if _on_map(a, n) else None),
                    "query": (LITERAL, "text", lambda a, n: _defined(a, n, "query")),
                    "key": (LITERAL, "text", lambda a, n: _defined(a, n, "key")),
+                   # (its key's fields as a list, none when each event's own item is its key: a caption's key, 21.8)
+                   "key fields": (LITERAL, "list", lambda a, n: list(getattr(_kind(a, n), "key", None) or ()) or None),
                    "id pattern": (LITERAL, "text", lambda a, n: _defined(a, n, "id pattern")),
                    "states": (LITERAL, "number", lambda a, n: len(getattr((a.spec.items or {}).get(n.name), "states", ()) or ()))},
 }
@@ -1987,11 +1989,12 @@ NUMBERS_MOST = 200      # an item's numeric field: its latest changes read (as i
 BUCKETS_MOST = 30       # an item's events over its life: at most this many round buckets
 
 
-def numbers(a: Asker, k: str, ids: list[str], at) -> Rows:
+def numbers(a: Asker, k: str, ids: list[str], at, field: str | None = None) -> Rows:
     """One item's numeric fields over its own life: each change (``time``, ``field``, ``value``) of each field that
     took a number at least twice, its latest ``NUMBERS_MOST``, with the field's ``unit`` (its projection's declared
     one, else what its name says: spec/itemnumbers.unit_of). Read from the item index's ``item_numbers`` (kept as the
-    index folds), never the record. ``as series``: a series a field, over its own times."""
+    index folds), never the record. ``as series``: a series a field, over its own times. ``field``: that one field's
+    every reading, once or more (``numbers | where field = count``: a field named is drawn from its first reading)."""
     from ..spec.itemnumbers import unit_of
     cols = [col("time", "time"), col("field", role="dim"), col("value", "number", "measure"), col("unit")]
     if len(ids) > 1:
@@ -2001,10 +2004,12 @@ def numbers(a: Asker, k: str, ids: list[str], at) -> Rows:
     got = a.sql(
         "with c as (select field, at, value, row_number() over (partition by field order by at desc) as k "
         "from item_numbers where projection = :projection and id = :id and value is not null), "
-        "twice as (select field from c group by field having count(*) >= 2) "
+        "twice as (select field from c group by field having count(*) >= :least) "
         "select c.at, c.field, c.value, (select m.unit from model_fields m where m.projection = :projection "
-        "and m.field = c.field) from c join twice using (field) where c.k <= :most order by c.field, c.at",
-        {"projection": k, "id": ids[0], "most": NUMBERS_MOST})
+        "and m.field = c.field) from c join twice using (field) where c.k <= :most"
+        + (" and c.field = :field" if field is not None else "") + " order by c.field, c.at",
+        {"projection": k, "id": ids[0], "most": NUMBERS_MOST, "least": 1 if field is not None else 2,
+         **({"field": field} if field is not None else {})})
     rows = [{"time": t, "field": f, "value": v, "unit": u or unit_of(str(f))} for t, f, v, u in (got[1] if got else [])]
     return Rows("numbers", cols, rows, projection=k)
 

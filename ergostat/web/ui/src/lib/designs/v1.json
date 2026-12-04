@@ -10,7 +10,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projection ergostat.unexplained | items | where not state in (explained, ignored) | count | where count > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document"
+      "model": "all | say name = Overview, projections written = count (all | projections | drop internal | where name != session), items of ergostat.unexplained open = (all | projections | where name = ergostat.unexplained | show open | where open > 0), events-explained = (all | item ergostat.goal/events-explained | items | show state), waiting for you = count (all | projection ergostat.inbox | items | where state = waiting) | as document"
      },
      "draw": {
       "format": "fields",
@@ -665,13 +665,13 @@
         },
         {
          "id": "head",
-         "model": "all | projections | where name = $projection | show key, id pattern, objects | as table"
+         "model": "all | projections | where name = $projection | show key fields, id pattern, objects | as table"
         }
        ],
        "note": "each field as the definition declares it, beside what its objects hold: how many values it takes, how many objects have none, how they spread, and its commonest",
        "draw": {
         "rows": "rows",
-        "key": "key",
+        "key": "key fields",
         "caption": "{objects} objects, id {id pattern}",
         "emphasis": "key",
         "columns": [

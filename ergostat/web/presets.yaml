@@ -51,10 +51,10 @@ projection-schema:
         left join model_fields m on m.projection = :projection and m.field = st.field
         order by coalesce(m.is_key, 0) desc, st.field = 'state' desc, m.field is null, st.field
     - id: head
-      model: all | projections | where name = $projection | show key, id pattern, description, objects | as table
+      model: all | projections | where name = $projection | show key fields, id pattern, description, objects | as table
   draw:
     caption: "{objects} objects, id {id pattern}"
-    key: key
+    key: key fields
     rows: rows
     columns:
       - {name: field, format: code}
