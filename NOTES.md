@@ -401,6 +401,16 @@ a disturbance is added to the model.
   about one value or part of a place whose state you would lose (DESIGNING-PAGES.md section 5). A chat (C18 with
   `send:`) reads oldest first with its box under it, on the agent page too (undoing the newest-first of 3905a107e),
   the harness's turn prompt folded to one line. Later: the side panel itself drawn as this frame.
+- **Block symbols** (2026-12-04, the owner accepted docs/bible/proposals/block-symbols.md, revision 2, deciding the
+  review's two questions). One mark per block, decided once on the server (`mark`, a maths tree, with its source:
+  declared, identified or structural) and drawn alike by the whole Blocks view and a loop's row: a law as the textbooks
+  write it (the discrete form when the block is sampled), a sketch of a nonlinearity, else what kind of operator fills
+  it. (1) *"f(x, ·) normally, ∫ only if it truly integrates"*: a resident (memory, reset at handoff) is f(x, ·) with a
+  reset arrow and x₀; a block of any rung, an AI one too, that steps a setting by its goal's error alone is Σ f(e_k),
+  K_i only when `gain:` declares it; ∫ and 1/s are never drawn for an agent. (2) *"both inside, mark first"*: the mark on
+  top and the `function:` word small beneath it, both inside the box; the caption under it the name and the rung (this
+  keeps 2026-11-29's word inside the box). First build: the sketches ported back with their table corrected, then the
+  `mark` field and the rung marks (the proposal's section 11).
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 
@@ -422,7 +432,8 @@ a disturbance is added to the model.
   it directly, never one between.
 - **A block's `function:`** (2026-11-29, the owner's decision: yes): an optional short verb on a block (and on a flow
   drawn as a valve), the word the Blocks diagram writes inside its box ("draft", "test", "review", "write"); checked
-  one short word; left out, guessed from the name as before. The modelling template sets its own.
+  one short word; left out, guessed from the name as before. The modelling template sets its own. Amended 2026-12-04 (*Block
+  symbols*): the word stays inside the box, small, beneath the block's mark.
 
 ## Design stance
 

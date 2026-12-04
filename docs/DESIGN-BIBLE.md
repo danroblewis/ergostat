@@ -689,6 +689,12 @@ sub-models, drawn as each discipline draws them (docs/MODELLING-WELL.md).
   inside each block's box is its `function:` (the model's, one short verb: "draft", "test", "review", "write"; owner,
   2026-11-29), else a built-in's law, else guessed from its name; the row says which (`fn_class`: literal or
   computed).
+  **What is written inside a block** (owner, 2026-12-04, [block-symbols.md](bible/proposals/block-symbols.md);
+  **[accepted, not built]**): one mark per block, decided once on the server and drawn alike by the whole diagram and
+  a row: its law as the textbooks write it (the *z*-form when sampled), a sketch of a nonlinearity (the relay with its
+  band, saturation, a lookup's own table), else its operator (*f*(·), *f̂*(·), *f*(*x*, ·) with reset and *x*₀ for a
+  resident, Σ *f*(*e*ₖ) for a block that integrates), with its source (declared, identified, structural); the mark on
+  top and the `function:` word small beneath it in the box, the name and rung under it.
 - **C11's own** (efdca648e; the sheet K-Process, v3's proposals 1 and 4; spec/dashboards.py `DRAW_DIAGRAM`):
   `node {wip, median, tokens}`, `tokens_most`, `counts`, `times`, `hide_unreached`, `grid`, `value_stream {steps,
   suppliers, owner, queues, bottleneck, ladder, sources, written}`, `exceptions`, `empty`. Any of them draws the map
@@ -1537,6 +1543,11 @@ The configuration:
   address, one history entry, never a path; always one panel; the rule set for dialog, page and side panel adopted
   into DESIGNING-PAGES.md; C18 with `send:` a chat wherever it is drawn (the agent page too), the harness's prompt
   folded; later, the side panel itself this frame. Built: its first build (the proposal's 10a and 12).
+- **Block symbols** (the proposal [block-symbols.md](bible/proposals/block-symbols.md), revision 2, accepted): no
+  component and no shape; one field on S7 and the rows, `mark` (a maths tree, a sketch, its source), drawn by C10 in
+  both its drawings. A resident is *f*(*x*, ·) with its reset and *x*₀; a block that steps a setting by its goal's
+  error alone is Σ *f*(*e*ₖ) (*K*ᵢ only with `gain:`); the mark on top and the `function:` word beneath it, both inside
+  the box. Not built yet: its first build is the proposal's section 11.
 
 ## Decisions awaiting the owner's review
 
