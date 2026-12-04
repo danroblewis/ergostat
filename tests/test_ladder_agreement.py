@@ -50,7 +50,7 @@ def test_a_block_never_compared_has_no_agreement_and_its_chart_is_quiet(tmp_path
 
 def test_every_design_with_the_agent_page_draws_agreement_over_time():
     for f in sorted(DESIGNS.glob("*.json")):
-        agent = json.loads(f.read_text())["pages"].get("agent")
+        agent = (json.loads(f.read_text()).get("pages") or {}).get("agent")   # (slice-view.json is no design set)
         if agent is None:
             continue
         (x,) = [x for x in agent["panels"] if x["id"] == "agreement"]

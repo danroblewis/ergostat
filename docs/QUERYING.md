@@ -419,6 +419,7 @@ P` for its projection's.
 | step | a row for each | columns | example |
 |---|---|---|---|
 | `runs` | run | `id`, `block`, `started`, `ended`, `outcome`, `cost`, `session`, `rung`, `took`, `produced`, `error`, `tokens`, `item`, ... | `all \| where kind = block \| runs` |
+| `episodes` | a continuous block's episode (a switch, a step, a daemon's start or restart), newest first | `id`, `block`, `started`, `ended`, `kind`, `why`, `woke`, `did`, `produced`, `rung` | `all \| where kind = block \| episodes` |
 | `sessions` | AI session | `id`, `started`, `took`, `turns`, `tokens`, `cost` | `all \| keep block.drafter \| sessions` |
 | `events` | event the block recorded | (a log) | `all \| keep block.ecs-feed \| events \| as log` |
 | `made` | item its runs made: one an event of its runs landed on | `projection`, `item`, `name`, `title`, `about`, `state`, `events`, `first`, `last`, `run`, `block`, `n` | `all \| where kind = block and name = $agent \| made` |
