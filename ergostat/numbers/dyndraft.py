@@ -381,7 +381,7 @@ def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:
             raw["edit"] = list(raw["edit"]) + repoint
             raw["parts"] = sorted(set(raw.get("parts") or []) | {r["part"] for r in repoint})
         out.append({"key": key, "what": "stocks", "projection": proj, "says": says, "skill": skill, "raw": raw,
-                    "stocks": [names[n] for n in sts], "flows": named,
+                    "stocks": [names[n] for n in sts], "flows": named, "fitted": bool(said_laws),
                     "unexpressed": None if raw is not None else "the model has these stocks and flows already"})
     return out
 

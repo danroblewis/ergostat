@@ -1096,17 +1096,20 @@ def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict
 
 
 def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None, at: float | None = None,
-           overrules: str | None = None) -> dict:
+           overrules: str | None = None, held_since: float | None = None) -> dict:
     """A block's proposal: recorded as made (``ergostat.model-change.made``, from the block, caused by its run), then
     checked, or refused with why. Returns ``{"status": "proposed" | "not-proposed", "id", "title", "why"}``.
     ``overrules``: the change the owner overrules (a draft the reviewer turned away, accepted as written:
-    ``requests.accept_draft``), never counted as the same change already decided."""
+    ``requests.accept_draft``), never counted as the same change already decided. ``held_since``: when the record it
+    is held out on starts, when earlier than now (a redraft of a change under test that fits nothing: its maker vouches
+    that the record since then is as unseen by it as by the change it replaces)."""
     from . import reviewer as rv
     spec: Spec = p.model.spec
     now = at or time.time()
     title = str((raw or {}).get("title") or "a change")[:200] if isinstance(raw, dict) else "a change"
     pid = _id("made", by, run, now, json.dumps(raw, sort_keys=True, default=str))
-    made = {"title": title, "made_by": by, "made_by_rung": _rung(spec, by), "made": now, "created": now,
+    made = {"title": title, "made_by": by, "made_by_rung": _rung(spec, by), "created": now,
+            "made": min(now, held_since) if held_since else now,
             "version": ver.version(spec), "structure": ver.structure(spec), "run": run,
             **({"overrules": overrules} if overrules else {}),
             **({k: raw.get(k) for k in ("kind", "parts", "edit", "reasons", "confidence") if k in raw} if isinstance(raw, dict) else {})}

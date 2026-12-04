@@ -223,6 +223,15 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     for d in found:
         k = d["key"]
         was = drafts.get(k) or {}
+        if was.get("state") == "proposed" and d["what"] == "stocks" and d.get("raw") and not d.get("fitted") \
+                and not was.get("fitted") and _said(d.get("raw")) != _said(was.get("raw")) and _widened_under(p, was):
+            put(p, k, "found", {"what": d["what"], "says": d["says"], "projection": d.get("projection"),
+                                "why": "found again on its projection as another change widened it: redrafted, "
+                                       "held out since the change it replaces was made"})
+            drafts[k] = {**was, "state": "found", "says": d["says"], "raw": d["raw"], "seq": seq, "read": len(evs),
+                         "replaces": was.get("change")}
+            out["found"] += 1
+            continue
         if was.get("state") in ("proposed", "written"):
             out["kept"] += 1
             continue
@@ -246,7 +255,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
         put(p, k, state, said)
         drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "read": len(evs),
                      "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {}),
-                     **{k_: d[k_] for k_ in ("projection", "families") if d.get(k_)}}
+                     **{k_: d[k_] for k_ in ("projection", "families", "fitted") if d.get(k_)}}
         out[state] += 1
     _keep(p, drafts, last)
     sr = summ.get("search")
@@ -256,6 +265,19 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
                                     f"{sr['saved']} bits saved, in {sr['seconds']}s" if sr else ""))
     out["seconds"] = round(time.perf_counter() - t, 2)
     return out
+
+
+def _said(raw) -> str:
+    import json
+    return json.dumps((raw or {}).get("edit"), sort_keys=True, default=str)
+
+
+def _widened_under(p, draft: dict) -> bool:
+    """A proposed draft's change, still under the judge, carried over another change that widened the projection it
+    counts (``proposals.widened``): its flows were found on the projection as it was, and may no longer conserve."""
+    from ...numbers import proposals as pr
+    y = pr.stored(p).get(str(draft.get("change") or "").removeprefix(f"{pr.MODEL_CHANGE}/")) or {}
+    return bool(y.get("widened")) and y.get("status") == "pending" and y.get("state") not in pr.JUDGED
 
 
 def follow(p) -> int:
@@ -298,12 +320,20 @@ def propose(p, submit: bool = True) -> dict:
             continue
         if not submit or d.get("state") != "found" or not d.get("raw"):
             continue
+        old = stored.get(str(d.get("replaces") or "").removeprefix(f"{pr.MODEL_CHANGE}/")) or {} \
+            if d.get("replaces") else {}
+        since = old.get("made") if old.get("status") == "pending" and old.get("state") not in pr.JUDGED else None
         try:
             raw = several_raw(p, d, k) if d.get("proj") else d["raw"]
             got = im.submit(p, os.environ.get("ERGOSTAT_BLOCK") or "structure-writer", raw,
-                            run=os.environ.get("ERGOSTAT_RUN") or None)
+                            run=os.environ.get("ERGOSTAT_RUN") or None, held_since=since)
         except Exception as e:                           # noqa: BLE001 - one that cannot be made is said, the rest go on
             got = {"status": "not-proposed", "why": f"{type(e).__name__}: {e}"}
+        if got.get("status") == "proposed" and since:    # the redraft held out since the one it replaces was made
+            pr.event(p, old["id"], "superseded", {"why": f"redrafted on its projection as it is now: "
+                                                         f"{pr.item_of(got['id'])}, held out since this was made",
+                                                  "replaced_by": got["id"]})
+        d.pop("replaces", None)
         if got.get("status") == "proposed":
             put(p, k, "proposed", {"change": pr.item_of(got["id"]), "why": f"proposed to the judge: {got.get('title')}"})
             d.update(state="proposed", change=got["id"])

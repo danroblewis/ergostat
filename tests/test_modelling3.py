@@ -755,3 +755,43 @@ def test_a_projections_stocks_under_test_are_not_drafted_again_with_another_set_
     evs = [{"source": "s", "type": "a.b", "data": {"x": "y"}, "time": 1.7e9 + i} for i in range(40)]
     fams = lambda busy: [f for d in records(spec, evs, {}, {}, busy) for f in d.get("families") or []]  # noqa: E731
     assert fams(()) == [["s", "a.b"]] and fams({("s", "a.b")}) == []
+
+
+def test_a_stocks_change_carried_over_a_widening_is_redrafted_held_out_since_it_was_made(tmp_path, monkeypatch):
+    """The farm at 10x (2026-12-04): its stocks change, carried over the heal that added job.failed, stayed under test
+    16 minutes and undecided: its flows, found on the projection before the heal, no longer conserve (a job now leaves
+    started for failed). Found again on the projection as it is, a stocks draft that fits nothing (flows measured, no
+    law) replaces the change, held out since the one it replaces was made; one with a fitted law would start afresh."""
+    import copy
+    import json
+    from ergostat.library.run import modelling3 as m3
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import proposals as pr
+    p = project(tmp_path, JOBS + "parameters:\n  elsewhere: {value: 3, unit: 1}\n")
+    m, _ = dd.infer(None, p.model.spec, evs=farm())
+    st = next(d for d in dd.drafts(m, p.model.spec) if d["what"] == "stocks")
+    st = {**st, "fitted": False}
+    m3.put(p, st["key"], "found", {"what": "stocks", "says": st["says"]})
+    out = im.submit(p, "structure-writer", st["raw"], at=1000.0)
+    m3._keep(p, {st["key"]: {"state": "proposed", "says": st["says"], "raw": st["raw"], "what": "stocks",
+                             "projection": "job", "change": pr.item_of(out["id"])}})
+    y = tmp_path / "ergostat.yaml"
+    y.write_text(y.read_text().replace("values: [submitted, started, finished]", "values: [submitted, started, finished, failed]")
+                 .replace("      finished: {when", "      failed: {when: type == 'job.failed', job: data.job, "
+                          "state: set('failed')}\n      finished: {when").replace("value: 3", "value: 4"))
+    p = Project(mdl.load(tmp_path))
+    assert pr.supersede(p, p.model.spec) == [] and pr.stored(p)[out["id"]]["widened"]
+    again = copy.deepcopy(st)
+    again["raw"]["edit"][0]["set"]["description"] += " (found again)"
+    monkeypatch.setattr(m3, "infer", lambda *a, **k: ({"stocks": {}}, [], None))
+    monkeypatch.setattr(dd, "summary", lambda m: {k: 0 for k in ("stocks", "flows", "loops", "cascades", "dormant", "bits")})
+    monkeypatch.setattr(dd, "drafts", lambda m, spec: [again])
+    monkeypatch.setattr(dd, "record_drafts", lambda *a, **k: [])
+    assert m3.find(p, 1000, 1.25)["found"] == 1
+    got = m3.propose(p)
+    assert got["proposed"] == 1, got
+    was = pr.changes(p)[out["id"]][1]
+    assert pr.changes(p)[out["id"]][0] == "superseded" and "redrafted" in was["why"], was
+    new = next(x for x in pr.stored(p).values() if x["id"] != out["id"])
+    assert new["made"] == 1000.0 and new["created"] > 1000.0
+    assert "found again" in json.dumps(new["edit"])
