@@ -362,7 +362,10 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
         e = by_id.get(c.get("event")) if c else None
         w = writer_of(e.get("source")) if e else None
         who = _who(a, w) if e else {"kind": None, "rung": None, "why": None, "goal": None, "link": None}
-        rows.append({"field": f, "value": _value(it.state if f == "state" else it.fields.get(f)),
+        v = it.state if f == "state" else it.fields.get(f)
+        if f in (getattr(kind, "relations", None) or {}) and isinstance(v, (list, tuple)) and len(v) == 1:
+            v = v[0]                                 # (a relation's one id: change/1, never ["change/1"])
+        rows.append({"field": f, "value": _value(v),
                      "set by": w if e else None, "kind": who["kind"], "rung": who["rung"],
                      "event": (e or {}).get("type") or (c or {}).get("type"), "as": _kind_of(kk, e),
                      "run": _run_of(a, e, memo) if e else None, "when": (c or {}).get("time"),
