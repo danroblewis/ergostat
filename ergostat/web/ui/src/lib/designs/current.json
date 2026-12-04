@@ -2723,7 +2723,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'slot' then f.value end) as key,\n  max(case when f.field = 'holds' then nullif(replace(replace(replace(f.value, '[', ''), ']', ''), '\"', ''), '') end) as holds,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'context' then cast(f.value as real) end) as context,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost,\n  max(case when f.field = 'last_turn' then cast(f.value as real) end) as last_turn\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.state = 'running' desc, l.first desc limit 50"
+      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'key' then f.value end) as key,\n  max(case when f.field = 'holds' then nullif(replace(replace(replace(f.value, '[', ''), ']', ''), '\"', ''), '') end) as holds,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'context' then cast(f.value as real) end) as context,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost,\n  max(case when f.field = 'last_turn' then cast(f.value as real) end) as last_turn\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.state = 'running' desc, l.first desc limit 50"
      },
      "on": {
       "click": "link"
@@ -4378,7 +4378,7 @@
      "fit": true,
      "live": true,
      "query": {
-      "model": "$slice | items | events | as transcript"
+      "model": "all | item $item | items | events | as transcript"
      },
      "draw": {
       "controls": [
@@ -4388,7 +4388,7 @@
        "follow"
       ],
       "send": {
-       "about": "session",
+       "about": "item",
        "when": "running",
        "placeholder": "Say something to this session"
       }

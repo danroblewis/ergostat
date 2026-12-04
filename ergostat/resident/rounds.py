@@ -138,17 +138,14 @@ class Rounds:
                 if m["item"] not in st["held"]:
                     st["held"].append(m["item"])
                 st["marks"][m["item"]] = {"mark": m["mark"], **({"from": m["from"]} if m.get("from") else {})}
-                self.ev(HOLD_ASSIGNED, hid, {"item": m["item"], "holder": hid, "role": self.name, "key": st["key"],
-                                             "mark": m["mark"], **({"from": m["from"]} if m.get("from") else {}),
-                                             "holds": list(st["holds"]), "held": list(st["held"]),
-                                             "marks": dict(st["marks"]), "since": now}, run)
+                self.ev(HOLD_ASSIGNED, hid, {"last_move": took_words(m), "holds": list(st["holds"]),
+                                             "held": list(st["held"]), "marks": dict(st["marks"]), "since": now}, run)
             elif do == "release":
                 if m["item"] in st["holds"]:
                     st["holds"].remove(m["item"])
                 st["marks"].pop(m["item"], None)
-                self.ev(HOLD_RELEASED, hid, {"item": m["item"], "holder": hid, "role": self.name, "why": m["why"],
-                                             "holds": list(st["holds"]), "held": list(st["held"]),
-                                             "marks": dict(st["marks"]), "since": now}, run)
+                self.ev(HOLD_RELEASED, hid, {"last_move": let_go_words(m["item"], m["why"]), "holds": list(st["holds"]),
+                                             "held": list(st["held"]), "marks": dict(st["marks"]), "since": now}, run)
             elif do == "fail":
                 self.close_session(hid, "session.failed", m["why"], run)
             elif do == "end":
@@ -216,6 +213,25 @@ class Rounds:
         f = self.fields_of(item)
         self.ev(type, item, {"why": why, "said": f"ended: {why}", "error": type == "session.failed",
                              "turns": int(f.get("turns") or 0), "cost_usd": float(f.get("cost_usd") or 0.0)}, run)
+
+    def stop_sessions(self, why: str) -> None:
+        """Ergostat stopping (its wrapper closing): each live session ended, still holding its items, so none reads
+        "running" while nothing runs it; the first round after a start takes each up again with them
+        (``assign.share``)."""
+        try:
+            b = self.block()
+        except RuntimeError:
+            return
+        if getattr(b, "resident", None) is None or not b.resident.many:
+            return
+        got = self.lock.acquire(timeout=10)
+        try:
+            for h in self.holders():
+                if h.state == "running":
+                    self.close_session(h.id, "session.ran", "ergostat stopped", None)
+        finally:
+            if got:
+                self.lock.release()
 
     def lane_of(self, b, item: str, f: dict) -> Lane:
         lane = self.lanes.get(item)
@@ -350,12 +366,30 @@ class Rounds:
         return statistics.median(got) if got else 0.0
 
     def round(self, run: str, ctx: dict, env: dict) -> int:
-        from .wrapper import say
+        """A round: the items shared out, then each session with news takes its turn; then what those turns finished
+        is let go at once (a resolved ticket held no longer) and, when that gave items out (one that waited for a
+        session), the sessions given them take their turns in a second pass of the same round."""
         b = self.block()
-        r = b.resident
         began = self.now()
+        code, done = self.one_pass(b, run, ctx, env, began, share=True)
+        if done and not self.cancel.is_set():
+            with self.lock:
+                moves = self.share_out(b, run, env)
+            if any(m["do"] == "assign" for m in moves):
+                got, _ = self.one_pass(b, run, {**ctx, "messages": [], "trigger": "items given out this round"}, env,
+                                       began, share=False)
+                code = code or got
+        if done:
+            self.last_end = time.time()                 # (the gap is wall time, as built)
+        return code
+
+    def one_pass(self, b, run: str, ctx: dict, env: dict, began: float, share: bool) -> tuple[int, int]:
+        """Each session with news takes a turn, one after another. Returns (code, turns taken)."""
+        from .wrapper import say
+        r = b.resident
         with self.lock:
-            self.share_out(b, run, env)
+            if share:
+                self.share_out(b, run, env)
             live = [h for h in self.holders() if h.state == "running"]
             msgs = self.messages_for(list(ctx.get("messages") or []), live)
             todo = []
@@ -368,9 +402,10 @@ class Rounds:
                     continue
                 todo.append((h, f, batch))
         if not todo:
-            say(decision="no turn: no session has anything new", why=f"woken by {ctx.get('trigger') or 'its schedule'}",
-                run=run)
-            return 0
+            if share:
+                say(decision="no turn: no session has anything new",
+                    why=f"woken by {ctx.get('trigger') or 'its schedule'}", run=run)
+            return 0, 0
         share = max(2, r.turns_an_hour // max(1, r.most))
         hour = began - 3600
 
@@ -412,8 +447,7 @@ class Rounds:
         self.put_off = {x["session"] for x in put_off}
         if put_off or self.fields_of(item_of(self.name)).get("put_off"):
             self.add(SHARED, {"put_off": put_off}, causedby=run)
-        self.last_end = time.time()                     # (the gap is wall time, as built)
-        return code
+        return code, done
 
     def reserve(self, env: dict, run: str, estimate: float):
         """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry, or None (no budget)."""
@@ -595,7 +629,7 @@ class Rounds:
         self.ev(SESSION_HANDOFF, h.id, {"note": note, "context": context, "run": run}, run)
         self.add("ergostat.resident.handoff", {"handoffs": 1, "from_session": h.id, "note": note[:2000], "run": run,
                                                "context": context}, causedby=run)
-        self.ev(HOLD_RELEASED, h.id, {"item": None, "holder": h.id, "role": self.name, "why": "handed off",
+        self.ev(HOLD_RELEASED, h.id, {"last_move": "let go of everything it held: handed off to its successor",
                                       "holds": [], "held": list(f.get("held") or []), "marks": {},
                                       "since": self.now()}, run)
         self.close_session(h.id, "session.ran", "handed off", run)
@@ -609,6 +643,22 @@ class Rounds:
                      failures=0, opened=False, turns=0, cost_usd=0.0, seq=f.get("seq"), unhandled=f.get("unhandled"),
                      waiting=f.get("waiting"), said_of=f.get("said_of"), marks={}, note=note)
         self.lanes[item] = Lane(item, sid, h.slot, h.key, kept=kept)
+
+
+WHY_LET_GO = {"left": "it left the block's states (finished)", "rekeyed": "its key changed",
+              "failed": "its session failed three turns in a row", "held twice": "another session held it first",
+              "ended": "its session ended"}
+TOOK = {"new": "new to it", "back": "back to it", "ended": "from an ended session", "failed": "from a failed session"}
+
+
+def took_words(m: dict) -> str:
+    """A hold's move in words, as the session's page shows it (``last_move``): took ticket/3 (back to it)."""
+    return f"took {m['item']} ({TOOK.get(m.get('mark') or '', m.get('mark') or 'new to it')}" + \
+        (f", {m['from']}" if m.get("from") else "") + ")"
+
+
+def let_go_words(item: str, why: str) -> str:
+    return f"let go of {item}: {WHY_LET_GO.get(why, why)}"
 
 
 class _PutOff(Exception):

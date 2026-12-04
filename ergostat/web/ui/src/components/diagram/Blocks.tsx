@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useNavigate } from "react-router-dom";
 import { dur } from "../../lib/format";
 import { agentHref, goalHref, itemHref } from "../../lib/hrefs";
-import { arrowHead, edgePoints, roundedPath } from "./geom";
+import { arrowHead, edgePoints, roundedPath, textWidth } from "./geom";
 import { bdBlockMark, bdCaption, endValue, markLines, markRuns, markWidth, rowNum, runsWidth, sensorLines, sigValue, UPKEEP,
   type Layout } from "./layout";
 import { idle, type Acts } from "./Dynamics";
@@ -492,7 +492,16 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
   const xsAt = ws.map((_, i) => x0 + ws.slice(0, i).reduce((a, w) => a + w + RB.SLOT - RB.W, 0));
   const xl = xsAt[n - 1] + ws[n - 1];                 // the last actuator's right edge
   const pw = boxW(row.process?.mark);
-  const cx2 = xl + 56 + RB.SUM / 2, xp = cx2 + RB.SUM / 2 + 48, xb = xp + pw + 40, xe = xp + pw + 100;
+  // other loops' valves are said left of the stock's sum, under the last actuator's caption's line: the sum moved right
+  // as far as both need, so neither is drawn over the other or cut at the left edge
+  const others: any[] = row.others || [];             // other loops' valves into the stock: inputs a valve controls, not d
+  const lb = blocks[n - 1];
+  const lastSub = lb.kind === "valve" ? (lb.block ? `valve, by ${lb.block}` : "valve") : lb.kind === "none" ? "nothing acts for it" : rungWords(lb);
+  const capRight = xsAt[n - 1] + ws[n - 1] / 2 + Math.max(textWidth(lastSub), textWidth(lb.kind === "valve" ? lb.flow : lb.block)) / 2;
+  const othersW = others.length ? Math.max(textWidth(others.map((o) => o.flow).join(", ")),
+    textWidth(`valves, by ${[...new Set(others.map((o) => o.block).filter(Boolean))].join(", ")}`)) : 0;
+  const room = !compact && others.length ? Math.max(0, Math.ceil(capRight + 16 + othersW + 8 - (xl + 56 + RB.SUM / 2))) : 0;
+  const cx2 = xl + 56 + room + RB.SUM / 2, xp = cx2 + RB.SUM / 2 + 48, xb = xp + pw + 40, xe = xp + pw + 100;
   const W = xe + 8, top = RB.Y - RB.H / 2, H = compact ? 168 : 272, low = compact ? 150 : RB.LOW;
   const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
   const y = row.y || {}, sen = row.sensor;
@@ -508,7 +517,6 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
   // one sign convention (e = r − y, the feedback's minus on the first sum): a valve that lowers the stock enters the
   // stock's sum with −, so the controller that opens it as e falls below 0 is a negative gain, drawn −K (its function
   // with the sign before it); the loop's signs then multiply to −, balancing, as it is
-  const others: any[] = row.others || [];             // other loops' valves into the stock: inputs a valve controls, not d
   const oneIn = !row.v && !row.d && !others.length;                     // nothing but the controller's line into the stock: no sum there
   return (
     <svg className={`lr${compact ? " lr-compact" : ""}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" data-goal={row.goal}

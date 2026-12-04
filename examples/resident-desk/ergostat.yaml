@@ -22,13 +22,14 @@ projections:
   ticket:
     description: a support ticket, from a customer or opened by the lead for a milestone
     query: key.startswith('ticket/')
+    finished: [resolved]
     fields:
       state: {values: [open, working, blocked, resolved, reopened]}
       topic: {values: [login, billing, docs]}
       origin: {values: [customer, lead]}
       title: text
       result: text
-      milestone: {fold: replace}      # one milestone per ticket: what the milestone's progress counts
+      milestone: list of text         # (a relation's field folds as a set of ids: one milestone here)
     relations:
       milestone: {projection: milestone, group: true, inverse: tickets}
     events:
@@ -42,6 +43,7 @@ projections:
   milestone:
     description: a milestone the owner plans; the lead breaks it into tickets
     query: key.startswith('milestone/')
+    finished: [closed]
     fields:
       state: {values: [planned, working, closed]}
       title: text
@@ -65,15 +67,15 @@ stocks:
 flows:
   tickets-from-customers:
     to: tickets-open
-    description: "a disturbance: no valve of ours controls it"
+    description: "a disturbance: customers' tickets, which no valve of ours controls (measured by its sensor)"
     sensor: {projection: ticket, entering: open, where: {origin: customer}}
   tickets-from-lead:
     to: tickets-open
-    description: "the lead's open-ticket valve"
+    description: "the lead's open-ticket valve: another loop's valve into the desk's stock"
     sensor: {projection: ticket, entering: open, where: {origin: lead}}
   reopens:
     to: tickets-open
-    description: "a disturbance: customers reopening"
+    description: "a disturbance: customers reopening, which no valve of ours controls (measured by its sensor)"
     sensor: {projection: ticket, entering: reopened}
   resolutions:
     from: tickets-open
@@ -81,11 +83,11 @@ flows:
     sensor: {projection: ticket, entering: resolved}
   milestones-planned:
     to: milestones-open
-    description: "the owner's command input"
+    description: "a disturbance to the lead's loop: the owner's milestones arrive as work it must clear"
     sensor: {projection: milestone, entering: planned}
   milestones-closed:
     from: milestones-open
-    description: "closed by the tracker, only when every ticket is resolved"
+    description: "the lead's valve (close-milestone): the tracker closes one only when every ticket is resolved"
     sensor: {projection: milestone, entering: closed}
 
 goals:
@@ -140,18 +142,19 @@ actions:
 blocks:
   feed:
     type: program
-    description: "the customers' tickets and the owner's milestone, each at its time (sim/scenario.json)"
+    description: "the world, not a valve: the customers' tickets and the owner's milestone, each at its time (sim/scenario.json)"
     agent: sim
     run: python3 sim/feed.py
     every: 3s
-    out: [flow.tickets-from-customers, flow.milestones-planned]
+    # no out: what it writes is the world's (the flows tickets-from-customers and milestones-planned, disturbances,
+    # measured by their sensors): a valve of ours would be drawn as one (invariant 7)
   customer:
     type: program
-    description: "the customer stand-in: replies to a blocked ticket, reopens ticket/3 once"
+    description: "the world, not a valve: the customer stand-in replies to a blocked ticket, reopens ticket/3 once"
     agent: sim
     run: python3 sim/customer.py
     on: {event: [ticket.blocked, ticket.resolved], after: 20s, emits: [ticket.replied, ticket.reopened]}
-    out: flow.reopens
+    # no out: reopens is a disturbance (as feed's flows)
 
   desk:
     type: ai
@@ -205,17 +208,57 @@ dashboards:
       - name: Goals
         query: {model: "all | goals | show name, state, value, keeps, how far, why | as table"}
         size: full
+        fit: true
       - name: Sessions
         query: {model: "all | blocks | where resident | sessions | where state = running | show id, slot, state, holds, turns, context, cost, last turn | as table"}
         on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - slot
+            - state
+            - holds
+            - {name: turns, format: number}
+            - {name: context, format: number}
+            - {name: cost, format: number, unit: USD}
+            - {name: last turn, format: ago}
+          empty: "No session is running now."
         size: full
+        fit: true
       - name: Who worked on what, when
+        note: "a lane per session, a bar per turn (over the turns' own times, not the page's window); hover a bar for its tickets"
         query: {model: "all | blocks | where resident | turns | as spans"}
-        draw: {lane: {column: key, link: session}, label: items, start: started, end: ended, range: window}
+        draw: {lane: {column: key, link: session}, label: items, start: started, end: ended, range: spans, label_at: auto}
         size: full
-      - name: Milestones and their tickets
-        query: {model: "all | projection ticket | items | show milestone, id, state, topic, origin, result | sort milestone | as table"}
-        draw: {group: [milestone], group_head: "{milestone}"}
+        fit: true
+      - name: Each turn
+        note: "the newest first: which session, what it was given, how long it waited and took, what it cost"
+        query: {model: "all | blocks | where resident | turns | sort -started | first 30 | show started, block, key, session, items, waited, cost, error | as table"}
+        draw:
+          columns:
+            - {name: started, format: time}
+            - block
+            - key
+            - {name: session, format: link, to: item}
+            - items
+            - {name: waited, format: duration}
+            - {name: cost, format: number, unit: USD}
+            - {name: error, none: ""}
         size: full
+        fit: true
+      - name: Tickets
+        note: "every ticket, the lead's with their milestone; a row opens the ticket"
+        query: {model: "all | projection ticket | items | show id, state, topic, origin, milestone, result | sort id | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - topic
+            - origin
+            - {name: milestone, format: link, to: item, none: ""}
+            - result
+        size: full
+        fit: true
 
 budget: {daily: 2, max-cost: 0.6}

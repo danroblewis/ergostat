@@ -43,7 +43,9 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
         moves = [t for t in b.targets() if t.kind == "flow"]
         commanded = spec.commanders_of(name) or [r for r in b.inputs.values() if r.kind in ("goal", "stock", "flow", "auxiliary")] \
             or b.takes or (b.type == "integral" and b.goal) or b.type == "anneal" \
-            or (b.on is not None and b.on.level is not None)   # its level starts it: sampled on delta (§9.3)
+            or (b.on is not None and b.on.level is not None) \
+            or (getattr(b, "resident", None) is not None and b.affects)   # its level starts it: sampled on delta (§9.3);
+        # a resident that says what it affects is driven by its items and woken by their news: its items command it
         # the items it takes start it: the queue commands it (SPEC
         #                                                  §9.5); an integral is stepped by its goal's error (§9.2)
         if moves and not commanded and spec.role(b) == "actuator" and b.type != "judge":   # the judge's clock is its own

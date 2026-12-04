@@ -5,10 +5,12 @@ changed, its failures in a row), the rules (``sessions:``) and the time; its out
 wrapper turns into events on each holder's item:
 
 - ``start``: a new holder for a key (``slot`` its name: ``login``, a second ``login-2``);
-- ``again``: an ended holder taken up again (re-entry within ``keep``);
+- ``again``: an ended holder taken up again (re-entry within ``keep``; or one that ended still holding items, when
+  ergostat stopped: taken up again with them, as it was);
 - ``assign``: an item given to a holder, with its ``mark`` (``new``, ``back``, ``ended``, ``failed``) and ``from``;
 - ``release``: an item let go, and why: ``left`` (it left the states), ``rekeyed`` (its key changed), ``failed`` (its
-  holder failed ``FAILS`` turns in a row);
+  holder failed ``FAILS`` turns in a row), ``ended`` (its holder ended holding it, ergostat having stopped, and cannot
+  be taken up again);
 - ``fail``: a holder given up on (its items released and given out again);
 - ``wait``: an item that waits for a holder (``most`` hold items already), and why;
 - ``end``: a holder that has held nothing for ``idle``.
@@ -84,6 +86,18 @@ def share(items: list[tuple[str, str]], holders: list[Holder], rules: Rules, now
         h.holds.remove(i)
         h.since = now
         moves.append({"do": "release", "item": i, "holder": h.id, "why": why})
+
+    for h in hs:                                    # ended still holding items: ergostat stopped while it held them
+        if h.state != "ran" or not h.holds:
+            continue
+        if h.id not in fresh and now - h.since <= rules.keep:
+            h.state, h.failures = "running", 0      # taken up again with what it held, as it was
+            moves.append({"do": "again", "holder": h.id, "key": h.key, "slot": h.slot})
+            continue
+        for i in list(h.holds):                     # (its since kept: past keep, it is not taken up again)
+            h.holds.remove(i)
+            moves.append({"do": "release", "item": i, "holder": h.id, "why": "ended"})
+            gone_from[i] = ("ended", h.id)
 
     for h in hs:
         if h.state != "running":

@@ -134,6 +134,15 @@ def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = Non
     return out
 
 
+def others_since(p, block: str, item: str, seq: int, n: int) -> list[dict]:
+    """A session's news on ``item`` since its last turn (``seq``): every event of it but those its block's own actions
+    recorded (said by the block: actions/gate.py), which it knows already, having asked for them; never a turn taken
+    to read its own act."""
+    if not seq:
+        return []
+    return [e for e in p.events.query(n=n + 8, item=item, after_seq=seq) if e.get("source") != block][-n:]
+
+
 MOST_MEMBERS = 12          # members of one held item given
 MOST_MEMBER_NEW = 3        # events since its last turn shown for one member
 MARKS = {"new": "NEW to you", "back": "BACK to you", "ended": "FROM an ended session", "failed": "FROM a failed session"}
@@ -158,7 +167,7 @@ def members_of(p, spec, b, it, seq: int) -> list[dict]:
             m = its.one(p.events, spec, mid)
             if m is None:
                 continue
-            new = [_ev(e) for e in p.events.query(n=MOST_MEMBER_NEW, item=mid, after_seq=seq)] if seq else []
+            new = [_ev(e) for e in others_since(p, b.name, mid, seq, MOST_MEMBER_NEW)]
             out.append({"id": mid, "relation": name, "state": m.state, "fields": _brief(m.fields), "new": new})
     return out
 
@@ -184,7 +193,7 @@ def compose_session(p, b, ctx: dict, before: dict, holds: list, session: str | N
         it = its.one(p.events, spec, iid)
         if it is None:
             continue
-        new = [_ev(e) for e in p.events.query(n=MOST_NEW, item=iid, after_seq=seq)] if seq else []
+        new = [_ev(e) for e in others_since(p, b.name, iid, seq, MOST_NEW)]
         members = members_of(p, spec, b, it, seq)
         mark = marks.get(iid) if isinstance(marks.get(iid), dict) else None
         out.items.append({"id": iid, "state": it.state, "fields": _brief(it.fields), "new": new,
@@ -248,7 +257,8 @@ def text(batch: Batch, name: str, p=None) -> str:
     if batch.goals:
         lines += ["", "## Your goals"]
         for g, x in batch.goals.items():
-            lines.append(f"- {g}: keeps {x.get('hold')}; now {x.get('value')} ({x.get('status')})")
+            now = "no reading yet" if x.get("value") is None else f"now {x.get('value')}"
+            lines.append(f"- {g}: keeps {x.get('hold')}; {now} ({x.get('status')})")
     lines += ["", f"## Items you are responsible for: {len(batch.items) + batch.more}"
                   + (f" (the {batch.more} oldest-entered beyond these come later)" if batch.more else "")]
     if not batch.items:
@@ -359,7 +369,7 @@ def queue_many(p, b, now: float | None = None) -> list[dict]:
                          "from": a.get("by"), "id": a.get("ask"), "priority": "owner", "session": f.get("slot")})
         marks = f.get("marks") if isinstance(f.get("marks"), dict) else {}
         for iid in list(f.get("holds") or [])[:MOST_ITEMS]:
-            evs = p.events.query(n=MOST_NEW, item=iid, after_seq=seq) if seq else []
+            evs = others_since(p, b.name, iid, seq, MOST_NEW)
             if not evs and iid in marks:
                 it = its.one(p.events, spec, iid)
                 rows.append({"arrived": it.entered if it else None, "kind": "item", "type": it.state if it else None,

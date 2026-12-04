@@ -146,7 +146,8 @@ def section(c, spec) -> None:
 def holding(spec) -> None:
     """The session projection's relations, for a model with a resident of many sessions (docs/proposals/
     re-entrant-residents.md 5.1): ``holds`` (the items a session holds now, folded whole by replace; its kinds the
-    residents' projections, its inverse ``held_by`` on each) and ``parent`` (a session's parent session, its inverse
+    residents' projections, its inverse ``held_by`` on each), ``held`` (every item it ever held, its inverse
+    ``sessions``: an item's page counts and shows the sessions that worked it, 6.3) and ``parent`` (a session's parent session, its inverse
     ``subagents``; declared only). A model with none compiles the session kind as before."""
     from ..spec.ir import SESSION, Relation
     kinds = sorted({b.resident.projection for b in spec.blocks.values()
@@ -155,6 +156,7 @@ def holding(spec) -> None:
     if not kinds or k is None:
         return
     k.relations = {**k.relations, "holds": Relation("holds", kinds, inverse="held_by"),
+                   "held": Relation("held", kinds, inverse="sessions"),
                    "parent": Relation("parent", [SESSION], inverse="subagents")}
     for f in ("holds", "held"):
         k.fold.pop(f, None)                      # (replace: each hold event carries the whole list)

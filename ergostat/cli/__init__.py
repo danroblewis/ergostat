@@ -230,7 +230,7 @@ def build() -> argparse.ArgumentParser:
     e.add_argument("--patch", metavar="JSON", help="with --add, in place of --data: a JSON Patch (RFC 6902) for its item, "
                                                   "applied whole or refused with why")
     e.add_argument("--set", dest="set_", metavar="JSON", help="with --add, in place of --data: its item's whole document")
-    e.add_argument("--as", dest="by", metavar="SOURCE", help="with --add: who says so (default: the user)")
+    e.add_argument("--as", dest="by", metavar="SOURCE", help="with --add: who says so (default: the user; in an action's command, the block that asked for it)")
     i = topic("item", cmd_item, "The items: the record folded by id, with each projection's states")
     i.add_argument("-n", type=int, default=30, help="how many (default 30)")
     i.add_argument("--projection", help="only items of this projection; with an id, that projection's item of it (an id "

@@ -197,7 +197,10 @@ def run_once(p, spec, aid: str) -> dict | None:
             return rehold(p, a["id"], lock, {**at, "held_note": f"its gate at the act is approve ({_why(at, act)})"})
         timeout = act.timeout
         env = {**os.environ, "ERGOSTAT_ACTION": a["id"], "ERGOSTAT_ITEM": a.get("item") or "",
-               "ERGOSTAT_BRANCH": a.get("branch") or ""}
+               "ERGOSTAT_BRANCH": a.get("branch") or "",
+               # who asked for it: an event its command records (ergostat event --add) is said by that block, with its
+               # rung, never by "user" (invariants 4 and 6)
+               ACTION_BY: a.get("block") or ""}
         started = time.time()
         try:
             r = _spawn(a["command"], a.get("in") or str(spec.root), env)
@@ -242,6 +245,9 @@ def at_act(p, spec, a: dict) -> tuple[Action | None, dict]:
     by = sch.reading(p, spec, act) if act.states else None   # the declared state and the bypasses, read again
     return act, {**(risk or {}), "gate": mine, "cell": g0, "operating": opr, "asked": asked,
                  "effective": rk.stricter(mine, asked), **({"scheduled": by, "state": by["state"]} if by else {})}
+
+
+ACTION_BY = "ERGOSTAT_ACTION_BY"     # the block that asked for the action a command runs for
 
 
 def _spawn(command: str, cwd: str, env: dict) -> subprocess.Popen:

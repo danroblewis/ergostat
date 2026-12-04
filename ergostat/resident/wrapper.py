@@ -521,6 +521,15 @@ class Wrapper(Rounds):
                 except Exception as e:
                     log(f"its timer: {type(e).__name__}: {e}")
         threading.Thread(target=ticks, daemon=True, name="resident-tick").start()
+        try:
+            self.serve_lines(inp, worker)
+        except KeyboardInterrupt:                       # (Ctrl-C reaches it with ergostat: it closes as on stop)
+            pass
+        ticking.set()
+        self.close("its wrapper stopped (ergostat stopping, or its block changed)")
+        return 0
+
+    def serve_lines(self, inp, worker) -> None:
         for line in inp:
             try:
                 m = json.loads(line)
@@ -543,11 +552,8 @@ class Wrapper(Rounds):
                         lane.claude.kill()
             elif op == "stop":
                 break
-        ticking.set()
         if worker is not None:
             worker.join(30)
-        self.close("its wrapper stopped (ergostat stopping, or its block changed)")
-        return 0
 
     def close(self, why: str) -> None:
         if self.claude is not None:                     # its session stays: resumed when it starts again
@@ -559,6 +565,10 @@ class Wrapper(Rounds):
                 lane.claude.close()
             if lane.kept is not None and lane.kept._stop is not None:
                 lane.kept._stop()
+        try:                                            # a resident of many: its live sessions ended while it is
+            self.stop_sessions(why)                     # stopped (never "running" with nothing to run them), each
+        except Exception as e:                          # taken up again, with what it holds, when it starts
+            log(f"its sessions' end could not be recorded: {type(e).__name__}: {e}")
         self.live("stopped", why=why)
         try:
             self.add(STOPPED, {"why": why})

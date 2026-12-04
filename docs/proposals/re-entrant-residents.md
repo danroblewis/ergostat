@@ -806,9 +806,38 @@ Transcript's send box; SPEC §9.3; `examples/resident-desk` with its README, sta
   11 planned.
 - The `parent` relation (with its inverse `subagents`) is declared on the session kind but nothing writes it: it is
   the watcher's.
-- A session's own events during its turn (its valves' results) are news for its next turn, as for a resident of one
-  session: a session that blocks a ticket takes one more turn to see it blocked. Telling a session's own doing apart
-  from news would need its actions' events linked to its run; not built.
 - `tickets-from-customers` and `tickets-from-lead` are tested by their items' `origin`, not by reading the two
   sensors' values in the fan-out test.
+- A key past its share of `turns-an-hour` going last in a round, and `rekeyed` through the wrapper (not only in the
+  pure share-out), are not tested.
+
+**Fixed after an independent check (2026-12-04, the same day).**
+
+- *Who did it.* An action's command runs with `$ERGOSTAT_ACTION_BY`, the block that asked for it, and `ergostat event
+  --add` without `--as` records the event as said by that block (`actions/gate.py`, `cli/record.py`), so a ticket's
+  fields say *set by desk, AI*, never *user* (invariants 4 and 6). A session's news leaves out the events its own
+  block's acts recorded (`batch.others_since`): it no longer takes an extra turn to read its own act.
+- *A round lets go what it finished.* After its turns a round shares out again: a resolved ticket is let go at once,
+  not at the next wake, and an item that waited for a session is given out and takes its turn in a second pass of the
+  same round (ticket/5 waited about one second in the stand-in run, not two minutes).
+- *The sessions that worked an item.* The session kind gains the relation `held` (every item it ever held) with the
+  inverse `sessions`, so an item's head counts them (*sessions 1*) and its work log follows them, past ones too (6.3).
+- *Stopping.* When its wrapper stops (ergostat stopping, Ctrl-C included), each live session is recorded as ended
+  (*ergostat stopped*) still holding its items; the first round after a start takes each up again with them
+  (`assign.share`), its conversation resumed. Past `keep`, its items are given out marked *from an ended session*.
+- *The session page.* Its box to say something to the session reads the page's `item` (it read a word `session` no
+  page sets, so it drew nothing); a hold's move is one readable field, `last_move` (*took ticket/3 (back to it)*), not
+  the five fields of the move folded onto the session; `last_turn` reads as a time and `waited` as a duration; no
+  *expected done* for an AI session.
+- *The Blocks views.* The full Blocks view's caption of a resident of many says its sessions (*desk · AI agent · a
+  session per topic, at most 3*); in a loop row, the stock's sum moves right as far as the last actuator's caption
+  and the other loops' valves' labels need, so neither is drawn over the other nor cut at the left edge.
+- *The model's words.* The example's `feed` and `customer` are the world: they declare no `out:`, so the flows they
+  write are disturbances, measured by their sensors (they were drawn as other loops' valves); `milestones-planned` is
+  said to be a disturbance to the lead's loop and `milestones-closed` the lead's valve. `check` counts a resident that
+  says what it affects as commanded by its items (no *acting on its own*), and a resident's states as taken (no
+  *wait-unexplained*). Tickets and milestones declare their finished states.
+- *The Desk page.* *Who worked on what, when* is drawn over the turns' own times with each bar's tickets beside it
+  where they fit; *Each turn* lists the same as a table; *Tickets* replaces the grouped table whose heads were raw
+  lists; costs say dollars. The agent page's `key` column is the key's value (`login`), as 5.1 says.
 - The Inbox entry of a session's ask still links to the asked item (or the resident's object), not to the session.

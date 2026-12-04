@@ -404,3 +404,76 @@ def test_past_most_an_item_waits_for_a_session_and_is_said(tmp_path, fake, said)
         assert d.w.processes_seen == 1
     finally:
         d.close()
+
+
+def test_a_resolved_ticket_is_let_go_by_its_round_and_one_waiting_is_given_its_seat_the_same_round(tmp_path, fake,
+                                                                                                    said):
+    """What a round's turns finish is let go before it ends (never held until the next wake), and the item that waited
+    for a session is given out and takes its turn in the same round; a session's own act is not news to it."""
+    fake.rules(rules={"ticket/1": {"act": "resolve", "args": {"ticket": "{item}"},
+                                   "status": {"is": "done", "state": "resolved", "says": "fixed"}}, **WAIT})
+    p = project(tmp_path, most=1)
+    d = Desk(p, Clock())
+    try:
+        opened(p, "ticket/1", "login")
+        opened(p, "ticket/2", "billing")
+        d.round()
+        assert state_of(p, "ticket/1") == "resolved"
+        assert [e["source"] for e in p.events.query(n=None, type="ticket.resolved")] == ["desk"]   # said by its block
+        login = d.sessions("ran").get("login") or d.sessions().get("login")
+        assert login.fields["holds"] == [] and login.fields["held"] == ["ticket/1"]
+        texts = [t["text"] for t in fake.turns()]
+        assert len(texts) == 2 and "the billing session" in texts[1]       # ticket/2's turn, the same round
+        n = len(fake.turns())
+        d.round()                                       # its own resolve is no news to it: no turn
+        assert len(fake.turns()) == n
+        assert d.w.processes_seen == 1                  # most: 1, never two processes open
+    finally:
+        d.close()
+
+
+def test_stopping_ends_each_live_session_and_a_start_takes_it_up_again_with_its_items(tmp_path, fake, said):
+    """Ergostat stopping: no session reads "running" while nothing runs it; started again, each is taken up again with
+    what it held, its conversation resumed, not marked back."""
+    fake.rules(rules=WAIT)
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    opened(p, "ticket/1", "login")
+    d.round()
+    login = d.sessions()["login"]
+    d.close()
+    assert d.sessions() == {} and d.sessions("ran")["login"].fields["holds"] == ["ticket/1"]
+    assert d.sessions("ran")["login"].fields["why"] == "ergostat stopped"
+    clock.go(60)
+    d2 = Desk(p, clock)
+    try:
+        p.events.add("ticket.replied", item="ticket/1", source="customer", data={"text": "it still fails"})
+        d2.round()
+        s = d2.sessions()["login"]
+        assert s.id == login.id and s.fields["holds"] == ["ticket/1"]
+        last = fake.turns()[-1]
+        assert last["resumed"] and last["session"] == fake.turns()[0]["session"]
+        assert "BACK to you" not in last["text"] and "it still fails" in last["text"]
+    finally:
+        d2.close()
+
+
+def test_a_cancelled_round_puts_off_the_sessions_it_did_not_reach(tmp_path, fake, said):
+    fake.rules(rules=WAIT)
+    p = project(tmp_path)
+    d = Desk(p, Clock())
+    try:
+        opened(p, "ticket/1", "login")
+        opened(p, "ticket/2", "billing")
+        d.w.cancel.set()
+        d.round()
+        assert fake.turns() == []
+        shared = p.events.query(n=None, item=item_of("desk"), type="ergostat.resident.shared")
+        off = [e for e in shared if e["data"].get("put_off")][-1]["data"]["put_off"]
+        assert {x["slot"] for x in off} == {"login", "billing"} and {x["why"] for x in off} == {"the run was cancelled"}
+        d.w.cancel.clear()
+        d.round()                                       # each put off goes now
+        assert len(fake.turns()) == 2
+    finally:
+        d.close()

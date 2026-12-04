@@ -39,9 +39,12 @@ PAGE = [
     "all | blocks | where resident | sessions | where state = running | show id, key, state, holds, turns, context, "
     "cost | as table",
     "all | blocks | where resident | turns | as spans",
-    "all | projection ticket | items | show milestone, id, state, topic, origin, result | sort milestone | as table",
+    "all | projection ticket | items | show id, state, topic, origin, milestone, result | sort id | as table",
+    "all | blocks | where resident | turns | sort -started | first 30 | show started, block, key, session, items, "
+    "waited, cost, error | as table",
+    "all | item ticket/3 | items | show id, sessions n, runs n, cost | as document",
 ]
-SESSION_PAGE = ["$slice | items | field holds | as table", "$slice | items | events | as transcript"]
+SESSION_PAGE = ["$slice | items | field holds | as table", "all | item $item | items | events | as transcript"]
 
 
 def compressed(tmp_path) -> Path:
@@ -136,13 +139,26 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
                 ask(p, q, {"agent": agent})
         login = [s for s in sess if s["key"] == "login"][0]["id"]
         for q in SESSION_PAGE:
-            ask(p, q.replace("$slice", f"all | item {login}"))
+            ask(p, q.replace("$slice", f"all | item {login}"), {"item": login})
         spans = ask(p, PAGE[1], {"agent": "desk"})
         assert {s["key"] for s in spans} >= {"login", "billing", "docs"}
         assert all(s["session"].startswith("session/desk-") for s in spans)
         head = ask(p, PAGE[4], {"agent": "desk"})[0]
         assert head["shared as"].startswith("a session per topic, at most 3") and head["sharing"] == "topic"
         assert len(p.events.query(n=None, item=item_of("lead"), type=TURN)) >= 2
+        # who did it: each act through a valve said by the block that asked for it (its rung known), never "user"
+        acts = p.events.query(n=None, type="ticket.resolved,ticket.blocked,milestone.closed")
+        assert acts and {e["source"] for e in acts} <= {"desk", "lead"}, {e["source"] for e in acts}
+        assert {e["source"] for e in p.events.query(n=None, type="ticket.opened")
+                if (e["data"] or {}).get("origin") == "lead"} == {"lead"}
+        # ticket/3's page counts the sessions that worked it (held, its inverse sessions), past ones too
+        assert ask(p, "all | item ticket/3 | items | show id, sessions n | as table")[0]["sessions n"] >= 1
+        # a resolved ticket is let go by the round that resolved it, not at the next wake
+        held = [s for s in ask(p, "all | blocks | where name = desk and resident | sessions | where state = running "
+                                  "| show id, holds | as table")]
+        assert wait_for(lambda: not [s for s in ask(p, "all | blocks | where name = desk and resident | sessions "
+                                                      "| where state = running | show id, holds | as table")
+                                     if any(state_of(p, i) == "resolved" for i in (s["holds"] or []))], 20), held
     finally:
         e.close()
 
@@ -160,3 +176,11 @@ def test_held_by_finds_the_session_holding_a_ticket(tmp_path):
     assert [r["id"] for r in got] == ["session/desk-login-1a2b3c4d"]
     got = ask(p, "all | item session/desk-login-1a2b3c4d | items | follow holds | show id, projection, state | as table")
     assert [r["id"] for r in got] == ["ticket/3"]
+    # let go, the session still worked it: ticket/3's sessions (the inverse of held) name it, and its head counts it
+    p.events.add("hold.released", item="session/desk-login-1a2b3c4d", source="ergostat",
+                 data={"holds": [], "held": ["ticket/3"]})
+    assert ask(p, "all | item ticket/3 | items | follow held_by | as table") == []
+    got = ask(p, "all | item ticket/3 | items | follow sessions | as table")
+    assert [r["id"] for r in got] == ["session/desk-login-1a2b3c4d"]
+    got = ask(p, "all | item ticket/3 | items | show sessions n | as table")
+    assert got[0]["sessions n"] == 1

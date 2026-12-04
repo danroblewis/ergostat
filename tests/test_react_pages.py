@@ -803,6 +803,8 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
         pg.close()
         pg = opened(browser, url + f"/{s}")
         pg.wait_for_selector("[data-panel=holds] :text('ticket/1')", timeout=WAIT)
+        # its box to say something to it (or, while no process runs it, the line saying a message waits)
+        pg.wait_for_selector("[data-panel=transcript] textarea, [data-panel=transcript] [data-send-off]", timeout=WAIT)
         assert settled(pg) == []
         pg.close()
         pg = opened(browser, url + "/desk")          # (the model's own dashboard: its nav says Desk)

@@ -90,6 +90,14 @@ session page's *What it holds* reads `field holds` (every session's page has it,
 projection lacks is refused). Screenshots at 1280 wide, light and dark: the stand-in run and the live run of
 examples/resident-desk.
 
+After an independent check, the same day, still configuration only: the session page's send box (C18) reads the
+page's `item` (it read a word no page sets and drew nothing); *who worked on what, when* (C5) is drawn over the turns'
+own times (`range: spans`, `label_at: auto`: a bar's tickets beside it where they fit, else on hover), not the page's
+window, where turns of seconds were slivers, with *Each turn* (C1) beside it as a table; the Desk's tickets are a plain
+C1 table (its grouped heads printed a list as raw text). Two drawing fixes in components that exist: the Blocks view's
+caption of a resident of many says its sessions, and a loop row moves its stock's sum right so the other loops'
+valves' labels and the last actuator's caption never overlap.
+
 ## 6. The owner's decision
 
 (Awaiting the owner.)

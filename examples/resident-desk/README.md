@@ -21,9 +21,14 @@ decides.
 - **Milestones** (projection `milestone`): planned, working, closed. A milestone's tickets are its members: the page
   counts them (1 of 2 resolved).
 - **Stocks and flows.** `tickets-open` fills from three flows: `tickets-from-customers` (a disturbance: nothing of ours
-  controls it), `tickets-from-lead` (the lead's valve) and `reopens` (a disturbance); it drains through `resolutions`
-  (the desk's valves). `milestones-open` fills from `milestones-planned` (the owner's command) and drains through
-  `milestones-closed` (the tracker).
+  controls it), `tickets-from-lead` (the lead's valve: to the desk's loop, another loop's valve, never a disturbance)
+  and `reopens` (a disturbance); it drains through `resolutions` (the desk's valves). `milestones-open` fills from
+  `milestones-planned` (to the lead's loop a disturbance: the owner's milestones arrive as work it must clear) and
+  drains through `milestones-closed` (the lead's valve, `close-milestone`, which the tracker carries out only when every
+  ticket is resolved).
+- **The world is not a valve.** `feed` and `customer` play the customers and the owner; they declare no `out:`, so
+  what they write is measured by the flows' sensors as disturbances (invariant 7). `ergostat check` says each has "no
+  visible effect" as a valve: right, for the world.
 - **Goals.** `tickets-answered`: at most 2 tickets open. `milestones-delivered`: no milestone left open.
 - **The two loops** are not a cascade: the lead does not set the desk's goal, it adds work to the desk's stock. In
   control terms the lead is a supervisor that generates load for the inner loop; the two loops are coupled through the
@@ -62,19 +67,25 @@ uv run --project /path/to/ergostat ergostat run --foreground --port 18790
 Run it under `uv run` as shown: the programs in `sim/` call `python3`, which must find ergostat. Open
 http://127.0.0.1:18790 and look at:
 
-- **Desk** (in the nav bar): the goals, the sessions holding tickets now (each row opens that session's page), *Who
-  worked on what, when* (a lane per session, each turn a bar labelled with the tickets it was given), and the
-  milestones with their tickets.
+- **Desk** (in the nav bar): the goals; *Sessions*, the sessions running now and what each holds (a resolved ticket
+  is let go by the round that resolved it; each row opens that session's page); *Who worked on what, when*, a lane per
+  session, a bar per turn over the turns' own times, its tickets beside it where they fit (hover a bar for them);
+  *Each turn*, the same as a table, newest first: which session, what it was given, how long it waited and what it
+  cost; and *Tickets*, each with its state, origin and, for the lead's, its milestone.
 - **Agents → desk** and **Agents → lead**: the head says *a session per topic, at most 3 · 3 sessions hold items*;
   *Now* says how many sessions hold items and how many tickets wait for a session; *Waiting for its next turn* says, for
   each thing waiting, which session it waits for; *Its sessions* lists every session, live ones first, with what each
   holds, its context and its last turn.
-- A **session's page** (click a session): what it holds, and its whole conversation, both visits if a ticket came back,
-  with a box at the bottom to say something to that one session.
-- **ticket/3** and **milestone/1**: a ticket's history and the sessions that worked it; a milestone's tickets.
-- **Diagrams → Blocks**: the desk's loop row says *AI, resident, a session per topic, at most 3*.
+- A **session's page** (click a session): what it holds, its last move (*took ticket/3 (back to it)*, *let go of
+  ticket/3: it left the block's states (finished)*), and its whole conversation, both visits if a ticket came back,
+  with a box at the bottom to say something to that one session while it runs.
+- **ticket/3** and **milestone/1**: the head counts the *sessions* that worked it (every session that held it, now or
+  before); each field says who set it, by its block and rung (*state resolved, set by desk, AI*), never "user".
+- **Diagrams → Blocks**: the desk block's caption says *desk · AI agent · a session per topic, at most 3*; the agent
+  page's *Its loop* says the same under the desk, with the lead's tickets drawn from below as another loop's valve.
 
-Stop it with Ctrl-C. `sim/state/` keeps the feed's place and the tracker's world: delete it to play the scenario again.
+Stop it with Ctrl-C: each live session is recorded as ended (*ergostat stopped*), still holding its tickets, and the
+next start takes each up again with them, its conversation resumed. `sim/state/` keeps the feed's place and the tracker's world: delete it to play the scenario again.
 To talk to a session: its page's box, or `ergostat message --about session/desk-login-... "..."`; a message about a
 ticket goes to the session that holds it, one about `block.desk` to every session holding tickets (the first answer
 answers it).
@@ -89,11 +100,10 @@ configuration alone (`gap: 15s`, `items-each: 2`, `most: 3`, the customer's 20 s
 | 0.5 s | ticket/1 (login), ticket/2 (billing), ticket/3 (login) arrive from customers | `sim/scenario.json` |
 | 0.6 s | the desk's first round: the **login** session holds ticket/1 and ticket/3 (full), the **billing** session ticket/2; each takes a turn, one after the other, and blocks its tickets on the customer | `by: topic`, `items-each: 2` |
 | 6.5 s | milestone/1 planned; the lead opens a session for it, which **opens ticket/4 (login) and ticket/5 (docs)** | `by: item`; the lead's `open-ticket` |
-| 16.7 s | the desk's next round: login is full, so a second session **login-2** takes ticket/4 and resolves it; ticket/5 **waits for a session** (3 sessions hold tickets) | `items-each: 2`, `most: 3` |
+| 16 s | the desk's next round: login is full, so a second session **login-2** takes ticket/4 and resolves it; ticket/5 **waits for a session** (3 sessions hold tickets) until, in the same round, login-2 lets ticket/4 go and a **docs** session takes ticket/5 and resolves it | `items-each: 2`, `most: 3`; a round lets go what it finished |
 | 21 s | the customers reply to ticket/1, 2, 3 | the customer's 20 s |
-| 27 s | the lead's turn, **woken by ticket/4's resolution** (a member's news): 1 of 2 resolved, it waits | `with: [tickets]` |
-| 32 s | login-2 holds nothing, so ticket/5 gets a **docs** session; login resolves ticket/1 and ticket/3, billing ticket/2, docs ticket/5 | |
-| 47 s | the lead sees both tickets resolved and asks to close; the tracker closes milestone/1, **2 of 2 resolved** | the tracker's rule |
+| 27 s | the lead's turn, **woken by its tickets' resolutions** (members' news): 2 of 2 resolved, it asks to close; the tracker closes milestone/1, **2 of 2 resolved** | `with: [tickets]`, the tracker's rule |
+| 32 s | login resolves ticket/1 and ticket/3, billing ticket/2; each is let go by that round | |
 | 53 s | the customer **reopens ticket/3**; it goes **BACK** to the login session that resolved it | `held`, `keep: 1d` |
 | 2 to 3 min | sessions holding nothing for 90 s **end** (`session.ran`, why idle) | `idle: 90s` |
 
@@ -120,6 +130,17 @@ its first turn was taken up again with `--resume` (its process closed after 10 s
 - What the run taught: the first customer stand-in answered every blocked login ticket with the same words, so the AI
   kept asking and the customer kept repeating. `sim/customer.py` now answers each ticket once, in its own words, and
   never a ticket the lead opened.
+
+## After the fixes: the live run again (2026-12-04)
+
+The same, after an independent check: real Claude Code, sonnet, about three minutes, **$0.33** (12 turns), then
+Ctrl-C. Every ticket and milestone act was said by `desk` or `lead`, never `user`; ticket/5 got its docs session in
+the round that let ticket/4 go (no two-minute wait); resolved tickets were let go by the round that resolved them;
+ticket/3, reopened, went back to its login session, which this time found the real cause (a new phone, its 2FA secret
+not carried over). At Ctrl-C the five live sessions were recorded as ended, *ergostat stopped*, and no Claude process
+was left. This time the AI desk blocked both of the lead's tickets, asking the lead which login fixes were meant (the
+lead's titles were vague), and the lead said it waits on the owner: the milestone stayed open. A reply to the lead's
+session from its page (or `ergostat message --about session/lead-milestone-1-...`) moves it on.
 
 ## Tests
 

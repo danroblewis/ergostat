@@ -3503,7 +3503,8 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
         a.computed_reading(f"projection.{k}", "why")
     if eta:
         est = None
-        if not a.past and a.p is not None:
+        from ..spec.ir import SESSION
+        if not a.past and a.p is not None and k != SESSION:   # (an AI session is not work that gets done: none)
             try:
                 from ..web.eta_api import estimates
                 est = estimates(a.p, a.model, None)

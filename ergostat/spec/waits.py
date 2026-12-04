@@ -25,6 +25,10 @@ def unexplained(spec) -> list[tuple[object, list[str]]]:
         if fin["from"] != "declared":       # finished as the record shows it: not the model's to say here
             continue
         taken = {s for b in spec.blocks.values() if b.takes and b.takes.kind == name for s in b.takes.at}
+        for b in spec.blocks.values():          # a resident's items (resident.items) are taken up by its sessions
+            r = getattr(b, "resident", None)
+            if r is not None and getattr(r, "projection", None) == name:
+                taken |= set(r.states or k.states)
         entered = set(k.on.values())
         bad = [s for i, s in enumerate(k.states)
                if s in entered and s not in taken and s not in fin["finished"] and s not in fin["paused"]

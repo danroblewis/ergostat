@@ -309,7 +309,7 @@ export function bdCaption(n: any): string {
   const fn = n.fn || {}, tier = n.tier ? BD_TIER[n.tier] || n.tier : "";
   // a block with its mark: name · rung (the mark is the kind: block-symbols section 4), never a fourth item
   if (n.mark && n.kind === "block" && !["sensor", "collector", "process", "sampler", "hold", "deadband", "delay", "subsystem"].includes(n.role))
-    return [n.label, tier].filter(Boolean).join(" · ");
+    return [n.label, tier, n.mark.key === "resident" && n.mark.sessions ? n.mark.sessions : null].filter(Boolean).join(" · ");
   // its name, its kind where that says more than the name (a judge named judge: not twice), and its rung (invariant 4)
   if (fn.name) return [n.label, fn.kind && fn.kind !== n.label && fn.kind !== tier ? fn.kind : null, tier].filter(Boolean).join(" · ");
   return tier;

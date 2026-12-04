@@ -181,3 +181,13 @@ def test_sessions_and_with_compile_and_the_session_kind_gains_holds(tmp_path):
     assert (lead.by, lead.items_each, lead.most, lead.with_) == ("item", 1, 4, ("tickets",))
     rel = spec.items["session"].relations["holds"]
     assert rel.kinds == ["milestone", "ticket"] and rel.inverse == "held_by"
+
+
+def test_a_session_ended_by_a_stop_still_holding_items_is_taken_up_again_with_them():
+    stopped = Holder("session/d-login-1", "login", "login", "ran", ["t/1"], ["t/1"], 100.0)
+    moves, hs = share([("t/1", "login")], [stopped], TOPIC, 200.0)
+    assert moves == [{"do": "again", "holder": "session/d-login-1", "key": "login", "slot": "login"}]
+    assert hs[0].state == "running" and hs[0].holds == ["t/1"]
+    moves, hs = share([("t/1", "login")], [stopped], TOPIC, 100.0 + 2 * 86400)     # past keep: given out, marked
+    assert [m["do"] for m in moves] == ["release", "start", "assign"] and moves[0]["why"] == "ended"
+    assert moves[2]["mark"] == "ended" and moves[2]["from"] == "session/d-login-1"
