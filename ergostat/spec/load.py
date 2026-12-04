@@ -80,15 +80,21 @@ class Map(dict):
         return self.lines.get(key, self.where) if hasattr(self, "lines") else self.where
 
 
-def _loader(path: Path, problems: list[Problem]):
+def _base() -> type:
+    """libyaml's safe loader when PyYAML was built with it (no dependency of its own: it scans and parses in C, the
+    nodes, their marks and styles the same; the construction below is still Python), else PyYAML's own."""
+    return yaml.CSafeLoader if getattr(yaml, "__with_libyaml__", False) and hasattr(yaml, "CSafeLoader") else yaml.SafeLoader
+
+
+def _loader(path: Path, problems: list[Problem], base: type | None = None):
     from .yaml12 import ambiguous
 
-    class Loader(yaml.SafeLoader):
+    class Loader(base or _base()):
         key = False                      # constructing a mapping's key
 
         def construct_object(self, node, deep=False):
             got = super().construct_object(node, deep=deep)
-            if isinstance(node, yaml.ScalarNode) and node.style is None:        # plain, not quoted
+            if isinstance(node, yaml.ScalarNode) and not node.style:            # plain, not quoted (libyaml: "")
                 said = ambiguous(node.value, got, self.key)
                 if said:
                     problems.append(Problem("finding", said, Where(path, node.start_mark.line + 1), "yaml-1.1"))
@@ -177,7 +183,14 @@ def read_file(path: Path, problems: list[Problem]):
         problems.append(Problem("error", f"cannot read {path}: {e.strerror or e}", None, "unreadable"))
         return None
     try:
-        return yaml.load(text, Loader=_loader(path, problems))   # noqa: S506 (a SafeLoader subclass)
+        n = len(problems)
+        try:
+            return yaml.load(text, Loader=_loader(path, problems))   # noqa: S506 (a SafeLoader subclass)
+        except yaml.YAMLError:
+            if _base() is yaml.SafeLoader:
+                raise
+            del problems[n:]                         # not valid YAML: said in PyYAML's own words, read again by it
+            return yaml.load(text, Loader=_loader(path, problems, yaml.SafeLoader))   # noqa: S506
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         what = getattr(e, "problem", None) or str(e)
