@@ -841,6 +841,18 @@ def test_a_loop_design_s_list_and_show_pages_draw_and_make_a_step(browser, tmp_p
             pg.wait_for_timeout(100)
         assert len(R.steps_of(p, "tonight")) == 3
         assert R.steps_of(p, "tonight")[-1]["by"] == "the owner"
+        pg.wait_for_selector("text=step 2, the newest", timeout=WAIT)      # the whole page asked again: the head
+        pg.wait_for_selector('button[data-answer="make"]', timeout=WAIT)  # Make offered again from the new step
+        pg.locator('button[data-answer="back"]').last.click()               # Back on step 0's row
+        for _ in range(50):
+            if len(R.steps_of(p, "tonight")) == 4:
+                break
+            pg.wait_for_timeout(100)
+        assert R.steps_of(p, "tonight")[-1]["said"].startswith("back to step 0")
+        pg.wait_for_selector("text=step 3, the newest", timeout=WAIT)
+        assert "var-version" not in pg.url
+        pg.get_by_text("raised desk's gain from 2 to 8").first.click()      # a step's row: the head says so
+        pg.wait_for_selector("text=an earlier step", timeout=WAIT)
         assert settled(pg) == []
         pg.close()
     finally:

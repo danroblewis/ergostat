@@ -412,7 +412,9 @@ def build() -> argparse.ArgumentParser:
     mc = sub.add_parser("mcp", parents=[common], help="Serve ergostat to an AI agent over MCP (stdio)",
                         description="An MCP server on stdin/stdout: check, explain, status, findings, residuals, fit, events, "
                                     "spec, improve_model, stories, try_change, measures, report_done, read_sensor, items, "
-                                    "record_event, report_upstream. "
+                                    "record_event, report_upstream; designing a loop step by step (simulation only): loop_design_new, "
+                                    "loop_design_list, loop_design_show, loop_design_next, loop_design_step, "
+                                    "loop_design_back, loop_design_expand, loop_design_play. "
                                     "Add it to Claude Code: claude mcp add ergostat -- ergostat -C DIR mcp")
     mc.set_defaults(fn=cmd_mcp)
     hp = sub.add_parser("help", help="Guides: blocks (writing their programs), ai-agents, spec (the format), modelling "

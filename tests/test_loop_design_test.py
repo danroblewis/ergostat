@@ -90,7 +90,7 @@ goals:
   queue-short: {stock: queue, hold: "<= 10", tolerance: 1}
 blocks:
   desk: {type: proportional, goal: queue-short, gain: 2, max: 30}
-  desk-i: {type: integral, goal: queue-short, gain: -0.1, limits: [0, 30], out: flow.desk-base-moves}
+  desk-i: {type: integral, goal: queue-short, gain: -0.1, limits: [0, 30], deadband: 0, out: flow.desk-base-moves}
   desk-sum: {type: expr, in: {p: block.desk, i: stock.desk-base}, expr: "p + i", out: block.reviewer}
   reviewer: {type: person, ask: "Review the queue.", out: flow.served}
 test: {length: 12h, every: 5m, setpoint: {queue-short: [[0, 10]]}, inputs: {arrivals: [[0, 4]]}}
@@ -101,6 +101,20 @@ def test_pi_settles_within_its_band_where_p_does_not():
     s = S.scores(T.run(PI))
     assert s["offset"]["value"] == 0.0
     assert S.scores(T.run(steady(2)))["offset"]["value"] > 0.5
+
+
+def test_offset_never_says_within_its_band_while_the_goal_stays_off():
+    # the integral's deadband the goal's tolerance (the default): it stops inside the band but past the setpoint, and
+    # a goal once off stays off until back to its setpoint: missed and offset say the same thing
+    d = copy.deepcopy(PI)
+    del d["blocks"]["desk-i"]["deadband"]
+    s = S.scores(T.run(d))
+    assert s["missed"]["value"] > 0.5 and 0 < s["offset"]["value"] <= 1
+    assert "stays off until back to 10" in s["offset"]["said"]
+    # gain 8 under the lowered ceiling (the verifier's case): inside the tolerance, past the setpoint, off
+    g8 = S.scores(T.run(design(blocks__desk={**CANON["blocks"]["desk"], "gain": 8})))
+    assert g8["offset"]["value"] > 0 and "within its band" not in g8["offset"]["said"]
+    assert g8["missed"]["said"].startswith("missed ")
 
 
 def test_most_holds_the_flow_and_the_limits_stop_wind_up():
@@ -137,7 +151,7 @@ def test_an_equation_valve_runs_only_while_commanded():
 
 def test_scores_per_kind_of_goal():
     ceiling = S.scores(T.run(design()))
-    assert ceiling["missed"]["said"].startswith("over its ceiling")
+    assert ceiling["missed"]["said"].startswith("missed ") and "(over its ceiling)" in ceiling["missed"]["said"]
     floor = yaml.safe_load("""\
 loop-design: shelf
 stocks:
@@ -155,7 +169,7 @@ blocks:
     assert r.plan.setpoint[1][1] == 28.0                    # a floor steps up by 40%: the harder side
     assert r.plan.inputs["used"][1][1] == 8.0               # the load: what drains it, doubled at the half
     fs = S.scores(r)
-    assert fs["missed"]["said"].startswith("under its floor")
+    assert fs["missed"]["said"].endswith("(under its floor)")
     eq = copy.deepcopy(floor)
     eq["goals"]["shelf-full"]["hold"] = "== 20"
     es = S.scores(T.run(eq))

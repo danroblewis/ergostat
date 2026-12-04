@@ -13071,12 +13071,15 @@ under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, 
   the sensor's reading and the inputs; a reality step starts a new **epoch** and its verdict is "the test got harder".
 - **Scores** per kind of goal (missed, offset, settles in, rebound, peak, recovers in, swings, effort); a step's
   **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed, offset, swings,
-  rebound, effort.
+  rebound, effort. Offset is judged as missed is: past the band while the goal is on, past the setpoint once it is
+  off.
 - **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`, the reality moves,
-  `edit`, `back-to`; `reduce` (`new --reduce`) and `expand` on the model's own loop; `auto`, the program designer
-  (design moves only).
-- **Makers**: the CLI's the owner (or `--by` a declared agent), MCP's the declared agent or "an AI agent
-  (undeclared)", the page's the person signed in, `auto`'s a program.
+  `edit` (one that changes `test:` or `reality:` starts an epoch; one that changes nothing is refused), `back-to`
+  (step N's loop on the test as it is now, in this epoch); `reduce` (`new --reduce`) and `expand` on the model's own
+  loop (also `next`'s first candidate while a part is left out); `auto`, the program designer (design moves only,
+  each judged better).
+- **Makers**: the CLI's the owner (or `--by` a declared agent), MCP's the declared agent or "an undeclared
+  agent" (AI), the page's the person signed in, `auto`'s a program.
 - **The page**: `/ergostat.loop-design` and `/item/ergostat.loop-design/NAME` (lib/designs/current.json); a model
   query takes `design:` and `version:` beside `model:`, and the steps `simulate`, `simulate before`, `scores`,
   `marks` and `candidates` (docs/QUERYING.md); `POST /api/loop-design/NAME/VERB` (make, step, back, expand).

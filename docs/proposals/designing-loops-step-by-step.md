@@ -31,6 +31,39 @@ real change to the query surface (a query binding, four model-query steps, a wri
 > block narrowing the candidates to its part (the diagram's click sets a variable only on the Process grid; the
 > candidates table lists every part, and `candidates PART` and `next --part` narrow); `edit` and `auto` on the page
 > (as 7 said). The page's mockup is still pending the owner's approval.
+>
+> **After the verifier's review (2026-12-04, later):** where the build now differs from the text below.
+>
+> - **An edit** that changes `test:` or `reality:` is a reality step (a new epoch) whatever else it changes, so it is
+>   never compared with a step tried on the old test; an edit that changes nothing is refused (nothing recorded).
+> - **`back-to N`** takes step N's *loop* (blocks, stocks, flows, goals) onto the test as it is now: `test:` and
+>   `reality:` stay the newest step's, the step stays in this epoch and is judged against the step before. When step
+>   N was tried on another test its notes say what was kept from now. (The text's "its epoch is step N's" quietly
+>   dropped the reality steps.) Back to the design as it is now is refused.
+> - **`auto`** makes only a move whose verdict against now is *better* (no score worse), the best of those by the
+>   order; it stops when there is none.
+> - **`offset`** is judged as `missed` is: while the goal is on, how far past its band; once the goal is off, how far
+>   past its setpoint, since an off goal stays off until back to its setpoint ("settles 0.8 items over its ceiling
+>   (inside its tolerance of 1, but the goal went off and stays off until back to 6)"). `missed` says its own name
+>   ("missed 75% of the test (over its ceiling)"). `add-integral` gives the integral `deadband: 0`: with the goal's
+>   tolerance as its deadband it stops inside the band but past the setpoint, and the goal stays off.
+> - **An integral's gain** is said by its size and whose integral action it is ("strengthened desk's integral action
+>   ×2 (desk-i: 0.0612 → 0.122 ...)"); its sign is its direction, said once in add-integral's notes.
+> - **`expand`** wires a block put back as the model writes it (both ends: `pctl out: block.lim`, `lim in:
+>   block.pctl`) and in the model's own words; it is also offered as the first candidate of `next` and on the page
+>   (Make) while a part is left out. The example's backlog loop was retuned (gain 4, at most 12; the limit 6 an hour;
+>   tolerance 1), so that the 15-minute wait, put back, makes it keep swinging, as section 13's example promises.
+> - **`noise`** takes `20%` or `0.2`, and `next` offers it on each input with a declared rate.
+> - **`adopt --print`** keeps the model's own words (a block's description, ask, prompt) unless the designer wrote new
+>   ones.
+> - **An undeclared MCP caller** is "an undeclared agent (AI)".
+> - **The page:** the head is the step shown (`definition` with a binding gives its fields: step, of, shown, by,
+>   rung, verdict), so a click on a step redraws the head too and says it is an earlier step; the Step variable
+>   defaults to none (the newest), so Make is never hidden after a step; a row's button asks every panel of the
+>   dashboard again (Make shows the new step at once, and says "Trying it and recording the step..." meanwhile);
+>   each step's row has **Back**; *put back the next part* is a candidate with **Make**; on an earlier step the
+>   candidates say why there are none; the steps and the YAML panels are full width and long sentences are in one
+>   flex column; a design's loop is never said "unmeasured" (it is simulated).
 
 The owner's words, condensed: the symbols in the block diagrams (the relay with its band, the integrator, the
 saturation) mean something to control engineers, who compose the functions in their heads, as a programmer composes
@@ -236,7 +269,7 @@ is defined per kind, measured on the violating side:
 | Score | `<=` ceiling (`>=` floor mirrors it) | `==` | Said |
 |---|---|---|---|
 | `missed` | share of the test off, as the engine judges it (setpoint, tolerance) | the same | "over its ceiling 21% of the test" |
-| `offset` | the furthest past r + tolerance just before each change of the test and at its end (0 when within) | \|y − r\| there | "settles 2 items above its ceiling" |
+| `offset` | the furthest past r + tolerance just before each change of the test and at its end (0 when within); once the goal is off, past r (built: see the status) | \|y − r\| there | "settles 2 items over its ceiling" |
 | `settles in` | after the setpoint step: until y ≤ r + tolerance for good | until within tolerance for good | "settles in 40 m" / "does not settle" |
 | `rebound` | after first reaching the band: the furthest back past r + tolerance, a share of the step (going under a ceiling is met, never overshoot) | overshoot past r, a share of the step | "rebounds 30% of the step" |
 | `peak` | after the load step: the furthest past r + tolerance | \|y − r\| | "peaks 3 items over" |
@@ -333,7 +366,7 @@ Each move is a function, YAML in, YAML out, with its words and its kind:
 | `remove BLOCK` | design | the block out; what it read goes to what it commanded; a setting stock only it used goes with it | undo a part's effect |
 | `dead-time PART=D`, `most PART=N`, `ramp PART=R`, `sensor-lag PART=D`, `noise FLOW=S` | reality | one entry of `reality:` | the agent takes time to start; has a most; cannot change fast; the reading is late; the load is noisy |
 | `edit` | design, or reality if only `reality:`/`test:` changed | the whole design replaced by the file's YAML (or `--file`, or the MCP tool's `yaml`) | anything the catalogue does not do |
-| `back-to N` | as the steps it undoes | the design as at step N, as a new step (nothing deleted); its epoch is step N's | undo, kept in the record |
+| `back-to N` | as the steps it undoes | step N's loop on the test as it is now, as a new step (nothing deleted), in this epoch (built: see the status) | undo, kept in the record |
 | `reduce`, `expand` | design | section 8 | |
 
 **The integral's gain.** ergostat's `integral` steps `setting += gain × error` once a reading, every T; the textbook

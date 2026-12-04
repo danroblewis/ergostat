@@ -1709,7 +1709,8 @@ def as_table(st: State, at) -> dict:
             listed, every = {**listed, "total": len(rows.rows)}, rows.rows[off:off + n]
     return {"shape": "table", "columns": rows.columns, "rows": [[r.get(n) for n in names] for r in every],
             "total": listed["total"] if listed.get("total") is not None else len(rows.rows), "of": rows.kind,
-            **({"hidden": listed["hidden"]} if listed.get("hidden") else {})}
+            **({"hidden": listed["hidden"]} if listed.get("hidden") else {}),
+            **({"empty": listed["empty"]} if not every and isinstance(listed.get("empty"), str) else {})}
 
 
 def _goal_itself(st: State) -> str | None:
@@ -1727,7 +1728,7 @@ def as_document(st: State, at) -> dict:
     if own is not None:                   # (goal NAME | as document: the goal's own row, not its loop's)
         st.sel.parts, st.order = {own}, [own]
     rows = st.rows if st.rows is not None else _parts_rows(st)
-    if rows.kind == "definition":
+    if rows.kind == "definition" and not (st.shown and "text" not in st.shown):   # (a design's head: its fields shown)
         d = rows.doc
         return {"shape": "document", "format": d["format"], "text": d["text"],
                 "columns": [R.col("text", cls=R.LITERAL)], "rows": [[d["text"]]]}

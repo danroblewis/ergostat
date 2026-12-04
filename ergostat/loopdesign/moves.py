@@ -159,6 +159,8 @@ def _insert_after(d: dict, name: str, new: str, body: dict) -> None:
         body["in"] = f"block.{name}"
     if b.get("out") is not None:
         body["out"] = b.pop("out")
+        if body["in"] == f"block.{name}":            # (both ends written, as a model writes them: pctl out: block.lim)
+            b["out"] = f"block.{new}"
     for other, x in blocks.items():
         if other in (name, new) or not isinstance(x, dict):
             continue
@@ -229,10 +231,41 @@ def tune(d: dict, ctx: Context, args: list[str]) -> Made:
         was, now = b.get(key), _value(v)
         b[key] = now
         part = part or name
-        verb = ("raised" if isinstance(was, int | float) and isinstance(now, int | float) and now > was else
-                "lowered" if isinstance(was, int | float) and isinstance(now, int | float) and now < was else "set")
+        nums = isinstance(was, int | float) and isinstance(now, int | float)
+        if b.get("type") == "integral" and key == "gain" and nums:
+            said.append(_integral_said(out, name, was, now))
+            continue
+        verb = ("raised" if nums and now > was else "lowered" if nums and now < was else "set")
         said.append(f"{verb} {name}'s {key}" + (f" from {_fmt(was)}" if was is not None else "") + f" to {_fmt(now)}")
     return Made("tune", args, "design", "; ".join(said), out, part=part)
+
+
+def _owner_of(d: dict, integ: str) -> str:
+    """The block an integral was added beside (its Σ reads both): the controller's name, for the owner's words."""
+    blocks = d.get("blocks") or {}
+    goal = (blocks.get(integ) or {}).get("goal")
+    for n, x in blocks.items():                       # (the controller on the same goal: whose integral action it is)
+        if isinstance(x, dict) and x.get("goal") == goal and x.get("type") in ("proportional", "onoff"):
+            return n
+    st = next((r[5:] for r in refs((blocks.get(integ) or {}).get("out")) if r.startswith("flow.")), None)
+    st = st and ((d.get("flows") or {}).get(st) or {}).get("to")
+    for x in blocks.values():
+        if isinstance(x, dict) and x.get("type") == "expr" and st and f"stock.{st}" in refs(x.get("in")):
+            for r in refs(x.get("in")):
+                if r.startswith("block."):
+                    return r[6:]
+    return integ
+
+
+def _integral_said(d: dict, name: str, was: float, now: float) -> str:
+    """An integral's gain in the owner's words: its size (the sign only says which way the valve moves the stock),
+    stronger or weaker, and whose integral action it is."""
+    whose = _owner_of(d, name)
+    a, b = abs(float(was)), abs(float(now))
+    verb = "strengthened" if b > a else "weakened" if b < a else "kept"
+    times = f" ×{b / a:.3g}" if a and b and a != b else ""
+    return (f"{verb} {whose}'s integral action{times} ({name}: {_fmt(a)} → {_fmt(b)} items an hour more or less a "
+            f"reading, per item off)")
 
 
 def tune_simc(d: dict, ctx: Context, args: list[str]) -> Made:
@@ -262,7 +295,7 @@ def tune_simc(d: dict, ctx: Context, args: list[str]) -> Made:
         g = round(_sign(ctx) * kc * T / ti, 4)
         for n in ints:
             out["blocks"][n]["gain"] = g
-        said += f", integral time {human(ti * 3600)} ({', '.join(ints)}'s gain {g:g} a reading)"
+        said += f", integral time {human(ti * 3600)} ({', '.join(ints)}: {abs(g):g} a reading)"
         notes.append("τI = 4(τc + θ); an integral's gain a reading = ±Kc·T/τI")
     return Made("tune-simc", args, "design", said, out, notes, part=ctl)
 
@@ -289,16 +322,21 @@ def add_integral(d: dict, ctx: Context, args: list[str]) -> Made:
     out.setdefault("stocks", {})[stock] = {"unit": unit, "initial": 0,
                                            "description": f"the steady part of what {name} asks for (an hour), set by {integ}"}
     out.setdefault("flows", {})[flow] = {"to": stock, "two-way": True, "description": f"each step {integ} makes"}
-    out["blocks"][integ] = {"type": "integral", "goal": ctx.goal, "gain": gain, "limits": [0, most], "out": f"flow.{flow}",
+    out["blocks"][integ] = {"type": "integral", "goal": ctx.goal, "gain": gain, "limits": [0, most], "deadband": 0,
+                            "out": f"flow.{flow}",
                             "description": f"integral action: each reading, adds its gain × the error (no leak; within "
-                                           f"[0, {most:g}], so it never winds up)"}
+                                           f"[0, {most:g}], so it never winds up; no deadband, so it brings the stock "
+                                           f"back to the setpoint itself)"}
     _insert_after(out, name, total, {"type": "expr", "in": {"p": f"block.{name}", "i": f"stock.{stock}"}, "expr": "p + i",
                                      "description": f"Σ: {name}'s correction plus the steady part"})
-    said = (f"added integral action to {name}: integral time {human(ti * 3600)} (gain {gain:g} a reading), within "
-            f"[0, {most:g}]")
-    notes = [f"P leaves an offset under a steady load (y = r + d/Kp); integral action removes it, to within the "
-             f"tolerance (an integral does not step inside its deadband)",
-             f"gain = {'−' if gain < 0 else ''}Kc·T/τI = {kc:g} × {human(T * 3600)} / {human(ti * 3600)}"]
+    said = (f"added integral action to {name} ({integ}): integral time {human(ti * 3600)} ({abs(gain):g} a reading), "
+            f"within [0, {most:g}]")
+    notes = [f"P leaves an offset under a steady load (y = r + d/Kp); integral action removes it. Its deadband is 0: "
+             f"with the goal's tolerance as its deadband (the default) it would stop inside the band, but past the "
+             f"setpoint, and a goal once off stays off until back to its setpoint",
+             f"its gain = Kc·T/τI = {kc:g} × {human(T * 3600)} / {human(ti * 3600)} = {abs(gain):g} a reading (written "
+             f"{gain:g}: {'negative because more of the valve lowers the stock' if gain < 0 else 'positive'}; the sign "
+             f"is its direction, its size its strength)"]
     return Made("add-integral", args, "design", said, out, notes, part=name)
 
 
@@ -417,6 +455,9 @@ def reality(d: dict, ctx: Context, op: str, args: list[str]) -> Made:
     if op in ("dead-time", "sensor-lag"):
         secs = seconds(v, op)
         val, words = v, human(secs)
+    elif op == "noise" and str(v).strip().endswith("%"):
+        val = _num(str(v).strip()[:-1], op) / 100
+        words = f"{val:.0%}"
     else:
         val = _num(v, op)
         words = f"{val:g}"
@@ -441,10 +482,18 @@ def edit(d: dict, ctx: Context | None, new: dict) -> Made:
         raise MoveError(f"edit: a loop design, its first key {TOP}: NAME")
     new = copy.deepcopy(new)
     new[TOP] = d.get(TOP)
-    same_loop = {k: v for k, v in d.items() if k not in DESIGN_ONLY} == {k: v for k, v in new.items() if k not in DESIGN_ONLY}
-    kind = "reality" if same_loop else "design"
     changed = sorted(k for k in set(d) | set(new) if d.get(k) != new.get(k))
-    return Made("edit", [], kind, f"edited {', '.join(changed) or 'nothing'}", new)
+    if not changed:
+        raise MoveError("edit: the file is the design as it is now: nothing to record (edit "
+                        "loop-designs/NAME.loop-design.yaml first)")
+    test_changed = [k for k in changed if k in DESIGN_ONLY]
+    # (a change to test: or reality: changes what every later step is tried on: a new epoch, whatever else changed,
+    # so it is never compared with a step tried on the old test)
+    kind = "reality" if test_changed else "design"
+    said = f"edited {', '.join(changed)}"
+    if test_changed and len(test_changed) < len(changed):
+        said += f" (the loop and the test together: {' and '.join(test_changed)} changed, so a new epoch)"
+    return Made("edit", [], kind, said, new)
 
 
 def apply(d: dict, op: str, args: list[str], yaml_text: str | None = None) -> Made:
@@ -472,7 +521,7 @@ def apply(d: dict, op: str, args: list[str], yaml_text: str | None = None) -> Ma
     elif op in REALITY:
         made = reality(d, ctx, op, args)
     else:
-        raise MoveError(f"no move {op!r}")
+        raise MoveError(f"no move {op!r}: the moves are {', '.join(OPS)}, and back-to N, expand")
     spec, errors, warns = compile_design(made.design)
     if spec is None:
         raise MoveError(f"{op} refused: the design after it does not compile: " + "; ".join(errors[:3]))
@@ -526,6 +575,10 @@ def candidates(d: dict, part: str | None = None) -> list[tuple[str, list[str]]]:
     stock = ctx.spec.goals[ctx.goal].of.name
     if not ((d.get("reality") or {}).get(stock) or {}).get("sensor-lag"):
         out.append(("sensor-lag", [f"{stock}=10m"]))
+    for fn, f in (d.get("flows") or {}).items():      # (an input no valve sets: noisy, as the world's inputs are)
+        if (isinstance(f, dict) and fn != ctx.valve_flow and (f.get("to") == stock or f.get("from") == stock)
+                and f.get("rate") is not None and not ((d.get("reality") or {}).get(fn) or {}).get("noise")):
+            out.append(("noise", [f"{fn}=20%"]))
     seen, uniq = set(), []
     for op, args in out:
         k = (op, tuple(args))

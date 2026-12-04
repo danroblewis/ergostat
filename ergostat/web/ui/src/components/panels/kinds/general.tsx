@@ -296,7 +296,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
             })()}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
-                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
+                empty={(typeof (main as any)?.empty === "string" && (main as any).empty) || c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
                 ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
             {list.show && main?.hidden?.n > 0 && <FinishedNote n={main!.hidden.n} states={main!.hidden.states || []} onShow={list.show} />}

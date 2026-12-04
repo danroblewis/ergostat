@@ -295,7 +295,8 @@ def run(d: dict, spec=None) -> Result:
         if x.get("sensor-lag"):
             lag[f"stock.{part}"] = seconds(x["sensor-lag"], f"reality.{part}.sensor-lag")
         if x.get("noise"):
-            noise[f"flow.{part}"] = (float(x["noise"]), int(x.get("seed") or 1))
+            nz = str(x["noise"]).strip()                # (20% as typed, or 0.2)
+            noise[f"flow.{part}"] = (float(nz[:-1]) / 100 if nz.endswith("%") else float(nz), int(x.get("seed") or 1))
     got = cl.closed(spec, data, at, plan.length, pl, n, models, cl.Start(), "hold", None, None, every=plan.every,
                     control=TestControl, control_args={"plan": plan, "valve": valve, "valve_flow": vflow, "lag": lag,
                                                        "noise": noise, "t0": t0})

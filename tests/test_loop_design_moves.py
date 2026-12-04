@@ -96,12 +96,36 @@ def test_reality_moves_change_only_reality():
         assert {k: v for k, v in made.design.items() if k != "reality"} == {k: v for k, v in CANON.items() if k != "reality"}
 
 
-def test_edit_of_test_or_reality_alone_is_reality():
+def test_an_edit_that_changes_the_test_is_a_new_epoch_whatever_else_it_changes():
     new = d0()
     new["reality"] = {"reviewer": {"most": 5}}
     assert M.apply(d0(), "edit", [], F.dump(new)).kind == "reality"
-    new["blocks"]["desk"]["gain"] = 5
-    assert M.apply(d0(), "edit", [], F.dump(new)).kind == "design"
+    new["blocks"]["desk"]["gain"] = 5                       # the loop and reality together: still a new epoch
+    both = M.apply(d0(), "edit", [], F.dump(new))
+    assert both.kind == "reality" and "a new epoch" in both.said
+    only = d0()
+    only["blocks"]["desk"]["gain"] = 5
+    assert M.apply(d0(), "edit", [], F.dump(only)).kind == "design"
+    with pytest.raises(M.MoveError, match="nothing to record"):
+        M.apply(d0(), "edit", [], F.dump(d0()))             # an edit that changes nothing records nothing
+
+
+def test_noise_takes_a_share_or_a_percentage_and_is_offered():
+    a = M.apply(d0(), "noise", ["arrivals=20%"])
+    b = M.apply(d0(), "noise", ["arrivals=0.2"])
+    assert a.design["reality"] == b.design["reality"] == {"arrivals": {"noise": 0.2}} and "±20%" in a.said
+    assert ("noise", ["arrivals=20%"]) in M.candidates(d0())
+    with pytest.raises(M.MoveError, match="the moves are"):
+        M.apply(d0(), "frobnicate", [])
+
+
+def test_an_integral_s_gain_is_said_by_its_size_and_whose_it_is():
+    d = M.apply(d0(), "add-integral", ["desk"]).design
+    g = d["blocks"]["desk-i"]["gain"]
+    assert g < 0 and d["blocks"]["desk-i"]["deadband"] == 0
+    made = M.apply(d, "tune", [f"desk-i.gain={g * 2}"])
+    assert made.said.startswith("strengthened desk's integral action ×2") and " -" not in made.said and "→ 1 " in made.said
+    assert M.apply(d, "tune", [f"desk-i.gain={g / 2}"]).said.startswith("weakened desk's integral action")
 
 
 def test_candidates_cover_the_catalogue_and_narrow_to_a_part():

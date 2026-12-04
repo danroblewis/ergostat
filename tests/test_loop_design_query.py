@@ -90,3 +90,39 @@ def test_the_endpoint_makes_a_step_by_the_person_signed_in(live):
     assert code == 200 and got["n"] == 3
     code, got = post(live, "loop-design/tonight/make", json.dumps({"id": "tonight|tune desk.gain=lots"}).encode())
     assert code == 400 and "does not compile" in got["error"]
+
+
+def test_the_head_says_which_step_is_shown_and_an_earlier_step_offers_no_make(live):
+    got = ask(live, {"text": "all | definition | show name, step, of, shown, said | as table", "design": "tonight",
+                     "version": "0"},
+              {"text": "all | definition | show step, shown | as table", "design": "tonight"},
+              {"text": "all | candidates | as table", "design": "tonight", "version": "0"})
+    cols = [c["name"] for c in got["0"]["columns"]]
+    row = dict(zip(cols, got["0"]["rows"][0]))
+    assert row["step"] == 0 and row["of"] == 1 and "an earlier step" in row["shown"]
+    c1 = [c["name"] for c in got["1"]["columns"]]
+    r1 = dict(zip(c1, got["1"]["rows"][0]))
+    assert r1["step"] == 1 and "the newest" in r1["shown"]
+    assert got["2"]["rows"] == [] and "earlier step" in got["2"]["empty"]
+
+
+def test_a_design_s_loop_is_never_said_unmeasured(live):
+    got = ask(live, {"text": "all | as control", "design": "tonight"})["0"]
+    loops = [r for r in got["rows"] if isinstance(r, dict)]
+    assert loops and all(not lp.get("word") for lp in loops)
+    assert "unmeasured" not in json.dumps(loops)
+
+
+def test_back_on_a_step_s_row(live):
+    from ergostat.web.loopdesign_api import post
+    st = R.steps_of(live.p, "tonight")
+    assert st[0]["steps"]["id"] == "tonight|0" and st[0]["steps"]["verbs"] == ["back"]
+    code, got = post(live, "loop-design/tonight/back", json.dumps({"id": "0"}).encode())
+    assert code == 200 and got["n"] == 2 and got["said"].startswith("back to step 0")
+
+
+def test_the_head_is_the_step_s_fields_as_a_document(live):
+    got = ask(live, {"text": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
+                     "design": "tonight"})["0"]
+    assert got["format"] == "fields" and got["value"]["name"] == "tonight" and got["value"]["goal"] == "queue-short"
+    assert "the newest" in got["value"]["shown"] and got["value"]["rung"] == "person"

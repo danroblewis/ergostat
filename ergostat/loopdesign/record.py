@@ -39,7 +39,8 @@ class Maker:
     rung: str
 
     def said(self) -> str:
-        return f"{self.by} ({self.rung})"
+        from ..assist import RUNG_WORDS
+        return f"{self.by} ({RUNG_WORDS.get(self.rung, self.rung)})"
 
 
 OWNER = Maker("the owner", "person")
@@ -64,7 +65,7 @@ def maker_mcp(spec, by: str | None) -> Maker:
     a = (getattr(spec, "agents", None) or {}).get(by or "")
     if a is not None:
         return Maker(by, a.kind or "ai")
-    return Maker("an AI agent (undeclared)", "ai")
+    return Maker("an undeclared agent", "ai")
 
 
 def maker_page(who: str | None) -> Maker:
@@ -145,7 +146,8 @@ def _brief(s: dict) -> dict:
 
 def _row(step: dict) -> dict:
     s = step.get("scores") or {}
-    return {"n": step["n"], "said": step.get("said"), "kind": step.get("kind"), "epoch": step.get("epoch"),
+    return {"n": step["n"], "id": f"{step.get('name')}|{step['n']}", "verbs": ["back"],
+            "said": step.get("said"), "kind": step.get("kind"), "epoch": step.get("epoch"),
             "by": step.get("by"), "rung": step.get("rung"), "verdict": step.get("verdict") or "",
             "verdict_said": step.get("verdict_said") or "",
             **{k: (s.get(k) or {}).get("value") for k in ("missed", "offset", "swings")}}
@@ -213,7 +215,7 @@ def new(p, name: str, goal: str, maker: Maker = OWNER, reduce: bool = False, val
     data = {"n": 0, "name": name, "goal": goal, "from": "model" if reduce else "canonical", "yaml": dump(d), "said": said,
             "kind": "design", "epoch": 1, "by": maker.by, "rung": maker.rung, "scores": _brief(s),
             "notes": notes + run_notes, "path": [[op, a] for op, a in path], "step": 0, "best": 0, "verdict": "",
-            "verdict_said": "", "steps": _row({"n": 0, "said": said, "kind": "design", "epoch": 1, "by": maker.by,
+            "verdict_said": "", "steps": _row({"n": 0, "name": name, "said": said, "kind": "design", "epoch": 1, "by": maker.by,
                                                "rung": maker.rung, "scores": s})}
     _record(p, STARTED, name, data)
     f = _file(p, name, d, 0, said)
@@ -277,11 +279,30 @@ def _make(p, name: str, was: dict, cur: dict, st: list[dict], op: str, args: lis
 
 
 def back(p, name: str, n: int, maker: Maker = OWNER, why: str = "") -> dict:
-    """The design as at step ``n``, as a new step (nothing deleted); its epoch is step ``n``'s."""
+    """Step ``n``'s loop (its blocks, stocks, flows and goals), as a new step (nothing deleted), tried on the test as it
+    is now: ``test:`` and ``reality:`` stay the newest step's, so the step stays in this epoch and is judged against the
+    step before like any other. When step ``n`` was tried on another test, its notes say what it keeps of now."""
+    from .file import DESIGN_ONLY
     d, cur, st = design_at(p, name)
     old, at, _ = design_at(p, name, n)
-    return _make(p, name, d, cur, st, "back-to", [str(n)], at.get("kind") or "design", f"back to step {n}", old, [],
-                 maker, why, epoch=at["epoch"], verdict=("back", f"back to step {n}: {at.get('said')}"))
+    if n == cur["n"]:
+        raise DesignError(f"step {n} is the design now: nothing to go back to")
+    back_d = {k: v for k, v in old.items() if k not in DESIGN_ONLY} | {k: d[k] for k in DESIGN_ONLY if k in d}
+    notes = []
+    kept = [k for k in DESIGN_ONLY if old.get(k) != d.get(k)]
+    if kept:
+        import yaml
+        now_words = "; ".join(yaml.safe_dump({k: d[k]}, default_flow_style=True, width=1000).strip()[1:-1]
+                              for k in kept if k in d) or "none"
+        notes.append(f"step {n}'s loop on the test as it is now: step {n} was tried in epoch {at.get('epoch')}, before "
+                     f"{' and '.join(kept)} changed; kept from now: {now_words}. To go back to that test too, edit "
+                     f"{' and '.join(kept)} in the file")
+    same = {k: v for k, v in d.items() if k not in DESIGN_ONLY} == {k: v for k, v in old.items() if k not in DESIGN_ONLY}
+    if same:
+        raise DesignError(f"step {n}'s loop is the design's loop now: nothing to go back to")
+    got = _make(p, name, d, cur, st, "back-to", [str(n)], "design", f"back to step {n}'s loop ({at.get('said')})",
+                back_d, notes, maker, why)
+    return got
 
 
 def expand(p, name: str, maker: Maker = OWNER, why: str = "") -> dict:
@@ -300,8 +321,17 @@ def expand(p, name: str, maker: Maker = OWNER, why: str = "") -> dict:
         made = mv.apply(d, op, list(args))
     except mv.MoveError as e:
         raise DesignError(f"expand: {e}") from None
+    put = next((a[5:] for a in args if str(a).startswith("name=")), None)
+    mb = (getattr(p.model.spec, "blocks", {}) or {}).get(put) if put else None
+    if mb is not None and getattr(mb, "description", "") and put in (made.design.get("blocks") or {}):
+        made.design["blocks"][put]["description"] = mb.description      # (the model's own words, as it was written)
     return _make(p, name, d, cur, st, "expand", [op, *args], made.kind, "put back: " + made.said, made.design,
                  made.notes, maker, why)
+
+
+def _left(st: list[dict]) -> list:
+    """What a reduction left out and expand has not yet put back, in order."""
+    return (st[0].get("path") or [])[sum(1 for x in st if (x.get("move") or {}).get("op") == "expand"):]
 
 
 def show(p, name: str, n: int | None = None) -> dict:
@@ -357,8 +387,26 @@ def next_moves(p, name: str, part: str | None = None, n: int | None = None) -> d
                      **{f"{k}_said": (s2.get(k) or {}).get("said") for k in sc.LOWER},
                      **{f"{k}_now": (now.get(k) or {}).get("value") for k in sc.LOWER},
                      "scores": _brief(s2), "verbs": ["make"]})
+    left = _left(st)
+    if left and (n is None or cur["n"] == st[-1]["n"]):
+        op, args = left[0]
+        try:
+            made = mv.apply(d, op, list(args))
+        except mv.MoveError as e:
+            rows.append({"id": "expand", "move": "expand", "args": [], "said": f"put back the next part: {e}",
+                         "kind": "design", "part": None, "verdict": "refused", "verdict_said": str(e), "verbs": []})
+        else:
+            r2, s2, _ = tried(made.design)
+            word, said = sc.verdict(s2, now, r2 or res) if (r2 or res) is not None else ("", "")
+            rows.insert(0, {"id": "expand", "move": "expand", "args": [], "said": "put back the next part: " + made.said,
+                            "kind": "expand", "part": made.part, "verdict": word, "verdict_said": said,
+                            **{k: (s2.get(k) or {}).get("value") for k in sc.LOWER},
+                            **{f"{k}_said": (s2.get(k) or {}).get("said") for k in sc.LOWER},
+                            **{f"{k}_now": (now.get(k) or {}).get("value") for k in sc.LOWER},
+                            "scores": _brief(s2), "verbs": ["make"]})
     design_rows = sorted((r for r in rows if r["kind"] == "design" and r["verdict"] != "refused"),
                          key=lambda r: sc.key(r.get("scores") or {}))
+    design_rows = [r for r in rows if r["kind"] == "expand"] + design_rows
     rest = [r for r in rows if r not in design_rows]
     return {"name": name, "n": cur["n"], "part": part or None, "rows": design_rows + rest,
             "not_tried": [f"{x}: not tried (over the budget of {CANDIDATES})" for x in over]}
@@ -385,13 +433,17 @@ def auto(p, name: str, most: int = 3) -> list[dict]:
             r2, s2, _ = tried(m.design)
             if r2 is None:
                 continue
-            if sc.better_than(s2, now, r2) and (best is None or sc.better_than(s2, best[2], r2)):
+            # (made only when its verdict against now is better: no score worse, by the same rule a step is judged)
+            if sc.verdict(s2, now, r2)[0] != "better":
+                continue
+            if best is None or sc.better_than(s2, best[2], r2):
                 best = (op, args, s2)
         if best is None:
-            made.append({"said": "nothing better: stopped", "n": cur["n"]})
+            made.append({"said": "no move is better than now on every score: stopped", "n": cur["n"]})
             break
-        made.append(step(p, name, best[0], best[1], PROGRAM, "the best candidate by the order: missed, offset, swings, "
-                                                               "rebound, effort"))
+        made.append(step(p, name, best[0], best[1], PROGRAM, "of the moves judged better than now (no score worse), "
+                                                               "the best by the order: missed, offset, swings, rebound, "
+                                                               "effort"))
     return made
 
 
@@ -419,9 +471,20 @@ def adopt_print(p, name: str, n: int | None = None) -> str:
     """The design's blocks, and the stocks, flows and goals it added, as YAML to put in the model; never ``test:``,
     ``reality:`` or ``stand-ins:``. Nothing is written."""
     from .file import model_of
-    d, cur, _ = design_at(p, name, n)
+    from .reduce import block_yaml
+    d, cur, st = design_at(p, name, n)
     spec = p.model.spec
     m = model_of(d)
+    first = load_text(st[0]["yaml"]).get("blocks") or {}
+    for x, v in (m.get("blocks") or {}).items():          # (the model's own words, unless the designer wrote new ones)
+        if x in spec.blocks and isinstance(v, dict):
+            theirs = block_yaml(spec.blocks[x])
+            for w in WORDS:
+                if w in v and v[w] == (first.get(x) or {}).get(w) and v[w] != theirs.get(w):
+                    if theirs.get(w) is None:
+                        v.pop(w)
+                    else:
+                        v[w] = theirs[w]
     out: dict = {}
     for k in ("stocks", "flows", "goals", "blocks", "agents"):
         mine = m.get(k) or {}
@@ -449,10 +512,13 @@ def adopt_print(p, name: str, n: int | None = None) -> str:
     return "\n".join([head, *warn, dump(out).rstrip()])
 
 
+WORDS = ("description", "ask", "prompt", "instructions")      # a block's words: the model's kept when adopting
+
+
 def _same_block(b, mine: dict) -> bool:
     """Whether the design's block is the model's as written (its words aside)."""
     from .reduce import block_yaml
-    strip = lambda x: {k: v for k, v in x.items() if k != "description"}       # noqa: E731
+    strip = lambda x: {k: v for k, v in x.items() if k not in WORDS}           # noqa: E731
     theirs = block_yaml(b)
     try:
         return strip(theirs) == strip(yaml_round(mine))

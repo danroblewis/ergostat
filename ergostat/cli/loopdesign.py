@@ -5,6 +5,7 @@ the model or the world changes. The same verbs as the MCP tools and the page (``
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -59,10 +60,11 @@ def register(sub, common) -> None:
     ad.add_argument("name")
     ad.add_argument("--step", type=int)
     ad.add_argument("--print", action="store_true", dest="print_")
-    for q in (n, s, x, st, b, e, a, p, ad):
-        q.add_argument("--by", help="the agent making the step, when the model declares it under agents: (default: "
-                       "the owner, a person)")
-        q.add_argument("--json", action="store_true")
+    for q in (ld, n, s, x, st, b, e, a, p, ad):          # (before the verb or after it: never one overwriting the other)
+        q.add_argument("--by", default=argparse.SUPPRESS, help="the agent making the step, when the model declares it "
+                       "under agents: (default: the owner, a person)")
+        if q is not ld:
+            q.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     ld.set_defaults(fn=cmd_loop_design)
 
 

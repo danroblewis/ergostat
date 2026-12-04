@@ -5901,7 +5901,7 @@
    "variables": {
     "version": {
      "values": "none",
-     "default": "latest",
+     "default": "none",
      "title": "Step"
     }
    },
@@ -5912,7 +5912,9 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | items | show name, goal, step, said, by, rung, verdict_said | as document"
+      "model": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
+      "design": "$item",
+      "version": "$version"
      },
      "draw": {
       "format": "fields",
@@ -5928,13 +5930,12 @@
         "to": "goal"
        },
        {
-        "name": "step",
-        "title": "step",
-        "format": "number"
+        "name": "shown",
+        "title": "shown"
        },
        {
         "name": "said",
-        "title": "newest"
+        "title": "its step"
        },
        {
         "name": "by"
@@ -6051,7 +6052,7 @@
      "name": "4  What you could do next",
      "size": "full",
      "fit": true,
-     "note": "each move of the catalogue that applies, already tried on the test, with its verdict against now; Make it records it as the next step, by you",
+     "note": "each move of the catalogue that applies (and, for a design reduced from the model, the next part to put back), already tried on the test, with its verdict against now; Make records it as the next step, by you",
      "query": {
       "model": "all | candidates | as table",
       "design": "$item",
@@ -6067,12 +6068,28 @@
         "format": "actions"
        },
        {
-        "name": "said",
+        "name": "move",
         "title": "move"
        },
        {
-        "name": "kind",
-        "title": ""
+        "name": "verdict",
+        "title": "verdict",
+        "none": ""
+       },
+       {
+        "name": "missed",
+        "title": "missed",
+        "format": "share"
+       },
+       {
+        "name": "offset",
+        "title": "offset",
+        "format": "number"
+       },
+       {
+        "name": "swings",
+        "title": "swings",
+        "format": "number"
        },
        {
         "name": "verdict_said",
@@ -6085,9 +6102,9 @@
     {
      "id": "steps",
      "name": "5  The steps",
-     "size": "m",
+     "size": "full",
      "fit": true,
-     "note": "newest first: who made each step and their rung, its epoch (a truth of the world put in starts a new one) and its verdict; a click shows the design as it was then",
+     "note": "newest first: who made each step and their rung, its epoch (a truth of the world put in starts a new one) and its verdict; a click on a step shows the design as it was then, Back makes that step's loop the newest step",
      "query": {
       "model": "$slice | items | field steps | sort -n | as table"
      },
@@ -6116,10 +6133,16 @@
        {
         "name": "verdict",
         "none": ""
+       },
+       {
+        "name": "verbs",
+        "title": "",
+        "format": "actions"
        }
       ],
       "flex": "said",
-      "empty": "No step yet."
+      "empty": "No step yet.",
+      "answer": "loop-design"
      },
      "on": {
       "click": {
@@ -6132,7 +6155,7 @@
      "kind": "document",
      "id": "yaml",
      "name": "6  The design at this step",
-     "size": "m",
+     "size": "full",
      "fit": true,
      "note": "ordinary model YAML, the same keys the model uses; test: and reality: are the design's own, never adopted",
      "query": {
@@ -6347,7 +6370,7 @@
      "fit": true,
      "note": "each loop being designed step by step on a fixed test (simulation only: nothing in the model or the world changes); start one with ergostat loop-design new NAME --goal GOAL",
      "query": {
-      "model": "all | projection ergostat.loop-design | items | show id, goal, step, said, by, rung, verdict_said | as table"
+      "model": "all | projection ergostat.loop-design | items | show id, name, goal, step, said, by, rung, verdict | as table"
      },
      "draw": {
       "columns": [
@@ -6355,7 +6378,8 @@
         "name": "id",
         "title": "design",
         "format": "link",
-        "to": "item"
+        "to": "item",
+        "text": "{name}"
        },
        {
         "name": "goal",
@@ -6378,8 +6402,7 @@
         "format": "rung"
        },
        {
-        "name": "verdict_said",
-        "title": "verdict",
+        "name": "verdict",
         "none": ""
        }
       ],

@@ -200,10 +200,20 @@ def as_series(rows, shown: list[str] | None) -> dict:
 def definition_rows():
     """``definition`` with a design bound: the design's YAML at its step, as its file holds it."""
     from ..modelquery.rows import LITERAL, Rows, col
+    from ..modelquery.rows import COMPUTED
     b = bound.get()
     text = b.step["yaml"]
-    return Rows("definition", [col("text", cls=LITERAL), col("id", cls=LITERAL)], [{"text": text, "id": b.name}],
-                doc={"format": "yaml", "text": text})
+    st, newest = b.step, b.steps[-1]
+    row = {"text": text, "id": b.name, "name": b.name, "goal": b.steps[0].get("goal"), "step": st["n"],
+           "of": newest["n"], "said": st.get("said"), "by": st.get("by"), "rung": st.get("rung"),
+           "epoch": st.get("epoch"), "verdict": st.get("verdict") or "", "verdict_said": st.get("verdict_said") or "",
+           "shown": (f"step {st['n']}, the newest" if st["n"] == newest["n"] else
+                     f"step {st['n']} of {newest['n']}: an earlier step, as it was then (5 The steps: Back makes it "
+                     f"the newest; a click on step {newest['n']} shows the newest again)")}
+    cols = [col("text", cls=LITERAL), col("id", cls=LITERAL)]
+    cols += [col(c, "number" if c in ("step", "of", "epoch") else "text", cls=COMPUTED)
+             for c in ("name", "goal", "step", "of", "said", "by", "rung", "epoch", "verdict", "verdict_said", "shown")]
+    return Rows("definition", cols, [row], doc={"format": "yaml", "text": text})
 
 
 def scores_rows(prev):
@@ -242,21 +252,26 @@ def candidates_rows(part: str | None):
     from ..modelquery.rows import COMPUTED, Rows, col
     from . import scores as sc
     from .record import next_moves
-    cols = [col(c, "text", cls=COMPUTED) for c in ("id", "said", "kind", "part", "verdict", "verdict_said")]
+    cols = [col(c, "text", cls=COMPUTED) for c in ("id", "move", "said", "kind", "part", "verdict", "verdict_said")]
     cols += [col(k, "number", cls=COMPUTED) for k in ("missed", "offset", "swings", "rebound")]
     cols += [col(f"{k} said", "text", cls=COMPUTED) for k in ("missed", "offset", "swings", "rebound")]
     cols += [col("verbs", "list", cls=COMPUTED)]
     b = bound.get()
     if not isinstance(b, Binding):
         return Rows("candidates", cols, [], doc={"empty": f"candidates {NEEDS}" if b in (None, NEEDS) else str(b)})
+    if b.version is not None and b.version != b.steps[-1]["n"]:
+        return Rows("candidates", cols, [], doc={"empty": f"Step {b.version} is an earlier step: the next moves are made "
+                                                          f"from the newest ({b.steps[-1]['n']}). Back to step "
+                                                          f"{b.version} in 5 The steps makes it the newest."})
     got = next_moves(b.p, b.name, part or None, b.version)
     rows = []
     for r in got["rows"]:
         x = {k: r.get(k) for k in ("id", "said", "kind", "part", "verdict", "verdict_said")}
         x["id"] = f"{b.name}|{r['id']}"                    # (the action set's id: the design, then the move's words)
+        x["move"] = r["id"]
         x.update({k: r.get(k) for k in ("missed", "offset", "swings", "rebound")})
         x.update({f"{k} said": r.get(f"{k}_said") for k in ("missed", "offset", "swings", "rebound")})
-        x["verbs"] = ["make"] if b.version is None or b.version == b.steps[-1]["n"] else []
+        x["verbs"] = ["make"]
         if r.get("verdict") == "refused":
             x["verbs"] = []
         rows.append(x)
@@ -278,6 +293,8 @@ def act(p, name: str, verb: str, body: dict, who: str | None) -> dict:
         words = str(body.get("id") or "")
         if "|" in words:
             words = words.split("|", 1)[1]
+        if words.strip() == "expand":
+            return R.expand(p, name, maker, str(body.get("why") or "made on the page"))
         op, args = parse(words)
         return R.step(p, name, op, args, maker, str(body.get("why") or "made on the page"))
     if verb == "step":

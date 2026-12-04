@@ -5,6 +5,15 @@
 > and reviewed by the Bible's 4.4 before it is built (section 6), and stays a proposal until the owner decides.) The
 > feature: [docs/proposals/designing-loops-step-by-step.md](../../proposals/designing-loops-step-by-step.md); its story:
 > [docs/stories/15-designing-a-loop-step-by-step.md](../../stories/15-designing-a-loop-step-by-step.md).
+>
+> **After the verifier's review (2026-12-04, later):** the item page's head is now asked of the design at the step
+> shown (`all | definition | show name, goal, shown, said, by, rung, verdict_said | as document`, with the binding:
+> `definition` with fields shown answers them as S11 fields, its YAML otherwise); the Step variable defaults to
+> `none` (the newest step); the steps table gets an actions column (`Back`, the action set's verb `back`) and the
+> candidates' first row is *put back the next part* (`expand`) while one is left out; a row's button asks every panel
+> of its dashboard again (`state/refresh.ts`, provided by C-dashboard's EditableDashboard: ordinary reviewed code, no
+> new component); a table answer's own `empty` words, when it has them, are said before the panel's; and the
+> control sub-model of a bound design says no state word. No new shape, component or endpoint.
 
 By the Bible's 4.4 this adds **no data shape and no component to section 3's list**. It is nonetheless **a real change
 to the query surface**, and is named as one: a binding of a model query (`design:` and `version:`, beside `draft:`),

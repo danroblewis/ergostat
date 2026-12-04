@@ -66,17 +66,24 @@ def scores(res) -> dict:
     off = res.off or [0.0] * n
     missed = sum(off) / n if n else 0.0
     side = {"<=": "over its ceiling", "<": "over its ceiling", ">=": "under its floor", ">": "under its floor"}.get(pl.op, "off")
-    out["missed"] = {"value": round(missed, 4), "said": f"{side} {missed:.0%} of the test"}
+    out["missed"] = {"value": round(missed, 4), "said": f"missed {missed:.0%} of the test ({side})"}
     changes = sorted({m["at"] for m in pl.marks})
 
     def idx(t: float) -> int:
         return next((i for i, x in enumerate(ts) if x >= t - 1e-6), n)
     ends = [idx(c) - 1 for c in changes if idx(c) - 1 >= 0] + [n - 1]
-    off_at = [abs(y[i] - rs[i]) if pl.op == "==" else past[i] for i in ends]
-    offset = max(off_at) if off_at else 0.0
-    word = "above its ceiling" if pl.op in ("<=", "<") else "below its floor" if pl.op in (">=", ">") else "from its setpoint"
+    # (as missed is judged: while the goal is on, how far past its band; once it is off, how far past its setpoint,
+    # since an off goal stays off until back to its setpoint: settling inside the tolerance then still misses)
+    off_at = [(abs(y[i] - rs[i]) if pl.op == "==" else _past(pl.op, y[i], rs[i], 0.0 if off[i] else pl.tolerance), off[i])
+              for i in ends]
+    offset, stays_off = max(off_at) if off_at else (0.0, 0.0)
+    word = "over its ceiling" if pl.op in ("<=", "<") else "under its floor" if pl.op in (">=", ">") else "from its setpoint"
+    inside = pl.op != "==" and stays_off and pl.tolerance and offset <= pl.tolerance + 1e-9
     out["offset"] = {"value": round(offset, 3),
-                     "said": "settles within its band" if offset < 1e-6 else f"settles {_n(offset)} {word}"}
+                     "said": ("settles within its band" if offset < 1e-6 else
+                              f"settles {_n(offset)} {word}" + (f" (inside its tolerance of {pl.tolerance:g}, but the "
+                                                                f"goal went off and stays off until back to "
+                                                                f"{rs[-1]:g})" if inside else ""))}
     sp = [m for m in pl.marks if m["kind"] == "setpoint"]
     load = [m for m in pl.marks if m["kind"] == "load"]
     if sp:
@@ -179,6 +186,8 @@ def verdict(now: dict, before: dict | None, res) -> tuple[str, str]:
             up.append(k)
         elif c < 0:
             down.append(k)
+    if "swings" in down:                               # (a loop that starts swinging: said first, never cut off)
+        down = ["swings"] + [k for k in down if k != "swings"]
     if up and not down:
         return "better", "better: " + "; ".join(now[k]["said"] for k in up[:3])
     if down and not up:

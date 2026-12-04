@@ -67,7 +67,8 @@ def test_makers_are_derived_never_claimed(proj):
     assert R.maker_cli(spec, "helper") == R.Maker("helper", "ai")
     with pytest.raises(DesignError):
         R.maker_cli(spec, "somebody")                        # --by of a name the model does not declare
-    assert R.maker_mcp(spec, "somebody") == R.Maker("an AI agent (undeclared)", "ai")
+    assert R.maker_mcp(spec, "somebody") == R.Maker("an undeclared agent", "ai")
+    assert R.maker_mcp(spec, "somebody").said() == "an undeclared agent (AI)"
     assert R.maker_mcp(spec, "helper").rung == "ai"
 
 
@@ -82,6 +83,19 @@ def test_auto_makes_design_moves_only_and_records_only_what_it_made(proj):
     assert all(s["kind"] == "design" and s["by"] == "ergostat loop-design auto" and s["rung"] == "program" for s in made)
     assert all(s["move"]["op"] in ("tune", "tune-simc", "add-integral", "add-limit", "add-delay", "use-onoff", "remove")
                for s in made)
+    assert all(s["verdict"] == "better" for s in made)       # never a mixed step: only one judged better
+
+
+def test_auto_after_an_integral_makes_only_better_steps(proj):
+    p = project(proj)
+    R.new(p, "t", "queue-short")
+    R.step(p, "t", "tune", ["desk.gain=8"])
+    R.step(p, "t", "dead-time", ["reviewer=15m"])
+    R.step(p, "t", "tune-simc")
+    R.step(p, "t", "add-integral", ["desk"])
+    n = len(R.steps_of(p, "t"))
+    R.auto(p, "t", 3)
+    assert all(s["verdict"] == "better" for s in R.steps_of(p, "t")[n:])
 
 
 def test_the_file_is_rewritten_each_step_and_an_edit_is_recorded_with_its_diff(proj):
@@ -95,6 +109,9 @@ def test_the_file_is_rewritten_each_step_and_an_edit_is_recorded_with_its_diff(p
     assert "edited since step 1" in (R.show(p, "f")["edited"] or "")
     got = R.step(p, "f", "edit")
     assert got["kind"] == "design"
+    with pytest.raises(DesignError, match="nothing to record"):
+        R.step(p, "f", "edit")                              # the file unchanged since: no step
+    assert len(R.steps_of(p, "f")) == 3
     st = R.steps_of(p, "f")
     assert "-    gain: 8" in st[-1]["diff"] or "gain: 8" in st[-1]["diff"]
     # check and the loader never take the folder for a model
@@ -125,8 +142,51 @@ def test_reduce_and_expand_the_backlog_loop(proj):
     with pytest.raises(DesignError):
         R.expand(p, "backlog")                              # nothing left to put back
     b = yaml.safe_load(R.show(p, "backlog")["yaml"].split("\n", 1)[1])["blocks"]
-    assert b["pctl"].get("out") is None and b["lim"]["in"] == "block.pctl" and b["lim"]["max"] == 3
-    assert b["dl"]["in"] == "block.lim" and b["dl"]["out"] == "block.clerk" and b["dl"]["delay"] == "15m"
+    # wired as the model writes it, in its own words
+    assert b["pctl"]["out"] == "block.lim" and b["lim"]["in"] == "block.pctl" and b["lim"]["max"] == 6
+    assert b["lim"]["out"] == "block.dl" and b["dl"]["in"] == "block.lim" and b["dl"]["out"] == "block.clerk"
+    assert b["dl"]["delay"] == "15m"
+    assert b["lim"]["description"] == p.model.spec.blocks["lim"].description
+    st = R.steps_of(p, "backlog")
+    assert "keeps swinging" in st[-1]["scores"]["swings"]["said"]   # the 15-minute wait back: watch it swing
+    assert "keeps swinging" in st[-1]["verdict_said"]
+
+
+def test_expand_is_offered_as_a_candidate_while_parts_are_left_out(proj):
+    p = project(proj)
+    R.new(p, "backlog", "backlog-low", reduce=True)
+    rows = R.next_moves(p, "backlog")["rows"]
+    assert rows[0]["id"] == "expand" and rows[0]["said"].startswith("put back the next part: limited")
+    from ergostat.loopdesign.page import act
+    got = act(p, "backlog", "make", {"id": "backlog|expand"}, "owner")
+    assert got["said"].startswith("put back") and got["n"] == 1
+
+
+def test_back_keeps_the_test_as_it_is_now_and_says_so(proj):
+    p = project(proj)
+    R.new(p, "t", "queue-short")
+    R.step(p, "t", "tune", ["desk.gain=8"])
+    R.step(p, "t", "dead-time", ["reviewer=15m"])
+    with pytest.raises(DesignError, match="loop now"):
+        R.back(p, "t", 1)                                   # step 1's loop is the loop now (only reality changed)
+    R.step(p, "t", "tune", ["desk.gain=3"])
+    got = R.back(p, "t", 1)
+    import yaml
+    d = yaml.safe_load(R.show(p, "t")["yaml"].split("\n", 1)[1])
+    assert d["reality"] == {"reviewer": {"dead-time": "15m"}} and d["blocks"]["desk"]["gain"] == 8
+    assert got["epoch"] == 2 and any("kept from now" in n and "dead-time" in n for n in got["notes"])
+    with pytest.raises(DesignError):
+        R.back(p, "t", got["n"])                            # the design now: nothing to go back to
+
+
+def test_adopt_keeps_the_model_s_own_words(proj):
+    p = project(proj)
+    R.new(p, "t", "queue-short")
+    R.step(p, "t", "tune", ["desk.gain=8"])
+    out = R.adopt_print(p, "t")
+    assert "gain: 8" in out
+    assert "asks for more reviewing the further the queue is over 10" in out
+    assert "the controller: Kp" not in out and "Take from queue" not in out
 
 
 def test_a_block_that_decides_and_acts_stays_one_part(proj):
@@ -173,6 +233,9 @@ def test_the_cli_end_to_end(proj, capsys):
     assert "desk-i" in out and "reality" not in out.split("\n", 2)[2]
     assert main(["-C", d, "loop-design", "step", "tonight", "tune", "desk.gain=1", "--by", "nobody"]) == 2
     assert main(["-C", d, "loop-design", "list"]) == 0
+    capsys.readouterr()
+    assert main(["-C", d, "loop-design", "--json", "show", "tonight"]) == 0    # --json before the verb too
+    assert json.loads(capsys.readouterr().out)["name"] == "tonight"
     assert main(["-C", d, "check"]) in (0, 1)              # the folder never breaks the model
 
 
@@ -188,7 +251,7 @@ def test_an_ai_designs_through_the_mcp_tools(proj, monkeypatch):
     nx = call("loop_design_next", name="ai")
     first = nx["rows"][0]
     got = call("loop_design_step", name="ai", move=first["move"], args=first["args"], why="the best candidate")
-    assert got["by"] == "an AI agent (undeclared) (ai)"
+    assert got["by"] == "an undeclared agent (AI)"
     assert call("loop_design_show", name="ai")["steps"][-1]["rung"] == "ai"
     bad = s.call("loop_design_step", {"name": "ai", "move": "tune", "args": ["desk.gain=lots"]})
     assert bad.get("isError")

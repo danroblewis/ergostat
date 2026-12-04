@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
 import { apiPost, apiSend } from "../lib/api";
 import { ago, clock, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
+import { RefreshPage } from "../state/refresh";
+import { useScope } from "../state/variables";
 import { fill, sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
@@ -223,22 +225,44 @@ const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>
     return apiSend(`loop-design/${encodeURIComponent(name)}/${encodeURIComponent(verb)}`, { id: move.join("|") });
   },
 };
+/** A variable an answer lets go of (its default again), by action set and verb: a loop design gone back to a step shows
+ *  the newest step, which that step now is. */
+const LETS_GO: Record<string, Record<string, string>> = { "loop-design": { back: "version" } };
 const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed",
-  make: "Made a step" };
+  make: "Made a step", back: "Went back" };
 
-/** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; then said in
- *  words, and the panel asks its query again. */
+/** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; while it is
+ *  answered said so; then said in words, and the panel asks its query again (in a declared dashboard every panel
+ *  does: what the write changed shows at once). */
 function Actions({ verbs, id, ctx }: { verbs: string[]; id: string; ctx?: CellContext }) {
   const [said, setSaid] = useState<string | null>(null);
+  const refreshPage = useContext(RefreshPage);
+  const scope = useScope();
+  const [asking, setAsking] = useState<string | null>(null);
+  // (a loop design's rows stay: a move made is offered again from the next step, so its button comes back once the
+  // page has asked again; an Inbox entry answered leaves its list)
+  const again = ctx?.answer === "loop-design";
+  useEffect(() => {
+    if (!again || !said) return;
+    const t = window.setTimeout(() => { setSaid(null); setAsking(null); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [again, said]);
   const set = ctx?.answer ? ACTION_SETS[ctx.answer] : undefined;
   if (said) return <span className="small" data-answered>{said}</span>;
+  if (asking) return <span className="small muted" data-asking>{asking}</span>;
   if (!set) return <span className="muted small" title="draw.answer names no action set">{verbs.join(", ")}</span>;
   return (
     <span className="cell-actions">
       {verbs.map((verb, i) => (
         <button type="button" key={verb} className={i === 0 ? "primary" : undefined} data-answer={verb}
-          onClick={() => set(id, verb).then(() => { setSaid(`${VERB_SAID[verb] || verb} by you`); ctx?.answered?.(); },
-            (x) => setSaid(`Not answered: ${x.message}`))}>
+          onClick={(e) => {
+            e.stopPropagation();                    // (a button in a row: never also the row's own click)
+            setAsking(verb === "make" ? "Trying it and recording the step..." : `${verb.charAt(0).toUpperCase() + verb.slice(1)}...`);
+            set(id, verb).then(() => { setSaid(`${VERB_SAID[verb] || verb} by you`); ctx?.answered?.(); refreshPage?.();
+              const v = LETS_GO[ctx?.answer || ""]?.[verb];
+              if (v) scope.set(v, null); },
+              (x) => setSaid(`Not answered: ${x.message}`));
+          }}>
           {verb.charAt(0).toUpperCase() + verb.slice(1)}
         </button>
       ))}
@@ -414,7 +438,7 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
       const xs = parsed(v);
       const verbs = (Array.isArray(xs) ? xs : String(xs).split(",")).map((x: unknown) => String(x).trim()).filter(Boolean);
       const id = row[c.id || "id"];
-      return verbs.length && id != null ? <Actions verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
+      return verbs.length && id != null ? <Actions key={String(id)} verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
     }
     case "number": return typeof v === "number" ? inUnit(v, unitOf(c, row)) : String(v);
     case "duration": return dur(Number(v));
