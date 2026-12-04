@@ -228,6 +228,31 @@ def folded_level(p, spec: Spec, q: dict, grid: Grid) -> tuple[list[float | None]
     return [float(n0) + c.upto(edges[i + 1]) for i in range(grid.n)], edges[1:], float(n0)
 
 
+def _unread_family(p, sensors, g: Grid) -> tuple[str, str] | None:
+    """The family of events a part counts (``unexplained.family_of``) when its sensor has no reading in the grid yet
+    (a change adds it): read from the event record instead."""
+    from .unexplained import family_of
+    for s in sensors:
+        fam = family_of(s)
+        if fam is not None and not p.measurements.first(s.series, g.since, g.until):
+            return fam
+    return None
+
+
+def _family_level(p, stock, g: Grid):
+    """A stock counting a family's events, unread yet: the events since the grid's start, at each bucket's end."""
+    fam = _unread_family(p, list(stock.sensors.values()), g)
+    if fam is None:
+        return None
+    src, typ = fam
+    ts = sorted(float(e["time"]) for e in p.events.query(n=None, type=typ, source=src, since=g.since, until=g.until)
+                if e.get("type") == typ)
+    from bisect import bisect_right
+    edges = g.edges()
+    vals = [float(bisect_right(ts, edges[i + 1])) for i in range(g.n)]
+    return vals, [edges[i + 1] for i in range(g.n)]
+
+
 def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset = frozenset()) -> Data:
     """The record on ``grid``, for the model as it is (or ``spec``: a change being tried). ``fold``: stocks counting
     a projection's items that no sampler has read in the grid (a change adds them), read from the event record
@@ -248,6 +273,12 @@ def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset
             got = p.measurements.first(s.series, g.since, g.until)
             if got and (first is None or got[0] < first[0]):
                 first = got
+        if kind == "stock" and all(v is None for v in vals):
+            got = _family_level(p, spec.stocks[name], g)
+            if got is not None:                             # a family's events counted (modelling3's records):
+                d.values[ref], d.at[ref], d.how[ref] = got[0], got[1], "its events counted from the record"
+                d.started[ref] = (g.since, 0.0)             # (from the grid's start: a change adds it, unread yet)
+                continue
         if kind == "stock" and name in fold and all(v is None for v in vals):
             got = next((x for s in spec.stocks[name].sensors.values() if s.items
                         for x in [folded_level(p, spec, s.items, g)] if x), None)
@@ -280,6 +311,11 @@ def measured(p, grid: Grid, spec: Spec | None = None, fold: set[str] | frozenset
             moves = [(e["time"], float(e["data"].get("amount", 1) or 0)) for v in valves[name]
                      for e in p.events.query(n=None, type="valve.opened", item=v, since=g.since, until=g.until)]
             how = f"opened by {', '.join(valves[name])}, as it opened"
+        elif _unread_family(p, sensors, g) is not None:     # a family's events, unread yet: counted as they came
+            src, typ = _unread_family(p, sensors, g)
+            moves = [(float(e["time"]), 1.0) for e in p.events.query(n=None, type=typ, source=src, since=g.since,
+                                                                     until=g.until) if e.get("type") == typ]
+            how = f"its {typ} events from {src}, counted as they came"
         elif ch:
             moves = _changes(p, spec, name, ch["what"], g.since, g.until)
             how = "its stock's own changes, as they were read"

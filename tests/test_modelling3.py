@@ -549,3 +549,31 @@ def test_what_the_model_reads_as_records_or_readings_is_explained(tmp_path):
     adapt = next(n for n, b in spec.blocks.items() if b.type == "integral")    # (the template's validate-batch adapt)
     step = {"type": "setting.stepped", "source": adapt, "data": {"value": 7}}
     assert ux.own(step, spec) and not ux.own(step) and not ux.own({**step, "source": "someone"}, spec)
+
+
+def test_a_counted_family_unread_yet_is_read_from_the_record_for_the_judge(tmp_path):
+    """A records draft's stock and flow (PromQL over ergostat_events_total, no reading until written) are read from the
+    event record while the judge tries the change: the stock the family's events since the window's start, the flow
+    the events as they came; so its replay can beat persistence."""
+    import time as _t
+    from ergostat.numbers import observe as ob
+    p = project(tmp_path, textwrap.dedent("""\
+        stocks:
+          lb-access-recorded:
+            unit: records
+            cumulative: true
+            sensor: {query: {source: promql, promql: 'sum(ergostat_events_total{source="lb-feed",type="lb.access"})'}}
+        flows:
+          lb-access:
+            to: lb-access-recorded
+            sensor: {query: {source: promql, promql: 'sum(increase(ergostat_events_total{source="lb-feed",type="lb.access"}[1h]))'}}
+        """))
+    now = _t.time()
+    evs = [e for e in _logs(t0=now - 1800, n=200) if e["source"] == "lb-feed"]
+    p.events.add_many([{"type": e["type"], "source": e["source"], "data": e["data"], "at": e["time"], "id": e["id"]}
+                       for e in evs])
+    d = ob.measured(p, ob.Grid(now - 1800, now, 30))
+    lv = d.values["stock.lb-access-recorded"]
+    assert lv[-1] == 200 and lv == sorted(lv) and lv[0] < 20, lv
+    assert d.how["flow.lb-access"].startswith("its lb.access events")
+    assert d.counted["flow.lb-access"].between(now - 1801, now) == 200

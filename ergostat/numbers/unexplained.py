@@ -138,6 +138,22 @@ def read_as(spec) -> tuple[frozenset, frozenset]:
     return out
 
 
+def family_of(sensor) -> tuple[str, str] | None:
+    """The family a sensor counts, when its PromQL reads ``ergostat_events_total`` for one source and type (a records
+    or readings part modelling3 drafted): ``(source, type)``, else None."""
+    q = getattr(sensor, "query", None) or {}
+    if not isinstance(q, dict) or q.get("source") not in ("promql", "ergostat") or not q.get("promql"):
+        return None
+    got = None
+    for name, body in _SELECTOR.findall(str(q["promql"])):
+        labels = dict(_MATCH.findall(body))
+        if not (name == EVENTS_TOTAL or labels.get("__name__") == EVENTS_TOTAL) or not labels.get("source") \
+                or not labels.get("type") or (got and got != (labels["source"], labels["type"])):
+            return None
+        got = (labels["source"], labels["type"])
+    return got
+
+
 def measurement(e: dict) -> bool:
     """An event that carries a measurement: a number (or a quantity written with its unit, ``1205m``, ``365466Ki``)
     somewhere in its data."""
