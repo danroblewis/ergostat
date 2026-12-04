@@ -128,6 +128,9 @@ def cmd_run(a) -> int:
         rec = case.recording(d / "recording.jsonl", minutes, a.seed, start) if not a.recording else Path(a.recording)
         argv += ["--replay", str(rec), "--seed", str(a.seed), "--for", f"{int(minutes * 60)}s"]
         argv += ["--fast"] if a.replay_speed is None else ["--speed", str(a.replay_speed)]
+        if a.serial:
+            argv += ["--serial"]
+        meta["serial"] = bool(a.serial)
         meta["recording"] = str(rec)
         meta["sources"] = sorted({json.loads(x).get("source") or "replay" for x in open(rec) if x.strip()})
     def _term(*_):
@@ -230,6 +233,8 @@ def main(argv=None) -> int:
     r.add_argument("--speed", type=float, help="the stream's simulated seconds a real second (live)")
     r.add_argument("--replay-speed", type=float, help="with --replay: X simulated seconds a second instead of --fast")
     r.add_argument("--recording", help="with --replay: this recording instead of one made from the case")
+    r.add_argument("--serial", action="store_true", help="with --replay: one child process at a time, in a fixed "
+                                                         "order (ergostat run --serial): the same record each time")
     r.add_argument("--seed", type=int, default=1)
     r.add_argument("--dir", help="the run's folder (default runs/CASE-MODE-STAMP)")
     r.add_argument("--rows", help=f"append the scored row here (default {ROWS})")

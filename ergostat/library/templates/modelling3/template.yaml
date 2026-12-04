@@ -93,10 +93,10 @@ params:
     description: the newest events of the record the structure finder reads, at most (never the whole record)
   search:
     type: number
-    default: 60
+    default: 10000
     min: 0
-    max: 600
-    description: 'the joint structure search''s budget each time the structure finder runs, in seconds of wall time (it stops at it; 0: stage 1''s inference alone, no search): it improves the projections, stocks, flows and loops together by one score, and proposes what it changed'
+    max: 1000000
+    description: 'the joint structure search''s budget each time the structure finder runs, in units of its work, never seconds (a system scored is a unit; the layers of a projection set built, a unit for each ten events of the record it reads), so a pass stops at the same move whatever the machine''s load; ten minutes of wall time a ceiling only; 0: stage 1''s inference alone, no search. It improves the projections, stocks, flows and loops together by one score, and proposes what it changed'
   churn:
     type: number
     default: 20

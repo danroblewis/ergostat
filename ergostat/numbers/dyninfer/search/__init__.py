@@ -48,15 +48,18 @@ from .changes import proposals
 __all__ = ["improve", "proposals", "search", "realise", "moves", "projections", "proposers", "schedule", "system"]
 
 
-def search(events: list[dict], projections_: list[dict], cut: float | None = None, budget_s: float | None = 60.0,
-           mode: str = "anneal", seed: int = 0, declared=(), log=None, challengers: bool = True,
-           temperature: float = schedule.T0) -> dict:
-    """The search alone, on the events up to ``cut`` (its moves judged on their newest ``system.HOLD_OUT``):
-    ``{"changes", "score", "start", "steps", "history", "branches", "challengers", "mode", "seconds", "context"}``."""
+def search(events: list[dict], projections_: list[dict], cut: float | None = None,
+           budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
+           challengers: bool = True, temperature: float = schedule.T0, work: float | None = schedule.WORK) -> dict:
+    """The search alone, on the events up to ``cut`` (its moves judged on their newest ``system.HOLD_OUT``), within
+    ``work`` units of work (``schedule.Budget``; None: no bound but ``budget_s``) and ``budget_s`` seconds of wall time
+    (a ceiling): ``{"changes", "score", "start", "steps", "history", "branches", "challengers", "mode", "seconds",
+    "work", "stopped", "context"}``."""
     say = log or (lambda *a: None)
     t0 = time.perf_counter()
-    budget = schedule.Budget(budget_s)
+    budget = schedule.Budget(budget_s, work)
     ctx = system.Context(events, projections_, cut, declared=declared)
+    budget.ctx = ctx
     if mode == "population":
         # (the population's seeds: the moves that pay alone on the start, judged once)
         first = schedule.Anneal(ctx, temperature=0.0, seed=seed, budget=budget, max_steps=1, log=say)
@@ -76,7 +79,8 @@ def search(events: list[dict], projections_: list[dict], cut: float | None = Non
         got["challengers"] = ch["challengers"]
         if ch["winner"]:
             got.update(changes=ch["changes"], score=ch["score"], winner=ch["winner"])
-    got.update(mode=mode, seconds=round(time.perf_counter() - t0, 3), context=ctx)
+    got.update(mode=mode, seconds=round(time.perf_counter() - t0, 3), context=ctx, work=round(ctx.stats["work"], 1),
+               stopped=budget.why())
     # (the loops the search judged, carried into the model made over the whole record)
     got["pinned"] = moves.PinLoops.of(ctx.system(got["changes"]), ctx.system([]))
     return got
@@ -108,14 +112,14 @@ def unsaid(c, projections_: list[dict]) -> bool:
     return p is not None and not projections.is_spec(p)
 
 
-def improve(events: list[dict], projections_: list[dict], cut: float | None = None, budget_s: float | None = 60.0,
-            mode: str = "anneal", seed: int = 0, declared=(), log=None, challengers: bool = True,
-            sayable: bool = False) -> dict:
+def improve(events: list[dict], projections_: list[dict], cut: float | None = None,
+            budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
+            challengers: bool = True, sayable: bool = False, work: float | None = schedule.WORK) -> dict:
     """The improved system over ``events`` (learnt up to ``cut``) as a dyninfer model, with ``model["search"]``.
     ``sayable``: realised with only the changes the model can say (``unsaid`` left out, and said in
     ``model["search"]["unsaid"]``), as a model drafted from it must be."""
     got = search(events, projections_, cut, budget_s=budget_s, mode=mode, seed=seed, declared=declared, log=log,
-                 challengers=challengers)
+                 challengers=challengers, work=work)
     if sayable and any(unsaid(c, projections_) for c in got["changes"]):
         ctx_ = got["context"]
         got["unsaid"] = [c.label() for c in got["changes"] if unsaid(c, projections_)]

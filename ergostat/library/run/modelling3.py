@@ -92,7 +92,10 @@ def due(p, regrow: float) -> int:
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
 
 
-SEARCH_S = 60.0             # the joint structure search's budget a pass (s of wall time; at most this, then it stops)
+SEARCH_WORK = 10_000.0      # the joint structure search's budget a pass, in its units of work (``schedule.Budget``:
+                            # a system scored one, a projection set built one for each ten events), never seconds, so
+                            # a pass makes the same model whatever the host's load; SEARCH_CAP_S of wall time a ceiling
+SEARCH_CAP_S = 600.0
 
 
 def declared(spec) -> list[str]:
@@ -103,9 +106,10 @@ def declared(spec) -> list[str]:
     return sorted(n for n in dd.every_projection(spec) if n not in inferred)
 
 
-def infer(p, spec, most: int, budget: float = SEARCH_S, evs: list[dict] | None = None):
+def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | None = None):
     """The model of the newest ``most`` events over the model's projections: the joint structure search's
-    (``dyninfer.search.improve``, at most ``budget`` seconds, the owner's declared projections never changed) and its
+    (``dyninfer.search.improve``, at most ``budget`` units of its work, ``SEARCH_CAP_S`` seconds a ceiling, the owner's
+    declared projections never changed) and its
     proposals (``search.proposals``); with no budget, or when the search fails, stage 1's (``dyninfer.infer``) and no
     proposals. ``(model or None, events, proposals or None)``."""
     from ...numbers import dyndraft as dd
@@ -119,7 +123,8 @@ def infer(p, spec, most: int, budget: float = SEARCH_S, evs: list[dict] | None =
     if budget and budget > 0:
         try:
             from ...numbers.dyninfer import search
-            m = search.improve(evs, projs, cut, budget_s=budget, declared=declared(spec), sayable=True)
+            m = search.improve(evs, projs, cut, work=budget, budget_s=SEARCH_CAP_S, declared=declared(spec),
+                               sayable=True)
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
@@ -195,7 +200,7 @@ def verdicts(p) -> dict:
     return out
 
 
-def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
+def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
     """The structure finder (see the module's words): what the joint structure search found, each draft said as an
     object."""
     from ...numbers import dyndraft as dd
@@ -214,7 +219,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     if props is not None:
         sr = m.get("search") or {}
         summ["search"] = {"saved": sr.get("saved"), "changes": len(props.get("changes") or []),
-                          "projections": len(props.get("projections") or []), "seconds": sr.get("seconds")}
+                          "projections": len(props.get("projections") or []), "seconds": sr.get("seconds"),
+                          "work": sr.get("work"), "stopped": sr.get("stopped")}
     last["summary"] = summ
     if props is None:
         found = dd.drafts(m, spec)
@@ -266,7 +272,9 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_S) -> dict:
     note(f"dynamics: {'the search' if sr else 'dyninfer'} over {len(evs)} events: {summ['stocks']} stocks, "
          f"{summ['flows']} flows, {summ['loops']} loops ({summ['cascades']} in cascades), {summ['dormant']} dormant; "
          f"{summ['bits']} bits" + (f"; the search took {sr['changes']} changes ({sr['projections']} projections), "
-                                    f"{sr['saved']} bits saved, in {sr['seconds']}s" if sr else ""))
+                                    f"{sr['saved']} bits saved, in {sr['seconds']}s, {sr.get('work')} of its work"
+                                    + (f" (stopped at its {sr['stopped']} budget)" if sr.get("stopped") else
+                                       " (converged)") if sr else ""))
     out["seconds"] = round(time.perf_counter() - t, 2)
     return out
 
@@ -434,8 +442,9 @@ def main(argv: list[str]) -> int:
         ap.add_argument("command", choices=mine)
         ap.add_argument("--events", type=int, default=50_000)
         ap.add_argument("--regrow", type=float, default=1.25)
-        ap.add_argument("--search", type=float, default=SEARCH_S,
-                        help="the joint structure search's budget a pass, in seconds (0: stage 1's inference alone)")
+        ap.add_argument("--search", type=float, default=SEARCH_WORK,
+                        help="the joint structure search's budget a pass, in its units of work (0: stage 1's "
+                             "inference alone)")
         a = ap.parse_args(argv)
         with own_state():
             p = project()
@@ -444,7 +453,7 @@ def main(argv: list[str]) -> int:
             elif a.command == "follow":
                 print(follow(p))
             elif a.command == "dynamics":
-                got = find(p, max(1000, min(a.events, 500_000)), a.regrow, max(0.0, min(a.search, 600.0)))
+                got = find(p, max(1000, min(a.events, 500_000)), a.regrow, max(0.0, min(a.search, 1_000_000.0)))
                 note("dynamics: " + ", ".join(f"{k} {v}" for k, v in got.items()))
             else:
                 got = propose(p)

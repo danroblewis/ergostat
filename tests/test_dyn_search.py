@@ -184,3 +184,39 @@ def test_per_object_aggregated(data):
     assert ctx.score(m1) < s0 - sr.schedule.EPS * agg[0].price()
     assert len([s for s in m1["stocks"] if s.startswith("agents:")]) < len([s for s in m0["stocks"]
                                                                             if s.startswith("agents:")])
+
+
+def test_search_budget_is_work_not_wall_time(data, monkeypatch):
+    """A pass is bounded by its work (systems scored, projection sets built), never by the host's speed: on a clock
+    that runs a hundred times slower the search judges the same moves and ends at the same system (a replay's model
+    does not depend on how busy the machine was); a small budget stops it, and says so."""
+    from ergostat.numbers.dyninfer.search import schedule
+    _, events, cut_i = _case(data, "workqueue", 202)
+    projs = methods.modelling2(events[:cut_i + 1], events)
+    cut = float(events[cut_i]["time"])
+    a = sr.search(events, projs, cut, work=400, budget_s=None, challengers=False)
+    assert a["stopped"] == "work" and 400 <= a["work"] < 400 + len(events), (a["stopped"], a["work"])
+    real = schedule.time.perf_counter
+    ticks = {"n": 0}
+
+    def slow():                                     # (each reading a second later than the last: a loaded host)
+        ticks["n"] += 1
+        return real() + ticks["n"]
+    monkeypatch.setattr(schedule.time, "perf_counter", slow)
+    b = sr.search(events, projs, cut, work=400, budget_s=None, challengers=False)
+    assert [h["move"] for h in a["history"]] == [h["move"] for h in b["history"]]
+    assert [c.label() for c in a["changes"]] == [c.label() for c in b["changes"]]
+    assert sr.search(events, projs, cut, work=None, budget_s=None, challengers=False)["stopped"] is None
+
+
+def test_challenger_roots_change_the_projections(data, monkeypatch):
+    """A challenger whose root leaves the projections as they are is the current system again: never improved nor
+    judged as one."""
+    from ergostat.numbers.dyninfer.search import schedule
+    ctx, projs = _ctx(data, "farm", 101)
+    p0 = projs[0]["name"]
+    same = mv.Rekey(target=p0, spec={"name": "same", "key": {"no/such": "data.nothing"}})
+    monkeypatch.setattr(schedule.pr, "keys", lambda m, c, p: [same])
+    monkeypatch.setattr(mv.Rekey, "apply_projections", lambda self, projs_, ctx_: None)
+    got = schedule.challenge(ctx, [], ctx.score(ctx.system([])), schedule.Budget(None))
+    assert got["challengers"] == [] and got["winner"] is None

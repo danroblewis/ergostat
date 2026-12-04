@@ -346,10 +346,11 @@ def test_the_structure_finder_drafts_what_the_joint_search_realised(tmp_path):
     p = project(tmp_path, JOBS)
     _recorded(p, farm(days=1.0))
     with m3.own_state():
-        got = m3.find(p, 50_000, 1.25, budget=20)
+        got = m3.find(p, 50_000, 1.25, budget=2000)
         drafts, last = m3._read(p)
     assert got["found"] >= 1, got
-    assert "search" in last["summary"] and last["summary"]["search"]["seconds"] <= 60, last["summary"]
+    sr = last["summary"].get("search") or {}
+    assert sr.get("work") is not None and (sr["work"] <= 2000 or sr["stopped"] == "work"), last["summary"]
     assert any(d["what"] == "stocks" and d["state"] == "found" for d in drafts.values()), drafts
     assert m3.declared(p.model.spec) == ["job"]                       # declared: the search never changes it
 

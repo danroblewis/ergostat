@@ -27,6 +27,9 @@ from . import projections as pj
 
 HOLD_OUT = 0.3           # the newest share of the training record's span the search holds out to judge its moves
 MATERIALISED = 48        # projection sets kept built
+BUILD_EVENTS = 10        # a projection set's layers built cost a unit of work for each this many training events (a
+                         # system scored costs one: measured on aws-sim's record, a build reads every event and costs
+                         # about what a hundred scores do on a thousand of them, five hundred on four thousand)
 
 
 class Context:
@@ -61,7 +64,7 @@ class Context:
         self.scorer = bt.Scorer(rec0, self.step, b_loop=bt.B_LOOP if b_loop is None else b_loop)
         self._built: dict = {}
         self._series: dict | None = None
-        self.stats = {"materialised": 0, "scored": 0}
+        self.stats = {"materialised": 0, "scored": 0, "work": 0.0}
 
     # --- projections
 
@@ -103,6 +106,7 @@ class Context:
                 self._built.pop(next(iter(self._built)))
             self._built[sig] = got
             self.stats["materialised"] += 1
+            self.stats["work"] += max(1.0, len(self.train) / BUILD_EVENTS)
         return got
 
     def system(self, changes: list) -> dict:
@@ -120,6 +124,7 @@ class Context:
 
     def score(self, m: dict) -> float:
         self.stats["scored"] += 1
+        self.stats["work"] += 1.0
         return self.scorer.score(m, use_cache=True)["total"]
 
     def detail(self, m: dict) -> dict:

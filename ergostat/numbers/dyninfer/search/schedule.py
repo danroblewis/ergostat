@@ -41,16 +41,40 @@ PER_STEP_BUILT = 12     # ... of them projection changes at most (each builds th
 CHALLENGE_STEPS = 6     # steps a challenger is improved before it is compared whole
 
 
+WORK = 10_000           # the search's work a pass (``Budget``): units of ``Context.stats["work"]``
+CAP_S = 600.0           # its safety ceiling in seconds of wall time (never meant to bind: the work stops it first)
+
+
 class Budget:
-    def __init__(self, seconds: float | None):
+    """What a search may spend: ``work`` units of the context's work (``system.Context``: a system scored is a unit, a
+    projection set's layers built are a unit for each ``system.BUILD_EVENTS`` events of the training record, so the
+    budget scales with the record and costs about the same CPU whatever its size), or ``seconds`` of wall time, a
+    ceiling only. Counted in work, a pass stops at the same move whatever the machine's load: the same record, code
+    and seed make the same search (a replay's model does not depend on how busy the host was)."""
+
+    def __init__(self, seconds: float | None = None, work: float | None = None, ctx=None):
         self.t0 = time.perf_counter()
         self.seconds = seconds
+        self.work = work
+        self.ctx = ctx
+
+    def spent(self) -> float:
+        return float((self.ctx.stats.get("work") or 0.0) if self.ctx is not None else 0.0)
 
     def left(self) -> float:
-        return math.inf if self.seconds is None else self.seconds - (time.perf_counter() - self.t0)
+        wall = math.inf if self.seconds is None else self.seconds - (time.perf_counter() - self.t0)
+        return wall if self.work is None or self.ctx is None else min(wall, self.work - self.spent())
 
     def out(self) -> bool:
         return self.left() <= 0
+
+    def why(self) -> str | None:
+        """What stopped it: ``work``, ``seconds``, or None (still within both)."""
+        if self.work is not None and self.ctx is not None and self.spent() >= self.work:
+            return "work"
+        if self.seconds is not None and time.perf_counter() - self.t0 >= self.seconds:
+            return "seconds"
+        return None
 
 
 class Anneal:
@@ -187,7 +211,10 @@ def challenge(ctx, cur: list, s_cur: float, budget: Budget, seed: int = 0, log=N
     its events name), improved a few steps, compared whole. Returns the winner's ``{changes, score, challengers}``."""
     say = log or (lambda *a: None)
     m = ctx.system([])
-    roots = [c for c in pr.keys(m, ctx, ctx.projections([])) if isinstance(c, mv.Rekey)]
+    base = ctx.projections([])
+    # (a root that leaves the projections as they are is the current system again, improved the same way: never a
+    # challenger; aws-sim's 74 re-keys of a projection keyed already were each judged whole, three quarters of a pass)
+    roots = [c for c in pr.keys(m, ctx, base) if isinstance(c, mv.Rekey) and ctx.projections([c]) != base]
     tried = []
     best = (s_cur, cur, None, s_cur + written(cur))
     for c in roots:
