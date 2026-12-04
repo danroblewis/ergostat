@@ -305,8 +305,9 @@ class Explainer:
                 ds.append(f"{f}" + (f" (set by {setter.name}, {setter.type})" if setter else
                                     f" (declared {s.flows[f].rate:g}/h)" if s.flows[f].rate is not None else " (unmeasured)"))
             lines.append("  Disturbances: " + ", ".join(ds) + ".")
-        on = [f"{what.kind}.{what.name}", *lp.through, *(f"flow.{f}" for f in lp.disturbances),
-              *(f"{r.kind}.{r.name}" for f in lp.disturbances for r in s.flows[f].driven_by),
+        moved = [*lp.disturbances, *lp.others]                 # (another loop's valve, a remote's among them: Loop.others)
+        on = [f"{what.kind}.{what.name}", *lp.through, *(f"flow.{f}" for f in moved),
+              *(f"{r.kind}.{r.name}" for f in moved for r in s.flows[f].driven_by),
               *(f"{r.kind}.{r.name}" for c in dict.fromkeys(lp.controllers + lp.actuators) for r in s.blocks[c].inputs.values())]
         crossing = self.crosses(list(dict.fromkeys(on)))
         if crossing:
