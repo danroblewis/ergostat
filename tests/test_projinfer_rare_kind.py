@@ -239,3 +239,30 @@ def farm(secs: float, seed: int = 1) -> tuple[list[dict], int]:
             next_price += 120.0
         t += 1.0
     return out, len(rendering)
+
+
+def test_a_rare_kind_whose_change_the_model_superseded_is_proposed_again(tmp_path, monkeypatch):
+    """The model moved before the healer's change was written (another change written first): superseded, it drops out
+    of the queue as if never made. The healer reads it so (not waiting on it for good) and proposes the kind again."""
+    from ergostat.library.run import modelling2 as m2
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import proposals as pr
+    monkeypatch.setattr(im.Evidence, "check", lambda self, ev: f"cited: {ev}")      # (what is tested is the healer)
+    monkeypatch.setattr(im.Evidence, "supports", lambda self, ev, *a, **k: None)
+    (tmp_path / "ergostat.yaml").write_text("name: t\nuses:\n  modelling:\n    use: modelling2\n    with: {accept: all}\n"
+                                            "projections:\n  run:\n" + textwrap.indent(RUN, "    "))
+    p = Project(mdl.load(tmp_path))
+    raw = {"kind": "structure", "parts": ["items.run"], "title": "projection run healed (new-kind)",
+           "edit": {"file": "ergostat.yaml", "replace": "    description: runs\n", "with": "    description: ci runs\n"},
+           "reasons": [{"says": "a kind of event of its objects", "evidence": "https://example.org/note"}]}
+    got = im.submit(p, "drift-checker", raw)
+    assert got["status"] == "proposed", got
+    pr.event(p, got["id"], "superseded", {"why": "the model changed since it was made"})
+    fam = ["ci", "run.crashed"]
+    x = {"name": "run", "item": "run-1", "healing": {"change": got["id"], "what": "new-kind", "kind": "additive",
+                                                      "why": "w", "families": [fam]},
+         "kin_tried": {"ci\x1frun.crashed": 6, "ci\x1faudit.note": 3}}
+    assert m2._follow(p, x, {}, pr.stored(p), {"healed": 0}) is True
+    assert x["healing"]["change"] is None and x["healing"]["refused"] == "superseded"
+    assert x["kin_tried"] == {"ci\x1faudit.note": 3}          # (its family free to be proposed again at once)
+    assert m2._follow(p, x, {}, pr.stored(p), {"healed": 0}) is False

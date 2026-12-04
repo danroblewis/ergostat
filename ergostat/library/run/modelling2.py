@@ -1358,6 +1358,8 @@ def _follow(p, x: dict, mem: dict, changes: dict, out: dict, path=None) -> bool:
     if not hg.get("change"):
         return False
     s = (changes.get(hg["change"]) or {}).get("state")      # a repair with the judge: followed
+    if s is None:                                     # (superseded, the model moved before it was written: not in
+        s = (pr.changes(p).get(hg["change"]) or (None, None))[0]   # the queue, as if never made: made again)
     if s in ("accepted", "verified"):
         put(p, CANDIDATE, x["item"], "healed", {"what": hg["what"], "kind": hg["kind"], "why": hg["why"],
                                                 "change": pr.item_of(hg["change"]),
@@ -1381,6 +1383,9 @@ def _follow(p, x: dict, mem: dict, changes: dict, out: dict, path=None) -> bool:
         out["healed"] += 1
     elif s in ("failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed"):
         x["healing"] = {**hg, "change": None, "refused": s}
+        if s == "superseded" and x.get("kin_tried"):     # (not turned away on its merits: a rare kind proposed again)
+            x["kin_tried"] = {k: v for k, v in x["kin_tried"].items()
+                              if k.split("\x1f", 1) not in [[str(a), str(b)] for a, b in hg.get("families") or []]}
     return True
 
 
