@@ -74,28 +74,36 @@ stand-in (about 15 s live). Then open:
 `loop-designs/` the designs: delete both (and the `ERGOSTAT_HOME` folder) to play again from the start; with
 `loop-designs/` kept, the designer finds its design already there and goes on from it. Stop with Ctrl-C.
 
-## The live run (2026-12-04, haiku, on the earlier world)
+## The live run (2026-12-04, haiku, the world at the model's rates, the prompt as it is)
 
-(This run was on the example's first world, whose arrivals and reviewers did not match what the model declared; the
-world now runs at the model's declared rates, and the designer no longer asks in the Inbox. The run is kept for what
-the live session did.)
+Run twice from a fresh copy, each in its own `ERGOSTAT_HOME` with its own VictoriaMetrics, Claude Code's
+`CLAUDE_CONFIG_DIR` an empty folder holding only a copy of the login (`.credentials.json`), so nothing was written
+under `~/.claude`. Both went the same way; the second, on the commit that holds only goals off past their on-delay:
 
-The queue went off at 11.97; `goal.delayed` 24 s later (`missed for 24s, past its on-delay of 20s`); the designer's
-session took the goal (*took ergostat.goal/queue-short (new to it)*) and in one turn (13 s, **$0.0045**):
+The queue started at 14 and the goal went off at once; `goal.delayed` came 25 s later (*missed for 25s, past its
+on-delay of 20s*). The designer's session took the goal and, in **one turn of 17 s, $0.0048** (the first run: 15 s,
+$0.0052), made its design:
 
 ```
-→ loop_design_new {"name": "queue-short-1204", "goal": "queue-short", "reduce": true}   (nothing to expand: no limit, no delay)
-→ loop_design_next {"name": "queue-short-1204"}
-AI: The baseline misses 85% of the test. The feedforward from arrivals scores best, but the instructions say to prefer
-    feedback moves, so I'll start with integral action on the desk.
-→ loop_design_step {"move": "add-integral", "args": ["desk"], "why": "..."}     better: missed 85% → 22%; settles within its band
-AI: Step 1 is better than the model's loop: missed share fell from 85% to 22%, and the offset is gone. Its command
-    effort rose from 27.7 to 57.1, which I'm noting for the owner.
+→ loop_design_new {"name": "queue-short-1204", "goal": "queue-short", "reduce": true}
+  step 0: the model's loop: misses 100% of the test (the proportional desk's offset, 6 items over its ceiling)
+→ loop_design_next     (every move tried on the test)
+→ loop_design_step add-integral desk      mixed: missed 64%, but keeps swinging
+  why: "the feedback moves tried so far do not beat it, and integral action is the feedback move that cuts the
+        missed share most (to 64%), so I take it first before the arrivals feedforward, which needs a measurement."
+→ loop_design_step add-feedforward arrivals    better: missed 1%; holds through the load; never leaves its band
 ```
 
-It left the goal waiting on the owner and asked in the Inbox (it now says this as its goal's *done*, asking nothing): *Design queue-short-1204, step 1 (add-integral desk,
-integral time 20m) misses 22% of the test instead of 85%; yours to adopt or not. I did not change anything in the
-model or the world.* The model's file was unchanged.
+It ended with its goal *done*: *Design queue-short-1204 step 2 is better than the model's loop: it misses 1% of the
+test instead of 100%, and it settles within its band with no swings. [...] The design is on the loop-design page,
+yours to adopt or not; I have not adopted it.* The Inbox: *nothing waits on you*; nothing refused; the model's file
+unchanged; every step *by designer-ai (ai)*. The loop-design page, the goal's *Its loop designs* and the agent's *Its
+runs* (woken by `goal.delayed`, the goal it held, $0.0048) drew it with no page error. All told, the two runs and a
+login check cost **$0.0115**.
+
+The first run found one fault, fixed since: the stock's residual was opened twice as a finding at the first look
+(two `ergostat.finding.opened` a millisecond apart). On the earlier world (the run of round 3), the same prompt took
+add-integral alone (85% to 22%, 13 s, $0.0045).
 
 `tests/test_resident_designer.py`: `check`; the drafting tools served (and no other kind refused); the whole chain
 with the stand-in, by the engine (goal.delayed → the session → step 0 from the model's loop, its sensor the model's →
