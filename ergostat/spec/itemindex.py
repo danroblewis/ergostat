@@ -40,6 +40,12 @@ folds only what is newer than it.
   were folded in each minute, and its remainder's (the events it reads that no kind of event takes: ev 0), kept when
   events are taken out: a projection's events over time read only its window's
   minutes (``itemstats.py``), never the record.
+- ``shared_events``: per minute, per source (its block: the source up to its first ``/``) and per set of projections
+  that folded them, how many events (none: the events no projection folds), kept as the fold routes each event, never
+  found later by a scan: how many events two systems' projections both fold, and what one system's blocks send that
+  only another's projections take, are reads of the window's minutes (``shared_counts``; docs/proposals/model-algebra.md
+  10.3, 10.5, D15). One row added to per event at most, whatever the number of projections taking it; kept when
+  events are taken out, as ``kind_events``.
 - ``event_counts`` and ``carried``, for the item metrics (``itemmetrics.py``): how many events of each type and
   source were recorded in each minute (every event, about an item or not, but transcript lines and roll-up
   snapshots; kept when events are taken out), and what the items a prune forgot had counted.
@@ -96,7 +102,7 @@ from .runitems import RUN
 
 ANY = object()                   # moved(): a move from any state (the default), not only from one
 
-VERSION = 24                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
+VERSION = 25                # of the index's layout: a different one is rebuilt (4: items.text; 5: the @about links;
 #                             6: the numbers, or what the status reads, on the two branches that each took 6;
 #                             7: both; 8: records.last, latest, ticks, each item's fields touched, or event_counts
 #                             and carried for the item metrics (itemmetrics.py), on the two branches that each took 8;
@@ -111,7 +117,8 @@ VERSION = 24                # of the index's layout: a different one is rebuilt 
 #                             state's entries and closed stays in log-spaced buckets, folded as moves are;
 #                             22: ladder.* kept in marks, each role's ladder events read from there; 23: links from
 #                             events (from:) with their facts, and each association's counts, link_ends and link_counts;
-#                             24: moves.back, the state a move out of a lease's hold was taken from)
+#                             24: moves.back, the state a move out of a lease's hold was taken from;
+#                             25: shared_events, each minute's events by source and the projections that folded them)
 REMAINDER = 0               # kind_events' ev of a projection's remainder: read, no kind of event takes it (no name)
 REMAINDER_WORDS = "(the remainder)"
 ABOUT = "@about"            # the links of an item to the parts of the model it is about (never a relation's name)
@@ -158,6 +165,8 @@ create table if not exists emits (n integer primary key autoincrement, projectio
 create table if not exists item_events (rid integer, seq integer, ev text, primary key (rid, seq)) without rowid;
 create index if not exists item_events_seq on item_events(seq);
 create table if not exists run_links (item text, run text, t real, primary key (item, run)) without rowid;
+create table if not exists shared_events (at real, src text, projs text, n integer,
+    primary key (at, src, projs)) without rowid;
 create table if not exists stays (kind integer, state integer, b integer, n integer, primary key (kind, state, b)) without rowid;
 create index if not exists run_links_t on run_links(t);
 """
@@ -876,7 +885,10 @@ class Index:
         want = tuple(modelitems.kinds(self.spec)) if self.kinds else ()
         own = modelitems.derived(self.spec, [e for e in other if e["type"] in modelitems.TYPES], want) if want else []
         self._count(read)
+        self._took: dict = {}                               # each event's id: the projections that folded it
         self._fold(new + runs + own)                        # (and each goal's and agent's: modelitems.py)
+        self._count_shared(read, self._took)
+        self._took = None
         if runs:
             self._cap_runs({e["data"]["block"] for e in runs if e["data"].get("block")})
         status = {e["seq"]: e for e in [e for e in new if not every or "/" in str(e.get("item") or "")] + other}
@@ -887,7 +899,7 @@ class Index:
 
     def _reset(self) -> None:
         for t in (*self.tables(), "moves", "steps", "left", "reached", "links", "link_ends", "link_counts", "run_links", "number_log", "numbers", "names", "meta", "event_counts",
-                  "carried", "kind_events", "emits", *projections.TABLES):
+                  "carried", "kind_events", "shared_events", "emits", *projections.TABLES):
             self.db.execute(f"delete from {t}")
         self.names, self.rnames = {None: None}, {None: None}
         self.cache.clear()
@@ -967,6 +979,33 @@ class Index:
                                 "on conflict(type, source, at) do update set n = n + excluded.n",
                                 [(*k, n) for k, n in per.items()])
 
+    def _count_shared(self, read: list[dict], took: dict) -> None:
+        """``shared_events``: every event read (no roll-up snapshot) counted in the minute it starts in, by its source's
+        block and the set of projections that folded it (``took``, as ``_fold`` routed it): one dict entry an event,
+        whatever the number of projections, and one row written per minute, source and set."""
+        per: dict[tuple, int] = {}
+        for e in read:
+            if e["type"] == SNAPSHOT:
+                continue
+            ks = took.get(e.get("id")) or ()
+            projs = ",".join(str(n) for n in sorted(self.nid(k) for k in ks)) if ks else ""
+            key = (math.floor(e["time"] / 60) * 60.0, str(e.get("source") or "").split("/", 1)[0], projs)
+            per[key] = per.get(key, 0) + 1
+        if per:
+            self.db.executemany("insert into shared_events(at, src, projs, n) values (?,?,?,?) "
+                                "on conflict(at, src, projs) do update set n = n + excluded.n",
+                                [(*k, n) for k, n in per.items()])
+
+    @_reading
+    def shared_counts(self, since: float, until: float) -> list[tuple[str, frozenset, int]]:
+        """The events of ``[since, until]`` by source (its block) and the set of projections that folded them (empty:
+        none did), as ``(source, projections, n)``: read from the window's minutes of ``shared_events`` (a minute's
+        events in the minute they start in, so a window's first and last minutes count whole), never the record."""
+        rows = self.db.execute("select src, projs, sum(n) from shared_events where at >= ? and at <= ? group by 1, 2",
+                               (math.floor(since / 60) * 60.0, until)).fetchall()
+        return [(src, frozenset(self.name(int(x)) for x in projs.split(",")) if projs else frozenset(), int(n))
+                for src, projs, n in rows]
+
     def _fold(self, new: list[dict]) -> None:
         by: dict[tuple, list[dict]] = {}                     # an item: (projection, id), and its events
         left: dict[tuple, int] = {}                          # (projection, minute): its remainder's events counted
@@ -979,6 +1018,8 @@ class Index:
                 got = got + [(k, i) for i in self._every(k, e, by)]
             for k, key in got:
                 by.setdefault((k.name if k else None, key), []).append(e)
+            if got and (took := getattr(self, "_took", None)) is not None and e.get("id") is not None:
+                took.setdefault(e["id"], set()).update(k.name for k, _ in got if k is not None)
             if self._from and len(got) and any(k is not None and k.name in self._from for k, _ in got):
                 self._event_links(e, got, made)
             for k in rest:
