@@ -9506,7 +9506,8 @@
   {
    "query": "all | where kind = block and name = $agent and resident | queue | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > queue"
    ],
    "page": "agent",
    "today": {
@@ -9539,7 +9540,7 @@
   {
    "query": "all | where kind = block and name = $agent and resident | sessions | sort -started | first 1 | events | as transcript",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > transcript"
    ],
    "page": "agent",
    "today": {
