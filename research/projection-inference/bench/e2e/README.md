@@ -35,13 +35,16 @@ copy of the model compiled to fold the record through its projections. A home un
 
 **`--replay`** is the same run on replay mode's virtual clock (`ergostat run --replay FILE --fast --for M`,
 docs/DEVELOPMENT.md, *Replaying a recording*), from a recording of the case's streams made at once
-(`farm_stream.py --record`, `dynstream.py --recording`, or `--recording FILE`, e.g. one `ergostat event --recording`
-wrote from a live run's home: the only way for aws-sim so far). `--minutes M` is how many simulated minutes; the
-record's clock is the recording's, so the truth's times are not scaled (`--speed` 1):
+(`farm_stream.py --record`, `dynstream.py --recording`, aws-sim's streams in batch mode with two traffic spikes and
+the pod-loss workers (`awsrec.py`: a live run's 20 minutes at speed 1 held one HPA rescale; four hours of batch hold
+60, and 123 pods made), or `--recording FILE`, e.g. one `ergostat event --recording` wrote from a live run's home).
+`--minutes M` is how many simulated minutes; the record's clock is the recording's, so the truth's times are not
+scaled (`--speed` 1):
 
 ```sh
 uv run python e2e.py run farm --replay --minutes 45
 uv run python e2e.py run dyn-workqueue --replay --minutes 600
+uv run python e2e.py run aws --replay --minutes 240
 ```
 
 A replay goes as fast as the engine's own work lets it: the farm at about 9x, the workqueue at 12x (its two first

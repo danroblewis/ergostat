@@ -320,3 +320,17 @@ def test_a_runs_victoria_keeps_a_replays_past_readings(tmp_path, monkeypatch):
     e2e.start_vm(tmp_path / "vm")
     ret = next(a.split("=", 1)[1] for a in got["argv"] if a.startswith("-retentionPeriod="))
     assert ret.endswith("y") and int(ret[:-1]) >= 10
+
+
+def test_aws_recording_from_its_streams_batch_mode(tmp_path):
+    """aws-sim's world for a replay made at once from its streams' batch mode (awsrec.py): each event at its own time
+    plus a delivery lag, from the collector the example names, in the order it arrives; the case's --replay makes it."""
+    import awsrec
+    assert awsrec.when({"time": "2026-11-20T08:00:00Z"}) == 1795161600.0
+    assert awsrec.when({"timestamp": 1795161600000}) == 1795161600.0 and awsrec.when({}) is None
+    recs = awsrec.make(20)
+    assert recs and [r["at"] for r in recs] == sorted(r["at"] for r in recs)
+    assert {"k8s-feed", "world-feed", "lb-feed"} <= {r["source"] for r in recs}
+    assert all(r["at"] >= awsrec.when(r["data"]) for r in recs)
+    out = cases.CASES["aws"].recording(tmp_path / "r.jsonl", 20, 1, 0.0)
+    assert len(out.read_text().splitlines()) == len(recs)

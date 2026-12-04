@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -109,8 +110,11 @@ class Case:
                 subprocess.run([sys.executable, str(FARM_DIR / "farm_stream.py"), "--record", f"{minutes:g}",
                                 "--seed", str(seed), "--source", "farm-feed"], stdout=f, check=True)
             return out
-        raise SystemExit("aws: no recording made here yet; record a live run's world with "
-                         "`ergostat event --recording` (replay mode) and pass it with --recording FILE")
+        import awsrec                                # aws-sim's streams in batch mode, its scenarios on (awsrec.py)
+        with open(out, "w") as f:
+            for r in awsrec.make(minutes, seed=6 if seed == 1 else seed):
+                f.write(json.dumps(r, separators=(",", ":")) + "\n")
+        return out
 
 
 TARGET_FARM = {"stocks": ["backlog", "rendering"], "loops": ["dispatcher"], "sign": True, "setpoint_tol": 2.0,
