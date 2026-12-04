@@ -101,7 +101,7 @@ def sub_ids(st, q: Query, at) -> tuple[set[str], list[str], bool]:
             parts.add(i)
         elif r.get("kind") and r.get("name") and f"{r['kind']}.{r['name']}" in g.nodes:
             parts.add(f"{r['kind']}.{r['name']}")
-        elif rows.kind in ("items", "made", "readers", "writers", "neighbours", "sessions", "runs") and i:
+        elif rows.kind in ("items", "made", "readers", "writers", "neighbours", "sessions", "runs", "episodes") and i:
             items.append(i)
     items = list(dict.fromkeys(items))
     if len(parts) > MOST_VALUES or len(items) > MOST_VALUES:

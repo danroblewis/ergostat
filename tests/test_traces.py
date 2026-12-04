@@ -32,11 +32,20 @@ blocks:
   guess:
     type: program
     run: python3 guess.py
+projections:
+  flower:
+    query: key.startswith('flower/')
+    fields:
+      state: {values: [wrong, right]}
+      species: text
+    events:
+      corrected: {when: "type == 'flower.corrected'", species: data.species, state: set('right')}
 """
 DRAIN = ('import sys, json\nsys.stdin.read()\n'
          'for i in range(60): print(f"line {i}", file=sys.stderr)\n'
          'print(json.dumps({"out": "flow.drained", "moved": 3}))\n'
-         'print(json.dumps({"claim": {"says": "drained 3", "check": "none"}}))\n')
+         'print(json.dumps({"event": "flower.corrected", "item": "flower/f-117", "data": {"species": "versicolor"}}))\n'
+         'print(json.dumps({"claim": {"says": "drained 3", "check": {"exit": 0}}}))\n')
 GUESS = ('import sys, json\nsys.stdin.read()\n'
          'print(json.dumps({"prediction": "versicolor", "confidence": 0.82, '
          '"features": {"petal width": 0.41, "petal length": -0.6}}))\n')
@@ -138,3 +147,79 @@ def test_clip_bounds_any_value():
     out = traces.clip(big)
     assert len(str(out)) < traces.MOST_BYTES * 2
     assert traces.clip(list(range(1000)))[-1] == f"… {1000 - traces.MOST_ITEMS} more"
+
+
+# ---- read back: the model query, the API
+
+def ask(p, text, values=None):
+    import time
+
+    from ergostat.modelquery.answer import answer
+    from ergostat.web.server import Live
+    now = time.time()
+    got = answer(Live(p), p, text, values or {}, now - 3600, now + 5, 60, time.monotonic() + 10, False)
+    assert not got.get("error"), got
+    names = [c["name"] for c in got["columns"]]
+    return [dict(zip(names, r, strict=False)) for r in got["rows"]]
+
+
+def driven(tmp_path):
+    p = project(tmp_path)
+    e = Engine(p, say=lambda s: None)
+    e.start = lambda *a, **k: False
+    series = next(iter(p.model.spec.stocks["q"].sensors.values())).series
+    p.measurements.add(series, 7.0)
+    e.evaluate(full=True)
+    e.run_block(p.model.spec.blocks["drain"], "command")
+    e.run_block(p.model.spec.blocks["guess"], "by hand")
+    p.measurements.add(series, 2.0)
+    e.evaluate()
+    return p, e
+
+
+def test_the_episodes_step_lists_a_controllers_history_and_runs_say_their_trace_in_a_line(tmp_path):
+    p, _ = driven(tmp_path)
+    eps = ask(p, "all | where kind = block and name = relay | episodes | as table")
+    assert [r["kind"] for r in eps] == ["switched off", "switched on"]          # newest first
+    assert eps[1]["ended"] == eps[0]["started"] and eps[0]["ended"] is None     # each lasts till the next
+    assert eps[1]["did"] == "– → 1: its measure = 7" and eps[0]["did"] == "1 → 0: its measure = 2"
+    runs = {r["block"]: r for r in ask(p, "all | where kind = block | runs | as table")}
+    assert runs["drain"]["woke"] == "relay commanded it 1" and runs["drain"]["did"] == "line 59"
+    assert runs["guess"]["did"] == "predicted versicolor (0.82)"
+    got = ask(p, "all | item $item | items | field did.features | as table",
+              {"item": next(r["id"] for r in runs.values() if r["block"] == "guess")})
+    assert got and got[0]["feature"] == "petal length"
+
+
+def test_a_blocks_now_history_and_now_since(tmp_path):
+    p, _ = driven(tmp_path)
+    got = {r["name"]: r for r in ask(p, "all | where kind = block | show name, history, now, now since | as table")}
+    assert got["relay"]["history"] == "episodes" and got["relay"]["now"].startswith("switched off since")
+    assert got["drain"]["history"] == "runs" and got["drain"]["now"].startswith("idle since its last run")
+    assert got["drain"]["now since"] is not None
+    assert got["rule"]["now"].startswith("switched off since") or got["rule"]["now"].startswith("switched on since")
+
+
+def test_the_api_reads_one_trace_and_a_blocks_history(tmp_path):
+    p, _ = driven(tmp_path)
+    spec = p.model.spec
+    h = traces.of_block(p.events, spec, "relay")
+    assert h["history"] == "episodes" and [r["kind"] for r in h["items"]] == ["switched off", "switched on"]
+    t = traces.read(p.events, spec, h["items"][1]["id"])
+    assert t["as"] == "episode" and t["did"]["after"] == 1.0 and set(traces.PARTS) <= set(t)
+    r = traces.of_block(p.events, spec, "drain")
+    t = traces.read(p.events, spec, r["now"]["id"])
+    assert t["as"] == "run" and t["woke"][0]["what"] == "relay commanded it"
+    claim = next(x for x in t["produced"] if x["kind"] == "claim")
+    assert claim["verdict"] == "verified"                                        # (checked after the run: as it is now)
+
+
+def test_why_does_it_think_this_from_an_items_field_to_the_run_that_set_it(tmp_path):
+    p, _ = driven(tmp_path)
+    by = {r["field"]: r for r in ask(p, "all | item $item | items | lineage | as table", {"item": "flower/f-117"})}
+    run = by["species"]["set in"]
+    assert by["species"]["value"] == "versicolor" and run.startswith("ergostat.run/drain/")
+    assert by["state"]["set in"] == run
+    t = traces.read(p.events, p.model.spec, run)                 # its trace: what woke it and what it saw
+    assert t["woke"][0]["what"] == "relay commanded it" and t["saw"]["goals"]["low"]["value"] == 7.0
+    assert any(x["what"] == "flower.corrected" and x["link"] == "flower/f-117" for x in t["produced"])

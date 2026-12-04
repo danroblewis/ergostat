@@ -73,12 +73,12 @@ _PARTS = frozenset({None})
 _ITEMS = frozenset({"items"})
 EXPANDS: dict[str, tuple[frozenset, str]] = {
     **{s: (_PARTS, s) for s in ("states", "moves", "items", "kinds", "counted", "funnel", "parts", "decisions",
-                                "crossings", "alarms", "proposals", "costs", "loops", "runs", "made", "compared", "definition", "attention",
+                                "crossings", "alarms", "proposals", "costs", "loops", "runs", "episodes", "made", "compared", "definition", "attention",
                                 "inbox",
                                 "assist", "questions")},   # (assist, questions: an Inbox entry's, item $item)
     "fields": (frozenset({None, "items"}), "fields"), "steps": (frozenset({None, "items"}), "steps"),
     "sessions": (frozenset({None, "items"}), "sessions"),
-    "events": (frozenset({None, "items", "sessions", "runs", "made"}), "events"),
+    "events": (frozenset({None, "items", "sessions", "runs", "episodes", "made"}), "events"),
     "follow": (_ITEMS, "items"), "with": (_ITEMS, "items"), "field": (_ITEMS, "field"), "stays": (_ITEMS, "stays"),
     **{s: (_ITEMS, s) for s in ("refused", "spans", "relations", "compare", "placed", "numbers", "buckets", "next",
                                 "lineage", "causes", "caused", "neighbours")},

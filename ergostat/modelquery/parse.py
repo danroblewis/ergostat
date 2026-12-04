@@ -54,7 +54,7 @@ ALGEBRA = 4
 
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
           "open", "block", "system")
-EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessions", "events", "definition", "inbox",
+EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episodes", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap")

@@ -310,7 +310,7 @@ def _field(path) -> str:
 
 
 LINEAGE = ("field", "value", "set by", "kind", "rung", "event", "as", "run", "when", "changes", "why", "declared",
-           "seen", "link", "declared by")
+           "seen", "link", "declared by", "set in")
 
 
 def lineage(a: Asker, prev: Rows, at) -> Rows:
@@ -325,7 +325,8 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
             col("kind", role="dim", cls=COMPUTED), col("rung", role="dim", cls=COMPUTED), col("event", role="dim"),
             col("as", role="dim", cls=COMPUTED), col("run", role="link", cls=COMPUTED), col("when", "time", cls=COMPUTED),
             col("changes", "number", "measure", COMPUTED), col("why", cls=LITERAL), col("declared", "list", cls=LITERAL),
-            col("seen", role="dim", cls=COMPUTED), col("link", cls=LITERAL), col("declared by", cls=LITERAL)]
+            col("seen", role="dim", cls=COMPUTED), col("link", cls=LITERAL), col("declared by", cls=LITERAL),
+            col("set in", role="link", cls=COMPUTED)]
     item = _one(a, prev, "lineage", at)
     if item is None:
         return Rows("lineage", cols, [])
@@ -367,7 +368,24 @@ def lineage(a: Asker, prev: Rows, at) -> Rows:
                      "seen": "observed" if c else "declared", "link": who["link"]})
     for r in rows:                                   # (the kinds of event alone, a table's short words for declared)
         r["declared by"] = ", ".join(dict.fromkeys(x.split(":", 1)[0] for x in r["declared"])) or None
+    for r, f in zip(rows, fields[:MOST_ROWS], strict=False):   # what set it, to open: its run, else the episode its
+        c = last.get(f)                                         # writer was in (a daemon's), else the event itself
+        e = by_id.get(c.get("event")) if c else None
+        r["set in"] = r["run"] or (episode_at(a, r["set by"], e["time"]) if e and r["set by"] else None) \
+            or (e or {}).get("id")
     return Rows("lineage", cols, rows, projection=k)
+
+
+def episode_at(a: Asker, block: str | None, t: float) -> str | None:
+    """The episode a continuous block (a daemon, a controller) was in at ``t``: its newest begun by then (its id range
+    of the item index, one row)."""
+    from ..spec.episodeitems import EPISODE
+    if not block:
+        return None
+    lo = f"{EPISODE}/{block}/"
+    got = a.sql("select id from item_list where projection = :k and id >= :lo and id < :hi and first <= :t "
+                "order by first desc limit 1", {"k": EPISODE, "lo": lo, "hi": lo[:-1] + "0", "t": t})
+    return got[1][0][0] if got and got[1] else None
 
 
 # ---- 3. its dependents: what in the model reads it now

@@ -268,7 +268,7 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
     ("chirp | projection task | items", "sql", ["id", "state", "first", "last"]),
     ("chirp | projection task | items | stays", "sql", ["id", "lane", "start", "end"]),
     ("chirp | projection task | moves", "sql", ["from", "to", "count", "median time"]),
-    ("modelling | keep block.drafter | runs", "sql", ["id", "block", "started", "ended", "outcome", "cost", "session",
+    ("modelling | keep block.drafter | runs", "sql", ["id", "block", "started", "ended", "woke", "did", "outcome", "cost", "session",
                                                      "rung", "took", "produced", "error", "tokens", "item", "lease",
                                                      "given back", "cpu", "memory", "said", "cost known", "note",
                                                      "asked", "failed"]),

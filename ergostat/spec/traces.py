@@ -304,8 +304,7 @@ def conditions_of(blk, seen: dict, v) -> list[dict]:
         y = next((x for k, x in seen.items() if not k.startswith("goal.")), None)
         if y is not None:
             rows.append({"term": "its measure", "value": y})
-        rows.append({"term": "held since its last switch", "value": round(blk.changed_at, 3) if blk.changed_at else None,
-                     "branch": "on" if v else "off"})
+        rows[-1]["branch"] = "on" if v else "off"
         return rows
     if b.type == "alarm":
         return [{"term": law_of(b), "value": getattr(blk, "x", None), "branch": "raised" if v else "cleared"}]
@@ -340,3 +339,137 @@ def _expr_terms(tree, env: dict) -> list[dict]:
     if rows:
         rows[-1]["branch"] = rows[-1].get("branch") or f"= {rows[-1]['value']:g}" if isinstance(rows[-1]["value"], (int, float)) else rows[-1].get("branch")
     return rows
+
+
+# ---- a trace's parts in a line (a table's cells: runs and episodes)
+
+def _json(v):
+    if isinstance(v, str) and v[:1] in "[{":
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
+def _num(v) -> str:
+    return f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+
+
+def woke_words(v) -> str | None:
+    """What woke it, in a line: its first cause, its value beside it."""
+    v = _json(v)
+    if not isinstance(v, list) or not v or not isinstance(v[0], dict):
+        return None
+    x = v[0]
+    val = x.get("value")
+    more = f" (+{len(v) - 1})" if len(v) > 1 else ""
+    return f"{x.get('what')}" + (f" {_num(val)}" if val is not None and not isinstance(val, (dict, list)) else "") + more
+
+
+def did_words(v, said=None) -> str | None:
+    """What it did, in a line, by rung: a prediction, a rule's whole term and its value, a controller's move, a
+    session, its output's last line (else what it said)."""
+    v = _json(v)
+    if isinstance(v, dict):
+        if "prediction" in v:
+            c = v.get("confidence")
+            return f"predicted {_num(v['prediction'])}" + (f" ({c:.2f})" if isinstance(c, (int, float)) else "")
+        last = v["conditions"][-1] if isinstance(v.get("conditions"), list) and v["conditions"] else None
+        term = f"{last.get('term')} = {_num(last.get('value'))}" if isinstance(last, dict) else None
+        if "after" in v and "before" in v:
+            moved = f"{'–' if v.get('before') is None else _num(v['before'])} → {_num(v.get('after'))}"
+            return f"{moved}: {term}" if term else moved
+        if term:
+            return term
+        if v.get("decision"):
+            return f"decided {v['decision']}"
+        if v.get("turn") is not None:
+            return f"turn {_num(v['turn'])}"
+        if v.get("session"):
+            return f"session {v['session']}"
+        out = v.get("output") if isinstance(v.get("output"), dict) else None
+        if out:
+            lines = [x for x in str(out.get("tail") or out.get("head") or "").splitlines() if x.strip()]
+            if lines:
+                return lines[-1][:200]
+        if v.get("exit") is not None:
+            return f"exited {_num(v['exit'])}"
+    lines = [x for x in str(said or "").splitlines() if x.strip()]
+    return lines[-1][:200] if lines else None
+
+
+def produced_words(v) -> str | None:
+    """What it produced, in a line: each kind's count, the most first."""
+    v = _json(v)
+    if not isinstance(v, list):
+        return None
+    parts = []
+    for x in v[:6]:
+        if isinstance(x, dict):
+            n = x.get("count")
+            parts.append(f"{_num(n)} {x.get('what')}" if isinstance(n, (int, float)) else str(x.get("what")))
+    return ", ".join(parts) + (" …" if len(v) > 6 else "") if parts else None
+
+
+# ---- read back: one run's or episode's trace, and a block's now and history
+
+PARTS = ("woke", "saw", "did", "produced", "effect")
+HISTORY_MOST = 50
+
+
+def read(events, spec, id: str) -> dict | None:
+    """One run's or episode's trace (``/api/trace?id=``): its five parts, its block, rung, outcome or kind, when, and
+    its claims' verdicts as their objects say them now. From its own events by id (items.detail: a run's two, an
+    episode's one), never the record. None for an id that is neither, or none kept."""
+    from . import items as its
+    from .episodeitems import EPISODE
+    from .runitems import RUN
+    if not isinstance(id, str) or not id.startswith((RUN + "/", EPISODE + "/")):
+        return None
+    d = its.detail(events, spec, id)
+    if not d:
+        return None
+    f = d.get("fields") or {}
+    run = id.startswith(RUN + "/")
+    out = {"schema": SCHEMA, "id": id, "as": "run" if run else "episode", "block": f.get("block"),
+           "rung": f.get("rung"), "state": d.get("state"),
+           "outcome": f.get("outcome") if run else f.get("kind"),
+           "started": f.get("started") if run else f.get("start"), "ended": f.get("ended"),
+           "seconds": f.get("seconds"), "why": f.get("why") or f.get("note"),
+           **{k: f.get(k) for k in PARTS}}
+    out["produced"] = with_verdicts(events, out["produced"])
+    if run:
+        out["links"] = {k: f.get(k) for k in ("sessions", "item", "log", "cause") if f.get(k)}
+        if not (out["did"] or {}).get("output") and f.get("said"):
+            out["did"] = {**(out["did"] or {}), "said": f["said"]}
+    return out
+
+
+def of_block(events, spec, block: str, n: int = 20) -> dict:
+    """A block's history, newest first (``/api/trace?block=``): its runs, or its episodes (a continuous block's: a
+    built-in, a daemon), each a row of its trace's parts in a line, at most ``HISTORY_MOST``; ``now``: the newest (a
+    run under way, or the episode it is in). From the item index's id range of the block: never the record."""
+    from .episodeitems import EPISODE
+    from .item_sets import ItemSet, select
+    from .runitems import RUN
+    b = (getattr(spec, "blocks", None) or {}).get(block)
+    continuous = b is None or not b.machine or bool((b.params or {}).get("daemon")) and not (b.every or b.cron or b.on
+                                                                                             or b.takes)
+    n = max(1, min(int(n), HISTORY_MOST))
+    rows: list[dict] = []
+    for k in ((EPISODE,) if continuous else (RUN,)) + ((RUN,) if continuous and b is not None and b.machine else ()):
+        got = select(events, spec, ItemSet(k, where={"block": [block]}), n=n)
+        for r in got.get("items") or []:
+            f = r.get("fields") or {}
+            rows.append({"id": r["id"], "as": "run" if k == RUN else "episode", "state": r.get("state"),
+                         "started": r.get("first"), "ended": None if r.get("state") == "running" else r.get("last"),
+                         "kind": f.get("kind") or f.get("outcome"), "why": f.get("why") or f.get("error"),
+                         "woke": woke_words(f.get("woke")), "did": did_words(f.get("did"), f.get("said")),
+                         "produced": produced_words(f.get("produced")) or f.get("moved")})
+    rows.sort(key=lambda r: -(r["started"] or 0))
+    for older, newer in zip(rows[1:], rows, strict=False):      # (an episode lasts till the next)
+        if older["as"] == "episode" and older["ended"] in (None, older["started"]):
+            older["ended"] = newer["started"]
+    return {"block": block, "history": "episodes" if continuous else "runs", "now": rows[0] if rows else None,
+            "items": rows[:n]}

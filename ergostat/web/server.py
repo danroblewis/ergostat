@@ -983,6 +983,14 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return {"id": x["id"], "name": name, "yaml": drafted[name], "state": x.get("state"), "title": x.get("title"),
                 "verdict": (x.get("verdict") or {}).get("why"),
                 "exists": bool(spec is not None and name in (spec.items or {}))}
+    if head == "trace":                           # what a block did, and why (spec/traces.py): one run's or episode's
+        from ..spec import traces                 # trace (?id=), or a block's now and history (?block=&n=)
+        spec = getattr(m, "spec", None)
+        if one("id"):
+            return traces.read(p.events, spec, one("id"))
+        if one("block"):
+            return traces.of_block(p.events, spec, one("block"), int(one("n") or 20))
+        raise BadSet("trace: id=RUN-OR-EPISODE, or block=NAME")
     if head == "query":                           # every chart's numbers, read-only, without a snapshot (ergostat/query)
         return _query(live, p, parts, q)
     if head == "items-query":                     # near, path, about (SPEC §5a, Graph queries), as the record is now

@@ -563,6 +563,77 @@ def _last_run(a: Asker, n: Node) -> str | None:
     return "a person" if x.get("kind") == "person" else "not run here"
 
 
+def _history(a: Asker, n: Node) -> str:
+    """What a unit of its history is (spec/traces.py): ``runs`` for an episodic block (a program, a rule's run, an
+    ad-hoc AI), ``episodes`` for a continuous one (a built-in controller, a daemon or a block only its daemon runs),
+    ``turns`` for a resident (an AI session that goes on: its turns are runs)."""
+    if n.kind == "daemon":
+        return "episodes"
+    b = (a.spec.blocks or {}).get(n.name) if a.spec is not None else None
+    if b is None:
+        return "runs"
+    if (b.params or {}).get("resident") or b.type == "resident":
+        return "turns"
+    if not b.machine or _collects(a, n):
+        return "episodes"
+    return "runs"
+
+
+def _newest(a: Asker, k: str, block: str, kinds: tuple[str, ...] | None = None) -> dict | None:
+    """The block's newest run or episode in the item index (its id range, one row) with its fields."""
+    lo = f"{k}/{block}/"
+    got = a.sql("select id, state, first, last from item_list where projection = :k and id >= :lo and id < :hi "
+                + ("and state in (" + ", ".join(f"'{s}'" for s in kinds) + ") " if kinds else "")
+                + "order by first desc limit 1", {"k": k, "lo": lo, "hi": lo[:-1] + "0"})
+    if not got or not got[1]:
+        return None
+    i, state, first, last = got[1][0]
+    fs = a.sql("select field, value from item_fields where projection = :k and id = :id", {"k": k, "id": i})
+    return {"id": i, "state": state, "first": first, "last": last, "fields": dict(fs[1]) if fs else {}}
+
+
+def _now(a: Asker, n: Node) -> tuple[str | None, float | None]:
+    """What it is doing now, in a sentence, and since when: a run under way (running for N); a continuous block's
+    episode it is in (switched on since 14:02: why); a daemon's state, its last line; else idle since its last run."""
+    import time as _t
+
+    from ..spec import traces
+    hhmm = lambda t: _t.strftime("%H:%M", _t.localtime(t))          # noqa: E731
+    kind = _history(a, n)
+    name = n.name
+    if kind == "episodes":
+        from ..spec.episodeitems import EPISODE
+        d = _daemon(a, n) if n.kind == "daemon" else (_collects(a, n) or {})
+        e = _newest(a, EPISODE, d.get("name") or name) or _newest(a, EPISODE, name)
+        if d:
+            since = (e or {}).get("first")
+            last = d.get("last_line")
+            words = (f"{d.get('state') or 'not started'}" + (f" since {hhmm(since)}" if since else "")
+                     + (f", last line {_ago(a, last)}" if last else "")
+                     + (f"; {d['restarts']} restarts" if d.get("restarts") else "")
+                     + (f" ({d['why']})" if d.get("why") else ""))
+            return words, since
+        if e is None:
+            return "no decision yet", None
+        f = e["fields"]
+        did = traces.did_words(f.get("did"))
+        return (f"{f.get('kind') or e['state']} since {hhmm(e['first'])} ({_ago(a, e['first'])})"
+                + (f": {f['why']}" if f.get("why") else "") + (f"; {did}" if did and not f.get("why") else "")), e["first"]
+    said = _running_said(a, name)
+    if said is not None:
+        r = _newest(a, RUN, name, ("running",))
+        woke = traces.woke_words((r or {}).get("fields", {}).get("woke"))
+        return said + (f", woken by {woke}" if woke else ""), _open_since(a, name)
+    r = _newest(a, RUN, name)
+    if r is None:
+        return ("never ran" if kind == "runs" else "no turn yet"), None
+    f = r["fields"]
+    out = f.get("outcome") or r["state"]
+    cost = f.get("cost_usd")
+    return (f"idle since its last {'turn' if kind == 'turns' else 'run'} {_ago(a, r['last'])} ({out}"
+            + (f", ${float(cost):.3g}" if cost not in (None, "") else "") + ")"), r["last"]
+
+
 def _runs_when(a: Asker, n: Node) -> str:
     """How it is set going, in words: continuously (its daemon), its schedule, per item by its lease, on demand, by a
     person, or not run here."""
@@ -1300,6 +1371,9 @@ READINGS: dict[str, dict[str, tuple]] = {
               "fault": (COMPUTED, "text", _fault),
               "alarm": (COMPUTED, "text", _alarm),
               "running since": (COMPILED, "time", _running_since),
+              "history": (LITERAL, "text", _history),                   # runs, episodes or turns (spec/traces.py)
+              "now": (COMPUTED, "text", lambda a, n: _now(a, n)[0]),
+              "now since": (COMPUTED, "time", lambda a, n: _now(a, n)[1]),
               "running for": (COMPUTED, "duration", lambda a, n: (lambda t: None if t is None else max(0.0, a.until - t))(
                   None if _agent(a, n).get("running_stopped") else _running_since(a, n))),   # (none once ergostat stopped)
               "state": (COMPUTED, "text", _agent_state),
@@ -1378,6 +1452,9 @@ READINGS: dict[str, dict[str, tuple]] = {
                "memory": (COMPUTED, "number", lambda a, n: _mb(_daemon(a, n).get("memory"))),
                "alarm": (COMPUTED, "text", _daemon_alarm),
                "object": (LITERAL, "text", lambda a, n: f"ergostat.daemon/{n.name}"),
+               "history": (LITERAL, "text", _history),
+               "now": (COMPUTED, "text", lambda a, n: _now(a, n)[0]),
+               "now since": (COMPUTED, "time", lambda a, n: _now(a, n)[1]),
                "run": (LITERAL, "text", lambda a, n: n.props.get("run"))},
     "system": {"quiet": (COMPUTED, "text", _quiet),
                "goals": (COMPUTED, "number", _goals_of),
@@ -3548,7 +3625,9 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
             r.update({**fields, **own})
             if r.get("cost") is None:                # (the session's cost when the run says none)
                 r["cost"] = cost.get(r["session"])
+    trace = _trace_fields(a, RUN, [r["id"] for r in got.rows])
     got = Rows("runs", cols, [{c["name"]: r.get(c["name"]) for c in cols} for r in got.rows], projection=RUN)
+    from ..spec import traces
     from ..spec.runitems import run_of
     for r in got.rows:
         r["block"] = (run_of(r["id"]) or ("", ""))[0]
@@ -3563,6 +3642,8 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
         priced = r.get("cost known")                   # (est.: from tokens, by a price table; none when reported)
         r["cost known"] = "est." if priced and priced != "reported" else None
         r["memory"] = _mb(r.get("memory"))
+        r["woke"] = traces.woke_words(trace.get(r["id"], {}).get("woke"))     # its trace's parts, a line each
+        r["did"] = traces.did_words(trace.get(r["id"], {}).get("did"), r.get("said"))
         said = [x for x in str(r.get("said") or "").splitlines() if x.strip()]
         r["said"] = said[-1][:200] if said else None          # (its last line: the rest on the run's page)
     asked = _asked(a, [x["id"] for x in got.rows])
@@ -3570,6 +3651,7 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
         r["asked"] = asked.get(r["id"], [])
         r["failed"] = r.get("outcome") in FAILED_OUTCOMES     # (Spans' emphasis: a failed run in full ink)
     got.columns.insert(1, col("block", role="lane", cls=COMPUTED))
+    got.columns[4:4] = [col("woke", cls=COMPUTED), col("did", cls=COMPUTED)]
     got.columns.append(col("asked", "list", cls=COMPUTED))
     got.columns.append(col("failed", "bool", cls=COMPUTED))
     if len(got.rows) >= MOST_ROWS:                   # (more than were read: how many, from the item index's count)
@@ -3578,6 +3660,68 @@ def runs(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
         if c and c[1]:
             got.doc = {**(got.doc if isinstance(got.doc, dict) else {}), "total": int(c[1][0][0])}
     return got
+
+
+def _trace_fields(a: Asker, k: str, ids: list[str], names=("woke", "did", "produced")) -> dict[str, dict]:
+    """The trace's fields (spec/traces.py) of these runs or episodes, from the item index by id: one query."""
+    ids = [i for i in ids if i][:MOST_ROWS]
+    if not ids or a.dry:
+        return {}
+    bound = {f"t{i}": x for i, x in enumerate(ids)}
+    got = a.sql(f"select f.id, f.field, f.value from item_fields f where f.projection = :k and f.field in "
+                f"({', '.join(repr(n) for n in names)}) and f.id in ({', '.join(f':t{i}' for i in range(len(ids)))})",
+                {"k": k, **bound})
+    out: dict[str, dict] = {}
+    for i, f, v in (got[1] if got else []):
+        out.setdefault(i, {})[f] = v
+    return out
+
+
+EPISODE = "ergostat.episode"
+EPISODE_FIELDS = {"kind": "kind", "why": "why", "value": "value", "was": "was", "rung": "rung"}
+
+
+def episodes(a: Asker, blocks: list[str], ids: list[str] | None = None) -> Rows:
+    """A continuous block's history (spec/episodeitems.py): its episodes, newest first, each with when it began and
+    ended (the next one's start; none for the one it is in now: ``now``), what happened (``kind``: switched on,
+    stepped, restarted ...), why, its value and the one before, and its trace's parts in a line (``woke``, ``did``,
+    ``produced``). Each block's newest the item index keeps (``episodeitems.KEPT``), from its id range: never the
+    record."""
+    from ..spec import traces
+    from ..spec.episodeitems import episode_of
+    inside, params = _ranges(blocks, "l.id")
+    params = {k: (v.replace(RUN + "/", EPISODE + "/", 1) if isinstance(v, str) else v) for k, v in params.items()}
+    if ids is not None:
+        params.update({f"id{i}": x for i, x in enumerate(ids[:MOST_IDS])})
+        inside += " and l.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
+    cols = [col("id", role="link"), col("block", role="lane", cls=COMPUTED), col("started", "time", "start"),
+            col("ended", "time", "end", COMPUTED), col("kind", role="dim"), col("why"), col("woke", cls=COMPUTED),
+            col("did", cls=COMPUTED), col("produced", cls=COMPUTED), col("value", "number"), col("was", "number"),
+            col("rung", role="dim"), col("failed", "bool", cls=COMPUTED)]
+    got = _sql_rows(a, "episodes", f"select l.id as id, l.first as started from item_list l where l.projection = "
+                    f":projection and {inside} order by l.first desc limit {MOST_ROWS}", {"projection": EPISODE, **params},
+                    [col("id"), col("started")], EPISODE)
+    ids_ = [r["id"] for r in got.rows]
+    fs = _trace_fields(a, EPISODE, ids_, tuple(EPISODE_FIELDS) + ("woke", "did", "produced"))
+    last: dict[str, float] = {}
+    rows = []
+    for r in got.rows:                                   # (newest first: each ends where its block's next began)
+        b = (episode_of(r["id"]) or ("", ""))[0]
+        f = fs.get(r["id"], {})
+        row = {"id": r["id"], "block": b, "started": r["started"], "ended": last.get(b),
+               **{c: f.get(k) for k, c in EPISODE_FIELDS.items()},
+               "woke": traces.woke_words(f.get("woke")), "did": traces.did_words(f.get("did")),
+               "produced": traces.produced_words(f.get("produced"))}
+        for k in ("value", "was"):
+            try:
+                row[k] = float(row[k]) if row[k] not in (None, "") else None
+            except (TypeError, ValueError):
+                row[k] = None
+        row["failed"] = row["kind"] in ("given up", "restarted")
+        last[b] = r["started"]
+        rows.append(row)
+    a.computed_reading("projection." + EPISODE, "ended")
+    return Rows("episodes", cols, rows, projection=EPISODE)
 
 
 FAILED_OUTCOMES = ("failed", "timed-out")

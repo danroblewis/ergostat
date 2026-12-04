@@ -732,10 +732,12 @@ def _items_many(st: State, ks: list[str], steps: list[Step], i: int) -> tuple[R.
     return out, took or 0
 
 
-def _slice_blocks(st: State) -> list[str]:
-    """The blocks a slice covers, each box opened (4.4): what runs, sessions, made and compared read."""
+def _slice_blocks(st: State, daemons: bool = False) -> list[str]:
+    """The blocks a slice covers, each box opened (4.4): what runs, sessions, made and compared read (``daemons``:
+    and its daemons, whose history is episodes too)."""
     g = st.g
-    return sorted(g.nodes[x].name for x in A.covered(st) if x in g.nodes and g.nodes[x].kind == "block")
+    kinds = ("block", "daemon") if daemons else ("block",)
+    return sorted({g.nodes[x].name for x in A.covered(st) if x in g.nodes and g.nodes[x].kind in kinds})
 
 
 def _costs_within(st: State) -> None:
@@ -989,6 +991,11 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError(f"compared follows blocks (where kind = block and name = NAME), not rows of {prev.kind}", s.at)
         st.rows = R.compared(a, _slice_blocks(st))
+    elif s.name == "episodes":                       # (a continuous block's history: spec/episodeitems.py)
+        if prev is not None:
+            raise QueryError(f"episodes follows blocks or daemons, not rows of {prev.kind}", s.at)
+        st.rows = R.episodes(a, _slice_blocks(st, daemons=True), _pushed_id(steps, i, b))
+        took = int(_pushed_id(steps, i, b) is not None)
     elif s.name in ("runs", "sessions"):
         if prev is not None:
             raise QueryError(f"{s.name} follows blocks{' or items' if s.name == 'sessions' else ''}, not rows of {prev.kind}", s.at)
@@ -1006,7 +1013,7 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
             if not about and not whole_:             # a selection that covers no event (5.4 item 3): none, said
                 st.rows = R.Rows("events", [], [], log=[], doc={"total": 0, "how": "these parts cover no event"})
                 return kept
-        elif prev.kind in ("items", "sessions", "runs", "made"):
+        elif prev.kind in ("items", "sessions", "runs", "episodes", "made"):
             about = [("item", x) for x in (_ids_of(prev) if prev.kind != "made" else
                                            list(dict.fromkeys(str(r["item"]) for r in prev.rows)))]
             if not about:                            # none: no events, never every event

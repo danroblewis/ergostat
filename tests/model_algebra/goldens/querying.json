@@ -1331,7 +1331,7 @@
    "kind": "runs",
    "today": {
     "shape": "log",
-    "parts": 170,
+    "parts": 171,
     "total": 6,
     "events": 6
    },
@@ -1556,7 +1556,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 170,
+    "parts": 171,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -1898,7 +1898,7 @@
    "kind": "runs",
    "today": {
     "shape": "control",
-    "parts": 170,
+    "parts": 171,
     "nodes": {
      "n": 69,
      "sha1": "cf5c5eb7fc6071d0"
@@ -1933,7 +1933,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 170,
+    "parts": 171,
     "of": "attention",
     "rows": 8,
     "total": 8,
@@ -1974,7 +1974,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 170,
+    "parts": 171,
     "of": "costs",
     "rows": 2,
     "total": 2,
@@ -2056,7 +2056,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 170,
+    "parts": 171,
     "nodes": [
      "system:modelling",
      "system:tasks"
@@ -2436,7 +2436,8 @@
      "declared",
      "seen",
      "link",
-     "declared by"
+     "declared by",
+     "set in"
     ],
     "ids": [
      "account",
@@ -2961,7 +2962,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 170,
+    "parts": 171,
     "nodes": {
      "n": 71,
      "sha1": "3d1aef88cb684b0c"
@@ -3032,7 +3033,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 170,
+    "parts": 171,
     "of": "sessions",
     "rows": 7,
     "total": 7,
@@ -3141,6 +3142,8 @@
      "block",
      "started",
      "ended",
+     "woke",
+     "did",
      "outcome",
      "cost",
      "session",
