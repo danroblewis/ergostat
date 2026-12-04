@@ -141,7 +141,10 @@ class _Diagram:
                     self.commands.add((r.name, b.name))
         commanded = {c for _, c in self.commands}
         self.world = {n for n, b in B.items() if b.targets() and not b.reads() and n not in commanded and b.on is None
-                      and all(t.kind in ("flow", "auxiliary") for t in b.targets())}   # (one on: is sampled: ours)
+                      and all(t.kind in ("flow", "auxiliary") for t in b.targets())
+                      and not (b.type == "external" and (b.law is not None or b.params.get("identify")))}
+        # (one on: is sampled: ours; an external block with a law declared, or one to identify, is a part the model
+        # says it has, a controller outside ergostat: drawn as that part, never taken for the world)
         self.control = [n for n in B if n not in self.world]
         self.collectors = sensing.collectors(s)       # kind -> the sensors that record its items
         self.moved: dict[str, tuple[str, str]] = {}    # "flow.x" / "auxiliary.x" -> (block, its port)
@@ -189,6 +192,11 @@ class _Diagram:
                 k = self._read_key(r)
                 if all(k != x for _, x in out):
                     out.append((port, k))
+            idf = b.params.get("identify") if b.type == "external" and not b.inputs else None
+            if isinstance(idf, dict) and getattr(idf.get("input"), "kind", None) in ("stock", "flow", "auxiliary"):
+                k = self._read_key(idf["input"])         # an external law's input: what it is identified, or declared, from
+                if all(k != x for _, x in out):
+                    out.append(("in", k))
             lv = b.on.level if b.on is not None else None
             if lv is not None and lv.of.name in (s.stocks if lv.of.kind == "stock" else s.auxiliaries):
                 k = self._read_key(lv.of)                # the level it samples on delta, or at its crossing

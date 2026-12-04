@@ -396,3 +396,22 @@ def test_a_declared_law_whose_output_cannot_be_moved_is_external_not_run(tmp_pat
     assert ("external-not-run", ) == tuple(c for c, _ in said if c == "external-not-run"), said
     assert any("declared (kubernetes-hpa) but not run ahead" in m for _, m in said), said
     assert ex.models(p, p.model.spec, now - 300, now) == {}
+
+
+def test_an_external_block_with_a_declared_law_and_no_in_is_drawn_as_its_part_with_its_rung(tmp_path):
+    """docs/bible/proposals/block-symbols.md: an external block that reads nothing (identify: is not a read) and that no
+    block commands was taken for the world and not drawn. With a law declared it is a part the model says it has: drawn,
+    its law's input wired in, and its rung its agent's kind (none known without an agent: block-type-names §1)."""
+    from types import SimpleNamespace
+
+    from ergostat import blockdiagram as bd
+    text = KUBE.replace("    in: auxiliary.utilisation\n", "")
+
+    g = bd.diagram(SimpleNamespace(spec=load(model(tmp_path, HPA, text=text))), {})
+    n = hpa_node(g)
+    assert n["declared"] == "declared kubernetes-hpa" and n.get("tier") is None
+    assert any(e["target"] == "blk:hpa" and e["key"] == "auxiliary.utilisation" for e in g["edges"])
+    on = KUBE.replace("    in: auxiliary.utilisation\n", "").replace("blocks:\n", "agents:\n  kube: {kind: program, "
+                                                                         "external: true}\nblocks:\n")
+    p = model(tmp_path, HPA + "agent: kube\n", text=on)
+    assert hpa_node(bd.diagram(SimpleNamespace(spec=load(p)), {}))["tier"] == "program"
