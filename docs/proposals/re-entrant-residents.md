@@ -3,7 +3,7 @@
 Status: **built as a prototype ahead of approval, at the owner's instruction of 2026-12-04; the owner decides.**
 Stages 1 to 6 of section 11 are built and on main: the Claude Code watcher (stage 6) in round 2, with an example of
 the subagent and workflow patterns as residents (`examples/resident-review`). Section 15 says what round 1 built,
-where it differs from this text, and what was not; section 16, round 2. The proposal, revised after two reviews the same day
+where it differs from this text, and what was not; section 16, round 2; section 17, round 3 (a designer, the watcher on a real folder; the guide: [RESIDENTS.md](../RESIDENTS.md)). The proposal, revised after two reviews the same day
 (section 14 answers each finding), follows as written. It extends the resident agent as built
 ([resident-agents.md](resident-agents.md), SPEC §9.3, story 13). Its page needs no new component (the Bible check:
 [bible/proposals/resident-sessions.md](../bible/proposals/resident-sessions.md)); its user story is
@@ -912,3 +912,34 @@ while the design fixed them) and the lead's revision fixed exactly that.
 - The watcher: a workflow watched while it runs (Claude Code writes its journal only at its end) is an item from its
   agents' folder, its agents under it from their first look; what a first look got wrong is corrected
   (claude-code-watch.md).
+
+## 17. Round 3 (2026-12-04, the late afternoon)
+
+Built as a prototype ahead of approval, at the owner's instruction; the owner decides. A guide to every kind now
+possible, each with its YAML and the example to run: [docs/RESIDENTS.md](../RESIDENTS.md).
+
+- **A designer** (`examples/resident-designer`, `tests/test_resident_designer.py`): the two ideas of the day joined. A
+  resident whose items are a built-in projection's, `{projection: ergostat.goal, states: [correcting, stuck]}`, a
+  session per goal, woken by `goal.delayed` (the goal stayed off past its on-delay). `drafts: [loop-design]` serves
+  its session the loop-design tools (no adopt), each step recorded with the block's agent as its maker, rung AI.
+  It starts a design from the model's own loop, takes moves until one is better on the test, and leaves it, waiting
+  on the owner. Live (haiku): one turn, 13 s, **$0.0045**; it took add-integral (missed 85% → 22%), noted the effort
+  doubled, asked the owner whether to adopt and said it changed nothing. The engine now looks at the goals' words
+  itself (every 5 s) when a block wakes on `goal.delayed`, `goal.stuck` or `goal.acting`: they were recorded only when
+  a page or a status looked, so with no page open the designer would never have woken.
+- **The watcher on a real folder** (claude-code-watch.md, its status): run read-only over this machine's whole
+  folder (`--all --since 30d`: 5,000 sessions, 1,766 subagents, 31 workflows, 27 s); no file failed, but six formats
+  were read wrongly or not at all, each now read and reproduced by hand in `tests/test_claude_watch.py` (a workflow's
+  agent sent to the background: one item over its two files; a running workflow's live journal; `derived-from`,
+  `continued-in`, `custom-title`, `agent-name`, compactions).
+- **The gaps round 2 left.** A session ergostat started is no longer recorded twice by the watcher (`sessionlog.Kept`
+  names it in `claude-sessions.jsonl` before it starts; its subagents are under ergostat's own item); `--transcripts`
+  is built (a copy as each file grows, named as the item's `transcript`); `check` says what the gather rule does
+  (`moves-within-stock`) and that a designer only drafts (`drafts-only`), never *no visible effect*.
+
+**Not built, and why.** The designer is woken by any goal off at the moment of the wake (the resident holds every
+goal in its states, not only the one delayed): with one goal it is the same; with several, a goal merely correcting
+may be taken too (a `where:` on `items:` would say it; not built). A design's name is the session's choice (the prompt
+asks for the goal and the date). The scripted stand-in writes its transcripts under `~/.claude/projects` unless
+`CLAUDE_CONFIG_DIR` is set (seen on the real folder: other runs' stand-in sessions, which the watcher reads as
+sessions with no working folder).

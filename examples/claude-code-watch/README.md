@@ -89,6 +89,22 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
   --state /tmp/watch.json --once | head
 ```
 
+**Its transcripts too** (`--transcripts state`): each watched file is copied, as it grows, into the state folder's
+`sessions/`, and the item's `transcript` names the copy, so its page shows the conversation (the engine reads it into
+`claude.*` events). Nothing is scrubbed (ergostat gave these sessions nothing to scrub): a key or a name pasted into
+a session is copied into the record. Off unless you add it.
+
+**Ergostat's own sessions are not recorded twice.** Each session ergostat starts is named, before it starts, in
+`claude-sessions.jsonl` in the state folder; the watcher, run as the model's daemon, reads it (`--own FILE` names
+another): it records nothing for that session, and that session's subagents are under ergostat's own item.
+
+**Checked on a real folder** (2026-12-04, read-only, `--all --since 30d`: 5,000 sessions, 1,766 subagents, 31
+workflows, 27 s, no file failed). What real folders hold beyond the made-up one, each read now and reproduced by hand
+in the tests: a workflow's agent sent to the background (one item over its two files), a running workflow's live
+`journal.jsonl`, sessions derived from another (`derived-from`: by a subprocess, its child; by a resume or a
+compaction, said), `continued-in`, `custom-title` and `agent-name` lines, and compactions (counted; their summary is
+never the session's prompt).
+
 ## Tests
 
 `tests/test_claude_watch.py`, on the made-up folder (`sim/play.py`), no AI: the tree (depth 1 under the session, depth
