@@ -16,14 +16,18 @@ there), each file from where it left off (its place kept in `--state`):
 |---|---|
 | `<folder>/<session>.jsonl` | `session/cc-<sid8>`: `observed_as: claude-code`, its title, workdir, model |
 | `<session>/subagents/agent-<id>.meta.json` and `.jsonl` | `session/cc-<sid8>-<agent10>`: `observed_as: subagent`, `parent` (the session, or at depth 2 the subagent that spawned it), `depth`, `agent_type`, `description`, `model`, `prompt` (its first line) |
-| `<session>/workflows/wf_*.json` (a workflow's journal) | `session/cc-<sid8>-wf-<run8>`: `observed_as: workflow`, its name, `phases`, `agents` |
-| `<session>/subagents/workflows/<run>/agent-*` | a subagent whose `parent` is the workflow, with its `phase` and `label` |
+| `<session>/subagents/workflows/<run>/agent-*` | a subagent whose `parent` is the workflow `session/cc-<sid8>-wf-<run8>` (made from this folder alone while the workflow runs), with its `phase` and `label` |
+| `<session>/workflows/wf_*.json` (a workflow's journal, written by Claude Code only when the workflow ends) | the workflow `session/cc-<sid8>-wf-<run8>`, corrected: `observed_as: workflow`, its name, `phases`, `agents`, and each agent's `phase` and `label` |
 
 Each is `session.started` (`how: observed`) when first seen and `session.ran` when it ended (a subagent whose meta
 says finished, a workflow whose journal says so, or a file that has not grown for `--idle`), with `turns`, `tokens_in`,
-`tokens_out`, `cost_usd`, `seconds`, `outcome` and `said` (its last words, 300 characters). The cost is an
-**estimate** from each assistant message's tokens (`costs/prices.py`); it is charged to no budget, since ergostat ran
-none of it. A session that grows again is `session.started` again (`how: again`).
+`tokens_out`, `cost_usd`, `seconds`, `outcome` and `said` (its last words, 300 characters). `outcome` is one word
+whoever said it: `finished`, `failed` or `stopped` (a meta's `stoppedByUser`, a cancelled workflow), or `idle` when the
+watcher only saw the file go quiet. The cost is an **estimate** from each assistant message's tokens
+(`costs/prices.py`); it is charged to no budget, since ergostat ran none of it; a workflow's turns and cost are its
+agents'. A session that grows again is `session.started` again (`how: again`). What a first look got wrong or could
+not know yet (a workflow's journal, a first line with no time, a meta whose model is `inherit`) is corrected by a
+`session.progress` with the changed fields.
 
 **It copies no transcript.** Only the tree, the tokens, the cost and two short heads (the first line of a prompt, the
 last words). Your sessions may hold pasted keys or a client's name: those stay in Claude Code's files. Still, the heads
@@ -48,7 +52,8 @@ uv run --project /path/to/ergostat ergostat run --foreground --port 18796
 `play` (a program block, every 5 s) writes `sim/state/projects/demo/` a few lines at a time, about two minutes of a
 session's life at four times speed: a session asks three reviewers (subagents, depth 1); the second reviewer spawns a
 fourth to check the numbers (depth 2); the third reviewer never finishes; then a workflow, *build-pipeline*, runs two
-phases with three agents. Nothing in it is from a real session. Open http://127.0.0.1:18796 and look at
+phases with three agents, its journal written only at its end, as Claude Code does. Nothing in it is from a real
+session. Open http://127.0.0.1:18796 and look at
 **Subagents** in the nav bar:
 
 - *Now*: how many sessions, subagents and workflows are running or ran, and what they spent;
@@ -87,7 +92,8 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
 ## Tests
 
 `tests/test_claude_watch.py`, on the made-up folder (`sim/play.py`), no AI: the tree (depth 1 under the session, depth
-2 under its subagent, a workflow's agents under the workflow), prices and outcomes, nothing recorded twice, a grown
+2 under its subagent, a workflow's agents under the workflow, also while it runs with no journal yet), prices and
+outcomes (one word each), a workflow's cost its agents', a late first time and an inherited model corrected, nothing recorded twice, a grown
 file read on from where it was, quiet past `--idle` ending and growth starting again, no transcript copied, the whole
 projects folder refused without `--all`, `--most`, the example's `check` and every panel's query, and `follow
 subagents`.

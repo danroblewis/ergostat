@@ -80,8 +80,12 @@ def test_the_tree_sessions_subagents_and_a_workflow(demo, tmp_path):
     assert r1["turns"] == 4 and r1["tokens_out"] == 3 * 400 + 900 and r1["cost_usd"] > 0
     assert r1["outcome"] == "finished" and r1["said"] == "Review the proposal's words: two findings, both small."
     assert r1["seconds"] == 120.0 and isinstance(r1["ended_at"], float)
-    assert ran[f"{S}-a666666666"]["outcome"] == "done"
-    assert ran[f"{S}-wf-b1d0e5a7"]["outcome"] == "completed"
+    # one word for how each ended, whoever said it (a meta, a workflow's journal, its agent's state)
+    assert ran[f"{S}-a666666666"]["outcome"] == "finished"
+    assert ran[f"{S}-wf-b1d0e5a7"]["outcome"] == "finished"
+    wf_cost = ran[f"{S}-wf-b1d0e5a7"]["cost_usd"]       # a workflow's spend: its agents'
+    assert wf_cost == pytest.approx(sum(ran[f"{S}-a{d * 9}"]["cost_usd"] for d in "567"), abs=1e-3)
+    assert start[f"{S}-a333333333"]["model"] == "claude-haiku-5-5"   # its meta says inherit
 
 
 def test_read_again_records_nothing_new(demo, tmp_path):
@@ -199,3 +203,75 @@ def test_tokens_are_sent_as_news_so_the_session_projection_sums_them_right(tmp_p
     r1 = [g["data"] for g in got if g["item"] == f"{S}-a111111111"]
     assert sum(d.get("tokens_out") or 0 for d in r1) == 3 * 400 + 900
     assert r1[-1]["turns"] == 4
+
+
+def _line(**kw) -> str:
+    return json.dumps(kw) + "\n"
+
+
+def test_a_workflow_watched_while_it_runs_has_its_agents_under_it(tmp_path):
+    """Claude Code writes a workflow's journal only when it ends: until then its agents' folder makes the workflow
+    item, its agents under it from their first look; the journal, when it comes, corrects its name, phases and each
+    agent's phase and label, and its turns and cost are its agents'."""
+    root = tmp_path / "P"
+    run = root / "s1" / "subagents" / "workflows" / "wf_abc"
+    run.mkdir(parents=True)
+    (root / "s1.jsonl").write_text(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "go"}))
+    (run / "agent-a1234567890.meta.json").write_text(json.dumps(
+        {"agentType": "workflow", "description": "part one", "spawnDepth": 1, "model": "claude-opus-5-5"}))
+    (run / "agent-a1234567890.jsonl").write_text(_line(
+        type="assistant", timestamp="2026-12-04T10:00:05Z",
+        message={"id": "m1", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "done"}],
+                 "usage": {"input_tokens": 5, "output_tokens": 1000}}))
+    clock = Clock()
+    w, got = watch(root, tmp_path, clock)
+    w.look()
+    first = {g["item"]: g["data"] for g in got if g["event"] == "session.started"}
+    wf, agent = "session/cc-s1-wf-abc", "session/cc-s1-a123456789"
+    assert first[wf]["observed_as"] == "workflow" and first[wf]["parent"] == ["session/cc-s1"]
+    assert first[agent]["parent"] == [wf] and first[agent]["depth"] == 2
+    (root / "s1" / "workflows").mkdir()
+    (root / "s1" / "workflows" / "wf_abc.json").write_text(json.dumps(
+        {"runId": "wf_abc", "workflowName": "wfname", "status": "completed", "phases": [{"title": "A"}],
+         "workflowProgress": [{"type": "workflow_agent", "agentId": "a1234567890", "state": "done",
+                               "phaseTitle": "A", "label": "one"}]}))
+    del got[:]
+    w.look()
+    p = Project(mdl.load(EXAMPLE))
+    for g in [{"event": "session.started", "item": i, "data": d} for i, d in first.items()] + got:
+        p.events.add(g["event"], item=g["item"], source="watch", data=g["data"])
+    now = time.time()
+    rows = answer(Live(p), p, "all | projection session | items | show id, parent_id, workflow, phase, label, outcome, "
+                              "cost_usd, state | as table", {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
+    got_rows = {r[0]: r[1:] for r in rows["rows"]}
+    assert got_rows[wf][:2] == ["session/cc-s1", "wfname"] and got_rows[wf][4] == "finished"
+    assert got_rows[wf][5] > 0 and got_rows[wf][5] == got_rows[agent][5]     # the workflow's cost: its agents'
+    assert got_rows[agent][:5] == [wf, "wfname", "A", "one", "finished"]
+    sub = answer(Live(p), p, f"all | item {wf} | items | follow subagents | show id | as table", {}, now - 3600, now + 5,
+                 60, time.monotonic() + 20, False)
+    assert [r[0] for r in sub["rows"]] == [agent]
+
+
+def test_a_first_time_read_late_and_an_inherited_model_are_corrected(tmp_path):
+    """A session's first line has no time: its started_at is corrected once a line with one is read; a subagent's
+    meta that says its model is inherit is given the model its transcript names; stoppedByUser is stopped."""
+    root = tmp_path / "P"
+    sub = root / "s2" / "subagents"
+    sub.mkdir(parents=True)
+    (root / "s2.jsonl").write_text(_line(type="ai-title", aiTitle="A title"))
+    (sub / "agent-b1234567890.meta.json").write_text(json.dumps(
+        {"agentType": "general-purpose", "description": "look", "spawnDepth": 1, "model": "inherit",
+         "stoppedByUser": True}))
+    (sub / "agent-b1234567890.jsonl").write_text(_line(
+        type="assistant", timestamp="2026-12-04T10:00:05Z",
+        message={"id": "m1", "model": "claude-haiku-5-5", "content": [{"type": "text", "text": "ok"}],
+                 "usage": {"input_tokens": 5, "output_tokens": 10}}))
+    w, got = watch(root, tmp_path)
+    w.look()
+    with open(root / "s2.jsonl", "a") as f:
+        f.write(_line(type="user", timestamp="2026-12-04T10:00:00Z", message={"content": "go"}))
+    w.look()
+    s = [g for g in got if g["item"] == "session/cc-s2"]
+    assert s[-1]["event"] == "session.progress" and s[-1]["data"]["started_at"] == cw._epoch("2026-12-04T10:00:00Z")
+    a = [g["data"] for g in got if g["item"] == "session/cc-s2-b123456789"]
+    assert a[0]["model"] == "claude-haiku-5-5" and a[-1]["outcome"] == "stopped"

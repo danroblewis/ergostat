@@ -21,11 +21,17 @@ The items:
 - a workflow, ``session/cc-<sid8>-wf-<run8>``: ``observed_as: workflow``, its ``workflow`` name, ``phases``, its
   agents (each a subagent item whose ``parent`` is the workflow, with its ``phase`` and ``label``).
 
+Claude Code writes a workflow's journal only when the workflow ends: until then the workflow item is made from its
+agents' folder alone (its name the run's id), and the journal, when it comes, corrects it and its agents (their
+phase and label). Whatever a first look got wrong or did not know yet (that journal, a first line with no time, a
+model the meta says is ``inherit``) is corrected by a ``session.progress`` carrying only the changed fields.
+
 Each is ``session.started`` (``how: observed``) when first seen, and ``session.ran`` when it ended (a subagent whose
 meta says finished, a workflow whose journal says so, or any file that has not grown for ``--idle``), with
 ``turns``, ``tokens_in``, ``tokens_out``, ``cost_usd`` (priced from each assistant message's usage by
 ``costs/prices.py``: an estimate, never charged to any budget: observed sessions are no run of a block),
-``seconds``, ``outcome`` and ``said`` (its last words). A session that grows again is ``session.started`` again
+``seconds``, ``outcome`` (one word whoever said it: ``finished``, ``failed`` or ``stopped``; ``idle`` when the
+watcher only saw it go quiet) and ``said`` (its last words); a workflow's turns and cost are its agents'. A session that grows again is ``session.started`` again
 (``how: again``). While it runs, ``session.progress`` says its turns, tokens and cost (at most every ``--progress``).
 
 Bounds: ``--root`` is one project's folder; Claude Code's whole ``projects`` folder is refused unless ``--all`` is
@@ -272,42 +278,94 @@ class Watch:
             pass
         static = {"observed_as": "claude-code", "agent_kind": "ai", "session_id": sid, "workdir": a["cwd"],
                   "title": _head(title or a["prompt"]), "prompt": _first_line(a["prompt"]),
-                  "model": next(iter(sorted(a["models"], key=lambda m: -a["models"][m]["output"])), None)}
+                  "model": _main_model(a), "started_at": _time(a["first"])}
         n = self.item(item, static, a, grew, finished=False)
         sub = f.parent / sid / "subagents"
-        journals = {}
+        # a workflow's runs: its journal (written by Claude Code only when the workflow ends), or, while it runs, only
+        # its agents' folder: either makes the workflow item, so its agents are under it from their first look
+        wfs: dict[str, dict] = {}
         for j in sorted((f.parent / sid / "workflows").glob("wf_*.json")):
-            n += self.workflow(item, sid, j, journals)
+            try:
+                doc = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            if isinstance(doc, dict):
+                wfs[str(doc.get("runId") or j.stem)] = {"journal": doc}
+        for d in sorted((sub / "workflows").glob("*")):
+            if d.is_dir():
+                wfs.setdefault(d.name, {"journal": None})
+        for run, w in wfs.items():
+            n += self.workflow_start(item, sid, run, w)
         for meta in sorted(sub.glob("agent-*.meta.json")) + sorted(sub.glob("workflows/*/agent-*.meta.json")):
-            n += self.subagent(item, sid, meta, journals)
+            n += self.subagent(item, sid, meta, wfs)
+        for w in wfs.values():
+            n += self.workflow_end(w)
         return n
 
-    def workflow(self, parent: str, sid: str, path: Path, journals: dict) -> int:
-        try:
-            j = json.loads(path.read_text())
-        except (OSError, ValueError):
-            return 0
-        run = str(j.get("runId") or path.stem)
-        item = f"session/cc-{sid[:8]}-wf-{run.removeprefix('wf_')[:8]}"
-        agents = {str(e.get("agentId")): e for e in j.get("workflowProgress") or []
-                  if isinstance(e, dict) and e.get("type") == "workflow_agent" and e.get("agentId")}
-        journals[run] = (item, agents, str(j.get("workflowName") or run))
-        status = str(j.get("status") or "running")
-        start = (j.get("startTime") or 0) / 1000 or _epoch(j.get("timestamp"))
-        static = {"observed_as": "workflow", "agent_kind": "program", "parent": [parent], "parent_id": parent,
-                  "depth": 1, "workflow": str(j.get("workflowName") or run), "run_id": run,
-                  "description": _head(j.get("summary") or ""),
-                  "phases": [str(p.get("title")) for p in j.get("phases") or [] if isinstance(p, dict)],
-                  "agents": len(agents) or int(j.get("agentCount") or 0), "started_at": _time(start)}
-        done = status not in ("running", "pending", "queued")
-        end = {"outcome": status, "seconds": round((j.get("durationMs") or 0) / 1000, 1),
-               "tokens_out": None, "tokens": int(j.get("totalTokens") or 0), "tool_uses": int(j.get("totalToolCalls") or 0),
-               "said": _head(j.get("summary") or ""), "ended_at": _time(start + (j.get("durationMs") or 0) / 1000)
-               if start and j.get("durationMs") else None}
-        end = {k: v for k, v in end.items() if v is not None}
-        return self._emit_simple(item, static, end, done, sig=f"{status}:{len(agents)}")
+    @staticmethod
+    def wf_item(sid: str, run: str) -> str:
+        return f"session/cc-{sid[:8]}-wf-{run.removeprefix('wf_')[:8]}"
 
-    def subagent(self, session: str, sid: str, meta_path: Path, journals: dict) -> int:
+    def workflow_start(self, parent: str, sid: str, run: str, w: dict) -> int:
+        """A workflow's item started (from its journal, or from its agents' folder alone), and what its journal says
+        sent as a correction once it is written."""
+        j = w["journal"] or {}
+        w["item"] = item = self.wf_item(sid, run)
+        w["entries"] = {str(e.get("agentId")): e for e in j.get("workflowProgress") or []
+                        if isinstance(e, dict) and e.get("type") == "workflow_agent" and e.get("agentId")}
+        w["name"] = str(j.get("workflowName") or run)
+        w["aggs"] = []
+        start = (j.get("startTime") or 0) / 1000 or _epoch(j.get("timestamp"))
+        w["start"] = start
+        static = {"observed_as": "workflow", "agent_kind": "program", "parent": [parent], "parent_id": parent,
+                  "depth": 1, "workflow": w["name"], "run_id": run, "description": _head(j.get("summary") or ""),
+                  "phases": [str(p.get("title")) for p in j.get("phases") or [] if isinstance(p, dict)],
+                  "agents": len(w["entries"]) or int(j.get("agentCount") or 0) or None,
+                  "started_at": _time(start)}
+        static = _clean(static)
+        s = self.st["items"].setdefault(item, {"started": False, "ended": False})
+        if not s["started"]:
+            self.emit({"event": "session.started", "item": item, "data": {"how": "observed", **static}})
+            s.update(started=True, static=static)
+            return 1
+        return self.correct(item, s, static)
+
+    def workflow_end(self, w: dict) -> int:
+        """A workflow's end: its journal's status, or, with no journal yet, every agent of it ended and quiet past
+        --idle. Its turns and cost are its agents' (an estimate from their tokens)."""
+        item, j, aggs = w["item"], w["journal"], w["aggs"]
+        s = self.st["items"][item]
+        n, now = 0, self.now()
+        if not s.get("static", {}).get("started_at"):
+            firsts = [a["first"] for _, a in aggs if a["first"]]
+            if firsts:
+                n += self.correct(item, s, {"started_at": _time(min(firsts))})
+        if j:
+            status = str(j.get("status") or "running")
+            done = status not in ("running", "pending", "queued")
+            outcome = WF_OUT.get(status, status)
+        else:
+            quiet = aggs and all(self.st["items"].get(i, {}).get("ended") for i, _ in aggs) and \
+                all(now - (a["mtime"] or now) >= self.idle for _, a in aggs)
+            done, outcome = bool(quiet), "idle"
+        if not done or (s["ended"] and s.get("outcome") == outcome):
+            return n
+        tot = [totals(a) for _, a in aggs]
+        costs = [t["cost_usd"] for t in tot if t["cost_usd"] is not None]
+        start = w["start"] or min((a["first"] for _, a in aggs if a["first"]), default=None)
+        last = max((a["last"] for _, a in aggs if a["last"]), default=None)
+        secs = (j.get("durationMs") or 0) / 1000 if j else 0
+        end = {"outcome": outcome, "turns": sum(t["turns"] for t in tot), "cost_usd": round(sum(costs), 4) if costs else None,
+               "seconds": round(secs or ((last - start) if start and last else 0), 1) or None,
+               "tokens": int(j.get("totalTokens") or 0) if j else None,
+               "tool_uses": int(j.get("totalToolCalls") or 0) if j else None, "said": _head(j.get("summary") or "") if j else None,
+               "ended_at": _time(start + secs) if start and secs else _time(last),
+               **({"why": f"no journal, and its agents quiet for {int(self.idle)} s"} if outcome == "idle" else {})}
+        self.emit({"event": "session.ran", "item": item, "data": {k: v for k, v in end.items() if v not in (None, "")}})
+        s.update(ended=True, outcome=outcome)
+        return n + 1
+
+    def subagent(self, session: str, sid: str, meta_path: Path, wfs: dict) -> int:
         try:
             meta = json.loads(meta_path.read_text())
         except (OSError, ValueError):
@@ -316,53 +374,81 @@ class Watch:
         item = f"session/cc-{sid[:8]}-{aid[:10]}"
         jsonl = meta_path.with_name(f"agent-{aid}.jsonl")
         a, grew = self.agg(jsonl)
-        wf = meta_path.parent.name if meta_path.parent.parent.name == "workflows" else None
+        run = meta_path.parent.name if meta_path.parent.parent.name == "workflows" else None
+        w = wfs.get(run) if run else None
         entry, parent = {}, session
-        if wf and wf in journals:
-            parent, agents, wf_name = journals[wf]
-            entry = agents.get(aid) or {}
+        if w:
+            parent, entry = w["item"], w["entries"].get(aid) or {}
+            w["aggs"].append((item, a))
         elif meta.get("parentAgentId"):
             parent = f"session/cc-{sid[:8]}-{str(meta['parentAgentId'])[:10]}"
-        depth = int(meta.get("spawnDepth") or 1) + (1 if wf else 0)
+        depth = int(meta.get("spawnDepth") or 1) + (1 if run else 0)
+        model = str(meta.get("model") or "")
+        if model in ("", "inherit"):                 # (the meta says inherit: the model its transcript names)
+            model = _main_model(a) or str(entry.get("model") or "") or model
         static = {"observed_as": "subagent", "agent_kind": "ai", "parent": [parent], "parent_id": parent,
                   "depth": depth, "agent_type": str(meta.get("agentType") or ""),
                   "description": _head(meta.get("description") or entry.get("label") or ""),
-                  "model": str(meta.get("model") or entry.get("model") or ""), "prompt": _first_line(a["prompt"]),
+                  "model": model, "prompt": _first_line(a["prompt"]),
                   "agent_id": aid, "started_at": _time(a["first"] or (entry.get("startedAt") or 0) / 1000 or None)}
-        if wf:
-            static.update({"workflow": wf_name if wf in journals else wf, "run_id": wf, "phase": str(meta.get("workflowPhase") or entry.get("phaseTitle") or ""),
+        if run:
+            static.update({"workflow": w["name"] if w else run, "run_id": run,
+                           "phase": str(meta.get("workflowPhase") or entry.get("phaseTitle") or ""),
                            "label": str(entry.get("label") or meta.get("description") or "")})
         state = str(entry.get("state") or "")
-        finished = bool(meta.get("finished")) or state in ("done", "failed", "error", "cancelled", "killed")
-        outcome = ({"done": "done", "failed": "failed", "error": "failed"}.get(state, state) if state
-                   else "finished" if meta.get("finished") else None)
-        return self.item(item, static, a, grew, finished=finished, outcome=outcome)
+        if meta.get("stoppedByUser"):
+            outcome = "stopped"
+        elif state:
+            outcome = WF_OUT.get(state) or (state if state not in ("running", "pending", "queued") else None)
+        else:
+            outcome = "finished" if meta.get("finished") else None
+        return self.item(item, static, a, grew, finished=bool(outcome), outcome=outcome)
 
     # ---- the events
 
+    def correct(self, item: str, s: dict, static: dict) -> int:
+        """What was sent when it started, corrected when it changes (a workflow's journal written at its end, a first
+        timestamp read after the first look, a model read from the transcript): a ``session.progress`` with only the
+        changed fields (the session projection keeps each field's last value)."""
+        sent = s.setdefault("static", {})
+        changed = {k: v for k, v in static.items() if sent.get(k) != v}
+        if not changed:
+            return 0
+        self.emit({"event": "session.progress", "item": item, "data": changed})
+        sent.update(changed)
+        return 1
+
     def item(self, item: str, static: dict, a: dict, grew: bool, finished: bool, outcome: str | None = None) -> int:
         """A session's or subagent's events: started once, progress while it runs, ran when it ended, started again
-        when it grows after."""
+        when it grows after; what it started with corrected when it changes."""
         s = self.st["items"].setdefault(item, {"started": False, "ended": False, "at": 0.0, "progress": 0.0})
         n, now = 0, self.now()
-        static = {k: v for k, v in static.items() if v not in (None, "")}
+        static = _clean(static)
         if not s["started"]:
             self.emit({"event": "session.started", "item": item,
                        "data": {"how": "observed", **static,
-                                "started_at": static.get("started_at") or _time(a["first"]) or _time(a["mtime"])}})
-            s.update(started=True, ended=False, at=a["off"], progress=now)
+                                "started_at": static.get("started_at") or _time(a["mtime"])}})
+            # (a started_at that is the file's time only, no line's: not kept as sent, so a line's time corrects it)
+            s.update(started=True, ended=False, at=a["off"], progress=now, static=dict(static))
             n += 1
-        elif s["ended"] and a["off"] > s["at"] and grew:
-            self.emit({"event": "session.started", "item": item, "data": {"how": "again"}})
-            s.update(ended=False, progress=now)
-            n += 1
+        else:
+            n += self.correct(item, s, static)
+            if s["ended"] and a["off"] > s["at"] and grew:
+                self.emit({"event": "session.started", "item": item, "data": {"how": "again"}})
+                s.update(ended=False, progress=now)
+                n += 1
         quiet = now - (a["mtime"] or now) >= self.idle
         if not s["ended"] and (finished or (quiet and a["off"])):
             out = outcome or ("idle" if quiet else "finished")
             self.emit({"event": "session.ran", "item": item,
                        "data": {**self.delta(s, totals(a)), "outcome": out, "said": a["said"], "ended_at": _time(a["last"]),
                                 **({"why": f"no news for {int(self.idle)} s"} if out == "idle" else {})}})
-            s.update(ended=True, at=a["off"])
+            s.update(ended=True, at=a["off"], outcome=out)
+            n += 1
+        elif s["ended"] and outcome and outcome != s.get("outcome"):
+            # (ended quiet, then its workflow's journal said how: done, failed or stopped)
+            self.emit({"event": "session.progress", "item": item, "data": {"outcome": outcome}})
+            s["outcome"] = outcome
             n += 1
         elif not s["ended"] and grew and now - s["progress"] >= self.progress:
             self.emit({"event": "session.progress", "item": item, "data": self.delta(s, totals(a))})
@@ -381,23 +467,21 @@ class Watch:
             sent[k] = int(t.get(k) or 0)
         return out
 
-    def _emit_simple(self, item: str, static: dict, end: dict, done: bool, sig: str) -> int:
-        s = self.st["items"].setdefault(item, {"started": False, "ended": False, "sig": ""})
-        n = 0
-        static = {k: v for k, v in static.items() if v not in (None, "", [])}
-        if not s["started"]:
-            self.emit({"event": "session.started", "item": item, "data": {"how": "observed", **static}})
-            s.update(started=True, sig=sig)
-            n += 1
-        elif s.get("sig") != sig and not done:
-            self.emit({"event": "session.progress", "item": item, "data": {"agents": static.get("agents")}})
-            s["sig"] = sig
-            n += 1
-        if done and not s["ended"]:
-            self.emit({"event": "session.ran", "item": item, "data": end})
-            s.update(ended=True, sig=sig)
-            n += 1
-        return n
+
+# the one word for how each ended, whoever said it (a subagent's meta, a workflow's journal, a workflow agent's state):
+# finished, failed or stopped; idle (said by the watcher) is a file quiet past --idle with nothing said
+WF_OUT = {"completed": "finished", "complete": "finished", "done": "finished", "succeeded": "finished",
+          "finished": "finished", "failed": "failed", "error": "failed", "errored": "failed", "cancelled": "stopped",
+          "canceled": "stopped", "killed": "stopped", "stopped": "stopped", "aborted": "stopped"}
+
+
+def _clean(d: dict) -> dict:
+    return {k: v for k, v in d.items() if v not in (None, "", [])}
+
+
+def _main_model(a: dict) -> str | None:
+    """The model that said the most in a transcript."""
+    return next(iter(sorted(a["models"], key=lambda m: -a["models"][m]["output"])), None)
 
 
 def _stop_on_stdin() -> None:

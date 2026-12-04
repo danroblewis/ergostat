@@ -7,8 +7,11 @@ into ``sim/state/projects/demo/`` (made up, generic words, nothing copied from a
 - the session ``5e551011-...``, asked to review a proposal; it spawns three reviewers (depth 1); the second spawns
   one more (depth 2, its ``parentAgentId`` the reviewer's) to check the numbers; the third never finishes (it is
   still running when the play ends, then goes quiet);
-- a workflow, ``wf_b1d0e5a7-001`` (*build-pipeline*): two phases, three agents, its journal written as it goes and
-  ``completed`` at its end.
+- a workflow, ``wf_b1d0e5a7-001`` (*build-pipeline*): two phases, three agents; as Claude Code does, its journal
+  (``workflows/wf_*.json``) is written only when it ends, ``completed``: until then only its agents' files say it runs.
+
+The third reviewer's meta names its model ``inherit`` (as Claude Code's does when a subagent takes its parent's): its
+transcript names the real one.
 
 Each assistant message carries its usage, so the watcher prices it. Its place is kept in ``sim/state/play.json``;
 ``--all`` writes everything at once (the tests)."""
@@ -66,7 +69,8 @@ def timeline() -> list[tuple[float, str, object]]:
                (25, f"{SID}.jsonl", other(25))]
     for aid, desc, model, start, end in REVIEWERS:
         t.append((start, f"{SUB}/agent-{aid}.meta.json",
-                  {"agentType": "general-purpose", "description": desc, "model": model, "spawnDepth": 1,
+                  {"agentType": "general-purpose", "description": desc, "model": "inherit" if end is None else model,
+                   "spawnDepth": 1,
                    "toolUseId": f"toolu_{aid}", "finished": False}))
         t.append((start, f"{SUB}/agent-{aid}.jsonl", user(start, f"{desc}: read docs/proposal.md and say what is wrong.\n"
                                                                  "Return a short list.", agent=aid)))
@@ -98,7 +102,6 @@ def timeline() -> list[tuple[float, str, object]]:
         entry = {"type": "workflow_agent", "index": n, "label": label, "phaseTitle": phase, "agentId": aid,
                  "model": "claude-sonnet-5-5", "state": "running"}
         journal = {**journal, "workflowProgress": [*journal["workflowProgress"], entry]}
-        t.append((start, f"{SID}/workflows/{WF}.json", journal))
         wsub = f"{SUB}/workflows/{WF}"
         wmeta = {"agentType": "workflow-subagent", "description": label, "workflowPhase": phase, "spawnDepth": 1,
                  "model": "claude-sonnet-5-5", "inWorkflowRun": True}
