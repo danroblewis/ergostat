@@ -693,7 +693,7 @@ export function statHref(to: string | undefined, system: string, dashboard: (sys
 
 /** A column said beside C4's bars: its name, or `{name, title, format, none}` (its own format: number, duration, share,
  *  ago; none: the bars' format; `none` what an empty cell says, `–` unless given). */
-export type BesideColumn = string | { name: string; title?: string; format?: string; none?: string };
+export type BesideColumn = string | { name: string; title?: string; format?: string; unit?: string; none?: string };
 
 /** C4: a bar a row; a `range` drawn solid to its first column and lighter to its second (the median, the 90th
  *  percentile), `mark` a column's value marked on it in ink (one item against its peers': each bar then scaled to its
@@ -705,18 +705,24 @@ export function BarsView({ rows, category, value, range, mark, format, columns, 
   pick?: Pick;
 }) {
   const hi = range ? range[1] : value || "";
-  const top = Math.max(1, ...rows.map((r) => Number(r[hi]) || 0));
+  // (scaled to the largest, whatever its size: a dollar's cents as long as a count's thousands; 1 only when all are 0)
+  const most = (vs: number[]) => Math.max(0, ...vs) || 1;
+  const top = most(rows.map((r) => Number(r[hi]) || 0));
   const past = (r: Row) => !!mark && !!range && r[mark] != null && r[range[1]] != null && Number(r[mark]) > Number(r[range[1]]);
-  const rowTop = (r: Row) => (mark ? Math.max(1, Number(r[hi]) || 0, Number(r[mark]) || 0) * 1.1 : top);
+  const rowTop = (r: Row) => (mark ? most([Number(r[hi]) || 0, Number(r[mark]) || 0]) * 1.1 : top);
   const atOf = (r: Row) => (x: number) => `${Math.min(100, (100 * x) / rowTop(r))}%`;
-  const beside = (columns || (range ? [...range] : value ? [value] : []))
+  const listed = (columns || (range ? [...range] : value ? [value] : []))
     .map((c) => (typeof c === "string" ? { name: c } : c)).filter((c) => c && c.name);
+  // (the category's own entry in `columns` gives its heading only: it is the row's name, never a column beside)
+  const head = listed.find((c) => c.name === category)?.title ?? category;
+  const beside = listed.filter((c) => c.name !== category);
   const own = new Map(beside.map((c) => [c.name, c.format]));
+  const unit = new Map(beside.map((c) => [c.name, (c as { unit?: string }).unit]));
   const none = new Map(beside.filter((c) => "none" in c).map((c) => [c.name, (c as { none?: string }).none ?? ""]));
-  const say = (k: string, v: unknown) => (v == null && none.has(k) ? none.get(k)! : own.get(k) ? said(v, own.get(k)) : typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
+  const say = (k: string, v: unknown) => (v == null && none.has(k) ? none.get(k)! : own.get(k) || unit.get(k) ? said(v, own.get(k), unit.get(k)) : typeof v === "number" && ["count", "stays", "n"].includes(k) ? fmt(v) : said(v, format));
   return (
     <table className="stays" aria-label={category}>
-      <thead><tr><th>{category}</th><th />{beside.map((c) => <th key={c.name} className="num" data-col={c.name}>{c.title ?? c.name}</th>)}</tr></thead>
+      <thead><tr><th>{head}</th><th />{beside.map((c) => <th key={c.name} className="num" data-col={c.name}>{c.title ?? c.name}</th>)}</tr></thead>
       <tbody>
         {rows.map((r, i) => {
           const words = hover ? filledIn(hover, r, say) : `${r[category]}: ${say(hi, r[hi])}`;

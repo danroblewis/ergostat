@@ -189,6 +189,12 @@ def test_the_example_passes_check_and_its_panels_answer(demo, tmp_path):
                  time.monotonic() + 20, False)
     assert not sub.get("error"), sub
     assert f"{S}-a111111111" in json.dumps(sub) and f"{S}-wf-b1d0e5a7" in json.dumps(sub)
+    # a watched session's transcript says it is watched, its turns and last words, never that it said nothing
+    tr = answer(Live(p), p, f"all | item {S}-a222222222 | items | events | as transcript", {}, now - 3600, now + 5, 60,
+                time.monotonic() + 20, False)
+    seen = tr["session"]["observed"]
+    assert seen["observed_as"] == "subagent" and seen["turns"] == 4
+    assert seen["said"] == "Review the proposal's costs: two findings, both small."
 
 
 def test_tokens_are_sent_as_news_so_the_session_projection_sums_them_right(tmp_path):

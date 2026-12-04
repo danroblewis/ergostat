@@ -887,7 +887,8 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
     const { rows } = rowsOf(queue);
     rows.forEach((r, i) => { if (r.kind === "message" && r.text != null) waiting.push({ id: String(r.id ?? i), text: String(r.text), ahead: i }); });
   }
-  const box = send && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
+  // (a session ergostat only watched: no message from here reaches it, so no box)
+  const box = send && !got?.session?.observed && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
     running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>

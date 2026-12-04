@@ -48,7 +48,7 @@ dashboards:
     nav: Subagents
     panels:
       - name: Now
-        note: "observed, never run by ergostat: ai, observed (their cost an estimate from their tokens, charged to no budget)"
+        note: "observed, never run by ergostat (their cost an estimate from their tokens, charged to no budget; a workflow's is its agents', counted under subagent too)"
         query: {model: "all | projection session | items | where observed_as | count, sum cost_usd by observed_as, state | as table"}
         draw:
           columns:
@@ -83,21 +83,27 @@ dashboards:
         size: m
         fit: true
       - name: Spent under each parent
+        note: "the subagents' estimated cost, by the session, subagent or workflow that spawned them, the most first"
         query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars"}
+        draw:
+          sort: value-desc
+          columns:
+            - {name: parent_id, title: parent}
+            - {name: sum cost_usd, title: spent, format: number, unit: USD}
         size: m
+        fit: true
       - name: Subagents, newest first
-        note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, how it ended"
-        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, state, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
+        note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, how it ended (its model on its page)"
+        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
         on: {click: link}
         draw:
+          flex: description
           columns:
             - {name: id, format: link, to: item}
             - {name: parent_id, title: parent, format: link, to: item}
             - {name: depth, format: number}
             - description
-            - model
-            - state
-            - {name: outcome, none: ""}
+            - {name: outcome, title: ended, none: running}
             - {name: turns, format: number}
             - {name: seconds, format: duration}
             - {name: cost_usd, title: spent, format: number, unit: USD}
@@ -106,7 +112,7 @@ dashboards:
         fit: true
       - name: Workflows
         note: "each workflow run, its phases and its agents (each a subagent whose parent is the workflow)"
-        query: {model: "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, state, outcome, seconds, said | as table"}
+        query: {model: "all | projection session | items | where observed_as = workflow | show id, workflow, phases, agents, outcome, seconds, cost_usd, said | as table"}
         on: {click: link}
         draw:
           columns:
@@ -114,9 +120,9 @@ dashboards:
             - workflow
             - {name: phases, format: list}
             - {name: agents, format: number}
-            - state
-            - {name: outcome, none: ""}
+            - {name: outcome, title: ended, none: running}
             - {name: seconds, format: duration}
+            - {name: cost_usd, title: its agents spent, format: number, unit: USD}
             - {name: said, title: summary}
         size: full
         fit: true

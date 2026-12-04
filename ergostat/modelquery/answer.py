@@ -1777,12 +1777,15 @@ def transcript(evs: list[dict], p=None) -> dict:
     model's price (costs/prices.py: ``estimated``; none when the model is not priced). A turn starts at what the user
     said (a tool's result is not that) or at the next model call that carries its tokens; the events between are its
     thinking, text, calls and their results. ``session``: its model, and whether it still runs (no ``session.ran`` or
-    ``session.failed`` among its events), and the block it ran for (``agent``). A resident's reply (an assistant's
+    ``session.failed`` among its events), and the block it ran for (``agent``); a session ergostat only watched
+    (``observed_as``: Claude Code's own, ergostat/claude_watch.py, whose transcript is never copied) says so, with its
+    turns, what it was asked and its last words, so the page never says it said nothing. A resident's reply (an assistant's
     text ending in its protocol's JSON lines) is read as the wrapper reads it (``resident/protocol.py``): the message
     gets its ``reply`` (its words and its lines), each status line that became a claim its verdict (``_verdicts``)."""
     from ..costs.prices import estimate
     evs = [_replied(e) for e in sorted(evs, key=lambda e: e.get("seq") or 0)]
     model = state = agent = None
+    seen: dict = {}
     for e in evs:
         d = e.get("data") if isinstance(e.get("data"), dict) else {}
         if e.get("type") == "session.started":
@@ -1790,6 +1793,11 @@ def transcript(evs: list[dict], p=None) -> dict:
         elif e.get("type") in ("session.ran", "session.failed", "session.lost"):
             state = str(e["type"]).split(".", 1)[1]
             model = d.get("model") or model
+        if str(e.get("type") or "").startswith("session."):
+            seen.update({k: d[k] for k in ("observed_as", "turns", "prompt", "said", "model") if d.get(k) not in (None, "")})
+    model = model or seen.get("model")
+    observed = {"observed": {k: seen[k] for k in ("observed_as", "turns", "prompt", "said") if k in seen}} \
+        if seen.get("observed_as") else {}
     turns: list[dict] = []
     cur: dict | None = None
     for e in evs:
@@ -1819,7 +1827,7 @@ def transcript(evs: list[dict], p=None) -> dict:
         _verdicts(p, evs)
     return {"profile": "transcript", "order": "oldest", "events": evs, "turns": turns,
             "session": {"model": model, "state": state, "running": state == "running",
-                        **({"agent": agent} if agent else {})}}
+                        **({"agent": agent} if agent else {}), **observed}}
 
 
 def _replied(e: dict) -> dict:

@@ -8,7 +8,7 @@ export function Bars({ rows, label, onRow, note }: {
   onRow?: (key: string) => void;
   note?: ReactNode;
 }) {
-  const most = Math.max(1, ...rows.map((r) => r.n));
+  const most = Math.max(0, ...rows.map((r) => r.n)) || 1;   // (scaled to the largest, however small; 1 when all are 0)
   return (
     <table className="bars" aria-label={label}>
       <tbody>

@@ -22,7 +22,9 @@ export interface Turn {
 export type TranscriptEvent = RecordEvent & { turn?: number };
 export interface TranscriptAnswer {
   events: TranscriptEvent[]; turns?: Turn[]; total?: number; profile?: string | null;
-  session?: { model?: string | null; state?: string | null; running?: boolean; agent?: string | null };
+  session?: { model?: string | null; state?: string | null; running?: boolean; agent?: string | null;
+    /** a session ergostat only watched (Claude Code's own): no transcript copied, what it is known by instead */
+    observed?: { observed_as?: string; turns?: number; prompt?: string; said?: string } };
 }
 export interface TranscriptOptions {
   fold?: { tools?: "line" | "open" | "hidden"; thinking?: "folded" | "shown" | "hidden" };
@@ -303,6 +305,8 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
     setSeen(null);
   };
 
+  const watched = answer.session?.observed;
+  if (watched && !turns.length) return <Watched w={watched} running={running} />;
   const empty = options.empty || (running ? "Nothing said yet: the session has just started." : "The session said nothing.");
   if (!turns.length && !chat) return <p className="muted">{empty}</p>;
   const ordered = options.order === "newest" && !chat ? turns.slice().reverse() : turns;
@@ -522,6 +526,20 @@ function HarnessNote({ text, links }: { text: string; links: boolean }) {
       </button>
       {open && <Said text={text} links={links} />}
     </>
+  );
+}
+
+/** A session ergostat only watched (Claude Code's own, `observed_as`): its conversation stays in Claude Code's files,
+ *  never copied, so what it was asked, its turns and its last words say what is known of it, and no send box: no
+ *  message from here reaches it. */
+function Watched({ w, running }: { w: NonNullable<NonNullable<TranscriptAnswer["session"]>["observed"]>; running: boolean }) {
+  const turns = typeof w.turns === "number" ? `${w.turns.toLocaleString()} turn${w.turns === 1 ? "" : "s"}` : null;
+  return (
+    <div className="transcript-watched" data-watched>
+      <p className="muted small">{`Watched, not run by ergostat: its conversation stays in Claude Code's own files and is not copied here${turns ? `; ${running ? "so far" : "it took"} ${turns}` : ""}. No message from here reaches it.`}</p>
+      {w.prompt && <p><span className="muted small">Asked </span>{w.prompt}</p>}
+      {w.said && <p><span className="muted small">{running ? "Its latest words " : "Its last words "}</span>{w.said}</p>}
+    </div>
   );
 }
 
