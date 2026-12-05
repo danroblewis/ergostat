@@ -3998,19 +3998,19 @@ def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -
         roles = ", ".join(f":role{i}" for i in range(len(named))) or "null"
         theirs = (" and (s.id in (select k.target from item_links k where k.projection = :projection and k.relation = "
                   f"'sessions' and {inside}) or s.id in (select f.id from item_fields f where f.projection = :sessions "
-                  f"and f.field = 'role' and f.value in ({roles})))")
+                  f"and f.field in ('role', 'block') and f.value in ({roles})))")
     sql = (f"select s.id as id, s.first as started, s.last - s.first as took, {_field('s', 'turns', ':sessions')} as turns, "
            f"{_field('s', 'tokens_in', ':sessions')} as tokens, {_field('s', 'cost_usd', ':sessions')} as cost, "
            f"s.state as state, {_field('s', 'key', ':sessions')} as key, {_field('s', 'slot', ':sessions')} as slot, "
            f"{_field('s', 'holds', ':sessions')} as holds, {_field('s', 'context', ':sessions')} as context, "
-           f"{_field('s', 'last_turn', ':sessions')} as last_turn "
+           f"{_field('s', 'last_turn', ':sessions')} as last_turn, {_field('s', 'model', ':sessions')} as model "
            f"from item_list s where s.projection = :sessions{own}{theirs} order by s.first desc limit 200")
     got = _sql_rows(a, "sessions", sql, {"projection": RUN, "sessions": SESSION, **params},
                     [col("id", role="link"), col("started", "time"), col("took", "duration", unit="s"),
                      col("turns", "number"), col("tokens", "number"), col("cost", "number", unit="usd"),
                      # (a resident's session of many: its state, key, what it holds, its context, its last turn)
                      col("state"), col("key"), col("slot"), col("holds"), col("context", "number"),
-                     col("last turn", "time")], SESSION)
+                     col("last turn", "time"), col("model")], SESSION)
     for r in got.rows:
         h = _json(r.get("holds"))
         r["holds"] = ", ".join(map(str, h)) if isinstance(h, list) else (h or None)

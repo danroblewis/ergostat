@@ -423,6 +423,11 @@ def test_handoff_writes_its_state_and_a_fresh_session_starts_from_it_and_a_resta
         assert wait_for(lambda: events(p, HANDOFF, item_of("integrator")))
         h = events(p, HANDOFF, item_of("integrator"))[0]["data"]
         assert "canonical" in h["note"] and h["context"] >= 10000
+        # the agent page's What it knows and Its sessions, as model queries (owner, 2026-12-05)
+        assert wait_for(lambda: "canonical" in str((ask_model(p, "all | where kind = block and name = integrator and "
+                                                              "resident | show knows, handoffs | as table") or [{}])[0].get("knows")))
+        ss = ask_model(p, "all | where kind = block and name = integrator | sessions | sort -started | as table")
+        assert ss and "model" in ss[0] and ss[0]["state"]
         ready(p, "change/2")
         assert wait_for(lambda: state_of(p, "change/2") == "merged")
         given = fake.given()

@@ -774,7 +774,8 @@
      "slot",
      "holds",
      "context",
-     "last turn"
+     "last turn",
+     "model"
     ]
    },
    "unstable": [
@@ -7983,7 +7984,8 @@
      "slot",
      "holds",
      "context",
-     "last turn"
+     "last turn",
+     "model"
     ],
     "ids": [
      "session/drafter-d7c1",
@@ -9859,7 +9861,8 @@
   {
    "query": "all | item $item | items | spans | as table",
    "sources": [
-    "ergostat/web/presets.yaml: item-state-timeline > query"
+    "ergostat/web/presets.yaml: item-state-timeline > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
    ],
    "today": {
     "shape": "table",
@@ -11362,6 +11365,38 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 0,
+    "of": null,
+    "rows": 0,
+    "total": null,
+    "columns": [
+     "id",
+     "knows",
+     "unhandled",
+     "waiting on",
+     "turns",
+     "handoffs"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | where resident | show knows, unhandled, waiting on, turns, handoffs | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | where kind = block and name = $agent and resident | show name | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > reachable"
@@ -11627,6 +11662,48 @@
     "ids"
    ],
    "rewrite": "all | block $agent | runs | as table",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "differs: parts"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | sessions | sort -started | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "sessions",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "started",
+     "took",
+     "turns",
+     "tokens",
+     "cost",
+     "state",
+     "key",
+     "slot",
+     "holds",
+     "context",
+     "last turn",
+     "model"
+    ],
+    "ids": [
+     "session/drafter-d7c1",
+     "session/drafter-e02b"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | sessions | sort -started | as table",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],

@@ -6537,8 +6537,9 @@ bank of identical controllers on separate channels, one role.
 - **Read** by the readings `sharing` (one, item or the field), `shared as` (*a session per topic, at most 3 · 2
   sessions hold items*), `holding sessions`, `waiting for a session`; the step `turns` after a resident block (rows
   `key`, `session`, `run`, `started`, `ended`, `items`, `cost`, `waited`, `error`: one per session's turn, drawn as
-  C5 Spans); the `sessions` step's columns `state`, `key`, `slot`, `holds`, `context`, `last turn`; the queue's
-  `session` column. The Blocks view's caption: *AI, resident, a session per topic, at most 3*. Example:
+  C5 Spans); the `sessions` step's columns `state`, `key`, `slot`, `holds`, `context`, `last turn`, `model`; the queue's
+  `session` column. A resident of one session is also read by `knows`, `unhandled`, `waiting on`, `turns` and
+  `handoffs`, its state item's fields at its last handoff (the agent page's *What it knows*; 2026-12-05). The Blocks view's caption: *AI, resident, a session per topic, at most 3*. Example:
   examples/resident-desk.
 
 #### A resident agent: one session filling several blocks

@@ -3160,7 +3160,8 @@
      "slot",
      "holds",
      "context",
-     "last turn"
+     "last turn",
+     "model"
     ],
     "ids": [
      "session/dev-t1"
@@ -3195,7 +3196,8 @@
      "slot",
      "holds",
      "context",
-     "last turn"
+     "last turn",
+     "model"
     ],
     "ids": [
      "session/drafter-d7c1",
@@ -3419,7 +3421,8 @@
      "slot",
      "holds",
      "context",
-     "last turn"
+     "last turn",
+     "model"
     ]
    },
    "unstable": [

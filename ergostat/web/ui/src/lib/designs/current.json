@@ -2071,13 +2071,13 @@
      "quiet": true,
      "note": "its state item: what it wrote at its last handoff, what stays unhandled and what it waits on",
      "query": {
-      "sql": "select max(case when field = 'note' then value end) as note,\n  max(case when field = 'unhandled' then value end) as unhandled,\n  max(case when field = 'waiting' then value end) as waiting,\n  max(case when field = 'turns' then value end) as turns,\n  max(case when field = 'handoffs' then value end) as handoffs\nfrom item_fields where projection = 'ergostat.resident' and id = 'ergostat.resident/' || :agent\nhaving count(*) > 0 and max(case when field = 'live' then 1 end) is null"
+      "model": "all | where kind = block and name = $agent and resident | show knows, unhandled, waiting on, turns, handoffs | as document"
      },
      "draw": {
       "format": "fields",
       "columns": [
        {
-        "name": "note",
+        "name": "knows",
         "title": "what it knows",
         "none": "no handoff yet"
        },
@@ -2086,7 +2086,7 @@
         "none": ""
        },
        {
-        "name": "waiting",
+        "name": "waiting on",
         "title": "waiting on",
         "none": ""
        },
@@ -2101,8 +2101,7 @@
         "none": ""
        }
       ]
-     },
-     "why": "the resident's own item (ergostat.resident/NAME), named by the page's agent: item takes an id as written, never one made of words and a variable"
+     }
     },
     {
      "id": "claims",
@@ -2524,7 +2523,16 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "preset": "item-state-timeline"
+      "model": "all | item $item | items | spans | as table"
+     },
+     "title": "Its states over time",
+     "draw": {
+      "label": "state",
+      "start": "start",
+      "end": "end",
+      "range": "spans",
+      "label_at": "auto",
+      "hover": "moved here {moved}"
      }
     },
     {
@@ -2728,7 +2736,7 @@
      "fit": true,
      "quiet": true,
      "query": {
-      "sql": "select l.id, l.state, l.first as started,\n  max(case when f.field = 'model' then f.value end) as model,\n  max(case when f.field = 'key' then f.value end) as key,\n  max(case when f.field = 'holds' then nullif(replace(replace(replace(f.value, '[', ''), ']', ''), '\"', ''), '') end) as holds,\n  max(case when f.field = 'turns' then cast(f.value as real) end) as turns,\n  max(case when f.field = 'context' then cast(f.value as real) end) as context,\n  max(case when f.field = 'cost_usd' then cast(f.value as real) end) as cost,\n  max(case when f.field = 'last_turn' then cast(f.value as real) end) as last_turn\nfrom item_list l join item_fields f on f.id = l.id and f.projection = l.projection\nwhere l.projection = 'session' and l.id in (select id from item_fields where projection = 'session'\n  and field in ('block', 'role') and value = :agent)\ngroup by l.id order by l.state = 'running' desc, l.first desc limit 50"
+      "model": "all | where kind = block and name = $agent | sessions | sort -started | as table"
      },
      "on": {
       "click": "link"
@@ -2768,14 +2776,13 @@
         "unit": "USD"
        },
        {
-        "name": "last_turn",
+        "name": "last turn",
         "title": "last turn",
         "format": "ago",
         "none": ""
        }
       ]
      },
-     "why": "each AI session's state and model beside its turns and cost: sessions answers id, started, took, turns, tokens and cost, never a session's state or its model; a resident of many sessions (the agent page holds at most 24 panels: its sessions are this table, extended, and who worked on what, when is a panel of the model's own dashboard, as examples/resident-desk has it): its key, what it holds, its context and last turn, from the session's own item",
      "note": "each AI session it ran, live ones first: for a resident of many, its key, what it holds, how full its context is and its last turn; a row opens the session's page"
     },
     {

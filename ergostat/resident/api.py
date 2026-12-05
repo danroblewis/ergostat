@@ -52,6 +52,13 @@ def reading(p, spec, name: str, what: str):
             return f"one session of {r.shared}, filling {_and(names)}"
         if what in ("holding sessions", "waiting for a session"):
             return None
+    if what in KNOWS:                                # what its state item says at its last handoff (one session's)
+        if r.many:
+            return None
+        from ..spec import items as its
+        it = its.one(p.events, spec, item_of(h))     # (its home's: a shared session's state is its agent's)
+        got = (it.fields if it is not None else {}).get(KNOWS[what])
+        return ", ".join(map(str, got)) if isinstance(got, list) else got
     if what == "sharing":
         return r.by
     if what in ("holding sessions", "waiting for a session", "shared as"):
@@ -73,11 +80,15 @@ def _and(names: list) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else "nothing"
 
 
+# what a resident of one session knows, from its state item's fields (the agent page's What it knows; owner,
+# 2026-12-05: a model query, no longer SQL over item_fields)
+KNOWS = {"knows": "note", "unhandled": "unhandled", "waiting on": "waiting", "turns": "turns", "handoffs": "handoffs"}
 READINGS = ("resident", "turn state", "busy since", "batch", "queued", "turn", "session", "state item", "sharing",
-            "holding sessions", "waiting for a session", "shared as")
+            "holding sessions", "waiting for a session", "shared as", *KNOWS)
 TYPES = {"resident": "bool", "turn state": "text", "busy since": "time", "batch": "number", "queued": "number",
          "turn": "number", "session": "text", "state item": "text", "sharing": "text", "holding sessions": "number",
-         "waiting for a session": "number", "shared as": "text"}
+         "waiting for a session": "number", "shared as": "text", "knows": "text", "unhandled": "text",
+         "waiting on": "text", "turns": "number", "handoffs": "number"}
 QUEUE_COLUMNS = (("arrived", "time"), ("kind", "text"), ("type", "text"), ("item", "text"), ("text", "text"),
                  ("from", "text"), ("id", "text"), ("priority", "text"), ("session", "text"))
 
