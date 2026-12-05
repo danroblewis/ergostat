@@ -8872,6 +8872,37 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | blocks | where resident | show name, about, machine, shared as, turn state, turn, session | as table",
+   "sources": [
+    "examples/resident-agent/ergostat.yaml: dashboards > pair > panels > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "about",
+     "machine",
+     "shared as",
+     "turn state",
+     "turn",
+     "session"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | where resident | show name, about, machine, shared as, turn state, turn, session | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | blocks | where resident | turns | as spans",
    "sources": [
     "examples/resident-desk/ergostat.yaml: dashboards > desk > panels > query",
@@ -8938,6 +8969,36 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | blocks | where resident | turns | sort -started | first 30 | show started, block, session, items, cost, error | as table",
+   "sources": [
+    "examples/resident-agent/ergostat.yaml: dashboards > pair > panels > query"
+   ],
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "turns",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "key",
+     "started",
+     "block",
+     "session",
+     "items",
+     "cost",
+     "error"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | blocks | where resident | turns | sort -started | first 30 | show started, block, session, items, cost, error | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | daemons alarm | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > daemons down"
@@ -8968,6 +9029,7 @@
   {
    "query": "all | goals | show name, state, value, keeps, how far, why | as table",
    "sources": [
+    "examples/resident-agent/ergostat.yaml: dashboards > pair > panels > query",
     "examples/resident-desk/ergostat.yaml: dashboards > desk > panels > query",
     "examples/resident-review/ergostat.yaml: dashboards > review > panels > query"
    ],
@@ -10288,6 +10350,22 @@
    },
    "unstable": [],
    "rewrite": "all | projection hypothesis | items | show asks, rank, label, says, inconsistency, behind, judged, empty | sort asks, rank | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection issue | items | show id, state, title, severity, result | sort id | as table",
+   "sources": [
+    "examples/resident-agent/ergostat.yaml: dashboards > pair > panels > query"
+   ],
+   "today": {
+    "error": "issue is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection issue | items | show id, state, title, severity, result | sort id | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
