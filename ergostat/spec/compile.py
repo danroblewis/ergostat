@@ -1887,6 +1887,9 @@ class Compiler:
         spec.items[INBOX] = inbox_kind()                     # built in: each thing the inbox asked of a person (SPEC §12o)
         from .ir import QUESTION, question_kind
         spec.items[QUESTION] = question_kind()               # built in: each question the owner asked for a page
+        from ..savedqueries import QUERY as SAVED_QUERY, REMARK, query_kind, remark_kind
+        spec.items[SAVED_QUERY] = query_kind()               # built in: each query the owner looked at, named or kept
+        spec.items[REMARK] = remark_kind()                   # built in: what the owner said on the page to no agent
         from .ir import LADDER, ladder_kind
         spec.items[LADDER] = ladder_kind()                   # built in: each role's moves down the ladder
         from .ir import STEPTEST, steptest_kind

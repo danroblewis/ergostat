@@ -840,6 +840,16 @@ page keeping 560 px (narrower, and on a phone, the whole width); a landmark, not
 opened from. When to use a dialog, a page or the side panel: DESIGNING-PAGES.md section 5, *Dialog, page or side
 panel*. The proposal and its review: [dialogs.md](bible/proposals/dialogs.md).
 
+### Not a component: a saved query's page and the nav bar's queries (prototype ahead of approval (owner, 2026-12-05); owner decides)
+
+A saved query (`ergostat.query/SIGNATURE`, ergostat/savedqueries.py) opens at its object's address as a dashboard of its
+answer's panels: each panel is its query and the component its kind names, drawn by `DashboardView` as any dashboard is
+(a bare slice by the Query page's slice view), so no shape or component is added. Around it, a page head
+(`pages/query/SavedQueryPage.tsx`: its name, who named it, how often and how long it was looked at; Rename, Pin, Remove,
+Accept, Dismiss) and, in the shell, the nav bar's five queries, **proposed ▾** and **Say…** (`components/Shell.tsx`).
+These are hand-built rather than panels: the nav bar and the header are the shell's, not a page's. Whether the head
+should be a panel kind (a Document with `crumbs:` and actions) is the owner's to decide.
+
 ### Not a component: actions are not queries
 
 A button that answers something (approve, deny, done, accept a change, overrule a verdict) writes; a query never

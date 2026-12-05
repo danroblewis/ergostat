@@ -427,7 +427,7 @@
    "kind": "runs",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -1501,7 +1501,7 @@
    "kind": "runs",
    "today": {
     "shape": "log",
-    "parts": 171,
+    "parts": 173,
     "total": 6,
     "events": 6
    },
@@ -1726,7 +1726,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -2071,7 +2071,7 @@
    "kind": "runs",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -2194,7 +2194,7 @@
    "kind": "runs",
    "today": {
     "shape": "control",
-    "parts": 171,
+    "parts": 173,
     "nodes": {
      "n": 69,
      "sha1": "cf5c5eb7fc6071d0"
@@ -2229,7 +2229,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "attention",
     "rows": 8,
     "total": 8,
@@ -2270,7 +2270,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "costs",
     "rows": 2,
     "total": 2,
@@ -2352,7 +2352,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 171,
+    "parts": 173,
     "nodes": {
      "n": 47,
      "sha1": "1c58c270533555a7"
@@ -3303,7 +3303,7 @@
    "kind": "runs",
    "today": {
     "shape": "dynamics",
-    "parts": 171,
+    "parts": 173,
     "nodes": {
      "n": 71,
      "sha1": "3d1aef88cb684b0c"
@@ -3405,7 +3405,7 @@
    "kind": "runs",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "sessions",
     "rows": 7,
     "total": 7,

@@ -1,0 +1,133 @@
+# A companion for the person looking at the page (the owner, 2026-12-05): a narrow AI agent names the queries you look
+# at, and a resident AI agent proposes queries and layouts from what you look at and what you say. README.md says what
+# it shows and how to run it. The shop below is only something to look at; the companion is the two blocks at the end
+# (and their agents and actions), which any ergostat.yaml model can take as they are.
+name: query-companion
+
+agents:
+  shop:
+    kind: program
+    description: "the shop's customers and its packer, programs, no AI"
+  namer-ai:
+    kind: narrow-ai
+    model: haiku
+    description: "a Claude Code session, resident, that only names queries"
+  companion-ai:
+    kind: ai
+    model: sonnet
+    description: "a Claude Code session, resident, that proposes queries and layouts for you"
+
+projections:
+  order:
+    description: an order in the shop, from placed to packed
+    query: key.startswith('order/')
+    finished: [packed]
+    fields:
+      state: {values: [placed, packed]}
+      size: {values: [small, medium, large]}
+    events:
+      placed: {when: type == 'order.placed', '...': data, state: set('placed')}
+      packed: {when: type == 'order.packed', '...': data, state: set('packed')}
+
+stocks:
+  orders-waiting:
+    unit: orders
+    description: orders placed and not yet packed
+    sensor: {projection: order, state: placed, every: 10s}
+  proposals-waiting:
+    unit: queries
+    description: queries and layouts the companion proposed that you have not accepted or dismissed yet
+    sensor: {projection: ergostat.query, state: proposed, every: 10s}
+
+flows:
+  ordering:
+    to: orders-waiting
+    description: "a disturbance: customers' orders, which no valve of ours controls (measured by its sensor)"
+    sensor: {projection: order, entering: placed}
+  packing:
+    from: orders-waiting
+    description: orders packed (the packer's valve)
+    sensor: {projection: order, entering: packed}
+  proposing:
+    to: proposals-waiting
+    description: proposals made (the companion's valve)
+    sensor: {projection: ergostat.query, entering: proposed}
+  answering:
+    from: proposals-waiting
+    description: "your answers, accepted or dismissed on the page: a disturbance to the companion (no valve of ours)"
+    sensor: {projection: ergostat.query, leaving: proposed}
+
+goals:
+  orders-moving:
+    stock: orders-waiting
+    hold: "<= 4"
+    description: at most four orders wait to be packed
+
+actions:
+  name-query:
+    run: "python3 sim/companion.py name {query} {name}"
+    gate: auto
+    args: {query: "ergostat.query/SIGNATURE", name: "a short name, three to five words"}
+    description: name a query the owner looked at that has no name yet (a name already given is never changed)
+  propose-query:
+    run: "python3 sim/companion.py propose {name} {why} {query}"
+    gate: auto
+    args: {name: "a short name, three to five words", why: "one sentence: why the owner would want it, from what they looked at or said", query: "a model query ending | as SHAPE"}
+    description: propose one model query to the owner, shown beside the nav bar's queries to accept or dismiss
+  propose-layout:
+    run: "python3 sim/companion.py propose {name} {why} {first} {second}"
+    gate: auto
+    args: {name: "a short name, three to five words", why: "one sentence: why these two together", first: "a model query ending | as SHAPE", second: "another"}
+    description: propose a dashboard of two model queries side by side, shown as one proposal to accept or dismiss
+
+blocks:
+  customers:
+    type: program
+    description: "the world, not a valve: customers placing orders in bursts"
+    agent: shop
+    run: python3 sim/world.py place
+    every: 5s
+    # no out: what it writes is the world's (the flow ordering, a disturbance, measured by its sensor: invariant 7)
+  packer:
+    type: program
+    description: the packer, one order a run, the oldest first
+    agent: shop
+    run: python3 sim/world.py pack
+    every: 7s
+    goal: orders-moving
+    out: flow.packing
+    affects: goal.orders-moving
+
+  # ---- the companion: two blocks that listen to you (the queries you look at, what you say) and act only on the
+  # ---- queries' objects (a name, a proposal), never on the world
+  namer:
+    type: ai
+    agent: namer-ai
+    description: names each query you look at 20 seconds or more that has no name (else the query's own words)
+    prompt: prompts/namer.md
+    resident:
+      items: {projection: ergostat.query, states: [looked]}
+      handoff: 40000
+      gap: 10s
+      turns-an-hour: 30
+    on: {event: [ergostat.query.looked], emits: []}
+    actions: [name-query]
+    tools: []
+    timeout: 5m
+  companion:
+    type: ai
+    agent: companion-ai
+    description: proposes queries and layouts from the queries you look at and what you say on the page (Say…)
+    prompt: prompts/companion.md
+    resident:
+      items: {projection: ergostat.query, states: [looked, saved]}
+      handoff: 80000
+      gap: 30s
+      turns-an-hour: 12
+    on: {event: [ergostat.query.looked, ergostat.remark.said], emits: []}
+    actions: [propose-query, propose-layout]
+    out: flow.proposing
+    tools: []
+    timeout: 10m
+
+budget: {daily: 1, max-cost: 0.3}

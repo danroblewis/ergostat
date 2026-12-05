@@ -1,0 +1,24 @@
+{
+ "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. The namer names each query looked at from its own words; the companion proposes, the first time it sees each query, one layout: the goals off now beside that query.",
+ "context_step": 800,
+ "cost_step": 0.0,
+ "by_prompt": {
+  "You name the queries": {
+   "rules": {
+    "looked": {"nth": [
+     {"act": "name-query", "args": {"query": "{item}", "name": "{field.words}"}, "status": {"is": "done", "says": "named it"}},
+     {"status": {"is": "done", "says": "named already"}}
+    ]}
+   }
+  },
+  "You are a companion": {
+   "rules": {
+    "looked": {"nth": [
+     {"act": "propose-layout", "args": {"name": "Goals beside {field.words}", "why": "you looked at {field.words} for {field.dwell} seconds: the goals off now, beside it", "first": "all | goals | show name, state, why | as table", "second": "{field.text}"}, "status": {"is": "done", "says": "proposed a layout"}},
+     {"status": {"is": "done", "says": "nothing new to propose"}}
+    ]},
+    "saved": {"status": {"is": "done", "says": "kept: nothing to propose"}}
+   }
+  }
+ }
+}

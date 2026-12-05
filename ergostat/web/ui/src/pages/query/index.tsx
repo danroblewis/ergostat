@@ -16,6 +16,7 @@ import { useApi } from "../../hooks/useApi";
 import { apiGet, apiSend } from "../../lib/api";
 import { makes, useDraft } from "../../lib/draft";
 import { recordRan } from "../../lib/use";
+import { querySend, useDwell } from "../../lib/savedQueries";
 import { dashboardHref, queryingGuide } from "../../lib/hrefs";
 import { useDashboards } from "../../state/dashboards";
 import { WordsScope } from "../../state/variables";
@@ -322,6 +323,8 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
     }
   };
   const yaml = stringify(panel);
+  // its answer on screen 20 s or more: a look at the query, recorded (lib/savedQueries.ts; the nav bar's best five)
+  useDwell(!log && text.trim() && !result?.error ? { source, text, kind, draw, system } : null);
   // what this answer is drawn by, and why the kind chosen cannot draw it (said where it would be drawn)
   const by = drawnBy(answers.results, panel.query);
   const cant = log ? null : whyNot(kind, answers.results, draw, panel.query);
@@ -453,6 +456,10 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
         <Button onClick={() => { copy(yaml); setSaid("The panel's YAML copied"); }} disabled={!!slice}
           title={slice ? ONE_RENDERING : undefined}>Copy YAML</Button>
         <Button onClick={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Button>
+        <Button disabled={empty || log} data-testid="query-keep-nav" title="Keep this query in the nav bar, as a dashboard of its answer, named (rename it on its page)"
+          onClick={() => querySend("save", { source, text, kind, ...(Object.keys(draw).length ? { draw } : {}), ...(kept.name.trim() ? { name: kept.name.trim() } : {}) })
+            .then((r) => setSaid(r && typeof r === "object" && "name" in r ? `Kept in the nav bar as ${String((r as { name: unknown }).name)}` : ""))
+            .catch((e) => setSaid(String((e as Error).message || e)))}>Keep in the nav bar</Button>
         {goalAction?.(asked)}
         {said && <span className="muted small" role="status">{said}</span>}
       </div>

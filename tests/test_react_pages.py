@@ -890,3 +890,45 @@ def test_saying_hello_to_a_resident_on_its_agent_page_shows_its_answer(browser, 
         server.shutdown()
         server.server_close()
         e.close()
+
+
+def test_saved_queries_are_in_the_nav_bar_as_dashboards_and_a_proposal_is_accepted(browser, tmp_path):
+    """A query looked at is in the nav bar, its page a dashboard of its answer; a proposal waits under "proposed",
+    accepted from its page into the nav bar; "Say…" records a remark to no one (ergostat/savedqueries.py)."""
+    from ergostat import savedqueries as sq
+    p = project_with_items(tmp_path / EXAMPLE)
+    q = "all | projection ticket | items | show id, state | as table"
+    iid = sq.looked(p, {"source": "model", "text": q, "dwell": 30, "first": True, "kind": "table"})["id"]
+    p.events.add(sq.NAMED_BY_AI, item=iid, source="namer", data={"name": "Tickets by state", "named_by": "namer"})
+    texts = ["all | goals | show name, state | as table", q]
+    pid = sq.layout_id("model", texts)
+    p.events.add(sq.PROPOSED, item=pid, source="companion", data={
+        "source": "model", "text": texts[0], "name": "Goals beside tickets", "why": "you looked at tickets",
+        "proposed_by": "companion", "panels": [{"source": "model", "text": t} for t in texts]})
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/goals")
+        link = pg.locator(f"#nav [data-saved-query='{iid}']")
+        link.wait_for(timeout=WAIT)
+        assert link.inner_text() == "Tickets by state"
+        link.click()
+        pg.wait_for_selector("#main h1:has-text('Tickets by state')", timeout=WAIT)
+        pg.wait_for_selector("text=named by namer", timeout=WAIT)
+        pg.wait_for_selector(".panel-grid td:has-text('ticket/1')", timeout=WAIT)
+        pg.locator(".nav-proposed .menu-btn").click()
+        pg.locator(f"[data-proposal='{pid}'] a").click()
+        pg.wait_for_selector("#main h1:has-text('Goals beside tickets')", timeout=WAIT)
+        pg.locator("#main .page-actions button", has_text="Accept").click()
+        pg.locator(f"#nav [data-saved-query='{pid}']").wait_for(timeout=WAIT)
+        assert pg.locator(".nav-proposed").count() == 0
+        pg.locator(".remark .menu-btn").click()
+        pg.fill("#remark-text", "tickets matter more this week")
+        pg.locator(".remark button", has_text="Say it").click()
+        pg.wait_for_selector("text=No agent is asked it", timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert sq.one(p, pid)["state"] == "saved" and sq.one(p, pid)["pinned"]
+    assert p.events.query(n=1, type=sq.SAID)[0]["data"]["text"] == "tickets matter more this week"

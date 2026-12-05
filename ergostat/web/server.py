@@ -1489,6 +1489,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     if head == "resident" and name:               # a resident agent: busy or ready, its queue, its state (SPEC §9.3)
         from ..resident.api import get as resident
         return resident(p, unquote(name))[1]
+    if head == "queries":                         # the queries looked at and kept: the nav bar's, and proposals
+        from ..savedqueries import listing, one as saved_one
+        return saved_one(p, f"ergostat.query/{name}") if name else listing(p)
     if head == "messages":                        # the owner's messages, about one item or all (SPEC §12h)
         from .messages_api import listing
         return listing(p, one("item") or None, one("id") or None)
@@ -1792,6 +1795,9 @@ def handler(project):
                 elif u.path in ("/api/page/draft", "/api/page/kept", "/api/page/dropped"):   # a question answered with a page
                     from ..query.pagedrafter import post as page_draft
                     code, data = page_draft(live, u.path.removeprefix("/api/"), body, _window(q))
+                elif u.path.startswith("/api/queries/") or u.path == "/api/remark":   # queries looked at, named, kept; remarks
+                    from ..savedqueries import post as saved_queries
+                    code, data = saved_queries(live, u.path.removeprefix("/api/"), body)
                 elif u.path in ("/api/use/viewed", "/api/use/ran"):   # the owner's use of the page (record-use: true)
                     from ..understanding import post as use
                     code, data = use(live, u.path.removeprefix("/api/"), body)

@@ -327,6 +327,7 @@ a disturbance is added to the model.
   filter in the address, the latest first, its rows linking to items, live), and every link to the Events page goes
   to /query?source=events. No shim: /events is gone. Add to a dashboard appends the panel through the dashboard's own
   Save. No saved queries (no `queries:`, no named-query store): this browser's recent ones and the link are enough.
+  *Superseded 2026-12-05* (below, **Saved queries are dashboards**).
   Make a goal from a query: yes (an alert or monitor, in ergostat's words, is a goal on what a sensor reads).
 - **The query drafter** (2026-11-30, the owner: "If I just type a comment in the text box, like `# a query for a
   histogram of ... !!make`, then it figures out which source to use and makes a query for it, and the agent also tests
@@ -432,6 +433,24 @@ a disturbance is added to the model.
   top and the `function:` word small beneath it, both inside the box; the caption under it the name and the rung (this
   keeps 2026-11-29's word inside the box). First build: the sketches ported back with their table corrected, then the
   `mark` field and the rung marks (the proposal's section 11).
+- **Saved queries are dashboards** (owner, 2026-12-05: "maybe a simpler 'previously used queries' system: a way to
+  give names to a query ... if a model query is looked at longer than some time, an AI agent proposes a name for it ...
+  we treat named + saved queries as dashboards, put them on the navbar, limit to the best 4 or 5"; it supersedes
+  2026-11-30's "no saved queries"). Built as a prototype ahead of approval; the owner decides. A query is an object,
+  `ergostat.query/SIGNATURE` (built-in projection; the signature is `understanding.signature`, the same question
+  however it is written), folded from `ergostat.query.looked` (the Query page, when an answer has been on screen 20 s:
+  a look, and the rest of the time as the owner leaves it), `.named`, `.pinned`, `.removed`, `.saved`, `.dismissed`.
+  The nav bar shows the pinned, then the most used (time looked at plus half a minute a look, halved every 3 days since
+  last looked), five in all; each leads to its object's page, a dashboard of its answer's panels, where it is renamed,
+  pinned, unpinned or removed. Unnamed, a query's name is its own words (its `#` line, else its steps). Invariant 12
+  holds: the AI namer and the companion are blocks of a design the owner adds (`examples/query-companion`), saying
+  `query.named` and `query.proposed` through actions; nothing names or proposes without them.
+- **The owner's remarks** (owner, 2026-12-05: "a way for me to say things, not directly to any AI agent: some agents
+  just receive those events"). "Say…" in the header records `ergostat.remark.said` (`ergostat.remark/ID`). Not
+  `ergostat.message`: a message is routed to the work in flight it concerns and delivered, an answer expected; a
+  remark is addressed to no one and nothing is routed. A block may be started by it, or by `ergostat.query.looked`
+  (`on: {event: ...}`): the two `ergostat.` events a block may listen to, being the owner's own words and looks, never
+  ergostat's workings (spec/triggers.py `HEARD`).
 - Pub/sub may be how ergostat runs its own processes and their communication. The event bus is how
   the relationships between agents are read off.
 

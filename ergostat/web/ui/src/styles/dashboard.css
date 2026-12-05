@@ -167,3 +167,14 @@
    title saying where it is defined */
 .bar nav a.ancillary, .bar nav .menu-btn.ancillary { color: var(--ancillary); }
 tr.ancillary, tr.ancillary a, .ancillary .kname, .projection-card.ancillary { color: var(--ancillary); }
+
+/* Saved queries in the nav bar, the companion's proposals, the owner's remarks (Shell.tsx; ergostat/savedqueries.py) */
+#nav .nav-saved-query { font-style: normal; }
+.nav-proposed .menu-pop { min-width: 22em; max-width: 30em; }
+.nav-proposal { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--sp-1); border-bottom: var(--hair) solid var(--line); }
+.nav-proposal-acts { display: flex; gap: var(--sp-1); }
+.remark-text { width: 24em; max-width: 80vw; font: inherit; font-size: var(--text-sm); }
+.remark-acts { display: flex; gap: var(--sp-2); align-items: center; }
+.saved-query-line { margin: 0 0 var(--sp-2); }
+.saved-query-naming { display: inline-flex; gap: var(--sp-1); align-items: center; }
+.saved-query-naming input { font: inherit; }

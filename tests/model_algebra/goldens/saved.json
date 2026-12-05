@@ -8383,7 +8383,7 @@
    "page": "inbox",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -9199,7 +9199,7 @@
    "page": "item:ergostat.inbox",
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "inbox",
     "rows": 1,
     "total": 1,
@@ -9235,7 +9235,7 @@
    ],
    "today": {
     "shape": "table",
-    "parts": 171,
+    "parts": 173,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -10937,7 +10937,7 @@
    "page": "projection",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -10967,7 +10967,7 @@
    "page": "projection",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -10997,7 +10997,7 @@
    "page": "diagrams",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11025,7 +11025,7 @@
    "page": "goals",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11054,7 +11054,7 @@
    "page": "diagrams",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11081,7 +11081,7 @@
    "page": "goals",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11108,7 +11108,7 @@
    "page": "inbox",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11136,7 +11136,7 @@
    "page": "inbox",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11167,7 +11167,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11194,7 +11194,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11222,7 +11222,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 171,
+    "parts": 173,
     "of": null,
     "rows": 1,
     "total": null,

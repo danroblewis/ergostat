@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
-import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hrefs";
+import { dashboardHref, diagramHref, itemHref, projectionHref, scopeHref } from "../lib/hrefs";
+import { querySend, useSavedQueries, type SavedQuery } from "../lib/savedQueries";
 import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
 import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
@@ -13,7 +14,7 @@ import { nameAt, PAGED, resolve, type RouteTable } from "../lib/systemRoutes";
 import { useAddress, useDashboards, type DashboardListed } from "../state/dashboards";
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
 import { isWindow, WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
-import { Menu } from "./Menu";
+import { Menu, useMenuClose } from "./Menu";
 
 /* The app's frame: the header (brand, the System tree, run state, what waits for the owner, the chosen system's nav
    bar, the window) and the page beneath it. The system is the address's (useAddress: the scope it is read in), never
@@ -71,12 +72,13 @@ export function Shell({ children }: { children: ReactNode }) {
           {navDashboards.map(([to, label]) => (
             <NavLink key={to} to={to + carried} className={({ isActive }) => (isActive && !making ? "on" : undefined)}>{label}</NavLink>
           ))}
+          <SavedQueriesNav carried={carried} />
           <NewDashboard path={table?.scopes[scope]?.path || "/"} />
           <ProjectionNav projections={shown} carried={carried} scoped={s} />
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
           </span>
         </nav>
-        <span id="when"><WindowMenu /><ThemeChoice /></span>
+        <span id="when"><Remark /><WindowMenu /><ThemeChoice /></span>
       </header>
       <main id="main">{children}</main>
     </>
@@ -230,7 +232,7 @@ function ErgostatMenu({ projections, carried, scoped }: { projections: Projectio
   const navigate = useNavigate();
   const { at } = useAddress();
   const counts = useApi<Record<string, number | null>>("projection-counts", {}, { every: 15000, window: false });
-  const here = at && (at.kind === "projection" || at.kind === "item") ? at.name : null;
+  const here = at && (at.kind === "projection" || (at.kind === "item" && at.name !== "ergostat.query")) ? at.name : null;   // (a saved query's page: its own nav link)
   const words = (p: ProjectionRoute) => p.title || title(p.name.slice("ergostat.".length));
   return (
     <Menu label="ergostat" className="nav-ergostat" title="ergostat's own projections: what it keeps as objects"
@@ -243,6 +245,85 @@ function ErgostatMenu({ projections, carried, scoped }: { projections: Projectio
             : counts.data[p.name] ? <span className="nav-count"> {counts.data[p.name]}</span> : null)}
         </Menu.Item>
       ))}
+    </Menu>
+  );
+}
+
+/** The queries the owner looked at most and lately, or kept, as dashboards in the nav bar (the pinned first; the best
+ *  five: ergostat/savedqueries.py), each leading to its page (/ergostat.query/SIGNATURE, a dashboard of its answer's
+ *  panels); then "proposed", the companion's proposals waiting (a model's companion design, examples/query-companion),
+ *  each with why, to look at, accept (kept in the nav bar) or dismiss. Nothing without them. */
+function SavedQueriesNav({ carried }: { carried: string }) {
+  const got = useSavedQueries();
+  const [said, setSaid] = useState<Record<string, string>>({});
+  const d = got.data;
+  if (!d || d.off) return null;
+  const href = (q: SavedQuery) => itemHref(q.id, undefined, "ergostat.query");
+  const tip = (q: SavedQuery) => [q.named ? q.name : `${q.name} (its own words)`, q.pinned ? "pinned" : `looked at ${q.looked}×, ${Math.round(q.dwell / 60)} min in all`,
+    q.text].join("\n");
+  const act = (q: SavedQuery, what: "save" | "dismiss") => querySend(what, { id: q.id })
+    .then(() => { setSaid((m) => ({ ...m, [q.id]: what === "save" ? "kept" : "dismissed" })); got.refresh(); })
+    .catch((e) => setSaid((m) => ({ ...m, [q.id]: String((e as Error).message || e) })));
+  return (
+    <>
+      {d.bar.map((q) => (
+        <NavLink key={q.id} to={href(q) + carried} title={tip(q)} data-saved-query={q.id}
+          className={({ isActive }) => ["nav-saved-query", isActive ? "on" : ""].join(" ").trim()}>{q.name}</NavLink>
+      ))}
+      {d.proposals.length > 0 && (
+        <Menu label={<>proposed<span className="nav-count" data-proposed-count>{d.proposals.length}</span></>} className="nav-proposed"
+          title="Queries proposed for you, from what you looked at and said: accept to keep one in the nav bar">
+          {() => d.proposals.map((q) => (
+            <Menu.Block key={q.id}>
+              <div className="nav-proposal" data-proposal={q.id}>
+                <span><ClosingLink to={href(q)}>{q.name}</ClosingLink>
+                {q.panels && q.panels.length > 1 && <span className="muted small"> · {q.panels.length} panels</span>}</span>
+                {q.why && <div className="muted small">{q.why}{q.by ? ` (${q.by})` : ""}</div>}
+                <div className="nav-proposal-acts">
+                  {said[q.id] ? <span className="muted small" role="status">{said[q.id]}</span> : <>
+                    <button type="button" onClick={() => act(q, "save")}>Accept</button>
+                    <button type="button" onClick={() => act(q, "dismiss")}>Dismiss</button>
+                  </>}
+                </div>
+              </div>
+            </Menu.Block>
+          ))}
+        </Menu>
+      )}
+    </>
+  );
+}
+
+/** A link in a menu that closes the menu as it is followed. */
+function ClosingLink({ to, children }: { to: string; children: ReactNode }) {
+  const close = useMenuClose();
+  return <Link to={to} onClick={close}>{children}</Link>;
+}
+
+/** "Say…": a remark to no one (POST /api/remark, ergostat.remark.said): no agent is asked it; a block that listens for
+ *  it (on: {event: ergostat.remark.said}) hears it. Only with an ergostat.yaml model. */
+function Remark() {
+  const got = useSavedQueries();
+  const [text, setText] = useState("");
+  const [said, setSaid] = useState("");
+  const { pathname } = useLocation();
+  if (!got.data || got.data.off || isPublic()) return null;
+  const say = () => {
+    const t = text.trim();
+    if (!t) return;
+    querySend("remark", { text: t, where: pathname }).then(() => { setText(""); setSaid("Said. No agent is asked it; blocks that listen hear it."); })
+      .catch((e) => setSaid(String((e as Error).message || e)));
+  };
+  return (
+    <Menu label="Say…" className="remark" right title="Say something to no one in particular: what matters, what you want to know. Blocks that listen hear it.">
+      <Menu.Block>
+        <label className="menu-label" htmlFor="remark-text">Say something, to no one in particular</label>
+        <textarea id="remark-text" className="remark-text" rows={3} value={text} placeholder="the billing queue matters more this week"
+          onChange={(e) => { setText(e.target.value); setSaid(""); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); say(); } }} />
+        <span className="remark-acts"><button type="button" className="primary" disabled={!text.trim()} onClick={say}>Say it</button>
+          <span className="muted small" role="status">{said || "⌘↵ says it"}</span></span>
+      </Menu.Block>
     </Menu>
   );
 }

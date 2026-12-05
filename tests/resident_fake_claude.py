@@ -17,6 +17,9 @@ JSON file ``$FAKE_RULES``:
   [OBJ, ...]}``, each tool called on its MCP server (its read tools too: ``sees:``) and each line printed, ``{message}``
   in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
 - ``sleep``: seconds a turn takes; ``fail_resume``: a ``--resume`` ends at once, as one Claude Code cannot find;
+- ``by_prompt``: ``{WORDS: RULES}``, the rules of a session whose appended system prompt holds WORDS (several blocks'
+  sessions under one ``$FAKE_RULES``: each its role's rules); ``{field.NAME}`` in an action's argument is the item's
+  field NAME, as its batch gives it;
 - ``note``: what it writes when asked to hand off;
 - ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
   the owner says (none: ``heard: `` and ``heard``).
@@ -98,13 +101,20 @@ class Mcp:
 MCP = Mcp()
 CALLS = []                      # this turn's tool calls: (action, its arguments, what it said)
 SYSTEM = flag(ARGS, "--append-system-prompt") or ""
+for _words, _rules in (RULES.get("by_prompt") or {}).items():
+    if _words in SYSTEM:
+        RULES = {**RULES, **_rules}
+        break
 TOKENS = 0 if RESUMED or "predecessor" in SYSTEM else int(RULES.get("context_start", 5000))
 COST = 0.0
 TURNS = 0
 
 
-def fill(v, item):
-    return v.replace("{item}", item) if isinstance(v, str) else v
+def fill(v, item, fields=None):
+    if not isinstance(v, str):
+        return v
+    v = v.replace("{item}", item)
+    return re.sub(r"\{field\.([\w-]+)\}", lambda m: str((fields or {}).get(m.group(1), "")), v)
 
 
 def deep(v, mid):
@@ -151,6 +161,12 @@ def answer(text):
     heads = list(re.finditer(r"^- (\S+/\S+) \[([\w-]+)\]", text, re.M))
     for n, m in enumerate(heads):
         item, state = m.group(1), m.group(2)
+        body = text[m.end():heads[n + 1].start() if n + 1 < len(heads) else len(text)]
+        got = re.search(r"^  fields: (.*)$", body, re.M)
+        try:
+            fields = json.loads(got.group(1)) if got else {}
+        except ValueError:
+            fields = {}
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
         if rule and rule.get("by_state"):
             rule = rule["by_state"].get(state)
@@ -166,7 +182,7 @@ def answer(text):
             lines.append(json.dumps({"status": {"item": item, "is": "declined", "says": "no rule for it"}}))
             continue
         for one in ([rule] if rule.get("act") else []) + list(rule.get("acts") or []):
-            args = {k: fill(v, item) for k, v in (one.get("args") or {}).items()}
+            args = {k: fill(v, item, fields) for k, v in (one.get("args") or {}).items()}
             got = MCP.call(one["act"], args)
             said.append(f"(called {one['act']}: {briefly(got)})")
             CALLS.append((one["act"], args, got))

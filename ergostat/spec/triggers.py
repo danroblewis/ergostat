@@ -41,6 +41,9 @@ TRIGGER_KEYS = {"event", "where", "emits", "max-age", "most", "missed", "after",
 LEVEL_KEYS = {"stock", "auxiliary", "rises-by", "falls-by", "crosses", "direction", "until", "deadband", "at-most"}
 TYPE = re.compile(r"^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*(\.\*)?$")
 OWN = (*OWN_TYPES, "block.", "person.")   # ergostat's own record: no block says these, none starts one
+# the owner's own looks and words on the page (savedqueries.py): ergostat records them, no block says them, and a block
+# may be started by them (the owner, 2026-12-05: "some agents just receive those events")
+HEARD = ("ergostat.remark.said", "ergostat.query.looked")
 DEPTH = 8              # the most triggered runs in a row, each caused by the one before
 HOPS = 4               # how many causes back an event's run is looked for (an exact id lookup each)
 WINDOW = 1000          # the most of the record's events one look reads for one block (the rest at the next)
@@ -292,7 +295,7 @@ def check(c, spec) -> None:
         elif (b.on.level is not None or b.on.after) and b.mode == "advise":
             c.err(f"{what}: an advised block is asked about each event as it comes; a level trigger or after: is not "
                   f"advised (gate it with goal: instead)", b.where, "bad-trigger")
-        elif own := [t for t in (b.on.events if b.on.goal is None else []) + b.on.emits
+        elif own := [t for t in [x for x in (b.on.events if b.on.goal is None else []) if x not in HEARD] + b.on.emits
                      if any(overlap(t, x + "*") for x in OWN)]:
             c.err(f"{what}: {', '.join(own)} is ergostat's own record ({', '.join(x + '*' for x in OWN)}): no block says "
                   f"it, so none is started by it (start it on an event a block says, named in that block's emits:)", b.where,

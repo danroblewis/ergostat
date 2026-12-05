@@ -30,6 +30,7 @@ const Item = lazy(() => import("./pages/items/ItemPage"));
 const Proposed = lazy(() => import("./pages/items/ProposedProjection"));
 const Query = lazy(() => import("./pages/query"));
 const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
+const SavedQuery = lazy(() => import("./pages/query/SavedQueryPage"));
 const Inbox = lazy(() => import("./pages/inbox"));
 // a dashboard the model declares: loaded when one is shown, so the first load does not bring every panel
 const Declared = lazy(() => import("./components/panels/Declared").then((m) => ({ default: m.DeclaredDashboard })));
@@ -112,6 +113,8 @@ export default function Resolve() {
    *  design's (ItemPage, lib/designs pageLevels). */
   const itemPage = (name: string, id: string) => {
     const key = keyOf(name, id), one = { projection: name, key };
+    // a query looked at or kept: a dashboard of its answer's panels (pages/query/SavedQueryPage.tsx)
+    if (name === "ergostat.query" && !builtin && !itsOwn(name, key)) return <SavedQuery key={id} id={id} system={system} />;
     if (itsOwn(name, key) || itsKind(name, key)) return <Item key={`${name}:${id}`} id={id} projection={name} system={system} />;
     const mine = !builtin && ownOf(list, name, "show");
     if (mine) return declared(mine.name, { item: id, projection: name }, true, "item", false, one);
@@ -213,6 +216,7 @@ function old(t: RouteTable, pathname: string, search: string, q: URLSearchParams
     const ks = remote ? [] : projectionsOfId(id);
     const there = ks.length === 1 ? itemHref(id, undefined, ks[0].name) : null;   // an item of one projection: there
     if (there && !there.startsWith("/item/")) return go(there);
+    if (!remote && id.startsWith("ergostat.query/")) return itemPage("ergostat.query", id);   // (a saved query: its dashboard)
     return <Item key={id} id={id} projection={ks.length === 1 ? ks[0].name : undefined} />;
   }
   if (head in t.projections) {                     // a projection's old top-level address: the scope that holds it
