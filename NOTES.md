@@ -231,6 +231,12 @@ a disturbance is added to the model.
   the owner's whatever `accept` says). `accept: all` may write a split into several blocks (the parts shadow first).
   How much work an AI does is **not decided**: not AI dollars, "the only way to determine this is analyzing the
   context that it's used in"; the AI's share as a goal (the proposal's phase 6) waits for that measure.
+- **Every AI session can ask the model** (owner, 2026-12-05: "improve context by using the system model: the agents
+  can have the model query language explained to them, they can answer their own questions"). Each `ai` session, a
+  run's or a resident's, is given the read-only model query (`mcp__actions__query`, served by ergostat's actions
+  server) unless its block says `sees:` itself (`sees: []`: none), and its first context has a short guide to the
+  language and its own place in the system (its fills, its goals' loops, what feeds and drains its stocks), as model
+  queries answer it (ergostat/modelquery/brief.py). A read tool is no valve: it never acts and never gates a session.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
 - **A resident agent fills several roles with one memory** (owner, 2026-12-05: "treat resident agents like daemons:

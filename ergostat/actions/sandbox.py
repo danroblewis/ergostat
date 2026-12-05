@@ -10,13 +10,18 @@ The engine writes, for each run of an ``ai`` block that says where it works or w
   ``dontAsk`` mode: anything else is refused, never asked), the commands that act outward refused by name
   (``--disallowedTools``: ``DENY``), no MCP server but ergostat's (``--strict-mcp-config``), which serves its
   ``actions:`` as tools, and Claude Code's OS sandbox on for every command it runs (``--settings``: writes only in its
-  folder and what git needs to commit there, no network, no way around it, and no start without it)."""
+  folder and what git needs to commit there, no network, no way around it, and no start without it);
+- every session, gated or not, is given the read tools every ai session has (``asks``: the model query, sees.DEFAULT)
+  on ergostat's server: a session not gated keeps what it had, with ``--mcp-config`` and ``--allowedTools
+  mcp__actions__query`` added."""
 
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import sys
+import threading
 from pathlib import Path
 
 DENY = ["Bash(git push:*)", "Bash(git send-email:*)", "Bash(git remote:*)", "Bash(git config:*)", "Bash(gh:*)",
@@ -36,7 +41,9 @@ def write(p, block: str, run: str, cfg: dict) -> Path:
     d = p.dir / "sandbox"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{block}-{run[:8]}.json"
-    f.write_text(json.dumps(cfg, indent=1))
+    tmp = d / f".{f.name}.{os.getpid()}.{threading.get_ident()}.tmp"   # whole or not at all: a session's server may
+    tmp.write_text(json.dumps(cfg, indent=1))                          # be reading it (one file a block: prepare.py)
+    os.replace(tmp, f)
     return f
 
 
@@ -63,11 +70,15 @@ def flags(cfg: dict, session: str | None = None) -> list[str]:
     out: list[str] = []
     for r in cfg.get("read") or []:
         out += ["--add-dir", r]
-    if not gated(cfg):
+    asks = list(cfg.get("asks") or [])                          # the read tools every ai session has (sees.DEFAULT)
+    if not gated(cfg):                                          # added to what it has, never narrowing it
+        if asks and cfg.get("file"):
+            out += ["--mcp-config", json.dumps(mcp_config(cfg, session)),
+                    "--allowedTools", ",".join(f"mcp__{SERVER}__{n}" for n in asks)]
         return out
     tools = list(cfg.get("tools") or [])
     builtin = sorted({t.split("(", 1)[0] for t in tools})
-    served = bool(cfg.get("actions") or cfg.get("sees"))      # its valves, and its read tools (sees.py)
+    served = bool(cfg.get("actions") or cfg.get("sees") or asks)   # its valves, and its read tools (sees.py)
     allowed = [*tools, *([f"mcp__{SERVER}"] if served else [])]
     out += ["--restricted", "--tools", ",".join(builtin), "--permission-mode", "dontAsk", "--strict-mcp-config",
             "--settings", json.dumps(settings(cfg))]

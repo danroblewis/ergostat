@@ -292,7 +292,9 @@ class Wrapper(Rounds):
         path = self.spec.root / prompt
         if prompt and "\n" not in prompt and path.is_file():
             prompt = path.read_text(encoding="utf-8")
-        return prompt + PROTOCOL.format(name=self.name) + (RESUMED_NOTE.format(note=note) if note else "")
+        from ..modelquery import brief                  # the model query's guide and its place (modelquery/brief.py)
+        return prompt + brief.for_block(self.p, b) + PROTOCOL.format(name=self.name) + \
+            (RESUMED_NOTE.format(note=note) if note else "")
 
     def sandbox(self, env: dict) -> dict | None:
         """This turn's sandbox (what the engine made ready for the run) copied to the session's own file, which its

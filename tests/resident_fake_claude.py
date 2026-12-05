@@ -24,7 +24,8 @@ JSON file ``$FAKE_RULES``:
 - ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
   the owner says (none: ``heard: `` and ``heard``).
 
-Each message it took is appended to ``$FAKE_LOG`` (JSON lines: the session, whether resumed, the text)."""
+Each message it took is appended to ``$FAKE_LOG`` (JSON lines: the session, whether resumed, the text); what the
+session was started with (its system prompt, its ``--allowedTools``) to ``$FAKE_STARTS``, a line each start."""
 
 import json
 import os
@@ -105,6 +106,10 @@ for _words, _rules in (RULES.get("by_prompt") or {}).items():
     if _words in SYSTEM:
         RULES = {**RULES, **_rules}
         break
+if os.environ.get("FAKE_STARTS"):
+    with open(os.environ["FAKE_STARTS"], "a") as f:
+        f.write(json.dumps({"session": SID, "system": SYSTEM, "allowed": flag(ARGS, "--allowedTools"),
+                            "mcp": bool(flag(ARGS, "--mcp-config"))}) + "\n")
 TOKENS = 0 if RESUMED or "predecessor" in SYSTEM else int(RULES.get("context_start", 5000))
 COST = 0.0
 TURNS = 0

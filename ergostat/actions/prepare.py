@@ -39,7 +39,8 @@ def prepare(p, spec, b, ctx: dict, run: str, env: dict, given: dict | None, runn
     who runs a program's approved actions, ``ergostat`` (an engine follows the record) or ``here`` (the asking
     process)."""
     from ..workspaces import pool as pl
-    if not any(b.params.get(k) is not None for k in KEYS):
+    asks = sees.default(b.params.get("sees")) if b.type == "ai" else []   # every ai session's read tools
+    if not any(b.params.get(k) is not None for k in KEYS) and not asks:
         return Prepared()
     item, lease = item_of(ctx, env, given)
     out = Prepared(item=item, lease=lease)
@@ -59,11 +60,13 @@ def prepare(p, spec, b, ctx: dict, run: str, env: dict, given: dict | None, runn
     cfg = {"block": b.name, "run": run, "item": item, "lease": lease, "root": str(spec.root), "state": str(p.dir),
            "workdir": str(out.workdir or spec.root), "branch": (out.workspace or {}).get("branch"), "read": read,
            "writes": (out.workspace or {}).get("writes") or [], "tools": b.params.get("tools"),
-           "actions": [a.name for a in acts], "sees": sees.names(b.params.get("sees")), "waits": [a.wait + a.timeout for a in acts], "runner": runner}
-    if cfg["sees"]:                                    # its read tools read the record where this engine keeps it
+           "actions": [a.name for a in acts], "sees": sees.names(b.params.get("sees")), "waits": [a.wait + a.timeout for a in acts], "runner": runner,
+           "asks": asks}
+    if cfg["sees"] or asks:                                    # its read tools read the record where this engine keeps it
         from ..storage import metrics_url
         cfg["metrics"] = metrics_url(getattr(spec, "storage", None))
-    cfg["file"] = str(sb.write(p, b.name, run, cfg))
+    only_reads = not any(b.params.get(k) is not None for k in KEYS)   # (one file a block, not one a run: nothing in it
+    cfg["file"] = str(sb.write(p, b.name, "reads" if only_reads else run, cfg))   # but its read tools needs the run)
     out.cfg = cfg
     if acts:
         env[ENV] = cfg["file"]                         # what ergostat act reads (program.py)

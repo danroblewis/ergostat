@@ -8,7 +8,12 @@ the world.
 - the read-only tools of ``ergostat mcp`` (``READ``), answered by its own code (``mcp.Server.call``) on the same project.
 
 The tools that write (``answer``, ``message``, ``record_event``, ``read_sensor``, ``report_done``, ``add_use``,
-``scaffold``, ``report_upstream``, ``library_update``) are never served here."""
+``scaffold``, ``report_upstream``, ``library_update``) are never served here.
+
+Every ``ai`` session is given ``query`` whether its block says ``sees:`` or not (``DEFAULT``, the sandbox's ``asks``;
+the owner, 2026-12-05: "the agents can have the model query language explained to them, they can answer their own
+questions"); ``sees: []`` gives it none. A default read tool never gates a session (sandbox.gated): it is only added to
+what the session has (``--mcp-config``, ``--allowedTools mcp__actions__query``)."""
 
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ READ = ("explain", "check", "findings", "status", "measures", "coherence", "resi
         "held_up", "events", "events_query", "events_shape", "events_kinds", "projection_try", "projection_review",
         "try_change", "inbox", "messages", "templates", "where_drawn", "spec")
 ALL = ("query", "model_file", "changes", *READ)
+DEFAULT = ("query",)           # what every ai session is given unless its block says sees: (modelquery/brief.py)
 ROWS = 60                      # rows of a query's answer given to the session
 CELL = 400                     # characters of one cell
 
@@ -48,10 +54,21 @@ def names(raw) -> list[str]:
     return list(ALL) if "all" in got else [n for n in ALL if n in got]
 
 
+def default(raw) -> list[str]:
+    """The read tools a block is given without asking: ``DEFAULT``, unless it says ``sees:`` itself (then what it
+    says, an empty list none)."""
+    return list(DEFAULT) if raw is None else []
+
+
+def served(cfg: dict) -> list[str]:
+    """Every read tool a session was given: its block's ``sees:``, and the default ones (``asks``)."""
+    return list(dict.fromkeys([*(cfg.get("sees") or []), *(cfg.get("asks") or [])]))
+
+
 def tools(cfg: dict) -> list[dict]:
-    """The read tools a session was given (``cfg["sees"]``), as MCP tool definitions."""
+    """The read tools a session was given (``served``), as MCP tool definitions."""
     from ..mcp import TOOLS
-    want = cfg.get("sees") or []
+    want = served(cfg)
     by = {t["name"]: t for t in TOOLS}
     out = []
     for n in want:
@@ -85,9 +102,33 @@ def bounded(r: dict) -> dict:
                           if isinstance(s.get("values"), list) else None} for s in r["series"][:ROWS]]
     elif isinstance(r.get("events"), list):
         out["events"] = [{k: _cell(e.get(k)) for k in ("time", "type", "item", "source", "data")} for e in r["events"][:ROWS]]
+    elif isinstance(r.get("nodes"), dict) and isinstance(r.get("edges"), dict):     # a graph: its parts and its edges
+        ids, kinds = r["nodes"].get("id") or [], r["nodes"].get("type") or []
+        out["parts"] = ids[:ROWS * 2]
+        e = r["edges"]
+        out["edges"] = [f"{a} -> {b} ({k})" for a, b, k in zip(e.get("source") or [], e.get("target") or [],
+                                                                e.get("relation") or [], strict=False)][:ROWS * 2]
+        out["total_parts"], out["total_edges"] = len(ids), len(e.get("source") or [])
+    elif isinstance(r.get("nodes"), list):          # a drawing (dynamics, control, process): its parts, in words
+        out["parts"] = [" ".join(str(x) for x in (n.get("kind"), n.get("label") or n.get("id"),
+                                                     n.get("valueText") if n.get("valueText") not in (None, "?") else None)
+                                 if x) for n in r["nodes"][:ROWS] if isinstance(n, dict)]
+        out["note"] = "a drawing for the page; ask the same query with | as graph (its edges) or | as table"
     else:
         out["answer"] = {k: _cell(v) for k, v in r.items() if k not in ("id", "read_log")}
     return out
+
+
+def compact(d: dict) -> str:
+    """An answer as JSON a session reads cheaply: one line a key, and one line a row, an edge or an event (never one
+    line a cell)."""
+    lines = []
+    for k, v in d.items():
+        if isinstance(v, list) and v and k != "columns":
+            lines.append(f" {json.dumps(k)}: [\n" + ",\n".join("  " + json.dumps(x, default=str) for x in v) + "\n ]")
+        else:
+            lines.append(f" {json.dumps(k)}: {json.dumps(v, default=str)}")
+    return "{\n" + ",\n".join(lines) + "\n}"
 
 
 class Reader:
@@ -113,7 +154,7 @@ class Reader:
             since = parse_duration(str(args.get("since") or "1h"), "since")
             got = run_query(self.live(), p, str(args.get("source") or "model"), str(args.get("text") or ""),
                             "", since, args.get("params") if isinstance(args.get("params"), dict) else None)
-            return {"content": [{"type": "text", "text": json.dumps(bounded(got), indent=1, default=str)}],
+            return {"content": [{"type": "text", "text": compact(bounded(got))}],
                     **({"isError": True} if got.get("error") else {})}
         if name == "model_file":
             return self.model_file(p, str(args.get("file") or ""))

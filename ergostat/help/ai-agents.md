@@ -85,6 +85,31 @@ workspace. It asks for an outward act with the action's tool; you approve the he
 actions`, the item's page, "needs attention"), and its output goes back to the session, or to the
 block's next run. SPEC §12k says exactly what is and is not enforced.
 
+## It can ask the model itself
+
+Every AI session, a run's or a resident's, is given one read-only tool, `query`
+(`mcp__actions__query` in its transcript): the model query, the same language as the Query page.
+It never changes anything. Its first context also has a short guide to the language, its examples
+written with the block's own parts, and its own place in the system, as model queries answer it
+when the session starts:
+
+```
+> all | goal tickets-answered | as graph
+  flow.tickets-from-customers -> stock.tickets-open (flow)
+  stock.tickets-open -> flow.resolutions (flow)
+  ...
+In words:
+- You fill controller.tickets-answered, valve.desk.
+- valve.desk sets flow.resolutions (out of stock.tickets-open).
+- goal.tickets-answered holds stock.tickets-open at <= 2 (at most two tickets open at once).
+- stock.tickets-open is fed by tickets-from-customers, tickets-from-lead, reopens and drained by resolutions.
+```
+
+So it can answer its own questions: what feeds a stock, which goal its work serves, what the
+projection's items look like now (`all | projection ticket | states`), what its last runs did. A
+block may say which read tools it has instead (`sees: [query, events]`, or `sees: all`); `sees: []`
+gives it none, and then neither the guide nor its place.
+
 ## As a controller: it decides, and other blocks act
 
 ```yaml

@@ -35,7 +35,8 @@ class Server:
 
     def project(self):
         from .. import model as mdl
-        if self._p is not None and self.cfg.get("sees") and mdl.stamp(self._p.model) != self._stamp:
+        from .sees import served
+        if self._p is not None and served(self.cfg) and mdl.stamp(self._p.model) != self._stamp:
             self._p = None                              # the model changed (a proposal written): its read tools read
         if self._p is None:                             # the model as it is now, never the one the session began with
             if self.cfg.get("metrics"):                 # its read tools (sees:) read the readings where its engine does
@@ -67,6 +68,8 @@ class Server:
                                         "required": list(a.args)}})
         from . import sees
         out += sees.tools(self.cfg)                    # its read tools (sees:), never valves
+        if not self.cfg.get("actions"):                # read tools only: nothing asked for to ask after
+            return out
         out.append({"name": "action_status", "description": "An action asked for before, as it stands now (held, "
                     "approved, ran with its output, failed, denied), by its id (ergostat.action/...).",
                     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}})
@@ -89,8 +92,8 @@ class Server:
             except (OSError, ValueError):
                 pass
         p = self.project()
-        if name in (self.cfg.get("sees") or []):        # a read tool (sees.py): reads, never acts
-            from . import sees
+        from . import sees
+        if name in sees.served(self.cfg):               # a read tool (sees.py): reads, never acts
             if self._reader is None or self._reader.p is not p:
                 self._reader = sees.Reader(lambda: p, self.cfg.get("block"))
             return self._reader.call(name, args or {})

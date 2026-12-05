@@ -94,6 +94,14 @@ If you cannot finish, say where you stopped: what is done, what is left, and why
 """
 
 
+def sandbox_needed(cfg: dict) -> bool:
+    """Whether a run's sandbox says more than the read tools every ai session has (its folder, what it may read, its
+    tools, actions or sees:): then its flags are passed whatever the command; the read tools alone go to Claude Code
+    itself only (``claude -p``), never to another command that would not know the flags."""
+    return bool(cfg.get("read") or cfg.get("tools") is not None or cfg.get("actions") or cfg.get("sees")
+                or cfg.get("workdir") != cfg.get("root"))
+
+
 def every_pass(b: Block) -> bool:
     """Whether a built-in is stepped at every pass: its output can move with time alone, its inputs as they were (an
     ``onoff`` with a ``min-on`` or ``min-off``, an ``alarm`` with a ``for``, a ``counter`` that resets, a ``limit`` with a
@@ -1378,6 +1386,9 @@ class Engine:
             cmd += " --output-format json"                # its result as JSON: its text, and its cost (SPEC §9.1)
         if "run" not in b.params and spec.budget is not None and costs_ai.is_claude(cmd):   # T1: its reserve, ours wins
             cmd = re.sub(r"\s--max-budget-usd(?:=|\s+)\S+", "", cmd) + f" --max-budget-usd {budget.reserve_of(spec, b)}"
+        if "run" not in b.params and costs_ai.is_claude(cmd):  # claude -p itself: the model query, its guide and the
+            from ..modelquery import brief                      # block's place (its read tool is served: sandbox.flags)
+            prompt += brief.for_block(self.p, b)
         return cmd, prompt + AI_FOOTER + payload
 
     def run_block(self, b: Block, why: str, extra: dict | None = None, spec: Spec | None = None,
@@ -1516,9 +1527,9 @@ class Engine:
         cmd, stdin = self.program(b, ctx, spec)                   # (its input, with the context it was given)
         if given and b.type == "ai" and "run" not in b.params:   # claude -p itself: the context after its own prompt
             cmd += f" --append-system-prompt-file {shlex.quote(given['file'])}"
-        if ready.cfg and "run" not in b.params:                  # claude -p itself: in its folder, gated when it is
-            from ..actions import sandbox
-            cmd += " " + sandbox.command_line(ready.cfg)
+        if ready.cfg and "run" not in b.params and (sandbox_needed(ready.cfg) or costs_ai.is_claude(cmd)):
+            from ..actions import sandbox                        # claude -p itself: in its folder, gated when it is,
+            cmd += " " + sandbox.command_line(ready.cfg)         # with its read tools (the model query: sees.DEFAULT)
         cwd = ready.workdir if ready.workdir and "run" not in b.params else spec.root
         note, code, resources = "", None, None
         session = None                                           # claude -p itself: its session kept as an item (SPEC §12h)
