@@ -456,6 +456,14 @@ a disturbance is added to the model.
   one short word; left out, guessed from the name as before. The modelling template sets its own. Amended 2026-12-04 (*Block
   symbols*): the word stays inside the box, small, beneath the block's mark.
 
+- **The model query is the one interface; one set of default pages** (owner, 2026-12-05: "focus on model query,
+  remove other dashboards, improve model query as the primary and only interface; arbitrary dashboards can be made with
+  model query; ... panels dynamically adjust their rendering format based on their size; reduce white space, fit more
+  information on a page"). The alternative page designs v1 to v5 and the header's Design select are removed; the
+  default pages (`current`) are model-query panels but one SQL panel the model query cannot say yet (the Overview's
+  *No projection yet*). Each panel draws itself whole, narrow or tiny by its measured width (Design Bible 5.7), and
+  the page is tightened to a textbook's density. docs/proposals/model-query-interface.md has the inventory.
+
 ## Design stance
 
 - **Discovery comes later**: inferring a control system from metrics alone (system dynamics, Kalman

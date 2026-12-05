@@ -582,7 +582,7 @@ Each passes `check` as a dashboard of `tests/fixtures/model-query`, and its mode
     `sum by (source) (increase(ergostat_events_total[$window]))`. Over time, a series a source, as in example 6, or in
     Bars with `reduce: sum` (each bar the series' total over the window, not its last point).
 
-More in the designs themselves (`ergostat/web/ui/src/lib/designs/v1.json` to `v5.json`): a transcript
+More in the default pages themselves (`ergostat/web/ui/src/lib/designs/current.json`): a transcript
 (`all | sessions | where id = $item | events | as log`), a projection's objects with their fields
 (`all | projection P | items | where state = running | show cost | sort -cost | first 20 | as table`), its definition
 (`all | projection $projection | definition | as document`, `format: yaml`).
@@ -841,7 +841,7 @@ one configuration serves every level when its queries read `$system` (`$system |
 
 ### How a design set is written
 
-A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.json`, `v1.json`, ...), wrapped by
+A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.json`, the only one since 2026-12-05), wrapped by
 `NAME.ts` and listed in `index.ts` (`DESIGNS`, `SETS`):
 
 ```jsonc
@@ -859,19 +859,16 @@ A set is one JSON file, `ergostat/web/ui/src/lib/designs/NAME.json` (`current.js
   page (binds `$item`).
 - Each panel is a dashboard panel as the YAML writes it, with an `id` unique in its page. A page that opens with a
   Document drawn with `crumbs:` draws no title of its own (`index.ts` `headed`).
-- **Which set a viewer sees:** the address's `?design=`, else the header's Design select (remembered in this
-  browser), else the project's `page-design:` (in the main `ergostat.yaml` only, one of `spec/dashboards.py`
-  `DESIGNS`; `check` refuses another: `bad-page-design`), else `current`.
+- **Which set a viewer sees:** `current`, the only one. The alternative sets v1 to v5, the header's Design select
+  and `?design=` were removed (owner, 2026-12-05: "focus on model query, remove other dashboards"); a project's
+  `page-design: vN` is a finding (`removed-page-design`) and `current` is drawn.
 - **It is checked as the model checks an owner's dashboards:** `tests/test_page_designs.py`
   (`test_a_designs_dashboards_are_what_the_model_checks`) loads each page as a dashboard of the fixture model; its
   `DESIGN_PAGES` lists the pages and item pages each set defines (update it with the set). Each set has a browser
-  test that opens each of its pages with no page errors and its main panels there (`current`'s: the page smoke suite,
-  `tests/test_react_pages.py`, and each page's own `tests/test_react_*.py`):
-  `tests/test_react_page_designs_v1.py`, `tests/test_react_page_designs.py` (v2), `tests/test_react_page_designs_v3.py`,
-  `tests/test_react_page_designs_v4.py`, `tests/test_react_page_designs_v5.py`.
+  test: the page smoke suite, `tests/test_react_pages.py`, and each page's own `tests/test_react_*.py`.
 - The JSON is part of the page's bundle: after changing it, `npm run check` and `npm run build` in `ergostat/web/ui`
   and commit the build (`ergostat/web/ui/README.md`).
-- A new set (a `v6`) also touches code: `DESIGNS` in `index.ts` and in `spec/dashboards.py`, `DESIGN_WORDS`, `SETS`,
+- A new set also touches code: `DESIGNS` in `index.ts` and in `spec/dashboards.py`, `DESIGN_WORDS`, `SETS`,
   and the tests that pin them. Only when the owner asks for one.
 - **Rebasing.** The built bundle (`ergostat/web/static/app`, its files named by their hashes) conflicts on every
   rebase over someone else's UI change. Never hand-merge it: resolve the sources (`ergostat/web/ui/src`, the
@@ -955,11 +952,11 @@ $state` filters nothing (section 5).
    shot is the viewport; `"full": true` is the whole page, however long: the page scrolls inside its own box, which
    `walk.py` unrolls for the shot and puts back after. The header's theme button (`#when
    button[data-theme-choice]`) steps Auto, Light, Dark; `{"dark": true}` sets the system's scheme, which Auto
-   follows. A design is chosen by `?design=vN`.
+   follows. 
 
    ```sh
    uv run --with playwright==1.63.0 python scripts/walk.py --size 1280x900 --shots SCRATCH/shots \
-     '[{"goto": "http://127.0.0.1:8931/overview?design=v2"}, {"wait": 8000}, {"shot": "overview-light.png", "full": true},
+     '[{"goto": "http://127.0.0.1:8931/overview"}, {"wait": 8000}, {"shot": "overview-light.png", "full": true},
        {"click": "#when button[data-theme-choice]"}, {"click": "#when button[data-theme-choice]"},
        {"wait": 1000}, {"shot": "overview-dark.png", "full": true}]'
    ```

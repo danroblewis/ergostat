@@ -2,37 +2,29 @@ import { filled, flatten } from "../../components/panels/normalize";
 import type { DashboardDef, PanelDef } from "../../components/panels/types";
 import type { PageDef, PageName } from "../pages";
 import { CURRENT } from "./current";
-import { V1 } from "./v1";
-import { V2 } from "./v2";
-import { V3 } from "./v3";
-import { V4 } from "./v4";
-import { V5 } from "./v5";
 
-/* The page designs: ergostat's built-in default dashboards come in sets, today's (`current`: current.json, every page) and
-   Story 1's design directions (v1 system dynamics first, v2 control first, v3 process first, v4 control-room levels, v5 question-led), each a set of default dashboards made
-   of the same components. A set may leave a page out, and then today's is drawn there. A set may also give one
-   projection's items a page of their own (`items`), drawn in place of the item page for that projection's items, and
-   one projection a list page of its own (`lists`: the ladder's, an overview of every role), drawn in place of its list.
-   Which set a viewer sees is state/design.tsx's (the address's ?design=, else the viewer's choice, else the
-   project's `page-design:`, else current); an owner's own dashboard, copied into the model when a default is edited
-   (the Design Bible's D5), always wins over any set's default (Resolve.tsx asks for it first). Between them, the
-   project's own pages (`pages:` in its main ergostat.yaml, state/dashboards.tsx), drawn over whichever set is chosen
-   (`pageLevels`). */
+/* The default dashboards: ergostat's built-in pages (`current`: current.json, every page), each panel a model query
+   and a component of the Design Bible. There were alternative sets (Story 1's v1 to v5, switched by the header's
+   Design select); the owner removed them on 2026-12-05 ("focus on model query, remove other dashboards"), so one set
+   is left and the select is gone. A set may give one projection's items a page of their own (`items`) and one
+   projection a list page of its own (`lists`: the ladder's). An owner's own dashboard, copied into the model when a
+   default is edited (the Design Bible's D5), always wins over the default (Resolve.tsx asks for it first). Between
+   them, the project's own pages (`pages:` in its main ergostat.yaml, state/dashboards.tsx) (`pageLevels`). */
 
-export const DESIGNS = ["current", "v1", "v2", "v3", "v4", "v5"] as const;      // (spec/dashboards.py DESIGNS)
+export const DESIGNS = ["current"] as const;      // (spec/dashboards.py DESIGNS)
 export type Design = (typeof DESIGNS)[number];
 export const isDesign = (v: unknown): v is Design => typeof v === "string" && (DESIGNS as readonly string[]).includes(v);
 
 /** A design's words in the header's select. */
 export const DESIGN_WORDS: Record<Design, string> = {
-  current: "current", v1: "v1", v2: "v2", v3: "v3", v4: "v4", v5: "v5",
+  current: "current",
 };
 
 /** A set of default dashboards: the pages it draws its own way, and the item pages of the projections it gives one. */
 export type DesignSet = { pages: Partial<Record<PageName, PageDef>>; items?: Record<string, PageDef>;
   lists?: Record<string, PageDef> };
 
-export const SETS: Record<Design, DesignSet> = { current: CURRENT, v1: V1, v2: V2, v3: V3, v4: V4, v5: V5 };
+export const SETS: Record<Design, DesignSet> = { current: CURRENT };
 
 /** A page's name in words. */
 export const PAGE_WORDS: Record<PageName, string> = {
@@ -96,13 +88,12 @@ export function pageLevels(page: PageName, design: Design, projection?: string, 
   if (item) out.push({ level: "item", page: item, words: "this item's own" });
   if (kind) out.push({ level: "kind", page: kind.page, words: projection === INBOX ? `every ${kind.kind} entry's` : `every ${kind.kind} item's` });
   const mine = project?.[page];
-  if (mine) out.push({ level: "project", page: mine, words: `this project's ${PAGE_WORDS[page]} (over design ${design})` });
+  if (mine) out.push({ level: "project", page: mine, words: `this project's ${PAGE_WORDS[page]} (over ergostat's default)` });
   const own = page === "item" && projection ? set.items?.[projection] : undefined;
-  if (own) out.push({ level: "design", page: own, words: `design ${design}'s page for ${projection} items` });
-  const list = page === "projection" && projection ? set.lists?.[projection] ?? CURRENT.lists?.[projection] : undefined;
-  if (list) out.push({ level: "design", page: list, words: `design ${design === "current" || !set.lists?.[projection!] ? "current" : design}'s list of ${projection}` });
-  if (set.pages[page]) out.push({ level: design === "current" ? "current" : "design", page: set.pages[page]!, words: `design ${design}` });
-  if (design !== "current") out.push({ level: "current", page: CURRENT.pages[page]!, words: "design current (today's)" });
+  if (own) out.push({ level: "design", page: own, words: `ergostat's default page for ${projection} items` });
+  const list = page === "projection" && projection ? set.lists?.[projection] : undefined;
+  if (list) out.push({ level: "design", page: list, words: `ergostat's default list of ${projection}` });
+  out.push({ level: "current", page: set.pages[page]!, words: "ergostat's default" });
   return out;
 }
 

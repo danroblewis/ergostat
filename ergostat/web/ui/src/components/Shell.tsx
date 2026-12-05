@@ -3,9 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
 import { dashboardHref, diagramHref, projectionHref, scopeHref } from "../lib/hrefs";
-import { DESIGN_WORDS, DESIGNS, isDesign } from "../lib/designs";
 import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
-import { useDesign } from "../state/design";
 import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
@@ -78,7 +76,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <NewProjection scope={scope} path={table?.scopes[scope]?.path || "/"} taken={(projections || []).map((p) => p.name)} />
           </span>
         </nav>
-        <span id="when"><DesignChoice /><WindowMenu /><ThemeChoice /></span>
+        <span id="when"><WindowMenu /><ThemeChoice /></span>
       </header>
       <main id="main">{children}</main>
     </>
@@ -326,22 +324,6 @@ function InboxCount() {
   const { status } = useStatus();
   const n = decisionsWaiting(status);
   return n > 0 ? <span className="nav-count nav-inbox" data-inbox-count aria-label={`${n} waiting`}>{n}</span> : null;
-}
-
-/* the page design (lib/designs: a set of default dashboards), a word in a plain select: kept in the address and
-   remembered in this browser (state/design.tsx) */
-function DesignChoice() {
-  const { design, choice, hasOwn, setDesign } = useDesign();
-  return (
-    <label className="design-choice small muted" title={"Page design: the set of default dashboards the pages are drawn with (v1 stocks and flows first, v2 control first, v3 process first)"
-      + `; yours: this project's own pages, over design ${design}; a dashboard the model names for one system always wins`}>
-      Design{" "}
-      <select value={choice} onChange={(e) => { const v = e.target.value; if (v === "yours" || isDesign(v)) setDesign(v); }} aria-label="Page design">
-        {(hasOwn || choice === "yours") && <option value="yours">yours</option>}
-        {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_WORDS[d]}</option>)}
-      </select>
-    </label>
-  );
 }
 
 /* the colour theme, at the header's right end: one small button that steps through the system's, light and dark

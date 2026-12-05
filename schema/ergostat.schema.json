@@ -31,11 +31,11 @@
       "$ref": "#/$defs/duration"
     },
     "page-design": {
-      "description": "The set of built-in default dashboards the page draws unless a viewer chooses another in the header (main file only): current (today's), or a design direction, v1 to v5. An owner's own dashboard always wins over a default.",
-      "enum": ["current", "v1", "v2", "v3", "v4", "v5"]
+      "description": "The set of built-in default dashboards the page draws (main file only): current, the only one (the design directions v1 to v5 were removed on 2026-12-05; naming one is a finding, and current is drawn). An owner's own dashboard always wins over a default.",
+      "enum": ["current"]
     },
     "pages": {
-      "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over the chosen design's page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
+      "description": "The project's own default pages (main file only; SPEC section 4f): one dashboard per page of ergostat's, drawn in every system (or for every agent, goal, projection, item or session) over ergostat's default page, under any dashboard the model names for one system or projection. The in-page editor's Save for every such page writes here; written as a design's pages are.",
       "type": "object",
       "patternProperties": {
         "^ergostat\\.": {"description": "A built-in projection's own pages, as a declared projection's are under its own dashboards: (SPEC section 4f): list (drawn at /PROJECTION), show (every item's page), kinds: KIND: (every item of a kind's page: the kind its key's first part, /PROJECTION/KIND/REST, an Inbox entry's change or request) and items: KEY: (one item's own page: ergostat.agent one agent's, ergostat.goal one goal's, ergostat.inbox one entry's). Each a dashboard; an item's own is drawn over its kind's, its kind's over show:.", "type": "object", "additionalProperties": false, "properties": {"list": {"$ref": "#/$defs/projection-dashboard"}, "show": {"$ref": "#/$defs/projection-dashboard"}, "kinds": {"type": "object", "propertyNames": {"pattern": "^[^/]+$"}, "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}, "items": {"type": "object", "additionalProperties": {"$ref": "#/$defs/projection-dashboard"}}}}

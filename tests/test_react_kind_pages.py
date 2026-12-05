@@ -70,7 +70,7 @@ def test_an_entry_saved_for_every_entry_of_its_kind_is_drawn_on_another_of_that_
     pg.locator(EVENTS).wait_for(timeout=WAIT)
     bar = editing(pg)
     assert bar.locator("button[data-save=kind]").inner_text() == "Save for every request entry"
-    assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: design current's page for ergostat.inbox items"
+    assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: ergostat's default page for ergostat.inbox items"
     bar.get_by_role("button", name="Cancel").click()
 
     pg.goto(f"{url}/ergostat.inbox/{one}")                               # this entry's own still beats its kind's

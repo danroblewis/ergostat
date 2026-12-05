@@ -51,7 +51,7 @@ def test_an_item_page_saved_for_this_item_only_leaves_another_unchanged_and_reve
         pg.goto(url + "/factory/intake/ticket/2")                         # the same projection's other item: as it was
         pg.locator(".panel[aria-label='Its work log']").wait_for(timeout=WAIT)
         bar = editing(pg)
-        assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: design current"
+        assert bar.get_by_test_id("drawn-from").inner_text() == "drawn from: ergostat's default"
         assert bar.locator("button[data-save=revert]").count() == 0
         bar.get_by_role("button", name="Cancel").click()
 

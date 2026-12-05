@@ -59,16 +59,6 @@ def test_every_panel_key_and_says_format_is_named_in_section_1():
     assert not set(D.SAY_FORMATS) - named(s) and not D.SAYS_KEYS - named(s)
 
 
-def test_every_design_set_is_named_in_section_6():
-    s = section(6)
-    sets = [d for d in D.DESIGNS if d != "current"]
-    assert f"`{sets[0]}` to `{sets[-1]}`" in s or all(f"`{d}`" in s for d in sets)
-    for d in sets:
-        test = "tests/test_react_page_designs.py" if d == "v2" else f"tests/test_react_page_designs_{d}.py"
-        assert (ROOT / test).is_file() and test in s, test
-
-
-
 # the page a panel's $WORDs say it is drawn on (spec/dashboards.py PAGES), checked as the owner's dashboard in its place
 PAGE_OF = (("$goal", "goal"), ("$agent", "agent"), ("$projection", "projection"), ("$item", "item"))
 

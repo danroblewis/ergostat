@@ -112,8 +112,9 @@ def test_a_stay_never_ends_before_it_began_so_little_s_l_is_never_negative(seede
     _, spans = sql.rows(p, p.model.spec, "select entered, \"left\" from item_spans where projection = "
                         "'ergostat.unexplained'", w, 10)
     assert spans and all(left is None or left >= entered for entered, left in spans)
-    v3 = json.loads((Path(__file__).parent.parent / "ergostat/web/ui/src/lib/designs/v3.json").read_text())
-    [little] = [x for x in v3["pages"]["goal"]["panels"] if x.get("id") == "little"]
+    # (design v3's Little's law panel, removed with the design on 2026-12-05: its model query kept here)
+    little = {"query": {"model": "$slice | states | where step and not finished | show step, items now, wip, arrivals, "
+                                 "stay, median stay, p90 stay | as table"}}
     from ergostat.modelquery.answer import answer
     from ergostat.web.server import Live
     a = answer(Live(p), p, little["query"]["model"],

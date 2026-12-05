@@ -32,9 +32,8 @@ below), its `name` the series' words. A dashboard that still says `panel: query`
 instead. Every general component draws any table answer by defaults (the first text or time column its category or
 X, the numbers its measures), so a query can be tried under each kind until it looks right. A dashboard may declare
 `variables:` its panels read, and a panel says what a
-click, a hover or a drag does (`on:`, `axis:`, `repeat:`, `live:`: the Bible's 5.5). ergostat's own pages come in
-page designs (current, v1, v2, v3), chosen in the header's Design select or by the model's `page-design:` (the
-Bible's 5.6).
+click, a hover or a drag does (`on:`, `axis:`, `repeat:`, `live:`: the Bible's 5.5). ergostat's own pages are one
+set of default dashboards (`current`; the alternative designs v1 to v5 were removed on 2026-12-05, the Bible's 5.6).
 
 ## 1. Start from the question and the decision
 

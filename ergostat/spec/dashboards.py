@@ -25,9 +25,11 @@ DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "sy
 RESERVED = ("api", "static")
 # ergostat's own pages: each system's default dashboards (spec/routes.py DEFAULTS: at /SYSTEM/NAME, and at /NAME for
 # the top level), replaced there by the model's dashboard of that name, and an agent's and an item's page
-# the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs: Story 1's design directions beside
-# today's, `current`); chosen per viewer in the header, the project's default its `page-design:`
-DESIGNS = ("current", "v1", "v2", "v3", "v4", "v5")
+# the sets of built-in default dashboards the page may draw (web/ui/src/lib/designs): one, `current`. Story 1's design
+# directions v1 to v5 and the header's choice of them were removed (owner, 2026-12-05: "remove other dashboards"); a
+# project's `page-design:` naming one is said as a finding and drawn with `current`
+DESIGNS = ("current",)
+REMOVED_DESIGNS = ("v1", "v2", "v3", "v4", "v5")
 BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
@@ -1173,6 +1175,11 @@ def _page_design(c) -> str:
     """``page-design:``: the set of built-in default dashboards drawn unless a viewer chooses another ("" unset)."""
     v = getattr(c.doc, "page_design", None)
     if v is None:
+        return ""
+    if isinstance(v, str) and v in REMOVED_DESIGNS:
+        c.problems.append(Problem("finding", f"page-design: {v} was removed (2026-12-05): ergostat has one set of default "
+                                  "pages, current, drawn here; take the line out", c.doc.page_design_at,
+                                  "removed-page-design", ""))
         return ""
     if not isinstance(v, str) or v not in DESIGNS:
         c.err(f"page-design: one of {', '.join(DESIGNS)} (the set of default dashboards the page draws; "

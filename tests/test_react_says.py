@@ -62,11 +62,3 @@ def test_a_panel_says_its_rows_a_stat_its_line_a_cell_its_words(browser, site):
     assert unsaid.locator("[data-says]").count() == 0
     assert settled(pg) == []
     pg.close()
-
-
-def test_the_designs_say_their_sentences(browser, site):
-    pg = opened(browser, site + "/task?design=v1")
-    states = panel(pg, "Its objects in each state")
-    expect(states.locator("[data-says]")).to_contain_text("objects in its 3 states now", timeout=WAIT)
-    assert settled(pg) == []
-    pg.close()

@@ -1,6 +1,6 @@
 """The page designs (web/ui/src/lib/designs): the project's `page-design:` checked by the model, the sets the Python and
 the page know the same, the project's default handed to the page (GET /api/routes), and each set's default dashboards
-(today's current.json, v1.json to v5.json) checked as the model checks an owner's dashboards: every panel a kind it has, every option one its component
+(current.json: the only one since 2026-12-05) checked as the model checks an owner's dashboards: every panel a kind it has, every option one its component
 takes, every query one that reads."""
 
 from __future__ import annotations
@@ -38,31 +38,36 @@ def errors(f: Path) -> list:
     return [x for x in read(f)[1] if x.level == "error"]
 
 
-def test_page_design_is_one_of_the_sets(tmp_path):
-    f = model(tmp_path, "page-design: v2\n")
-    assert errors(f) == []
-    assert read(f)[0].page_design == "v2"
+def test_page_design_is_current_and_a_removed_one_is_a_finding(tmp_path):
+    """One set of default pages is left (owner, 2026-12-05: "remove other dashboards"): `page-design: current` reads,
+    a removed design (v1 to v5) is said as a finding and current drawn, any other word is an error."""
+    f = model(tmp_path, "page-design: current\n")
+    assert errors(f) == [] and read(f)[0].page_design == "current"
+    f.write_text(f.read_text().replace("page-design: current", "page-design: v2"))
+    assert errors(f) == [] and read(f)[0].page_design == ""
+    assert "removed-page-design" in [x.code for x in read(f)[1]]
     f.write_text(f.read_text().replace("page-design: v2", "page-design: v9"))
     (bad,) = errors(f)
-    assert bad.code == "bad-page-design" and "current, v1, v2, v3, v4, v5" in bad.message
+    assert bad.code == "bad-page-design" and "current" in bad.message
 
 
 def test_page_design_unset_is_none_and_belongs_in_the_main_file(tmp_path):
     f = model(tmp_path, "include: [more.yaml]\n")
     assert read(f)[0].page_design == ""
-    (f.parent / "more.yaml").write_text("page-design: v1\n")
+    (f.parent / "more.yaml").write_text("page-design: current\n")
     assert [x.code for x in errors(f)] == ["page-design-in-include"]
 
 
 def test_the_page_knows_the_same_sets():
     said = re.search(r"export const DESIGNS = \[([^\]]*)\]", (UI / "index.ts").read_text()).group(1)
-    assert tuple(re.findall(r'"([^"]+)"', said)) == DESIGNS == ("current", "v1", "v2", "v3", "v4", "v5")
+    assert tuple(re.findall(r'"([^"]+)"', said)) == DESIGNS == ("current",)
+    assert sorted(x.name for x in UI.glob("*.json")) == ["current.json", "slice-view.json"]
 
 
 def test_the_projects_design_is_handed_to_the_page(tmp_path):
-    f = model(tmp_path, "page-design: v2\n")
+    f = model(tmp_path, "page-design: current\n")
     p = Project(mdl.load(f.parent))
-    assert _answer(Live(p), "routes", {}, p)["design"] == "v2"
+    assert _answer(Live(p), "routes", {}, p)["design"] == "current"
 
 
 def _as_dashboards(pages: dict, items: dict, lists: dict | None = None) -> dict:
@@ -90,15 +95,10 @@ TRACE_PAGES = ("ergostat.run", "ergostat.episode")     # item pages binding more
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
                  "projection"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
-    "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
-    "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
-    "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
-    "v4": ({"overview", "goals", "diagrams", "projection", "inbox"}, {"ergostat.unexplained", "ergostat.model-change"}),
-    "v5": ({"overview", "projection", "inbox", "diagrams"}, {"ergostat.unexplained"}),
 }
 
 
-@pytest.mark.parametrize("design", ["current", "v1", "v2", "v3", "v4", "v5"])
+@pytest.mark.parametrize("design", ["current"])
 def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}), s.get("lists", {}))

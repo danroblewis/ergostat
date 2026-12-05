@@ -169,7 +169,7 @@ def test_every_designs_pages_pass_check_as_the_projects_own(tmp_path):
 
     def entry(d: dict) -> dict:
         return {k: [entry(x) for x in v] if k == "panels" else v for k, v in d.items() if k != "id"}
-    for design in ("current", "v1", "v2", "v3", "v4", "v5"):
+    for design in ("current",):
         s = json.loads((UI / f"{design}.json").read_text())
         pages = {k: {**{x: v[x] for x in ("title", "variables") if v.get(x)}, "panels": [entry(x) for x in v["panels"]]}
                  for k, v in s["pages"].items()}

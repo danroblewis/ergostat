@@ -1159,16 +1159,13 @@ then asks again); **B8** sort, search, page (C1's `sortable`, `search`, `page`, 
 
 ### 5.6 Page designs and the theme
 
-Pages are dashboards (CLAUDE.md, *The page*), and ergostat's own built-in default dashboards now come in sets
-(ab47f0a71): `current` (today's, every page: web/ui/src/lib/designs/current.json) and Story 1's design directions `v1` (system dynamics first,
-c264f9bbf), `v2` (control first, ab47f0a71) and `v3` (process first, fcd7faa95), each configuration only
-(web/ui/src/lib/designs/v1.json, v2.json, v3.json: every panel a query and a component of this Bible, a model query
-wherever the model says it). A set may leave a page out (today's is drawn there) and may give one projection's items
-a page of their own (`ergostat.unexplained`'s, `ergostat.model-change`'s). Which set a viewer sees: the address's
-`?design=`, else the header's **Design** select (a plain select of words, remembered in this browser), else the
-project's `page-design:` (the main file only, one of spec/dashboards.py `DESIGNS`, checked: `bad-page-design`), else
-`current`. An owner's own dashboard (copied per D5) still wins over any set's default. v3's panels still in SQL say
-why the model query does not answer them yet (each panel's `why:`).
+Pages are dashboards (CLAUDE.md, *The page*), and ergostat's own built-in default dashboards are one set, `current`
+(web/ui/src/lib/designs/current.json: every page, each panel a model query and a component of this Bible). Story 1's
+alternative sets (v1 system dynamics first, v2 control first, v3 process first, v4 control-room levels, v5
+question-led), the header's **Design** select and `?design=` were **removed** (owner, 2026-12-05: "focus on model query,
+remove other dashboards, improve model query as the primary and only interface"; docs/proposals/model-query-interface.md
+has the inventory). A project's `page-design:` takes only `current`; one naming a removed set is a finding
+(`removed-page-design`) and `current` is drawn. An owner's own dashboard (copied per D5) still wins over the default.
 
 The colour theme (06cdb903b): one small button at the header's right end steps Auto (the system's), Light and Dark,
 set as `data-theme` on `<html>` before the first paint and remembered in this browser (state/theme.ts); the
@@ -1183,9 +1180,8 @@ The second is written in the main `ergostat.yaml` under `pages:`, one entry per 
 `pages`, the panels as `dashboards:` writes them), checked as dashboards are (SPEC §4f). The levels a page is drawn
 from, the first that has it: the owner's dashboard for this one > the project's `pages:` > the chosen set's page (its
 `items` page for that projection, then its `pages`) > `current`'s (lib/designs `pageLevels`, a chain, so a level for a
-system and its subsystems would slot in at its head). The Design select is unchanged: `pages:` applies over whichever
-set is chosen, and edit mode says so in a quiet line (*drawn from: this project's overview (over design v5)*, *drawn
-from: design v5*), with **Revert to the design's**. **Copy as a design** (edit mode) gives `pages:` as a set's JSON
+system and its subsystems would slot in at its head). Edit mode says where a page is drawn from in a quiet line (*drawn from: this project's overview (over ergostat's
+default)*, *drawn from: ergostat's default*), with **Revert to ergostat's default**. **Copy as a design** (edit mode) gives `pages:` as a set's JSON
 (`about`, `pages`, `items`, each panel an `id`), copied and downloaded, so a set the owner iterated by hand in their own
 project can be proposed as a built-in one (an addition decided by the owner, as any set).
 
@@ -1229,10 +1225,9 @@ boxes, chips or cards were added: what was white space is now data.
    for that system; one with `page: agent | goal | item | projection` draws in place of that page; `nav:` puts it in
    the nav bar.
 2. **Each projection's own:** `projections: P: dashboards: {list, show}`, drawn at `/P` and at each of its items.
-3. **The built-in defaults are configuration, bundled with the page:** every set of default dashboards, today's
-   (`current`) and the page designs v1 to v5, is a JSON file in `ergostat/web/ui/src/lib/designs/` (`current.json`
-   has every page; a design may leave a page out and `current`'s is drawn), one chosen per viewer or by
-   `page-design:` (5.6). Each page is a dashboard as `dashboards:` writes it, checked by the model's own check
+3. **The built-in defaults are configuration, bundled with the page:** the default dashboards (`current`; the page designs v1
+   to v5 were removed on 2026-12-05) are a JSON file in `ergostat/web/ui/src/lib/designs/` (`current.json` has every
+   page; 5.6). Each page is a dashboard as `dashboards:` writes it, checked by the model's own check
    (tests/test_page_designs.py). `lib/pages.ts` only names the pages (`PageName`) and the nav bar's sections;
    spec/routes.py `DEFAULTS` names their addresses; `dashboard_api.default(spec)` makes the model's `default`
    dashboard in Python (each top system's measures and goals). Phase 4 (2026-11-29): `current` moved out of
