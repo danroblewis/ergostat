@@ -655,6 +655,15 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
         vals = [v for _, v in rec.field(fam, path)] if fam else []
         if vals:
             return float(statistics.median(vals)), f"handed by {hand.rsplit(':', 1)[0]} (a cascade: its median, moved by it)"
+    keyed = next((x for dst, x in (m.get("handed_keyed") or {}).items() if dst.startswith(f"{lp['decides']}:")), None)
+    if keyed is not None:
+        from .dyninfer.loops import handed_series
+        src, (_, key) = keyed["from"], keyed["keys"]
+        fam = _fam(src.rsplit(":", 1)[0], rec)
+        vals = [v for _, v in handed_series(rec, fam, src.rsplit(":", 1)[1], key)] if fam else []
+        if vals:
+            return float(statistics.median(vals)), (f"handed by {src.rsplit(':', 1)[0]} object by object (each "
+                                                    f"{key}'s {src.rsplit(':', 1)[1]}: their sum's median)")
     pts = decisions(m, lp, free=True)
     got = fit_line(pts)
     if got is None or abs(got[1]) < 1e-9:
@@ -725,7 +734,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             continue
         if block in spec.blocks or goal in spec.goals:
             d["unexpressed"] = "the model has this loop already"
-            d["refit"] = refit_lag(spec, d, lp, key, m, names)
+            d["lag_seen"] = lag_seen(spec, d, lp, m, names)
             out.append(d)
             continue
         pts = decisions(m, lp, free=True) if not inner else []
@@ -797,36 +806,60 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
     return out
 
 
-def refit_lag(spec, d: dict, lp: dict, key: str, m: dict | None = None, names: dict | None = None) -> dict | None:
-    """A loop modelling3 wrote, its lag refitted on the record as it grew (dyninfer fits it again each pass, on more
-    decisions): a change of its block's words saying the new lag, where it moved by ``LAG_MOVED`` or more. On the
-    sensor it was written with: the newest pass's loop where it senses that, else the loop's lag on that sensor as the
-    controller's decisions follow it (``loops.sensor_lags``). None otherwise,
-    and for a block whose words are not modelling3's (the owner's, or rewritten by them)."""
+def _written_words(spec, d: dict):
+    """A written loop's block words modelling3 said (the sensor and the lag in them), None when they are the owner's."""
     b = spec.blocks.get(d["block"])
     words = (b.description or "") if b is not None else ""
-    m_ = re.search(r"follow (\S+) at a lag of (\d+(?:\.\d+)?)s \(inferred by modelling3\)", words)
+    return words, re.search(r"follow (\S+) at a lag of (\d+(?:\.\d+)?)s \(inferred by modelling3\)", words)
+
+
+def lag_seen(spec, d: dict, lp: dict, m: dict | None = None, names: dict | None = None) -> dict | None:
+    """A loop modelling3 wrote: the newest pass's fit of its sensor lag on the sensor it was written with, as the
+    controller's decisions follow it (``loops.sensor_lags``: ``{lag, lag_s, r2, n}``), whichever sensor the newest
+    pass prefers; never a pass that fits it on nothing better than a surrogate. None for a block whose words are not
+    modelling3's (the owner's, or rewritten by them)."""
+    _, m_ = _written_words(spec, d)
     if m_ is None:
         return None
     written = m_.group(1)
-    if (d.get("sensor") or lp["sensor"]) == written:
-        lag = float(lp.get("lag_s") or 0.0)
-    else:                                    # (the newest pass prefers another sensor: the written one's own fit)
-        dyn = next((k for k, v in (names or {}).items() if v == written), None)
-        got = (((m or {}).get("controllers") or {}).get(lp.get("decides")) or {}).get("lags", {}).get(dyn)
-        if got is None:
-            return None
-        lag = float(got["lag_s"])
-    old, new = float(m_.group(2)), round(lag)
+    dyn = next((k for k, v in (names or {}).items() if v == written), None)
+    if dyn is None and (d.get("sensor") or lp["sensor"]) == written:
+        dyn = lp["sensor"]
+    got = (((m or {}).get("controllers") or {}).get(lp.get("decides")) or {}).get("lags", {}).get(dyn)
+    return dict(got) if got else None
+
+
+def refit_lag(spec, d: dict, seen: list[float], said: float | None, key: str, fit: dict | None = None) -> dict | None:
+    """A loop modelling3 wrote, its lag refitted on the sensor lag alone as the record grows: ``seen``, the sensor lags
+    the passes since it was written fitted on the sensor it was written with (``lag_seen``), pooled (their median: a
+    controller whose decisions follow its level about alike at every lag, a PI staffing level on a 15-minute gauge,
+    is fitted at another lag each pass); the rest of the loop's lag (half its period, its valves' actuation) kept as
+    said, with ``said`` the sensor lag the words were said with (None: the newest pass's ``fit`` says the rest). A
+    change of its block's words saying the new lag where it moved by ``LAG_MOVED`` or more; None otherwise, and for a
+    block whose words are not modelling3's."""
+    words, m_ = _written_words(spec, d)
+    if m_ is None or not seen:
+        return None
+    pooled = sorted(seen)[(len(seen) - 1) // 2]
+    old = float(m_.group(2))
+    if said is not None:
+        rest = old - float(said)
+    elif fit is not None and fit.get("lag_s") is not None:
+        rest = float(fit["lag_s"]) - float(fit.get("lag") or 0.0)
+    else:
+        return None
+    new = round(max(0.0, rest) + pooled)
     if old > 0 and new > 0 and abs(math.log(new / old)) < math.log(LAG_MOVED) or old == new:
         return None
-    said = words[:m_.start(2)] + f"{new}" + words[m_.end(2):]
-    why = (f"its lag refitted on the record as it grew: {old:.0f}s when it was written, {new}s now "
-           f"(dyninfer's fit on {(lp.get('evidence') or {}).get('decisions', '?')} decisions)")
+    said_ = words[:m_.start(2)] + f"{new}" + words[m_.end(2):]
+    why = (f"its lag refitted on its sensor lag as the record grew: {old:.0f}s when said, {new}s now (the sensor "
+           f"lag {pooled:.0f}s, the median of {len(seen)} passes' fits" +
+           (f", the newest on {fit.get('n')} decisions" if fit and fit.get("n") else "") + ")")
     return {"kind": "description", "parts": [f"block.{d['block']}"],
             "title": f"{d['decides']}: its lag refitted, {old:.0f}s to {new}s",
-            "edit": [{"part": f"block.{d['block']}", "set": {"description": said}}], "confidence": 0.5,
-            "reasons": [{"says": why, "evidence": f"structure:{STRUCTURE}/{key}"}], "lag_s": new}
+            "edit": [{"part": f"block.{d['block']}", "set": {"description": said_}}], "confidence": 0.5,
+            "reasons": [{"says": why, "evidence": f"structure:{STRUCTURE}/{key}"}], "lag_s": new,
+            "sensor_lag": pooled}
 
 
 def drafts(m: dict, spec) -> list[dict]:

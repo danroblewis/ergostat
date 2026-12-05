@@ -1120,9 +1120,11 @@ def test_a_loop_is_judged_on_the_level_its_records_carry_never_on_one_it_read_no
 
 
 def test_a_written_loops_lag_refitted_on_more_record_is_said_again_as_a_change_of_words(tmp_path):
-    """The workqueue's staffing loop, written with the lag fitted at the 759th minute (3669 s): dyninfer fits it again
-    each pass on more decisions; a lag moved by a quarter or more on the same sensor is said again, its block's words;
-    one that barely moved, one on another sensor, or a block whose words are the owner's, never."""
+    """The workqueue's staffing loop, written with the sensor lag fitted at the 759th minute (2400 s: 3669 s in all):
+    dyninfer fits it again each pass on more decisions, about alike at every lag, so each pass says another. Its lag
+    is refitted on the sensor lag alone, pooled over the passes (their median), the rest of it (half its period, its
+    valves' actuation) as said; said again, its block's words, where it moved by a quarter or more; one that barely
+    moved, a pass that fits it on nothing (a surrogate), or a block whose words are the owner's, never."""
     p = project(tmp_path, """\
         blocks:
           observed-staffing-decision:
@@ -1135,20 +1137,26 @@ def test_a_written_loops_lag_refitted_on_more_record_is_said_again_as_a_change_o
     spec = p.model.spec
     d = {"block": "observed-staffing-decision", "sensor": "item-arrived", "decides": "queue/staffing.decision",
          "says": "queue/staffing.decision acts as a controller: ..., lag 1269s, every 900s"}
-    raw = dd.refit_lag(spec, d, {"sensor": "item:arrived", "lag_s": 1269.2, "evidence": {"decisions": 60}}, "k")
+    raw = dd.refit_lag(spec, d, [2400.0, 0.0, 0.0], 2400.0, "k")
     assert raw["kind"] == "description" and raw["parts"] == ["block.observed-staffing-decision"]
     words = raw["edit"][0]["set"]["description"]
     assert "follow item-arrived at a lag of 1269s (inferred by modelling3)" in words and "3669" not in words
-    assert raw["lag_s"] == 1269
-    assert dd.refit_lag(spec, d, {"sensor": "item:arrived", "lag_s": 3300.0}, "k") is None          # within a quarter
+    assert raw["lag_s"] == 1269 and raw["sensor_lag"] == 0.0
+    # one pass's lag far off moves nothing: the median of the passes holds
+    assert dd.refit_lag(spec, d, [2400.0, 0.0, 3600.0], 2400.0, "k") is None
+    assert dd.refit_lag(spec, d, [2400.0, 1800.0, 1800.0], 2400.0, "k") is None          # within a quarter (3069s)
     # the newest pass prefers another sensor: the written one's lag, as the controller's decisions follow it
     lp = {"sensor": "item:started", "decides": "queue/staffing.decision", "lag_s": 2850.0, "sensor_lag": 2400.0}
     m = {"controllers": {"queue/staffing.decision": {"lags": {"item:arrived": {"lag": 0.0, "lag_s": 1269.2, "r2": 0.21, "n": 47}}}}}
     names = {"item:arrived": "item-arrived", "item:started": "item-started"}
-    other = dd.refit_lag(spec, {**d, "sensor": "item-started"}, lp, "k", m, names)
-    assert other["lag_s"] == 1269
-    assert dd.refit_lag(spec, {**d, "sensor": "item-started"}, lp, "k", {"controllers": {}}, names) is None
-    assert dd.refit_lag(spec, {**d, "block": "mine"}, {"sensor": "item:arrived", "lag_s": 900.0}, "k") is None
+    seen = dd.lag_seen(spec, {**d, "sensor": "item-started"}, lp, m, names)
+    assert seen["lag"] == 0.0
+    # no fit on the written sensor (a surrogate pass): nothing seen
+    assert dd.lag_seen(spec, {**d, "sensor": "item-started"}, lp, {"controllers": {}}, names) is None
+    # the sensor lag it was said with unknown: the rest of the lag from the newest pass's fit
+    assert dd.refit_lag(spec, d, [0.0], None, "k", seen)["lag_s"] == 1269
+    assert dd.lag_seen(spec, {**d, "block": "mine"}, lp, m, names) is None
+    assert dd.refit_lag(spec, {**d, "block": "mine"}, [0.0], 2400.0, "k") is None
 
 
 def test_arrivals_into_a_state_others_move_into_too_are_counted_from_outside_alone(tmp_path):

@@ -90,6 +90,20 @@ def numbers(data, prefix: str = "") -> dict[str, float]:
     return out
 
 
+def texts(data, prefix: str = "", depth: int = 0) -> dict[str, str]:
+    """Every short text in an event's ``data``, by its dotted path (lists left out), four levels deep at most."""
+    out: dict[str, str] = {}
+    if not isinstance(data, dict) or depth > 4:
+        return out
+    for k, v in data.items():
+        p = f"{prefix}.{k}" if prefix else str(k)
+        if isinstance(v, str) and 0 < len(v) <= 80:
+            out[p] = v
+        elif isinstance(v, dict):
+            out.update(texts(v, p, depth + 1))
+    return out
+
+
 class Series:
     """A level over time from its changes: ``add(t, d)`` in any order, then ``at(t)`` (the level after every change at
     or before ``t``). ``initial`` is the level before the first change."""
@@ -278,7 +292,8 @@ class Record:
         self.when: dict[str, float] = {}
         self.nums: dict[str, dict[str, float]] = {}
         self.by_fam: dict[tuple, list[str]] = {}
-        sub = kinds_of(evs, projections)
+        self.data: dict[str, dict] = {}            # each event's data (a reference, never copied): its words, read
+        sub = kinds_of(evs, projections)           # by what keys a value per object (``loops.handed_values``)
         for e in evs:
             eid, t = e["id"], float(e["time"])
             f = (e.get("source"), e.get("type"))
@@ -287,6 +302,8 @@ class Record:
             self.times.append(t)
             self.fam[eid] = f
             self.when[eid] = t
+            if isinstance(e.get("data"), dict):
+                self.data[eid] = e["data"]
             n = numbers(e.get("data"))
             if n:
                 self.nums[eid] = n
@@ -341,6 +358,21 @@ class Record:
             v = self.nums.get(eid, {}).get(path)
             if v is not None and (not train_only or self.when[eid] <= self.cut):
                 out.append((self.when[eid], v, eid) if eids else (self.when[eid], v))
+        return out
+
+    def words(self, fam: tuple, most: int = 40) -> dict[str, dict[str, str]]:
+        """A family's text fields that may name its objects (carried by nine events of ten, two to ``most`` values,
+        some repeated): ``{path: {event id: value}}``."""
+        ids = self.by_fam.get(fam, [])
+        got: dict[str, dict[str, str]] = {}
+        for eid in ids:
+            for p, v in texts(self.data.get(eid)).items():
+                got.setdefault(p, {})[eid] = v
+        out = {}
+        for p, vs in got.items():
+            k = len(set(vs.values()))
+            if len(vs) >= 0.9 * len(ids) and 2 <= k <= most and k < len(vs):
+                out[p] = vs
         return out
 
     def paths(self, fam: tuple) -> dict[str, int]:

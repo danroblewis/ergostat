@@ -242,3 +242,39 @@ def test_a_flat_lag_fit_of_few_decisions_says_the_shortest_lag_its_noise_allows(
     assert [(x["lag"], x["r2_best"]) for x in got] == [(0, 0.213)]
     got = L._shortest([f(0, 0.80, 400), f(900, 0.95, 400)])
     assert [x["lag"] for x in got] == [900]
+
+
+def test_a_value_handed_object_by_object_is_matched_by_the_words_naming_each_object():
+    """aws-sim's ReplicaSets carry each Deployment's spec.replicas, the HPA moving each: four Deployments' values
+    interleaved are no one value held across them, so they are matched object by object, by the words naming each
+    (the ReplicaSet's app label, the Deployment's name), the Deployment's record stamped a little after; the setpoint
+    is their sum (the pods the ReplicaSets hold in all)."""
+    import random
+
+    from ergostat.numbers.dyninfer import loops
+    rng = random.Random(4)
+    evs, t, n = [], 1.7e9, 0
+    want = {a: 3 for a in ("web", "api", "search", "checkout")}
+    for minute in range(120):
+        for a in want:
+            if rng.random() < 0.3:
+                want[a] = max(1, min(30, want[a] + rng.choice((-2, -1, 1, 2, 3))))
+                n += 1
+                evs.append({"id": f"rs{n}", "time": t + 60 * minute + rng.random(), "source": "k8s", "type": "rs",
+                            "data": {"labels": {"app": a}, "name": f"{a}-x1", "replicas": want[a]}})
+                evs.append({"id": f"dp{n}", "time": t + 60 * minute + 2 + rng.random() * 5, "source": "k8s",
+                            "type": "deploy", "data": {"name": a, "replicas": want[a]}})
+    # (the Deployments a projection's objects, in states of their own: their records no controller's)
+    members = {e["id"]: {e["data"]["name"]: ("scaled" if i % 2 else "steady")}
+               for i, e in enumerate(x for x in evs if x["type"] == "deploy")}
+    both = record.Record(evs, [])
+    assert loops.handed_values(both, {}) == {}          # each family's records alike: neither sets the other
+    rec = record.Record(evs, [{"name": "deployment", "members": members}])
+    got = loops.handed_values(rec, {})
+    assert got == {(("k8s", "rs"), "replicas"): (("k8s", "deploy"), "replicas")}
+    assert rec.handed_keys[(("k8s", "rs"), "replicas")][1] == ("labels.app", "name")
+    total = loops.handed_series(rec, ("k8s", "deploy"), "replicas", "name")
+    assert total[-1][1] == sum(want.values())
+    # the same values held across the objects (no key): never matched as one value
+    rec.handed_keys = {}
+    assert loops.handed_by_object(rec, {}, {}) == {}

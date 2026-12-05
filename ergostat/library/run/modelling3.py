@@ -251,10 +251,22 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
                          "replaces": was.get("change"), "afresh": fitted, "fitted": d.get("fitted")}
             out["found"] += 1
             continue
-        if was.get("state") == "written" and d["what"] == "loop" and d.get("refit"):
-            # (a loop written, its lag refitted on the record as it grew: its words said again, a change of words)
-            raw = dict(d["refit"])
+        refit = None
+        if was.get("state") == "written" and d["what"] == "loop" and d.get("lag_seen"):
+            # (a loop written, its lag refitted on its sensor lag as the record grew: each pass's fit kept, pooled)
+            seen = d["lag_seen"]
+            said = was.get("said_lag", ((was.get("raw") or {}).get("loop") or {}).get("lag_s"))
+            if "said_lag" not in was and said is not None:
+                was["said_lag"] = said                    # (the sensor lag it was written with: its first fit)
+            if "lags_seen" not in was:
+                was["lags_seen"] = [float(said)] if said is not None else []
+            was["lags_seen"].append(float(seen.get("lag") or 0.0))
+            refit = dd.refit_lag(spec, d, was["lags_seen"], said, k, seen)
+        if refit:
+            # (its words said again, a change of words)
+            raw = dict(refit)
             lag = raw.pop("lag_s")
+            was["refit_said"] = raw.pop("sensor_lag")
             said = re.sub(r"lag \d+(?:\.\d+)?s", f"lag {lag}s", str(was.get("says") or d["says"]), count=1)
             put(p, k, "found", {"what": "loop", "says": said, "why": raw["reasons"][0]["says"]})
             drafts[k] = {**was, "state": "found", "says": said, "raw": raw, "seq": seq, "read": len(evs), "refit": True}
@@ -348,7 +360,8 @@ def propose(p, submit: bool = True) -> dict:
             if st in pr.WRITTEN and st != "regressed":
                 put(p, k, "written", {"change": pr.item_of(y["id"]), "why": f"its change was written ({st})"})
                 d["state"] = "written"
-                d.pop("refit", None)
+                if d.pop("refit", None) and d.get("refit_said") is not None:
+                    d["said_lag"] = d.pop("refit_said")       # (the sensor lag its words now say)
                 out["written"] += 1
                 sup = (d.get("proj") or {}).get("supersedes")
                 if sup and sup in m2.inferred_projections(p.model.spec):   # (the owner's is never retired by policy)
@@ -358,6 +371,7 @@ def propose(p, submit: bool = True) -> dict:
                                       "why": f"its lag's refit was not written ({st})"})
                 d["state"] = "written"
                 d.pop("refit", None)
+                d.pop("refit_said", None)
             elif st == "superseded":                    # the model changed under it (another draft written first):
                 put(p, k, "waiting", {"change": pr.item_of(y["id"]), "why": "its change was superseded by another "
                                       "written first: drafted again on the model as it is now"})

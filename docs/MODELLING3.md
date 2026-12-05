@@ -95,7 +95,15 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
   (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
   A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted
-  on its other valves. Where its valves move other stocks than the one it senses (the agents it calls in come on
+  on its other valves. A value a controller's records carry that another family's records set object by object (each
+  ReplicaSet carries its Deployment's `spec.replicas`, the HPA moving each) is matched by the words naming each
+  object in both (the ReplicaSet's `app` label, the Deployment's name), the setter's record allowed to come up to 30
+  seconds after, equal at four records in five; four Deployments' values interleaved are no one value held across
+  them, so they were never matched before. Its setpoint is their sum (the pods the ReplicaSets hold in all), its goal
+  their median. A written loop's lag is refitted on its sensor lag alone as the record grows: each pass's fit of the
+  sensor lag on the sensor it was written with is kept, and their median said, with the rest of its lag (half its
+  period, its valves' actuation) as written; a pass that fits it on nothing but a surrogate says nothing (the
+  workqueue's PI staffing level fits about alike at every lag, and was said at 510 to 4869 s from pass to pass). Where its valves move other stocks than the one it senses (the agents it calls in come on
   and take the waiting items), its block says it `affects:` that stock, so the loop is seen closed without a flow
   the record does not show. A stock its valves fill, at once or after a delay (the agents on shift, after the call),
   that its decisions rise with, or one they drain that its decisions rise as it falls (the roster the calls take

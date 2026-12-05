@@ -51,7 +51,7 @@ import math
 from bisect import bisect_left, bisect_right
 
 from . import stats
-from .record import Held, Record
+from .record import Held, Record, texts
 from .structure import _slug, fam_name
 
 WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds
@@ -437,6 +437,107 @@ def handed_values(rec: Record, reads: dict) -> dict:
                 out.pop(v, None)
             else:
                 out.pop(k, None)
+    rec.handed_keys = handed_by_object(rec, series, out)
+    for k, (v, _) in rec.handed_keys.items():
+        out[k] = v
+    return out
+
+
+KEYED_LEAST = 2        # objects a value handed object by object is matched over, at least
+SOON = 30.0            # (s) ... the setter's record of it stamped this soon after the inner's at most
+KEYED_EQUAL = 0.8      # ... equal at this share of the inner's records (a setter's records may skip a step the inner
+                       # took: a scale-up in three passes a minute apart, the Deployment's watch said only the last)
+
+
+def handed_by_object(rec: Record, series: dict, found: dict) -> dict:
+    """``{(inner family, path): ((outer family, path), (inner key path, outer key path))}``: a value a controller's
+    records carry that another family's records set object by object, matched by the words naming the object in
+    each (a ReplicaSet's records carry its Deployment's spec.replicas, each named by its app; the Deployments' own
+    records set them, the HPA moving each). Four Deployments' values interleaved are no one value held across them,
+    so ``handed_values`` never matches them; here each object's is held apart (``KEYED_EQUAL`` of the inner's records,
+    ``LEAST`` at least, over ``KEYED_LEAST`` objects or more). The setter may be any family, a projection's too."""
+    words: dict = {}
+
+    def words_of(fam):
+        if fam not in words:
+            words[fam] = rec.words(fam)
+        return words[fam]
+    setters = {}
+    for fam in rec.by_fam:
+        for path in rec.paths(fam):
+            pts = rec.field(fam, path, train_only=True, eids=True)
+            if len(pts) >= LEAST and len({v for _, v, _ in pts}) >= 2:
+                setters[(fam, path)] = pts
+    out: dict = {}
+    for (fa, pa), _pts in series.items():
+        if (fa, pa) in found:
+            continue
+        pts = rec.field(fa, pa, train_only=True, eids=True)
+        va = {v for _, v, _ in pts}
+        best = None
+        for (fb, pb), qts in setters.items():
+            if fb == fa or len(va & {v for _, v, _ in qts}) < 0.5 * len(va):
+                continue
+            wa, wb = words_of(fa), words_of(fb)
+            for ka, ma in wa.items():
+                A = set(ma.values())
+                for kb, mb in wb.items():
+                    B = set(mb.values())
+                    if len(A & B) < max(KEYED_LEAST, 0.5 * len(A)):
+                        continue
+                    held: dict = {}
+                    for t, v, e in qts:
+                        if e in mb:
+                            held.setdefault(mb[e], []).append((t, v))
+                    hs = {k: Held(x) for k, x in held.items()}
+                    hit = n = 0
+                    keys = set()
+                    for t, v, e in pts:
+                        h = hs.get(ma.get(e))
+                        if h is None:
+                            continue
+                        # (the value it held then, or the one its next record says within ``SOON``: a watch stream
+                        #  stamps the object set after the one it set, its ReplicaSet, seconds later)
+                        i = bisect_right(h.times, t)
+                        near = h.vals[max(0, i - 1):i] + [h.vals[j] for j in range(i, len(h.times))
+                                                          if h.times[j] <= t + rec.secs(SOON)][:1]
+                        if not near:
+                            continue
+                        n += 1
+                        keys.add(ma[e])
+                        hit += any(abs(u - v) <= 1e-9 * max(1.0, abs(v)) for u in near)
+                    if n >= LEAST and len(keys) >= KEYED_LEAST and hit >= KEYED_EQUAL * n:
+                        score = (hit / n, n)
+                        if best is None or score > best[0]:
+                            best = (score, (fb, pb), (ka, kb))
+        if best is not None:
+            out[(fa, pa)] = (best[0], best[1], best[2])
+    # (one value handed a family: its records' other numbers equal to it most of the time, the replicas its pods
+    #  reached, are what it reached, not what it was handed)
+    both = [k for k, x in out.items() if any(j[0] == x[1][0] and y[1][0] == k[0] for j, y in out.items())]
+    for k in both:                                  # (both ways: the record shows neither setting the other)
+        out.pop(k)
+    top: dict = {}
+    for (fa, pa), x in out.items():
+        if fa not in top or x[0] > out[top[fa]][0]:
+            top[fa] = (fa, pa)
+    return {k: (out[k][1], out[k][2]) for k in top.values()}
+
+
+def handed_series(rec: Record, fam: tuple, path: str, key: str | None = None) -> list[tuple[float, float]]:
+    """The value handed down, ``(time, value)``: the family's own, or, handed object by object (``key``: the path
+    naming the object in the setter's records), the sum of each object's value held (four Deployments' replicas: the
+    pods their ReplicaSets hold in all)."""
+    if key is None:
+        return rec.field(fam, path)
+    now: dict = {}
+    out = []
+    for t, v, e in rec.field(fam, path, eids=True):
+        k = texts(rec.data.get(e)).get(key)
+        if k is None:
+            continue
+        now[k] = v
+        out.append((t, sum(now.values())))
     return out
 
 
@@ -575,7 +676,11 @@ def infer(rec: Record, model: dict) -> dict:
     model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
                                           "records": c["records"], "lags": sensor_lags(c, model, res)}
                            for f, c in ctrl.items()}
-    model["handed"] = {f"{fam_name(a[0])}:{a[1]}": f"{fam_name(b[0])}:{b[1]}" for a, b in handed.items()}
+    keyed = getattr(rec, "handed_keys", None) or {}
+    model["handed"] = {f"{fam_name(a[0])}:{a[1]}": f"{fam_name(b[0])}:{b[1]}" for a, b in handed.items()
+                       if a not in keyed}
+    model["handed_keyed"] = {f"{fam_name(a[0])}:{a[1]}": {"from": f"{fam_name(b[0])}:{b[1]}", "keys": list(kk)}
+                             for a, (b, kk) in keyed.items()}
     return loops
 
 
@@ -617,9 +722,10 @@ def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: di
     if by:
         src = flows[by[0]]["from"]
     sp = None
+    keyed = getattr(rec, "handed_keys", None) or {}
     for (fi, pi), (fo, po) in handed.items():
         if fi == fam:
-            sp = Held(rec.field(fo, po))
+            sp = Held(handed_series(rec, fo, po, keyed[(fi, pi)][1][1] if (fi, pi) in keyed else None))
     # what its valves fill, and what their objects go on to (the agents it calls in come on and work: a stock that
     # fills after its calls follows its decisions as the called one does, a step later)
     ends = downstream({"flows": flows}, valves)
