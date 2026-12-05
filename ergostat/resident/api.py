@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from . import item_of, read_live
+from . import group, home, item_of, read_live
 from . import batch as bt
 
 CONVERSATION = 60           # the latest lines of its conversation GET /api/resident/NAME carries
@@ -26,9 +26,10 @@ def reading(p, spec, name: str, what: str):
         return b is not None
     if b is None:
         return None
+    h = home(b)
     if what == "state item":
-        return item_of(name)
-    live = read_live(p.dir, name)
+        return item_of(h)
+    live = read_live(p.dir, h)
     if what == "turn state":
         return live.get("state") or "stopped"
     if what == "busy since":
@@ -37,12 +38,20 @@ def reading(p, spec, name: str, what: str):
         got = live.get("batch") if live.get("state") == "busy" else None
         return len(got.get("items") or []) + len(got.get("messages") or []) if isinstance(got, dict) else None
     if what == "turn":
-        return live.get("turn") or (bt.prior(p, name).get("turn"))
+        return live.get("turn") or (bt.prior(p, h).get("turn"))
     if what == "session":
-        return live.get("session") or bt.prior(p, name).get("session") or None
+        return live.get("session") or bt.prior(p, h).get("session") or None
     if what == "queued":
         return len(bt.queue(p, b))
     r = b.resident
+    if r.shared:                                     # one session of its agent, filling its blocks
+        if what == "sharing":
+            return "agent"
+        if what == "shared as":
+            names = [x.name for x in group(spec, r.shared)]
+            return f"one session of {r.shared}, filling {_and(names)}"
+        if what in ("holding sessions", "waiting for a session"):
+            return None
     if what == "sharing":
         return r.by
     if what in ("holding sessions", "waiting for a session", "shared as"):
@@ -58,6 +67,10 @@ def reading(p, spec, name: str, what: str):
             return len(f.get("seats_waiting") or [])
         return f"{r.caption()} · {live} session{'s' if live != 1 else ''} hold{'' if live != 1 else 's'} items"
     return None
+
+
+def _and(names: list) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else "nothing"
 
 
 READINGS = ("resident", "turn state", "busy since", "batch", "queued", "turn", "session", "state item", "sharing",
@@ -100,8 +113,9 @@ def get(p, name: str) -> tuple[int, dict]:
     b = block_of(spec, name)
     if b is None:
         return 404, {"error": f"no resident block {name!r} (a block of type ai with resident:)"}
-    live = read_live(p.dir, name)
-    it = its.one(p.events, spec, item_of(name))
+    h = home(b)
+    live = read_live(p.dir, h)
+    it = its.one(p.events, spec, item_of(h))
     fields = dict(it.fields) if it is not None else {}
     session = live.get("session") or fields.get("session") or None
     goals = {}
@@ -111,7 +125,8 @@ def get(p, name: str) -> tuple[int, dict]:
             goals[g] = {"keeps": f"{spec.goals[g].hold.op} {spec.goals[g].hold.value:g}", "of": str(spec.goals[g].of)}
     r = b.resident
     return 200, {
-        "name": name, "item": item_of(name), "rung": "ai", "resident": True,
+        "name": name, "item": item_of(h), "rung": "ai", "resident": True,
+        **({"agent": r.shared, "blocks": [x.name for x in group(spec, r.shared)]} if r.shared else {}),
         "config": {"projection": r.projection, "states": list(r.states), "handoff": r.handoff, "gap": r.gap,
                    "turns_an_hour": r.turns_an_hour,
                    **({"sessions": {"by": r.by, "most": r.most, "items_each": r.items_each, "warm": r.warm,

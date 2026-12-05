@@ -96,7 +96,7 @@ class Server:
             return self._reader.call(name, args or {})
         if name == "action_status":
             a = rec.get(p, str(args.get("id") or ""))
-            if a is None or a.get("block") != self.cfg.get("block"):
+            if a is None or a.get("block") not in (self.cfg.get("blocks") or [self.cfg.get("block")]):
                 return _text(f"no action {args.get('id')!r} of this block", error=True)
             return self.say(a)
         if name not in (self.cfg.get("actions") or []):
@@ -106,6 +106,9 @@ class Server:
         if refused:
             return _text(refused, error=True)
         ctx = {k: self.cfg.get(k) for k in ("block", "run", "item", "workdir", "branch", "lease")}
+        route = (self.cfg.get("routes") or {}).get(name)
+        if isinstance(route, dict):                     # a resident agent's session filling several blocks: the act is
+            ctx.update({k: route.get(k) for k in ("block", "run", "item")})   # the block's whose valve it is
         ctx["session"] = self.session
         try:
             a = gt.request(p, spec, name, args or {}, ctx)

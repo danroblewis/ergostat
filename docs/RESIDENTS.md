@@ -8,7 +8,7 @@ valves the owner granted (invariant 6). The design: [proposals/re-entrant-reside
 (its sections 15 to 18 say what was built), SPEC §9.3. Built as a prototype ahead of approval, at the owner's
 instruction of 2026-12-04; the owner decides.
 
-Five kinds, each with its YAML and the example to run. Each example is copied to a folder of its own and run there
+Six kinds, each with its YAML and the example to run. Each example is copied to a folder of its own and run there
 with its own `ERGOSTAT_HOME` and VictoriaMetrics, never your own. The desk and the review run **without
 AI** (a scripted stand-in plays Claude Code, nothing spent):
 
@@ -27,6 +27,7 @@ README has its lines, copy-pasteable, what you will see, and what a live run cos
 | A session per item, or per topic | a session for each ticket, or for each value of a field (affinity) | `examples/resident-desk` (the desk) |
 | A pool, fan-out and fan-in | a lead splits work into parts; a pool of sessions writes them side by side; a rule gathers | `examples/resident-review` |
 | A lead over a milestone | a session per milestone, given the milestone's tickets as its members | `examples/resident-desk` (the lead) |
+| One agent, several blocks | one session of an agent fills every block naming it, each block's work under its name | `examples/resident-agent` |
 | A watcher of Claude Code | not a resident: a collector that makes your own Claude Code sessions, subagents and workflows into session items | `examples/claude-code-watch` |
 
 ## 1. One session
@@ -144,7 +145,57 @@ lead:
 
 Run: `examples/resident-desk/README.md`.
 
-## 5. A watcher of Claude Code
+## 5. One agent filling several blocks
+
+`resident:` on an **agent**, not a block (owner, 2026-12-05: "treat resident agents like daemons ... they fill multiple
+roles, which means they receive events from multiple sources and emit events to multiple places"). One long-lived
+session fills every `ai` block naming that agent: here the triage **controller** and the fixer **actuator**. What it
+learned triaging a report it still knows when it fixes it.
+
+```yaml
+agents:
+  fixer-ai:
+    kind: ai
+    model: haiku
+    resident: {handoff: 60000, gap: 5s, turns-an-hour: 60}   # the session's bounds, said once, on the agent
+
+blocks:
+  triage:
+    type: ai
+    agent: fixer-ai
+    role: controller
+    prompt: prompts/triage.md
+    resident: {items: {projection: issue, states: [new]}}      # what this block is responsible for
+    on: {event: [issue.reported], emits: []}
+    actions: [triage, decline]
+    affects: goal.reports-triaged
+  fixer:
+    type: ai
+    agent: fixer-ai
+    role: actuator
+    prompt: prompts/fixer.md
+    resident: {items: {projection: issue, states: [triaged]}}
+    on: {event: [issue.triaged], emits: []}
+    actions: [fix]
+    affects: goal.bugs-fixed
+```
+
+- **One daemon, one session.** Ergostat adds one daemon, `resident.fixer-ai`, which takes the runs of both blocks. Its
+  object is `ergostat.resident/fixer-ai`; its session `session/fixer-ai-...`.
+- **Woken by either.** Each block keeps its own triggers. Runs that come together, or during the `gap`, are one turn.
+- **One message, a section per block**: `# Block triage: controller; its valves: mcp__actions__triage, ...`, then that
+  block's own owner's messages, answers, goals and items. A block not woken is shown too (*not woken this turn*), so the
+  session sees all the work it is responsible for.
+- **Each block stays its own.** An action is recorded as asked by the block whose valve it is (`triage` by triage, `fix`
+  by fixer), never by the other; a status line about an item goes to the run of the block that holds the item; the
+  turn's cost is shared between the woken blocks' runs by what each was given. So each block's runs, claims and cost
+  read as before (invariant 6).
+- `check` says it when a block that shares a session also says `handoff`, `gap`, `turns-an-hour` or `sessions` (they
+  are the agent's), when the agent is not `kind: ai`, or when a block has the agent's name.
+
+Run: `examples/resident-agent/README.md`. Without AI it takes about half a minute.
+
+## 6. A watcher of Claude Code
 
 Not a resident, but how your own Claude Code work becomes items beside them: a program block with a daemon,
 `python -m ergostat.claude_watch`, reads one Claude Code project folder **read-only** and records each session, each
@@ -173,7 +224,8 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
 
 ## Reading what they did
 
-- **The agent page** (`/agents/NAME`): its sessions, live first (key, holds, context, last turn), its turns, its cost.
+- **The agent page** (`/agents/NAME`): *shared as* says when its session is its agent's (*one session of fixer-ai,
+  filling triage and fixer*), and *Its conversation* is that one session, the same on each of the agent's blocks; its sessions, live first (key, holds, context, last turn), its turns, its cost.
 - **A session's page** (`/session/ID`): what it holds now, its questions in the Inbox (each opens it), its conversation, a box to say something to it (not for a
   watched session: ergostat did not start it).
 - **An item's page**: the sessions that worked it (`sessions`), each step said by the block that took it.

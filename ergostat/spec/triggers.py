@@ -496,12 +496,13 @@ class Triggers:
                 self.rwaiting[b.name] = hit
 
     def _resident_hit(self, b, at: int, top: int) -> dict | None:
-        from ..resident import item_of
-        mine = item_of(b.name)
+        from ..resident import home, item_of
+        mine = item_of(home(b))
         got = None
         for ev in self.e.p.events.query(n=None, type=self.WAKES, after_seq=at, before_seq=top + 1):
             d = ev.get("data") or {}
-            if ev["type"] == "ergostat.resident.answered" and ev.get("item") == mine:
+            if ev["type"] == "ergostat.resident.answered" and ev.get("item") == mine \
+                    and (d.get("block") or b.name) == b.name:          # (a shared session's: the block it asked for)
                 got = ev
             elif ev["type"] == "ergostat.message.routed" and any(
                     isinstance(t, dict) and t.get("block") == b.name and not t.get("finished")

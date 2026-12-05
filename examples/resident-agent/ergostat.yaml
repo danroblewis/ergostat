@@ -1,0 +1,193 @@
+# One resident AI agent filling two blocks (owner, 2026-12-05: resident agents as daemons, "participating in several
+# control blocks"). README.md says what it shows and how to run it.
+# Bug reports arrive; one Claude Code session, the agent fixer-ai, fills both the triage controller (it decides which
+# reports are real bugs, and how bad) and the fixer actuator (it fixes the bugs triage let through). Each block keeps
+# its own items, goals, valves and runs; the agent's one conversation sees both, so what it learned triaging a report
+# it knows when it fixes it.
+name: resident-agent
+
+agents:
+  sim:
+    kind: program
+    description: "the bug reports and the code base's answers, programs, no AI"
+  fixer-ai:
+    kind: ai
+    model: haiku
+    description: "one Claude Code session, resident, filling triage and fixer"
+    resident:
+      handoff: 60000      # context tokens: past this it writes its state and a fresh session takes over
+      gap: 5s             # at least this between two turns (what comes meanwhile is one batch)
+      turns-an-hour: 60
+
+projections:
+  issue:
+    description: a bug report, triaged, then fixed or declined
+    query: key.startswith('issue/')
+    finished: [fixed, declined]
+    fields:
+      state: {values: [new, triaged, fixed, declined]}
+      title: text
+      severity: {values: [low, high]}
+      result: text
+    events:
+      reported: {when: type == 'issue.reported', '...': data, state: set('new')}
+      triaged:  {when: type == 'issue.triaged', '...': data, state: set('triaged')}
+      declined: {when: type == 'issue.declined', '...': data, state: set('declined')}
+      fixed:    {when: type == 'issue.fixed', '...': data, state: set('fixed')}
+
+stocks:
+  untriaged:
+    unit: issues
+    description: reports nobody has looked at yet
+    sensor: {projection: issue, state: new, every: 30s}
+  unfixed:
+    unit: issues
+    description: bugs triage let through, not yet fixed
+    sensor: {projection: issue, state: triaged, every: 30s}
+
+flows:
+  reports:
+    to: untriaged
+    description: "a disturbance: users' bug reports, which no valve of ours controls (measured by its sensor)"
+    sensor: {projection: issue, entering: new}
+  triaging:
+    from: untriaged
+    to: unfixed
+    description: triage's valve, a report let through as a bug
+    sensor: {projection: issue, entering: triaged}
+  declines:
+    from: untriaged
+    description: triage's other valve, a report declined (not a bug, or a duplicate)
+    sensor: {projection: issue, entering: declined}
+  fixes:
+    from: unfixed
+    description: the fixer's valve
+    sensor: {projection: issue, entering: fixed}
+
+goals:
+  reports-triaged:
+    stock: untriaged
+    hold: "<= 0"
+    description: every report looked at
+    stall: {by: 1, within: 15m}
+  bugs-fixed:
+    stock: unfixed
+    hold: "<= 1"
+    description: at most one known bug unfixed
+    stall: {by: 1, within: 30m}
+
+actions:
+  triage:
+    run: "python3 sim/tracker.py triage {issue} {severity}"
+    gate: auto
+    args: {issue: "issue/N", severity: "low or high"}
+    description: let a report through as a bug, with how bad it is
+  decline:
+    run: "python3 sim/tracker.py decline {issue} {why}"
+    gate: auto
+    args: {issue: "issue/N", why: "why it is not a bug to fix"}
+    description: decline a report (not a bug, or a duplicate), saying why
+  fix:
+    run: "python3 sim/tracker.py fix {issue} {result}"
+    gate: auto
+    args: {issue: "issue/N", result: "what was wrong and what you changed"}
+    description: fix a triaged bug, saying what was wrong and what you changed
+
+blocks:
+  feed:
+    type: program
+    description: "the world, not a valve: users' bug reports, each at its time (sim/scenario.json)"
+    agent: sim
+    run: python3 sim/feed.py
+    every: 3s
+    # no out: what it writes is the world's (the flow reports, a disturbance, measured by its sensor)
+
+  triage:
+    type: ai
+    agent: fixer-ai
+    role: controller
+    description: decides which reports are bugs to fix, and how bad
+    prompt: prompts/triage.md
+    resident:
+      items: {projection: issue, states: [new]}
+    on: {event: [issue.reported], emits: []}
+    actions: [triage, decline]
+    tools: []
+    out: [flow.triaging, flow.declines]
+    affects: goal.reports-triaged
+    timeout: 10m
+
+  fixer:
+    type: ai
+    agent: fixer-ai
+    role: actuator
+    description: fixes the bugs triage let through
+    prompt: prompts/fixer.md
+    resident:
+      items: {projection: issue, states: [triaged]}
+    on: {event: [issue.triaged], emits: []}
+    actions: [fix]
+    tools: []
+    out: [flow.fixes]
+    affects: goal.bugs-fixed
+    timeout: 10m
+
+dashboards:
+  pair:
+    title: One agent, two blocks
+    nav: Pair
+    panels:
+      - name: Goals
+        query: {model: "all | goals | show name, state, value, keeps, how far, why | as table"}
+        draw:
+          columns:
+            - {name: name, title: goal, format: link, to: goal}
+            - state
+            - {name: value, title: now, format: number}
+            - keeps
+            - {name: how far, none: ""}
+            - {name: why, none: ""}
+        size: full
+        fit: true
+      - name: The agent's blocks
+        note: "each block the agent fills, and the one session that fills them"
+        query: {model: "all | blocks | where resident | show name, about, machine, shared as, turn state, turn, session | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: name, title: block, format: link, to: agent}
+            - about
+            - {name: machine, title: agent}
+            - {name: shared as, title: filled by}
+            - {name: turn state, title: its turn}
+            - {name: turn, format: number}
+            - {name: session, format: link, to: item, none: ""}
+        size: full
+        fit: true
+      - name: Each turn, by block
+        note: "the newest first: one turn of the session serves every block woken; each block's row is its share (its items, its run, its cost)"
+        query: {model: "all | blocks | where resident | turns | sort -started | first 30 | show started, block, session, items, cost, error | as table"}
+        draw:
+          columns:
+            - {name: started, format: time}
+            - block
+            - {name: session, format: link, to: item}
+            - items
+            - {name: cost, format: number, unit: USD}
+            - {name: error, none: ""}
+        size: full
+        fit: true
+      - name: Issues
+        query: {model: "all | projection issue | items | show id, state, title, severity, result | sort id | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - title
+            - {name: severity, none: ""}
+            - {name: result, none: ""}
+        size: full
+        fit: true
+
+budget: {daily: 1, max-cost: 0.3}

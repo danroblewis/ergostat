@@ -1,0 +1,6 @@
+[
+  {"at": 0, "type": "issue.reported", "item": "issue/1", "data": {"title": "Saving a draft twice loses the first version", "by": "ana"}},
+  {"at": 0, "type": "issue.reported", "item": "issue/2", "data": {"title": "How do I export to PDF?", "by": "ben"}},
+  {"at": 3, "type": "issue.reported", "item": "issue/3", "data": {"title": "The date picker shows the wrong month in December", "by": "cleo"}},
+  {"at": 20, "type": "issue.reported", "item": "issue/4", "data": {"title": "Saving twice loses a version (same as issue/1?)", "by": "dev"}}
+]

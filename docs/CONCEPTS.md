@@ -170,6 +170,12 @@ Consequences:
 - **Machines are shared, and sharing is measurable.** Two roles on one busy machine compete for
   it; a valve can be limited by its machine rather than its design. ergostat sees jobs waiting
   for a machine, and can name the bottleneck.
+- **One machine, several roles, one memory.** A resident AI agent (`resident:` on the agent, SPEC §9.3)
+  is one long-lived session that fills every role naming it, like a daemon: it wakes when any of
+  its roles is triggered, sees all their work in one turn, grouped by role, and acts for each
+  only through that role's valves, each act recorded as that role's. What it learns in one role
+  it has in the others. Which roles share a session is a choice about the context the agent
+  should have, as a factory engineer chooses which parts one machine makes.
 - **Machines may be external.** An autoscaler, a Kubernetes controller or an on-call rotation
   already does work ergostat does not run. It is still a machine filling a role; ergostat
   observes it.

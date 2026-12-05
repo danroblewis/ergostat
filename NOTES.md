@@ -233,6 +233,14 @@ a disturbance is added to the model.
   context that it's used in"; the AI's share as a goal (the proposal's phase 6) waits for that measure.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
+- **A resident agent fills several roles with one memory** (owner, 2026-12-05: "treat resident agents like daemons:
+  they live forever ...; they fill multiple roles, which means they receive events from multiple sources and emit
+  events to multiple places"; "the number of agents is not equal to the number of ai agent blocks"). `resident:` on an
+  `ai` agent makes one long-lived Claude Code session fill every block naming it (SPEC §9.3, *A resident agent*;
+  ergostat/resident/shared.py; examples/resident-agent). **Invariant 3 still holds**: one agent filling many roles is
+  its very point. The roles stay separate blocks, each with its own items, goals, valves, runs, claims and cost; the
+  agent only changes what context the session has. Each act is recorded as the role's whose valve it used, never the
+  agent's (invariant 6), and moving one of the roles down the ladder is still changing that one block.
 
 ## People
 

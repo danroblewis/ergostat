@@ -3991,8 +3991,11 @@ def sessions(a: Asker, blocks: list[str] | None, ids: list[str] | None = None) -
         own = " and s.id in (" + (", ".join(f":id{i}" for i in range(len(ids[:MOST_IDS]))) or "null") + ")"
     theirs = ""
     if blocks is not None:
-        params.update({f"role{i}": b for i, b in enumerate(blocks)})
-        roles = ", ".join(f":role{i}" for i in range(len(blocks))) or "null"
+        from ..resident import home                  # (a block a resident agent fills: its session's role is the agent)
+        named = list(dict.fromkeys([*blocks, *(home(a.spec.blocks[b]) for b in blocks
+                                               if a.spec is not None and b in a.spec.blocks)]))
+        params.update({f"role{i}": b for i, b in enumerate(named)})
+        roles = ", ".join(f":role{i}" for i in range(len(named))) or "null"
         theirs = (" and (s.id in (select k.target from item_links k where k.projection = :projection and k.relation = "
                   f"'sessions' and {inside}) or s.id in (select f.id from item_fields f where f.projection = :sessions "
                   f"and f.field = 'role' and f.value in ({roles})))")
@@ -4029,7 +4032,7 @@ def turns(a: Asker, names: list[str]) -> Rows:
     newest last: ``key`` (the session's name for its key: login, login-2), ``session`` (its item), ``run``,
     ``started``, ``ended``, ``items`` (what it was given), ``cost``, ``waited`` (seconds from the oldest news in its
     batch to its turn's start), ``error``; from ``ergostat.resident.turn`` and ``.turned`` (computed)."""
-    from ..resident import TURN, TURNED, item_of
+    from ..resident import TURN, TURNED, home, item_of
     cols = [col("key", cls=COMPUTED), col("session", role="link", cls=COMPUTED), col("run", cls=COMPUTED),
             col("started", "time", cls=COMPUTED), col("ended", "time", cls=COMPUTED), col("items", cls=COMPUTED),
             col("cost", "number", cls=COMPUTED, unit="usd"), col("waited", "duration", cls=COMPUTED, unit="s"),
@@ -4040,11 +4043,17 @@ def turns(a: Asker, names: list[str]) -> Rows:
         if b is None or getattr(b, "resident", None) is None:
             continue
         a.computed_reading(f"block.{n}", "turns")
-        evs = a.p.events.query(n=MOST_ROWS * 2, item=item_of(n), type=f"{TURN},{TURNED}",
+        evs = a.p.events.query(n=MOST_ROWS * 2, item=item_of(home(b)), type=f"{TURN},{TURNED}",
                                **({"until": a.until} if a.past else {}))
         open_: dict[tuple, dict] = {}
         for e in sorted(evs, key=lambda e: e.get("seq") or 0):
             d = e.get("data") or {}
+            if home(b) != n:                         # a session its agent shares: the turns it took for this block,
+                mine = (d.get("blocks") or {}).get(n)    # with this block's share of what it was given and spent
+                if not isinstance(mine, dict) or not (mine.get("run") or mine.get("items")):
+                    continue                         # (not woken and given nothing: no share of that turn)
+                d = {**d, "run": mine.get("run") or d.get("run"), "items": mine.get("items"),
+                     **({"cost_usd": mine.get("cost_usd")} if e["type"] == TURNED else {})}
             k = (d.get("run"), d.get("session"))
             if e["type"] == TURN:
                 open_[k] = {"key": d.get("key") or "", "session": d.get("session"), "run": d.get("run"),

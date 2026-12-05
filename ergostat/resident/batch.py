@@ -19,7 +19,7 @@ import json
 import time
 from dataclasses import dataclass, field
 
-from . import ANSWERED, ASKED, item_of
+from . import ANSWERED, ASKED, home, item_of
 
 MOST_ITEMS = 40             # items given in one turn (the rest are counted, and come in later turns)
 MOST_NEW = 8                # events since the last turn shown for one item
@@ -85,9 +85,10 @@ def _ev(e: dict) -> dict:
             "source": e.get("source"), "data": {k: v for k, v in d.items() if k not in SKIP_FIELDS} if isinstance(d, dict) else d}
 
 
-def answers_since(p, name: str, seq: int, session: str | None = None) -> list[dict]:
+def answers_since(p, name: str, seq: int, session: str | None = None, block: str | None = None) -> list[dict]:
     """The owner's answers to its asks recorded after ``seq``, each with the question it answers; ``session``: only
-    the answers to that session's own asks (a resident of many sessions: asks carry their session)."""
+    the answers to that session's own asks (a resident of many sessions: asks carry their session); ``block``: only
+    those asked for that block (a session its agent shares between blocks: asks carry their block)."""
     evs = p.events.query(n=50, item=item_of(name), type=f"{ASKED},{ANSWERED}", after_seq=seq)
     asked = {(e.get("data") or {}).get("ask"): e.get("data") or {} for e in
              p.events.query(n=200, item=item_of(name), type=ASKED)}
@@ -98,6 +99,8 @@ def answers_since(p, name: str, seq: int, session: str | None = None) -> list[di
         d = e.get("data") or {}
         q = asked.get(d.get("ask")) or {}
         if session is not None and q.get("session") != session:
+            continue
+        if block is not None and (q.get("block") or block) != block:
             continue
         out.append({"ask": d.get("ask"), "item": q.get("item"), "question": q.get("question"), "verdict": d.get("verdict"),
                     "note": d.get("note") or "", "by": d.get("by") or e.get("source"), "time": e.get("time")})
@@ -113,13 +116,15 @@ def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = Non
         return compose_session(p, b, ctx, before or {}, holds, session)
     from ..spec import items as its
     spec, r = p.model.spec, b.resident
-    before = prior(p, b.name) if before is None else before
+    before = prior(p, home(b)) if before is None else before
     seq = int(before.get("seq") or 0)
     top = p.events.last_seq()
     unhandled = before.get("unhandled") if isinstance(before.get("unhandled"), dict) else {}
     waiting = before.get("waiting") if isinstance(before.get("waiting"), dict) else {}
+    shared = b.name if home(b) != b.name else None
     out = Batch(turn=int(before.get("turn") or 0) + 1, why=str(ctx.get("trigger") or ""), seq=top,
-                messages=list(ctx.get("messages") or []), answers=answers_since(p, b.name, seq) if seq else [],
+                messages=list(ctx.get("messages") or []),
+                answers=answers_since(p, home(b), seq, block=shared) if seq else [],
                 goals=dict(ctx.get("goals") or {}))
     mine: set[str] = set()
     if r.projection:
@@ -328,7 +333,7 @@ def queue(p, b, now: float | None = None) -> list[dict]:
     from ..messages import deliver
     if b.resident.many:
         return queue_many(p, b, now)
-    before = prior(p, b.name)
+    before = prior(p, home(b))
     seq = int(before.get("seq") or 0)
     rows: list[dict] = []
     try:
@@ -340,7 +345,7 @@ def queue(p, b, now: float | None = None) -> list[dict]:
             rows.append({"arrived": m.get("sent") or m.get("time"), "kind": "message", "type": "ergostat.message",
                          "item": None, "text": m.get("text"), "from": m.get("by") or "owner", "id": m.get("id"),
                          "priority": "owner"})
-    for a in answers_since(p, b.name, seq) if seq else []:
+    for a in answers_since(p, home(b), seq, block=b.name if home(b) != b.name else None) if seq else []:
         rows.append({"arrived": a.get("time"), "kind": "answer", "type": ANSWERED, "item": a.get("item"),
                      "text": f"{a.get('verdict')}" + (f": {a['note']}" if a.get("note") else ""),
                      "from": a.get("by"), "id": a.get("ask"), "priority": "owner"})

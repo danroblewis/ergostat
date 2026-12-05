@@ -1516,6 +1516,10 @@ class Agent:
     # ``inferred:``: added by ergostat, the model change that added it (SPEC §12e): an agent seen acting in the record
     # (modelling3's observed controller, its rung inferred from how it acts). Out of its equality and version.
     inferred: str | None = field(default=None, compare=False, metadata={"unset": None})
+    # ``resident:`` on an ai agent: one long-lived Claude Code session fills every block naming it (resident/config.py;
+    # owner, 2026-12-05): its bounds, ``{"handoff": int, "gap": seconds, "turns_an_hour": int}``; None: a session a
+    # block, as before. Left out of its plain form while None.
+    resident: dict | None = field(default=None, metadata={"unset": None})
 
 
 @dataclass

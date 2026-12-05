@@ -99,7 +99,7 @@ DRIVERS = ("flow", "stock", "auxiliary")             # what a driven-by may name
 INFERRED = re.compile(r"^ergostat\.model-change/[0-9a-z-]+$")   # inferred: the model change that added a part
 WORD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")       # a field a SQL view names as a column
 STAGES_MOST = 32                                     # stage names a pipeline declares (its histograms' labels)
-AGENT_KEYS = COMMON | {"kind", "external", "at-once", "model", "cost", "host", "inferred"}
+AGENT_KEYS = COMMON | {"kind", "external", "at-once", "model", "cost", "host", "inferred", "resident"}
 AGENT_KINDS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
 SOURCE_TYPES = {"prometheus": {"type", "url"}, "command": {"type"}, "ergostat": {"type", "url", "token-file", "tls"}}
 DASHBOARD_SOURCES = ("sql", "model", "analysis", "promql")   # once declared for panels: now ergostat's own, never declared
@@ -2086,6 +2086,9 @@ class Compiler:
                                       m.get("cost") and str(m["cost"]), m.get("host") and str(m["host"]),
                                       self.text(m, "description"), m.where, system=self.system("agents", name, m),
                                       inferred=self.inferred(m, what))
+            if m.get("resident") not in (None, False):
+                from ..resident import config as resident
+                spec.agents[name].resident = resident.agent_section(self, m, kind, what)
         from ..recipes import compile as recipes
         recipes.contexts(self, spec)                         # contexts: the context recipes (SPEC §12j)
         for name, m, what in self.named("blocks"):

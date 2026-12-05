@@ -588,7 +588,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("name")
     ap.add_argument("--version", default="")
     a = ap.parse_args(argv)
-    return Wrapper(a.name).serve()
+    w = Wrapper(a.name)
+    from . import group
+    if a.name not in w.spec.blocks and group(w.spec, a.name):   # a resident agent's: one session, its blocks (shared.py)
+        from .shared import Shared
+        w = Shared(a.name, w.p)
+    return w.serve()
 
 
 if __name__ == "__main__":

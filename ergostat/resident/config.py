@@ -18,7 +18,19 @@ blocks:
 affinity), at most ``most`` sessions holding items, ``items-each`` items in each, an idle process kept ``warm``, a
 session holding nothing ``idle`` long ended, and taken up again for its items within ``keep``; ``at-once`` sessions
 take their turns together, each in its own process (none: 1, one after another; at most ``most``). ``with:`` under
-``items:`` names relations of the projection whose items each held item is given with (its members)."""
+``items:`` names relations of the projection whose items each held item is given with (its members).
+
+``resident:`` on an **agent** (owner, 2026-12-05: resident agents as daemons, filling several blocks): one session
+fills every ``ai`` block naming that agent. Each block still says what it is responsible for (its ``resident:
+{items: ...}``, implied ``{}`` when left out) and keeps its own triggers, valves, runs and goals; the agent says the
+session's bounds (``handoff``, ``gap``, ``turns-an-hour``). Its daemon is ``resident.AGENT``, which takes each of its
+blocks' runs, and its object ``ergostat.resident/AGENT`` (``home``)::
+
+    agents:
+      fixer-ai:
+        kind: ai
+        model: haiku
+        resident: {handoff: 60000, gap: 5s}"""
 
 from __future__ import annotations
 
@@ -31,6 +43,8 @@ from dataclasses import dataclass
 from . import daemon_of
 
 KEYS = {"items", "handoff", "gap", "turns-an-hour", "description", "sessions"}
+AGENT_KEYS = {"handoff", "gap", "turns-an-hour", "description"}
+BOUNDS = ("handoff", "gap", "turns-an-hour")      # a shared session's: said on its agent, never on one of its blocks
 ITEM_KEYS = {"projection", "states", "with"}
 SESSION_KEYS = {"by", "most", "items-each", "warm", "idle", "keep", "at-once"}
 WARM = 240.0                # seconds an idle process is kept open (the prompt cache lives about 5 minutes)
@@ -59,6 +73,8 @@ class Resident:
     keep: float = KEEP
     with_: tuple = ()                    # relations whose items come with each held item
     at_once: int = 1                     # sessions taking their turns together (each its own process), at most most
+    shared: str | None = None            # the agent whose one session fills this block and its others (resident: on
+                                         # the agent); None: a session of its own
 
     @property
     def many(self) -> bool:
@@ -72,6 +88,38 @@ class Resident:
         what = "item" if self.by == "item" else self.by
         return f"a session per {what}, at most {self.most}"
 
+def agent_section(c, m, kind, what: str) -> dict:
+    """An agent's ``resident:`` (true, or a map: handoff, gap, turns-an-hour), checked: its session's bounds."""
+    raw = m.get("resident")
+    w = f"{what}.resident"
+    if kind not in (None, "ai"):
+        c.err(f"{w}: only an ai agent is resident (one Claude Code session that fills its blocks)", m.at("resident"),
+              "bad-resident")
+    if raw is True:
+        raw = {}
+    if not isinstance(raw, dict):
+        c.err(f"{w}: true, or a map: handoff, gap, turns-an-hour", m.at("resident"), "bad-resident")
+        raw = {}
+    if hasattr(raw, "at"):
+        c.keys(raw, AGENT_KEYS, w)
+    handoff = raw.get("handoff", HANDOFF)
+    if isinstance(handoff, bool) or not isinstance(handoff, int) or handoff < 10_000:
+        c.err(f"{w}.handoff: context tokens, a whole number of 10000 or more", m.at("resident"), "bad-number")
+        handoff = HANDOFF
+    most = raw.get("turns-an-hour", TURNS_AN_HOUR)
+    if isinstance(most, bool) or not isinstance(most, int) or most < 1:
+        c.err(f"{w}.turns-an-hour: a whole number, 1 or more", m.at("resident"), "bad-number")
+        most = TURNS_AN_HOUR
+    gap = c.duration(raw, "gap", w, GAP) if hasattr(raw, "at") else float(raw.get("gap") or GAP)
+    return {"handoff": handoff, "gap": float(gap or 0), "turns_an_hour": most}
+
+
+def shared_agent(spec, b):
+    """The resident agent filling ``b`` (one whose ``resident:`` is set), else None."""
+    a = spec.agents.get(b.agent) if getattr(b, "agent", None) else None
+    return a if a is not None and getattr(a, "resident", None) is not None else None
+
+
 def command(name: str, version: str) -> str:
     """Its wrapper's command: the version is its block's definition, so a change to the block restarts the wrapper
     (a daemon whose definition changed is drained and started again: SPEC §9.7), which resumes the session."""
@@ -81,8 +129,12 @@ def command(name: str, version: str) -> str:
 def section(c, spec) -> None:
     """Each ``ai`` block's ``resident:``: checked, kept on the block (``b.resident``), its daemon added."""
     from ..spec.ir import Daemon
+    groups: dict[str, list] = {}                 # a resident agent → the blocks its one session fills
     for b in spec.blocks.values():
         raw = b.params.get("resident")
+        agent = shared_agent(spec, b) if b.type == "ai" else None
+        if agent is not None and raw is None:
+            raw = {}                             # (a block its resident agent fills: resident, holding no items)
         if raw is None or raw is False:
             continue
         what = f"block {b.name}.resident"
@@ -134,6 +186,20 @@ def section(c, spec) -> None:
             most = TURNS_AN_HOUR
         gap = c.duration(raw, "gap", what, GAP) if hasattr(raw, "at") else float(raw.get("gap") or GAP)
         with_ = _with(c, b, spec, items, proj, what)
+        if agent is not None:
+            said = [k for k in (*BOUNDS, "sessions") if raw.get(k) is not None]
+            if said:
+                c.err(f"{what}: {', '.join(said)} not here: one session of {agent.name} fills this block and its "
+                      f"others, so its bounds are said once, on agents.{agent.name}.resident (and a shared session "
+                      f"is one: no sessions:)", b.where, "bad-resident")
+            if agent.name in spec.blocks:
+                c.err(f"agent {agent.name}.resident: a block is named {agent.name} too; the session's object and daemon "
+                      f"are named for the agent, so rename one", b.where, "bad-resident")
+            ar = agent.resident
+            b.resident = Resident(str(proj) if proj else None, tuple(str(s) for s in states), ar["handoff"], ar["gap"],
+                                  ar["turns_an_hour"], with_=with_, shared=agent.name)
+            groups.setdefault(agent.name, []).append(b)
+            continue
         shared = _sessions(c, b, spec, raw, proj, what)
         b.resident = Resident(str(proj) if proj else None, tuple(str(s) for s in states), handoff, float(gap or 0), most,
                               **shared, with_=with_)
@@ -142,6 +208,17 @@ def section(c, spec) -> None:
         name = daemon_of(b.name)
         spec.daemons[name] = Daemon(name, command(b.name, version), concurrency=1, where=b.where)
         b.params["daemon"] = name
+    for agent, bs in groups.items():             # one daemon for the agent's session, taking each block's runs
+        version = hashlib.sha1(json.dumps([spec.agents[agent].resident] + [
+            {k: v for k, v in x.params.items() if k != "daemon"} for x in bs], sort_keys=True,
+            default=str).encode()).hexdigest()[:10]
+        name = daemon_of(agent)
+        if len(bs) > 10:
+            c.err(f"agent {agent}.resident: fills {len(bs)} blocks; at most 10 (a run of each may wait on its one "
+                  f"session)", bs[10].where, "bad-resident")
+        spec.daemons[name] = Daemon(name, command(agent, version), concurrency=min(len(bs), 10), where=bs[0].where)
+        for x in bs:
+            x.params["daemon"] = name
     holding(spec)
 
 

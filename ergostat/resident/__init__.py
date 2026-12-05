@@ -44,6 +44,18 @@ def kind():
                     fold={"turns": "sum", "cost_usd": "sum", "handoffs": "sum"})
 
 
+def home(b) -> str:
+    """The name its session's object and live state go under: the agent's, for a block its resident agent fills
+    (one session for its blocks: ``resident:`` on the agent), else the block's own."""
+    r = getattr(b, "resident", None)
+    return getattr(r, "shared", None) or b.name
+
+
+def group(spec, agent: str) -> list:
+    """The blocks a resident agent's one session fills, in the model's order."""
+    return [b for b in spec.blocks.values() if getattr(getattr(b, "resident", None), "shared", None) == agent]
+
+
 def item_of(name: str) -> str:
     return f"{RESIDENT}/{name}"
 
@@ -94,12 +106,13 @@ def started(p, b, ctx: dict) -> dict:
     if b.resident.many:
         return started_many(p, b)
     try:
-        before = bt.prior(p, b.name)
+        before = bt.prior(p, home(b))
         got = bt.compose(p, b, ctx, before)
     except Exception as e:                       # (never a reason for a run not to start)
         return {"saw": {"error": f"{type(e).__name__}: {e}"[:300]}}
     s = got.summary()
     return {"session": before.get("session") or None, "turn": got.turn,
+            **({"agent": home(b)} if home(b) != b.name else {}),
             "saw": {"items": s["items"][:20], "new": s["new"], "answers": s["answers"],
                     **({"more": len(s["items"]) - 20 + got.more} if len(s["items"]) > 20 or got.more else {})}}
 

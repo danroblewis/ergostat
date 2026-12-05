@@ -6541,6 +6541,41 @@ bank of identical controllers on separate channels, one role.
   `session` column. The Blocks view's caption: *AI, resident, a session per topic, at most 3*. Example:
   examples/resident-desk.
 
+#### A resident agent: one session filling several blocks
+
+`resident:` on an **agent** (owner, 2026-12-05: resident agents as daemons, "participating in several control blocks")
+has one long-lived session fill every `ai` block naming that agent. The agent says the session's bounds; each block
+says what it is responsible for and keeps its own triggers, valves, goals and runs.
+
+```yaml
+agents:
+  fixer-ai: {kind: ai, model: haiku, resident: {handoff: 60000, gap: 5s, turns-an-hour: 60}}
+blocks:
+  triage: {type: ai, agent: fixer-ai, resident: {items: {projection: issue, states: [new]}}, actions: [triage, decline], ...}
+  fixer:  {type: ai, agent: fixer-ai, resident: {items: {projection: issue, states: [triaged]}}, actions: [fix], ...}
+```
+
+- **Compiled**: each `ai` block naming the agent is resident (`resident: {}` implied when left out: it holds no items);
+  its `b.resident.shared` is the agent's name. One daemon, `resident.AGENT` (`python -m ergostat.resident.wrapper
+  AGENT`, concurrency the number of its blocks, at most 10), takes every block's runs. `check` (`bad-resident`):
+  `resident:` on an agent not `kind: ai`; `handoff`, `gap`, `turns-an-hour` or `sessions` on a block that shares a
+  session (they are the agent's); a block named as the agent; more than 10 blocks.
+- **A turn** takes every run waiting (runs that arrive within half a second of each other, or during the `gap`, are one
+  turn) and gives one message: for each of the agent's blocks, in the model's order, `# Block NAME: ROLE; its valves:
+  ...` and what that block alone would be given (above), a block not woken marked *not woken this turn*. The system
+  prompt names each block, its role, its valves and its prompt.
+- **Attribution.** Its sandbox serves the union of its blocks' valves, each routed (`routes`) to the block that grants
+  it: an action is recorded with that block, and its run this turn (or the turn's first run, when that block was not
+  woken). A status line, claim or decision goes to the run of the block given that item; an answer to the run of the
+  block the message was for; the turn's cost is shared between the woken runs by what each was given. Questions carry
+  their `block` (`ergostat.resident.asked`), and the Inbox's answer wakes that block.
+- **What it records**: one object, `ergostat.resident/AGENT`; `.turn` and `.turned` carry `blocks` (each block's
+  `run`, `items` and, on `.turned`, `cost_usd`). One session item, `session/AGENT-ID`, its `role` the agent.
+- **Read**: each block's readings `state item`, `turn state`, `turn` and `session` are the agent's; `shared as` says
+  *one session of AGENT, filling A and B*; the `sessions` step after either block finds the one session; the `turns`
+  step gives a row per block per turn that woke it or gave it items, with its share. `GET /api/resident/BLOCK` adds
+  `agent` and `blocks`. Example: examples/resident-agent.
+
 ### 9.4 Roles
 
 Roles are derived (or labelled with `role:`):

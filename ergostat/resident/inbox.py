@@ -9,20 +9,23 @@ from __future__ import annotations
 
 import re
 
-from . import ANSWERED, ASKED, item_of, residents
+from . import ANSWERED, ASKED, home, item_of, residents
 
 
 def _open(p, spec, b) -> list[tuple[dict, dict]]:
     """Its asks still waiting for the owner, as (event, data): unanswered, not superseded (an ask about an item that
     has left its states)."""
     from ..spec import items as its
-    evs = p.events.query(n=200, item=item_of(b.name), type=f"{ASKED},{ANSWERED}")
+    evs = p.events.query(n=200, item=item_of(home(b)), type=f"{ASKED},{ANSWERED}")
     done = {(e.get("data") or {}).get("ask") for e in evs if e["type"] == ANSWERED}
     r = b.resident
+    shared = home(b) != b.name                      # (a session its agent shares: each ask is one block's)
     out = []
     for e in evs:
         d = e.get("data") or {}
         if e["type"] != ASKED or d.get("ask") in done:
+            continue
+        if shared and (d.get("block") or b.name) != b.name:
             continue
         item = d.get("item")
         if item and r.projection and r.states:
@@ -81,7 +84,7 @@ def entries(p, spec, now: float) -> list[dict]:
             out.append({"id": f"resident/{b.name}/{d.get('ask')}", "kind": "resident", "block": b.name,
                         "seq": e["seq"], "ask": d.get("ask"), "about": item or "", "session": session,
                         "from": {"name": b.name, "rung": rung_of(spec, b.name) or "ai"}, "time": e["time"],
-                        "link": f"/{session}" if session else f"/{item}" if item else f"/{item_of(b.name)}",
+                        "link": f"/{session}" if session else f"/{item}" if item else f"/{item_of(home(b))}",
                         "verbs": ["approve", "deny"], "class": f"resident:{b.name}", "why": "",
                         "summary": f"{who} asks" + (f" about {item}" if item else "") + f": {d.get('question')}",
                         "waits": "approve is yes, deny is no; a note goes with either, and its next turn is given it"})
@@ -89,7 +92,11 @@ def entries(p, spec, now: float) -> list[dict]:
 
 
 def answer(p, e: dict, verb: str, note: str | None, by: str) -> str:
-    p.events.add(ANSWERED, item=item_of(e["block"]), source="ergostat",
+    spec = getattr(p.model, "spec", None)
+    b = spec.blocks.get(e["block"]) if spec is not None else None
+    name = home(b) if b is not None and getattr(b, "resident", None) is not None else e["block"]
+    p.events.add(ANSWERED, item=item_of(name), source="ergostat",
                  data={"ask": e["ask"], "verdict": "approved" if verb == "approve" else "denied",
-                       "note": note or "", "by": by, "about": e.get("about")})
+                       "note": note or "", "by": by, "about": e.get("about"),
+                       **({"block": e["block"]} if name != e["block"] else {})})
     return f"answered: {e['block']} is given it in its next turn"

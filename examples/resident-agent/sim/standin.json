@@ -1,0 +1,19 @@
+{
+ "note": "A scripted stand-in for Claude Code (tests/resident_fake_claude.py): a run with no AI spend. triage lets issue/1 and issue/3 through and declines issue/2 (a question) and issue/4 (a duplicate of issue/1); the fixer fixes what was let through.",
+ "context_step": 1500,
+ "cost_step": 0.0,
+ "rules": {
+  "issue/2": {"by_state": {"new": {"act": "decline", "args": {"issue": "{item}", "why": "a question, not a bug: answered in the docs"},
+                                   "status": {"is": "done", "state": "declined", "says": "a question, not a bug"}}}},
+  "issue/4": {"by_state": {"new": {"act": "decline", "args": {"issue": "{item}", "why": "a duplicate of issue/1, which I am fixing"},
+                                   "status": {"is": "done", "state": "declined", "says": "duplicate of issue/1"}}}},
+  "issue/1": {"by_state": {"new": {"act": "triage", "args": {"issue": "{item}", "severity": "high"},
+                                   "status": {"is": "done", "state": "triaged", "says": "loses data: high"}},
+                           "triaged": {"act": "fix", "args": {"issue": "{item}", "result": "the second save overwrote the draft's history: it now appends a version"},
+                                       "status": {"is": "done", "state": "fixed", "says": "save appends a version"}}}},
+  "new": {"act": "triage", "args": {"issue": "{item}", "severity": "low"},
+          "status": {"is": "done", "state": "triaged", "says": "a real bug, low"}},
+  "triaged": {"act": "fix", "args": {"issue": "{item}", "result": "fixed: see {item}"},
+              "status": {"is": "done", "state": "fixed", "says": "fixed"}}
+ }
+}
