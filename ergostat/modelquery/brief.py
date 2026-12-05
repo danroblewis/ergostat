@@ -161,6 +161,9 @@ def place(p, b, ask) -> tuple[str, str | None, str | None]:
                 stocks.setdefault(x.split(".", 1)[1], ([], []))[1].append(fl.split(".", 1)[1])
     for gl in goals[:MOST_GOALS]:
         gd = spec.goals.get(gl)
+        of = getattr(gd, "of", None)                 # its stock, from the model itself: said whether or not the
+        if of is not None and getattr(of, "kind", None) == "stock":   # goal's query was answered
+            stocks.setdefault(of.name, ([], []))
         words.append(f"goal.{gl} holds {getattr(gd, 'of', '?')} at {getattr(gd, 'hold', '?')}"
                      + (f" ({gd.description})" if getattr(gd, "description", "") else "") + ".")
     if not goals:

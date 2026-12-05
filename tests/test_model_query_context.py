@@ -98,6 +98,10 @@ def test_the_first_context_has_the_guide_and_the_blocks_place(tmp_path):
     assert "goal.few-open holds stock.open-tickets at <= 2 (at most two tickets open)" in text
     assert "stock.open-tickets is fed by arrivals and drained by answered" in text
     assert "(no answer" not in text and "could not be worked out" not in text
+    # its place in words comes from the model itself: said even when no query could be answered (readings down)
+    where, goal, stock = brief.place(p, p.model.spec.blocks["desk"], lambda q: {"error": "no readings"})
+    assert "(no answer: no readings)" in where and (goal, stock) == ("few-open", "open-tickets")
+    assert "stock.open-tickets is fed by arrivals and drained by answered" in where
     # every example the guide gives is a query the language answers
     ask = brief.asker(p)
     for q, _ in brief.examples(p.model.spec, "desk", "few-open", "open-tickets", "ticket"):
