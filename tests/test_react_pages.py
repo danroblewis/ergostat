@@ -872,9 +872,11 @@ def test_saying_hello_to_a_resident_on_its_agent_page_shows_its_answer(browser, 
         box.wait_for(timeout=WAIT)
         box.fill("hello")
         pg.locator("[data-panel=chat] [data-send] button", has_text="Send").click()
-        pg.wait_for_selector("[data-panel=chat] [data-answer]:has-text('hello, owner')", timeout=60_000)
-        assert "AI agent" in pg.locator("[data-panel=chat] [data-answer]").inner_text()
-        pg.wait_for_selector("[data-panel=chat] :text('nothing waits on me') >> nth=1", timeout=WAIT)
+        # (drawn at once under *you*, then its turn, its answer under its name and rung: the page never reloaded)
+        pg.wait_for_selector("[data-panel=chat] [data-pending] :text('hello')", timeout=WAIT)
+        turn = pg.locator("[data-panel=chat] [data-turn]", has_text="hello, owner").last
+        turn.wait_for(timeout=60_000)
+        assert "ai agent" in turn.inner_text().lower()
         assert settled(pg) == []
         pg.close()
         s = [i for i in p.events.query(n=None, type="session.started") if (i["data"] or {}).get("role") == "desk"][0]["item"]
@@ -883,7 +885,9 @@ def test_saying_hello_to_a_resident_on_its_agent_page_shows_its_answer(browser, 
         box.wait_for(timeout=WAIT)
         box.fill("hello again")
         pg.locator("[data-panel=transcript] [data-send] button", has_text="Send").click()
-        pg.wait_for_selector("[data-panel=transcript] [data-answer]:has-text('hello, owner')", timeout=60_000)
+        pg.locator("[data-panel=transcript] [data-turn]", has_text="hello again").last.wait_for(timeout=60_000)
+        pg.locator("[data-panel=transcript] [data-turn]", has_text="hello again").last.locator(
+            ":text('hello, owner')").first.wait_for(timeout=60_000)
         assert settled(pg) == []
         pg.close()
     finally:

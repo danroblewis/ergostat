@@ -93,10 +93,11 @@ def open_chat(pg):
     return sheet
 
 
-def test_rule_3_open_its_chat_opens_beside_the_diagram_where_words_wait_then_are_its_turn(browser, session):  # noqa: F811
-    """Rule 3 (one panel; the diagram is the state; about this part): Open its chat opens the agent page's `chat` as
-    a dialog over Blocks; the diagram stays, its part in view; the conversation oldest first in its box, the send box
-    under it, focused; words sent wait grey at the bottom, then are its turn, and are answered."""
+def test_rule_3_open_its_chat_opens_a_dialog_over_the_diagram_where_words_wait_then_are_its_turn(browser, session):  # noqa: F811
+    """Rule 3 (one panel; about this part): Open its chat opens the agent page's `chat` as a large dialog centred over
+    Blocks (the owner, 2026-12-05: "it should open as a dialog box and not part of the right side-bar"), modal; the
+    diagram stays under it; the conversation oldest first in its box, the send box under it, focused; words sent show
+    at once under *you*, waiting for its answer, then are its turn, and are answered."""
     p, url = session
     pg = opened(browser, url + "/diagrams?view=blocks")
     pg.locator('g[data-id="blk:integrator"]').first.click()
@@ -108,23 +109,21 @@ def test_rule_3_open_its_chat_opens_beside_the_diagram_where_words_wait_then_are
     sheet = open_chat(pg)
     assert "/diagrams" in pg.url and "dialog=" in pg.url and "%2Fagents%2Fintegrator%23chat" in pg.url
     assert pg.locator("#detail").is_hidden()                    # one thing at the right edge
-    assert sheet.get_attribute("role") == "complementary"
-    assert sheet.locator("[data-dialog-kind]").inner_text() == "Conversation"
+    assert sheet.get_attribute("role") == "dialog" and sheet.get_attribute("aria-modal") == "true"
+    assert sheet.locator("[data-dialog-kind]").inner_text() == "integrator · agent"
     assert sheet.locator("[data-dialog-title]").inner_text() == "Its conversation"
     assert sheet.locator("[data-dialog-page]").get_attribute("href").endswith(CHAT)
-    # the diagram stays, live and narrowed, its integrator inside the canvas
-    canvas = pg.locator("#main svg.canvas").first.bounding_box()
-    node = pg.locator('#main g[data-id="blk:integrator"]').first.bounding_box()
-    box = sheet.bounding_box()
-    assert canvas["x"] + canvas["width"] <= box["x"] + 1
-    assert canvas["x"] <= node["x"] and node["x"] + node["width"] <= canvas["x"] + canvas["width"] + 1
+    # centred over the page, large; the diagram stays under it
+    box, vw = sheet.bounding_box(), pg.viewport_size["width"]
+    assert abs(box["x"] + box["width"] / 2 - vw / 2) <= 2 and box["width"] >= 0.6 * vw
+    assert pg.locator("#main svg.canvas").first.is_visible()
     # a chat: oldest first, in a scroll box, the send box under it, focused (a wide screen, Open its chat)
     scroll = sheet.locator("[data-chat-scroll]")
     turns = [int(t) for t in scroll.locator("[data-turn]").evaluate_all("els => els.map(e => e.dataset.turn)")]
     assert turns and turns == sorted(turns)
     area = sheet.locator("[data-send] textarea")
     assert area.bounding_box()["y"] >= scroll.bounding_box()["y"] + scroll.bounding_box()["height"] - 1
-    assert pg.evaluate("document.activeElement?.closest('[data-send]') != null")
+    pg.wait_for_function("document.activeElement?.closest('[data-send]') != null", timeout=WAIT)
     assert area.get_attribute("placeholder") == "Say something to integrator"
     busy(p, "change/20")                                        # its next turn under way: what is sent now waits
     area.fill(TEXT)
@@ -133,11 +132,9 @@ def test_rule_3_open_its_chat_opens_beside_the_diagram_where_words_wait_then_are
     assert area.input_value() == ""
     (m,) = [x for x in p.events.query(n=None, type="ergostat.message.received") if x["data"]["text"] == TEXT]
     assert m["data"]["about"] == ["block.integrator"] and m["data"]["via"] == "page"
-    waiting = scroll.locator("[data-waiting]", has_text=TEXT)   # grey, at the bottom, until its turn takes it
+    waiting = scroll.locator("[data-waiting]", has_text=TEXT)   # at the bottom, in ink, until its turn takes it
     waiting.wait_for(timeout=WAIT)
-    assert "waiting for its next turn" in waiting.inner_text()
-    assert waiting.evaluate("e => getComputedStyle(e.querySelector('.transcript-md')).color") == \
-        pg.evaluate("getComputedStyle(document.querySelector('.muted') || document.body).color")
+    assert "waiting for its answer" in waiting.inner_text()
     scroll.locator(".transcript-batch", has_text=TEXT).wait_for(timeout=60_000)   # its next turn took it: under *you*
     waiting.wait_for(state="detached", timeout=WAIT)
     assert wait_for(lambda: (record.get(p, m["item"]) or {}).get("state") == "answered", 60)
@@ -146,19 +143,14 @@ def test_rule_3_open_its_chat_opens_beside_the_diagram_where_words_wait_then_are
 
 
 def test_escape_blurs_a_box_with_words_first_then_closes_and_focus_goes_back(browser, session):  # noqa: F811
-    """The one Escape order: a menu first, then a send box with words in it (blurred, the words kept), then the
-    dialog; closing never leaves the page, and focus goes back to the part it was about (its opener is gone)."""
+    """The one Escape order: a send box with words in it first (blurred, the words kept), then the dialog; closing
+    never leaves the page, and focus goes back to the part it was about (its opener is gone). The chat is modal (the
+    owner, 2026-12-05): the page's menus are under it, out of reach while it is open, and a click outside closes it."""
     _, url = session
     pg = opened(browser, url + "/diagrams?view=blocks")
     sheet = open_chat(pg)
     area = sheet.locator("[data-send] textarea")
     area.fill("a draft")
-    menu = pg.locator("#when .menu").last                       # a menu over the dialog: Escape closes it alone
-    menu.locator(".menu-btn").click()
-    menu.locator(".menu-pop").wait_for(state="visible", timeout=WAIT)
-    pg.keyboard.press("Escape")
-    menu.locator(".menu-pop").wait_for(state="hidden", timeout=WAIT)
-    assert sheet.is_visible()
     area.focus()
     pg.keyboard.press("Escape")                                 # the box: blurred, its words kept, the dialog open
     assert sheet.is_visible() and area.input_value() == "a draft"
@@ -167,6 +159,10 @@ def test_escape_blurs_a_box_with_words_first_then_closes_and_focus_goes_back(bro
     sheet.wait_for(state="hidden", timeout=WAIT)
     assert "dialog=" not in pg.url and "/diagrams" in pg.url
     assert pg.evaluate("document.activeElement?.closest('svg.canvas') != null")   # back to the diagram
+    sheet = open_chat(pg)                                       # a click outside it: closed, the page stays
+    pg.mouse.click(8, pg.viewport_size["height"] - 8)
+    sheet.wait_for(state="hidden", timeout=WAIT)
+    assert "dialog=" not in pg.url and "/diagrams" in pg.url
     assert settled(pg) == []
     pg.close()
 
@@ -221,7 +217,7 @@ def test_its_page_has_the_same_chat_in_place(browser, session):  # noqa: F811
 
 @pytest.mark.slow
 def test_cmd_enter_sends_and_its_answer_is_its_words_under_its_name(browser, session):  # noqa: F811
-    """The box sends on Cmd or Ctrl+Enter as on Send; the turn's reply is drawn as what it says (the owner,
+    """The box sends on Enter (Cmd or Ctrl+Enter too) as on Send, Shift+Enter a new line; the turn's reply is drawn as what it says (the owner,
     2026-12-04: "I don't want to read JSON"): its words and its answer under its name, each status one line with its
     claim's verdict a word, the JSON lines a click away."""
     p, url = session
@@ -229,9 +225,13 @@ def test_cmd_enter_sends_and_its_answer_is_its_words_under_its_name(browser, ses
     chat = panel(pg, "chat")
     area = chat.locator("[data-send] textarea")
     area.wait_for(timeout=WAIT)
-    assert chat.locator("[data-send] .transcript-send-hint").inner_text() == "⌘↵ sends"
+    assert chat.locator("[data-send] .transcript-send-hint").inner_text() == "↵ sends · ⇧↵ a new line"
     h = area.bounding_box()["height"]
-    area.fill("are you there?\n" + "\n".join("line" for _ in range(3)))
+    area.fill("are you there?\n" + "\n".join("line" for _ in range(2)))
+    area.press("End")
+    area.press("Shift+Enter")                                      # a new line, nothing sent
+    area.type("line")
+    assert area.input_value().count("\n") == 3
     assert area.bounding_box()["height"] > h                       # it grows with its words
     area.press("Meta+Enter")
     chat.locator("[data-sent]").wait_for(timeout=WAIT)
@@ -242,12 +242,53 @@ def test_cmd_enter_sends_and_its_answer_is_its_words_under_its_name(browser, ses
     answer.wait_for(timeout=60_000)
     assert "heard: holding merges" in answer.inner_text()
     reply = chat.locator("[data-reply]", has=pg.locator(f"[data-answer='{m['item']}']"))
-    assert reply.locator("[data-who]").inner_text() == "integrator"
+    assert reply.locator("[data-who]").inner_text().lower() == "integrator, ai agent"   # its rung (invariant 4)
     assert "I held what is ready." in reply.inner_text() and '"answer"' not in reply.inner_text()
     status = reply.locator("[data-status]").first
     assert "waiting on the owner's hold" in status.inner_text()
     status.locator("[data-verdict]").wait_for(timeout=60_000)      # (the claim checked after the run)
     reply.locator("[data-show-raw]").click()
     assert f'"message": "{m["item"]}"' in reply.locator("[data-reply-raw]").inner_text()
+    assert settled(pg) == []
+    pg.close()
+
+
+@pytest.mark.slow
+def test_what_is_sent_shows_at_once_and_its_answer_comes_without_a_reload(browser, session):  # noqa: F811
+    """The owner, 2026-12-05: "when I send a message it doesn't show up in the chat until after the agent has
+    responded". Sent with Enter while its turn is busy: the words are in the conversation at once, under *you*, with
+    "waiting for its answer" in plain words, before anything answered them; the answer is then drawn in the same page,
+    never reloaded; Escape closes the dialog."""
+    p, url = session
+    pg = opened(browser, url + "/diagrams?view=blocks")
+    loads = []
+    pg.on("framenavigated", lambda f: loads.append(f.url) if f == pg.main_frame else None)
+    sheet = open_chat(pg)
+    scroll = sheet.locator("[data-chat-scroll]")
+    area = sheet.locator("[data-send] textarea")
+    text = "which change are you on right now?"
+    busy(p, "change/40")                                        # its turn under way: the answer is seconds off
+    navs = len(loads)
+    area.fill(text)
+    area.press("Enter")
+    mine = scroll.locator("[data-pending]", has_text=text)
+    mine.wait_for(timeout=2_000)                                # at once: not after its answer
+    assert area.input_value() == ""
+    assert mine.locator(".transcript-you").inner_text().strip() == text
+    mine.locator("[data-state=waiting]").wait_for(timeout=WAIT)
+    (m,) = [x for x in p.events.query(n=None, type="ergostat.message.received") if x["data"]["text"] == text]
+    assert (record.get(p, m["item"]) or {}).get("state") != "answered"      # drawn before anything answered it
+    assert mine.locator("[data-state=waiting]").inner_text().startswith("waiting for its answer")
+    assert scroll.locator("[data-turn]", has_text=text).count() == 0
+    # its answer: drawn under it, or its turn (which took the words) with its reply, without a reload
+    pg.wait_for_function("""(t) => { const d = document.querySelector('#dialog');
+      if (d.querySelector('[data-pending=answered] [data-answer]')) return true;
+      return [...d.querySelectorAll('[data-turn]')].some((x) => x.textContent.includes(t) && x.querySelector('[data-reply], .transcript-them')); }""",
+                         arg=text, timeout=90_000)
+    assert len(loads) == navs                                   # no reload
+    assert sheet.is_visible()
+    sheet.locator("[data-send] textarea").blur()
+    pg.keyboard.press("Escape")
+    sheet.wait_for(state="hidden", timeout=WAIT)
     assert settled(pg) == []
     pg.close()

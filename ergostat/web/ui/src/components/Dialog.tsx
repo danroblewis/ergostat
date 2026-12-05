@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ESCAPE, useEscape } from "../lib/escape";
@@ -31,7 +31,11 @@ import { AppLink, Loading } from "./ui";
    - A landmark (`aside`, complementary, named by its title), in DOM order after the page's main region: no focus
      trap. Focus to its title on open (to the send box when opened by Open its chat on a wide screen), back to its
      opener on close (or to the diagram's part, or its canvas, when the opener is gone).
-   - Escape: its layer of the app's one order (lib/escape.ts). Flat: a hairline at its left, no shadow, no dimming. */
+   - Escape: its layer of the app's one order (lib/escape.ts). Flat: a hairline at its left, no shadow, no dimming.
+   - A conversation (a transcript panel, a chat) is not a sheet: a large dialog centred over the page (the owner,
+     2026-12-05: "it should open as a dialog box and not part of the right side-bar"), modal (role dialog, focus kept
+     in it, the page under it covered flat in its own background, no shadow), closed by ×, Escape or a click outside
+     it. Its text set as pages to read (Transcript.tsx). */
 
 const NARROW = 760;          // under this, a phone: the whole width
 const KEEP = 560;            // the page keeps at least this much beside it
@@ -136,6 +140,10 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 function Sheet({ value, vw, close }: { value: string | null; vw: number; close: () => void }) {
   const title = useId();
   const [size, setSize] = useState<string>("m");
+  const [modal, setModal] = useState(false);
+  const onSize = useCallback((s: string, m?: boolean) => { setSize(s); setModal(!!m); }, []);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { if (!value) setModal(false); }, [value]);
   const want = WIDTHS[size] ?? Math.round(vw / 2);
   const full = vw < NARROW || vw - want < KEEP;
   const [top, setTop] = useState(0);
@@ -144,12 +152,27 @@ function Sheet({ value, vw, close }: { value: string | null; vw: number; close: 
     const h = document.querySelector("header.bar");
     setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0);
   }, [full, value, vw]);
+  // (a conversation: centred over the page, modal; Tab kept inside it)
+  const keep = (e: KeyboardEvent) => {
+    if (!modal || e.key !== "Tab" || !box.current) return;
+    const all = [...box.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select, [tabindex]:not([tabindex='-1'])")]
+      .filter((el) => el.offsetParent !== null);
+    if (!all.length) return;
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  const centred = !!value && modal;
   return (
-    <aside id="dialog" className={`dialog-sheet${full ? " dialog-full" : ""}`} hidden={!value} role="complementary"
-      aria-labelledby={title} data-dialog={value || undefined}
-      style={value ? (full ? { top } : { width: want }) : undefined}>
-      {value && <Target value={value} title={title} close={close} onSize={setSize} />}
-    </aside>
+    <>
+      {centred && <div className="dialog-scrim" data-dialog-scrim aria-hidden onMouseDown={close} />}
+      <aside id="dialog" ref={box} className={centred ? "dialog-modal" : `dialog-sheet${full ? " dialog-full" : ""}`}
+        hidden={!value} role={centred ? "dialog" : "complementary"} aria-modal={centred || undefined}
+        aria-labelledby={title} data-dialog={value || undefined} onKeyDown={keep}
+        style={value && !centred ? (full ? { top } : { width: want }) : undefined}>
+        {value && <Target value={value} title={title} close={close} onSize={onSize} />}
+      </aside>
+    </>
   );
 }
 
@@ -239,7 +262,7 @@ function Unresolved({ words, title, close }: { words: string; title: string; clo
   );
 }
 
-function Target({ value, title, close, onSize }: { value: string; title: string; close: () => void; onSize: (s: string) => void }) {
+function Target({ value, title, close, onSize }: { value: string; title: string; close: () => void; onSize: (s: string, modal?: boolean) => void }) {
   const t = targetOf(value);
   const place = usePlace("path" in t ? t.path : "/");
   if ("problem" in t) return <Unresolved words={`The dialog the address names did not open: ${t.problem}.`} title={title} close={close} />;
@@ -251,7 +274,7 @@ function Target({ value, title, close, onSize }: { value: string; title: string;
     : <DesignPanels place={place} id={t.id} page={page} title={title} close={close} onSize={onSize} />;
 }
 
-type PanelsProps = { place: Place; id: string; page: string; title: string; close: () => void; onSize: (s: string) => void };
+type PanelsProps = { place: Place; id: string; page: string; title: string; close: () => void; onSize: (s: string, modal?: boolean) => void };
 
 function DesignPanels(p: PanelsProps) {
   const { def } = usePage(p.place.page, p.place.projection, p.place.key);
@@ -271,7 +294,8 @@ const PAGE_WORD: Record<string, string> = { agent: "agent", goal: "goal", item: 
 function OnePanel({ place, id, page, title, close, onSize, panels, variables }: PanelsProps & { panels: PanelDef[]; variables?: Variables }) {
   const found = useMemo(() => flatten(panels as unknown[]).find((d) => d.id === id && d.panel !== "row"), [panels, id]);
   const size = String(found?.size || "m");
-  useEffect(() => { onSize(size); }, [size, onSize]);
+  const talk = found?.panel === "transcript" || (found as any)?.kind === "transcript";   // (a conversation: centred)
+  useEffect(() => { onSize(size, talk); }, [size, talk, onSize]);
   const def = useMemo(() => (found ? { ...filled(found, { ...place.bind, slice: page.split("#")[0] }), quiet: undefined } : null),
     [found, place, page]);
   if (!def) {
@@ -279,8 +303,7 @@ function OnePanel({ place, id, page, title, close, onSize, panels, variables }: 
   }
   const name = String(def.title || id);
   const trace = /^ergostat\.(run|episode)\/(.+)\/[^/]+$/.exec(place.thing);      // (a run's or an episode's: of its block)
-  const kind = def.panel === "transcript" ? "Conversation"
-    : trace ? `${trace[1] === "run" ? "A run" : "An episode"} of ${trace[2]}` : `${place.thing} · ${PAGE_WORD[place.page] || place.page}`;
+  const kind = trace ? `${trace[1] === "run" ? "A run" : "An episode"} of ${trace[2]}` : `${place.thing} · ${PAGE_WORD[place.page] || place.page}`;
   return (
     <>
       <SheetHead head={{ kind, name }} title={title} page={page} close={close} />

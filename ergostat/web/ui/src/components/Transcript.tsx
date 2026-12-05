@@ -218,7 +218,7 @@ export interface Waiting { id: string; text: string; ahead: number }
 /** With `send:`, the transcript is a chat (the Bible proposal dialogs.md 6, transcript-send.md 3a): oldest at the top,
  *  in a scroll box of a fixed height (`height`; none: 560, the dialog's own in a dialog), what waits grey at its
  *  bottom, the box under it (drawn by its panel). */
-export interface ChatLayout { height?: number; waiting?: Waiting[] }
+export interface ChatLayout { height?: number; waiting?: Waiting[]; pending?: Pending[] }
 
 export function Transcript({ answer, options = {}, live = false, chat }: {
   answer: TranscriptAnswer; options?: TranscriptOptions; live?: boolean; chat?: ChatLayout;
@@ -256,7 +256,14 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const waiting = chat?.waiting || [];
   // (what waits already said in a turn's words: a turn took it, drawn there, not twice)
   const said = useMemo(() => (answer.events || []).map((e) => JSON.stringify(e.data || {})).join("\n"), [answer]);
-  const waits = waiting.filter((w) => !said.includes(JSON.stringify(w.text).slice(1, -1)));
+  const quoted = (t: string) => JSON.stringify(t).slice(1, -1);
+  // (what this page sent: drawn at once, until the record's turn has its words; a message sent twice is matched only
+  // in what was recorded after it was sent)
+  const pend = useMemo(() => (chat?.pending || []).filter((p) => {
+    const after = (answer.events || []).filter((e) => !e.time || (e.time > 1e12 ? e.time : e.time * 1000) >= p.at - 5000);
+    return !after.some((e) => JSON.stringify(e.data || {}).includes(quoted(p.text)));
+  }), [chat?.pending, answer]);
+  const waits = waiting.filter((w) => !said.includes(quoted(w.text)) && !pend.some((p) => p.text === w.text));
   // the owner's messages the turns gave, by id (an answer in a later turn says which it answers)
   const messages = useMemo(() => {
     const out = new Map<string, string>();
@@ -281,10 +288,11 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
     box.current.scrollTop = box.current.scrollHeight;
   }, [chat, count]);
   const before = useRef(count);
-  const waitsBefore = useRef(waits.length);
+  const tail = waits.length + pend.length + pend.filter((p) => p.answer).length;
+  const waitsBefore = useRef(tail);
   useLayoutEffect(() => {
-    const grew = count !== before.current, more = waits.length > waitsBefore.current;
-    waitsBefore.current = waits.length;
+    const grew = count !== before.current, more = tail > waitsBefore.current;
+    waitsBefore.current = tail;
     if (!grew && !more) return;
     const old = before.current;
     before.current = count;
@@ -296,7 +304,16 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
     if (!live || !grew) return;
     if (follow && wasAtEnd.current) end.current?.scrollIntoView({ block: "end" });
     else setSeen((s) => s ?? old);
-  }, [count, waits.length, live, follow, chat]);
+  }, [count, tail, live, follow, chat]);
+  // (a chat: a turn still being said grows in place, and its answer is drawn into it: kept at the end while the reader
+  // is there, whatever grew)
+  useEffect(() => {
+    const el = box.current;
+    if (!chat || !el || typeof MutationObserver === "undefined") return;
+    const o = new MutationObserver(() => { if (wasAtEnd.current) el.scrollTop = el.scrollHeight; });
+    o.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => o.disconnect();
+  }, [!!chat]);
   const onBoxScroll = () => { wasAtEnd.current = atBottom(box.current); if (wasAtEnd.current) setSeen(null); };
   const toEnd = () => {
     if (chat && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -313,7 +330,9 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const newer = seen != null ? count - seen : 0;
   const lastN = turns.length ? turns[turns.length - 1].n : -1;
   const shownThinking = thinking !== "hidden";
-  const agent = who.assistant ?? answer.session?.agent ?? null;
+  // (in a chat, its name with its rung, invariant 4: a session's words are an AI agent's)
+  const named0 = who.assistant ?? answer.session?.agent ?? null;
+  const agent = chat && named0 && !who.assistant ? `${named0}, AI agent` : named0;
   const body = (
     <>
       {!turns.length && <p className="muted">{empty}</p>}
@@ -343,7 +362,8 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
                 return (
                   <Fragment key={p.key}>
                     {label && <div className="transcript-who">{label}</div>}
-                    {p.meta ? <HarnessNote text={p.text} links={links} /> : <Said text={p.text} links={links} />}
+                    {p.meta ? <HarnessNote text={p.text} links={links} />
+                      : <div className={p.role === "user" ? "transcript-you" : "transcript-them"}><Said text={p.text} links={links} /></div>}
                   </Fragment>
                 );
               }
@@ -360,9 +380,28 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
       {chat && waits.map((w) => (
         <div key={w.id} className="transcript-turn transcript-waiting" data-waiting={w.id}>
           <div className="transcript-body">
-            <div className="transcript-who">{who.user ?? "you"}</div>
-            <Said text={w.text} links={links} />
-            <p className="small">{`waiting for its next turn${w.ahead > 0 ? ` · ${w.ahead} ahead of it` : ""}`}</p>
+            <div className="transcript-who transcript-who-you">{who.user ?? "you"}</div>
+            <div className="transcript-you"><Said text={w.text} links={links} /></div>
+            <p className="transcript-state" data-state="waiting">{`waiting for its answer${w.ahead > 0 ? ` · ${w.ahead} ahead of it` : ""}`}</p>
+          </div>
+          {margin.length > 0 && <div className="transcript-margin" />}
+        </div>
+      ))}
+      {chat && pend.map((p) => (
+        <div key={p.key} className="transcript-turn transcript-waiting" data-waiting={p.id || p.key} data-pending={p.state}>
+          <div className="transcript-body">
+            <div className="transcript-who transcript-who-you">{who.user ?? "you"}</div>
+            <div className="transcript-you"><Said text={p.text} links={links} /></div>
+            {p.state === "failed"
+              ? <p className="transcript-state lvl-error" data-sent data-state="failed">{p.error}</p>
+              : p.state === "sending" ? <p className="transcript-state" data-state="sending">sending…</p>
+              : !p.answer ? <p className="transcript-state" data-sent data-state="waiting">{`waiting for its answer${p.outcome ? ` · ${p.outcome}` : ""}`}</p>
+              : (
+                <div className="transcript-them" data-answer>
+                  <div className="transcript-who">{p.answer.by}</div>
+                  <Said text={p.answer.says} links={links} />
+                </div>
+              )}
           </div>
           {margin.length > 0 && <div className="transcript-margin" />}
         </div>
@@ -402,7 +441,7 @@ export interface Batch { turn: number; why: string; messages: string[]; ids: str
 
 /** The harness's turn prompt read back (none: a user's words of any other kind). */
 export function batchOf(text: string): Batch | null {
-  const m = /^Turn (\d+) of \S+ \(woken by: ([^)]*)\)\./.exec(text || "");
+  const m = /^Turn (\d+) of [^(\n]+ \(woken by: ([^)]*)\)\./.exec(text || "");
   if (!m) return null;
   const lines = text.split("\n");
   const messages: string[] = [], ids: string[] = [], fresh: string[] = [];
@@ -442,8 +481,8 @@ function BatchLine({ b, text, you, links }: { b: Batch; text: string; you: strin
       {open && <pre className="transcript-code" data-batch-text>{text}</pre>}
       {b.messages.map((m, i) => (
         <Fragment key={i}>
-          <div className="transcript-who">{you}</div>
-          <Said text={m} links={links} />
+          <div className="transcript-who transcript-who-you">{you}</div>
+          <div className="transcript-you"><Said text={m} links={links} /></div>
         </Fragment>
       ))}
     </div>
@@ -476,7 +515,7 @@ function ReplyView({ r, who, asked, messages, open, links }: {
   const [raw, setRaw] = useState(open);
   const sep = <span className="muted" aria-hidden> · </span>;
   return (
-    <div className="transcript-reply" data-reply>
+    <div className="transcript-reply transcript-them" data-reply>
       {who && <div className="transcript-who" data-who>{who}</div>}
       {r.prose.trim() && <Said text={r.prose} links={links} />}
       {r.lines.map((l, i) => {
@@ -554,24 +593,83 @@ export function aboutOf(word: string, value: string | undefined): string | null 
  *  edited, the Query page's box): nothing in it acts on the world, so a send box is drawn but sends nothing. */
 export const Previewing = createContext(false);
 
+/** A message of the owner's as the page knows it from the moment Send is pressed (the owner, 2026-12-05: "when I send a
+ *  message it doesn't show up in the chat until after the agent has responded"): drawn at once under *you* in the
+ *  conversation (sending, then waiting for its answer), then followed (GET /api/messages?id=) until it is answered, its
+ *  answer drawn under it as soon as it is recorded; once the session's record has the owner's words, the record's turn
+ *  draws them and this goes. */
+export interface Pending {
+  key: string; text: string; at: number;
+  state: "sending" | "waiting" | "answered" | "failed";
+  id?: string; outcome?: string; error?: string; answer?: { by: string; says: string }; answered?: number;
+}
+
+/** The owner's messages sent from this box, each followed until it is answered (10 minutes at most); `onSent` asks the
+ *  conversation again (as each is sent, and as each is answered). `busy`: one is on its way or was just answered (its
+ *  panel asks live meanwhile, so the turn that answers it is drawn without a reload). */
+export function usePending(onSent: () => void) {
+  const [pending, setPending] = useState<Pending[]>([]);
+  const ask = useRef(onSent);
+  ask.current = onSent;
+  const set = (key: string, p: Partial<Pending>) => setPending((all) => all.map((x) => (x.key === key ? { ...x, ...p } : x)));
+  const open = pending.filter((p) => p.state === "waiting" && p.id && Date.now() - p.at < 600_000);
+  const ids = open.map((p) => `${p.key}=${p.id}`).join(",");
+  useEffect(() => {
+    if (!ids) return;
+    let stop = false;
+    const look = async () => {
+      for (const p of open) {
+        if (stop) return;
+        try {
+          const got = await apiGet<any>("messages", { id: p.id });
+          const m = got?.messages?.[0];
+          const a = Array.isArray(m?.answers) ? m.answers[m.answers.length - 1] : m?.answers;
+          if (m?.state === "answered" && a?.says) {
+            // (an answer from a session is an AI agent's: its block, its rung, the session it was said in)
+            set(p.key, { state: "answered", answered: Date.now(), answer: { by: a.session ? `${a.by || "its agent"}, AI agent, in ${a.session}` : String(a.by || "it"), says: String(a.says) } });
+            ask.current();
+          } else if (m?.outcome) set(p.key, { outcome: String(m.outcome) });
+        } catch { /* (asked again at the next look) */ }
+      }
+      if (!stop) timer = window.setTimeout(look, 1500);
+    };
+    let timer = window.setTimeout(look, 600);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [ids]);
+  const [, tick] = useState(0);                          // (answered a moment ago: the panel asks a little longer)
+  const last = Math.max(0, ...pending.map((p) => p.answered || 0));
+  useEffect(() => {
+    if (!last) return;
+    const t = window.setTimeout(() => tick((n) => n + 1), Math.max(0, last + 20_000 - Date.now()) + 50);
+    return () => window.clearTimeout(t);
+  }, [last]);
+  const post = async (text: string, about: string) => {
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPending((all) => [...all, { key, text, at: Date.now(), state: "sending" }]);
+    try {
+      const m = await apiSend<any>("message", { text, about });
+      if (m?.state === "unrouted") set(key, { state: "failed", error: `not delivered: ${m?.outcome || "nothing it is about takes messages"}` });
+      else set(key, { state: "waiting", id: m?.id ? String(m.id) : undefined, outcome: m?.outcome });
+    } catch (e: any) {
+      set(key, { state: "failed", error: `not sent: ${String(e?.message || e)}` });
+    }
+    ask.current();
+  };
+  const busy = pending.some((p) => p.state === "sending" || p.state === "waiting") || Date.now() - last < 20_000;
+  return { pending, post, busy };
+}
+
 /** C18's box (`send:`): the owner's words, sent as a message about what the page is of (POST /api/message: an
  *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). One
  *  hairline-framed box the conversation's width: the textarea, two lines growing with the words to eight, and under
- *  them inside the frame "⌘↵ sends" (grey) and Send at the right; the accent only on focus. Cmd or Ctrl+Enter sends;
- *  under it, what the write answered, then the message followed (GET /api/messages?id=) until it is answered: what it
- *  is waiting for while it waits, and the answer's words, by whom, once it is answered (`onWaiting`: the panel keeps
- *  asking meanwhile, so the turn that answers it is drawn without a reload). A resident's session that ended is
- *  `reachable`: a message to it takes it up again. */
-export function SendBox({ about, placeholder, running, when, onSent, onWaiting, reachable }: {
-  about: string | null; placeholder?: string; running: boolean; when?: "running" | "always"; onSent: () => void;
-  onWaiting?: (waiting: boolean) => void; reachable?: boolean;
+ *  them inside the frame "↵ sends · ⇧↵ a new line" (grey) and Send at the right; the accent only on focus. Enter sends
+ *  (Cmd or Ctrl+Enter too), Shift+Enter is a new line. What it sent is drawn in the conversation at once (`post`, from
+ *  usePending). A resident's session that ended is `reachable`: a message to it takes it up again. */
+export function SendBox({ about, placeholder, running, when, post, reachable }: {
+  about: string | null; placeholder?: string; running: boolean; when?: "running" | "always";
+  post: (text: string, about: string) => Promise<void>; reachable?: boolean;
 }) {
   const [text, setText] = useState("");
-  const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [follow, setFollow] = useState<{ id: string; at: number } | null>(null);
-  const [answer, setAnswer] = useState<{ by: string; says: string } | null>(null);
-  const [linger, setLinger] = useState(false);       // (answered: the panel asks a little longer, for the turn's end)
   const preview = useContext(Previewing);
   const area = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {                              // grows with its words, two lines to eight (then it scrolls)
@@ -580,60 +678,15 @@ export function SendBox({ about, placeholder, running, when, onSent, onWaiting, 
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
-  useEffect(() => {                                    // the message sent, followed until it is answered (10 minutes)
-    if (!follow) return;
-    let stop = false;
-    const look = async () => {
-      if (stop) return;
-      try {
-        const got = await apiGet<any>("messages", { id: follow.id });
-        const m = got?.messages?.[0];
-        const a = Array.isArray(m?.answers) ? m.answers[m.answers.length - 1] : m?.answers;
-        if (m?.state === "answered" && a?.says) {
-          // (an answer from a session is an AI agent's: its block, its rung, the session it was said in)
-          setAnswer({ by: a.session ? `${a.by || "its agent"}, AI agent, in ${a.session}` : String(a.by || "it"), says: String(a.says) });
-          setSaid(null);
-          setFollow(null);
-          setLinger(true);
-          onSent();
-          return;
-        }
-        if (m?.outcome) setSaid({ ok: true, words: `${m.outcome}; waiting for its answer…` });
-      } catch { /* (asked again at the next look) */ }
-      if (Date.now() - follow.at < 600_000) timer = window.setTimeout(look, 2000);
-      else setFollow(null);
-    };
-    let timer = window.setTimeout(look, 1000);
-    return () => { stop = true; window.clearTimeout(timer); };
-  }, [follow]);
-  useEffect(() => { onWaiting?.(!!follow || linger); }, [follow, linger]);
-  useEffect(() => {                                    // (the turn that answered ends a moment after its answer)
-    if (!linger) return;
-    const t = window.setTimeout(() => setLinger(false), 15_000);
-    return () => window.clearTimeout(t);
-  }, [linger]);
-  useEffect(() => () => onWaiting?.(false), []);
   if (isPublic() || !about) return null;
   if (when !== "always" && !running && !reachable) {
     return <p className="muted small transcript-send-off" data-send-off>Its session is not running: a message sent now waits for its next run.</p>;
   }
-  const send = async () => {
+  const send = () => {
     const t = text.trim();
-    if (!t || busy || preview) return;
-    setBusy(true);
-    try {
-      const m = await apiSend<any>("message", { text: t, about });
-      setText("");
-      setAnswer(null);
-      const sent = m?.state === "routed" || m?.state === "received" || m?.state === "delivered";
-      setSaid({ ok: m?.state !== "unrouted", words: `Sent: ${m?.outcome || m?.state || "received"}${sent ? "; waiting for its answer…" : "."}` });
-      if (sent && m?.id) setFollow({ id: String(m.id), at: Date.now() });
-      onSent();
-    } catch (e: any) {
-      setSaid({ ok: false, words: String(e?.message || e) });
-    } finally {
-      setBusy(false);
-    }
+    if (!t || preview) return;
+    setText("");                                       // (drawn in the conversation at once, under you)
+    void post(t, about);
   };
   return (
     <div className={`transcript-send${preview ? " transcript-send-preview" : ""}`} data-send>
@@ -641,15 +694,17 @@ export function SendBox({ about, placeholder, running, when, onSent, onWaiting, 
         <textarea ref={area} rows={2} value={text} disabled={preview} placeholder={placeholder || "Say something"}
           aria-label={placeholder || "Say something"}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            send();
+          }} />
         <div className="transcript-send-foot">
           <span className="transcript-send-hint" data-send-preview={preview || undefined}>
-            {preview ? "Sending is off in a preview." : busy ? "Sending…" : "⌘↵ sends"}</span>
-          <Button onClick={() => void send()} disabled={preview || busy || !text.trim()}>Send</Button>
+            {preview ? "Sending is off in a preview." : "↵ sends · ⇧↵ a new line"}</span>
+          <Button onClick={send} disabled={preview || !text.trim()}>Send</Button>
         </div>
       </div>
-      {said && <p className={said.ok ? "muted small" : "small lvl-error"} data-sent>{said.words}</p>}
-      {answer && <p className="small" data-answer><span className="muted">{`${answer.by} answered: `}</span>{answer.says}</p>}
     </div>
   );
 }

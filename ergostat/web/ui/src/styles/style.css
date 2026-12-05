@@ -421,8 +421,26 @@ button.looprow { width: calc(100% + 2 * var(--sp-2)); min-height: 0; border: 0; 
 #dialog .dialog-body:has(.transcript-chat) .panel-body, #dialog .dialog-body .transcript-with-send, #dialog .dialog-body .transcript-chat {
   flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #dialog .dialog-body .transcript-scroll { height: auto; flex: 1 1 0; min-height: 120px; }
-body:has(#dialog:not([hidden])) .diagram { grid-template-columns: minmax(0, 1fr) 0; }
-body:has(#dialog:not([hidden])) .diagram > .side { display: none; }
+body:has(#dialog.dialog-sheet:not([hidden])) .diagram { grid-template-columns: minmax(0, 1fr) 0; }
+body:has(#dialog.dialog-sheet:not([hidden])) .diagram > .side { display: none; }
+/* a conversation (the owner, 2026-12-05): a large dialog centred over the page, not the side sheet. Flat (invariant 13):
+   the page under it covered in its own background, a hairline frame, no shadow, no blur. Its text in a column of about
+   70 characters, centred; the box under it the column's width. */
+.dialog-scrim { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 86%, transparent); }
+.dialog-modal { position: fixed; z-index: 31; top: var(--sp-6); bottom: var(--sp-6); left: 50%; transform: translateX(-50%);
+  width: min(1000px, calc(100vw - 48px)); background: var(--bg); border: var(--hair) solid var(--line-strong);
+  border-radius: var(--radius-menu); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  padding: var(--sp-4) var(--sp-5) var(--sp-4); }
+.dialog-modal[hidden] { display: none; }
+.dialog-modal .dialog-head, .dialog-modal .dialog-body .panel-head, .dialog-modal .transcript-controls {
+  width: 100%; max-width: calc(68ch + 120px + var(--sp-6)); margin-left: auto; margin-right: auto; }
+.dialog-modal .dialog-head { margin-bottom: var(--sp-2); }
+.dialog-modal .dialog-body .panel-head .panel-title { display: none; }          /* (the dialog's head names it) */
+.dialog-modal .dialog-body .panel-note { white-space: normal; overflow: visible; text-overflow: clip; }
+@media (max-width: 760px) {
+  .dialog-modal { inset: 0; transform: none; width: auto; border: 0; border-radius: 0; padding: var(--sp-3); }
+  .dialog-modal .dialog-body .panel-note { display: none; }      /* (a phone: the conversation's room is its words) */
+}
 .detail .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .detail .kind { color: var(--muted); font-size: var(--text-sm); }
 .detail .kind::first-letter { text-transform: uppercase; }

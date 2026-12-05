@@ -818,9 +818,16 @@ markdown, and the cost is per turn.
   [dialogs.md](bible/proposals/dialogs.md), 2026-12-04; transcript-send.md 3a): oldest at the top in a scroll box
   `height` pixels tall (none: 560; a dialog's own in a dialog), the box pinned under it, following new turns only while
   the reader is at the bottom ("N new turns ↓" else), the owner's messages still waiting (the panel's second query,
-  `queue`) grey at its bottom, a resident's turn prompt folded to one line; after Send, the box follows the message
-  (`GET /api/messages?id=`) and says under it what it waits for, then the answer's words and who said it (*desk, AI
-  agent, in session/…*), the panel asking live meanwhile; a resident's session counts as reachable when it ended (a
+  `queue`) at its bottom, a resident's turn prompt folded to one line; what the owner sends is drawn in the
+  conversation at once, under *you*, with "waiting for its answer" in plain words (in ink, no spinner), followed
+  (`GET /api/messages?id=`) until it is answered, the panel asking live meanwhile so its turn and answer come in
+  without a reload, the answer drawn under it if it comes before the turn (*desk, AI agent, in session/…*); Enter
+  sends, Shift+Enter is a new line (the owner, 2026-12-05: "when I send a message it doesn't show up in the chat until
+  after the agent has responded"). A chat is set as pages to read (the owner, 2026-12-05: "it should feel like
+  scrolling through pages of well-formatted text"): a measure of about 68 characters, centred; the agent's words in a
+  book face with a generous leading, real Markdown (headings, lists, code, tables); the owner's in the page's face,
+  indented behind a hairline; each speaker's name in small capitals over its words (the agent's with its rung,
+  invariant 4); never bubbles or colour; a hairline and room between turns; a resident's session counts as reachable when it ended (a
   message takes it up again), and a third query `reachable` (rows: the box reaches something with no conversation yet,
   a resident that never ran) keeps the chat drawn, empty, with its box (2026-12-04, saying hello to a resident:
   ordinary reviewed code on C18, no new component); `order: newest` refused with it; `live` is
@@ -835,7 +842,10 @@ A **dialog** is one panel of another page, by reference (`/agents/integrator#cha
 that page binds it, shown at the right edge without leaving the page under it: B3 (*open beside*) with a panel (5.5).
 Its frame (`components/Dialog.tsx`) draws no shape and asks nothing of its own (the panel inside asks `/api/query` as
 any panel does), so it is not a component: a side sheet in the side panel's place, as wide as the panel's size, the
-page keeping 560 px (narrower, and on a phone, the whole width); a landmark, not a modal; kept in the address as
+page keeping 560 px (narrower, and on a phone, the whole width); a landmark, not a modal. A conversation (a
+`transcript` panel) is the exception (the owner, 2026-12-05: "it should open as a dialog box and not part of the right
+side-bar"): a large dialog centred over the page, modal (focus kept in it; ×, Escape or a click outside closes it), the
+page under it covered flat in its own background, a hairline frame, no shadow; on a phone, the whole screen. Kept in the address as
 `dialog=` (Back closes it, a refresh or a link opens it). One panel always; never a dialog of a panel of the page it is
 opened from. When to use a dialog, a page or the side panel: DESIGNING-PAGES.md section 5, *Dialog, page or side
 panel*. The proposal and its review: [dialogs.md](bible/proposals/dialogs.md).

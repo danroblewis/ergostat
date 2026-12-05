@@ -18,7 +18,7 @@ import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { ItemHistory, type LogEntry } from "../../itemParts";
 import { useDialog } from "../../dialogContext";
-import { aboutOf, SendBox, Transcript, type TranscriptAnswer, type TranscriptOptions, type Waiting } from "../../Transcript";
+import { aboutOf, SendBox, Transcript, usePending, type TranscriptAnswer, type TranscriptOptions, type Waiting } from "../../Transcript";
 import { ADDRESS } from "../normalize";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
@@ -928,7 +928,8 @@ function TranscriptFrame(p: FrameProps) {
 function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   const [running, setRunning] = useState(false);
   const [sent, setSent] = useState(0);                     // (a message sent: asked again at once, then live)
-  const [awaiting, setAwaiting] = useState(false);         // (a message sent and not yet answered: live meanwhile)
+  // (what the owner sent from here: drawn at once, followed until answered; live meanwhile)
+  const { pending, post, busy: awaiting } = usePending(() => setSent((n) => n + 1));
   const c = useComponent({ ...def, live: !!def.live && (running || awaiting) }, every, sent ? `${String(refreshKey ?? "")}|sent${sent}` : refreshKey);
   const got = rowsResult(c) as unknown as TranscriptAnswer | undefined;
   const now = !!got?.session?.running;
@@ -946,7 +947,7 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   // the chat drawn, empty, with its box, never hidden as quiet)
   const reach = send ? c.by.get("reachable") : undefined;
   const reachable = !!got?.session?.resident || (!!reach && rowsOf(reach).rows.length > 0);
-  if (def.quiet && got && !got.events?.length && !reachable) return null;
+  if (def.quiet && got && !got.events?.length && !reachable && !pending.length) return null;
   // with send:, a chat (the Bible proposal dialogs.md 6): oldest first in a box of a fixed height, what waits (its
   // `queue` query: the owner's messages its next turn takes) grey at its bottom, the box pinned under it
   const queue = send ? c.by.get("queue") : undefined;
@@ -957,13 +958,12 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   }
   // (a session ergostat only watched: no message from here reaches it, so no box)
   const box = send && !got?.session?.observed && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
-    running={now} when={send.when} onSent={() => setSent((n) => n + 1)} onWaiting={setAwaiting}
-    reachable={reachable} />;
+    running={now} when={send.when} post={post} reachable={reachable} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => ((got as any)?.shape === "log" ? <div className={send ? "transcript-with-send" : undefined}>
         <Transcript answer={got!} options={c.draw} live={!!def.live}
-          chat={send ? { height: Number(c.draw.height) || undefined, waiting } : undefined} />
+          chat={send ? { height: Number(c.draw.height) || undefined, waiting, pending } : undefined} />
         {box}
       </div>
         : <p className="note lvl-error">A transcript draws a session's events: its query is a model query ending in | events | as log.</p>)}

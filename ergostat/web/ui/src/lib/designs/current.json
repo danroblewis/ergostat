@@ -1986,7 +1986,7 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "the session it runs in (of many: the one that took its latest turn), a chat: the newest at the bottom; what you send waits there in grey, then is its next turn, and its answer shows under the box (no session running: the one that ran last is taken up again, none yet: one is opened)",
+     "note": "a chat with the session it runs in (of many: the one that took its latest turn): the newest at the bottom; what you send shows at once, waiting for its answer, and the answer comes in under it (no session running: the one that ran last is taken up again, none yet: one is opened)",
      "query": [
       {
        "id": "transcript",

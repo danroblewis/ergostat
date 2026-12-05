@@ -244,8 +244,48 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-chat { min-height: 0; }
 .transcript-scroll { height: var(--chat-h, 560px); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
   border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); padding: 0 var(--sp-1); }
-.transcript-waiting, .transcript-waiting .transcript-md { color: var(--muted); }
-.transcript-waiting p.small { margin: 0; }
+.transcript-state { margin: 0; font-size: var(--text-sm); color: var(--ink-2); font-style: italic; }   /* waiting: plain words, in ink */
+
+/* A chat read as pages (the owner, 2026-12-05: "it should feel like scrolling through pages of well-formatted text"):
+   a measure of about 68 characters, a generous leading, real Markdown (headings, lists, code, tables); the two
+   speakers told apart by type, never by bubbles or colour: each name in small capitals over its words, the agent's
+   words set in a book face, the owner's in the page's own face a little smaller and indented, as a quoted question.
+   A turn a page: a hairline and room between turns. */
+.transcript-chat { --measure: 68ch; --book: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, "Book Antiqua", Georgia, serif; }
+.transcript-chat .transcript-turn { padding: var(--sp-5) 0; grid-template-columns: minmax(0, var(--measure)) 120px;
+  justify-content: center; gap: 0 var(--sp-6); }
+.transcript-chat .transcript-body { gap: var(--sp-3); }
+.transcript-chat .transcript-who { font-size: var(--text-sm); font-variant: all-small-caps; letter-spacing: 0.06em;
+  color: var(--muted); margin-bottom: calc(-1 * var(--sp-2)); }
+.transcript-chat .transcript-md { max-width: var(--measure); }
+.transcript-chat .transcript-them .transcript-md, .transcript-chat .transcript-reply > .transcript-md,
+.transcript-chat .transcript-answer .transcript-md { font-family: var(--book); font-size: 16.5px; line-height: 1.62; color: var(--ink); }
+.transcript-chat .transcript-you .transcript-md { font-size: 15px; line-height: 1.55; color: var(--ink);
+  padding-left: var(--sp-3); border-left: var(--hair) solid var(--line-strong); }
+.transcript-chat .transcript-md p { margin: 0 0 0.75em; }
+.transcript-chat .transcript-md p:last-child { margin-bottom: 0; }
+.transcript-chat .transcript-md h1 { font-size: 1.3em; font-weight: 600; margin: 1.1em 0 0.4em; line-height: 1.25; }
+.transcript-chat .transcript-md h2 { font-size: 1.15em; font-weight: 600; margin: 1em 0 0.35em; line-height: 1.3; }
+.transcript-chat .transcript-md h3, .transcript-chat .transcript-md h4 { font-size: 1em; font-weight: 600; margin: 0.9em 0 0.3em; }
+.transcript-chat .transcript-md :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.transcript-chat .transcript-md ul, .transcript-chat .transcript-md ol { margin: 0 0 0.75em; padding-left: 1.5em; }
+.transcript-chat .transcript-md li { margin: 0.2em 0; }
+.transcript-chat .transcript-md blockquote { margin: 0 0 0.75em; padding-left: var(--sp-3); border-left: 2px solid var(--line-strong); color: var(--ink-2); }
+.transcript-chat .transcript-md code { font-family: var(--mono); font-size: 0.82em; }
+.transcript-chat .transcript-md pre { margin: 0 0 0.75em; padding: var(--sp-2) var(--sp-3); background: var(--chrome);
+  border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.transcript-chat .transcript-md pre code { font-size: inherit; }
+.transcript-chat .transcript-md table { border-collapse: collapse; margin: 0 0 0.75em; font-family: var(--font); font-size: 14px;
+  font-variant-numeric: tabular-nums; }
+.transcript-chat .transcript-md th { text-align: left; font-weight: 600; border-bottom: var(--hair) solid var(--ink-2); padding: 2px var(--sp-3) 2px 0; }
+.transcript-chat .transcript-md td { border-bottom: var(--hair) solid var(--line); padding: 2px var(--sp-3) 2px 0; vertical-align: top; }
+.transcript-chat .transcript-md hr { border: 0; border-top: var(--hair) solid var(--line); margin: 1em 0; }
+.transcript-chat .transcript-status { line-height: 20px; }
+.transcript-chat .transcript-scroll { scroll-behavior: auto; padding: 0 var(--sp-3); }
+.transcript-chat .transcript-new { position: sticky; }
+.transcript-with-send:has(.transcript-chat) > .transcript-send { max-width: calc(var(--measure, 68ch) + 120px + var(--sp-6)); align-self: center; }
+.transcript-chat .transcript-controls { justify-content: flex-end; }
+@media (max-width: 640px) { .transcript-chat .transcript-turn { grid-template-columns: minmax(0, 1fr); } }
 .transcript-batch { display: flex; flex-direction: column; gap: var(--sp-1); }
 .transcript-with-send .transcript-send { margin-top: var(--sp-2); }
 /* the box (transcript-send.md 3a): one hairline frame the conversation's width, the textarea borderless in it, two lines
