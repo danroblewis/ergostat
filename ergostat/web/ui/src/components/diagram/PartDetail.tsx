@@ -1,5 +1,12 @@
-import { useCallback, type ReactNode } from "react";
-import { agentHref, diagramHref, projectionHref } from "../../lib/hrefs";
+import { Fragment, useCallback, useMemo, type ReactNode } from "react";
+import { agentHref, diagramHref, goalHref, projectionHref } from "../../lib/hrefs";
+import { sigValue } from "./layout";
+import { PanelBox } from "../panels/PanelBox";
+import { DashboardScope } from "../../state/variables";
+import { useDashboards } from "../../state/dashboards";
+import { designPage } from "../../lib/designs";
+import type { PartPage } from "../../lib/pages";
+import { filled, flatten } from "../panels/normalize";
 import { Chart } from "../charts/Chart";
 import { useDetail } from "../Detail";
 import { asksForPage, useDialog } from "../dialogContext";
@@ -15,7 +22,6 @@ import { useModelAnswer } from "./useModelAnswer";
    openBlock, process.js's openProcessNode), each shorter than the old: no causes strip, no loop tables, no what-if. */
 
 const MINUS = "−";
-const sign = (p: string | null) => (p === "+" ? "+" : p === "-" ? MINUS : "?");
 const rows = (xs: [ReactNode, ReactNode][]) => xs.filter(([, v]) => v != null && v !== "" && v !== false);
 
 function PointsChart({ points, label }: { points: [number, number][]; label: string }) {
@@ -74,15 +80,10 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
       : `part/stock/${encodeURIComponent(n.label)}`;
   const st = useApi<any>(path);
   const { status } = useStatus();
-  const byId: Record<string, any> = Object.fromEntries(g.nodes.map((x: any) => [x.id, x]));
-  const nm = (id: string) => byId[id]?.label || byId[id]?.flow || id;
-  const causes = g.edges.filter((e: any) => e.kind === "connector" && e.target === n.id).map((e: any) => `${nm(e.source)} (${sign(e.polarity)})`).join(", ");
-  const effects = g.edges.filter((e: any) => e.kind === "connector" && e.source === n.id).map((e: any) => `${nm(e.target)} (${sign(e.polarity)})`).join(", ");
   const loops = (g.causalLoops || []).filter((c: any) => (c.nodes || []).includes(n.id) || (c.parts || []).includes(n.id.replace(":", "."))).map((c: any) => `${c.polarity || "?"} ${c.name}`);
   const kindWord = n.discovery ? (n.kind === "stock" ? "Stock, inferred: nobody measures it (the structure finder)" : "Flow, inferred: the model lacks it (the structure finder)") : n.inferred ? "Flow, inferred: a stock's residual" : flow ? "Valve" : shadowStock ? `Stock, shown here from ${n.in || "another system"}` : n.kind === "stock" ? "Stock" : n.kind === "auxiliary" ? "Auxiliary" : n.kind === "cloud" ? "Cloud" : n.kind;
   const tail = (
     <>
-      <Fields caption="Its links" fields={rows([["depends on", causes], ["drives", effects]])} />
       {loops.length > 0 && <p><b>In the loops</b> {loops.join(", ")}</p>}
       {(n.kind === "stock" || flow) && (
         <p><AppLink to={diagramHref({ around: `${n.kind === "stock" ? "stock" : "flow"}/${n.flow || n.label}` })}>Draw what is around it</AppLink></p>
@@ -94,12 +95,12 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
       <>
         <div className="kind">{kindWord}</div>
         <h2>{n.label || n.flow || n.id}</h2>
+        {goalish && n.goal && <p className="muted" data-goal-part={n.role}>{n.role === "gap"
+          ? <>the gap of <AppLink to={goalHref(n.goal)}>{n.goal}</AppLink>: {n.of} against its desired level</>
+          : <>the desired level of <AppLink to={goalHref(n.goal)}>{n.goal}</AppLink> for {n.of}</>}</p>}
         <Fields caption="It" fields={rows([
-          ["desired level", n.goal ? `desired ${n.of} ${n.setpoint || `= ${n.desired ?? n.valueText}`} (${n.goal})` : null],
-          ["gap", n.role === "gap" ? `now ${n.offBy || n.valueText || "not known yet"}` : null],
-          ["what it is", n.role === "gap" ? `the goal ${n.goal}'s discrepancy, worked out from the stock ${n.of} and its desired level: not measured itself`
-            : n.role === "desired" ? `the goal ${n.goal}'s setpoint for the stock ${n.of}: declared, not measured` : null],
-          ["switching", n.switching], ["description", n.description], ["flow", n.kind === "cloud" ? n.flow : null],
+          ["desired level", !goalish && n.goal ? `desired ${n.of} ${n.setpoint || `= ${n.desired ?? n.valueText}`} (${n.goal})` : null],
+          ["switching", n.switching], ["description", goalish ? null : n.description], ["flow", n.kind === "cloud" ? n.flow : null],
         ])} />
         {tail}
       </>
@@ -130,7 +131,7 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
                 ["how it is known", now.how || n.how], ["equation", n.equation || d?.equation], ["description", m.description || n.description],
                 ["filled by", d?.agent ? <AppLink to={agentHref(d.agent)}>{d.agent}</AppLink> : null],
               ])} />
-              <FlowResidents flow={n.flow || n.label} />
+              <Residents part={`flow.${n.flow || n.label}`} />
             </>
           );
           return (
@@ -155,6 +156,8 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
 
 const BD_KIND: Record<string, string> = { controller: "Controller", process: "Process", sensor: "Sensor", comparator: "Comparator",
   disturbance: "Disturbance", output: "Output", reference: "Reference", subsystem: "System", collector: "Collector" };
+const ROLE_WORD: Record<string, string> = { actuator: "Valve (actuator)", sampler: "Sampler", "process-sum": "Summing junction",
+  junction: "Summing junction", delay: "Delay", hold: "Hold", deadband: "Dead band", bus: "Bus" };
 
 /** A MIMO process's transfer matrix, its structure only: each output (a row) by each input (a column), 0 where no path
  *  inside leads from the input to the output, its sign where every path has one, ± where they differ. */
@@ -175,16 +178,16 @@ function Structure({ pattern, ins }: { pattern: Record<string, Record<string, nu
   );
 }
 
-/** The resident blocks a flow's valve is next to (the one that moves it, as the model's edges say): each its line, so
- *  its chat opens from the Dynamics view as from Blocks (the Bible's dialogs, 10a). */
-function FlowResidents({ flow }: { flow: string }) {
-  const ok = /^[A-Za-z0-9_.-]+$/.test(flow || "");
-  const got = useModelAnswer(`flow-residents-${flow}`, ok ? `all | around flow.${flow} within 0 | where kind = block and resident | show name | as table` : "",
+/** The resident blocks next to a part (a flow's valve, a stock's valves: what moves it, as the model's edges say): each
+ *  its line, so its chat opens from the Dynamics view as from Blocks (the Bible's dialogs, 10a), and from a process. */
+function Residents({ part }: { part: string }) {
+  const ok = /^[a-z]+\.[A-Za-z0-9_.-]+$/.test(part || "");
+  const got = useModelAnswer(`residents-${part}`, ok ? `all | around ${part} within 0 | where kind = block and resident | show name | as table` : "",
     {}, {}, 30000);
   const rows = ((got.data as any)?.rows || []) as unknown[][];
   const cols = ((got.data as any)?.columns || []).map((c: any) => c.name) as string[];
   const names = rows.map((r) => String(r[cols.indexOf("name")] ?? "")).filter(Boolean);
-  return <>{names.map((b) => <div key={b}><h3>{`${b}, resident`}</h3><BlockLine name={b} /></div>)}</>;
+  return <>{names.map((b) => <div key={b} data-resident={b}><h3>{`${b}, resident`}</h3><BlockLine name={b} /></div>)}</>;
 }
 
 /** What a block is doing now (story 14), as the engine says it: its history's unit (runs, episodes or turns: a
@@ -232,20 +235,56 @@ export function BlockLine({ name }: { name: string }) {
   );
 }
 
-export function BlockPanel({ n, acts }: { n: any; acts: { toggleSystem: (s: string) => void; drill: (s: string) => void } }) {
+/** A wire into or out of a part, as the panel lists it: its sign, its signal, what it is, its value now, and the part
+ *  at its other end (a link that opens that part's panel). */
+function Wires({ n, g, pick, io }: { n: any; g: any; pick?: (m: any) => void; io: "in" | "out" }) {
+  const byId: Record<string, any> = Object.fromEntries((g?.nodes || []).map((x: any) => [x.id, x]));
+  const es = (g?.edges || []).filter((e: any) => (io === "in" ? e.target : e.source) === n.id);
+  if (!es.length) return null;
+  const other = (e: any) => byId[io === "in" ? e.source : e.target];
+  const named = (m: any) => m ? (m.name || m.label || m.id) : "";
+  return (
+    <>
+      <h3>{io === "in" ? "Its inputs" : "Its outputs"}</h3>
+      <table className="bd-wires" data-wires={io}><tbody>{es.map((e: any) => {
+        const sig = e.signal || {}, m = other(e), val = sigValue(sig);
+        return (
+          <tr key={e.id}>
+            <td className="num">{io === "in" && e.sign ? (e.sign === "-" ? MINUS : e.sign) : ""}</td>
+            <td><i>{sig.sym}</i>{sig.sub && <sub>{sig.sub}</sub>}</td>
+            <td className="muted">{sig.what || ""}</td>
+            <td className="num">{val ? <span title={val.title}>{val.text}</span> : ""}</td>
+            <td>{io === "in" ? "from " : "to "}{m && pick
+              ? <a href="#" data-pick={m.id} onClick={(ev) => { ev.preventDefault(); pick(m); }}>{named(m)}</a> : named(m)}</td>
+          </tr>);
+      })}</tbody></table>
+    </>
+  );
+}
+
+export function BlockPanel({ n, acts, g, pick }: { n: any; acts: { toggleSystem: (s: string) => void; drill: (s: string) => void };
+  /** the drawing it is in, for its inputs and outputs */ g?: any; /** opens another part's panel */ pick?: (m: any) => void }) {
   const fn = n.fn || {};
-  const title = fn.sym ? <>{fn.sym}{fn.sub && <sub>{fn.sub}</sub>}{fn.arg && `(${fn.arg})`}</> : fn.name || n.label;
+  const title = fn.sym ? <>{fn.sym}{fn.sub && <sub>{fn.sub}</sub>}{fn.arg && `(${fn.arg})`}</> : n.name || fn.name || n.label;
   const model = (n.rows || []).filter(([, v]: any) => v != null && v !== "");
   const me = n.id?.startsWith("blk:") ? n.id.slice(4) : null;
   return (
     <>
-      <div className="kind">{BD_KIND[n.role] || n.role || n.kind}</div>
+      <div className="kind">{BD_KIND[n.role] || ROLE_WORD[n.role] || n.role || n.kind}</div>
       <h2>{title}</h2>
+      {fn.sym && n.name && <p className="muted" data-part-name>{n.name}</p>}
       {me && <BlockLine key={me} name={me} />}
-      {n.says && <p className="what"><Rich text={n.says} /></p>}
-      {model.length > 0 && <><h3>In the model</h3><Fields caption="In the model" fields={model.map(([k, v]: any) => [k, typeof v === "string" ? <Rich text={v} /> : String(v)])} /></>}
-      {n.pattern && (n.pattern_in || []).length > 0 && <Structure pattern={n.pattern} ins={n.pattern_in} />}
-      {(n.loops || []).length > 0 && <><h3>In the control loop{n.loops.length > 1 ? "s" : ""} of</h3><p>{n.loops.join(", ")}</p></>}
+      {(n.loops || []).length > 0 && <p className="muted small">In the loop{n.loops.length > 1 ? "s" : ""} of{" "}
+        {n.loops.map((l: string, i: number) => <span key={l}>{i > 0 && ", "}<AppLink to={goalHref(l)}>{l}</AppLink></span>)}</p>}
+      {(n.says || model.length > 0 || n.pattern || g) && (
+        <details className="part-definition">
+          <summary>Notes: its definition, its inputs and outputs</summary>
+          {n.says && <p className="what"><Rich text={n.says} /></p>}
+          <Wires n={n} g={g} pick={pick} io="in" />
+          <Wires n={n} g={g} pick={pick} io="out" />
+          {model.length > 0 && <Fields caption="In the model" fields={model.map(([k, v]: any) => [k, typeof v === "string" ? <Rich text={v} /> : String(v)])} />}
+          {n.pattern && (n.pattern_in || []).length > 0 && <Structure pattern={n.pattern} ins={n.pattern_in} />}
+        </details>)}
       {n.role === "subsystem" && (
         <div className="actions">
           <button type="button" onClick={() => acts.toggleSystem(n.system || n.label)}>Open it here</button>
@@ -280,12 +319,50 @@ export function ProcessPanel({ n, g }: { n: any; g: any }) {
 type SysActs = { toggleSystem: (s: string) => void; drill: (s: string) => void };
 
 /** What a click on a part does in any drawing: its panel, the view's own, opened in the side panel. */
+/** What a click on a part opens, as the part says (blockdiagram.py `part_pages` and dynamics.py `opens`: `opens`): the
+ *  default dashboard of its kind of part, the model query its panels read as `$slice`, and the part. None: the side
+ *  panel's own. */
+export function opensOf(n: any): { page: PartPage; slice: string; part: string } | null {
+  return n?.opens?.page && n?.opens?.slice ? n.opens : null;
+}
+
+/** A part's detail: its kind of part's default dashboard (lib/designs current.json `part-KIND`, or the project's own
+ *  `pages: part-KIND:`), its panels bound to the part (`$slice`) and drawn as any dashboard's are, packed close when it
+ *  says `density: compact`. Each panel is drawn whole at the side panel's width (never shrunk to sparklines or key columns). `lead`:
+ *  what is drawn under its head (its first panel) (a block's line: its chat, its runs, its page; story 14). */
+export function PartDashboard({ page, slice, lead }: { page: PartPage; slice: string; lead?: ReactNode }) {
+  const { pages } = useDashboards();
+  const def = designPage(page, "current", undefined, pages);
+  const panels = useMemo(() => flatten(def.panels as unknown[]).filter((p) => p.panel !== "row").map((p) => {
+    const d = filled(p, { slice });
+    return { ...d, draw: { adapt: false, ...(d.draw || {}) } };
+  }), [def, slice]);
+  return (
+    <div className={`part-page${def.density === "compact" ? " dash-compact" : ""}`} data-part-page={page}>
+      <DashboardScope variables={def.variables}>
+        {panels.map((d, i) => <Fragment key={d.id}><PanelBox def={d} />{i === 0 && lead}</Fragment>)}
+      </DashboardScope>
+    </div>
+  );
+}
+
 export function usePartPanels(g: any, view: "dynamics" | "blocks" | "process", sysActs: SysActs): (n: any) => void {
   const { open } = useDetail();
   return useCallback((n: any) => {
     if (!g) return;
-    if (view === "process") open(n.id, <ProcessPanel n={n} g={g} />);
-    else if (view === "blocks") open(n.id, <BlockPanel n={n} acts={sysActs} />);
+    const to = view === "process" ? null : opensOf(n);
+    if (to) {
+      // (under its head: a block's own line, or the lines of the resident blocks next to the part, each with its chat)
+      const me = /^(blk|evs):/.test(n.id) && to.part?.startsWith("block.") ? to.part.slice(6) : null;
+      const lead = me ? <BlockLine key={me} name={me} />
+        : to.part && /^(stock|flow|auxiliary)\./.test(to.part) ? <Residents part={to.part} /> : undefined;
+      open(n.id, <PartDashboard key={n.id} page={to.page} slice={to.slice} lead={lead} />);
+    }
+    else if (view === "process") open(n.id, <ProcessPanel n={n} g={g} />);
+    else if (view === "blocks") {
+      const pick = (m: any) => open(m.id, <BlockPanel key={m.id} n={m} acts={sysActs} g={g} pick={pick} />);
+      pick(n);
+    }
     else if (n.kind === "system") open(n.id, <SystemPanel n={n} acts={sysActs} />);
     else open(n.id, <SdPartPanel n={n} g={g} />);
   }, [g, view, open, sysActs]);

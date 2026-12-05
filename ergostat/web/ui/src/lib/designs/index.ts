@@ -32,6 +32,9 @@ export const PAGE_WORDS: Record<PageName, string> = {
   inbox: "Inbox", agent: "agent page", goal: "goal page", projection: "projection list", item: "item page",
   session: "session page", since: "Since last look", progress: "Progress page", forecast: "Forecast page",
   focus: "What matters page",
+  "part-gap": "detail of a goal's gap", "part-stock": "detail of a stock", "part-flow": "detail of a flow",
+  "part-process": "detail of a process", "part-sum": "detail of a stock's sum", "part-valve": "detail of a valve",
+  "part-controller": "detail of a controller", "part-sensor": "detail of a sensor", "part-sampler": "detail of a trigger",
 };
 
 const INBOX = "ergostat.inbox";

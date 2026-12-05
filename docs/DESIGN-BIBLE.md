@@ -423,7 +423,10 @@ The workhorse: most kinds become a table.
   `number` cell and an `indicator`'s value, setpoint range and ends alike (0.35 h: `21m`). Since round 6: `sizes`
   (with `page`: the viewer chooses the rows a page, `size=` in the address), a column `...` (the answer's other
   columns in its order, those named or said in another column's `text` left out: a query whose columns are not known
-  when written, `its fields`), and its `flex` column never crushed below 160 px (the table scrolls). Not built: the format
+  when written, `its fields`), and its `flex` column never crushed below 160 px (the table scrolls). Since 2026-12-05 (approved
+  by the owner as an option): `cut` (`{after: N or a column of the head query's row, its first number; label: words
+  with the head row's {column}s}`), a muted dashed hairline after the first N rows with its words: a limit in a list,
+  as a chart's setpoint dash (a goal's gap: its objects now, the rule at its desired level). Not built: the format
   `segments`, a link `to` a dashboard, `width` and `align`, a default `sort`. Since 2026-11-30: a `sortable` table not
   paged sorts its rows on the page as well (numbers as numbers, the empty last), so a heading's click sorts an answer
   whose source does not read `:sort` (SQL's, PromQL's).
@@ -1264,6 +1267,11 @@ option on the existing components, not a new one; `draw: {adapt: false}` keeps a
 | below 560 px | (diagram) | C9-C11 drawn reduced, as a dashboard cell's (no names or values on its wires, no Values button). |
 
 Unmeasured (before the first layout, a test with no layout) is *whole*: a panel never flashes its small form.
+
+**A page's `density: compact`** (owner, 2026-12-05, approved as an option: "they can have less margin/padding to be
+packed together more ... similar to model query result rendering"): a page's panels packed close, the head's and the
+body's padding halved, a table's cells 2 px; each panel drawn whole at its width. A part's detail (the side panel's
+`part-KIND` pages, DESIGNING-PAGES.md section 5) is drawn so.
 
 **Density** (the same date): the page's and dashboard's padding, the panel head's padding, a table's cell padding
 (4 px over 8 px) and the leading (1.35) are tightened to a textbook's; a panel's title is the body size, bold. No

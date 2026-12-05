@@ -12517,6 +12517,989 @@
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
    "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sensor > panels > query > y"
+   ],
+   "page": "part-sensor",
+   "today": {
+    "shape": "series",
+    "parts": 54
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | items | where counted | sort entered | show state, entered | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query > items"
+   ],
+   "page": "part-gap",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "items",
+    "rows": 19,
+    "total": 19,
+    "columns": [
+     "id",
+     "state",
+     "entered"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/5d243edff9a1509dd2fb0aad42014ca1",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2c6da76a580e7c46ee5c971755f2bbf3",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/staging/92f8c0e8148851c8dc1ad3046e271a79",
+     "arn:aws:ecs:eu-west-1:222222222222:task/batch/22f70cfbcf45e49839bf1640e0f656d2",
+     "arn:aws:ecs:eu-west-1:222222222222:task/prod/04a361133f0fb6dcebb891fa9388a6c8",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/dabbf79b22030d3117acc019237b1440",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/28e88ea41b326603189f0e4988b46731",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/d970281778a589dd0753a3d7101a378a",
+     "arn:aws:ecs:us-east-1:111111111111:task/batch/ea8f3f4ab32a46b49c8b200dcb7a931b",
+     "arn:aws:ecs:us-east-1:111111111111:task/staging/c718c888aed0c6b1db66934d904412ad",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/51dbed62390f6bc635b8db0287e37729",
+     "arn:aws:ecs:us-east-1:222222222222:task/batch/fdcf6561d3c6bbd212a7153490784e90",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/825d083e00b6fb262a9fb9f9fc1a2909",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/b7cee030dc5dca7b362e51f45465496e",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/cd1ad0dded8588b2e07fd97be097cce7",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/d523d70a18945ef19fe6be5c44d15eea"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | items | where counted | sort entered | show state, entered | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | show name, latest, last read, measures, health | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sensor > panels > query"
+   ],
+   "page": "part-sensor",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 54: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | show name, latest, last read, measures, health | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | show name, state, keeps, value, how far | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query"
+   ],
+   "page": "part-gap",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 54: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | show name, state, keeps, value, how far | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | definition | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-controller",
+   "today": {
+    "shape": "document",
+    "parts": 2,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | definition | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | definition | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-sampler",
+   "today": {
+    "shape": "document",
+    "parts": 2,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | definition | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | definition | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-valve",
+   "today": {
+    "shape": "document",
+    "parts": 2,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "text"
+    ],
+    "ids": [
+     "\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | definition | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-controller",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "runs",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "id",
+     "started",
+     "ended",
+     "outcome",
+     "did"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "$slice | blocks | runs | show started, ended, outcome, did | as spans",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-sampler",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "runs",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "id",
+     "started",
+     "ended",
+     "outcome",
+     "did"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "$slice | blocks | runs | show started, ended, outcome, did | as spans",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-valve",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "runs",
+    "rows": 4,
+    "total": 4,
+    "columns": [
+     "id",
+     "started",
+     "ended",
+     "outcome",
+     "did"
+    ]
+   },
+   "unstable": [
+    "ids"
+   ],
+   "rewrite": "$slice | blocks | runs | show started, ended, outcome, did | as spans",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, now | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-flow",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "name",
+     "rung",
+     "machine",
+     "now"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, now | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, now | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-process",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "name",
+     "rung",
+     "machine",
+     "now"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, now | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, now | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-stock",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "name",
+     "rung",
+     "machine",
+     "now"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, now | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, now | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-sum",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "name",
+     "rung",
+     "machine",
+     "now"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, now | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, shared as, now | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-controller",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 2: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, shared as, now | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, machine, shared as, now | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query"
+   ],
+   "page": "part-valve",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 2: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, machine, shared as, now | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | show name, rung, now | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sampler > panels > query"
+   ],
+   "page": "part-sampler",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 2: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | show name, rung, now | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query > y"
+   ],
+   "page": "part-flow",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | flows | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query > y"
+   ],
+   "page": "part-process",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | flows | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query > y"
+   ],
+   "page": "part-stock",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | flows | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query > y"
+   ],
+   "page": "part-sum",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | flows | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query > y",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-valve > panels > query > y"
+   ],
+   "page": "part-valve",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | flows | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = flow | show name, rate | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query"
+   ],
+   "page": "part-flow",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 9: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | flows | show name, rate | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = goal | show r | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-gap > panels > query > goal"
+   ],
+   "page": "part-gap",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "r"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | goals | show r | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = goal | show r, y, e, u | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query > y"
+   ],
+   "page": "part-controller",
+   "today": {
+    "shape": "series",
+    "parts": 3
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | goals | show r, y, e, u | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = sensor and failing | show name, failing, last read | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query"
+   ],
+   "page": "part-flow",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "failing",
+     "last read"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | sensors failing | show name, failing, last read | as table",
+   "rules": [
+    "where kind = X -> the plural noun and its qualities"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = sensor and failing | show name, failing, last read | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query"
+   ],
+   "page": "part-process",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "failing",
+     "last read"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | sensors failing | show name, failing, last read | as table",
+   "rules": [
+    "where kind = X -> the plural noun and its qualities"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = sensor and failing | show name, failing, last read | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-flow > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query"
+   ],
+   "page": "part-stock",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "failing",
+     "last read"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | sensors failing | show name, failing, last read | as table",
+   "rules": [
+    "where kind = X -> the plural noun and its qualities"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock or kind = auxiliary | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > y"
+   ],
+   "page": "part-process",
+   "today": {
+    "shape": "series",
+    "parts": 9
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | where kind = stock or kind = auxiliary | as series",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock or kind = auxiliary | show name, level, unit | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query"
+   ],
+   "page": "part-process",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 9: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | where kind = stock or kind = auxiliary | show name, level, unit | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock | as series",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > y"
+   ],
+   "page": "part-stock",
+   "today": {
+    "shape": "series",
+    "parts": 8
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | stocks | as series",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock | items | where counted | sort -entered | first 10 | show state, entered | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > items",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > items"
+   ],
+   "page": "part-process",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 10,
+    "total": 955,
+    "columns": [
+     "id",
+     "state",
+     "entered"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/a33bbef71bd2b042b6056ad1df175be0",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/c3fdef3b713debc69447c87641952017",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/8d3ed655702260229b56e438b132afc3",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/06905667162ef7f5bb07eefb01d89175",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/721804cda78e5369ebca24b52a924778",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/96dbc0ba0699ec121bc558a1f3427b64",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/a7b01d2d1c888efd1f9994ac439f1720"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | stocks | items | where counted | sort -entered | first 10 | show state, entered | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock | items | where counted | sort -entered | first 10 | show state, entered | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-process > panels > query > items",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query > items"
+   ],
+   "page": "part-stock",
+   "today": {
+    "shape": "table",
+    "parts": 8,
+    "of": "items",
+    "rows": 10,
+    "total": 955,
+    "columns": [
+     "id",
+     "state",
+     "entered"
+    ],
+    "ids": [
+     "arn:aws:ecs:eu-west-1:111111111111:task/batch/2a60674155b8ec6e63d1770e4c4b1f66",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/2a087dc6c27e2e6cda60a50d2c88f963",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/87c7932115f783a71b6a6b8cc5bd9f0b",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/a33bbef71bd2b042b6056ad1df175be0",
+     "arn:aws:ecs:eu-west-1:111111111111:task/prod/c3fdef3b713debc69447c87641952017",
+     "arn:aws:ecs:eu-west-1:222222222222:task/staging/8d3ed655702260229b56e438b132afc3",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/06905667162ef7f5bb07eefb01d89175",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/721804cda78e5369ebca24b52a924778",
+     "arn:aws:ecs:us-east-1:222222222222:task/prod/96dbc0ba0699ec121bc558a1f3427b64",
+     "arn:aws:ecs:us-east-1:222222222222:task/staging/a7b01d2d1c888efd1f9994ac439f1720"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | stocks | items | where counted | sort -entered | first 10 | show state, entered | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock | show name, level, unit | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-stock",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 8: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | stocks | show name, level, unit | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = stock | show name, level, unit | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-stock > panels > query",
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-sum > panels > query"
+   ],
+   "page": "part-sum",
+   "today": {
+    "error": "as document draws one row (a part's fields, a definition); these are 8: narrow them first (| where name = '…')"
+   },
+   "unstable": [],
+   "rewrite": "$slice | stocks | show name, level, unit | as document",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
   }
  ]
 }

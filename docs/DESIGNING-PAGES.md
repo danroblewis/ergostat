@@ -206,7 +206,10 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     `group_head`: a heading's words filled from its first row (none: `COLUMN: VALUE`).
   - `join`, `answer` (above); `rows`: the id of the query whose answer is its rows (the others: its caption's head);
     `caption`: words above it, filled from the head query's one row; `key`: the head's column naming the key fields,
-    said first and large; `emphasis`: a column, rows where it is true marked; `flex`: the column cut short with an
+    said first and large; `emphasis`: a column, rows where it is true marked; `cut` (owner, 2026-12-05: approved as an
+    option): `{after: N or a column of the head query's row (its first number: r "≤ 1" is 1), label: words with the
+    head row's {column}s}`, a muted dashed hairline after the first N rows with its words, so a list shows a limit as a
+    chart shows a setpoint (the rows under it are past it; after the last row when they do not reach it); `flex`: the column cut short with an
     ellipsis when the panel is narrow (`'none'`: none is); `empty`; `sortable`, `search`, `page` (B8, section 5).
   - `finished: hide`: a projection's finished items left out until shown ("N finished not shown · show"), its query
     asked with `:finished`; `address: true`: its sort, search, page and finished kept in the page's address (`sort=`,
@@ -755,8 +758,14 @@ it), with *Open as a page* and × in its head. When a click opens what, one test
 1. **A page** (navigate; B1) when you are **going to a thing**: you click its name or its row; it is an object (an id,
    a history); you might come back to it or share it; or it needs more than one panel. **Lists of objects always
    navigate.**
-2. **The side panel** (B3, `on: {click: beside}`) when you ask **what is this part of the diagram**: its kind,
-   definition, loops, links. Code, one per click on a shape; where dialogs on a diagram are opened from.
+2. **The side panel** (B3, `on: {click: beside}`) when you ask **what is this part of the diagram**: since 2026-12-05
+   (the owner: "yes, it should be configurable"), the default dashboard of its **kind of part** (`pages: part-gap`,
+   `part-stock`, `part-flow`, `part-process`, `part-sum`, `part-valve`, `part-controller`, `part-sensor`,
+   `part-sampler`: lib/designs current.json, or the project's own `pages: part-KIND:`), its panels reading `$slice`,
+   the part and what is next to it (blockdiagram.py `part_pages` says which page and slice each node of the Blocks
+   view opens; components/diagram/PartDetail.tsx `opensOf` the Dynamics view's), drawn with `density: compact`
+   (panels packed close, each drawn whole at the panel's width). A part no page answers yet (a system, a collector, a
+   bus, a cloud) keeps the side panel's own code. Where dialogs on a diagram are opened from.
 3. **A dialog** (B3 with a panel) only when **all three** hold: (a) **one panel** of some page answers it; (b) the
    place you are reading **holds state you would lose** and still matters while you look (a diagram's pan, zoom and
    live values; the Query page's result; a long table scrolled to a row); (c) it is **about one value or one part** on

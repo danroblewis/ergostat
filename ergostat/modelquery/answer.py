@@ -608,20 +608,24 @@ def _with_stocks(st: State, parts: set[str]) -> set[str]:
 
 def _counted_states(st: State, k: str) -> list[str]:
     """The states of projection ``k`` the goals selected count now: each goal's stock's (or auxiliary's) sensor's
-    states over ``k``'s items (spec/item_sets ``_stock_set``), from the model alone. A sensor's ``where:`` on fields is
+    states over ``k``'s items (spec/item_sets ``_stock_set``), from the model alone; with no goal selected, each stock
+    selected's own. A sensor's ``where:`` on fields is
     not compiled: its states bound it (said in the notes)."""
     from ..spec.item_sets import _stock_set
     spec, g = st.a.spec, st.g
     goals = list(st.sel.goals) or [g.nodes[x].name for x in st.sel.parts if x in g.nodes and g.nodes[x].kind == "goal"]
+    # (no goal selected: the stocks selected count it, each its sensor's states; a stock's own detail, where kind = stock)
+    held = [("stock", g.nodes[x].name) for x in sorted(st.sel.parts) if not goals and x in g.nodes and g.nodes[x].kind == "stock"]
     out: list[str] = []
-    for name in goals:
-        gl = (spec.goals or {}).get(name) if spec is not None else None
-        got = _stock_set(spec, gl.of.name) if gl is not None and gl.of.kind in ("stock", "auxiliary") else None
+    for name, of in [*((n, None) for n in goals), *((n, k) for k, n in held)]:
+        gl = (spec.goals or {}).get(name) if spec is not None and of is None else None
+        stock = name if of is not None else gl.of.name if gl is not None and gl.of.kind in ("stock", "auxiliary") else None
+        got = _stock_set(spec, stock) if stock is not None else None
         if got is None or got[1] != k:
             continue
         out += [x for x in got[2] if x not in out]
         if got[3]:
-            st.a.note(f"counted: {gl.of.name}'s sensor counts only items whose fields match its where:, and counted "
+            st.a.note(f"counted: {stock}'s sensor counts only items whose fields match its where:, and counted "
                       "says its states alone")
     return out
 

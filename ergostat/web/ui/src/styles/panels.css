@@ -455,3 +455,21 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .spark-last { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table-narrow { margin: var(--sp-0) 0 0; }
 .panel:has(.panel-table > [data-fit=tiny]) .table-controls { display: none; }   /* a table drawn as its count: no search or pages */
+
+/* a part's detail (PartDetail.tsx PartDashboard): its kind of part's dashboard in the side panel, one column. With
+   `density: compact` (the owner, 2026-12-05: "less margin/padding to be packed together more") its panels close up:
+   no grid gaps, the head's padding halved, a chart as tall as it needs, a hairline between panels as everywhere */
+.part-page { display: flex; flex-direction: column; gap: var(--sp-3); }
+.part-page.dash-compact { gap: var(--sp-1); }
+.part-page .panel { height: auto; align-self: stretch; }   /* (a document's start alignment: its width 0 in a column) */
+.part-page .panel:not(.panel-fit) { height: var(--panel-h); }
+.part-page.dash-compact .panel { --panel-h: calc(var(--sp-7) * 4.5); }
+.part-page.dash-compact .panel-head { padding: 2px 0; }
+.part-page.dash-compact .panel-body { padding: 0; }
+.part-page.dash-compact .general-table td, .part-page.dash-compact .general-table th { padding-top: 2px; padding-bottom: 2px; }
+
+/* C1 `cut`: a limit drawn in a list as a chart draws a setpoint, a muted dashed hairline with its words; the rows
+   under it are past it */
+.general-table tr.table-cut td { padding: 0; border: 0; border-top: var(--hair) dashed var(--muted); height: 0; }
+.general-table tr.table-cut .table-cut-words { display: block; padding: 0 0 2px; color: var(--muted); font-size: var(--text-sm);
+  text-align: right; }

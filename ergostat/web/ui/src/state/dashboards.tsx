@@ -47,7 +47,8 @@ const Ctx = createContext<Known>({ list: undefined, projections: undefined, tabl
 /** The project's pages as the page draws a default: its title, panels (as declared, rows holding theirs), variables. */
 const pagesOf = (raw: Record<string, any>): ProjectPages => Object.fromEntries(Object.entries(raw).map(([k, d]) =>
   [k, { title: d?.title || "", panels: Array.isArray(d?.panels) ? d.panels : [],
-    ...(d?.variables && Object.keys(d.variables).length ? { variables: d.variables } : {}) }]));
+    ...(d?.variables && Object.keys(d.variables).length ? { variables: d.variables } : {}),
+    ...(d?.density === "compact" ? { density: "compact" as const } : {}) }]));
 
 export function DashboardsProvider({ children }: { children: ReactNode }) {
   const { data, error, refresh } = useApi<Routes>("routes", {}, { every: 15000, window: false });

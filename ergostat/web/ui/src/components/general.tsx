@@ -510,8 +510,11 @@ function useFlexRoom() {
  *  (`flex`, else the widest words) cut short with an ellipsis when the panel is narrow, its full words on hover; a
  *  table still wider than its panel scrolls in its own box. `group`: the rows under their groups' headings, each
  *  heading folding its rows when clicked (B6). */
-export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex, group, ctx }: {
+export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex, group, ctx, cut }: {
   columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
+  /** C1 `cut`: a hairline rule after the first `after` rows, with its words (a limit, as a chart's setpoint dash): the
+   *  rows under it are past it; after the last row when they do not reach it (the room left) */
+  cut?: { after: number; label: string } | null;
   sort?: string | null; onSort?: (column: string) => void;
   /** the column that is cut short (C1 `flex`; "none": none) */
   flex?: string | null; group?: Grouping; ctx?: CellContext;
@@ -587,7 +590,12 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
             {perUnit(c) && <span className="muted small" data-scales="unit" title="Its rows share a scale with the rows of their unit">, a scale a unit</span>}
           </th>
         ))}</tr></thead>
-        <tbody>{by.length ? groups(rows, 0, "") : rows.map((r, i) => row(r, i))}</tbody>
+        <tbody>{by.length ? groups(rows, 0, "") : rows.flatMap((r, i) => [
+          ...(cut && i === cut.after ? [<tr key="cut" className="table-cut" data-cut={cut.after}>
+            <td colSpan={cols.length}><span className="table-cut-words">{cut.label}</span></td></tr>] : []),
+          row(r, i)])}
+          {cut && !by.length && cut.after >= rows.length && <tr key="cut" className="table-cut" data-cut={cut.after}>
+            <td colSpan={cols.length}><span className="table-cut-words">{cut.label}</span></td></tr>}</tbody>
       </table>
     </div>
   );

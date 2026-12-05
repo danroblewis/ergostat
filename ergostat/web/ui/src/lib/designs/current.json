@@ -2148,7 +2148,6 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "a chat with the session it runs in (of many: the one that took its latest turn): the newest at the bottom; what you send shows at once, waiting for its answer, and the answer comes in under it (no session running: the one that ran last is taken up again, none yet: one is opened)",
      "query": [
       {
        "id": "transcript",
@@ -5566,6 +5565,904 @@
       "empty": "Nothing to focus on."
      },
      "why": "the parts kept, each with why: named, on its loops, feeding or draining it, a goal on it"
+    }
+   ]
+  },
+  "part-gap": {
+   "title": "A goal's gap",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | show name, state, keeps, value, how far | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Gap of the goal",
+      "name": "name",
+      "columns": [
+       {
+        "name": "state",
+        "title": ""
+       },
+       {
+        "name": "value",
+        "title": "now",
+        "format": "number"
+       },
+       {
+        "name": "how far",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "level",
+     "name": "Against its desired level",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | show r, y | as series"
+      }
+     ],
+     "draw": {
+      "mode": "response",
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "kind": "table",
+     "id": "objects",
+     "name": "Its objects now",
+     "size": "full",
+     "fit": true,
+     "query": [
+      {
+       "id": "items",
+       "model": "$slice | items | where counted | sort entered | show state, entered | as table"
+      },
+      {
+       "id": "goal",
+       "model": "$slice | where kind = goal | show r | as table"
+      }
+     ],
+     "draw": {
+      "rows": "items",
+      "columns": [
+       {
+        "name": "id",
+        "title": "object",
+        "format": "link",
+        "to": "item"
+       },
+       "state",
+       {
+        "name": "entered",
+        "title": "in it",
+        "format": "ago"
+       }
+      ],
+      "empty": "None in it now.",
+      "cut": {
+       "after": "r",
+       "label": "{r} desired"
+      }
+     }
+    },
+    {
+     "id": "loop",
+     "name": "Its loop",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | as control"
+     },
+     "draw": {
+      "layout": "row",
+      "values": "live"
+     }
+    },
+    {
+     "kind": "document",
+     "id": "notes",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | definition | as document"
+     },
+     "draw": {
+      "fold": "Notes: the goal as written"
+     }
+    }
+   ]
+  },
+  "part-stock": {
+   "title": "A stock",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = stock | show name, level, unit | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Stock",
+      "name": "name",
+      "columns": [
+       {
+        "name": "level",
+        "title": "",
+        "format": "number"
+       },
+       {
+        "name": "unit",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "unmeasured",
+     "name": "Unmeasured",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = sensor and failing | show name, failing, last read | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "sensor"
+       },
+       {
+        "name": "failing",
+        "title": "",
+        "off": "failing"
+       },
+       {
+        "name": "last read",
+        "title": "last read",
+        "format": "ago",
+        "none": "never"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "level",
+     "name": "Its level",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = stock | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "flows",
+     "name": "Its flows",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = flow | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "id": "movers",
+     "name": "What moves it",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, now | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "machine",
+        "title": "agent",
+        "none": ""
+       },
+       {
+        "name": "now",
+        "none": ""
+       }
+      ],
+      "flex": "now",
+      "empty": "No block of ours moves it: the world does."
+     }
+    },
+    {
+     "kind": "table",
+     "id": "objects",
+     "name": "Its objects now",
+     "size": "full",
+     "fit": true,
+     "query": [
+      {
+       "id": "items",
+       "model": "$slice | where kind = stock | items | where counted | sort -entered | first 10 | show state, entered | as table"
+      }
+     ],
+     "draw": {
+      "rows": "items",
+      "columns": [
+       {
+        "name": "id",
+        "title": "object",
+        "format": "link",
+        "to": "item"
+       },
+       "state",
+       {
+        "name": "entered",
+        "title": "in it",
+        "format": "ago"
+       }
+      ],
+      "empty": "None in it now."
+     }
+    }
+   ]
+  },
+  "part-process": {
+   "title": "A process",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = stock or kind = auxiliary | show name, level, unit | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Process, the world's: nothing fills it",
+      "name": "name",
+      "columns": [
+       {
+        "name": "level",
+        "title": "",
+        "format": "number"
+       },
+       {
+        "name": "unit",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "id": "unmeasured",
+     "name": "Unmeasured",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = sensor and failing | show name, failing, last read | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "sensor"
+       },
+       {
+        "name": "failing",
+        "title": "",
+        "off": "failing"
+       },
+       {
+        "name": "last read",
+        "title": "last read",
+        "format": "ago",
+        "none": "never"
+       }
+      ]
+     }
+    },
+    {
+     "id": "movers",
+     "name": "What moves it",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, now | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "machine",
+        "title": "agent",
+        "none": ""
+       },
+       {
+        "name": "now",
+        "none": ""
+       }
+      ],
+      "flex": "now",
+      "empty": "No block of ours moves it: the world does."
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "level",
+     "name": "Its output y",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = stock or kind = auxiliary | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "flows",
+     "name": "Its inputs u and d",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = flow | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "kind": "table",
+     "id": "objects",
+     "name": "Its objects now",
+     "size": "full",
+     "fit": true,
+     "query": [
+      {
+       "id": "items",
+       "model": "$slice | where kind = stock | items | where counted | sort -entered | first 10 | show state, entered | as table"
+      }
+     ],
+     "draw": {
+      "rows": "items",
+      "columns": [
+       {
+        "name": "id",
+        "title": "object",
+        "format": "link",
+        "to": "item"
+       },
+       "state",
+       {
+        "name": "entered",
+        "title": "in it",
+        "format": "ago"
+       }
+      ],
+      "empty": "None in it now."
+     }
+    }
+   ]
+  },
+  "part-sum": {
+   "title": "A stock's sum",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = stock | show name, level, unit | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Σ, the net flow into",
+      "name": "name",
+      "columns": [
+       {
+        "name": "level",
+        "title": "",
+        "format": "number"
+       },
+       {
+        "name": "unit",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "flows",
+     "name": "In less out",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = flow | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "id": "movers",
+     "name": "What moves it",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, now | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "machine",
+        "title": "agent",
+        "none": ""
+       },
+       {
+        "name": "now",
+        "none": ""
+       }
+      ],
+      "flex": "now",
+      "empty": "No block of ours moves it: the world does."
+     }
+    }
+   ]
+  },
+  "part-flow": {
+   "title": "A flow",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = flow | show name, rate | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Flow",
+      "name": "name",
+      "columns": [
+       {
+        "name": "rate",
+        "title": "",
+        "format": "number",
+        "unit": "/h"
+       }
+      ]
+     }
+    },
+    {
+     "id": "unmeasured",
+     "name": "Unmeasured",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = sensor and failing | show name, failing, last read | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "sensor"
+       },
+       {
+        "name": "failing",
+        "title": "",
+        "off": "failing"
+       },
+       {
+        "name": "last read",
+        "title": "last read",
+        "format": "ago",
+        "none": "never"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "rate",
+     "name": "Its rate",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = flow | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "id": "movers",
+     "name": "What moves it",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, now | as table"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "machine",
+        "title": "agent",
+        "none": ""
+       },
+       {
+        "name": "now",
+        "none": ""
+       }
+      ],
+      "flex": "now",
+      "empty": "No valve of ours: the world sets it, a disturbance."
+     }
+    }
+   ]
+  },
+  "part-valve": {
+   "title": "A valve",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, shared as, now | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Valve, {rung}",
+      "name": "name",
+      "columns": [
+       {
+        "name": "machine",
+        "title": "agent"
+       },
+       {
+        "name": "shared as",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "moves",
+     "name": "What it moves",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = flow | as series"
+      }
+     ],
+     "draw": {
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "id": "runs",
+     "name": "Its runs",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans"
+     },
+     "draw": {
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "hover": "{did}",
+      "emphasis": "failed",
+      "empty": "No runs in the window."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "notes",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | definition | as document"
+     },
+     "draw": {
+      "fold": "Notes: the block as written"
+     }
+    }
+   ]
+  },
+  "part-controller": {
+   "title": "A controller",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, machine, shared as, now | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Controller, {rung}",
+      "name": "name",
+      "columns": [
+       {
+        "name": "machine",
+        "title": "agent"
+       },
+       {
+        "name": "shared as",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "acts",
+     "name": "What it saw, what it did",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | where kind = goal | show r, y, e, u | as series"
+      }
+     ],
+     "draw": {
+      "mode": "response",
+      "empty": "No readings in the window yet."
+     }
+    },
+    {
+     "id": "runs",
+     "name": "Its runs",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans"
+     },
+     "draw": {
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "hover": "{did}",
+      "emphasis": "failed",
+      "empty": "No runs in the window."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "notes",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | definition | as document"
+     },
+     "draw": {
+      "fold": "Notes: the block as written"
+     }
+    }
+   ]
+  },
+  "part-sensor": {
+   "title": "A sensor",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | show name, latest, last read, measures, health | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Sensor",
+      "name": "name",
+      "columns": [
+       {
+        "name": "latest",
+        "title": "",
+        "format": "number"
+       },
+       {
+        "name": "last read",
+        "title": "read",
+        "format": "ago"
+       },
+       {
+        "name": "health",
+        "title": ""
+       }
+      ]
+     }
+    },
+    {
+     "kind": "time-chart",
+     "id": "readings",
+     "name": "Its readings",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": [
+      {
+       "id": "y",
+       "model": "$slice | as series"
+      }
+     ],
+     "draw": {
+      "style": "points",
+      "empty": "No readings in the window yet."
+     }
+    }
+   ]
+  },
+  "part-sampler": {
+   "title": "A trigger",
+   "density": "compact",
+   "panels": [
+    {
+     "kind": "document",
+     "id": "head",
+     "size": "full",
+     "fit": true,
+     "query": {
+      "model": "$slice | where kind = block | show name, rung, now | as document"
+     },
+     "draw": {
+      "format": "fields",
+      "heading": 2,
+      "kind": "Trigger of",
+      "name": "name",
+      "columns": []
+     }
+    },
+    {
+     "id": "runs",
+     "name": "The runs it started",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | runs | show started, ended, outcome, did | as spans"
+     },
+     "draw": {
+      "start": "started",
+      "end": "ended",
+      "label": "outcome",
+      "hover": "{did}",
+      "emphasis": "failed",
+      "empty": "No runs in the window."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "notes",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "query": {
+      "model": "$slice | where kind = block | definition | as document"
+     },
+     "draw": {
+      "fold": "Notes: what starts it (on:), as written"
+     }
     }
    ]
   }

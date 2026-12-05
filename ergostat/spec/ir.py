@@ -1822,6 +1822,7 @@ class Dashboard:
     role: str | None = None        # of a projection's own: "list" (at /P) or "show" (each of its items, /P/REST)
     variables: dict = field(default_factory=dict)   # NAME → {values, default, title}: its variables (dashboards.py)
     rows: list[Row] = field(default_factory=list)    # its rows, in order; each panel's ``row`` an index of them
+    density: str | None = None     # compact: its panels packed close (a part's detail); None: a page's spacing
 
 
 @dataclass

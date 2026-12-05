@@ -413,7 +413,26 @@ def dynamics(g: dict, model) -> dict:
     tags = labels(causal)
     for c in causal:
         c["label"] = tags[c["name"]]
+    if spec is not None:
+        opens(spec, nodes)
     return finish({**g, "kind": "dynamics", "nodes": nodes, "edges": edges, "causalLoops": causal})
+
+
+def opens(spec, nodes: list[dict]) -> None:
+    """What a click on a stock, a flow or a goal's gap or desired level opens (blockdiagram.py ``part_pages``): its kind
+    of part's default dashboard and the slice its panels read. One inferred or found (not declared) opens the side
+    panel's own."""
+    from .blockdiagram import part_slice
+    for n in nodes:
+        kind, _, rest = str(n.get("id", "")).partition(":")
+        if n.get("discovery") or n.get("inferred"):
+            continue
+        if kind in ("gap", "desired") and n.get("goal") in spec.goals:
+            n["opens"] = {"page": "part-gap", "slice": f"all | goal {n['goal']}", "part": f"goal.{n['goal']}"}
+        elif kind == "stock" and rest in spec.stocks:
+            n["opens"] = {"page": "part-stock", "slice": part_slice(spec, f"stock.{rest}"), "part": f"stock.{rest}"}
+        elif kind == "flow" and rest in spec.flows:
+            n["opens"] = {"page": "part-flow", "slice": part_slice(spec, f"flow.{rest}"), "part": f"flow.{rest}"}
 
 
 def seeking(spec, causal: list[dict]) -> dict[str, str]:

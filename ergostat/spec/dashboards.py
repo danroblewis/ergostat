@@ -51,10 +51,14 @@ ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "it
 # the project's own default pages (``pages:``, the main file only): one per page of ergostat's (the page's lib/pages.ts
 # `PageName`), drawn in every system over the chosen design's, under any dashboard the model names for one system or
 # one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
+PART_KINDS = ("gap", "stock", "flow", "process", "sum", "valve", "controller", "sensor", "sampler")
 PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox": (),
               "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
-              "session": ("item",), "since": (), "progress": (), "forecast": (), "focus": ()}   # (the perspectives)
-OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
+              "session": ("item",), "since": (), "progress": (), "forecast": (), "focus": (),   # (the perspectives)
+              # a part's detail, what a click on a part of a diagram opens (owner, 2026-12-05): a default dashboard per
+              # kind of part, its panels reading $slice, the part and what is next to it (blockdiagram.py part_pages)
+              **{f"part-{k}": () for k in PART_KINDS}}
+OWN_KEYS = {"title", "description", "window", "panels", "variables", "density"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
 PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views",
               "why"}   # fit: as tall
@@ -163,6 +167,9 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
         "emphasis": ("text", "a column: rows where it is true are marked"),
+        "cut": ("data", "a hairline rule after the first N rows, with its words, so a list shows a limit as a chart shows "
+                        "a setpoint (the rows under it are past it): {after: N, or a column of the head query's row "
+                        "(its first number: r ≤ 1 is 1), label: words, {column}s of the head row}"),
         "flex": ("text", "the column cut short with an ellipsis when the panel is narrow, its full words on hover (none: "
                          "the one of the longest words; 'none': no column is cut); every column is on one line"),
         "empty": ("text", "the words when there are no rows"),
@@ -1304,6 +1311,12 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
         c.err(f"{what}.panels: {count} panels; at most {MOST}", m.at("panels"), "bad-dashboard")
         panels = []
     d = Dashboard(name, str(m.get("title") or ""), str(m.get("description") or ""), window, where=w)
+    if m.get("density") is not None:                 # (compact: its panels packed close, as a part's detail draws them)
+        if m.get("density") != "compact":
+            c.err(f"{what}.density: compact (its panels packed close, less margin and padding), or left out",
+                  m.at("density") or w, "bad-dashboard")
+        else:
+            d.density = "compact"
     d.variables = _variables(c, m, what, binds)
     for i, x in enumerate(panels):
         if _is_row(x):
@@ -2468,7 +2481,7 @@ def plain(d: Dashboard) -> dict:
     """A dashboard as the API and the snapshot carry it: what was declared, in the declaration's own words."""
     return {"name": d.name, "title": d.title, "description": d.description, "window": d.window, "system": d.system,
             "nav": d.nav, "page": d.page, "projection": d.projection, "role": d.role, "declared": True,
-            "variables": d.variables, "panels": plain_panels(d)}
+            "variables": d.variables, **({"density": d.density} if d.density else {}), "panels": plain_panels(d)}
 
 
 def page_words(e: dict, address: dict) -> dict:

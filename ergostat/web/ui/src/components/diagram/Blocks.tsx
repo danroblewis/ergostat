@@ -206,6 +206,8 @@ function BlockBody({ n, w, h, val, zoom = 1 }: { n: any; w: number; h: number; v
       <g data-mark={n.mark.key} data-source={n.mark.source}>
         <rect className="hit bd-line bd-fill" width={w} height={h} />
         <Switch x={w / 2 - 18} y={h / 2 - 2} label={n.mark.T} impulses={n.mark.impulses} />
+        {/* an event's sampler named by what it samples ("on issue.reported"); a level's says it under its switch */}
+        {n.mark.impulses && <text x={0} y={-5} className="bd-note bd-sampler-name" data-sampler-name="">{n.label}</text>}
       </g>
     );
   }

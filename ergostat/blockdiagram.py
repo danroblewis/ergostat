@@ -584,10 +584,11 @@ class _Diagram:
                 kind, what = ("send-on-delta" if lv.by is not None else "level-crossing"), f"{lv.of.kind} {lv.of.name}"
             else:
                 label = "event" if t.goal is None else "miss"
+                name = f"on {' or '.join(t.events)}" if t.goal is None else f"on a miss of {t.goal}"
                 law = f"x_k at each {' or '.join(t.events) if t.goal is None else 'miss of ' + t.goal} event"
                 kind, what = "event", ("the record" if t.goal is None else f"goal {t.goal}")
             beat = f"; at most {span(lv.at_most)} apart (its heartbeat)" if lv is not None and lv.at_most else ""
-            self.node(sid, kind="block", role="sampler", system=system, label=label, loops=[],
+            self.node(sid, kind="block", role="sampler", system=system, label=label if lv is not None else name, loops=[],
                       fn={"name": label, "kind": f"event-based sampler ({kind})", "linear": False},
                       says=f"an event-based sampler: {n} runs {trigger_words(self.s, b)}. It samples {what} when it "
                            f"moves, not on a clock{beat}. Not linear: left out of the loop's margins.",
@@ -1429,6 +1430,66 @@ class _Diagram:
                         self.nodes[nid]["loops"].append(g)
 
 
+    # -- what a click on each part opens (owner, 2026-12-05: "I would like this level of introspection for all of the
+    # blocks in the control diagram"; then: a part's detail is a default dashboard per kind of part, configurable)
+
+    def part_pages(self) -> None:
+        """Each node names the default dashboard its click opens (``opens``: ``page``, a ``part-KIND`` of the page
+        designs; ``slice``, the model query its panels read as ``$slice``; ``part``, the part it stands for): a block's (a
+        controller's or a valve's), its trigger's or sampler's (a sampler, a dead time, a hold, a dead band), a
+        process's (the stock or auxiliary itself), a stock's sum (its net flow), a goal's comparison or setpoint (its
+        gap), an output (its stock), a disturbance (its flow), a sensor's. A node with none (a system, a collector, a
+        bus) keeps the side panel's own."""
+        for nid, n in self.nodes.items():
+            kind, _, rest = nid.partition(":")
+            got = self._part_page(kind, rest, n)
+            if got:
+                n["opens"] = {"page": got[0], "slice": got[1], "part": got[2]}
+
+    def _part_page(self, kind: str, rest: str, n: dict) -> tuple[str, str, str] | None:
+        s = self.s
+        if kind == "blk" and rest in s.blocks:
+            ref = f"block.{rest}"
+            return ("part-controller" if n.get("role") == "controller" else "part-valve"), part_slice(s, ref), ref
+        if kind in ("evs", "smp", "dly", "zoh", "dz"):
+            b = rest.split(":", 1)[0]
+            return ("part-sampler", part_slice(s, f"block.{b}"), f"block.{b}") if b in s.blocks else None
+        if kind in ("proc", "gen") and rest.split(".", 1)[0] in ("stock", "auxiliary", "flow"):
+            return "part-process", part_slice(s, rest), rest
+        if kind == "psum" and rest.startswith("stock."):
+            return "part-sum", part_slice(s, rest), rest
+        if kind in ("sum", "ref") and rest in s.goals:
+            return "part-gap", f"all | goal {rest}", f"goal.{rest}"
+        if kind == "out":
+            return ("part-stock" if rest.startswith("stock.") else "part-process"), part_slice(s, rest), rest
+        if kind == "dist" and rest.startswith("flow."):
+            return "part-flow", part_slice(s, rest), rest
+        if kind == "sen":
+            k, _, nm = rest.partition(".")
+            t = s.measured(k).get(nm)
+            xs = [x for x in (t.sensors.values() if t else []) if x.measured or x.manual]
+            return ("part-sensor", f"all | where id = sensor.{nm}.{xs[0].name}", rest) if xs else None
+        return None
+
+
+def part_slice(spec: Spec, ref: str) -> str:
+    """The model query a part's detail reads as ``$slice`` (its page's panels narrow it by kind): the part and exactly
+    what is next to it. A stock: itself, its flows, the blocks whose valves move them, its sensors and the goals on it.
+    A flow or an auxiliary: itself, the blocks that move or set it, its sensors, the goals on it. A block: what is
+    around it (its valves, their flows, its goals, their sensors: ``around block.B within 0``)."""
+    kind, _, name = ref.partition(".")
+    if kind == "block":
+        return f"all | around {ref} within 0"
+    flows = [f.name for f in spec.flows_of(name)] if kind == "stock" else [name] if kind == "flow" else []
+    ids = [ref, *(f"flow.{f}" for f in flows if f"flow.{f}" != ref)]
+    ids += [f"block.{b}" for b, blk in spec.blocks.items()
+            if any(f"{t.kind}.{t.name}" in ({f"flow.{f}" for f in flows} | {ref}) for t in blk.targets())]
+    t = spec.measured(kind).get(name)
+    ids += [f"sensor.{name}.{x.name}" for x in (t.sensors.values() if t else []) if x.measured or x.manual]
+    ids += [f"goal.{g.name}" for g in spec.goals.values() if g.of.kind == kind and g.of.name == name]
+    return "all | where " + " or ".join(f"id = {i}" for i in dict.fromkeys(ids))
+
+
 OPS = {"<=": "≤", ">=": "≥", "==": "=", "<": "<", ">": ">"}
 PAST = {"<=": ">", "<": "≥", ">=": "<", ">": "≤", "==": "≠"}       # where a one-sided goal is off
 
@@ -1945,6 +2006,7 @@ def diagram(model, snap: dict | None = None, open_: set[str] | None = None, focu
     identified(d)
     from .marks import parts as marked_parts
     marked_parts(d)                    # the marks of the parts that are not blocks: processes, sensors, samplers, holds
+    d.part_pages()                     # what a click on each part opens: its kind of part's default dashboard
     keep = None
     if parts is not None:              # chosen from the model alone: a goal never read yet is touched like any other
         goals = {g for g in spec.goals if loop_parts(spec, g) & parts}

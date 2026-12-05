@@ -155,7 +155,9 @@ def test_the_schema_knows_the_pages_and_the_designs_check_knows():
     assert s["pages"]["propertyNames"]["anyOf"][0]["enum"] == list(PAGE_KINDS)
     assert s["page-design"]["enum"] == list(DESIGNS)
     said = (Path(__file__).resolve().parent.parent / "ergostat/web/ui/src/lib/pages.ts").read_text()
-    assert set(PAGE_KINDS) == set(re.findall(r'"([a-z]+)"', said.split("export type PageName =")[1].split(";")[0]))
+    parts = re.findall(r'"([a-z]+)"', said.split("export const PART_KINDS =")[1].split(";")[0])   # (part-KIND: a part's detail)
+    assert set(PAGE_KINDS) == set(re.findall(r'"([a-z]+)"', said.split("export type PageName =")[1].split(";")[0])) | {
+        f"part-{k}" for k in parts}
 
 
 def test_every_designs_pages_pass_check_as_the_projects_own(tmp_path):

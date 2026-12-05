@@ -324,6 +324,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
             })()}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
+                cut={cutOf(c.draw.cut, h)}
                 empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
                 ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
@@ -1088,3 +1089,14 @@ export const GENERAL: Record<string, PanelKind> = {
   heatmap: { label: "Heatmap", needs: "query", Frame: FamilyFrame },
   candlestick: { label: "Candlestick", needs: "query", Frame: FamilyFrame },
 };
+
+/** C1 `cut` (`{after: N or a column of the head query's row, label}`): where its rule goes, the column's first number
+ *  (r "≤ 1": 1), and its words filled from the head row; none when it has no number to say (a goal not read yet). */
+function cutOf(cut: any, head: Row): { after: number; label: string } | null {
+  if (!cut || typeof cut !== "object") return null;
+  const v = typeof cut.after === "number" ? cut.after : head[String(cut.after)];
+  const m = typeof v === "number" ? [String(v)] : /-?\d+(?:\.\d+)?/.exec(String(v ?? ""));
+  const n = m ? Math.floor(Number(m[0])) : NaN;
+  if (!Number.isFinite(n) || n < 0) return null;
+  return { after: n, label: cut.label ? fill(String(cut.label), head) || "" : "" };
+}
