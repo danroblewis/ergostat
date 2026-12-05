@@ -10352,6 +10352,34 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > session > panels > query"
+   ],
+   "page": "session",
+   "today": {
+    "shape": "table",
+    "parts": 1,
+    "of": "items",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "state",
+     "summary",
+     "asked"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | projection ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection ergostat.loop-design | items | show id, name, goal, step, said, by, rung, verdict | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.loop-design > panels > query"
