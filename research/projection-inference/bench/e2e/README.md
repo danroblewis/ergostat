@@ -886,3 +886,99 @@ decisions"). The one loop proposed (at 89) is scored as asg-replacement by the b
 held-out decisions). incident-response is found at 27 but unexpressed: "it acts through no flow the projections hold".
 The oracle's minutes are what the decisions allow; today's stages (stocks, setpoints, the judge on the error, round
 10B's list) are what stand between them and a written loop.
+
+## Round 10D: the time the pipeline wastes on aws (2026-12-05, against main at 475db0ff5, the host, replays)
+
+What an aws replay spends its CPU on, and the repeated work taken out of it. AI off; each
+run its own home and its own VictoriaMetrics on a free port; aws-sim's batch recording at 120 minutes, the farm's 60,
+the workqueue's 1,200; other agents' replays shared the host.
+
+**The profile** (main, 120 minutes: each process's own CPU from a `sitecustomize` hook, cProfile on every block run,
+and one structure-finder pass on round 9's end state profiled again offline):
+
+| where | CPU s (of about 2,000) | what |
+|---|---:|---|
+| the structure finder | 796 (40%) | 29 passes; each reads every event so far, so a pass grows with the record (0.7 s at minute 1, 86 s at 120) |
+| ... the joint search | 413 | about 9 builds a pass (stage 1's layers on a projection set) |
+| ... the rest of a pass | 383 | `realise` twice: the model over all the events, then `keep_loops`'s base made again from nothing in a context of its own (the same events and, mostly, the same projections: the same build done twice) |
+| the engine's own process | about 320 | sensors, folds, the judge |
+| the key finder | 250 | 91 runs, each the key search over the whole sample |
+| the candidate writer | 175 | 440 runs, 396 of them doing nothing: started every minute while each validated candidate waited for the judge's verdict |
+| the drift checker | 95 | 125 runs |
+| the rest | about 300 | the profiler, validator, change pipeline, candidate finder, the daemons; a process's start and model load is 0.2 to 0.3 s of every one of the 1,140 runs |
+
+Inside a build the time is the gauges' forward selection (`structure.gauged`, `_select`: least squares over every
+candidate term, in pure Python), the readings against every stock at every delay (`Series.at`, a call a sample), the
+loops' sensor fits (`_fit_sensor`, `_sample` a call a decision) and `handed_values` (a `Held`, a sort, made for every
+pair of series).
+
+**The fixes.** N, the structure finder's repeated work, the same numbers:
+
+1. **One context for every realisation of a pass** (`search.final_context`): `improve`'s model, `keep_loops`'s base and
+   its tries share one context, so a projection set is built once and the gauges' selections are shared.
+2. **dyninfer's numerics without their per-call cost**: `stats.fit` by columns (each entry the same products added in
+   the same order as the row loop), `sse`, `predict` and `corr` with `map`; `Series.at_all`, `Held.at_all` and
+   `_Term.steps` read a sorted series in one sweep; a loop's sensor read in one sweep (`_samples`); each `Held` of
+   `handed_values` made once.
+
+R and W, work done again for nothing outside the structure finder:
+
+3. **R, a refused edit not made again on the same model** (`improve.submit`): a change whose very edit was refused on
+   this very version of the model because the model it leaves does not compile is turned away with that refusal, and
+   no change is recorded. The instance redraft (it drops the states `instance-pending`'s sensor reads) is refused 13
+   times a run, 10 of them the same edit on the same model.
+4. **W, the candidate writer started only when it has something to do** (`candidates-to-write` in modelling3's
+   template: the validated candidates not proposed yet, or whose change the judge has decided; `candidates-placed`
+   reads it, so waiting for the judge's verdict is not the goal off): 42 writer runs a run where main makes 440.
+
+N is equal (`==`, not close) to the old code on 20,000 random fits, sums of squares and correlations; the same pass on
+round 9's end state gives the same drafts, bits and summary, in 49 s where it took 94.5; the dyn bench, the search on
+dyn-tuning and modelling2 on tuning give the same numbers line for line (the search's us/ev 2,693, now 2,477). R and W
+decide nothing: R gives the refusal the check would give, W skips runs that change nothing. The farm and the workqueue
+make the same changes at the same minutes with each code.
+
+| run | code | wall s | CPU s / sim h | structure finder s | block runs / sim h | writer runs | changes made | refused | failed | pod-ip, instance stocks written | projections written, the last | loops |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| aws-base1 | main | 1961 | 990 | 796 | 569 | 440 | 51 | 18 | 3 | 21.0, 48.0 | 15, at 109.8 | 0/9 |
+| aws-base2 | main | 2014 | 1020 | 810 | 570 | 439 | 51 | 18 | 3 | 21.0, 48.0 | 15, at 109.8 | 0/9 |
+| aws-baseS | main, `--serial` | 1690 | 859 | 740 | 451 | 213 | 27 | 1 | 3 | 21.0, 48.0 | 12, at 68.1 | 0/9 |
+| aws-baseS2 | main, `--serial` | 1799 | 912 | 755 | 509 | 332 | 48 | 19 | 3 | 21.0, 48.1 | 15, at 79.7 | 0/9 |
+| aws-vNS | N, `--serial` | 1627 | 827 | 468 | 568 | 440 | 51 | 18 | 3 | 21.0, 48.0 | 15, at 109.8 | 0/9 |
+| aws-vNa | N | 1466 | 753 | 447 | 511 | 333 | 48 | 19 | 3 | 21.0, 48.1 | 15, at 79.3 | 0/9 |
+| aws-v3a | N + R + W | 1491 | 757 | 514 | 367 | 42 | 36 | 7 | 2 | 21.0, 48.1 | 14, at 80.3 | 0/9 |
+| aws-v3b | N + R + W | 1581 | 804 | 528 | 445 | 44 | 40 | 6 | 2 | 21.0, 48.0 | 14, at 105.8 | 0/9 |
+| aws-v3S | N + R + W, `--serial` | 1460 | 741 | 504 | 369 | 42 | 36 | 7 | 2 | 21.0, 48.1 | 14, at 80.3 | 0/9 |
+| farm-base, v2, v3 | main, N + R, N + R + W | 97, 94, 95 | 96, 99, 100 | | | | 5, 5, 5 | 0 | 0 | loop written at 39.1 in each | | PASS |
+| wq-base, v2, v3 | main, N + R, N + R + W | 1238, 1234, 1294 | 60, 60, 62 | | | | 10, 10, 10 | 0 | 0 | loop written at 931 in each | | PASS |
+
+N + R + W against main: 20 to 25% less CPU and wall time, a third fewer block runs, a third the refusals (6 or 7, the
+instance redraft's distinct edits), one failed change fewer, and the same milestones (pod-ip's stocks at 21, the
+instance stocks at 48, the records change at 21.1, 0/9 loops).
+
+**Same decisions?** Call for call, yes (above). Run for run on aws it cannot be shown, for main too: a replay's changes
+follow the order its child processes finish in and when `dynamics-due` fires (it counts the record's growth in all of
+its events, ergostat's own included, about 40% of aws's record), so main's own runs take different paths: 51, 51, 27
+and 48 changes in four runs, two of them with `--serial`. N takes main's paths, change for change: run serially it
+makes aws-base1's 51 changes (two of them 0.2 to 0.6 minutes apart, as main's two parallel runs differ), run in
+parallel aws-baseS2's 48 (two of them 0.3 and 0.4 minutes earlier). R and W take events out of the record, so
+`dynamics-due` fires at other minutes and the run takes another of main's paths: its first changes are those of
+aws-baseS2 (the target projection made at 6.3, resource-version removed at 27), and from minute 50 on some changes come
+earlier and some later than in aws-base1 (the pod-5 merge at 80 against 95, the pod-5 versions at 66 against 63, the
+resources merge passed at 69 where aws-base1 failed it, made half a minute later). N + R + W is the more repeatable:
+its parallel and serial runs make the same 36 changes at the same minutes but two (0.1 apart).
+
+**Nothing is found sooner on the record's clock** from the CPU taken out: the replay's clock stands still while a block
+runs (docs/DEVELOPMENT.md, *The clock*), so it shortens the wall time only. When a change is made is the policy's (the
+judge's ten-minute hold-out, the shadow windows, a loop's 12 decisions, `dynamics-due`'s quarter): pod-ip's stocks
+(made at 1, written at 21) and the instance stocks (38, 48) wait in those, not in waste.
+
+What's next:
+
+1. `dynamics-due` counts the record's growth in all events (ergostat's own block runs, readings and changes too)
+   against the world events the finder read, so the finder runs more often than "a quarter more" says, and when
+   depends on how many blocks ran and when (main run serially and in parallel part by minute 16). Counting world events
+   only should make its passes repeatable and fewer (a change of when: the owner's).
+2. The key finder (250 s a run) searches the whole sample each run; the drift checker (95 s) and a process's start and
+   model load (0.2 to 0.3 s for each of 700 to 1,100 runs) are the next costs.
+3. The structure finder still reads every event each pass, so its cost grows with the record (49 s a pass at 120
+   minutes); a build kept by its events' extent across passes would make it grow with the new events only.

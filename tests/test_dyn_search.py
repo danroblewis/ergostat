@@ -4,6 +4,8 @@ keeps the owner's rules; the gated law form (``laws.gates``) stops inventory's b
 
 from __future__ import annotations
 
+import json
+
 import sys
 from pathlib import Path
 
@@ -281,6 +283,24 @@ def test_a_loop_stage_1_finds_survives_a_search_that_loses_it(data):
     assert name not in m["loops"]
     m2, out = sr.keep_loops(events, projs, cut, got, m)
     assert name in m2["loops"] and out == [lose.label()] and got["changes"] == []
+
+
+def test_realisations_sharing_one_context_make_the_same_models(data):
+    """``improve`` makes its model and ``keep_loops``'s base and tries in one context (``final_context``): a projection
+    set built once, the gauges' selections shared. Each model is the one a context of its own makes, in any order."""
+    _, events, cut_i = _case(data, "farm", 101)
+    projs = methods.modelling2(events[:cut_i + 1], events)
+    cut = float(events[cut_i]["time"])
+    name = next(iter(sr.realise(events, projs, cut, [])["loops"]))
+    lose = [mv.RemoveLoop(target=name)]
+
+    def said(m):
+        return (json.dumps(m["bits"], sort_keys=True, default=str), sorted(m["stocks"]), sorted(m["flows"]),
+                sorted((k, lp["decides"], lp.get("sensor")) for k, lp in m["loops"].items()))
+    ctx = sr.final_context(events, projs, cut)
+    shared = [said(sr.realise(events, projs, cut, c, ctx=ctx)) for c in (lose, [], lose)]
+    alone = [said(sr.realise(events, projs, cut, c)) for c in (lose, [], lose)]
+    assert shared == alone and shared[0] == shared[2] and shared[0] != shared[1]
 
 
 def test_the_search_reads_a_family_as_the_kinds_the_models_projections_fold_it_into():

@@ -315,6 +315,15 @@ def _sample(se, own, t: float, L: float) -> float | None:
     return v
 
 
+def _samples(se, own, ts: list[float], L: float) -> list[float | None]:
+    """``[_sample(se, own, t, L) for t in ts]``: the same numbers, the sensor read in one sweep."""
+    at_all = getattr(se, "at_all", None)
+    vs = at_all([t - L - TIE for t in ts]) if at_all is not None else [se.at(t - L - TIE) for t in ts]
+    if L < 0 and own is not None:
+        vs = [v - (own.at(t - L) - own.at(t - TIE)) if v is not None else v for v, t in zip(vs, ts)]
+    return vs
+
+
 def _subsets(act: dict, src_col: list[float] | None) -> list[tuple[str, list[int]]]:
     """The decisions a sensor is fitted on: all of them; for an amount (what one decision moved), those it was not
     capped by what its valve's source held (an action is often as much as there is: ``min(waitlist, 10 - trials)``),
@@ -346,7 +355,7 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     ends, P = ctx.get("ends", set()), ctx.get("period", 60.0)
     ys, at = act["y"], act["at"]
     cut = rec.cut
-    src_col = [_sample(sensors[src], own.get(src), t, 0.0) for t in at] if src in sensors else None
+    src_col = _samples(sensors[src], own.get(src), at, 0.0) if src in sensors else None
     subsets = _subsets(act, src_col)
     sp_col = [sp.at(t) or 0.0 for t in at] if sp is not None else None
     base: dict = {}
@@ -355,7 +364,7 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     after: dict = {}
     for s, se in sensors.items():
         for L in lags:
-            col = [_sample(se, own.get(s), t, L) for t in at]
+            col = _samples(se, own.get(s), at, L)
             if len({c for c in col if c is not None}) < 2:
                 continue
             best = None
@@ -442,11 +451,12 @@ def handed_values(rec: Record, reads: dict) -> dict:
             if len(pts) >= LEAST and len({v for _, v in pts}) >= 3:
                 series[(fam, path)] = pts
     out = {}
+    helds = {k: Held(qts) for k, qts in series.items()}       # (each built once, not once a pair)
     for (fa, pa), pts in series.items():
         for (fb, pb), qts in series.items():
             if fa == fb:
                 continue
-            h = Held(qts)
+            h = helds[(fb, pb)]
             hit = n = 0
             for t, v in pts:
                 u = h.at(t)

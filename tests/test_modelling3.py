@@ -1196,3 +1196,37 @@ def test_arrivals_into_a_state_others_move_into_too_are_counted_from_outside_alo
         moved_in = [g for g in flows.values() if g.get("to") == f["to"] and g.get("from")]
         if moved_in:
             assert f["sensor"].get("from") == "outside", (n, f)
+
+
+def test_the_writer_is_started_only_for_candidates_it_has_something_to_do_for(monkeypatch):
+    """candidates-to-write (the candidate writer's gate): a validated candidate not proposed yet, or one whose change
+    the judge has decided; one whose change waits for the judge's verdict is the judge's, and starts no writer."""
+    import contextlib
+
+    from ergostat.library.run import modelling2 as m2
+    from ergostat.numbers import proposals as pr
+    cands = {"a": {"state": "validated"}, "b": {"state": "validated", "change": "c1"},
+             "c": {"state": "validated", "change": "c2"}, "d": {"state": "validated", "change": "c3"},
+             "e": {"state": "written", "change": "c4"}, "f": {"state": "rejected"}}
+    changes = {"c1": {"state": "testing"}, "c2": {"state": "accepted"}, "c3": {"state": "failed"},
+               "c4": {"state": "accepted"}}
+
+    class Store:
+        @staticmethod
+        @contextlib.contextmanager
+        def opened(p, path=None):
+            yield None
+
+        @staticmethod
+        def meta(c, k, default=None):
+            return cands if k == "candidates" else default
+    monkeypatch.setattr(m2, "_store", lambda: Store)
+    monkeypatch.setattr(pr, "stored", lambda p: changes)
+    assert m2.to_write(None) == 3                     # a (to propose), c (written), d (turned away); b waits
+    changes["c1"]["state"] = "passed"
+    assert m2.to_write(None) == 3
+    changes["c1"]["state"] = "accepted"
+    assert m2.to_write(None) == 4
+    for x in cands.values():
+        x.pop("change", None)
+    assert m2.to_write(None) == 4

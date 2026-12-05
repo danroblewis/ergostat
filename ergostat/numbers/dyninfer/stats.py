@@ -4,6 +4,8 @@ its out-of-sample R², and code lengths in bits. Standard library only."""
 from __future__ import annotations
 
 import math
+from functools import reduce
+from operator import add, mul
 
 from ..leastsq import solve
 
@@ -25,10 +27,13 @@ def corr(a: list[float], b: list[float]) -> float:
     n = min(len(a), len(b))
     if n < 3:
         return 0.0
-    ma, mb = sum(a[:n]) / n, sum(b[:n]) / n
-    sab = sum((a[i] - ma) * (b[i] - mb) for i in range(n))
-    sa = sum((a[i] - ma) ** 2 for i in range(n))
-    sb = sum((b[i] - mb) ** 2 for i in range(n))
+    a, b = (a if len(a) == n else a[:n]), (b if len(b) == n else b[:n])
+    ma, mb = sum(a) / n, sum(b) / n
+    da = [x - ma for x in a]
+    db = [x - mb for x in b]
+    sab = sum(map(mul, da, db))
+    sa = sum([x ** 2 for x in da])
+    sb = sum([x ** 2 for x in db])
     return sab / math.sqrt(sa * sb) if sa > 0 and sb > 0 else 0.0
 
 
@@ -44,6 +49,17 @@ def slope(x: list[float], y: list[float]) -> float:
 def fit(rows: list[list[float]], y: list[float], ridge: float = 1e-6) -> list[float]:
     """Least squares ``y ≈ w·[1, row]`` (the bias free of the ridge)."""
     k = 1 + (len(rows[0]) if rows else 0)
+    if rows and len(rows) == len(y):
+        # (the normal equations by column: each entry the same products added in the same order, row by row, as the
+        # loop below adds them, so the same numbers; a product never made there, of a 0, adds nothing here)
+        cols = [[1.0] * len(rows)] + [list(c) for c in zip(*rows)]
+        a = [[0.0] * k for _ in range(k)]
+        for i in range(k):
+            for j in range(i, k):
+                a[i][j] = a[j][i] = reduce(add, map(mul, cols[i], cols[j]), 0.0)
+        b = [reduce(add, map(mul, c, y), 0.0) for c in cols]
+        if all(math.isfinite(v) for v in b) and all(math.isfinite(v) for r in a for v in r):
+            return solve(a, b, ridge=ridge * len(y), free=1)
     a = [[0.0] * k for _ in range(k)]
     b = [0.0] * k
     for r, v in zip(rows, y):
@@ -61,11 +77,13 @@ def fit(rows: list[list[float]], y: list[float], ridge: float = 1e-6) -> list[fl
 
 
 def predict(w: list[float], row: list[float]) -> float:
-    return w[0] + sum(a * b for a, b in zip(w[1:], row))
+    return w[0] + sum(map(mul, w[1:], row))
 
 
 def sse(w: list[float], rows: list[list[float]], y: list[float]) -> float:
-    return sum((v - predict(w, r)) ** 2 for r, v in zip(rows, y))
+    # (``predict`` inlined: the same terms summed in the same order, so the same number, a third of the time)
+    w0, ws = w[0], w[1:]
+    return sum([(v - (w0 + sum(map(mul, ws, r)))) ** 2 for r, v in zip(rows, y)])
 
 
 def oos(rows: list[list[float]], y: list[float], split: float = 0.5, ridge: float = 1e-3) -> dict:

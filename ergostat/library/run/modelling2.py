@@ -1131,6 +1131,42 @@ def write_all(p, path=None) -> dict:
     return out
 
 
+DECIDED = ("accepted", "verified", "failed", "refused", "superseded", "inconclusive", "dismissed", "rejected", "regressed")
+
+
+def to_write(p, path=None) -> int:
+    """The validated candidates the writer has something to do for (``write_all``'s work, counted, nothing changed):
+    one not proposed yet, or one whose change the judge has decided (written, or turned away). One whose change waits
+    for the judge (held out ten minutes, folded in shadow) is the judge's, not the writer's: counting it would start the
+    writer every minute to find nothing to do."""
+    from ...numbers import proposals as pr
+    st = _store()
+    with st.opened(p, path) as c:
+        cands = st.meta(c, "candidates", {})
+    vs = [x for x in cands.values() if x.get("state") == "validated"]
+    if not any(x.get("change") for x in vs):
+        return len(vs)
+    changes = pr.stored(p)
+    folds = None
+    n = 0
+    for x in vs:
+        cid = x.get("change")
+        if cid and cid not in changes:                       # batched with other small changes: the one it joined
+            folds = pr.changes(p) if folds is None else folds
+            cid = pr.batched_into(p, cid, folds) or cid
+        if not cid or (changes.get(cid) or {}).get("state") in DECIDED:
+            n += 1
+    return n
+
+
+def to_write_cmd(argv: list[str]) -> int:
+    """The sensor of candidates-to-write (``to_write``): no flags."""
+    if argv:
+        raise SystemExit(f"modelling2 to-write: no flags (given {' '.join(argv)})")
+    print(to_write(project()))
+    return 0
+
+
 def _blamed(ch: dict) -> set | None:
     """The projections a failed change of several was turned away for, when the judge's reasons are each one
     projection's own (a field none of its events gives, keys it loses: unexplained.judged); None when they are not
@@ -2325,7 +2361,8 @@ def churn(argv: list[str]) -> int:
 def main(argv: list[str]) -> int:
     cmds = {"fold": fold, "profile": profile, "keys-due": keys_due, "keys": keys, "candidates": candidates,
             "validate": validate, "write": write, "drift": drift, "unexplained": unexplained, "coverage": coverage,
-            "violations": violations, "changes": changes, "churn": churn, "health": health}
+            "violations": violations, "changes": changes, "churn": churn, "health": health,
+            "to-write": to_write_cmd}
     if not argv or argv[0] not in cmds:
         print(f"usage: modelling2 {{{','.join(cmds)}}} ...", file=sys.stderr)
         return 2

@@ -82,6 +82,8 @@ class ProposeError(Exception):
 class GateError(ProposeError):
     """Refused for what the record says of it (it worsens the fit), not for its form: remembered (``memory``)."""
 
+UNCOMPILED = "the model it leaves does not compile"     # (check's refusal of an edit: the same edit on the same model, the same)
+
 
 def _id(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:8]
@@ -720,7 +722,7 @@ def validate(p, spec: Spec, by: str, raw: dict, data: ob.Data | None = None) -> 
     after, problems = tr.compiled(p.model.path, texts)   # its errors first; what check finds once, on the text kept
     errors = [x for x in problems if x.level == "error"]
     if errors:
-        raise ProposeError("the model it leaves does not compile: " + "; ".join(str(x) for x in errors[:3]))
+        raise ProposeError(f"{UNCOMPILED}: " + "; ".join(str(x) for x in errors[:3]))
     _governed(spec, after)
     marked = mark_new(es_, spec, after)                  # what it adds says so: inferred: (the change's id when recorded)
     problems = None
@@ -1095,6 +1097,30 @@ def _batch(p, spec: Spec, by: str, raw: dict, x: dict, data) -> tuple[dict, dict
     return raw2, x2, ids
 
 
+def _refused_as_is(p, made: dict, raw) -> dict | None:
+    """An earlier change with this very edit, made on this very version of the model, that ``check`` refused because
+    the model it leaves does not compile: nothing it was judged on has changed (the edit and the files it applies to),
+    so it would be refused again, word for word. A drafter that drafts the same thing pass after pass (a drifting
+    projection's redraft that drops the states the model's sensors read) is told so, and no change is made again."""
+    edit = made.get("edit") if isinstance(raw, dict) else None
+    if not edit:
+        return None
+    try:
+        mine = json.dumps(edit, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return None
+    for y in pr.stored(p).values():
+        if y.get("state") != "refused" or y.get("version") != made["version"] \
+                or not str(y.get("why") or "").startswith(UNCOMPILED):
+            continue
+        try:
+            if json.dumps(y.get("edit"), sort_keys=True, default=str) == mine:
+                return y
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None, at: float | None = None,
            overrules: str | None = None, held_since: float | None = None) -> dict:
     """A block's proposal: recorded as made (``ergostat.model-change.made``, from the block, caused by its run), then
@@ -1114,6 +1140,10 @@ def submit(p, by: str, raw, run: str | None = None, data: ob.Data | None = None,
             **({"overrules": overrules} if overrules else {}),
             **({k: raw.get(k) for k in ("kind", "parts", "edit", "reasons", "confidence") if k in raw} if isinstance(raw, dict) else {})}
     batched: list[str] = []
+    again = _refused_as_is(p, made, raw)
+    if again is not None:                           # the same edit on the same model: refused again, not made again
+        return {"status": "not-proposed", "id": again["id"], "title": title,
+                "why": f"the same change was refused on this model: {pr.item_of(again['id'])} ({again.get('why')})"}
     with pr.locked(p):
         x, err = None, None
         try:

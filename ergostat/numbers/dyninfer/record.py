@@ -136,6 +136,16 @@ class Series:
         i = bisect_right(self.times, t)
         return self.cum[i - 1] if i else self.initial
 
+    def at_all(self, ts) -> list[float]:
+        """``[self.at(t) for t in ts]``, the same numbers, without a call each."""
+        self._built()
+        times, cum, first = self.times, self.cum, self.initial
+        out = []
+        for t in ts:
+            i = bisect_right(times, t)
+            out.append(cum[i - 1] if i else first)
+        return out
+
     def levels(self) -> list[list[float]]:
         """The level as points ``[[t, level]]`` (the bench's format), the initial level a second before the first."""
         self._built()
@@ -170,6 +180,15 @@ class Held:
     def at(self, t: float) -> float | None:
         i = bisect_right(self.times, t)
         return self.vals[i - 1] if i else None
+
+    def at_all(self, ts) -> list[float | None]:
+        """``[self.at(t) for t in ts]``, the same values, without a call each."""
+        times, vals = self.times, self.vals
+        out = []
+        for t in ts:
+            i = bisect_right(times, t)
+            out.append(vals[i - 1] if i else None)
+        return out
 
 
 def binned(times: list[float], qty: list[float] | None, t0: float, step: float, n: int) -> list[float]:

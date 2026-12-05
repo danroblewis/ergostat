@@ -278,6 +278,13 @@ stocks:
       state: drifting
       every: 1m
 auxiliaries:
+  candidates-to-write:
+    unit: candidates
+    description: validated candidates the writer has something to do for - not proposed yet, or their change decided by the judge (written or turned away); one whose change waits for the judge's verdict is not counted (it is the judge's)
+    driven-by: [+stock.candidates-validated, {cause: -flow.projections-written, instant: true}]
+    sensor:
+      daemon: {run: '${lib} modelling3 serve to-write'}
+      every: ${every}
   churn:
     unit: cost
     description: the cost of the structural changes written and undone in the last day (an additive repair cheap, a split, merge or re-key more, a delete most)
@@ -537,10 +544,10 @@ goals:
       leak: 1                     # none waiting: straight back to 6 (a leak short of 1 steps for ever toward it)
       base: 6
   candidates-placed:
-    stock: candidates-validated
+    auxiliary: candidates-to-write
     hold: "<= 0"
     tolerance: 0
-    description: every validated candidate written (or turned away by the judge)
+    description: every validated candidate proposed, and followed once the judge decided (written or turned away); waiting for the judge's verdict is not off
   no-drift:
     stock: violations
     hold: "<= 0"

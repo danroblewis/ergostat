@@ -188,10 +188,10 @@ def readings(rec: Record, stocks: dict) -> dict:
             for s, x in stocks.items():
                 at0 = None
                 for d in sorted((rec.secs(d_) for d_ in DELAYS), key=lambda d: (d < 0, d)):
-                    lv = [x["series"].at(t - d) for t in r["times"]]
+                    lv = x["series"].at_all([t - d for t in r["times"]])
                     c = stats.corr(r["values"], lv)
                     if d == 0:                    # (a record that says the level it read before the moves stamped
-                        lv_ = [x["series"].at(t - TIE) for t in r["times"]]      # with it: a dispatcher's)
+                        lv_ = x["series"].at_all([t - TIE for t in r["times"]])  # with it: a dispatcher's)
                         c_ = stats.corr(r["values"], lv_)
                         if c_ > c:
                             lv, c = lv_, c_
@@ -252,6 +252,15 @@ class _Term:
     def between(self, a: float, b: float) -> float:
         return self.upto(b) - self.upto(a)
 
+    def steps(self, at: list[float]) -> list[float]:
+        """``[self.between(at[i - 1], at[i]) for i in 1..]``, the same numbers, each ``upto`` read once."""
+        times, cum = self.times, self.cum
+        up = []
+        for t in at:
+            i = bisect_right(times, t)
+            up.append(cum[i - 1] if i else 0.0)
+        return [up[i] - up[i - 1] for i in range(1, len(up))]
+
 
 def _terms(rec: Record, exclude: tuple) -> list[_Term]:
     out = []
@@ -281,7 +290,7 @@ def _select(dv: list[float], cand: list, cols: dict, tot: float) -> list[tuple]:
             if x in chosen:
                 continue
             xs = [cols[id(c)] for c in chosen] + [cols[id(x)]]
-            rows = [[c[i] for c in xs] for i in range(len(dv))]
+            rows = list(zip(*xs))          # (each row the terms' values at one interval, as tuples: the same numbers)
             w = stats.fit(rows, dv)
             r = 1.0 - stats.sse(w, rows, dv) / tot
             if r > best[0]:
@@ -356,7 +365,7 @@ def gauged(rec: Record, reads: dict, taken: set, memo: dict | None = None) -> di
             best = (-1.0, [], 0)
             for sk in (rec.secs(s_) for s_ in SKEW):
                 at = [t - sk for t in ts]
-                cols = {id(x): [x.between(at[i - 1], at[i]) for i in range(1, len(at))] for x in cand}
+                cols = {id(x): x.steps(at) for x in cand}
                 chosen = _select(dv, cand, cols, tot)
                 res = dv[:]
                 for x, sg in chosen:

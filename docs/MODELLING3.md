@@ -134,7 +134,12 @@ Waiting for the judge is not stuck: `structures-proposed` counts what waits, and
 finder when fields or families wait (and a minute after a run that left some), the candidate finder on each 25 more
 unexplained events (at most 5 minutes apart), the drift checker and the change pipeline `pacing: auto`. On aws-sim
 (3 runs each, 25 minutes) that is 220 to 241 block runs an hour against 409 to 425, 6% less CPU, and the same drafts
-at the same times (NOTES.md, 2026-12-03).
+at the same times (NOTES.md, 2026-12-03). The candidate writer runs while a validated candidate has something for it
+(`candidates-to-write`: one not proposed yet, or whose change the judge has decided), never while every one waits for
+the judge's verdict (it started every minute to find nothing before, a third of aws-sim's block runs). A change whose
+very edit was refused on this very version of the model because the model it leaves does not compile is not made
+again (`improve.submit`: the drafter is told so, and no change is recorded); aws-sim's instance redraft was refused
+ten times over on one model.
 
 ## What it drafts
 

@@ -45,7 +45,7 @@ from . import schedule
 from . import system
 from .changes import proposals
 
-__all__ = ["improve", "proposals", "search", "realise", "moves", "projections", "proposers", "schedule", "system"]
+__all__ = ["improve", "proposals", "search", "realise", "final_context", "moves", "projections", "proposers", "schedule", "system"]
 
 
 def search(events: list[dict], projections_: list[dict], cut: float | None = None,
@@ -87,12 +87,22 @@ def search(events: list[dict], projections_: list[dict], cut: float | None = Non
     return got
 
 
+def final_context(events: list[dict], projections_: list[dict], cut: float | None, declared=(),
+                  b_loop: float | None = None) -> system.Context:
+    """The context ``realise`` makes its models in: every event observed, everything learnt up to ``cut``. One serves
+    every realisation of the same events, projections and cut (``improve``'s, ``keep_loops``'s base and its tries), so
+    a projection set is built once (``Context.materialise``'s cache) and the gauges' selections are shared
+    (``structure.gauged``'s memo): the same models, made once."""
+    return system.Context(events, projections_, None, hold_out=0.0, declared=declared, b_loop=b_loop, learn_to=cut)
+
+
 def realise(events: list[dict], projections_: list[dict], cut: float | None, changes: list, declared=(),
-            b_loop: float | None = None) -> dict:
+            b_loop: float | None = None, ctx: system.Context | None = None) -> dict:
     """A change set made over all the events (observed), learnt up to ``cut``: a dyninfer model as ``dyninfer.infer``
     returns it (stocks, flows, readings, loops, controllers, handed, transient, predict, bits, record), the projection
-    layer's bits in its score."""
-    ctx = system.Context(events, projections_, None, hold_out=0.0, declared=declared, b_loop=b_loop, learn_to=cut)
+    layer's bits in its score. ``ctx``: ``final_context``'s for these events, projections and cut (made here when
+    None)."""
+    ctx = final_context(events, projections_, cut, declared, b_loop) if ctx is None else ctx
     m = ctx.system(changes)
     rec = m["record"]
     m["predict"] = laws.predictor(rec, m)
@@ -120,14 +130,17 @@ def _controllers(m: dict) -> set:
     return {lp["decides"] for lp in (m.get("loops") or {}).values() if not lp.get("dormant")}
 
 
-def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: dict, declared=()) -> tuple[dict, list]:
+def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: dict, declared=(),
+               ctx: system.Context | None = None) -> tuple[dict, list]:
     """A loop stage 1 finds on all of the training record (fitted on one half, judged on the other, both ways round)
     that the search's result has not is kept: the search learns on less of the record (its own hold-out) and may
     never see the loop there, and a re-key may take away the family its controller is (aws-sim's ReplicaSet records,
     a kind of the watch stream's events: found by stage 1 on two hours of the replay, lost by three re-keys). The
     changes are left out one at a time, the one that brings back most of the lost controllers' loops first, until
-    they are all back or none helps (``KEEP_TRIES`` realisations at most). ``(model, [the changes left out])``."""
-    base = realise(events, projections_, cut, [], declared=declared)
+    they are all back or none helps (``KEEP_TRIES`` realisations at most). ``(model, [the changes left out])``.
+    ``ctx``: the realisations' context (``final_context``), shared with the caller's."""
+    ctx = final_context(events, projections_, cut, declared) if ctx is None else ctx
+    base = realise(events, projections_, cut, [], declared=declared, ctx=ctx)
     lost = _controllers(base) - _controllers(m)
     if not lost or not got["changes"]:
         return m, []
@@ -144,7 +157,7 @@ def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: 
                 break
             tries += 1
             rest = [x for x in changes if x is not c]
-            mm = realise(events, projections_, cut, rest + [pin], declared=declared)
+            mm = realise(events, projections_, cut, rest + [pin], declared=declared, ctx=ctx)
             back = lost & _controllers(mm)
             if back and (best is None or len(back) > len(best[1])):
                 best = (c, back, mm)
@@ -159,7 +172,7 @@ def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: 
         for keep in ([c for c in changes if c.layer != "projections"], []):
             if len(keep) == len(changes):
                 continue
-            mm = realise(events, projections_, cut, keep + [pin], declared=declared)
+            mm = realise(events, projections_, cut, keep + [pin], declared=declared, ctx=ctx)
             back = lost & _controllers(mm)
             if back:
                 out += [c.label() for c in changes if c not in keep]
@@ -184,9 +197,10 @@ def improve(events: list[dict], projections_: list[dict], cut: float | None = No
         got["unsaid"] = [c.label() for c in got["changes"] if unsaid(c, projections_)]
         got["changes"] = [c for c in got["changes"] if not unsaid(c, projections_)]
         got["pinned"] = moves.PinLoops.of(ctx_.system(got["changes"]), ctx_.system([]))
-    m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared)
+    fin = final_context(events, projections_, cut, declared)
+    m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared, ctx=fin)
     ctx = got.pop("context")
-    m, got["kept_loops"] = keep_loops(events, projections_, cut, got, m, declared)
+    m, got["kept_loops"] = keep_loops(events, projections_, cut, got, m, declared, ctx=fin)
     m["search"] = {**{k: v for k, v in got.items() if k != "changes"},
                    "changes": [c.to_dict() for c in got["changes"]], "accepted": got["changes"],
                    "saved": round(got["start"] - got["score"], 3), "cost": ctx.stats, "step_s": ctx.step}

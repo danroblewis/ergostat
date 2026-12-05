@@ -185,6 +185,21 @@ def test_what_cannot_be_made_or_compiled_or_worsens_the_fit_is_refused(tmp_path)
     assert len(p.events.query(n=None, type=f"{KIND}.refused")) == len(cases)
 
 
+def test_an_edit_that_does_not_compile_is_not_made_again_on_the_same_model(tmp_path):
+    p, _ = long_queue(tmp_path)
+    bad = {"edit": {"file": "ergostat.yaml", "replace": "    equation: k * stock.queue", "with": "    equation: k * stock.nope"}}
+    first = im.submit(p, "x", raw(**bad))
+    assert first["status"] == "not-proposed" and "does not compile" in first["why"]
+    again = im.submit(p, "y", raw(**bad, title="the same edit, drafted again"))
+    assert again["status"] == "not-proposed" and first["id"] in again["why"] and "does not compile" in again["why"]
+    assert len(p.events.query(n=None, type=f"{KIND}.refused")) == 1      # said, never made again
+    assert len(p.events.query(n=None, type=f"{KIND}.made")) == 1
+    other = im.submit(p, "x", raw(**{"edit": {"file": "ergostat.yaml", "replace": "    equation: k * stock.queue",
+                                               "with": "    equation: k * stock.nope2"}}))
+    assert other["status"] == "not-proposed" and other["id"] != first["id"]  # another edit is checked as ever
+    assert len(p.events.query(n=None, type=f"{KIND}.refused")) == 2
+
+
 def test_the_kind_is_what_the_edit_does_and_the_same_change_is_made_once(tmp_path):
     p, snap = queue_project(tmp_path, k_true=3.0)
     got = im.submit(p, "x", raw(3, kind="structure"))
