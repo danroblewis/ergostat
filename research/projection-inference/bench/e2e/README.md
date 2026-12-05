@@ -404,3 +404,73 @@ What blocks each case now:
   loop with the HPA setting spec.replicas: not started.
 - The cost: aws-sim's engine CPU a simulated hour rose from 777 to 1101 s (15 projections written, against 10: the
   redrafts beside the drifting ones, which stay while their stocks read them).
+
+## After (2026-12-04, round 6, the host, replays)
+
+Before is github main at 88848cc4f (round 5's `f` rows: the same code). After is this round's code, measured on
+snapshots of it as it grew (`A`: the lifecycle states, the pooled lag refit and the cleanup's retire; `B`: with the
+values handed object by object; `C`/`D`: the end said by a field's value, the variant kept within a bit an object;
+`E`: what was pushed, b9e19f7d9 and 91c307d85). Each run had its own home and VictoriaMetrics, AI off, from a worktree
+of the snapshot. aws-sim's first 120 minutes of the batch recording, the workqueue's 20 simulated hours (twice), the
+farm's 60.
+
+| run | case | code | stocks R | flows R | loops R | t loop prop / wr | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| aws-f1 | aws | main | - | - | 0/9 (no setpoint, crosses 0 at -416) | - / - | 2103 s | 1086 | fail |
+| aws-A1 | aws | A | - | - | 0/9 (no valve in a projection: pod-ip's stocks never written) | - / - | 1798 s | 948 | fail |
+| aws-B1 | aws | B | - | - | 0/9 (the same) | - / - | 1841 s | 968 | fail |
+| aws-C1 | aws | C | - | - | 0/9 (the same) | - / - | 1581 s | 846 | fail |
+| aws-D1 | aws | D | - | - | 0/9 (no setpoint at its last pass, -416) | - / - | 1723 s | 899 | fail |
+| aws-E1 | aws | E | - | - | 0/9 (the same) | - / - | 2047 s | 1062 | fail |
+| wq-f1, f2 | dyn-workqueue | main | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1284 s | 62.1 | PASS |
+| wq-A1 | dyn-workqueue | A | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 982 s | 49.4 | PASS |
+| wq-C1 | dyn-workqueue | C | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1029 s | 51.6 | PASS |
+| wq-D1, D2 | dyn-workqueue | D | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1057 s | 53.2 | PASS |
+| wq-E1, E2 | dyn-workqueue | E | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1041 s | 52.6 | PASS |
+| farm-f1 | farm | main | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39 | 105 s | 108 | PASS |
+| farm-B1 .. E1 | farm | B to E | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39.1 | 84 to 96 s | 88 to 105 | PASS |
+
+No regression on the other benches (E): dynbench (dyn-tuning) line for line the same; the search on dyn-tuning the
+same scores (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50, cascades 3/6, bits 7783); modelling2 on tuning
+key 0.82 and ev F1 0.95 the same, states 0.61 to 0.65 (aws-6: 6 to 8 states right), finish 0.55 to 0.53 (aws-6: 5 to 4
+of 8). Two drafts of the rules were measured and changed before E: events naming the object left stateless whatever
+they were (states 0.59, numeric-101 and logtext-101 lost their states: now only events that carry their own name in
+the projection's key field), and the variant tie for every candidate (the search's inventory-103 lost a stock: now
+only for a state field its lifecycle ends).
+
+What changed:
+
+- **An object's state is its own lifecycle** (`projinfer/infer.own_kinds`, `end_value`; `draft.candidate`). The
+  kinds of event keyed by the path most of the lifecycle is keyed by are the objects' own; another kind that carries
+  its own name in that field and names ours in another (a kubelet Event: its `metadata.name`, our pod in
+  `involvedObject.name`) sets no state. A kind of their own that ends their lives (once an object, last in nine of
+  ten, never first: the watch's DELETED) is their end, `set('deleted')`, though its phase says Running; where the watch
+  is one kind, the end is a field's value said in the state (`'deleted' if data.type == 'DELETED' else
+  data.object.status.phase`). Such a state field is kept over the other variants within a bit an object held out.
+  Offline on aws-sim's sample at 120 minutes the pod is drafted Pending, Running, deleted and validated (it lost to
+  the kinds of event by 0.6 bits in 170,000); at 44 minutes too.
+- **Handed values object by object** (`dyninfer/loops.handed_by_object`, `handed_series`; `record.words`). Offline on
+  aws-sim's model at 120 minutes: the ReplicaSet records' spec.replicas handed by the Deployments' (keyed by app and
+  name, 29 of 35 equal), the loop's setpoint 43 (their sum's median) where it had none.
+- **A written loop's lag refitted on its sensor lag alone, pooled** (`dyndraft.lag_seen`, `refit_lag`,
+  `modelling3.find`). Offline over the workqueue's passes from 760 to 1198 minutes: 3669, 1269, then 2169 s, held
+  (x1.61); the old rule said 510 (a surrogate pass), 4869, 3069 in turn. The replays end at x1.61 as before.
+- **A superseded projection goes with modelling's own parts on it** (`modelling2.moved_parts`, `_removal(also=)`),
+  once its new version has stocks of its own and nothing else reads them.
+
+Causes, and what blocks aws now:
+
+- **The pods are drafted from the 34th minute's sample**, written at 44.5 after the judge's hold-out: there the Pod
+  watch events are split by phase into separate candidates, the running pods' one class (Running, DELETED among it,
+  not split by type), so the pod is written with one state (`running`) and its later kinds (Pending) are added by
+  merges and heals with none: no stock. The lifecycle fix applies to any draft from a sample holding both phases (120
+  minutes, 44 minutes) but no redraft follows once `pod` is written and healthy. Next: a written projection whose
+  state field (or field end) a redraft would add, redrafted as a new version (`breaking_of`), not left at one state.
+- **The ReplicaSet loop's setpoint** is found offline at 120 minutes by both stage 1 and the search, but the run's last
+  structure pass (the record grown by a quarter) came before enough ReplicaSet records were in its training part
+  (eight, over two Deployments): the run ends with the old words, "crosses 0 at -416". A 240-minute replay is the
+  next measure. Its sensor is still pod-ip's target, whose stocks are unexpressed in these runs ("its states are
+  mostly the kind of its last event"), so the loop would wait for them.
+- **The CPU**: 846 to 1062 s a simulated hour (12 to 15 projections) against 1086 (15): it follows how many pod
+  versions the run's trajectory writes, not the cleanup's retire, which never fired on aws-sim (the new `pod` has no
+  stocks of its own, so `pod-ip`'s parts cannot move to it).
