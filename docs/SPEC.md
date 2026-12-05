@@ -6031,7 +6031,7 @@ which.
 | `difference` | one signal | its newest sample less the one `lag` samples before (none until it has that many) | `each`, `lag` (default 1) |
 | `sample` | one signal | its input as sampled at the last `each` (sample-and-hold) | `each` |
 | `judge` | what it reads, for the diagram | what it moved on its ports (`testing`, `passed`, `failed`, `accepted`: flows) | `judge: model` (the default): `every`, `hold-out`, `windows`, `threshold`, `accept`: the judge of changes to the model, on its own clock and on the program rung (section 12e); `judge: intent`: the judge of finished work (section 12i), a program, or a narrow AI when it names a `model`. Not a rule (above) |
-| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`, `windup`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
+| `integral` | a goal | a setting: its last value plus `gain × error`, once per step (below) | `goal`, `gain`, `each`, `scale`, `start`, `limits`, `deadband`, `leak`, `base`, `resolution`; `out:` one two-way flow into the setting's stock, or a goal (its setpoint) |
 | `anneal` | events | a temperature: times `cool` per `each`, plus `reheat` per `reheat-on` event (below) | `cool`, `each`, `reheat`, `reheat-on`, `start`, `limits`, `goal`; `out:` as an integral's |
 | `cusum` | a goal's measure | 1 once a sustained shift past the setpoint is found, else 0: it reopens its met goal (below) | `goal`, `threshold`, `slack`, `least`, `each` |
 
@@ -6057,10 +6057,6 @@ goal's error, setpoint − value), or with `scale: log`, `ln setting += gain × 
 poll interval: kept above 0 and moved by a factor). It does not step while |error| is within its `deadband` (its
 goal's `tolerance` when it has none); with `leak` (0 to 1) each step in band moves it that share of the way back to
 `base` (its `start` when none is written): return to base while the goal holds. `limits: [least, most]` clamps it.
-Anti-windup (`windup:`, a prototype of the loop design's round 3, the owner decides): `{clamp: stock.S, below: B}` holds a
-step that would raise it while S is at or under B (0 when not written: the stock its valve takes from is empty, so
-the valve cannot do more than arrives); `{back: stock.S, track: REF, gain: K, below: B}` instead moves it the share K
-of the way back to REF (what the valve achieves, in the setting's units) each such step: back-calculation.
 With `resolution: R` its output is rounded to a multiple of R (1: a whole number of workers), the steps kept
 unrounded inside it so that steps smaller than R add up; it moves, and records a step, only when the rounded value
 does (a leak below 1 on a whole number is no event a reading).
@@ -6526,9 +6522,7 @@ bank of identical controllers on separate channels, one role.
   items it holds, with their `with:` members (a member's event is news for its holder) and a mark: *NEW to you*,
   *BACK to you* (with what it last said of it), *FROM an ended session*, *FROM a failed session*. Before each turn the
   run's own ledger (T1, section 9.9) is asked whether that session's last turn cost (none yet: the block's median turn)
-  still fits the run's reserve; a turn that does not fit is **put off** (first next round); a turn stopped at its cap
-  is not counted as what a turn costs. Every turn, of one session or many, is **metered and capped while it runs**
-  (section 9.9, *The cost of AI work by line*). Each turn is given an equal
+  still fits the run's reserve; a turn that does not fit is **put off** (first next round). Each turn is given an equal
   share of what remains of `timeout:`. A message about a session (`session/...`), or about an item a session holds,
   goes to that session; one about the block to every session holding items (the first answer answers it; the others
   are told so). A round that takes no turn costs nothing (its `agent.ran` says `cost_usd: 0`).
@@ -6988,26 +6982,6 @@ the set; none, `BLOCK is working nothing now`. The list is read again every 4 s 
 taken or ended comes or goes without a reload, and its clocks (taken for, expires in, overdue) move on each read; a
 read that draws the same as the last leaves the panel alone. Its words are taken and
 being worked, never held (docs/vocabulary.md).
-
-#### A designer: a resident bound to a goal
-
-(A prototype, round 3 of docs/proposals/re-entrant-residents.md, at the owner's instruction of 2026-12-04; the owner
-decides. `examples/resident-designer`, docs/RESIDENTS.md.) A resident's `items:` may be a built-in projection:
-`{projection: ergostat.goal, states: [correcting, stuck]}` binds a session to each goal while it is off, and
-`on: {event: goal.delayed}` wakes it once the goal has stayed off past its on-delay. **`drafts: [loop-design]`** on an
-`ai` block serves its session the loop-design tools (`loop_design_new`, `_list`, `_show`, `_next`, `_step`, `_back`,
-`_expand`, `_play`) beside its valves, as `sees:` serves read tools: each step is recorded on the design's own object
-with the block's agent as its maker and its rung (whatever `by` the session passes), nothing in the model, an item
-its loops act on or the world changes, and no adopt is served (adopting adds roles: the owner's, invariant 3). `check`
-refuses another name (`bad-value`) and says such a block with no `out:` *drafts only* (`drafts-only`), never *no
-visible effect*. A block with no `out:` whose `emits:` move a projection's items between two states one stock's
-sensor counts together (a fan-in rule's `change.gathered`) is said as that (`moves-within-stock`). Goals' words and
-on-delays (`goal.stuck`, `goal.acting`, `goal.delayed`) are recorded when the goals' state is looked at; when a block
-wakes on one of them, the engine looks every 5 s itself, so they come with no page open. A design started from the
-model's loop keeps the stock's own sensor (a program's reading drawn as a program's, not a person's by hand) and the
-flows' declared rates. A resident run whose turn held one item names it as the run's `item`; a resident's reply
-lines that start with `{` but are not JSON (a tool's answer quoted across lines) are its words, never refused; and
-`on: {emits: []}` says its runs print no events (no *trigger-no-emits*).
 
 #### Operating states
 
@@ -7666,52 +7640,6 @@ would have been, and set aside (`.imported`); one that cannot be read means no c
   nothing to the ledger, so `ergostat session`s started inside it also see the whole reserve: such a run can spend
   up to about twice its reserve (plus a turn each) before T1 sees it. The day's budget is held by the permit above
   charging actual costs; T1 bounds how far one run goes past its reserve, and makes no "never above" claim.
-
-**The cost of AI work by line** (2026-12-05; docs/proposals/cost-feedback.md, built at the coordinator's decision
-while the owner was away, the owner decides). With `budget:` declared:
-
-- **A line of work** is one block's work with one key: a resident whose sessions are keyed by a field
-  (`sessions: {by: topic}`) has a line per value; every other block is one line, the block alone.
-- **A resident turn is metered and capped while it runs** (both paths: one session, and many). Its cap is its share
-  of what is left of the run's reserve (the single session now takes from the run's ledger too) and, with
-  `feedback:` on, at most its line's learned cap. The meter (`costs/meter.py`) prices each streamed `assistant`
-  message's usage by its model (`prices.py`), each message id counted once at the largest copy of each field, cache
-  writes kept an hour at twice the input price. At the cap the turn is **interrupted** (stream-json `control_request`
-  `interrupt`) and, with no result within 5 s, its process group killed. It is recorded on `ergostat.resident.turned`
-  as `stopped: cap` with `cap` and its cost (reported, else metered, `estimated`); it is **not a failure** (no
-  session failure counted, no error for the three-errors hold, and T1 does not trip on a resident turn its meter
-  stopped); the session is resumed at its next turn, told first that its last turn was stopped and which tool call
-  was left without a result. A turn that dies or is cancelled is recorded at its metered cost, never 0, said as the
-  run's cost and settled in the run's ledger. A gap of more than a tenth between a turn's metered and reported cost is
-  kept on its turned event (`metered`). Narrowly: a message's usage arrives when its call ends, so a turn can pass its
-  cap by one call; a model with no price is not stopped (its cost unknown); a subagent the stream does not show is
-  seen only in the result.
-- **Measured**: each resident turn and each non-resident AI run writes `ergostat_spend{block, line, model, measure,
-  stopped}` to VictoriaMetrics, `measure` one of `usd`, `input`, `output`, `cache_read`, `cache_write`,
-  `cache_write_1h`, `items`, `session` (the session as a number, a hash of its id: never an id as a label).
-- **Noticed**, once a day (the dispatcher's clock, on a thread of its own; `ergostat cost --check` now): every cost is
-  priced at today's prices from its tokens. A line's **reference** is fixed when its last 28 days first hold 30 costs
-  (`ergostat.spend.learned`: `reference`, `p95`, `n`, `since`, `until`) and recomputed at today's prices from that
-  window while it is kept; only the owner's `ergostat cost --rebase LINE` moves it (`ergostat.spend.rebased`). The
-  **recent window** is 7 days, widened by 7 (to 28) until it holds 30 costs and 10 session-days (a session's turns on
-  one day). The day's test: its median at least 1.5 × the reference, and a one-sided sign test of its session-days'
-  medians against the reference at p < 0.001. **Rising** when the test held on each of the last 14 days (worked out
-  from the measurements; `ergostat.spend.rose`, with its words and factors: context, output, cache rewrites and items
-  a turn, the largest change first); **steady** again when the median is under 1.2 × (`ergostat.spend.steady`).
-- **The learned cap** (`budget: {..., feedback: on}`, or `{k, floor, least}`: k 1.5 to 20, default 3; floor above 0
-  and at most `max-cost`, default 0.25; least 10 to 1000, default 30; off by default): `min(max-cost, max(floor, k ×
-  p95))` over the last 28 days' costs not stopped at a cap, at today's prices, from `least` costs on; at most once a
-  week, rising at most ×1.5 (`ergostat.spend.cap`). A resident turn is capped at it; a non-resident run **reserves**
-  it (the permit, T1 and `--max-budget-usd` take that reserve); a resident's round still reserves `max-cost`.
-- **Stops**: 3 or more turns stopped at a cap in 7 days is *stopping*; more than 1 in 20 of them, *binding*
-  (`ergostat.spend.stops`): facts said in amber, never questions.
-- **The object**: the built-in projection `ergostat.spend` (with `budget:`), one item per line
-  (`ergostat.spend/BLOCK[/KEY]`), states learning, steady, rising. A block with a line rising or stopping says so as
-  its `exception` (`costs more: 2.2× a turn`), its model query fields `cost by line` (its lines in words) and `cost by line
-  warn`; a goal's loop parts carry `cost by line` (the short words) and `cost by line warn`. The pages: the agent page's *What it did*, the agents page's
-  *Standing out*, a goal's *Its parts along the loop* (the row in amber, C1 `emphasis: {column, level: warn}`).
-  `ergostat cost [LINE] [--json] [--check] [--rebase LINE]` lists the lines. `[budget]` in `ergostat.toml` takes no
-  `feedback` (its runs are measured as lines all the same).
 
 ## 10. Agents
 
@@ -13133,51 +13061,6 @@ swept at all.
 ### 12s.10 Calls from a node
 
 (To be filled: `ergostat act`, `event --add`, `lease` and `item` from a run on a node, forwarded to the engine.)
-
-### 12t Designing a loop (a prototype, built ahead of approval on 2026-12-04; the owner decides)
-
-`ergostat loop-design` (docs/proposals/designing-loops-step-by-step.md; `ergostat/loopdesign/`) designs one loop step
-by step on a fixed **test**, simulation only: nothing in the model or the world changes. A **loop design** is an item
-of the built-in projection `ergostat.loop-design` (events `ergostat.loop-design.started` and `.stepped`, each step's
-YAML, move, maker and rung, epoch, scores and verdict), with a file `loop-designs/NAME.loop-design.yaml` (model YAML
-under `loop-design:`, plus `test:`, `reality:` and `stand-ins:`, never adopted, never read as a model).
-
-- **The test** is the closed-loop projection (`numbers/closedloop.closed`) on a timeline from 0, the control sampled
-  once each `every` (default 5m), 144 passes long: the setpoint stepped toward its harder side at a quarter, each load
-  doubled at the half and back at three quarters (each overridable under `test:`). A machine block's flow is form
-  `command` (it follows the command's size, an assumption about its agent, said), or its flow's equation.
-- **Reality** (`reality: {PART: {dead-time, most, ramp, sensor-lag, noise, seed}}`) changes only the valve's model,
-  the sensor's reading and the inputs; a reality step starts a new **epoch** and its verdict is "the test got harder".
-- **Scores** per kind of goal (missed, offset, settles in, rebound, peak, recovers in, swings, asks past empty,
-  effort); a step's **verdict** against the step before in its epoch by fixed thresholds; candidates ranked by missed,
-  offset, swings, rebound, asks past empty, effort. Offset is judged as missed is: past the band while the goal is on,
-  past the setpoint once it is off. *Asks past empty* (`windup`) sums, while the stock the valve takes from is under 1,
-  how much more the command asks than the valve does (in the stock's unit; not tested when the valve fills from
-  outside); it decides the verdict only when every other judged score is the same ("better: the same on the test
-  (missed 10%, was 10%), but it asks 29 items more than it can take while queue is empty (was 180 items)"), and a
-  *worse* step it improves says so ("(though it asks ...)").
-- **Moves**: `tune`, `tune-simc`, `add-integral`, `add-limit`, `add-delay`, `use-onoff`, `remove`; the structural
-  moves (round 2): `add-filter [tau=D]` (the goal moved onto a SMOOTH of its measurement, the stock still watched:
-  `test.watch`), `add-sensor PART [mix=sum|mean|max|min] [weight=W]` (a second sensor mixed into the measurement),
-  `add-feedforward [from=FLOW] [gain=K]` (an `expr` summer before the valve, or into a cascade's inner setpoint),
-  `add-cascade` (an inner loop on the valve: the outer chain's `out: goal.INNER`, an inner integral on the valve's
-  flow), `add-outer-loop PART hold="OP V"` (an outer goal whose integral sets this loop's setpoint; the test then
-  judges the outer goal: a new epoch); round 3: `add-cascade on=process` (an inner proportional on the stock between
-  the valve and the process, a supply line, with what the line passes on added; the outer chain sets its level; its
-  inner goal two-sided, `== LEVEL`, and its sum reading the inner error's sign, so a line above its setpoint is drawn
-  down), and `add-anti-windup [INTEGRAL] mode=clamp|back [below=V]` (the integral's `windup:`, section 9.2; the other
-  mode on an integral that has one switches it; `mode=back` alone takes a cascade's inner integral); the reality moves,
-  `edit` (one that changes `test:` or `reality:` starts an epoch; one that changes nothing is refused), `back-to`
-  (step N's loop on the test as it is now, in this epoch); `reduce` (`new --reduce`) and `expand` on the model's own
-  loop (also `next`'s first candidate while a part is left out); `auto`, the program designer (design moves only,
-  each judged better).
-- **Makers**: the CLI's the owner (or `--by` a declared agent), MCP's the declared agent or "an undeclared
-  agent" (AI), the page's the person signed in, `auto`'s a program.
-- **The page**: `/ergostat.loop-design` and `/item/ergostat.loop-design/NAME` (lib/designs/current.json); a model
-  query takes `design:` and `version:` beside `model:`, and the steps `simulate`, `simulate before`, `scores`,
-  `marks` and `candidates` (docs/QUERYING.md); `POST /api/loop-design/NAME/VERB` (make, step, back, expand).
-- The closed-loop projection itself (every caller): an integral without `each:` steps once a reading of its goal's
-  measure, a setting stock holds what its integral set and its flow is never an input, and `every` samples the control.
 
 ## 13. Examples
 

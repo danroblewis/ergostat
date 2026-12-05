@@ -35,7 +35,6 @@ from statistics import fmean, stdev
 
 from ..spec import engine as en
 from ..spec.blocks import make as make_builtin
-from ..spec.blocks import SETTINGS, readings_key, trigger_key
 from ..spec.blocks import order as builtin_order
 from ..spec.ir import Ref, Spec
 from . import observe as ob
@@ -326,60 +325,17 @@ class ClosedRun(sim.Run):
     off_end: dict[str, list[int]] = field(default_factory=dict)
     off_hours: dict[str, float] = field(default_factory=dict)
     models: dict[str, BlockModel] = field(default_factory=dict)
-    control: object = field(default=None, repr=False, compare=False)
-
-
-def settings_of(spec: Spec) -> dict[str, str]:
-    """Each **setting** stock (the stock an ``integral``'s two-way flow steps: its level is the integral's output, SPEC
-    §9.2) → that flow. A setting is never a load: its flow is never an input, and its level is the integral's, as the
-    engine's ``_integral_out`` sets it."""
-    out: dict[str, str] = {}
-    for b in spec.blocks.values():
-        if not b.builtin or b.type not in SETTINGS:
-            continue
-        for t in b.targets():
-            f = spec.flows.get(t.name) if t.kind == "flow" else None
-            st = f and (spec.stocks.get(f.target or "") or spec.stocks.get(f.source or ""))
-            if st is not None:
-                out[f"stock.{st.name}"] = f"flow.{f.name}"
-    return out
-
-
-def readings_of(spec: Spec) -> dict[str, float]:
-    """Each part whose readings an integral block without ``each:`` steps on (``<part>.#readings``) → its sensor's period
-    (seconds; the shortest of its sensors', else 60)."""
-    out: dict[str, float] = {}
-    for b in spec.blocks.values():
-        for key in (trigger_key(b, spec), readings_key(b, spec)):
-            if key is None or not key.endswith(".#readings"):
-                continue
-            part = key[: -len(".#readings")]
-            kind, name = part.split(".", 1)
-            x = spec.measured(kind).get(name) if kind in ("stock", "flow", "auxiliary") else None
-            periods = [s.every for s in (x.sensors.values() if x is not None else ()) if s.every]
-            out[part] = min(periods) if periods else 60.0
-    return out
 
 
 class _Control:
-    """``simulate.project``'s control hook: the shadow's pass and each identified model's flow at every step.
-
-    Three things the engine does that a pass here does too (docs/proposals/designing-loops-step-by-step.md, 4.2):
-    an integral without ``each:`` steps once per **reading** of its goal's measure (``<part>.#readings`` counted once
-    per sensor period, or once per pass when ``every`` is given); a **setting** stock (``settings_of``) holds the value
-    the integral set, its flow never treated as an input; and with ``every`` (seconds) the control is **sampled**: the
-    goals and built-ins pass once a reading, the process integrated between (None: on every integration step, as
-    before)."""
+    """``simulate.project``'s control hook: the shadow's pass and each identified model's flow at every step."""
 
     def __init__(self, spec: Spec, models: dict[str, BlockModel], start: Start | None, whatif: WhatIf, drawn: dict,
-                 own: dict, params: dict, inputs: str, fine: int = 0, every: float | None = None):
+                 own: dict, params: dict, inputs: str, fine: int = 0):
         self.fine = fine
-        self.every = every
-        self.next_pass: float | None = None
         models = {r: m.fresh() if hasattr(type(m), "fresh") else m for r, m in models.items()}   # a law's own state, per run
         self.spec, self.models, self.own, self.params, self.inputs, self.whatif = spec, models, own, params, inputs, whatif
-        self.settings = settings_of(spec)
-        self.flows = set(models) | set(self.settings.values())   # a setting's flow: never an input
+        self.flows = set(models)
         self.drawn = {r: {**(drawn.get(r) or {}), **({"servers": whatif.pools[m.block]} if m.block in whatif.pools else {}),
                           **({"success": 1 - whatif.failures[m.block]} if m.block in whatif.failures else {})}
                       for r, m in models.items()}
@@ -390,11 +346,6 @@ class _Control:
                         if x.sensors and all(z.items and z.items.get("measure") in (None, "count") for z in x.sensors.values())}
         self.reads = {str(gl.of) for gl in spec.goals.values()} | {str(r) for b in spec.blocks.values() if b.builtin
                                                                     for r in b.inputs.values() if r.kind in ("stock", "flow", "auxiliary")}
-        self.reads |= {str(r) for b in spec.blocks.values() if isinstance(b.params.get("windup"), dict)
-                       for k in ("on", "track") if (r := b.params["windup"].get(k)) is not None}   # (an integral's anti-windup)
-        self.reads -= set(self.settings)                    # a setting's level is the integral's own (G), never the process's
-        self.readings = readings_of(spec)
-        self.last_read: dict[str, float] = {}
         self.told = [f"goal.{m.goal}{k}" for m in models.values() if m.goal for k in ("", ".error", ".off")]
         self.blocks = sorted({m.block for m in models.values() if m.gate})
         self.one_way = {f"flow.{f.name}" for f in spec.flows.values() if not f.two_way}
@@ -409,9 +360,6 @@ class _Control:
                        and (f := self.spec.flows.get(r[5:])) is not None and f.source in state and f.equation is None}
         self.want = {r: V.get(r, 0.0) for r in self.drains}
         self.moving = moving
-        for s in self.settings:                              # a setting starts where its stock starts
-            if state.get(s[6:]) is not None:
-                self.G[s] = state[s[6:]]
         self.out = {r: [None] * n for r in self.models}
         self.off = {g: [0.0] * n for g in self.spec.goals}
         self.off_end = {g: [0] * n for g in self.spec.goals}
@@ -425,10 +373,6 @@ class _Control:
         self.i = 0
         return self.k
 
-    def _read(self, r: str, v: float, t: float) -> float:
-        """A part's value as its sensor reads it (a subclass's sensor lag)."""
-        return v
-
     def _shadow(self, t: float) -> None:
         V, G = self.V, self.G
         for r in self.reads:
@@ -436,41 +380,14 @@ class _Control:
             if v is None:
                 G.pop(r, None)
             else:
-                v = self._read(r, v, t)
                 G[r] = math.floor(v + 0.5) if r in self.counted else v
-        for part, period in self.readings.items():          # a reading an integral steps on (Engine.measure's count)
-            last = self.last_read.get(part)
-            if self.every is not None or last is None or t - last >= period - 1e-9:
-                G[f"{part}.#readings"] = G.get(f"{part}.#readings", 0.0) + 1
-                self.last_read[part] = t
         self.sh.step(t)
         for key in self.told:
             V[key] = G.get(key)
-        for s, fr in self.settings.items():                 # the setting the integral set: the process's level too
-            v = G.get(s)
-            if v is not None and s[6:] in self.state:
-                self.state[s[6:]] = v
-                V[s] = v
-            V[fr] = 0.0
-
-    def due(self, t: float) -> bool:
-        """Whether a pass is due at ``t``: always, unsampled; else once each ``every``."""
-        if self.every is None:
-            return True
-        if self.next_pass is None or t >= self.next_pass - 1e-6:
-            self.next_pass = (t if self.next_pass is None else self.next_pass) + self.every
-            return True
-        return False
-
-    def amount(self, block: str) -> float:
-        """The size of what commands a block now (0 when nothing does, or it is off)."""
-        cmd, _ = self.sh.command_of(self.spec.blocks[block])
-        return float(cmd or 0.0)
 
     def step(self, t: float, dt: float) -> None:
         V, state = self.V, self.state
-        if self.due(t):
-            self._shadow(t)
+        self._shadow(t)
         for r, src in self.drains.items():
             if r in self.moving:
                 self.want[r] = V[r]
@@ -487,9 +404,7 @@ class _Control:
                 except (OverflowError, ValueError, ZeroDivisionError):
                     self.faults[r] = self.faults.get(r, 0) + 1
                     eqv = 0.0
-            on = (self.amount(m.block) if m.gate else 0.0) if m.form == "command" else \
-                (ons.get(m.block, True) if m.gate else True)
-            v = m.rate(V, on, self.drawn.get(r), eqv, dt)
+            v = m.rate(V, ons.get(m.block, True) if m.gate else True, self.drawn.get(r), eqv, dt)
             V[r] = max(0.0, v) if r in self.one_way else v
         took: dict[str, list[str]] = {}                      # what the models take from each stock, together at most what it holds
         for r in self.models:
@@ -508,8 +423,7 @@ class _Control:
                 self.hours[g] += dt
 
     def point(self, i: int, t: float) -> None:
-        if self.every is None:
-            self._shadow(t)
+        self._shadow(t)
         for r in self.models:
             self.out[r][i], self.acc[r] = self.acc[r], 0.0
         for g in self.spec.goals:
@@ -534,13 +448,9 @@ class _Control:
 
 def closed(spec: Spec, data: ob.Data, run: sim.Run, horizon: float, pl: sim.Plan | None = None, points: int | None = None,
            models: dict[str, BlockModel] | None = None, start: Start | None = None, inputs: str = "hold",
-           whatif: WhatIf | None = None, draw: dict | None = None, rescale: sim.Plan | None = None, fine: int = 0,
-           every: float | None = None, control=None, control_args: dict | None = None) -> ClosedRun:
+           whatif: WhatIf | None = None, draw: dict | None = None, rescale: sim.Plan | None = None, fine: int = 0) -> ClosedRun:
     """From now (``data.grid.until``) for ``horizon`` seconds, with the loops running (the module's docstring). ``draw``
-    is a Monte Carlo run's values: ``{"models": {flow: {name: value}}, "inputs": {ref: rate}}``. ``every``: the control
-    sampled once each so many seconds (``_Control``); ``control``: a subclass of ``_Control`` to run instead (a loop
-    design's test, ``loopdesign/test.py``), given ``control_args``; the run's control is kept on the result
-    (``ClosedRun.control``)."""
+    is a Monte Carlo run's values: ``{"models": {flow: {name: value}}, "inputs": {ref: rate}}``."""
     whatif, draw = whatif or WhatIf(), draw or {}
     models = {r: m for r, m in (models or {}).items() if r not in whatif.flows}   # a rate tried replaces its model
     models = {r: m.tried(whatif.law_of(m.block)) if m.form == "declared" and whatif.law_of(m.block) else m
@@ -556,8 +466,7 @@ def closed(spec: Spec, data: ob.Data, run: sim.Run, horizon: float, pl: sim.Plan
     for r, (how, v) in whatif.flows.items():
         seen = [x for x in data.values.get(r) or [] if x is not None]
         override[r] = v if how == "=" else v * (fmean(seen) if seen else 0.0)
-    ctl = (control or _Control)(spec, models, start, whatif, draw.get("models") or {}, own, pl.params, inputs, fine,
-                                every, **(control_args or {}))
+    ctl = _Control(spec, models, start, whatif, draw.get("models") or {}, own, pl.params, inputs, fine)
     for c in own.values():
         c.faults.clear()
     try:
@@ -575,9 +484,7 @@ def closed(spec: Spec, data: ob.Data, run: sim.Run, horizon: float, pl: sim.Plan
     got.notes += [f"{b}: its declared law is not run ahead here, so what is tried on it changes nothing" for b in unrun]
     for r, k in ctl.faults.items():
         got.faults.setdefault(r, {})["failed to compute"] = k
-    out = ClosedRun(**got.__dict__, off=ctl.off, off_end=ctl.off_end, off_hours=ctl.hours, models=models)
-    out.control = ctl
-    return out
+    return ClosedRun(**got.__dict__, off=ctl.off, off_end=ctl.off_end, off_hours=ctl.hours, models=models)
 
 
 def projection(p, spec: Spec, data: ob.Data, run: sim.Run, horizon: float, pl: sim.Plan | None = None,

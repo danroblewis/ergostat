@@ -1,11 +1,9 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useWidth } from "../hooks/useWidth";
-import { apiPost, apiSend } from "../lib/api";
+import { apiPost } from "../lib/api";
 import { ago, clock, clockSec, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
-import { RefreshPage } from "../state/refresh";
-import { useScope } from "../state/variables";
 import { fill, sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
@@ -106,9 +104,6 @@ export interface ColumnDef {
   /** B3 with a panel (the Bible's dialogs): the cell a link that opens the panel of this id on the row's page (its id
    *  and kind, as B1 builds it) beside this page; Cmd, Ctrl or Shift click goes to that page; the row still navigates */
   beside?: string;
-  /** edit (a loop design's number field): the dashboard variable a changed number sets (none: move), and the row's
-   *  column holding the move it is typed into, `{}` where the number goes (none: move) */
-  set?: string; move?: string;
 }
 /** The units a time is kept in (spec/compile.py HOUR_WORDS): a number in one is said as a duration. */
 const HOUR_UNITS = ["h", "hour", "hours", "hr", "hrs"];
@@ -132,49 +127,11 @@ export function inUnit(v: number, unit?: string): string {
 }
 
 export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "bar", "histogram", "list", "link",
-  "rung", "code", "json", "sparkline", "actions", "indicator", "edit"] as const;
+  "rung", "code", "json", "sparkline", "actions", "indicator"] as const;
 
 /** What a cell may need beyond its row: the panel's other answers (a sparkline's `from`, matched on `join`), and the
  *  action set its buttons answer through (C1's actions: the Bible's *actions are not queries*). */
 export interface CellContext { answers?: Map<string, Result>; join?: string; answer?: string; answered?: () => void }
-
-/** C1's `edit` (a loop design's number field, built as a prototype ahead of approval, owner's instruction
- *  2026-12-04; docs/bible/proposals/loop-design.md section 10): the cell's number in a small field; a number changed
- *  sets the dashboard variable `set` (move) to the row's move with the number in it (`tune desk.gain={}`), so every
- *  panel bound to it draws the design as it would be (a preview), recorded only by Make. Its own value again lets go. */
-function NumberEdit({ v, c, row }: { v: unknown; c: ColumnDef; row: Row }) {
-  const scope = useScope();
-  const name = c.set || "move";
-  const template = String(row[c.move || "move"] ?? "");
-  const was = v == null || v === "" ? "" : String(v);
-  const chosen = scope.chosen(name);
-  const mine = chosen != null && template && chosen.startsWith(template.split("{}")[0]) ? chosen.slice(template.split("{}")[0].length) : null;
-  const [text, setText] = useState(mine ?? was);
-  const sent = useRef<string | null>(mine);
-  const shown = useRef(was);
-  useEffect(() => {
-    if (mine !== sent.current) { sent.current = mine; setText(mine ?? was); }
-    else if (mine == null && was !== shown.current) setText(was);   // (the number made: the field shows it now)
-    shown.current = was;
-  }, [mine, was]);
-  useEffect(() => {
-    if ((sent.current ?? was) === text) return;
-    const t = window.setTimeout(() => {
-      const n = text.trim();
-      const next = !n || n === was || !Number.isFinite(Number(n)) ? null : template.replace("{}", n);
-      sent.current = next == null ? null : n;
-      scope.set(name, next);
-    }, 400);
-    return () => window.clearTimeout(t);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!template.includes("{}")) return was;
-  return (
-    <input type="number" className="cell-edit" step="any" value={text} data-edit={template}
-      aria-label={`${String(row.said ?? c.title ?? c.name)}: a number, tried before Make`}
-      title={`Changed: ${template.replace("{}", "N")}, tried on the test and drawn before it is made (Make in 4 records it)`}
-      onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} />
-  );
-}
 
 /** A row's number from an option: a number as it is, or the named column's. */
 const numOf = (x: unknown, row: Row): number | null => {
@@ -259,51 +216,22 @@ const ACTION_SETS: Record<string, (id: string, verb: string) => Promise<unknown>
   inbox: (id, verb) => apiPost(`inbox/${encodeURIComponent(id)}/${encodeURIComponent(verb)}`, {}),
   // a loop's proposals (a goal's `proposals`): accepted (a step test approved) or dismissed, as its control box did
   control: (id, verb) => apiPost(`control/${encodeURIComponent(id)}/${verb === "approve" ? "accept" : encodeURIComponent(verb)}`),
-  // a loop design's next moves (its `candidates`): each one made a step, by whoever is signed in (loopdesign/page.py);
-  // the row's id is the design's name, then the move in the CLI's words
-  "loop-design": (id, verb) => {
-    const [name, ...move] = id.split("|");
-    return apiSend(`loop-design/${encodeURIComponent(name)}/${encodeURIComponent(verb)}`, { id: move.join("|") });
-  },
 };
-/** A variable an answer lets go of (its default again), by action set and verb: a loop design gone back to a step shows
- *  the newest step, which that step now is. */
-const LETS_GO: Record<string, Record<string, string>> = { "loop-design": { back: "version", make: "move" } };
-const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed",
-  make: "Made a step", back: "Went back" };
+const VERB_SAID: Record<string, string> = { approve: "Approved", deny: "Denied", accept: "Accepted", done: "Done", dismiss: "Dismissed" };
 
-/** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; while it is
- *  answered said so; then said in words, and the panel asks its query again (in a declared dashboard every panel
- *  does: what the write changed shows at once). */
+/** C1's actions: the row's verbs as buttons, each answering the row through the panel's action set; then said in
+ *  words, and the panel asks its query again. */
 function Actions({ verbs, id, ctx }: { verbs: string[]; id: string; ctx?: CellContext }) {
   const [said, setSaid] = useState<string | null>(null);
-  const refreshPage = useContext(RefreshPage);
-  const scope = useScope();
-  const [asking, setAsking] = useState<string | null>(null);
-  // (a loop design's rows stay: a move made is offered again from the next step, so its button comes back once the
-  // page has asked again; an Inbox entry answered leaves its list)
-  const again = ctx?.answer === "loop-design";
-  useEffect(() => {
-    if (!again || !said) return;
-    const t = window.setTimeout(() => { setSaid(null); setAsking(null); }, 4000);
-    return () => window.clearTimeout(t);
-  }, [again, said]);
   const set = ctx?.answer ? ACTION_SETS[ctx.answer] : undefined;
   if (said) return <span className="small" data-answered>{said}</span>;
-  if (asking) return <span className="small muted" data-asking>{asking}</span>;
   if (!set) return <span className="muted small" title="draw.answer names no action set">{verbs.join(", ")}</span>;
   return (
     <span className="cell-actions">
       {verbs.map((verb, i) => (
         <button type="button" key={verb} className={i === 0 ? "primary" : undefined} data-answer={verb}
-          onClick={(e) => {
-            e.stopPropagation();                    // (a button in a row: never also the row's own click)
-            setAsking(verb === "make" ? "Trying it and recording the step..." : `${verb.charAt(0).toUpperCase() + verb.slice(1)}...`);
-            set(id, verb).then(() => { setSaid(`${VERB_SAID[verb] || verb} by you`); ctx?.answered?.(); refreshPage?.();
-              const v = LETS_GO[ctx?.answer || ""]?.[verb];
-              if (v) scope.set(v, null); },
-              (x) => setSaid(`Not answered: ${x.message}`));
-          }}>
+          onClick={() => set(id, verb).then(() => { setSaid(`${VERB_SAID[verb] || verb} by you`); ctx?.answered?.(); },
+            (x) => setSaid(`Not answered: ${x.message}`))}>
           {verb.charAt(0).toUpperCase() + verb.slice(1)}
         </button>
       ))}
@@ -467,7 +395,6 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
     }
   }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
-  if (c.format === "edit") return <NumberEdit v={v} c={c} row={row} />;
   if (c.format === "sparkline") {
     const s = c.from ? joined(c, row, ctx) : sparkOf(v);
     const vs = s ? sparkBuckets(s, c.bucket) : null;
@@ -480,7 +407,7 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
       const xs = parsed(v);
       const verbs = (Array.isArray(xs) ? xs : String(xs).split(",")).map((x: unknown) => String(x).trim()).filter(Boolean);
       const id = row[c.id || "id"];
-      return verbs.length && id != null ? <Actions key={String(id)} verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
+      return verbs.length && id != null ? <Actions verbs={verbs} id={String(id)} ctx={ctx} /> : <span className="muted">–</span>;
     }
     case "number": return typeof v === "number" ? inUnit(v, unitOf(c, row)) : String(v);
     case "duration": return dur(Number(v));
@@ -553,24 +480,8 @@ function useFlexRoom() {
  *  (`flex`, else the widest words) cut short with an ellipsis when the panel is narrow, its full words on hover; a
  *  table still wider than its panel scrolls in its own box. `group`: the rows under their groups' headings, each
  *  heading folding its rows when clicked (B6). */
-/** C1 `emphasis`: a column whose true rows are marked (bold, with the key's mark), or `{column, level: "warn"}`, whose
- *  true rows' words are said in amber (a warning, invariant 13: the words carry it), or a list of either. */
-export type Emphasis = string | { column: string; level?: "warn" } | (string | { column: string; level?: "warn" })[];
-
-function emphasised(emphasis: Emphasis | undefined, r: Row): { bold: boolean; warn: boolean } {
-  const list = Array.isArray(emphasis) ? emphasis : emphasis ? [emphasis] : [];
-  let bold = false, warn = false;
-  for (const e of list) {
-    const col = typeof e === "string" ? e : e?.column;
-    if (!col || !r[col] || r[col] === "false") continue;
-    if (typeof e !== "string" && e.level === "warn") warn = true;
-    else bold = true;
-  }
-  return { bold, warn };
-}
-
 export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex, group, ctx }: {
-  columns: ColumnDef[]; rows: Row[]; emphasis?: Emphasis; caption: string; empty?: string; pick?: Pick;
+  columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
   sort?: string | null; onSort?: (column: string) => void;
   /** the column that is cut short (C1 `flex`; "none": none) */
   flex?: string | null; group?: Grouping; ctx?: CellContext;
@@ -586,8 +497,8 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
   const flexed = flexColumn(cols, rows, flex);
   const cls = (c: ColumnDef) => [num(c) ? "num" : "", c.name === flexed ? "cell-flex" : ""].filter(Boolean).join(" ") || undefined;
-  const row = (r: Row, i: number | string) => { const em = emphasised(emphasis, r); return (
-    <tr key={i} className={[em.bold ? "row-emphasis" : "", em.warn ? "row-warn" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
+  const row = (r: Row, i: number | string) => (
+    <tr key={i} className={[emphasis && r[emphasis] ? "row-emphasis" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
       data-row={String(r[cols[0]?.name] ?? i)} aria-selected={pick ? pick.picked(r) : undefined}
       onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
       title={pick?.label}>
@@ -595,11 +506,11 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
         <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
           {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} /></span>
             : <Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} />}
-          {j === 0 && em.bold ? <span className="row-mark muted" data-key-mark>key</span> : null}
+          {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
         </td>
       ))}
     </tr>
-  ); };
+  );
   const summed = group?.totals === true ? cols.filter((c) => rows.some((r) => typeof r[c.name] === "number")).map((c) => c.name)
     : Array.isArray(group?.totals) ? group!.totals : [];
   const firstTotal = cols.findIndex((c) => summed.includes(c.name));
@@ -1273,10 +1184,9 @@ export function stackedOn(series: TSeries[], isStacked: (s: TSeries) => boolean,
 }
 
 /** `split: series`: a pane's head, its series' name, unit and value now ("round · count · now 2"). */
-const seriesHead = (s: TSeries, elapsed = false) => {
+const seriesHead = (s: TSeries) => {
   const last = numbers(s.values).slice(-1)[0];
-  // (x: elapsed, a test's run: no "now", its last value is where the test ended, not a reading now)
-  return [s.name, s.unit === "s" ? null : s.unit, last != null && !elapsed ? `now ${inUnitSaid(last, s.unit)}` : null].filter(Boolean).join(" · ");
+  return [s.name, s.unit === "s" ? null : s.unit, last != null ? `now ${inUnitSaid(last, s.unit)}` : null].filter(Boolean).join(" · ");
 };
 
 /** `range: series`: the times its series hold, from the first to the last (a bar's half step beyond each end, so
@@ -1313,14 +1223,9 @@ interface ChartProps {
   points?: string;
   /** a line's width in px */
   width?: number;
-  /** a query's own style and dash, by its id; `ink: light`, the same ink in a lighter weight (a step before) */
-  styles?: Record<string, { style?: string; dash?: string; ink?: string }>;
-  /** `elapsed`: the times are seconds from a start (a loop design's test), the axis and readout said as durations */
-  x?: string;
-  /** same: every pane one scale (small multiples read against each other: a loop design's every step) */
-  legend?: string; y?: { min?: number; max?: number; clip?: unknown; same?: boolean };
-  /** `split: series`: each pane's head over it (the default) or `below` it (small multiples: a caption under each) */
-  head?: string;
+  /** a query's own style and dash, by its id */
+  styles?: Record<string, { style?: string; dash?: string }>;
+  legend?: string; y?: { min?: number; max?: number; clip?: unknown };
   band?: Band | null; marks?: Mark[]; delta?: boolean;
   limits?: string; exclude?: { first?: number; at?: number[]; say?: string };
   /** when the controller ran (response mode's effort bar) */
@@ -1335,25 +1240,6 @@ interface ChartProps {
 }
 
 interface PaneDraw { key: string; head: string; height: number; series: TSeries[]; kind: string; unit: string; role?: string }
-
-/** An elapsed axis's ticks (`x: elapsed`): a round step (a minute to a day) at most one per `px` pixels, each said as a
- *  duration from the start (0, 3h, 6h). */
-function elapsedTicks(t0: number, t1: number, width: number, px = 80): { major: number[]; words: string[] } {
-  const steps = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
-  const most = Math.max(2, Math.floor(width / px));
-  const step = steps.find((s) => (t1 - t0) / s <= most) ?? steps[steps.length - 1];
-  const major: number[] = [];
-  for (let t = Math.ceil(t0 / step) * step; t <= t1 + 1e-6; t += step) major.push(t);
-  return { major, words: major.map(elapsedWords) };
-}
-
-/** Seconds from a start in words: 0, 45m, 3h, 1h 30m, 2d. */
-export function elapsedWords(t: number): string {
-  if (t <= 0) return "0";
-  if (t % 86400 === 0) return `${t / 86400}d`;
-  const h = Math.floor(t / 3600), m = Math.round((t % 3600) / 60);
-  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-}
 
 /** Each step's share of the pane's total, in percent (`stack: percent`): what is then stacked. */
 function percentOf(series: TSeries[]): TSeries[] {
@@ -1398,7 +1284,6 @@ export function TimeChartView(given: ChartProps) {
   const [t0, t1] = p.range === "series" ? seriesRange(p.series, p.window) : p.window;
   const span = Math.max(1, t1 - t0);
   const response = p.mode === "response";
-  const elapsed = p.x === "elapsed";
   const endLegend = p.legend === "end";
   const G = AXIS.left, R = p.shared ? AXIS.right : endLegend ? 128 : 12;
   const plotW = Math.max(40, width - G - R);
@@ -1409,18 +1294,14 @@ export function TimeChartView(given: ChartProps) {
   // ---- the panes
   const role = (r: string) => p.series.find((s) => s.role === r);
   const y = role("y"), r = role("r"), u = role("u");
-  // (another query's y or u: a step before, drawn beside it in the same pane, in its own ink: its `series` style)
-  const also = (rl: string, one?: TSeries) => p.series.filter((s) => s.role === rl && s !== one);
   const e = role("e") ?? (y ? { ...y, role: "e", name: "e", values: errorOf(y, r) } : undefined);
-  // (split: series with a series of role r: the setpoint, drawn in every pane as a muted dash where it stepped)
-  const spr = p.split === "series" && !response ? r : undefined;
   const drawnAll: PaneDraw[] = response
     ? [
-      ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r, ...also("y", y)].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
+      ...(y || r ? [{ key: "yr", head: "y, r", height: 96, series: [y, r].filter(Boolean) as TSeries[], kind: "level", unit: (y || r)!.unit, role: "yr" }] : []),
       ...(e ? [{ key: "e", head: "e", height: 64, series: [e], kind: "level", unit: e.unit, role: "e" }] : []),
-      ...(u ? [{ key: "u", head: "u", height: elapsed ? 64 : 52, series: [u, ...(elapsed ? also("u", u) : [])], kind: elapsed ? "level" : "count", unit: "", role: "u" }] : []),
+      ...(u ? [{ key: "u", head: "u", height: 52, series: [u], kind: "count", unit: "", role: "u" }] : []),
     ]
-    : panes(p.series.filter((s) => s !== spr), p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0], elapsed)
+    : panes(p.series, p.split).map((pn) => ({ key: pn.key, head: p.split === "series" ? seriesHead(pn.series[0])
         : p.split === "unit" ? unitWord(pn.unit)
         : [pn.unit && pn.unit !== "s" ? KIND_WORD[pn.kind] : null, pn.unit ? unitWord(pn.unit) : KIND_WORD[pn.kind]].filter(Boolean).join(" · "),
       height: p.limits === "xmr" ? 112 : 120, series: pn.series, kind: pn.kind, unit: pn.unit }));
@@ -1436,9 +1317,6 @@ export function TimeChartView(given: ChartProps) {
   const hows = p.series.filter((s) => s.how && !s.how.startsWith("measured by") && numbers(s.values).length);
   if (hows.length) said.push({ key: "how", text: hows.map((s) => `${s.name}: ${s.how}`).join("; ") });
 
-  // y: {same: true}: one scale for every pane, from all their values in the span (small multiples compared by eye)
-  const sameAll = p.y?.same ? numbers(drawn.flatMap((d) => d.series.flatMap((sr) => sr.values.filter((_v, i) =>
-    sr.times[i] == null || (sr.times[i] >= t0 && sr.times[i] <= t1))))) : [];
   const toneUsed = new Map<string, string>();              // a stacked series' grey, by its name (the legend's key)
   const panesDrawn = drawn.map((d, di) => {
     const H = d.height, top = 8, base = H - (d.role === "u" ? 12 : 4);
@@ -1465,7 +1343,7 @@ export function TimeChartView(given: ChartProps) {
     const cut = lim ? null : clipTop(vals, p.y?.clip);
     const bandOn = d.key === bandPane && p.band ? p.band : null;
     const rBand = d.role === "yr" ? r?.band : undefined;
-    const extra = [...sameAll, ...(spr ? numbers(spr.values) : []), ...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
+    const extra = [...(lim ? [lim.lo, lim.hi] : []), ...(bandOn?.value != null ? [bandOn.value] : []),
       ...(bandOn?.lo != null && bandOn?.hi != null ? [bandOn.lo, bandOn.hi] : [])];
     const sc = scaleOf(lim ? kept : vals.filter((v) => cut == null || v <= cut), p.y, extra, lim ? Math.max(lim.hi, ...kept) * 1.08 : cut);
     const Y = (v: number) => base - ((base - top) * (Math.max(sc.lo, Math.min(sc.hi, v)) - sc.lo)) / (sc.hi - sc.lo || 1);
@@ -1500,13 +1378,7 @@ export function TimeChartView(given: ChartProps) {
       parts.push(<rect key="band" className="tc-band" data-band x={G} y={Math.min(a, b)} width={plotW} height={Math.max(1, Math.abs(b - a))} />);
     }
     const setpoint = d.role === "yr" ? (r ? numbers(r.values).slice(-1)[0] : undefined) : bandOn?.value ?? undefined;
-    // (elapsed: a test's setpoint steps, so r is drawn as it moved, a muted dash stepping where it changed)
-    const rMoved = elapsed && (d.role === "yr" || !!spr) && r && new Set(numbers(r.values)).size > 1;
-    if (rMoved) {
-      const pts = r!.times.map((t, i) => [t, r!.values[i]] as const).filter(([, v]) => v != null) as [number, number][];
-      const dd = pts.map(([t, v], i) => (i ? `H ${X(t)} V ${Y(v)}` : `M ${X(t)} ${Y(v)}`)).join(" ") + ` H ${G + plotW}`;
-      parts.push(<path key="sp" className="tc-setpoint" data-setpoint style={{ fill: "none" }} d={dd} />);
-    } else if (setpoint != null) {
+    if (setpoint != null) {
       parts.push(<line key="sp" className="tc-setpoint" data-setpoint x1={G} x2={G + plotW} y1={Y(setpoint)} y2={Y(setpoint)} />);
       if (!response) parts.push(<text key="spt" className="tc-words" x={G + plotW} y={Y(setpoint) - 4} textAnchor="end">
         {bandOn?.label || `setpoint ${d.unit === "s" ? dur(setpoint) : fmt(setpoint)}`}</text>);
@@ -1524,8 +1396,8 @@ export function TimeChartView(given: ChartProps) {
       parts.push(
         <g key="lab" className="tc-lab" data-symbol={d.head}>
           <text className="tc-symbol" x={0} y={H / 2 - 10}>{d.head}</text>
-          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" && !elapsed ? `${fmt(made ?? 0)} made` : d.role === "u" ? fmt(numbers(u!.values).slice(-1)[0] ?? 0) : now == null ? "–" : inUnitSaid(now, d.unit)}</text>
-          <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" && elapsed ? "commanded, an hour" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
+          <text className="tc-now" x={0} y={H / 2 + 5}>{d.role === "u" ? `${fmt(made ?? 0)} made` : now == null ? "–" : inUnitSaid(now, d.unit)}</text>
+          <text className="tc-words" x={0} y={H / 2 + 19}>{d.role === "e" ? "r − y" : d.role === "u" ? (effort.length ? "grey: running" : "changes made")
             : d.unit === "s" ? `${sc.lo <= 0 ? "0" : dur(sc.lo)} to ${dur(sc.hi)}`        // (a time: its ends as durations)
             : `${short(sc.lo)} to ${short(sc.hi)}${d.unit && !/^[0-9.]+$/.test(d.unit) ? ` ${d.unit}` : ""}`}</text>
         </g>,
@@ -1543,7 +1415,7 @@ export function TimeChartView(given: ChartProps) {
     parts.push(<line key="base" className="tc-axis" x1={G} x2={G + plotW} y1={base + 0.5} y2={base + 0.5} />);
     if (d.role === "e") parts.push(<line key="zero" className="tc-zero" x1={G} x2={G + plotW} y1={Y(0)} y2={Y(0)} />);
     // u: the effort bar under the impulses, a dot a change made, a hollow dot a run that made none
-    if (d.role === "u" && u && !elapsed) {
+    if (d.role === "u" && u) {
       for (const [i, run] of effort.entries()) {
         const a = X(run.start), b = X(run.end ?? p.now);
         if (b < G || a > G + plotW) continue;
@@ -1665,8 +1537,7 @@ export function TimeChartView(given: ChartProps) {
           if (!floor && (st === "area" || st === "stacked") && run.length) parts.push(<path key={`a${si}${ri}`} className="tc-area"
             style={{ fill: TONES[si % TONES.length] }} d={`${path(run)} V ${Y(Math.max(sc.lo, 0))} H ${run[0][0]} Z`} />);
           parts.push(run.length === 1 ? <circle key={`l${si}${ri}`} className="tc-dot" data-series={s.name} cx={run[0][0]} cy={run[0][1]} r={1.75} />
-            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : conf.ink === "light" ? "tc-line tc-light" : "tc-line"} data-series={s.name}
-              data-ink={conf.ink === "light" ? "light" : undefined} strokeDasharray={dash || undefined} style={lineW} d={path(run)} />);
+            : <path key={`l${si}${ri}`} className={floor ? "tc-line tc-edge" : "tc-line"} data-series={s.name} strokeDasharray={dash || undefined} style={lineW} d={path(run)} />);
           if (p.points === "always" && run.length > 1) for (const [x, yy, t] of run) parts.push(<circle key={`pa${si}${t}`} className="tc-dot" data-point cx={x} cy={yy} r={1.75} />);
         }
       }
@@ -1706,10 +1577,9 @@ export function TimeChartView(given: ChartProps) {
     if (drag && Math.abs(drag.b - drag.a) > 4) parts.push(<rect key="brush" className="tc-brushing" data-brushing x={Math.min(drag.a, drag.b)} y={0} width={Math.abs(drag.b - drag.a)} height={H} />);
     return (
       <div key={d.key} className="tc-pane" data-pane={d.key} data-kind={d.kind}>
-        {!d.role && p.head !== "below" && <p className="tc-head small muted">{d.head}</p>}
+        {!d.role && <p className="tc-head small muted">{d.head}</p>}
         {lim && <p className="tc-head small" data-limits>mean {fmt(lim.mean)}{d.unit ? ` ${d.unit}` : ""} · limits {fmt(lim.lo)} to {fmt(lim.hi)}</p>}
         <svg role="img" aria-label={`${p.label}: ${d.head}`} width={width} height={H} viewBox={`0 0 ${width} ${H}`}>{parts}</svg>
-        {!d.role && p.head === "below" && <p className="tc-head tc-head-below small muted" data-head-below>{d.head}</p>}
       </div>
     );
   });
@@ -1724,11 +1594,9 @@ export function TimeChartView(given: ChartProps) {
   // the time axis, under the last pane
   // (at a clock's own steps, each its own words as the span wants them: never five of 10:56; plotMath.timeTicks)
   // (the series' own range over a day or more: each tick its date and time, so as wide as a stamp)
-  const dated = p.range === "series" && span >= 86400 && !elapsed;
-  // (elapsed: seconds from the test's start, each tick a duration at a round step: 0, 3h, 6h)
-  const xt = elapsed ? elapsedTicks(t0, t0 + span, plotW) : timeTicks(t0, t0 + span, plotW, dated ? 200 : 96);
-  const at = (t: number) => (elapsed ? elapsedWords(t) : clock(t));
-  const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [at(hovered), ...(response
+  const dated = p.range === "series" && span >= 86400;
+  const xt = timeTicks(t0, t0 + span, plotW, dated ? 200 : 96);
+  const detail = hovered != null && hovered >= t0 && hovered <= t1 ? [clock(hovered), ...(response
     ? [y && ["y", valueAt(y, hovered)], e && ["e", valueAt(e, hovered)],
       u && ["u", effort.some((x) => x.start <= hovered && (x.end ?? p.now) >= hovered) ? "running" : "idle"]]
     : p.series.slice(0, 4).map((s) => { const v = valueAt(s, hovered); return [s.name, s.unit === "s" && typeof v === "number" ? dur(v) : v]; }))

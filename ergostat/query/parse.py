@@ -91,9 +91,6 @@ class SourceQuery:
     agg: str | None = None  # a model query's series asked as candles (``ohlc``: a candlestick asks it, lib/forms.ts)
     draft: str | None = None   # a model query asked of a projection's draft as tried (spec/trying.py scratch), by its id
     bare: bool | str = False   # a model query as the Query page asks a bare slice (story 11): true, plan, or a section
-    design: str | None = None  # a model query asked of a loop design (loopdesign/page.py): its name, or $design
-    version: str | None = None  # ... at a step: a number, latest, or $version (none: the newest)
-    move: str | None = None    # ... with a move typed and not made: a preview (``$move``)
 
     @property
     def given(self) -> dict:
@@ -156,7 +153,7 @@ def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if depth:
         raise BadQuery(f"{who}: a data source's query cannot be an X, an input or an output")
     source, text = d.get("source"), d.get("text")
-    keys = {"id", "source", "text", "vars", "params", *(("agg", "draft", "bare", "design", "version", "move") if source == "model" else ())}
+    keys = {"id", "source", "text", "vars", "params", *(("agg", "draft", "bare") if source == "model" else ())}
     if extra := sorted(set(d) - keys):
         raise BadQuery(f"{who}: {extra[0]!r} is not a key of a data source's query (source, text, vars and params)")
     if d.get("agg") not in (None, "ohlc"):
@@ -166,21 +163,12 @@ def _source_query(d: dict, id_: str, who: str, depth: int) -> SourceQuery:
     if d.get("bare") not in (None, False, *BARE):
         raise BadQuery(f"{who}: a model query's bare is true, plan, member or a section of the bare slice "
                        f"({', '.join(str(x) for x in BARE[3:])})")
-    for k in ("design", "version", "move"):           # a loop design at a step (loopdesign/page.py): bound, never text
-        v = d.get(k)
-        if v is not None and not (isinstance(v, str) and 0 < len(v) <= (200 if k == "move" else 64)
-                                  or isinstance(v, int) and not isinstance(v, bool)):
-            raise BadQuery(f"{who}: a model query's {k} is a loop design's name (or $design) and its step (a number, "
-                           f"latest, or $version)")
     if not isinstance(source, str) or not source or len(source) > 200:
         raise BadQuery(f"{who}: source is missing (promql or sql)")
     if not isinstance(text, str):
         raise BadQuery(f"{who}: text must be the query, in the source's own language")
     return SourceQuery(id_, source, text, source_vars(d.get("vars"), who), source_params(d.get("params"), who),
-                       d.get("agg"), d.get("draft"), d.get("bare") or False,
-                       None if d.get("design") is None else str(d["design"]),
-                       None if d.get("version") is None else str(d["version"]),
-                       None if d.get("move") is None else str(d["move"]))
+                       d.get("agg"), d.get("draft"), d.get("bare") or False)
 
 
 @dataclass(frozen=True)

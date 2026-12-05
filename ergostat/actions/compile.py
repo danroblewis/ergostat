@@ -19,7 +19,7 @@ from .risk import HIGHEST, THRESHOLD
 ACTION_KEYS = {"run", "gate", "class", "args", "timeout", "wait", "in", "description", "fenced", "risk"}
 BUILT_IN = ("item", "branch", "workdir", "block", "run")      # what every action's template may name
 TOOL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\(.+\))?$")         # Read, Edit, Bash(python3:*)
-SANDBOX_KEYS = ("workdir", "workspace", "read", "tools", "actions", "sees", "drafts")
+SANDBOX_KEYS = ("workdir", "workspace", "read", "tools", "actions", "sees")
 
 
 def actions(c, spec) -> None:
@@ -265,17 +265,6 @@ def blocks(c, spec) -> None:
                     c.err(f"{what}.sees: {', '.join(bad)}: not a read tool ({', '.join(SEES)}, or all)", b.where,
                           "bad-value")
                 p["sees"] = [x for x in got if x not in bad]
-        dv = p.get("drafts")
-        if dv is not None:                             # drafting tools served beside its valves (sees.DRAFTS)
-            from .sees import DRAFTS
-            got = [dv] if isinstance(dv, str) else dv
-            bad = [x for x in got if x not in DRAFTS] if isinstance(got, list) else [str(got)]
-            if b.type != "ai" or bad:
-                c.err(f"{what}.drafts: an ai block's drafting tools, a list of {', '.join(DRAFTS)}"
-                      + (f" ({', '.join(map(str, bad))} is not one)" if bad else ""), b.where, "bad-value")
-                p.pop("drafts")
-            else:
-                p["drafts"] = list(got)
         for a in p.get("actions") or []:
             if a not in spec.actions:
                 c.err(f"{what}.actions: {a!r} is not one of the actions:" + c.suggest(a, spec.actions), b.where,

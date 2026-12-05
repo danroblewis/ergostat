@@ -14,10 +14,6 @@ its uncertainty). The forms, by what the model and the record say of the block:
   time in system) by Little's law over the buckets it was commanded: mean level over mean outflow;
 - **rate**: its mean rate while commanded, and while not;
 - **law**: a law the model writes (``gain:``, integral action, SPEC §9.3), with its deadband, resolution and limits;
-- **command**: the flow follows the size of what commands it (items an hour), as a loop design's test assumes of a
-  valve's agent (``loopdesign/``): never identified, always an assumption about the agent, said. The engine only tells a
-  machine block the size (``ERGOSTAT_COMMAND``); a person or an AI agent reads it and acts. Its reality: the command
-  of ``dead`` hours ago, at most ``most`` an hour, changing at most ``ramp`` an hour per hour;
 - anything else it sets (a setpoint, an auxiliary, a command to a machine) is held where it was (``held_by_blocks``).
 
 Each number carries its standard error, for the risk. Where the record is too short the model is a declared
@@ -68,44 +64,8 @@ class BlockModel:
     limits: tuple | None = None        # its law's setting kept within (law)
     goal: str | None = None            # the goal it reads (law, fill)
     equation: str = ""                 # its flow's equation, as written (equation)
-    dead: float = 0.0                  # hours between a command and the flow following it (command)
-    most: float | None = None          # per hour: the most it moves (command)
-    ramp: float | None = None          # per hour per hour: the fastest its flow changes (command)
-    share: float | None = None         # the share of what it is told it does: a loop design's reality (command)
     runs: int = 0
     se: dict[str, float] = field(default_factory=dict)   # the standard error of each identified number, for the risk
-
-    def fresh(self) -> BlockModel:
-        """Its own state for one run: a ``command`` model keeps the commands it was given (its dead time) and its last
-        flow (its ramp); any other has none."""
-        if self.form != "command":
-            return self
-        from dataclasses import replace
-        m = replace(self)
-        m._clock, m._line, m._last = 0.0, [], None
-        return m
-
-    def _command(self, amount: float, dt: float) -> float:
-        clock = getattr(self, "_clock", 0.0) + dt
-        line = getattr(self, "_line", None)
-        if line is None:
-            self._line = line = []
-        self._clock = clock
-        line.append((clock, float(amount)))
-        cut = clock - self.dead + 1e-12
-        while len(line) > 1 and line[1][0] <= cut:          # the newest command at least its dead time old
-            line.pop(0)
-        v = line[0][1] if line[0][0] <= cut else None
-        v = 0.0 if v is None else max(0.0, v)
-        if self.share is not None:                          # (a loop design's reality: it does a share of what it is told)
-            v *= self.share
-        if self.most is not None:
-            v = min(v, self.most)
-        last = getattr(self, "_last", None)
-        if self.ramp is not None and last is not None and dt > 0:
-            v = max(last - self.ramp * dt, min(last + self.ramp * dt, v))
-        self._last = v
-        return v
 
     def capacity(self, x: dict | None = None) -> float | None:
         if self.servers and self.service:
@@ -121,8 +81,6 @@ class BlockModel:
         values (else the identified ones), ``eqv`` its flow's equation worked out (equation)."""
         if self.form == "law":
             return self._law(V, x) if on else 0.0
-        if self.form == "command":
-            return self._command(0.0 if on is True or on is False else float(on), dt)
         if not on:
             return self.rate_off
         if self.form == "rate":
@@ -181,11 +139,6 @@ class BlockModel:
                     + (f", deadband {self.deadband:g}" if self.deadband else "")
                     + (f", steps of {self.resolution:g}" if self.resolution else "")
                     + (f", within {list(self.limits)}" if self.limits else ""))
-        elif self.form == "command":
-            what = ("assumed to move what it is told, at once, at the rate it is told (the engine only tells it the rate, "
-                    "as ERGOSTAT_COMMAND)" + (f", {_dur(self.dead)} late" if self.dead else "")
-                    + (f", at most {_rate(self.most)}" if self.most is not None else "")
-                    + (f", changing at most {self.ramp:g}/h an hour" if self.ramp is not None else ""))
         elif self.rate_on == 0 and not self.assumed:
             what = f"moved nothing along {f}: modelled as 0"
         else:
@@ -197,8 +150,7 @@ class BlockModel:
         return self.success if self.success is not None else 1.0
 
     def as_dict(self) -> dict:
-        return {k: v for k, v in self.__dict__.items() if v not in (None, {}, "") and not k.startswith("_")} | \
-            {"said": self.said()}
+        return {k: v for k, v in self.__dict__.items() if v not in (None, {}, "")} | {"said": self.said()}
 
 
 def _get(x: dict | None, k: str, default):

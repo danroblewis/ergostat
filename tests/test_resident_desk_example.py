@@ -37,25 +37,3 @@ def test_each_dashboard_panel_answers(tmp_path):
     for panel in doc["dashboards"]["desk"]["panels"]:
         got = answer(Live(p), p, panel["query"]["model"], {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
         assert not got.get("error"), (panel["name"], got)
-
-
-def test_its_history_says_the_login_line_costs_more(tmp_path):
-    """sim/history.py: eight weeks of the desk's turns, login's costing 2.5 times as much for the last four; the
-    day's check then says login rising, billing and docs steady, each with its learned cap (feedback: on)."""
-    import importlib.util
-    import shutil
-    from ergostat.costs import spend
-    root = tmp_path / "desk"
-    shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("state"))
-    p = Project(mdl.load(root))
-    spec_ = importlib.util.spec_from_file_location("history", root / "sim" / "history.py")
-    history = importlib.util.module_from_spec(spec_)
-    spec_.loader.exec_module(history)
-    now = time.time()
-    history.play(p, now)
-    got = {x["line"]: x for x in spend.check(p, p.model.spec, now=now, force=True)}
-    assert got["login"]["state"] == "rising" and got["billing"]["state"] == "steady" and got["docs"]["state"] == "steady"
-    assert 2.0 < got["login"]["ratio"] < 3.5
-    lines, warn, short = spend.block_words(p, p.model.spec, "desk")
-    assert warn and short.startswith("costs more: ") and "Context a turn" in lines[0], lines
-    assert spend.learned_cap(p, p.model.spec, "desk", "billing") is not None

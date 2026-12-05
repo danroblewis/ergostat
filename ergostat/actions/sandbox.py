@@ -29,7 +29,7 @@ MARGIN = 60.0                      # seconds added to the longest wait and run, 
 
 
 def gated(cfg: dict) -> bool:
-    return cfg.get("tools") is not None or bool(cfg.get("actions")) or bool(cfg.get("sees")) or bool(cfg.get("drafts"))
+    return cfg.get("tools") is not None or bool(cfg.get("actions")) or bool(cfg.get("sees"))
 
 
 def write(p, block: str, run: str, cfg: dict) -> Path:
@@ -67,7 +67,7 @@ def flags(cfg: dict, session: str | None = None) -> list[str]:
         return out
     tools = list(cfg.get("tools") or [])
     builtin = sorted({t.split("(", 1)[0] for t in tools})
-    served = bool(cfg.get("actions") or cfg.get("sees") or cfg.get("drafts"))   # its valves, its read and drafting tools
+    served = bool(cfg.get("actions") or cfg.get("sees"))      # its valves, and its read tools (sees.py)
     allowed = [*tools, *([f"mcp__{SERVER}"] if served else [])]
     out += ["--restricted", "--tools", ",".join(builtin), "--permission-mode", "dontAsk", "--strict-mcp-config",
             "--settings", json.dumps(settings(cfg))]

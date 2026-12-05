@@ -191,7 +191,7 @@
           "none": ""
          },
          {
-          "name": "cost by line",
+          "name": "spend",
           "title": "AI spend",
           "format": "bar",
           "none": ""
@@ -1360,17 +1360,12 @@
        "id": "daemon",
        "name": "daemon stopped",
        "model": "$slice | where exception ~ 'daemon *' | as table"
-      },
-      {
-       "id": "costs",
-       "name": "costs more",
-       "model": "$slice | where exception ~ 'costs more*' or exception ~ 'stopped at its cap*' | as table"
       }
      ],
      "draw": {
       "count": true,
       "hide_zero": true,
-      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule, none costs more than its own reference."
+      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule."
      }
     },
     {
@@ -2623,9 +2618,9 @@
      "name": "What it did",
      "size": "full",
      "fit": true,
-     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held. Its spend: each line of its AI work (a key of its sessions, or the block) against its own reference, rising or stopped at its cap said in words (SPEC §9.9).",
+     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held.",
      "query": {
-      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory, cost by line | as document"
+      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
      },
      "draw": {
       "format": "fields",
@@ -2985,20 +2980,9 @@
          "{reading}"
         ],
         "off": "stops"
-       },
-       {
-        "name": "cost by line",
-        "title": "its cost",
-        "none": ""
        }
       ],
-      "emphasis": [
-       "stops",
-       {
-        "column": "cost by line warn",
-        "level": "warn"
-       }
-      ],
+      "emphasis": "stops",
       "flex": "reading",
       "empty": "Its loop has no parts the model names."
      }
@@ -3064,49 +3048,6 @@
        }
       ],
       "flex": "link"
-     }
-    },
-    {
-     "id": "designs",
-     "name": "Its loop designs",
-     "size": "full",
-     "fit": true,
-     "quiet": true,
-     "note": "loops drafted for this goal on a fixed test, by you or a designer agent; nothing in the model changes until you adopt one",
-     "query": {
-      "model": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "id",
-        "title": "design",
-        "format": "link",
-        "to": "item",
-        "text": "{name}"
-       },
-       {
-        "name": "step",
-        "format": "number"
-       },
-       {
-        "name": "said",
-        "title": "its newest step"
-       },
-       {
-        "name": "by"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       {
-        "name": "verdict",
-        "none": ""
-       }
-      ],
-      "flex": "said",
-      "empty": "No loop design for this goal: ergostat loop-design new NAME --goal GOAL starts one."
      }
     },
     {
@@ -6040,403 +5981,6 @@
      }
     }
    ]
-  },
-  "ergostat.loop-design": {
-   "title": "A loop design",
-   "variables": {
-    "version": {
-     "values": "none",
-     "default": "none",
-     "title": "Step"
-    },
-    "part": {
-     "values": "none",
-     "default": "none",
-     "title": "Part"
-    },
-    "move": {
-     "values": "none",
-     "default": "none",
-     "title": "Move"
-    }
-   },
-   "panels": [
-    {
-     "kind": "document",
-     "id": "head",
-     "size": "full",
-     "fit": true,
-     "query": {
-      "model": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
-      "design": "$item",
-      "version": "$version",
-      "move": "$move"
-     },
-     "draw": {
-      "format": "fields",
-      "layout": "row",
-      "crumbs": "address",
-      "kind": "loop design",
-      "name": "name",
-      "columns": [
-       {
-        "name": "goal",
-        "title": "the loop of",
-        "format": "link",
-        "to": "goal"
-       },
-       {
-        "name": "shown",
-        "title": "shown"
-       },
-       {
-        "name": "said",
-        "title": "its step"
-       },
-       {
-        "name": "by"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       {
-        "name": "verdict_said",
-        "title": "its verdict",
-        "none": ""
-       }
-      ]
-     }
-    },
-    {
-     "id": "loop",
-     "name": "1  The loop",
-     "size": "full",
-     "fit": true,
-     "note": "the design at the step chosen (Step), drawn as the textbook draws it: summers as circles with their signs, the integral its own block, a cascade's inner loop in its frame; a click on a block narrows 4 What you could do next to its moves; with a move typed or a number changed, the design as it would be after it (a preview)",
-     "query": {
-      "model": "all | as control",
-      "design": "$item",
-      "version": "$version",
-      "move": "$move"
-     },
-     "draw": {
-      "layout": "row",
-      "values": "none",
-      "empty": "The design does not draw at this step."
-     },
-     "on": {
-      "click": {
-       "set": "part",
-       "from": "part"
-      }
-     }
-    },
-    {
-     "id": "numbers",
-     "name": "1b  Its numbers",
-     "size": "full",
-     "fit": true,
-     "note": "the numbers of the block clicked in 1 The loop (every block's when none is): change one and the page is drawn as the design would be (a preview: 1, 2, 3 and the typed move in 4), recorded only by Make in 4",
-     "query": {
-      "model": "all | tunables $part | as table",
-      "design": "$item",
-      "version": "$version"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "said",
-        "title": ""
-       },
-       {
-        "name": "value",
-        "title": "value",
-        "format": "edit",
-        "set": "move",
-        "move": "move"
-       },
-       {
-        "name": "type",
-        "title": "block",
-        "none": ""
-       }
-      ],
-      "flex": "said",
-      "empty": "No number to tune at this step."
-     }
-    },
-    {
-     "id": "scores",
-     "name": "2  How good it is",
-     "size": "full",
-     "fit": true,
-     "note": "each score on the test, in words, as the page draws it (this step, or the move typed or a number changed, before Make), beside the step before it in the same epoch (this step, in a preview); lower is better for each",
-     "query": {
-      "model": "all | simulate | scores | as table",
-      "design": "$item",
-      "version": "$version",
-      "move": "$move"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "score",
-        "title": ""
-       },
-       {
-        "name": "said",
-        "title": "as drawn"
-       },
-       {
-        "name": "before",
-        "title": "before it",
-        "none": ""
-       },
-       {
-        "name": "better",
-        "title": "",
-        "none": ""
-       }
-      ],
-      "flex": "said",
-      "empty": "Not tried: the design does not run at this step."
-     }
-    },
-    {
-     "kind": "time-chart",
-     "id": "test",
-     "name": "3  What it does on the test",
-     "size": "full",
-     "fit": true,
-     "note": "the same test every step is tried on: the setpoint r and the stock y, the error e, and what the controller commands u, over the test's elapsed time; the step before drawn over it in a lighter ink",
-     "query": [
-      {
-       "id": "now",
-       "model": "all | simulate | show r, y, e, u | as series",
-       "design": "$item",
-       "version": "$version",
-       "move": "$move"
-      },
-      {
-       "id": "before",
-       "model": "all | simulate before | show y, u | as series",
-       "design": "$item",
-       "version": "$version",
-       "move": "$move"
-      },
-      {
-       "id": "marks",
-       "model": "all | simulate | marks | as table",
-       "design": "$item",
-       "version": "$version",
-       "move": "$move"
-      }
-     ],
-     "draw": {
-      "mode": "response",
-      "x": "elapsed",
-      "series": {
-       "before": {
-        "ink": "light"
-       }
-      },
-      "marks": {
-       "query": "marks",
-       "label": "said"
-      },
-      "empty": "Not tried: the design does not run at this step."
-     }
-    },
-    {
-     "kind": "time-chart",
-     "id": "every",
-     "name": "3b  Every step",
-     "size": "full",
-     "fit": true,
-     "note": "the stock y the goal holds, on the same test at each step, oldest first, each step's move in words under its own chart, the setpoint r dashed and the test's moments marked, every chart on one scale: scroll down to see the behaviour change as each part was added",
-     "query": [
-      {
-       "id": "steps",
-       "model": "all | simulate steps | as series",
-       "design": "$item",
-       "version": "$version",
-       "move": "$move"
-      },
-      {
-       "id": "marks",
-       "model": "all | simulate | marks | as table",
-       "design": "$item",
-       "version": "$version",
-       "move": "$move"
-      }
-     ],
-     "draw": {
-      "x": "elapsed",
-      "split": "series",
-      "head": "below",
-      "y": {
-       "min": 0,
-       "same": true
-      },
-      "style": "line",
-      "legend": "none",
-      "marks": {
-       "query": "marks",
-       "label": "said"
-      },
-      "empty": "Not tried: no step runs on its test."
-     }
-    },
-    {
-     "id": "next",
-     "name": "4  What you could do next",
-     "size": "full",
-     "fit": true,
-     "note": "each move of the catalogue that applies (or, with a part clicked in 1 The loop, that part's: its removal too), already tried on the test, with its verdict against now; a move typed in the line above is tried first, and the whole page drawn as it would be (a preview) until Make records it as the next step, by you",
-     "query": {
-      "model": "all | candidates $part | as table",
-      "design": "$item",
-      "version": "$version",
-      "move": "$move"
-     },
-     "draw": {
-      "answer": "loop-design",
-      "flex": "verdict_said",
-      "columns": [
-       {
-        "name": "verbs",
-        "title": "",
-        "format": "actions"
-       },
-       {
-        "name": "move",
-        "title": "move"
-       },
-       {
-        "name": "verdict",
-        "title": "verdict",
-        "none": ""
-       },
-       {
-        "name": "missed",
-        "title": "missed",
-        "format": "share"
-       },
-       {
-        "name": "offset",
-        "title": "offset",
-        "format": "number"
-       },
-       {
-        "name": "swings",
-        "title": "swings",
-        "format": "number"
-       },
-       {
-        "name": "verdict_said",
-        "title": "what it would change"
-       }
-      ],
-      "empty": "No move left in the catalogue for this design (or for the part chosen).",
-      "input": {
-       "set": "move",
-       "label": "Type a move",
-       "placeholder": "as the CLI takes it: add-integral, tune BLOCK.KEY=N, add-cascade, remove BLOCK (Tab completes)"
-      }
-     }
-    },
-    {
-     "id": "steps",
-     "name": "5  The steps",
-     "size": "full",
-     "fit": true,
-     "note": "newest first: who made each step and their rung, its epoch (a truth of the world put in starts a new one) and its verdict; a click on a step shows the design as it was then, Back makes that step's loop the newest step",
-     "query": {
-      "model": "$slice | items | field steps | sort -n | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "n",
-        "title": "",
-        "format": "number"
-       },
-       {
-        "name": "said",
-        "title": "step"
-       },
-       {
-        "name": "by"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       {
-        "name": "epoch",
-        "format": "number"
-       },
-       {
-        "name": "verdict",
-        "none": ""
-       },
-       {
-        "name": "verbs",
-        "title": "",
-        "format": "actions"
-       }
-      ],
-      "flex": "said",
-      "empty": "No step yet.",
-      "answer": "loop-design"
-     },
-     "on": {
-      "click": {
-       "set": "version",
-       "from": "n"
-      }
-     }
-    },
-    {
-     "kind": "document",
-     "id": "yaml",
-     "name": "6  The design at this step",
-     "size": "full",
-     "fit": true,
-     "note": "ordinary model YAML, the same keys the model uses; test: and reality: are the design's own, never adopted",
-     "query": {
-      "model": "all | definition | as document",
-      "design": "$item",
-      "version": "$version",
-      "move": "$move"
-     },
-     "draw": {
-      "format": "code"
-     }
-    },
-    {
-     "row": "The process",
-     "collapsed": true,
-     "panels": [
-      {
-       "id": "dyn",
-       "size": "full",
-       "fit": true,
-       "query": {
-        "model": "all | as dynamics",
-        "design": "$item",
-        "version": "$version",
-        "move": "$move"
-       },
-       "draw": {
-        "values": "none"
-       },
-       "name": "Its stocks and flows"
-      }
-     ]
-    }
-   ]
   }
  },
  "lists": {
@@ -6605,58 +6149,6 @@
       ],
       "page": 25,
       "flex": "id"
-     }
-    }
-   ]
-  },
-  "ergostat.loop-design": {
-   "title": "Loop designs",
-   "panels": [
-    {
-     "id": "designs",
-     "name": "Loop designs",
-     "size": "full",
-     "fit": true,
-     "note": "each loop being designed step by step on a fixed test (simulation only: nothing in the model or the world changes); start one with ergostat loop-design new NAME --goal GOAL",
-     "query": {
-      "model": "all | projection ergostat.loop-design | items | show id, name, goal, step, said, by, rung, verdict | as table"
-     },
-     "draw": {
-      "columns": [
-       {
-        "name": "id",
-        "title": "design",
-        "format": "link",
-        "to": "item",
-        "text": "{name}"
-       },
-       {
-        "name": "goal",
-        "format": "link",
-        "to": "goal"
-       },
-       {
-        "name": "step",
-        "format": "number"
-       },
-       {
-        "name": "said",
-        "title": "its newest step"
-       },
-       {
-        "name": "by"
-       },
-       {
-        "name": "rung",
-        "format": "rung"
-       },
-       {
-        "name": "verdict",
-        "none": ""
-       }
-      ],
-      "flex": "said",
-      "empty": "No loop design yet: ergostat loop-design new NAME --goal GOAL starts one."
      }
     }
    ]

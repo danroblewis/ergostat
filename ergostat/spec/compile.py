@@ -126,7 +126,7 @@ TYPE_KEYS = {
     "program": MACHINE_COMMON | LAW_KEYS | {"run", "daemon", "emit", "parse", "goal", "until", "review", "workspace", "actions", "metrics",
                                             "read-only", "network"},
     "ai": MACHINE_COMMON | LAW_KEYS | {"prompt", "model", "run", "parse", "goal", "until", "context", "review",
-                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident", "sees", "drafts"},
+                                       "workdir", "workspace", "read", "tools", "actions", "read-only", "network", "resident", "sees"},
     "person": MACHINE_COMMON | LAW_KEYS | {"ask", "goal", "until", "review"},
     "emit": MACHINE_COMMON | {"emit", "goal", "until"},                    # an event rule: says one event (SPEC §9.3)
     "external": {"agent", "identify", "law"},
@@ -148,7 +148,7 @@ TYPE_KEYS = {
     "filter": {"each", "last", "alpha"},
     "difference": {"each", "lag"},
     "sample": {"each"},
-    "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband", "resolution", "windup"},
+    "integral": {"goal", "gain", "scale", "limits", "each", "leak", "base", "start", "deadband", "resolution"},
     "anneal": {"goal", "cool", "reheat", "reheat-on", "each", "start", "limits"},
     "cusum": {"goal", "slack", "threshold", "least", "each"},
 }
@@ -307,8 +307,6 @@ class Compiler:
                 elif k != "leak" and m.get("scale") == "log" and v <= 0:
                     self.err(f"{what}.{k}: more than 0 on a log scale", m.at(k), "bad-number")
         self.each_of(m, what, params)
-        if m.get("type") == "integral" and m.get("windup") is not None:
-            self.windup_of(m, what, params)
         if m.get("type") != "anneal":
             return
         heat = m.get("reheat-on")                    # an anneal: cooled per each, reheated per event of this type
@@ -343,39 +341,6 @@ class Compiler:
             self.err(f"{what}.each: an event type (child.settled), or {{event: TYPE}}, {{runs: BLOCK}} or {{rise: "
                      f"SIGNAL}}: it steps once per each", m.at("each"), "bad-each")
             params.pop("each", None)
-
-    def windup_of(self, m: Map, what: str, params: dict) -> None:
-        """An integral's anti-windup (``windup:``, docs/proposals/designing-loops-step-by-step.md, round 3): ``{clamp:
-        REF}`` holds the setting while REF (the stock its valve takes from) is empty (at or under ``below:``, 0), rather than raising it for what the
-        valve cannot do; ``{back: REF, track: REF2, gain: K}`` instead moves it a share K a step back toward REF2 (what
-        the valve achieves, in the setting's units) while REF is empty: back-calculation."""
-        w, where = m.get("windup"), m.at("windup")
-        params.pop("windup", None)
-        if not isinstance(w, dict) or len([k for k in ("clamp", "back") if k in w]) != 1 \
-                or set(w) - {"clamp", "back", "track", "gain", "below"}:
-            self.err(f"{what}.windup: {{clamp: stock.S}} or {{back: stock.S, track: auxiliary.A, gain: 0.5}}: the "
-                     f"stock whose emptiness saturates the valve", where, "bad-windup")
-            return
-        mode = "clamp" if "clamp" in w else "back"
-        on = self.ref(w[mode], where, f"{what}.windup.{mode}", ("stock", "auxiliary", "flow", "block"))
-        if on is None:
-            return
-        out = {"mode": mode, "on": on}
-        b = w.get("below", 0)
-        if isinstance(b, bool) or not isinstance(b, int | float) or b < 0:
-            self.err(f"{what}.windup.below: 0 or more (the level at or under which the stock is empty)", where, "bad-windup")
-            return
-        out["below"] = float(b)
-        if mode == "back":
-            tr = self.ref(w.get("track"), where, f"{what}.windup.track", ("stock", "auxiliary", "flow", "block")) \
-                if w.get("track") is not None else None
-            g = w.get("gain", 0.5)
-            if tr is None or isinstance(g, bool) or not isinstance(g, int | float) or not 0 < g <= 1:
-                self.err(f"{what}.windup: back needs track: REF (what the valve achieves) and gain over 0, at most 1",
-                         where, "bad-windup")
-                return
-            out.update(track=tr, gain=float(g))
-        params["windup"] = out
 
     def cusum_block(self, m: Map, what: str, params: dict) -> None:
         """A cusum block's keys (SPEC §9.2, ``cusum``): ``threshold`` over 0, ``slack`` 0 or more, ``least`` a whole
@@ -1703,7 +1668,7 @@ class Compiler:
         if not isinstance(m, dict):
             self.err("budget: a map (daily:, max-cost:)", w, "not-a-map")
             return
-        self.keys(m, {"daily", "max-cost", "feedback"}, "budget")
+        self.keys(m, {"daily", "max-cost"}, "budget")
         got = {}
         for k in ("daily", "max-cost"):
             v = m.get(k)
@@ -1715,43 +1680,11 @@ class Compiler:
             else:
                 got[k] = float(v)
         if len(got) == 2:
-            b = RunBudget(got["daily"], got["max-cost"], w, self.feedback(m, got["max-cost"]))
+            b = RunBudget(got["daily"], got["max-cost"], w)
             if why := b.problem():
                 self.err(why, w, "out-of-bounds")
             else:
                 spec.budget = b
-                from ..costs.spend import SPEND, kind as spend_kind
-                spec.items[SPEND] = spend_kind()             # built in, with budget:: each line of AI work (§9.9)
-
-    def feedback(self, m, backstop: float) -> dict | None:
-        """``budget.feedback``: the learned cap (docs/proposals/cost-feedback.md section 5): off (the default), on, or a
-        map of ``k`` (1.5 to 20), ``floor`` (above 0, at most max-cost) and ``least`` (10 to 1000)."""
-        from ..costs import spend
-        v = m.get("feedback")
-        if v is None or v is False or v == "off":
-            return None
-        if v is True or v == "on":
-            return {"k": spend.K, "floor": min(spend.FLOOR, backstop), "least": spend.LEAST}
-        if not isinstance(v, dict):
-            self.err(f"budget.feedback: on, off, or a map of k, floor and least, not {v!r}", m.at("feedback"),
-                     "bad-value")
-            return None
-        self.keys(v, {"k", "floor", "least"}, "budget.feedback")
-        got = {"k": spend.K, "floor": min(spend.FLOOR, backstop), "least": spend.LEAST}
-        for k, lo, hi, whole in (("k", 1.5, 20.0, False), ("floor", 0.0, backstop, False), ("least", 10, 1000, True)):
-            x = v.get(k)
-            if x is None:
-                continue
-            if isinstance(x, bool) or not isinstance(x, int | float) or (whole and x != int(x)):
-                self.err(f"budget.feedback.{k}: a {'whole ' if whole else ''}number, not {x!r}", v.at(k), "bad-number")
-            elif not (lo < x <= hi if k == "floor" else lo <= x <= hi):
-                self.err(f"budget.feedback.{k}: out of bounds: {x:g} is not {'above' if k == 'floor' else 'from'} "
-                         f"{lo:g} {'and at most' if k == 'floor' else 'to'} {hi:g}" + (" (max-cost)" if k == "floor"
-                                                                                          else ""), v.at(k),
-                         "out-of-bounds")
-            else:
-                got[k] = int(x) if whole else float(x)
-        return got
 
     def named(self, section: str):
         pat = PROJECTION_NAME if section == "projections" else NAME     # a projection's may hold _ (an outside log's)
@@ -1958,8 +1891,6 @@ class Compiler:
         spec.items[LADDER] = ladder_kind()                   # built in: each role's moves down the ladder
         from .ir import STEPTEST, steptest_kind
         spec.items[STEPTEST] = steptest_kind()               # built in: each step test of a loop (SPEC §12d)
-        from .ir import LOOP_DESIGN, loop_design_kind
-        spec.items[LOOP_DESIGN] = loop_design_kind()         # built in: each loop designed step by step (loopdesign/)
         from .ir import FIT, PARAMETER, fit_kind, parameter_kind
         spec.items[FIT] = fit_kind()                         # built in: each model version's fit over time (SPEC §12e)
         spec.items[PARAMETER] = parameter_kind()             # built in: each parameter's estimate over time (SPEC §12e)

@@ -137,8 +137,7 @@ def permit(p, spec, block, write, run: str):
     """A run of ``block`` asks to start: ``write(more)`` writes its reserving event (``more``: its reserve and pid).
     Returns (the event written, None), or (None, why it was refused): then nothing is written but ``budget.refused``,
     at most once a minute per block. A free run is written without the decision."""
-    why = spec.budget.problem()
-    r = spec.budget.max_cost if why else reserve_of(spec, block, p)
+    why, r = spec.budget.problem(), spec.budget.max_cost
     spent = reserved = None
     if not why and free(spec, block):
         return write({"reserve": 0.0, "pid": os.getpid()}), None
@@ -288,18 +287,9 @@ class Refused(Exception):
     """A session that may not start: why (no cap given, nothing left, the ledger unreadable)."""
 
 
-def reserve_of(spec, b, p=None) -> float:
-    """What a run of ``b`` reserves, as the permit decides it: 0 when free; with ``budget.feedback`` on, a
-    non-resident block's learned cap once its line has one (costs/spend.py: never above ``max-cost``); else
-    ``max-cost``."""
-    if free(spec, b):
-        return 0.0
-    if p is not None and getattr(b, "resident", None) is None:
-        from . import spend
-        c = spend.learned_cap(p, spec, b.name, "")
-        if c is not None:
-            return min(c, float(spec.budget.max_cost))
-    return float(spec.budget.max_cost)
+def reserve_of(spec, b) -> float:
+    """What a run of ``b`` reserves, as the permit decides it: 0 when free, else ``max-cost``."""
+    return 0.0 if free(spec, b) else float(spec.budget.max_cost)
 
 
 def tripped(parts: list[dict], reserve: float) -> bool:

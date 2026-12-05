@@ -8,7 +8,7 @@ JSON file ``$FAKE_RULES``:
 
 - ``rules``: by an item's id, else its state: ``{"act": ACTION, "args": {...}, "status": {...}, "ask": "..."}``; an
   action is called through the session's own MCP server (``--mcp-config``), as a real session's tool call is;
-  ``{item}`` in a value is the item's id (``{key}`` its last part); ``same_as``: another state's rule; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
+  ``{item}`` in a value is the item's id; ``acts``: several actions in one turn (``[{"act", "args"}, ...]``);
   ``by_state``: a rule by the item's state, under its id's rule; ``if_members``: by its members (the ``with (...)``
   lines a resident of many gives): ``none`` (it has none), ``done`` (each is ``resolved``, or ``done_state``) or
   ``some``; ``nth``: a list of rules, the first for the first time this session was given the item in that state,
@@ -18,12 +18,6 @@ JSON file ``$FAKE_RULES``:
   in a value (at any depth) the message's id; what the tools said is kept in ``$FAKE_LOG`` as ``tools``;
 - ``sleep``: seconds a turn takes; ``fail_resume``: a ``--resume`` ends at once, as one Claude Code cannot find;
 - ``note``: what it writes when asked to hand off;
-- ``cost_by``: ``{WORDS: dollars}``: a turn whose message holds WORDS costs that (else ``cost_step``), so one topic's
-  turns can cost more than another's; ``usage``: the usage each assistant message reports;
-- ``runaway``: ``{"match": WORDS, "messages": N, "every": S, "usage": {...}, "tool": NAME, "ignore_interrupt": BOOL}``:
-  a turn whose message holds WORDS (and not "stopped at its cost cap") streams N assistant messages (each twice, its
-  first copy with partial output, as Claude Code's stream does), each calling NAME with no result, S seconds apart;
-  an ``interrupt`` control request ends it at once with an error result, unless ``ignore_interrupt``;
 - ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
   the owner says (none: ``heard: `` and ``heard``).
 
@@ -110,12 +104,7 @@ TURNS = 0
 
 
 def fill(v, item):
-    """``{item}`` the item's id; ``{key}`` the last part of it (``ergostat.goal/queue-short`` → ``queue-short``)."""
-    if isinstance(v, str):
-        return v.replace("{item}", item).replace("{key}", item.rsplit("/", 1)[-1])
-    if isinstance(v, list):
-        return [fill(x, item) for x in v]
-    return v
+    return v.replace("{item}", item) if isinstance(v, str) else v
 
 
 def deep(v, mid):
@@ -163,8 +152,6 @@ def answer(text):
     for n, m in enumerate(heads):
         item, state = m.group(1), m.group(2)
         rule = (RULES.get("rules") or {}).get(item) or (RULES.get("rules") or {}).get(state)
-        if rule and rule.get("same_as"):             # one rule for several states
-            rule = (RULES.get("rules") or {}).get(rule["same_as"])
         if rule and rule.get("by_state"):
             rule = rule["by_state"].get(state)
         if rule and rule.get("nth"):                 # the Nth time this session was given the item in this state
@@ -211,71 +198,10 @@ def briefly(got) -> str:
     return text if len(text) <= 120 else text[:text.rfind(" ", 0, 119)].rstrip(" ,;:") + "…"
 
 
-class Lines:
-    """Standard input read line by line straight from its descriptor, so a turn can look for an interrupt while it
-    streams (``ready``) without a buffer hiding it."""
-
-    def __init__(self):
-        self.buf = b""
-
-    def ready(self) -> str | None:
-        import select
-        while b"\n" not in self.buf and select.select([0], [], [], 0)[0]:
-            got = os.read(0, 65536)
-            if not got:
-                break
-            self.buf += got
-        return self.take()
-
-    def take(self) -> str | None:
-        if b"\n" in self.buf:
-            line, self.buf = self.buf.split(b"\n", 1)
-            return line.decode()
-        return None
-
-    def __iter__(self):
-        while True:
-            line = self.take()
-            if line is None:
-                got = os.read(0, 65536)
-                if not got:
-                    return
-                self.buf += got
-                continue
-            yield line
-
-
-STDIN = Lines()
-
-
-def runaway(rule) -> bool:
-    """A turn that runs away: assistant messages streamed until an interrupt (unless ignored) or N. True when
-    interrupted."""
-    global COST
-    usage = dict(rule.get("usage") or {"input_tokens": 10, "output_tokens": 2000, "cache_read_input_tokens": 50000})
-    for n in range(int(rule.get("messages", 100))):
-        mid = f"msg_{uuid.uuid4().hex[:12]}"
-        use = f"toolu_{uuid.uuid4().hex[:12]}"
-        part = {**usage, "output_tokens": 1}
-        for u in (part, usage):                       # (each message's usage twice: its first copy partial)
-            out({"type": "assistant", "session_id": SID, "message": {
-                "id": mid, "model": MODEL, "usage": u,
-                "content": [{"type": "tool_use", "id": use, "name": rule.get("tool", "mcp__actions__resolve"),
-                             "input": {}}]}})
-        COST += float(rule.get("cost_each", 0.02))
-        time.sleep(float(rule.get("every", 0.05)))
-        line = STDIN.ready()
-        if line and '"interrupt"' in line and not rule.get("ignore_interrupt"):
-            return True
-    return False
-
-
-for raw in STDIN:
+for raw in sys.stdin:
     try:
         msg = json.loads(raw)
     except ValueError:
-        continue
-    if msg.get("type") == "control_request":         # (an interrupt between turns: nothing to stop)
         continue
     content = (msg.get("message") or {}).get("content")
     text = content if isinstance(content, str) else json.dumps(content)
@@ -288,16 +214,6 @@ for raw in STDIN:
     time.sleep(float(RULES.get("sleep", 0)))
     TOOLS_SAID.clear()
     CALLS.clear()
-    run_away = RULES.get("runaway")
-    if run_away and run_away.get("match", "") in text and "stopped at its cost cap" not in text:
-        if os.environ.get("FAKE_LOG"):
-            with open(os.environ["FAKE_LOG"], "a") as f:
-                f.write(json.dumps({"session": SID, "runaway": True, "at": time.time()}) + "\n")
-        if runaway(run_away):
-            out({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "",
-                 "session_id": SID, "num_turns": 1, "duration_ms": int((time.time() - t0) * 1000),
-                 "total_cost_usd": round(COST, 6)})
-            continue
     reply = answer(text)
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
@@ -308,10 +224,9 @@ for raw in STDIN:
         keep("user", [{"type": "tool_result", "tool_use_id": use, "content": said}])
     TURNS += 1
     TOKENS += int(RULES.get("context_step", 1000)) + len(text) // 4
-    COST += next((float(v) for k, v in (RULES.get("cost_by") or {}).items() if k in text),
-                 float(RULES.get("cost_step", 0.01)))
-    usage = dict(RULES.get("usage") or {"input_tokens": 3, "cache_read_input_tokens": TOKENS,
-                                         "cache_creation_input_tokens": 100, "output_tokens": 50})
+    COST += float(RULES.get("cost_step", 0.01))
+    usage = {"input_tokens": 3, "cache_read_input_tokens": TOKENS, "cache_creation_input_tokens": 100,
+             "output_tokens": 50}
     keep("assistant", [{"type": "text", "text": reply}])
     out({"type": "assistant", "session_id": SID, "message": {"model": MODEL, "content": [{"type": "text", "text": reply}],
                                                              "usage": usage}})

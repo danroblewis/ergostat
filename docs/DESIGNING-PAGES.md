@@ -152,9 +152,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
 
 - **`table`**:
   - `sizes`: with `page`, the viewer chooses the rows a page (page, 25, 100 or 300).
-  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside, set, move}` (list them always:
+  - `columns`: the columns in order, each `{name, title, format, unit, to, none, lines, text, aside, off, beside}` (list them always:
     section 2). `format` is one of `text`, `number`, `duration`, `time`, `ago`, `share`, `bar`, `histogram`,
-    `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`, `edit`. A
+    `list`, `link`, `rung`, `code` (a list: each value in code), `json`, `sparkline`, `actions`, `indicator`. A
     `link` goes `to: item | projection | agent | goal | path` (path: the value is an address ergostat wrote, a
     step's or a finding's, starting `/`). `none`: what a cell with no value says (none given: –; `""`: nothing).
     `lines: true`: a list cell a value a line, not separated by dots. `text`: the cell's words, a template or a
@@ -172,23 +172,12 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     matched to each row); `bucket`: seconds a point, its counts summed (60: a point a minute, as the Time chart's);
     `width` in px (120).
   - An `actions` cell is the row's verbs (a list, or comma-separated) as buttons, answered through the table's
-    `answer: inbox` (or `control`: a loop's proposals, `goal G | proposals`, accepted or dismissed; or `loop-design`: a
-    loop design's candidates and steps, each made a step or gone back to, the row's id the design's name then the move,
-    and every panel asked again); `id`: the column naming what they answer (none: `id`).
+    `answer: inbox` (or `control`: a loop's proposals, `goal G | proposals`, accepted or dismissed); `id`: the column naming what they answer (none: `id`).
   - An `indicator` cell is a value against its setpoint on a hairline scale: `{value: COLUMN, band: [LO, HI],
     scale: [LO, HI or auto]}`, each a number or a column (the setpoint range a grey segment, the value an ink tick);
     `empty`: the words when there is no value (`{column}`s); `width` in px (160); `unit` as a number's (a goal kept
     in hours: its value, setpoint range and ends said as durations: `15m, its setpoint range 0 to 21m`; the band from
     a goal's `allowed lo` and `allowed hi`).
-  - An `edit` cell (a prototype, built ahead of approval at the owner's instruction of 2026-12-04;
-    [the loop design's Bible proposal](bible/proposals/loop-design.md) section 10) is the cell's number in a small
-    field: changed, it sets the dashboard variable `set` (none: `move`) to the row's `move` column (none: `move`) with
-    the number in its `{}` (`tune desk.gain={}`), so every panel bound to that variable answers for it: a loop
-    design's *1b Its numbers*, tried and drawn before Make. Its own value again lets the variable go.
-  - `input: {set: VARIABLE, label, placeholder}` (a prototype, as `edit`): a line typed above the table; its words
-    set the variable as they are typed (a loop design's move: `candidates` answers the typed move first, with its
-    verdict and Make, and every panel bound with `move: $move` draws the design after it); the answer's `complete`
-    lists what the line could become, Tab takes the first, Escape lets it go.
   - `group`: the pivot's hierarchy, rows headed by these columns' values (`source: ec2-feed`), outermost first, each
     heading folding its rows when clicked; `totals`: with `group`, the columns summed in each heading; `folded`: with
     `group`, each heading starts folded, its count said beside it (an agent's What it made, by projection);
@@ -221,9 +210,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     share); several bar series unstacked stand side by side, each its grey. `nulls`: gap, connect or zero. `points`:
     auto or always (a dot at each value of a line). `width`: a line's width in px, 1 to 4. `split`: role
     (each kind, level, rate, count, its own pane) or unit. `series`: a query's own drawing by its id, `{ID: {style,
-    dash, ink}}` (dash: auto, never a hue; ink: light, the same ink in a lighter weight: a step before, beside now).
-    `legend`: end, below, none. `x`: elapsed (the series' times are seconds from a start, a loop design's test: the
-    axis and readout said as durations from it, 0, 3h, 6h, the range its series' own; none: clock times).
+    dash}}` (dash: auto, never a hue). `legend`: end, below, none.
   - `y`: `{min, max, clip}`, clip `p95`, `outliers` or a number (a value above it cut, with a break, named under the
     chart).
   - `band`: a setpoint as a muted dash, or a region shaded: `{query: ID}` (that query's one row's `value`, or `lo`
@@ -285,8 +272,7 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     Values button beside Fit for the viewer; a loop row's none; with values, what did not move in the window is drawn
     in the muted grey, as Dynamics always draws it: the Bible's *What moved*), `live`, `mark` (true, `{part, says}`, or
     `{stops: off}`: where a stuck loop stops, its word for what stopped in red, "stops here: failed", a quiet step's
-    in amber, "waiting for you"; that one part only, the rest ink: the owner, 2026-11-30), `notes: stuck`, `empty` (a
-    loop row's words when it answers no loop: an agent's page, "It is in no loop"; else "No loop yet: ... no goal").
+    in amber, "waiting for you"; that one part only, the rest ink: the owner, 2026-11-30), `notes: stuck`.
   - Dynamics (`as dynamics`): `layout` (chain, snake), `per-row`, `loops` (names, tags or goals, or `all`),
     `subscript` (`{flow, by}`), `pending`, `levels-only`, `per` (min, h, day), `spark: level` (each stock's level
     over the window drawn under it, stepped, with its range and its value now).
@@ -298,8 +284,8 @@ takes `{column}`s, it is a template as `says:` is (section 1).
     export; it then draws the address's diagram and keeps no `draw:` option but `legend`), `compact`. Any panel's
     `views: [dynamics | blocks | process]` draws it only beside those of the address's diagrams (the lists under the
     Diagrams page's drawing).
-- **`decisions`**: `answer: inbox` (the Inbox's own), `answer: control` (a goal's control proposals: accept or
-  dismiss) or `answer: loop-design` (a loop design's moves, as the table's), `empty`, `why` (a column of each entry's row said under its title, "why: ...": the `inbox` step's `root`,
+- **`decisions`**: `answer: inbox` (the Inbox's own) or `answer: control` (a goal's control proposals: accept or
+  dismiss), `empty`, `why` (a column of each entry's row said under its title, "why: ...": the `inbox` step's `root`,
   what holds the goal it is about), `link: entry` (each entry's title opens its own page, `/ergostat.inbox/KIND/KEY`;
   none: what it is about). Drawn once per entry with `repeat: row`; its query `all | inbox | where state = waiting |
   sort asked | as table` (or one entry: `all | inbox | where id = $item | as table`); the preset `inbox-decisions`.

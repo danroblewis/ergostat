@@ -1377,7 +1377,7 @@ class Engine:
         if "run" not in b.params and "--output-format" not in cmd and costs_ai.is_claude(cmd):
             cmd += " --output-format json"                # its result as JSON: its text, and its cost (SPEC §9.1)
         if "run" not in b.params and spec.budget is not None and costs_ai.is_claude(cmd):   # T1: its reserve, ours wins
-            cmd = re.sub(r"\s--max-budget-usd(?:=|\s+)\S+", "", cmd) + f" --max-budget-usd {budget.reserve_of(spec, b, self.p)}"
+            cmd = re.sub(r"\s--max-budget-usd(?:=|\s+)\S+", "", cmd) + f" --max-budget-usd {budget.reserve_of(spec, b)}"
         return cmd, prompt + AI_FOOTER + payload
 
     def run_block(self, b: Block, why: str, extra: dict | None = None, spec: Spec | None = None,
@@ -1490,7 +1490,7 @@ class Engine:
             env["ERGOSTAT_COMMAND"] = f"{ctx['command']['amount']:g}"
         env.pop("ERGOSTAT_EVENT", None)
         env.pop("ERGOSTAT_JOURNAL", None)                        # (a kept run's own, below: never one inherited)
-        reserve = budget.reserve_of(spec, b, self.p) if spec.budget is not None else None
+        reserve = budget.reserve_of(spec, b) if spec.budget is not None else None
         env.pop("ERGOSTAT_MAX_COST", None)                       # its cap (T1, SPEC §9.9), never one inherited
         if reserve is not None:
             env["ERGOSTAT_MAX_COST"] = str(reserve)
@@ -1549,9 +1549,7 @@ class Engine:
         trip: list[bool] = []
 
         def logged(got: list[str], n: int) -> None:             # (after its AI usage was taken: it had n parts before)
-            if reserve is not None and len(usage.parts) > n and budget.tripped(usage.parts, reserve) \
-                    and not (getattr(b, "resident", None) is not None and usage.parts[-1].get("stopped")):
-                # (a resident's turn its meter stopped at its cap: bounded already, and not a failure)
+            if reserve is not None and len(usage.parts) > n and budget.tripped(usage.parts, reserve):
                 from ..leases import kill as lease_kill
                 trip.append(True)                               # T1: its process group stopped (SPEC §9.9)
                 lease_kill.kill(self, begun["id"], budget.T1, item, fence, b.name)
@@ -1766,8 +1764,6 @@ class Engine:
             outcome["done"] = lambda: adopt.let_go(*kept_end)
         try:                                                     # its numbers as series of its block (SPEC §9.1)
             costs_record.write_series(self.p, b.name, data, ended["time"])
-            from ..costs import spend
-            spend.record_run(self.p, spec, b, data, ended["time"])   # its cost by its line (costs/spend.py)
             self.faults.ok(f"block/{b.name}/costs")
         except Exception as e:
             self.faults.failed(f"block/{b.name}/costs", e, f"{b.name}'s run costs", {"about": f"ergostat.agent/{b.name}"})
@@ -2553,35 +2549,10 @@ class Engine:
         self.dispatch.holding = True                             # leases held when it last stopped are watched at once
         threading.Thread(target=self.dispatch.run, daemon=True).start()   # blocks that take items, their leases (SPEC §9.5)
         threading.Thread(target=self._record_follow, name="ergostat-record", daemon=True).start()
-        if lead and self._woken_by_words():
-            threading.Thread(target=self._words, name="ergostat-goal-words", daemon=True).start()
         self._ingest()
         from .watchdog import Watchdog
         self.watchdog = Watchdog(self)                           # a pass or the pool wedged: found, and recovered
         self.watchdog.start()
-
-    WORD_EVENTS = ("goal.delayed", "goal.stuck", "goal.acting")
-    WORDS_EVERY = 5.0              # seconds between looks at the goals' words, when a block wakes on them
-
-    def _woken_by_words(self) -> bool:
-        """A block wakes on a goal's word (``goal.delayed``, ``goal.stuck``, ``goal.acting``: a designer bound to a goal
-        that stays off): they are recorded when the goals' state is looked at (state.goal_words), which otherwise only a
-        page or a status asks for, so with no page open they would never come."""
-        for b in self.spec.blocks.values():
-            evs = list(getattr(b.on, "events", None) or []) if b.on is not None else []
-            if any(e in self.WORD_EVENTS or e in ("goal.*", "*") for e in evs):
-                return True
-        return False
-
-    def _words(self) -> None:
-        """The goals' state looked at every ``WORDS_EVERY`` seconds, as a page would, so their words and on-delays
-        are recorded (once a change, once a spell: state.record_words, record_delays) for the blocks woken by them."""
-        from ..state import snapshot
-        while not self.stop.wait(self.WORDS_EVERY):
-            try:
-                snapshot(self.p)
-            except Exception as e:                   # (looked at again next time)
-                self.say(f"the goals' words: {type(e).__name__}: {e}")
 
     def _listen(self) -> None:
         """Calls from a step (``ergostat act``, ``event --add``, ``lease``, ``item``) answered here, over a socket in the

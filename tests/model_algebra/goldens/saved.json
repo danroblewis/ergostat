@@ -8,38 +8,23 @@
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v2.json: pages > goal > panels > query"
    ],
-   "page": "overview",
+   "page": "goal",
    "today": {
     "shape": "control",
-    "parts": 54,
+    "parts": 9,
     "nodes": [
      "blk:keep-tasks-running-held",
      "blk:stopper",
      "demux:tasks",
-     "dist:flow.tasks-arrived",
-     "mux:tasks",
-     "out:auxiliary.oldest-task-running",
-     "out:stock.tasks-provisioning",
      "out:stock.tasks-running",
-     "proc:tasks",
-     "ref:tasks-provisioning-held",
      "ref:tasks-running-held",
-     "ref:tasks-running-on-time",
-     "sen:auxiliary.oldest-task-running",
-     "sen:stock.tasks-provisioning",
      "sen:stock.tasks-running",
-     "sum:tasks-provisioning-held",
-     "sum:tasks-running-held",
-     "sum:tasks-running-on-time"
+     "sum:tasks-running-held"
     ],
     "loops": [
-     "tasks-provisioning-held",
-     "tasks-running-held",
-     "tasks-running-on-time"
+     "tasks-running-held"
     ],
     "rows": [
-     "tasks-provisioning-held",
-     "tasks-running-on-time",
      "tasks-running-held"
     ]
    },
@@ -107,22 +92,36 @@
     "ergostat/web/ui/src/lib/designs/current.json: pages > diagrams > panels > query",
     "ergostat/web/ui/src/lib/designs/v1.json: items > ergostat.model-change > panels > query"
    ],
-   "page": "item:ergostat.model-change",
+   "page": "diagrams",
    "today": {
     "shape": "dynamics",
-    "parts": 7,
+    "parts": 54,
     "nodes": [
-     "cloud:changes-made-by-drafter:in",
-     "cloud:model-mended:out",
-     "flow:changes-made-by-drafter",
-     "flow:changes-passed",
-     "flow:model-mended",
-     "flow:tests-started",
-     "stock:accepted-changes",
-     "stock:changes-testing",
-     "stock:model-error",
-     "stock:passed-changes",
-     "stock:pending-changes"
+     "cloud:tasks-arrived:in",
+     "desired:tasks-provisioning-held",
+     "desired:tasks-running-held",
+     "desired:tasks-running-on-time",
+     "flow:tasks-activating-to-running",
+     "flow:tasks-arrived",
+     "flow:tasks-deactivating-to-stopping",
+     "flow:tasks-deprovisioning-to-stopped",
+     "flow:tasks-pending-to-activating",
+     "flow:tasks-pending-to-deprovisioning",
+     "flow:tasks-provisioning-to-pending",
+     "flow:tasks-running-to-deactivating",
+     "flow:tasks-stopping-to-deprovisioning",
+     "gap:tasks-provisioning-held",
+     "gap:tasks-running-held",
+     "gap:tasks-running-on-time",
+     "stock:oldest-task-running",
+     "stock:tasks-activating",
+     "stock:tasks-deactivating",
+     "stock:tasks-deprovisioning",
+     "stock:tasks-pending",
+     "stock:tasks-provisioning",
+     "stock:tasks-running",
+     "stock:tasks-stopped",
+     "stock:tasks-stopping"
     ]
    },
    "unstable": [],
@@ -174,10 +173,10 @@
     "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > panels > query"
    ],
-   "page": "projection",
+   "page": "item",
    "today": {
     "shape": "process",
-    "parts": 20,
+    "parts": 8,
     "nodes": [
      "p:task:$",
      "p:task:^",
@@ -211,10 +210,10 @@
     "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > projection > panels > panels > query"
    ],
-   "page": "projection",
+   "page": "overview",
    "today": {
     "shape": "process",
-    "parts": 20,
+    "parts": 54,
     "nodes": [
      "p:task:$",
      "p:task:^",
@@ -1105,10 +1104,10 @@
     "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > projection > panels > panels > query"
    ],
-   "page": "projection",
+   "page": "agent",
    "today": {
     "shape": "document",
-    "parts": 20,
+    "parts": 3,
     "of": null,
     "rows": 1,
     "total": null,
@@ -1116,7 +1115,7 @@
      "text"
     ],
     "ids": [
-     "query: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
+     "modelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all"
     ]
    },
    "unstable": [],
@@ -1262,7 +1261,7 @@
     "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > diagrams > panels > query"
    ],
-   "page": "overview",
+   "page": "diagrams",
    "today": {
     "shape": "dynamics",
     "parts": 54,
@@ -1808,10 +1807,10 @@
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v2.json: pages > goal > panels > query > flows"
    ],
-   "page": "overview",
+   "page": "goal",
    "today": {
     "shape": "series",
-    "parts": 9
+    "parts": 2
    },
    "unstable": [
     "series"
@@ -2428,12 +2427,12 @@
     "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.model-change > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
    ],
-   "page": "item:ergostat.unexplained",
+   "page": "item:ergostat.inbox",
    "today": {
     "shape": "log",
     "parts": 0,
-    "total": 4,
-    "events": 4
+    "total": 1,
+    "events": 1
    },
    "unstable": [],
    "rewrite": "$slice | items | events | as log",
@@ -2450,10 +2449,10 @@
     "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.model-change > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: items > ergostat.unexplained > panels > query"
    ],
-   "page": "item:ergostat.unexplained",
+   "page": "item:ergostat.model-change",
    "today": {
     "shape": "log",
-    "parts": 0,
+    "parts": 7,
     "total": 4,
     "events": 4
    },
@@ -2516,12 +2515,12 @@
     "ergostat/web/ui/src/lib/designs/v2.json: items > ergostat.unexplained > panels > query",
     "ergostat/web/ui/src/lib/designs/v3.json: items > ergostat.unexplained > panels > query"
    ],
-   "page": "session",
+   "page": "item:ergostat.model-change",
    "today": {
     "shape": "log",
-    "parts": 0,
-    "total": 2,
-    "events": 2
+    "parts": 7,
+    "total": 4,
+    "events": 4
    },
    "unstable": [],
    "rewrite": "$slice | items | events | where not type ~ claude.* | as log",
@@ -2540,12 +2539,12 @@
     "ergostat/web/ui/src/lib/designs/v2.json: items > ergostat.unexplained > panels > query",
     "ergostat/web/ui/src/lib/designs/v3.json: items > ergostat.unexplained > panels > query"
    ],
-   "page": "session",
+   "page": "item:ergostat.unexplained",
    "today": {
     "shape": "log",
     "parts": 0,
-    "total": 2,
-    "events": 2
+    "total": 4,
+    "events": 4
    },
    "unstable": [],
    "rewrite": "$slice | items | events | where not type ~ claude.* | as log",
@@ -4319,9 +4318,7 @@
      "last",
      "reading",
      "stops",
-     "stop",
-     "cost by line",
-     "cost by line warn"
+     "stop"
     ],
     "ids": [
      "1",
@@ -4593,7 +4590,7 @@
     "ergostat/web/ui/src/lib/designs/v2.json: pages > projection > panels > query",
     "ergostat/web/ui/src/lib/designs/v3.json: pages > projection > panels > query"
    ],
-   "page": "projection:ergostat.ladder",
+   "page": "projection",
    "today": {
     "shape": "table",
     "parts": 1,
@@ -4611,7 +4608,7 @@
      "description"
     ],
     "ids": [
-     "projection.ergostat.ladder"
+     "projection.task"
     ]
    },
    "unstable": [],
@@ -5890,34 +5887,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | where exception ~ 'costs more*' or exception ~ 'stopped at its cap*' | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > costs more"
-   ],
-   "page": "agents",
-   "today": {
-    "shape": "table",
-    "parts": 0,
-    "of": "parts",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "kind",
-     "name",
-     "system"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "$slice | where exception ~ 'costs more*' or exception ~ 'stopped at its cap*' | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "$slice | where exception ~ 'daemon *' | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > daemon stopped"
@@ -6482,9 +6451,7 @@
      "last",
      "reading",
      "stops",
-     "stop",
-     "cost by line",
-     "cost by line warn"
+     "stop"
     ],
     "ids": [
      "1",
@@ -7574,7 +7541,7 @@
     "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query"
    ],
-   "page": "overview",
+   "page": "goals",
    "today": {
     "shape": "process",
     "parts": 1,
@@ -8124,7 +8091,7 @@
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > repeat > by",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > overview > panels > repeat > by"
    ],
-   "page": "overview",
+   "page": "goals",
    "today": {
     "shape": "table",
     "parts": 1,
@@ -8251,7 +8218,7 @@
     "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
    ],
-   "page": "overview",
+   "page": "goals",
    "today": {
     "shape": "dynamics",
     "parts": 15,
@@ -8337,7 +8304,7 @@
     "ergostat/web/ui/src/lib/designs/v1.json: pages > overview > panels > query",
     "ergostat/web/ui/src/lib/designs/v4.json: pages > goals > panels > query"
    ],
-   "page": "overview",
+   "page": "goals",
    "today": {
     "shape": "dynamics",
     "parts": 84,
@@ -10445,37 +10412,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > query"
-   ],
-   "page": "goal",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "name",
-     "step",
-     "said",
-     "by",
-     "rung",
-     "verdict"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | projection ergostat.loop-design | items | where goal = $goal | show id, name, step, said, by, rung, verdict | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > written"
@@ -11455,36 +11391,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | tunables $part | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "table",
-    "parts": 172,
-    "of": "tunables",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "part",
-     "key",
-     "value",
-     "type",
-     "move",
-     "said"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | tunables $part | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | where kind = block and name = $agent and ladder | show ladder phase, moving to, agreement said, skipped, held, ladder outcomes, decision cost | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
@@ -11978,7 +11884,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory, cost by line | as document",
+   "query": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
    ],
@@ -11998,15 +11904,14 @@
      "cost known",
      "tokens in window",
      "cpu in window",
-     "peak memory",
-     "cost by line"
+     "peak memory"
     ],
     "ids": [
      "1"
     ]
    },
    "unstable": [],
-   "rewrite": "all | block $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory, cost by line | as document",
+   "rewrite": "all | block $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],

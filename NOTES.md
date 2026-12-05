@@ -234,25 +234,10 @@ a disturbance is added to the model.
 - Every agent is held to the same discipline: measured, bounded, and acting only through the
   valves the owner grants.
 
-- **A line of work** (2026-12-05, the coordinator's word while the owner was away, **pending the owner's review**;
-  docs/proposals/cost-feedback.md). What AI cost is compared within: one block's work with one key (a resident's
-  session key when its sessions are keyed by a field, `desk / login`; else the block alone). "The same work", in the
-  owner's words ("we should notice if ai agent sessions for the same task start costing more"). Not "kind" (a rung's
-  kind, and never a projection's) and not "task". In YAML and code `line`; its object `ergostat.spend/BLOCK[/KEY]`.
-
 ## People
 
 - **Owner**: the principal. Adds roles and grants valves.
 - **Supervisor**: the agent that helps maintain ergostat, build it out, and improve the setup.
-
-## Loop design (a prototype, 2026-12-04, built ahead of approval; the owner decides)
-
-- **Loop design**: one loop being designed step by step on a fixed test: a goal, the parts that serve it, the test.
-  Simulation only; never an agent, never acts. **Step**: one change to it, with who made it and their rung.
-  **Move**: a kind of step, from a fixed catalogue. **The test**: the fixed run every step is tried on. **Reality**:
-  what the design assumes of the world (the valve's agent's dead time, most, ramp; the sensor's lag; noise), never
-  adopted. **Epoch**: the steps tried on the same test and reality. **Reduce** / **expand**: a loop stripped to
-  controller, valve, process and sensor, then put back one part at a time.
 
 ## Records
 

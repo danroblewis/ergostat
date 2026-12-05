@@ -284,7 +284,7 @@ class Rounds:
         lane.base, lane.turns_here = 0.0, 0
         lane.usage = costs_ai.Usage(model)
         log(f"session {lane.item} ({'resume' if lane.opened else 'new'}) in {cwd}")
-        lane.claude = Claude(args, cenv, cwd, model=model)
+        lane.claude = Claude(args, cenv, cwd)
         self.processes_seen = max(self.processes_seen, self.open_count())
 
     def processes(self) -> dict:
@@ -409,9 +409,8 @@ class Rounds:
         """What a session's next turn may cost: its last turn's, else the block's median turn (0 with none)."""
         if isinstance(f.get("last_cost"), (int, float)):
             return float(f["last_cost"])
-        got = [float((e.get("data") or {}).get("cost_usd") or 0) for e in      # (a turn stopped at its cap: not
-               self.p.events.query(n=20, item=item_of(self.name), type=TURNED)  # what a turn costs, but its cap)
-               if not (e.get("data") or {}).get("stopped")]
+        got = [float((e.get("data") or {}).get("cost_usd") or 0) for e in
+               self.p.events.query(n=20, item=item_of(self.name), type=TURNED)]
         return statistics.median(got) if got else 0.0
 
     def round(self, run: str, ctx: dict, env: dict) -> int:
@@ -501,7 +500,6 @@ class Rounds:
                     # (side by side: each its share of what is left, so the next one finds the rest)
                     room = min(at_once - len(go), len(todo) - n + 1)
                     entry = self.reserve(env, run, self.estimate(f), split=max(1, room))
-                    entry = (entry, self.cap_of(b, h.key, entry))
                 except _PutOff as e:
                     say(decision=f"the {h.slot} session's turn put off: {e}", why="the run's reserve (T1)", run=run)
                     put_off.append({"session": h.id, "slot": h.slot, "why": str(e)})
@@ -512,14 +510,13 @@ class Rounds:
             left = (b.timeout or 3600.0) - (self.now() - began)
             share_t = max(LEAST_TURN, left / max(1, -(-(len(todo) - n + len(go)) // at_once)))
             if len(go) == 1:
-                got = [self.turn_of(b, run, go[0][0], go[0][1], go[0][2], env, share_t, began, go[0][3][1])]
+                got = [self.turn_of(b, run, go[0][0], go[0][1], go[0][2], env, share_t, began)]
             else:
                 with ThreadPoolExecutor(max_workers=len(go), thread_name_prefix=f"turn-{self.name}") as ex:
-                    futs = [ex.submit(self.turn_of, b, run, h, f, batch, env, share_t, began, entry[1])
-                            for h, f, batch, entry in go]
+                    futs = [ex.submit(self.turn_of, b, run, h, f, batch, env, share_t, began) for h, f, batch, _ in go]
                     got = [fu.result() for fu in futs]
             for (_, _, _, entry), (c, cost) in zip(go, got):
-                self.settle(env, run, entry[0][0] if entry[0] else None, cost)
+                self.settle(env, run, entry, cost)
                 done += 1
                 code = code or c
         self.put_off = {x["session"] for x in put_off}
@@ -543,16 +540,9 @@ class Rounds:
             why="what it held left before its turn", run=run)
         return True
 
-    def cap_of(self, b, key, entry) -> float | None:
-        """A turn's cap (costs/spend.py): its share of the run's reserve (``entry``'s, the backstop), and its line's
-        learned cap when ``budget.feedback`` is on."""
-        from ..costs import spend
-        return spend.turn_cap(self.p, self.spec, self.name, spend.line_of(b, key), entry[1] if entry else None)
-
     def reserve(self, env: dict, run: str, estimate: float, split: int = 1):
-        """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry and its share, ``(id,
-        left)``, or None (no budget). ``split``: the turns about to start together with it, this one included (its
-        share of what is left)."""
+        """The run's ledger asked whether a turn costing about ``estimate`` fits: its entry, or None (no budget).
+        ``split``: the turns about to start together with it, this one included (its share of what is left)."""
         from ..costs import budget
         raw = (env or {}).get("ERGOSTAT_MAX_COST")
         if raw is None or not run:
@@ -565,7 +555,7 @@ class Rounds:
         if left < estimate:
             budget.settle(self.p.dir, run, i, 0.0)
             raise _PutOff(f"the run's reserve, ${most:.2f}, is spent (${left:.2f} left, about ${estimate:.2f} a turn)")
-        return i, left
+        return i
 
     def settle(self, env: dict, run: str, entry, cost) -> None:
         if entry is None:
@@ -574,10 +564,10 @@ class Rounds:
         budget.settle(self.p.dir, run, entry, cost if cost is not None else None)
 
     def turn_of(self, b, run: str, h: asg.Holder, f: dict, batch, env: dict, timeout: float,
-                began: float, cap: float | None = None) -> tuple[int, float | None]:
-        """One session's turn: its process opened (or resumed), its batch sent, its reply read, metered and stopped
-        at ``cap`` dollars (costs/meter.py). Returns (code, cost): a turn stopped at its cap is not a failure."""
-        from .wrapper import INTERRUPT_GRACE, log, say
+                began: float) -> tuple[int, float | None]:
+        """One session's turn: its process opened (or resumed), its batch sent, its reply read. Returns (code,
+        cost)."""
+        from .wrapper import log, say
         lane = self.lane_of(b, h.id, f)
         cfg = self.sandbox_of(env, lane, h.holds)
         info_ids = set()
@@ -593,7 +583,7 @@ class Rounds:
                 else:
                     keep.append(m)
             batch.messages, batch.info = keep, info
-        text = lane.extra.pop("stop_note", "") + bt.text(batch, self.name, self.p)
+        text = bt.text(batch, self.name, self.p)
         news = [e["time"] for i in batch.items for e in i["new"]] + \
             [e["time"] for i in batch.items for m in i.get("members") or [] for e in m["new"]]
         start = self.now()
@@ -608,9 +598,8 @@ class Rounds:
             for attempt in (0, 1):
                 if lane.claude is None or not lane.claude.alive():
                     self.open_process(b, lane, f, cfg, run)
-                res = lane.claude.turn(text, self.cancel, timeout, cap=cap)
-                if res is not None or self.cancel.is_set() or lane.turns_here or attempt or not lane.opened \
-                        or lane.claude.stopped is not None:
+                res = lane.claude.turn(text, self.cancel, timeout)
+                if res is not None or self.cancel.is_set() or lane.turns_here or attempt or not lane.opened:
                     break
                 why = " | ".join(list(lane.claude.err)[-3:]) or "it ended before its first answer"
                 log(f"session {lane.item} could not be taken up ({why}): its conversation starts afresh")
@@ -626,36 +615,19 @@ class Rounds:
             lane.last_used = self.now()
         ended = self.now()
         if res is None:
-            c = lane.claude
-            stopped = c.stopped if c is not None else None
-            metered = c.meter.usd() if c is not None else None
-            why = (f"stopped at its cost cap, {stopped['cap']:.2f} USD (killed: no result {INTERRUPT_GRACE:g} s after "
-                   f"its interrupt)" if stopped else "cancelled" if self.cancel.is_set() else
-                   ("its process ended: " + " | ".join(list(c.err)[-3:]) if c else "its process ended"))
-            if c is not None:
-                c.kill()
+            why = "cancelled" if self.cancel.is_set() else ("its process ended: " + " | ".join(
+                list(lane.claude.err)[-3:]) if lane.claude else "its process ended")
+            if lane.claude is not None:
+                lane.claude.kill()
             lane.claude = None
-            fails = int(f.get("failures") or 0) + (0 if self.cancel.is_set() or stopped else 1)
-            self.ev(SESSION_TURNED, h.id, {"run": run, "failures": fails, "error": None if stopped else why[:500],
-                                           "session_id": lane.sid, **({"stopped": "cap", "opened": True}
-                                                                      if stopped else {})}, run)
-            self.forward_dead(run, lane.sid, metered, lane.usage, bool(stopped))
-            if stopped:                                    # (its conversation exists: the next process resumes it)
-                lane.opened = True
-            line = spend_line(b, h.key)
-            self.add(TURNED, {"run": run, "session": h.id, "key": h.slot, "turns": 1, "cost_usd": round(metered or 0.0, 6),
-                              **({"estimated": True} if metered is not None else {"cost_unknown": True}),
-                              **({"error": why[:500]} if not stopped else
-                                 {"stopped": "cap", "cap": stopped["cap"], "said": why}),
-                              "line": line, "waited": waited, "started": start, "ended": ended,
+            fails = int(f.get("failures") or 0) + (0 if self.cancel.is_set() else 1)
+            self.ev(SESSION_TURNED, h.id, {"run": run, "failures": fails, "error": why[:500], "session_id": lane.sid},
+                    run)
+            self.add(TURNED, {"run": run, "session": h.id, "key": h.slot, "turns": 1, "cost_usd": 0.0,
+                              "error": why[:500], "waited": waited, "started": start, "ended": ended,
                               "items": [i["id"] for i in batch.items]}, causedby=run)
-            self.measure(b, line, h.id, c, metered, len(batch.items), "cap" if stopped else None, ended)
-            if stopped:
-                lane.extra["stop_note"] = stop_note(stopped)
-                self.live("ready", why_not=why[:300])
-                return 0, metered
             self.live("ready", why_not=why[:300])
-            return 1, metered
+            return 1, None
         lane.turns_here += 1
         if not lane.opened:
             lane.opened = True
@@ -682,12 +654,6 @@ class Rounds:
                     kept.append(x)
             lines = kept
         cost = self.forward_lane(run, lane, res, "\n".join(lines))
-        stopped = lane.claude.stopped if res.get("_stopped") and lane.claude is not None else None
-        metered = lane.claude.meter.usd() if lane.claude is not None else None
-        if cost is None:
-            cost = metered
-        if stopped:
-            lane.extra["stop_note"] = stop_note(stopped)
         from . import inbox as ask_inbox
         again = []
         for a, was in ask_inbox.sort(self.p, self.spec, b, asks):
@@ -713,27 +679,22 @@ class Rounds:
         u = res.get("usage") or {}
         self.ev(SESSION_TURNED, h.id, {
             "run": run, "seq": batch.seq, "unhandled": still, "waiting": waiting, "said_of": said, "marks": {},
-            "context": context, "failures": 0, "turns": turns, "cost_usd": total,
-            "last_cost": f.get("last_cost") if stopped else round(cost or 0.0, 6),
+            "context": context, "failures": 0, "turns": turns, "cost_usd": total, "last_cost": round(cost or 0.0, 6),
             "session_id": lane.sid, "opened": True, "waited": waited, "last_turn": ended,
             "tokens_in": int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
             + int(u.get("cache_creation_input_tokens") or 0), "tokens_out": int(u.get("output_tokens") or 0)}, run)
-        line = spend_line(b, h.key)
         self.add(TURNED, {"run": run, "session": h.id, "key": h.slot, "turns": 1, "cost_usd": round(cost or 0.0, 6),
                           "context": context, "statuses": statuses, "waited": waited, "started": start, "ended": ended,
-                          "items": [i["id"] for i in batch.items], "error": bool(res.get("is_error")) and not stopped,
-                          "line": line, **metered_note(cost, metered),
-                          **({"stopped": "cap", "cap": stopped["cap"]} if stopped else {}),
+                          "items": [i["id"] for i in batch.items], "error": bool(res.get("is_error")),
                           **({"asked_again": again} if again else {}),
                           "seconds": round((res.get("duration_ms") or 0) / 1000, 1)}, causedby=run)
-        self.measure(b, line, h.id, lane.claude, cost, len(batch.items), "cap" if stopped else None, ended)
         self.recent.append(ended)
         self.recent_slot.setdefault(h.slot, []).append(ended)
         if context >= r.handoff and not res.get("is_error"):
             self.handoff_lane(b, run, h, lane, context)
         self.live("ready", turn=batch.turn, context=context, session=h.id, sessions=self.processes(),
                   last={"run": run, "session": h.id, "cost_usd": cost, "statuses": len(statuses), "at": ended})
-        return (1 if res.get("is_error") and not stopped else 0), (cost or 0.0)
+        return (1 if res.get("is_error") else 0), (cost or 0.0)
 
     def forward_lane(self, run: str, lane: Lane, res: dict, result: str) -> float | None:
         from .wrapper import say
@@ -743,40 +704,11 @@ class Rounds:
             delta = max(0.0, float(total) - lane.base)
             lane.base = float(total)
         line = {k: v for k, v in res.items() if not k.startswith("_")}
-        line.update({"result": result, "total_cost_usd": delta, "num_turns": 1, "session_id": lane.sid,
-                     **({"stopped": "cap"} if res.get("_stopped") else {})})
+        line.update({"result": result, "total_cost_usd": delta, "num_turns": 1, "session_id": lane.sid})
         if lane.usage is not None:
             lane.usage.add_result(line)
         say(**line, run=run)
         return delta
-
-    def forward_dead(self, run: str, sid: str | None, metered: float | None, usage, stopped: bool = False) -> None:
-        """A turn that ended with no result (killed at its cap, its process dead, cancelled): its metered cost said as
-        the run's, so the run's cost and the day's budget count it (none is reported)."""
-        from .wrapper import say
-        if metered is None:
-            return
-        line = {"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "",
-                "total_cost_usd": metered, "num_turns": 1, "session_id": sid, **({"stopped": "cap"} if stopped else {})}
-        if usage is not None:
-            usage.add_result(line)
-        say(**line, run=run)
-
-    def measure(self, b, line: str, session: str | None, claude, cost: float | None, items: int,
-                stopped: str | None, at: float) -> None:
-        """The turn's cost and tokens as measurements of its line (costs/spend.py); a store away is said, never
-        raised."""
-        from ..costs import spend
-        from .wrapper import log
-        if not spend.on(self.spec):
-            return
-        m = getattr(claude, "meter", None)
-        used = [k for k, t in (m.tokens() if m is not None else {}).items() if k and any(t.values())]
-        try:
-            spend.record(self.p, self.name, line, used[0] if used else self.model_of(b), cost,
-                         m.total() if m is not None else None, items, session, stopped, at)
-        except Exception as e:
-            log(f"its turn's cost was not measured: {type(e).__name__}: {e}")
 
     def handoff_lane(self, b, run: str, h: asg.Holder, lane: Lane, context: int) -> None:
         """Past ``handoff:``: the session writes its state; a fresh session of the same key takes over what it
@@ -825,26 +757,6 @@ def took_words(m: dict) -> str:
 
 def let_go_words(item: str, why: str) -> str:
     return f"let go of {item}: {WHY_LET_GO.get(why, why)}"
-
-
-def spend_line(b, key) -> str:
-    from ..costs import spend
-    return spend.line_of(b, key)
-
-
-def stop_note(stopped: dict) -> str:
-    """What a session is told first at its next turn after one stopped at its cap."""
-    calls = stopped.get("pending") or []
-    return (f"(Your last turn was stopped at its cost cap, ${stopped['cap']:.2f}"
-            + (f", while it waited on {', '.join(calls)} with no result: check what that call did before you do it "
-               "again" if calls else "") + ". Finish what you were doing in fewer steps, or say what blocks you.)\n\n")
-
-
-def metered_note(cost: float | None, metered: float | None) -> dict:
-    """The meter beside what was reported, when they are more than a tenth apart (a meter that drifts is seen)."""
-    if cost is None or metered is None or max(cost, metered) <= 0:
-        return {}
-    return {"metered": round(metered, 6)} if abs(cost - metered) > 0.1 * max(cost, metered) else {}
 
 
 class _PutOff(Exception):

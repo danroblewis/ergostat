@@ -89,7 +89,7 @@ TRACE_PAGES = ("ergostat.run", "ergostat.episode")     # item pages binding more
 # an item page of their own
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
-                 "projection"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode", "ergostat.loop-design"}),
+                 "projection"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
     "v1": ({"overview", "agent", "session", "projection", "inbox", "diagrams"}, {"ergostat.unexplained", "ergostat.model-change"}),
     "v2": ({"overview", "goals", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
     "v3": ({"overview", "goal", "projection", "diagrams"}, {"ergostat.unexplained"}),
@@ -103,7 +103,7 @@ def test_a_designs_dashboards_are_what_the_model_checks(tmp_path, design):
     s = json.loads((UI / f"{design}.json").read_text())
     boards = _as_dashboards(s["pages"], s.get("items", {}), s.get("lists", {}))
     assert (set(s["pages"]), set(s.get("items", {}))) == DESIGN_PAGES[design]
-    assert set(s.get("lists", {})) == ({"ergostat.ladder", "ergostat.loop-design"} if design == "current" else set())
+    assert set(s.get("lists", {})) == ({"ergostat.ladder"} if design == "current" else set())
     # (the model draws one dashboard in an item's place: each of the design's item pages is checked in a model of its own)
     boards = {k: b for k, b in boards.items() if k not in {f"design-item-{p.replace('.', '-')}" for p in TRACE_PAGES}}
     items = [k for k, b in boards.items() if b.get("page") == "item" or k.startswith("design-list-")]

@@ -52,7 +52,7 @@ def compressed(tmp_path) -> Path:
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("state"))
     y = (root / "ergostat.yaml").read_text()
     for a, b in (("gap: 15s", "gap: 0.2s"), ("gap: 20s", "gap: 0.2s"), ("after: 20s", "after: 1s"),
-                 ("every: 3s", "every: 1s"), ("budget: {daily: 2, max-cost: 0.6, feedback: on}", "")):
+                 ("every: 3s", "every: 1s"), ("budget: {daily: 2, max-cost: 0.6}", "")):
         assert a in y, a
         y = y.replace(a, b)
     (root / "ergostat.yaml").write_text(y)

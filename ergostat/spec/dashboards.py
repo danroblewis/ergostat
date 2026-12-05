@@ -128,7 +128,7 @@ CHOICES_VIEWS = {"views": ("dynamics", "blocks", "process")}   # a parameter →
 # options (draw:) say. COMPONENT → each option it takes: its type for the editor, and what it does.
 DRAW: dict[str, dict[str, tuple[str, str]]] = {
     "table": {
-        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off, beside, set, move} (or ...: "
+        "columns": ("data", "the columns, in order, each {name, title, format, unit, to, none, lines, text, aside, off, beside} (or ...: "
                             "the answer's other columns in its order, those named or said in a text left out): text: the "
                             "cell's words filled from its row, {column} or {column|FORMAT} (a list: the first its row "
                             "holds; none: its value); aside: words said small and grey after the text's (filled as "
@@ -146,10 +146,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "actions (the row's verbs as buttons, answered through draw.answer; id: the column "
                             "naming what they answer, none: id), indicator (a hairline scale, the setpoint range a "
                             "grey segment, the value an ink tick: {value: COLUMN, band: [LO, HI], scale: [LO, HI or "
-                            "auto]}, numbers or columns; empty: the words when there is no value, {column}s), edit (a number in a small "
-                            "field: changed, it sets the dashboard variable set: (none: move) to the row's move: "
-                            "column (none: move) with the number in its {}: a loop design's tune, tried before Make; "
-                            "a prototype, docs/bible/proposals/loop-design.md section 10)"),
+                            "auto]}, numbers or columns; empty: the words when there is no value, {column}s)"),
         "group": ("list", "the pivot's hierarchy: rows headed by these columns' values (source: ec2-feed), outermost "
                           "first, each heading folding its rows when clicked"),
         "totals": ("list", "with group: the columns summed in each heading (none: no totals)"),
@@ -162,16 +159,12 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
-        "emphasis": ("text", "a column: rows where it is true are marked; {column, level: warn}: their words in amber; or a list"),
+        "emphasis": ("text", "a column: rows where it is true are marked"),
         "flex": ("text", "the column cut short with an ellipsis when the panel is narrow, its full words on hover (none: "
                          "the one of the longest words; 'none': no column is cut); every column is on one line"),
         "empty": ("text", "the words when there are no rows"),
         "sortable": ("flag", "a click on a column's heading sorts by it: asked again with :sort (COLUMN, -COLUMN)"),
         "search": ("flag", "a search box over it: asked again with :q, the words typed"),
-        "input": ("data", "a line typed above it ({set: VARIABLE, placeholder: WORDS, label: WORDS}): its words set the "
-                         "dashboard variable as they are typed (a loop design's move: the table's first row the move "
-                         "tried, with Make); the answer's complete: what the line could become, Tab takes the first; "
-                         "a prototype, docs/bible/proposals/loop-design.md section 10"),
         "page": ("number", "rows a page, with Earlier and Later: asked with :n and :offset (said with how many there "
                            "are, when its answer says: a model query's items)"),
         "finished": ("choice", "hide: its finished items left out until asked (asked with :finished hide; a model "
@@ -238,16 +231,11 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
                             "the times that query's rows cover, its first start (or time) to its last end, an open "
                             "one to now (one item's life, as a Spans panel of the same rows draws it with range: "
                             "spans: the two on one axis)"),
-        "series": ("data", "a query's own drawing, by its id: {style, dash, ink} (dash: auto, each series a dash of its "
-                           "own, never a hue; ink: light, the same ink in a lighter weight: a step before, beside now)"),
-        "x": ("choice", "elapsed: the series' times are seconds from a start (a loop design's test), the axis and the "
-                        "readout said as durations from it (0, 3h, 6h), the range its series' own (none: clock times)"),
+        "series": ("data", "a query's own drawing, by its id: {style, dash} (dash: auto, each series a dash of its own, "
+                           "never a hue)"),
         "legend": ("choice", "end: each series named with its value now at its line's end; below: under the chart, with "
                              "its last; none"),
-        "head": ("choice", "with split: series, where each pane's head (its series' name) is said: above (none) or "
-                           "below: under its chart, a caption (small multiples: a loop design's every step); a series "
-                           "of role r is then drawn in every pane as the setpoint, a muted dash"),
-        "y": ("data", "the scale: {min, max, clip, same} (same: true, every pane one scale: small multiples; clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
+        "y": ("data", "the scale: {min, max, clip} (clip: p95, outliers (above the far fence, q3 + 3 IQR, of the values "
                       "read: a backfill recorded at once) or a number; a value above it cut, with a break, and "
                       "named under the chart)"),
         "band": ("data", "a setpoint drawn as a muted dash, or a region shaded between two values: {query: ID (its one "
@@ -456,8 +444,7 @@ DRAW_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "time-chart": {"style": ("line", "smooth", "step", "area", "stacked", "bars", "points"), "split": ("role", "unit", "series"),
                    "range": ("window", "series"),
                    "stack": ("none", "stacked", "percent"), "nulls": ("gap", "connect", "zero"), "points": ("auto", "always"),
-                   "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr"),
-                   "x": ("elapsed",), "head": ("above", "below")},
+                   "legend": ("end", "below", "none"), "mode": ("chart", "response"), "limits": ("none", "xmr")},
     "spans": {"still_open": ("outline", "dashed"), "label_at": ("inside", "after", "auto", "hover"),
               "range": ("window", "spans")},
     "document": {"layout": ("row",), "crumbs": ("address",)},
@@ -556,7 +543,7 @@ DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live"
                 "per": ("min", "h", "day"), "spark": ("level",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
-ANSWERS = ("inbox", "control", "loop-design")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
+ANSWERS = ("inbox", "control")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
 # What the panel editor's "How it is drawn" form offers for each draw: option beyond its type (the Bible 5.4 step 4;
 # GET /api/panel-kinds): the words one may be (a select; a list's: a box each), the options that name a column of the
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
@@ -1889,7 +1876,7 @@ def _words_bound(c, entries: list, what: str, w, binds: tuple, own: tuple = ()) 
                 c.err(f"{what}.{k}: a SQL query or a preset takes the page's words without them written beside it: its "
                       f":{k} reads the page's word {k} itself; drop {k}:", w, "bad-dashboard")
                 ok = False
-            elif isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or (k != x[1:] and k not in BINDING)):
+            elif isinstance(x, str) and x.startswith("$") and x[1:] not in own and (x[1:] not in binds or k != x[1:]):
                 c.err(f"{what}.{k}: {x!r} is taken from no address" + (
                       f" (this page's: {', '.join(f'{b}: ${b}' for b in binds)})" if binds else ""), w, "bad-dashboard")
                 ok = False
@@ -1923,9 +1910,6 @@ def _component_query(c, spec, v, what: str, w, binds: tuple, own: tuple = ()) ->
     return _asked(c, spec, flat, [(q["id"], q["id"]) for q in flat], what, w, binds=(*binds, *own, *_beside(got)))
 
 
-BINDING = ("design", "version", "move")   # a model query asked of a loop design at a step (loopdesign/page.py): bound, never text
-
-
 def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, own: tuple = ()) -> bool:
     """A model query (``{model: TEXT}``: modelquery/), a diagram's or a component's: its text read, the parts,
     goals, projections and budgets it names the model's (the flat model, once it is made: ``check``)."""
@@ -1934,7 +1918,7 @@ def _model_query(c, spec, v, what: str, w, binds: tuple, entry: bool = False, ow
               f"page's word {beside[0]} itself; drop {beside[0]}:", w, "bad-dashboard")
         return False
     if not isinstance(v, dict) or not isinstance(v.get("model"), str) or not v["model"].strip() or \
-            (not entry and set(v) - {"model", "id", *BINDING}):
+            (not entry and set(v) - {"model", "id"}):
         c.err(f"{what}.query: {{model: TEXT}}, the model query, like {{model: \"$system | as dynamics\"}}", w,
               "bad-dashboard")
         return False
@@ -2162,7 +2146,7 @@ def _time_chart(c, v: dict, what: str, w) -> bool:
     """A Time chart's own words: what its band, marks, u and exclude take, and limits drawn of a chart, not a response."""
     takes = {"band": {"query", "value", "values", "on", "style", "label"},
              "marks": {"query", "label", "delta", "emphasis"},
-             "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip", "same"}}
+             "u": {"style", "effort"}, "exclude": {"first", "query", "say"}, "y": {"min", "max", "clip"}}
     for k, keys in takes.items():
         if isinstance(v.get(k), dict) and (extra := sorted(set(v[k]) - keys)):
             c.err(f"{what}.draw.{k}: {extra[0]!r} is not one of its words ({', '.join(sorted(keys))})", w, "bad-dashboard")

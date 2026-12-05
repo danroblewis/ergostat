@@ -390,30 +390,9 @@ def _model(live, p, q: SourceQuery, since: float, until: float, points: int, pas
     ev, ms = p.events, getattr(p, "measurements", None)
     version = (ev.generation() if hasattr(ev, "generation") else None, ev.last_seq() if hasattr(ev, "last_seq") else None,
                ms.version() if hasattr(ms, "version") else None)
-    ld = None                                        # a loop design at a step (loopdesign/page.py): its own scratch project
     kept = _kept(live)
-    if q.design is not None:
-        from ..loopdesign import page as ldp
-        ld, why = ldp.binding_of(p, q.design, q.version, values, q.move)
-        if ld is not None:
-            try:
-                p, live = ldp.scratch(p, ld)
-            except Exception as e:                   # noqa: BLE001 (a step that cannot be drawn: said)
-                ld, why = None, str(e)
-        if ld is None:
-            return {"id": q.id, "error": f"model: loop design: {why}", "read_log": False}
     key = ("model", q.text, tuple(sorted(values.items())), since, until, points, getattr(live, "mtime", None), version,
-           q.agg, q.draft, q.bare, (ld.name, ld.n, ld.typed) if ld is not None else None)
-    if ld is not None:
-        tok = ldp.bound.set(ld)
-        try:
-            return _model_kept(live, p, q, values, since, until, points, past, work, kept, key)
-        finally:
-            ldp.bound.reset(tok)
-    return _model_kept(live, p, q, values, since, until, points, past, work, kept, key)
-
-
-def _model_kept(live, p, q: SourceQuery, values, since, until, points, past, work: Work, kept: Kept, key) -> dict:
+           q.agg, q.draft, q.bare)
     if (got := kept.get(key)) is not None:
         return {"id": q.id, **got[0]}
     # the same query asked twice at once (the Query page's sections: a frame's count line and its panel) is answered

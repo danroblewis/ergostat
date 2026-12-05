@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { dur, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
@@ -64,8 +64,7 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   const form = familyOf(def.panel, def.draw || {}) || "component";
   const panels = useMemo<Panel[]>(() => (exp && !exp.error && exp.queries.length
     ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q) => {
-        // (the variables its text names, and those a loop design's binding names: design: $item, version: $version)
-        const vars = varsFor([q.text, (q as any).design, (q as any).version, (q as any).move].filter(Boolean).join(" "), q.source, bound);
+        const vars = varsFor(q.text, q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
       }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
@@ -240,52 +239,6 @@ export function sortedBy(rows: Row[], sort: string): Row[] {
   });
 }
 
-/** C1's `input` (a loop design's typed move, built as a prototype ahead of approval, owner's instruction 2026-12-04;
- *  docs/bible/proposals/loop-design.md section 10): a line above the table whose words set the dashboard variable `set`
- *  (move) as they are typed, so the table (its first row the move tried, with its verdict and Make) and every panel
- *  bound to it answer for the move before it is made; the answer's `complete` lists what the line could become. Tab
- *  takes the first; Escape lets it go. */
-function TypedLine({ set, placeholder, label, complete }: { set: string; placeholder?: string; label?: string;
-  complete: { text: string; said?: string }[] }) {
-  const scope = useScope();
-  const chosen = scope.chosen(set) ?? "";
-  const [text, setText] = useState(chosen);
-  const sent = useRef(chosen);
-  const listId = useId();
-  useEffect(() => { if (chosen !== sent.current) { sent.current = chosen; setText(chosen); } }, [chosen]);
-  const send = (v: string) => { sent.current = v; scope.set(set, v.trim() ? v : null); };
-  useEffect(() => {
-    if (text === sent.current) return;
-    const t = window.setTimeout(() => send(text), 450);
-    return () => window.clearTimeout(t);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  const matches = complete.filter((x) => x.text.startsWith(text) && x.text !== text);
-  const first = matches[0];
-  // (the rest in view too, not only in the datalist: each by the words it would add, the first few, then how many more)
-  const tail = (x: { text: string }) => x.text.slice(text.lastIndexOf(" ") + 1).trim() || x.text.trim();
-  const also = matches.slice(1, 7).map(tail);
-  const more = matches.length - 1 - also.length;
-  return (
-    <span className="typed-line">
-      <label>
-        <span className="muted">{label || "Type a move"}</span>{" "}
-        <input type="text" spellCheck={false} autoComplete="off" list={listId} value={text} placeholder={placeholder}
-          aria-label={label || "Type a move"} data-typed-move
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") { setText(""); send(""); }
-            else if (e.key === "Tab" && first && !e.shiftKey) { e.preventDefault(); setText(first.text); send(first.text); }
-            else if (e.key === "Enter") send(text);
-          }} />
-      </label>
-      <datalist id={listId}>{complete.map((x) => <option key={x.text} value={x.text}>{x.said || ""}</option>)}</datalist>
-      {first && <span className="muted" data-next-word>Tab: {first.text}{first.said ? ` (${first.said})` : ""}</span>}
-      {also.length > 0 && <span className="muted" data-also-words>{" "}or: {also.join(", ")}{more > 0 ? `, ${more} more` : ""}</span>}
-      {text && <Button variant="ghost" onClick={() => { setText(""); send(""); }}>Clear</Button>}
-    </span>
-  );
-}
-
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const own = (def.draw || {}) as Record<string, any>;
   const list = useListWords(own);
@@ -300,11 +253,8 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const rows = c.draw.sortable && list.sort && !list.n ? sortedBy(fromAnswer, list.sort) : fromAnswer;
   const pick = usePick(def, rows);
   if (def.quiet && c.results && !rows.length && !list.q && !list.offset) return null;
-  const typedLine = c.draw.input && typeof c.draw.input === "object" ? c.draw.input as { set?: string; placeholder?: string; label?: string } : null;
-  const controls = (c.draw.search || list.n || typedLine) ? (
+  const controls = (c.draw.search || list.n) ? (
     <div className="table-controls small">
-      {typedLine && <TypedLine set={typedLine.set || "move"} placeholder={typedLine.placeholder} label={typedLine.label}
-        complete={Array.isArray((main as any)?.complete) ? (main as any).complete : []} />}
       {c.draw.search && <input type="search" aria-label="Search its rows" placeholder="Search" value={list.q}
         onChange={(e) => list.setQ(e.target.value)} />}
       {list.n && <span className="table-pages">
@@ -345,7 +295,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
             })()}
             {perRow(def, rows, (rs) => (
               <TableView columns={cols} rows={rs} emphasis={c.draw.emphasis} caption={def.title || c.preset?.title || "a table"}
-                empty={(typeof (main as any)?.empty === "string" && (main as any).empty) || c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
+                empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
                 ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
             {list.show && main?.hidden?.n > 0 && <FinishedNote n={main!.hidden.n} states={main!.hidden.states || []} onShow={list.show} />}
@@ -582,9 +532,9 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             each point {dur(stepOf(series[0]))}: {coarse.k} of the query's steps merged, at most {Number(d.coarsen)} drawn
           </p>) : null;
         return (<>
-          <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.x === "elapsed" ? "series" : d.range} styles={d.series} x={d.x}
+          <TimeChartView series={series} window={covered || window} mode={d.mode} split={d.split} style={d.style} range={covered ? undefined : d.range} styles={d.series}
             stack={d.stack} nulls={d.nulls} points={d.points} width={typeof d.width === "number" ? d.width : undefined}
-            legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} head={d.head} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
+            legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
             hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
             onBrush={def.on?.drag === "window" ? setRange : undefined}

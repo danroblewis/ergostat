@@ -284,9 +284,6 @@ def loop_row(a, g, name: str) -> dict:
         except Exception as e:                      # (never the answer's undoing)
             got = {"says": f"cannot say ({type(e).__name__})", "steps": []}
     word = snl.get("word") or "unmeasured"
-    from ..loopdesign import page as ldp
-    if isinstance(ldp.bound.get(), ldp.Binding):       # (a loop design: a simulation, never measured; its state is its
-        word, snl = "", {**snl, "why": None}           # test's, said in its scores)
     return {
         "goal": name, "system": gl.system, "keeps": snl.get("keeps") or f"keeps {what.name} {_hold(gl)}",
         "word": word, "why": snl.get("why"), "defined": "declared", "off_since": snl.get("off_since"),
@@ -314,10 +311,4 @@ def loop_rows(a, g, goals: list[str] | None, system: str | None, top: bool = Fal
         stuck = stuck_of(a)          # (a goal there only because the system needs it: a row only while stuck)
         goals = [n for n in spec.goals if here is None or system in ("all", "*")
                  or shown(spec, here if spec.systems else "", n, stuck) or not spec.systems]
-    rows = [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]
-    from ..loopdesign import page as ldp
-    b = ldp.bound.get()
-    if isinstance(b, ldp.Binding):                     # (a loop design: drawn from its own wiring, a cascade nested)
-        from ..loopdesign.drawing import design_rows
-        rows = design_rows(a, g, rows, b.design)
-    return rows
+    return [loop_row(a, g, n) for n in dict.fromkeys(goals) if n in spec.goals]

@@ -111,8 +111,6 @@ class Usage:
         part = part_of_result(d, model or self.model)
         if isinstance(d.get("session_id"), str) and d["session_id"]:
             part["session"] = d["session_id"]          # (a round's turns in several sessions: told apart)
-        if d.get("stopped") == "cap":
-            part["stopped"] = "cap"                    # (a resident's turn stopped at its cap by its meter)
         self.parts.append(part)
         den = d.get("permission_denials")
         if isinstance(den, list) and den:

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { RefreshPage } from "../../state/refresh";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { shownFor } from "../diagram/address";
 import { apiSend, isPublic } from "../../lib/api";
@@ -832,10 +831,6 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
 }) {
   const [q] = useSearchParams();
   usePanelAnchor();
-  // (a row's button whose write changes other panels asks every panel again: state/refresh.ts)
-  const [asked, setAsked] = useState(0);
-  const askAll = useCallback(() => setAsked((n) => n + 1), []);
-  const key = asked ? `${String(refreshKey ?? "")}|asked ${asked}` : refreshKey;
   // a panel that says which views it shows (`views:`, beside the address's diagram) is drawn for those alone
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
@@ -845,9 +840,9 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
         {/* (while editing, its panels are a preview: a send box in one sends nothing) */}
-        <Previewing.Provider value={ed.editing}><RefreshPage.Provider value={askAll}><DashboardView panels={panels} every={every} refreshKey={key} row={ed.editing ? ed.row : undefined}
+        <Previewing.Provider value={ed.editing}><DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
           lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined}
-          tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} /></RefreshPage.Provider></Previewing.Provider>
+          tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} /></Previewing.Provider>
         {ed.arranging}
       </div>
       {ed.dialog}

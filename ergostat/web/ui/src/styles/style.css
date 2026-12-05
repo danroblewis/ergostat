@@ -1359,7 +1359,6 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .general-table .cell-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   max-width: min(var(--cell-flex-max), 60cqw, var(--cell-flex-room, 100vw)); }
 .general-table tr.row-emphasis td { font-weight: 600; }
-.general-table tr.row-warn td { color: var(--warn); }   /* C1 emphasis {level: warn}: its words carry the warning */
 .general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; font-size: var(--text-sm); }
 .table-key { font-size: var(--text-lg); margin: 0 0 var(--sp-1); }
 .table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -1423,18 +1422,3 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .sg-scroll.more-left::before { left: 0; z-index: 1; background: linear-gradient(to left, transparent, var(--bg)); }
 .sg-scroll .sg-more { position: absolute; right: 0; bottom: 0; z-index: 2; font-size: var(--text-sm); color: var(--accent);
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-menu); padding: 0 var(--sp-1); cursor: pointer; }
-/* a loop design's row (loopdesign/drawing.py): a cascade's inner loop in a dashed frame; a part a click narrows the
-   next moves to, chosen in the accent (interaction only, invariant 13) */
-svg.lr .lr-frame { fill: none; stroke: var(--ink-2-line); stroke-width: 1; stroke-dasharray: 5 4; }
-svg.lr .lr-pickable { cursor: pointer; }
-svg.lr .lr-pickable:hover rect { stroke-width: 2.5; }
-svg.lr .lr-chosen rect { stroke: var(--accent); stroke-width: 2.5; }
-
-/* a loop design's row: scaled to its panel's width, never scrolled past 1280 (loop design round 3) */
-.lr.lr-fit { max-width: 100%; height: auto; }
-/* C1's edit: a number in a small field (a loop design's tune, tried before Make; a prototype) */
-.cell-edit { width: 7.5em; font: inherit; font-variant-numeric: tabular-nums; padding: calc(var(--sp-0) / 2) var(--sp-1); }
-/* C1's input: a move typed above the table (a loop design's; a prototype) */
-.typed-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; flex: 1 1 100%; }
-.typed-line label { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 32em; }
-.typed-line input[type="text"] { flex: 1 1 auto; font-family: var(--mono, ui-monospace, monospace); min-width: 18em; }

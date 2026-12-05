@@ -530,25 +530,6 @@ def _not_run(a: Asker, n: Node) -> tuple[str, str] | None:
     return None
 
 
-def _spend_of(a: Asker, block: str | None) -> tuple[list[str], bool, str | None]:
-    """A block's lines of AI work in words, whether one is rising or stopping, and the short words for it
-    (costs/spend.py); read once per block per question."""
-    if not block:
-        return [], False, None
-    got = getattr(a, "_spend", None)
-    if got is None:
-        got = a._spend = {}
-    if block not in got:
-        from ..costs import spend
-        spec = getattr(getattr(a.p, "model", None), "spec", None)
-        try:
-            got[block] = spend.block_words(a.p, spec, block) if spec is not None and spend.on(spec) else ([], False,
-                                                                                                         None)
-        except Exception:
-            got[block] = ([], False, None)
-    return got[block]
-
-
 def _stands_out(a: Asker, n: Node) -> tuple[str, str] | None:
     """What makes a block stand out, and why: its daemon stopped, its last run failed, it never ran on its schedule, or
     it ran under half the runs its interval asks for over the window's record (agentParts.exception)."""
@@ -570,9 +551,6 @@ def _stands_out(a: Asker, n: Node) -> tuple[str, str] | None:
     if not last and (x.get("runs_itself") or x.get("every") or x.get("cron")):
         return "never ran", f"{_sched(x) or 'it runs itself'}, but no run of it is in the record" + (
             "" if x.get("runs_itself") else " (it is not run here: whatever runs it records nothing)")
-    lines, warn, short = _spend_of(a, n.name)
-    if warn and short:                               # the same work costing more, or stopped at its cap (§9.9)
-        return short, lines[0]
     span = min(float(a.snap.get("window") or 0), float(a.snap.get("recorded") or 0))
     expected = int(span // x["every"]) if x.get("every") else None
     runs = x.get("runs") or 0
@@ -1477,8 +1455,6 @@ READINGS: dict[str, dict[str, tuple]] = {
               "runs when": (COMPUTED, "text", _runs_when),
               "runs in window": (COMPUTED, "number", lambda a, n: None if _collects(a, n) else _agent(a, n).get("runs")),
               "cost in window": (COMPUTED, "number", _cost),
-              "cost by line": (COMPUTED, "list", lambda a, n: _spend_of(a, n.name)[0] or None),
-              "cost by line warn": (COMPUTED, "bool", lambda a, n: _spend_of(a, n.name)[1]),
               "cost known": (COMPUTED, "text", lambda a, n: "est." if _use(a, n).get("cost") not in (None, "", "reported")
                              else None),
               "tokens in window": (COMPUTED, "number", lambda a, n: _use(a, n).get("tokens") if _use(a, n).get("ai_runs")
@@ -2142,18 +2118,16 @@ def loop_parts(a: Asker, goals: list[str]) -> Rows:
         for i, r in enumerate(out, 1):
             here = stop is not None and stop["part"] is not None and (
                 r["agent"] == stop["part"] or r["kind"] == stop["part"])
-            lines, warn, short = _spend_of(a, r["agent"] if r["agent"] in getattr(a.p.model.spec, "blocks", {}) else None)
             rows.append({"goal": name, "n": i, "mode": None, **r,
                          "filled": None if r["agent"] or r["last"] is not None else "unfilled",
                          "stops": bool(here), "stop": stop["word"] if here and stop else None,
-                         "cost by line": short if warn else None, "cost by line warn": warn,
                          **({"reading": f"{stop['word']}: {stop['line']}"} if here and stop else {})})
             if here:
                 stop = None                            # (one row only: the first it names)
     cols = [col("n", "number", "dim", COMPUTED), col("kind", role="dim", cls=LITERAL), col("name", cls=LITERAL),
             col("mode", cls=LITERAL), col("agent", cls=LITERAL), col("rung", cls=LITERAL), col("filled", cls=LITERAL),
             col("last", "time", cls=COMPUTED), col("reading", cls=COMPUTED), col("stops", "bool", cls=COMPUTED),
-            col("stop", cls=COMPUTED), col("cost by line", cls=COMPUTED), col("cost by line warn", "bool", cls=COMPUTED)]
+            col("stop", cls=COMPUTED)]
     if len(goals) > 1:
         cols.insert(0, col("goal", role="dim", cls=LITERAL))
     return Rows("parts", cols, rows)

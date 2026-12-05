@@ -176,10 +176,8 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
 
 Two ideas joined: a resident bound to a **goal**, and the loop-design tools. When the goal stays off past its
 on-delay (`goal.delayed`), its session wakes, starts a design from the model's own loop, takes moves one at a time
-(each already tried on the design's test) until one is **better**, and leaves the design on its page (and on the
-goal's, *Its loop designs*), its item done: it asks nothing in the Inbox, since adopting is the owner's to do or not,
-never an answer to it. The design keeps the model's own sensor and declared rates, so its test is the model's world
-as the model says it is. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
+(each already tried on the design's test) until one is **better**, and leaves the design for the owner, waiting on
+them. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
 changes. A goal that goes off again next week goes back to the same session, which reads its earlier design first.
 A resident of `ergostat.goal` holds only a goal off past its on-delay (its `goal.delayed` newer than its last time
 back on), never one merely correcting for a moment; a goal back on before its session's turn is let go, and that
@@ -194,24 +192,13 @@ designer:
     items: {projection: ergostat.goal, states: [correcting, stuck]}
     sessions: {by: item, most: 2}
     turns-an-hour: 6
-  on: {event: goal.delayed, emits: []}
+  on: {event: goal.delayed}
   drafts: [loop-design]          # loop_design_new, next, step, expand, back, show, list, play
   tools: []
 ```
 
 Run: `examples/resident-designer/README.md` (with the stand-in, the design `queue-short-1` on the page
 `/ergostat.loop-design` about 20 s after the start; live: one turn of haiku, about half a cent).
-
-## What a turn may cost
-
-Every turn, of one session or many, is metered while it runs and stopped at its cap: its share of the run's reserve
-(`budget: {max-cost}`, the backstop) and, with `budget: {feedback: on}`, its line's learned cap (3 × its p95, at least
-$0.25). A stopped turn is interrupted (killed 5 s later if it goes on), recorded at its metered cost, never counted as
-a failure, and its session is told at its next turn. Each line of work (a key of `sessions: {by: FIELD}`, else the
-block) is compared each day with its own reference: a line that comes to cost 1.5 × as much, on most of its
-session-days, for 14 days, is said in amber ("costs more") on the agents page, the agent page and its goal's parts.
-`ergostat cost` lists every line. The desk shows it: `examples/resident-desk/README.md`, *What a topic costs*. The
-design: [proposals/cost-feedback.md](proposals/cost-feedback.md), SPEC §9.9.
 
 ## Reading what they did
 

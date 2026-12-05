@@ -36,9 +36,8 @@ just said.
   (they are written at the same moment), so the lead's prompt has it put in each part's title what that part needs of
   the others (the limit's number in all three). The pool is woken 2 s after a part opens (`after: 2s`), so the lead's
   three parts are shared out together.
-- `ergostat check`: ok; it says `feed` has "no visible effect" (right: it is the world), and says what `gather` does:
-  *moves change items to gathered (change.gathered), inside stock changes-open: a move within one stock, which no
-  flow counts* (`moves-within-stock`).
+- `ergostat check`: ok; it says `feed` and `gather` have "no visible effect" as valves. Right for `feed` (the world);
+  `gather` moves a change between two states of one stock, which no flow counts.
 
 ## Running it
 

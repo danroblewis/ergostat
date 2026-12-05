@@ -70,8 +70,6 @@ AI sessions and programs: where they work and what they may do
                  (to change the token: claude setup-token, set CLAUDE_CODE_OAUTH_TOKEN where ergostat runs, then resume)
 
 see it
-  loop-design    Design a loop step by step on a fixed test (simulation only): new NAME --goal G [--reduce],
-                 next NAME, step NAME MOVE [ARGS], show NAME, play NAME, back NAME N, expand NAME, auto NAME
   system         Draw a system (--blocks: each loop as a block diagram; --wiring: who talks to whom)
   loop           The feedback loops: what each holds, how far off, each part along it
   item           The items (instance/i-0a1, order/12): each one's projection, state and fields, folded from its events; --search WORDS
@@ -412,9 +410,7 @@ def build() -> argparse.ArgumentParser:
     mc = sub.add_parser("mcp", parents=[common], help="Serve ergostat to an AI agent over MCP (stdio)",
                         description="An MCP server on stdin/stdout: check, explain, status, findings, residuals, fit, events, "
                                     "spec, improve_model, stories, try_change, measures, report_done, read_sensor, items, "
-                                    "record_event, report_upstream; designing a loop step by step (simulation only): loop_design_new, "
-                                    "loop_design_list, loop_design_show, loop_design_next, loop_design_step, "
-                                    "loop_design_back, loop_design_expand, loop_design_play. "
+                                    "record_event, report_upstream. "
                                     "Add it to Claude Code: claude mcp add ergostat -- ergostat -C DIR mcp")
     mc.set_defaults(fn=cmd_mcp)
     hp = sub.add_parser("help", help="Guides: blocks (writing their programs), ai-agents, spec (the format), modelling "
@@ -443,8 +439,6 @@ def build() -> argparse.ArgumentParser:
     remote_topics(sub, common)
     from .ai import register as ai_topics
     ai_topics(sub, common)
-    from .cost import register as cost_topics
-    cost_topics(sub, common)
     from .library import register as library_topics
     library_topics(sub, common)
     from .reports import register as report_topics
@@ -453,8 +447,6 @@ def build() -> argparse.ArgumentParser:
     worker_topic(sub, common)
     from .trying import register as trying_topics
     trying_topics(sub, common)
-    from .loopdesign import register as loop_design_topics
-    loop_design_topics(sub, common)
     return ap
 
 
