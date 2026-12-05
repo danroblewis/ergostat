@@ -9,7 +9,7 @@ import type { Variables } from "../state/variables";
    (lib/systemRoutes.ts). */
 
 export type PageName = "overview" | "diagrams" | "goals" | "agents" | "inbox" | "agent" | "goal" | "item"
-  | "session" | "projection" | Perspective;
+  | "session" | "projection" | "since" | "progress" | "forecast" | "focus";
 
 /** The perspectives a person takes on a running system (the owner, 2026-12-05; docs/stories/16 to 19): what progress
  *  has been made, what happened since I last looked, where it is heading, what matters now. Each a default dashboard

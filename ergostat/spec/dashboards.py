@@ -53,7 +53,7 @@ ITEM_BINDS = {"ergostat.agent": ("agent", "item"), "ergostat.goal": ("goal", "it
 # one projection → the address's words its panels may write ``$WORD`` for (and ``system``, as every page's)
 PAGE_KINDS = {"overview": (), "diagrams": (), "goals": (), "agents": (), "inbox": (),
               "agent": ("agent", "item"), "goal": ("goal", "item"), "projection": ("projection",), "item": ("item",),
-              "session": ("item",)}
+              "session": ("item",), "since": (), "progress": (), "forecast": (), "focus": ()}   # (the perspectives)
 OWN_KEYS = {"title", "description", "window", "panels", "variables"}   # a projection's own: drawn at its addresses, so
 #                                                  no nav or page
 PANEL_KEYS = {"name", "kind", "panel", "title", "size", "note", "fit", "quiet", "on", "axis", "repeat", "live", "says", "views",
