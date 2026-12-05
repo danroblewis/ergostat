@@ -493,6 +493,42 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   (no equation, so no what-if; no process, so no margins) says why and what would make it available,
   in one line, never nothing.
 
+**A textbook you can reveal** (owner, 2026-12-05; the study, with its sources and mockups:
+[docs/bible/proposals/dynamic-textbook.md](bible/proposals/dynamic-textbook.md)). Print cannot hide anything, so its
+authors decide where each layer of a figure goes and how the reader finds it from the figure: a key, a callout, a
+detail view, a footnote. A page keeps those jobs and swaps paper for a gesture. Two rules, and six that support them:
+
+- **Draw it or cut it** (P1). Before a line of words goes into a panel, ask in order: is it drawn on the figure
+  already? Cut it. Could it be drawn (a mark, a chart, a cut in a line)? Draw it. Is it the same for every part of
+  its kind? It goes in the key or the Guide. Is it provenance (a query, a definition, where a number comes from)? It
+  goes in the folded notes. Only what is specific to this part, true now and not drawable stays as words, as one line.
+- **One gesture and one place per depth** (P3). Each depth of reading has one way in and one place it appears:
+
+  | depth | print | gesture | place |
+  |---|---|---|---|
+  | 0 the figure | the plate | none | the canvas |
+  | 1 a layer over the whole figure (values, what moved, loops) | acetate overlay | a toolbar toggle (Values) | on the figure, in register |
+  | 2 one value | callout | hover | a tooltip at the point |
+  | 3 one part, enlarged | detail view | click | the side panel; the part stays marked in the accent |
+  | 4 a cut through the system | section view | the part's loop as a row; Draw it alone | in the detail, or the canvas narrowed by a query |
+  | 5 inside a box | exploded view | Open it here | in place on the figure |
+  | 6 the reasoning | worked solution | a fold, "why" | the foot of the detail |
+  | 7 the sources | footnote | a fold, Notes | the foot of the detail |
+  | 8 what a term or mark means | glossary, notation page | the kind word, a link | the Guide; the diagram's legend |
+
+- **The figure is the plate** (P2): a reveal is laid over the figure or beside it, in register, and closing it leaves
+  the figure as it was; pan, zoom and live values are never lost to it.
+- **A detail is a figure first** (P4): a part's side panel opens with its own small figure, in the diagram's notation
+  or as a chart of its signal, with its number beside its name; the scale is said on the axes.
+- **Point, never repeat** (P5): what the figure's connectors show is not said again in words; a name in a detail is
+  a cross-reference to the part on the figure.
+- **A convention is said once, in the key** (P6): "worked out, not measured", "declared", "a lighter line is
+  information" are the legend's and the Guide's, never a row per part.
+- **Absence is drawn** (P7): an open loop is drawn open (in Dynamics a goal's gap whose connector ends in a short open
+  stub, with no loop marker, Sterman's way; in Blocks the dashed "nothing acts" controller, Åström and Murray's broken
+  loop); not measured is a value left blank. "No feedback" is never a row in a table.
+- **Exceptions only** (P8), in words, in red or amber with the word; a detail says nothing about what is fine.
+
 ## 9. Not yet
 
 - **Approvals.** A valve's `mode` is recorded and drawn; nothing waits for the owner yet. Whether

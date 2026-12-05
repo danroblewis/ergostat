@@ -108,6 +108,28 @@ before calling a page done:
 - **The Inbox is decisions only** (the owner answers them on the page). Faults, status and "not measurable yet" are
   kept apart from it.
 
+### A textbook you can reveal (adopted 2026-12-05)
+
+A page is a textbook figure whose layers open and close ([DESIGN.md §8.1](DESIGN.md#81-how-it-looks-and-why); the
+study: [dynamic-textbook.md](bible/proposals/dynamic-textbook.md)). Two rules, checked on every panel and side panel:
+
+1. **Draw it or cut it.** For each line of words, in order: drawn on the figure already? Cut it. Could be drawn (a
+   mark, a chart, a cut in a line)? Draw it. The same for every part of its kind? The legend or the Guide. Provenance
+   (a query, a definition, where a number comes from)? The folded notes. What is left (this part's, true now, not
+   drawable) is one line.
+2. **One gesture and one place per depth.** The figure on the canvas; a layer over all of it by a toolbar toggle, in
+   register; one value by hover, a tooltip at the point; one part by click, in the side panel (the part stays marked
+   in the accent); a cut through the system as the part's loop drawn as a row, or the canvas narrowed by a query;
+   inside a box by *Open it here*, in place; the reasoning and the sources folded at the foot of the detail; what a
+   term or mark means in the Guide and the diagram's legend. Never two gestures for one depth, never one depth in two
+   places.
+
+And six that support them: a reveal never moves the figure, and closing it leaves the figure as it was; a detail
+opens with a figure (its own small diagram, or a chart of its signal), its scale on the axes; never say what the
+figure's connectors show, point at the part instead; a convention is said once, in the legend; absence is drawn (an
+open loop is drawn open, not measured is left blank, "no feedback" is never a row); and only exceptions are words, in
+red or amber with the word.
+
 ## 3. Shapes and the components that draw them
 
 Find the shape your data has, then a component that draws it. The table is the Bible's
