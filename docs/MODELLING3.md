@@ -42,8 +42,9 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
 ## What it does, in plain words
 
 1. **Projections first**, as modelling2 does them, every step unchanged.
-2. **When the projections change, or the world's events have grown by a quarter** (`dynamics-due`: ergostat's own
-   events never counted, so a pass's timing does not depend on how many blocks ran), the **structure finder**
+2. **When the projections change, or the world's events have grown by a quarter, or ten minutes after the last pass
+   once any have come** (`dynamics-due`: ergostat's own events never counted, so a pass's timing does not depend on
+   how many blocks ran; the ten minutes keep a slow world's dynamics read, a work queue's few events a minute), the **structure finder**
    reads the newest events of the world, folds them through your projections (yours and the inferred ones alike) and runs the
    **joint structure search** on them ([joint-structure-search.md](proposals/joint-structure-search.md) §16:
    stage 1's layers, then improved a move at a time by one score, at most `search` units of work a pass, 6,000 by

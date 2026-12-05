@@ -6,7 +6,8 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
     modelling3 dynamics-due [--regrow R]
         the sensor of dynamics-due: 1 when the dynamics are to be inferred again: never inferred, the model's
         projections or structure changed since, or the world's events grew by R since (its newest events counted, by
-        their stamps; ergostat's own never, so when a pass runs does not depend on how many blocks ran), else 0
+        their stamps; ergostat's own never, so when a pass runs does not depend on how many blocks ran), or any of the
+        world's came and FLOOR_S passed since (a slow world's), else 0
     modelling3 dynamics [--events N] [--regrow R]
         the structure finder: dyninfer over the newest N events and the model's projections; each draft an object of
         ergostat.structure: found (a change ready), waiting (for the stocks or flows it stands on), or unexpressed
@@ -93,8 +94,18 @@ def due(p, regrow: float) -> int:
         return 1
     # (the world's events alone, never ergostat's own, come since the last pass: the same count however the events of
     # one instant and ergostat's own runs were ordered)
-    grown = dd.world_since(p, int(last.get("seq") or 0), float(last.get("until", last.get("at")) or 0.0), now)
+    since = float(last.get("until", last.get("at")) or 0.0)
+    grown = dd.world_since(p, int(last.get("seq") or 0), since, now)
+    if grown:
+        # (a slow world's evidence, read again once it has grown at all and its newest is FLOOR_S on: by the world's
+        # own stamps, which a sensor's daemon reads alike whatever clock it runs on)
+        w = dd.newest(p, 1)
+        if w and float(w[-1].get("time") or 0.0) - since >= FLOOR_S:
+            return 1
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
+
+
+FLOOR_S = 600.0             # dynamics-due fires once the world has grown and its newest is this long after a pass
 
 
 SEARCH_WORK = 6_000.0       # the joint structure search's budget a pass, in its units of work (``schedule.Budget``:

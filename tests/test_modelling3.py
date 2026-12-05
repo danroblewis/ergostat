@@ -1344,4 +1344,25 @@ def test_an_event_stamped_at_the_very_instant_a_pass_begins_is_read_and_counted_
             _, last = m3._read(p)
             got.append((last["read"], dd.world_since(p, last["seq"], last["until"], evs[469]["time"] + 1.0),
                         m3.due(p, 1.25)))
-    assert got[0] == got[1] == (400, 71, 0), got
+    assert got[0] == got[1] and got[0][:2] == (400, 71), got
+
+
+def test_a_slow_worlds_dynamics_are_read_again_ten_minutes_on_once_it_has_grown_at_all(tmp_path, monkeypatch):
+    """A world whose events come slowly (a work queue's: a few a minute) grows by a quarter only every few hours of its
+    clock; dynamics-due also fires once any of the world's events came and the newest is ``FLOOR_S`` after the last
+    pass began: by the world's own stamps, never ergostat's own events, nor the clock the sensor's daemon runs on."""
+    from ergostat.library.run import modelling3 as m3
+    p = project(tmp_path, JOBS)
+    evs = farm(days=0.5)
+    _recorded(p, evs[:400], shift_to_now=False)
+    t = evs[399]["time"] + 1.0
+    monkeypatch.setattr(m3.time, "time", lambda: t)
+    with m3.own_state():
+        m3.find(p, 50_000, 1.25, budget=0)
+        monkeypatch.setattr(m3.time, "time", lambda: t + 86400.0)    # (a daemon on another clock: no matter)
+        p.events.add("block.ran", source="ergostat", item="ergostat.run/1", data={}, at=t + m3.FLOOR_S + 5)
+        assert m3.due(p, 1.25) == 0                        # ergostat's own alone: not due
+        _recorded(p, [{**evs[400], "id": "late1", "time": t + m3.FLOOR_S - 1}], shift_to_now=False)
+        assert m3.due(p, 1.25) == 0                        # the world's newest under ten minutes on: not yet
+        _recorded(p, [{**evs[401], "id": "late2", "time": t + m3.FLOOR_S}], shift_to_now=False)
+        assert m3.due(p, 1.25) == 1
