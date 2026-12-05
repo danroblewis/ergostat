@@ -1288,3 +1288,30 @@ def test_the_structure_finder_is_due_on_the_worlds_events_alone_never_on_ergosta
         m3.find(p, 300, 1.25, budget=0)
         _, last = m3._read(p)
         assert last["world"] == 475 and m3.due(p, 1.25) == 0
+
+
+def test_what_each_projection_made_of_each_event_is_kept_across_passes_and_folds_the_same(tmp_path):
+    """The structure finder asks each projection about the events newer than it asked last pass (``read_events``, kept
+    by the projection as written and the newest event asked) and folds the objects afresh over the window: as the record
+    grows and the window slides, each pass's projections are the same as folded from nothing."""
+    import pickle
+    p = project(tmp_path, JOBS)
+    evs = farm(days=1.0)
+    kept: dict = {}
+    asked = []
+    kind = dd.every_projection(p.model.spec)["job"]
+    real = kind.reads
+    kind.reads = lambda e: (asked.append(e["id"]), real(e))[1]
+    for a, b in ((0, 300), (300, 420), (420, 700), (700, 701), (701, 1100)):
+        _recorded(p, [{**e, "id": f"{e['id']}-{a}"} for e in evs[a:b]], shift_to_now=False)
+        window = dd.newest(p, 400)                         # (a window that slides once the record passes 400)
+        asked.clear()
+        got = dd.projections(p.model.spec, window, every=True, kept=kept)
+        assert len(asked) == (b - a if a else len(window))    # the new events alone asked
+        kept = pickle.loads(pickle.dumps(kept))             # (kept on disk between passes)
+        assert got == dd.projections(p.model.spec, window, every=True)
+        assert set(kept["job"]["read"]) <= {e["id"] for e in window}
+    wider = dd.newest(p, 900)                                 # (a window grown back: its older events asked now)
+    asked.clear()
+    assert dd.projections(p.model.spec, wider, every=True, kept=kept) == dd.projections(p.model.spec, wider, every=True)
+    assert 0 < len(asked) - len(wider) <= len(wider) - 400

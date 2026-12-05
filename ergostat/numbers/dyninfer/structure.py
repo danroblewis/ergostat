@@ -30,7 +30,7 @@ import math
 from bisect import bisect_right
 
 from . import stats
-from .record import Held, Record, Series
+from .record import fingerprint, Held, Record, Series
 
 TRACK_R = 0.95                  # a reading tracks a stock at this correlation or more...
 TRACK_SLOPE = (0.7, 1.4)        # ... one for one
@@ -168,11 +168,44 @@ def transient(stocks: dict, flows: dict, rec: Record, least: float | None = None
     return out
 
 
+def _tracks(rec: Record, r: dict, se, memo: dict | None) -> list[tuple]:
+    """How a reading tracks one stock's level at each delay (``readings``): ``(r, delay, slope)`` of each delay whose
+    correlation is the best of this stock's so far and above 0, in the order tried (the only ones that can be a
+    reading's best). ``memo`` (one record's events and cut, ``Record.memo``): kept by the reading, the stock's level
+    whole (``fingerprint``) and the record's clock, so a build of other projections reads a stock it shares with
+    another build once."""
+    fp = fingerprint(rec, se, memo) if memo is not None else None
+    rf = fingerprint(rec, r["held"], memo) if fp is not None else None
+    key = ("tracks", r["fam"], r["path"], rf, rec.cut, rec.secs(1.0), fp) if rf is not None else None
+    got = memo.get(key) if key is not None else None
+    if got is not None:
+        return got
+    out, top, at0 = [], 0.0, None
+    for d in sorted((rec.secs(d_) for d_ in DELAYS), key=lambda d: (d < 0, d)):
+        lv = se.at_all([t - d for t in r["times"]])
+        c = stats.corr(r["values"], lv)
+        if d == 0:                    # (a record that says the level it read before the moves stamped
+            lv_ = se.at_all([t - TIE for t in r["times"]])  # with it: a dispatcher's)
+            c_ = stats.corr(r["values"], lv_)
+            if c_ > c:
+                lv, c = lv_, c_
+            at0 = c
+        if d < 0 and (at0 or 0.0) < SKEWED:
+            continue          # a value that matches a stock only after it is stamped set it, not read it
+        if c > top:
+            top = c
+            out.append((c, d, stats.slope(lv, r["values"])))
+    if key is not None:
+        memo[key] = out
+    return out
+
+
 def readings(rec: Record, stocks: dict) -> dict:
     """Every non-constant number of the families no stateful projection takes, as a sampled series, and the count stock
     each tracks (with its delay), if any: a series of ``LEAST_SERIES`` samples or more, read as a stock's from
     ``LEAST_READINGS``."""
     out: dict = {}
+    memo = getattr(rec, "memo", None)
     for fam in rec.other_fams:
         for path, n in rec.paths(fam).items():
             pts = rec.field(fam, path)
@@ -186,20 +219,9 @@ def readings(rec: Record, stocks: dict) -> dict:
                 continue
             best = (0.0, None, None, 0.0)
             for s, x in stocks.items():
-                at0 = None
-                for d in sorted((rec.secs(d_) for d_ in DELAYS), key=lambda d: (d < 0, d)):
-                    lv = x["series"].at_all([t - d for t in r["times"]])
-                    c = stats.corr(r["values"], lv)
-                    if d == 0:                    # (a record that says the level it read before the moves stamped
-                        lv_ = x["series"].at_all([t - TIE for t in r["times"]])  # with it: a dispatcher's)
-                        c_ = stats.corr(r["values"], lv_)
-                        if c_ > c:
-                            lv, c = lv_, c_
-                        at0 = c
-                    if d < 0 and (at0 or 0.0) < SKEWED:
-                        continue          # a value that matches a stock only after it is stamped set it, not read it
+                for c, d, sl in _tracks(rec, r, x["series"], memo):
                     if c > best[0]:
-                        best = (c, s, d, stats.slope(lv, r["values"]))
+                        best = (c, s, d, sl)
             if best[0] >= TRACK_R and TRACK_SLOPE[0] <= best[3] <= TRACK_SLOPE[1]:
                 r.update(stock=best[1], delay=best[2], r=round(best[0], 4))
                 _summed(r, stocks)

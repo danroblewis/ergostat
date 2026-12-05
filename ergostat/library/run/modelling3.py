@@ -100,6 +100,31 @@ SEARCH_WORK = 6_000.0       # the joint structure search's budget a pass, in its
 SEARCH_CAP_S = 600.0
 
 
+FOLDS = "folds.pickle"      # what each projection made of each event a pass read (``dyndraft.read_events``), kept
+
+
+def _folds(p, kept: dict | None = None) -> dict:
+    """The structure finder's memory of what each projection made of each event (``dyndraft.read_events``): read, or
+    with ``kept`` written (whole, then moved into place). Anything unreadable is nothing kept."""
+    import pickle
+    path = _store().path_of(p).with_name(FOLDS)
+    if kept is None:
+        try:
+            with open(path, "rb") as f:
+                got = pickle.load(f)
+            return got if isinstance(got, dict) and got.get(" version") == 1 else {" version": 1}
+        except Exception:                                   # noqa: BLE001  (none yet, or unreadable: asked afresh)
+            return {" version": 1}
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        with open(tmp, "wb") as f:
+            pickle.dump(kept, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+    return kept
+
+
 def declared(spec) -> list[str]:
     """The model's projections the owner declared (not stamped ``# inferred:``): the search never changes them, nor
     their stocks and flows."""
@@ -119,7 +144,9 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
     evs = dd.newest(p, most) if evs is None else evs
     if len(evs) < 50:
         return None, evs, None
-    projs = dd.projections(spec, evs, every=True)
+    kept = _folds(p)
+    projs = dd.projections(spec, evs, every=True, kept=kept)
+    _folds(p, kept)
     t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
     cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
     if budget and budget > 0:

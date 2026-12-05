@@ -319,3 +319,49 @@ def test_the_search_reads_a_family_as_the_kinds_the_models_projections_fold_it_i
     ctx = system.Context(evs, projs, None)
     m = ctx.system([])
     assert {("k8s", "watch", "obj.pod"), ("k8s", "watch", "obj.replica-set")} <= set(m["record"].by_fam)
+
+
+def _canon(m) -> str:
+    """A model as text, every number in it: two models alike to the last bit give the same text."""
+    from ergostat.numbers.dyninfer.record import Held, Series
+    drop = {"seconds", "cost", "predict", "context", "accepted", "record"}
+
+    def c(x, seen=()):
+        if isinstance(x, dict):
+            return {repr(k): c(v) for k, v in x.items() if k not in drop}
+        if isinstance(x, (list, tuple)):
+            return [c(v) for v in x]
+        if isinstance(x, (set, frozenset)):
+            return sorted(repr(v) for v in x)
+        if isinstance(x, Series):
+            return ["series", x.levels()]
+        if isinstance(x, Held):
+            return ["held", x.times, x.vals]
+        if isinstance(x, Record):
+            return "record"
+        if hasattr(x, "label") and callable(x.label):
+            return ["change", x.label()]
+        if isinstance(x, float):
+            return repr(x)
+        if x is None or isinstance(x, (str, int, bool)):
+            return x
+        return repr(type(x))
+    return json.dumps(c(m), sort_keys=True)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case,seed", [("accounts", 202), ("workqueue", 202), ("farm", 101), ("autoscale", 101)])
+def test_builds_sharing_what_reads_alike_make_the_same_model_to_the_bit(data, case, seed, monkeypatch):
+    """The builds of one search share each part that reads only what another build has alike (a reading against a
+    stock's level, a controller's decisions against a sensor, the values handed across families: ``Record.memo``,
+    ``record.fingerprint``): the model, the search's every judged move and its score are the same, to the bit, as
+    with every build made afresh."""
+    from ergostat.numbers.dyninfer import record as rc
+    _, events, cut_i = _case(data, case, seed)
+    projs = methods.modelling2(events[:cut_i + 1], events)
+    out = []
+    for shared in (True, False):
+        monkeypatch.setattr(rc, "SHARED", shared)
+        m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=None, work=1500)
+        out.append(_canon(m))
+    assert out[0] == out[1]

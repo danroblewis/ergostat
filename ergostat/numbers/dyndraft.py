@@ -126,16 +126,36 @@ def every_projection(spec) -> dict:
             and getattr(k, "where", None) is not None}     # (built in, as the sessions and runs: written nowhere)
 
 
-def projections(spec, evs: list[dict], every: bool = False) -> list[dict]:
+def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = None) -> list[dict]:
     """Each projection folded over ``evs``: ``{"name", "members": {event id: {object: its state after it}}, "kinds":
     {event id: the kind of event that took it}}`` (those of two states or more; with ``every``, all of the model's own;
-    the rest with their kinds alone, so that dyninfer tells a family's kinds apart: ``record.kinds_of``)."""
+    the rest with their kinds alone, so that dyninfer tells a family's kinds apart: ``record.kinds_of``).
+
+    ``kept`` (``read_events``' memory, kept across passes): what each projection made of each event it was asked about
+    (whether it reads it, the kind of event that takes it, its objects), by the projection as written and the newest
+    event asked: only the events newer than that are asked again, so a pass asks in proportion to the new events. The
+    objects are folded afresh over ``evs`` each time (each one's states from its first event in them), the same as
+    ``workbench.fold_all``'s."""
     from ..spec import workbench as wb
+    from ..spec.items import fold
     out = []
     folded = every_projection(spec) if every else theirs(spec)
     for name, kind in every_projection(spec).items():
         try:
-            items, by_key, took, *_ = wb.fold_all(kind, evs, history=False)
+            if kept is None:
+                items, by_key, took, *_ = wb.fold_all(kind, evs, history=False)
+            else:
+                read = read_events(kind, evs, kept)
+                by_key, took = {}, {}
+                for e in evs:
+                    got = read.get(e["id"])
+                    if got is None:
+                        continue
+                    took[e["id"]] = got[0]
+                    for k in got[1] or ():
+                        by_key.setdefault(k, []).append(e)
+                items = {k: fold(k, sorted(es, key=lambda x: (x["time"], x.get("seq") or 0)), kind, history=False)
+                         for k, es in by_key.items()}
         except Exception:                                   # noqa: BLE001  (one that cannot fold is left out)
             continue
         if name not in folded:                              # (its kinds of event alone: a family told apart by them)
@@ -151,7 +171,50 @@ def projections(spec, evs: list[dict], every: bool = False) -> list[dict]:
                     state = moved[e["id"]]
                 members.setdefault(e["id"], {})[str(k)] = state
         out.append({"name": name, "members": members, "kinds": took})
+    if kept is not None:
+        for n in [n for n in kept if n not in every_projection(spec) and not n.startswith(" ")]:
+            kept.pop(n)                                     # (a projection gone from the model: forgotten)
     return out
+
+
+def read_events(kind, evs: list[dict], kept: dict) -> dict:
+    """``{event id: (the kind of event that took it or None, its objects (a tuple; None: the remainder))}`` of the
+    events of ``evs`` that ``kind`` reads, as ``workbench.fold_all`` reads them; from ``kept`` (``{projection: {"as":
+    the projection as written, "from" and "upto": the oldest and newest seq of the events it was asked about, "read":
+    {...}}}``) for the events between them asked before (every event between them was: a window of the record's
+    newest), the rest asked now. A projection written otherwise is asked afresh. ``kept`` is left holding the events
+    of ``evs`` alone."""
+    from ..spec.changes import form_of
+    sig = hashlib.sha1(repr(kind).encode()).hexdigest()
+    was = kept.get(kind.name)
+    if not was or was.get("as") != sig:
+        was = {"as": sig, "from": 0, "upto": -1, "read": {}}
+    lo, upto, old = int(was.get("from", 0)), int(was["upto"]), was["read"]
+    read: dict = {}
+    top = upto
+    for e in evs:
+        seq = e.get("seq")
+        if seq is not None and lo <= int(seq) <= upto:
+            got = old.get(e["id"])
+            if got is not None:
+                read[e["id"]] = got
+            continue
+        if seq is not None:
+            top = max(top, int(seq))
+        if not kind.reads(e):
+            continue
+        own = str(e.get("type") or "").startswith("ergostat.") or form_of(e) != "data"
+        ek = None if own else kind.kind_of(e)
+        if ek is None and not own:
+            read[e["id"]] = (None, None)
+            continue
+        read[e["id"]] = (ek.name if ek is not None else None, tuple(kind.keys_of(e)))
+    if any(e.get("seq") is None for e in evs):
+        kept.pop(kind.name, None)                           # (events with no place in the record: never kept)
+    else:
+        seqs = [int(e["seq"]) for e in evs]
+        kept[kind.name] = {"as": sig, "from": min(seqs, default=0), "upto": top, "read": read}
+    return read
 
 
 def signature(spec) -> str:

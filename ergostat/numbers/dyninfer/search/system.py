@@ -160,6 +160,7 @@ def build(events: list[dict], projections: list[dict], cut: float | None, step: 
     """Stage 1's layers (``dyninfer.infer`` without its predictor and score) on these projections; ``memo``: what one
     search's builds share (``structure.gauged``'s)."""
     rec = Record(events, projections, cut)
+    rec.memo = memo                       # (the parts of a build that read only what another build has alike: shared)
     m = structure.build(rec, memo)
     m["record"] = rec
     lps.infer(rec, m)

@@ -191,6 +191,35 @@ class Held:
         return out
 
 
+SHARED = True          # builds of one record share what reads alike (``fingerprint``); False: each made afresh (the tests)
+
+
+def fingerprint(rec, x, memo: dict) -> int | None:
+    """A token for what ``x`` (a ``Series`` or a ``Held``) reads as, whole: two of them alike are read alike at every
+    time and get the same token in one ``memo`` (a build's, ``Record.memo``), so a result computed from one is the
+    other's. None for anything else: never shared. Kept on the record by the object, for the build it lives in (each
+    object's level hashed once)."""
+    if not SHARED:
+        return None
+    if x is None:
+        return 0
+    fps = rec.__dict__.setdefault("_fps", {})
+    got = fps.get(id(x))
+    if got is not None and got[0] is x:
+        return got[1]
+    if isinstance(x, Series):
+        x._built()
+        fp = ("S", x.initial, tuple(x.times), tuple(x.cum))
+    elif isinstance(x, Held):
+        fp = ("H", tuple(x.times), tuple(x.vals))
+    else:
+        return None
+    ids = memo.setdefault("fingerprints", {})
+    tok = ids.setdefault(fp, len(ids) + 1)
+    fps[id(x)] = (x, tok)
+    return tok
+
+
 def binned(times: list[float], qty: list[float] | None, t0: float, step: float, n: int) -> list[float]:
     out = [0.0] * n
     for i, t in enumerate(times):

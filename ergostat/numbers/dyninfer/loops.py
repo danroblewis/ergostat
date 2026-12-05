@@ -54,7 +54,7 @@ import math
 from bisect import bisect_left, bisect_right
 
 from . import stats
-from .record import Held, Record, Series, texts
+from .record import Held, Record, Series, fingerprint, texts
 from .structure import _slug, fam_name
 
 WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds
@@ -361,54 +361,85 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     base: dict = {}
     for name, idx in subsets:
         base[name] = oos2([[sp_col[i]] for i in idx], [ys[i] for i in idx])["r2"] if sp_col else 0.0
-    after: dict = {}
+    memo = getattr(rec, "memo", None)
+    shared = None
+    if memo is not None:
+        # (what one sensor's fits read beyond the sensor: the decisions, their times, the source's and the setpoint's
+        # columns, the lags, the cut: a build of other projections fits a controller's same decisions on a stock it
+        # shares once)
+        shared = ("fits", act["what"], tuple(ys), tuple(at), bool(act.get("level")), tuple(lags), cut, P,
+                  tuple(src_col) if src_col is not None else None, tuple(sp_col) if sp_col is not None else None)
+        shared = memo.setdefault("fit-keys", {}).setdefault(shared, len(memo["fit-keys"]) + 1)
     for s, se in sensors.items():
-        for L in lags:
-            col = _samples(se, own.get(s), at, L)
-            if len({c for c in col if c is not None}) < 2:
-                continue
-            best = None
-            for name, idx in subsets:
-                idx = [i for i in idx if col[i] is not None and at[i] - min(0.0, L) <= cut]
-                if len(idx) < LEAST:
-                    continue
-                rows = [[col[i]] + ([sp_col[i]] if sp_col else []) for i in idx]
-                f = oos2(rows, [ys[i] for i in idx])
-                if f["r2"] <= -0.5:
-                    continue
-                gain = f["r2"] - max(0.0, base[name])
-                if best is None or gain > best[1]:
-                    best = (f, gain, name, idx)
-            if s in ctx.get("dormant", set()) and (best is None or best[1] < GAIN):
-                idx = list(range(len(ys)))
-                w = stats.fit([[col[i]] for i in idx], ys, 1e-3)
-                tot = len(ys) * stats.var(ys)
-                r2 = 1.0 - stats.sse(w, [[col[i]] for i in idx], ys) / tot if tot > 0 else -1.0
-                if r2 >= DORMANT_R2:
-                    out.append({"sensor": s, "lag": L, "r2": r2, "gain": r2, "slope": w[1], "signs": [0, 0],
-                                "rows": "all, in sample (dormant)", "follows": False, "ok": True, "in_sample": True,
-                                "n": len(ys)})
-                    continue
-            if best is None:
-                continue
-            f, gain, name, idx = best
-            ok = not (f["signs"][0] and f["signs"][1] and f["signs"][0] != f["signs"][1])
-            follows = False
-            if s in ends and ok and gain >= GAIN:
-                if (s, name) not in after:
-                    late = [i for i in idx if at[i] + P <= cut]        # read after it, never after the cut
-                    after[(s, name)] = max(oos2([[se.at(at[i] + F)] + ([sp_col[i]] if sp_col else []) for i in late],
-                                                [ys[i] for i in late])["r2"] for F in (P / 2, P))
-                follows = after[(s, name)] >= f["r2"]
-            # (a stock its valves fill, at once or after a delay, that its decisions rise with, or one they drain that
-            # its decisions rise as it falls, echoes them: more called, more on shift. A balancing controller fills
-            # what it senses the less the more there is, and drains it the more)
-            if act["what"].startswith(("flow:", "field:")) and (
-                    (s in ctx.get("fills", ()) and f["w"][1] > 0) or (s in ctx.get("drains", ()) and f["w"][1] < 0)):
-                follows = True
-            out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
-                        "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows, "n": len(idx)})
+        key = None
+        if shared is not None:
+            fs, fo = fingerprint(rec, se, memo), fingerprint(rec, own.get(s), memo)
+            if fs is not None and fo is not None:
+                key = ("fit", shared, s, fs, fo, s in ends, s in ctx.get("dormant", set()), s in ctx.get("fills", ()),
+                       s in ctx.get("drains", ()))
+        got = memo.get(key) if key is not None else None
+        if got is None:
+            got = _fit_one(rec, act, s, se, lags, ctx, src_col, sp_col, subsets, base)
+            if key is not None:
+                memo[key] = got
+        out += [dict(f) for f in got]
     return _shortest(out)
+
+
+def _fit_one(rec: Record, act: dict, s: str, se, lags: list[float], ctx: dict, src_col, sp_col, subsets: list,
+             base: dict) -> list[dict]:
+    """``_fit_sensor``'s fits of one sensor (its words)."""
+    out: list = []
+    after: dict = {}
+    own, ends, P = ctx.get("own", {}), ctx.get("ends", set()), ctx.get("period", 60.0)
+    ys, at = act["y"], act["at"]
+    cut = rec.cut
+    for L in lags:
+        col = _samples(se, own.get(s), at, L)
+        if len({c for c in col if c is not None}) < 2:
+            continue
+        best = None
+        for name, idx in subsets:
+            idx = [i for i in idx if col[i] is not None and at[i] - min(0.0, L) <= cut]
+            if len(idx) < LEAST:
+                continue
+            rows = [[col[i]] + ([sp_col[i]] if sp_col else []) for i in idx]
+            f = oos2(rows, [ys[i] for i in idx])
+            if f["r2"] <= -0.5:
+                continue
+            gain = f["r2"] - max(0.0, base[name])
+            if best is None or gain > best[1]:
+                best = (f, gain, name, idx)
+        if s in ctx.get("dormant", set()) and (best is None or best[1] < GAIN):
+            idx = list(range(len(ys)))
+            w = stats.fit([[col[i]] for i in idx], ys, 1e-3)
+            tot = len(ys) * stats.var(ys)
+            r2 = 1.0 - stats.sse(w, [[col[i]] for i in idx], ys) / tot if tot > 0 else -1.0
+            if r2 >= DORMANT_R2:
+                out.append({"sensor": s, "lag": L, "r2": r2, "gain": r2, "slope": w[1], "signs": [0, 0],
+                            "rows": "all, in sample (dormant)", "follows": False, "ok": True, "in_sample": True,
+                            "n": len(ys)})
+                continue
+        if best is None:
+            continue
+        f, gain, name, idx = best
+        ok = not (f["signs"][0] and f["signs"][1] and f["signs"][0] != f["signs"][1])
+        follows = False
+        if s in ends and ok and gain >= GAIN:
+            if (s, name) not in after:
+                late = [i for i in idx if at[i] + P <= cut]        # read after it, never after the cut
+                after[(s, name)] = max(oos2([[se.at(at[i] + F)] + ([sp_col[i]] if sp_col else []) for i in late],
+                                            [ys[i] for i in late])["r2"] for F in (P / 2, P))
+            follows = after[(s, name)] >= f["r2"]
+        # (a stock its valves fill, at once or after a delay, that its decisions rise with, or one they drain that
+        # its decisions rise as it falls, echoes them: more called, more on shift. A balancing controller fills
+        # what it senses the less the more there is, and drains it the more)
+        if act["what"].startswith(("flow:", "field:")) and (
+                (s in ctx.get("fills", ()) and f["w"][1] > 0) or (s in ctx.get("drains", ()) and f["w"][1] < 0)):
+            follows = True
+        out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
+                    "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows, "n": len(idx)})
+    return out
 
 
 def _shortest(fits: list[dict], tol: float = 0.1) -> list[dict]:
@@ -450,6 +481,24 @@ def handed_values(rec: Record, reads: dict) -> dict:
             pts = rec.field(fam, path, train_only=True)
             if len(pts) >= LEAST and len({v for _, v in pts}) >= 3:
                 series[(fam, path)] = pts
+    from . import record as _record
+    memo = getattr(rec, "memo", None) if _record.SHARED else None
+    key = ("handed", rec.cut, tuple(series)) if memo is not None else None   # (a family's values: the record's alone)
+    got = memo.get(key) if key is not None else None
+    if got is not None:
+        out = dict(got)
+    else:
+        out = _handed_pairs(rec, series)
+        if key is not None:
+            memo[key] = dict(out)
+    rec.handed_keys = handed_by_object(rec, series, out)
+    for k, (v, _) in rec.handed_keys.items():
+        out[k] = v
+    return out
+
+
+def _handed_pairs(rec: Record, series: dict) -> dict:
+    """``handed_values``' pairs held across objects: each series against each other family's."""
     out = {}
     helds = {k: Held(qts) for k, qts in series.items()}       # (each built once, not once a pair)
     for (fa, pa), pts in series.items():
@@ -478,9 +527,6 @@ def handed_values(rec: Record, reads: dict) -> dict:
                 out.pop(v, None)
             else:
                 out.pop(k, None)
-    rec.handed_keys = handed_by_object(rec, series, out)
-    for k, (v, _) in rec.handed_keys.items():
-        out[k] = v
     return out
 
 

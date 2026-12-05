@@ -47,7 +47,10 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
    reads the newest events of the world, folds them through your projections (yours and the inferred ones alike) and runs the
    **joint structure search** on them ([joint-structure-search.md](proposals/joint-structure-search.md) §16:
    stage 1's layers, then improved a move at a time by one score, at most `search` units of work a pass, 6,000 by
-   default; its log line says the work it spent and whether it converged or stopped at the budget),
+   default; its log line says the work it spent and whether it converged or stopped at the budget. What a pass asks
+   each projection about each event is kept for the next (`modelling3/folds.pickle`, by the projection as written),
+   so only the new events are asked; the builds of one pass share each part that reads only what another build has
+   alike, a reading against a stock's level, a controller's decisions against a sensor: the same model to the bit),
    which says what they hold: which states things wait in (stocks), how they move (flows, the finished states clouds), which
    numbers are quantities, which families of events are a controller's records (its actions follow them within
    seconds), and whether its decisions follow a stock's level (a loop), out of sample, the same sign in both halves.
