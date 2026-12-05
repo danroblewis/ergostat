@@ -50,6 +50,11 @@ def site(tmp_path_factory):
     seen: set = set()
     p.events.add_many([{**tr.line_event(ITEM, json.dumps(x), n, "f.jsonl", seen, time.time()), "source": "worker"}
                        for n, x in enumerate(LINES, 1)])
+    # the call toolu_01 asked for an action (its tool_use), whose command recorded one event on a thing (caused by it)
+    asked = p.events.add("ergostat.action.requested", item="ergostat.action/a1", source="worker",
+                         data={"action": "label", "args": {}, "session": ITEM, "tool_use": "toolu_01"})
+    p.events.add("thing.labelled", item="thing/7", source="worker", data={"label": "old"})
+    p.events.add("thing.labelled", item="thing/7", source="worker", causedby=asked["id"], data={"label": "new"})
     server, url = web.serve(p, 0)
     try:
         yield url
@@ -109,6 +114,18 @@ def test_a_sessions_own_page_has_its_transcript(browser, site):
     pg = opened(browser, site + f"/item/{quote(ITEM, safe='')}")
     check_transcript(pg)
     assert settled(pg) == []
+    pg.close()
+
+
+def test_a_call_says_the_item_it_acted_on_and_the_fields_it_changed(browser, site):
+    """The owner (2026-12-05): under a call that asked for an action, quietly, the item its action's events changed, a
+    link to its page, and each field they changed, before and after; a call that acted on nothing says nothing."""
+    pg = opened(browser, site + f"/item/{quote(ITEM, safe='')}")
+    t = drawn(pg)
+    acted = t.locator(".transcript-call[data-call='Bash'] [data-acted]")
+    assert acted.locator("[data-acted-item='thing/7'] a").get_attribute("href") == "/item/thing/7"
+    assert " ".join(acted.inner_text().split()) == "thing/7 label old → new"
+    assert t.locator("[data-acted]").count() == 1
     pg.close()
 
 

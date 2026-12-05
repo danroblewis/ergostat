@@ -11371,7 +11371,11 @@ blocks:
 An action is a command template. `{name}` is one of its `args:` (what the session gives, each a string, all
 required), or ergostat's own: `{item}`, `{branch}`, `{workdir}`, `{block}`, `{run}`, the session's, not the session's
 to say. Every value is shell-quoted. It runs in the session's folder (or `in:`, from the model's folder), with
-`ERGOSTAT_ACTION`, `ERGOSTAT_ITEM` and `ERGOSTAT_BRANCH` set.
+`ERGOSTAT_ACTION`, `ERGOSTAT_ITEM`, `ERGOSTAT_BRANCH` and `ERGOSTAT_CAUSE` set: an event its command records
+(`ergostat event --add`) outside a run of its own is caused by the action's `requested` event, so what the act changed
+is known to be its own. The request also keeps `tool_use`, the id Claude Code gives the call (its `_meta`'s
+`claudecode/toolUseId`, the same id the session's transcript gives that call), so a session's chat says, under each
+call, the items it changed and how (the Transcript's `acted`).
 
 The session asks for an action as a tool: ergostat runs an MCP server for it (`ergostat.actions.server`, its tools
 `mcp__actions__NAME`, one per action the block names, and `action_status`). A call is recorded, `ergostat.action.requested`

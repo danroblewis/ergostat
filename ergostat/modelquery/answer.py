@@ -1818,9 +1818,89 @@ def transcript(evs: list[dict], p=None) -> dict:
                 cur["cost"] = round(cur["cost"], 6)
     if p is not None:
         _verdicts(p, evs)
+        evs = _acted(p, evs)
     return {"profile": "transcript", "order": "oldest", "events": evs, "turns": turns,
             "session": {"model": model, "state": state, "running": state == "running",
                         **({"agent": agent} if agent else {}), **({"resident": True} if resident else {}), **observed}}
+
+
+ACTED_SHOWN = 8                    # the objects one tool call lists at most, and the fields each
+
+
+def _acted(p, evs: list[dict]) -> list[dict]:
+    """Each tool call that asked for an action (its ``ergostat.action.requested`` names the call: ``tool_use``, the id
+    Claude Code gives its MCP server's call, actions/server.py) given ``acted``: each item the events its action caused
+    are about (``causedby`` one of the action's events: its command records under ``$ERGOSTAT_CAUSE``,
+    actions/gate.py), with the fields those events changed, before and after, from the item folded without them and
+    with them; an action that changed no item, the action itself and how it ended. Read from ids only, never from the
+    words. A copy of each event changed: the record's own events are not."""
+    calls = {str(c["id"]): i for i, e in enumerate(evs) if e.get("type") == "claude.tool-use"
+             for c in (e.get("data") or {}).get("tool_calls") or () if isinstance(c, dict) and c.get("id")}
+    times = [e["time"] for e in evs if isinstance(e.get("time"), (int, float))]
+    if not calls or not times:
+        return evs
+    from ..spec.ir import ACTION
+    asked = [a for a in p.events.query(n=None, type=f"{ACTION}.requested", since=min(times) - 60)
+             if str((a.get("data") or {}).get("tool_use") or "") in calls]
+    if not asked:
+        return evs
+    from ..spec import items as its
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    got: dict[str, list[dict]] = {}
+    for a in asked:
+        mine = p.events.query(n=None, item=a["item"])
+        caused: dict[str, list[dict]] = {}
+        for x in mine:
+            for c in p.events.caused_by(x["id"]):
+                if c.get("item") and c["item"] != a["item"]:
+                    caused.setdefault(c["item"], []).append(c)
+        out = []
+        for item, made in list(caused.items())[:ACTED_SHOWN]:
+            out.append({"item": item, "action": a["item"], "changes": _changed(p, spec, its, item, made)})
+        if not out:
+            state = next((x["type"].rsplit(".", 1)[1] for x in reversed(mine)
+                          if x["type"].rsplit(".", 1)[1] in ("ran", "failed", "denied", "approved", "requested")), None)
+            out.append({"item": a["item"], "action": a["item"], "outcome": state, "changes": []})
+        got[str(a["data"]["tool_use"])] = out
+    evs = list(evs)
+    for cid, objs in got.items():
+        i = calls[cid]
+        e = evs[i]
+        d = dict(e.get("data") or {})
+        d["tool_calls"] = [{**c, "acted": objs} if isinstance(c, dict) and str(c.get("id")) == cid else c
+                           for c in d.get("tool_calls") or ()]
+        evs[i] = {**e, "data": d}
+    return evs
+
+
+def _changed(p, spec, its, item: str, made: list[dict]) -> list[dict]:
+    """The fields of ``item`` the events ``made`` changed: the item folded from its events before the first of them,
+    and folded again with them (and only them) added; each field whose value differs, and its state."""
+    ids = {e["id"] for e in made}
+    k = its.projection(spec, item) if spec is not None else None
+    try:
+        all_ = its.events_for(p.events, k, item, spec=spec) if spec is not None else p.events.query(n=None, item=item)
+    except Exception:                                    # noqa: BLE001 - a fold that cannot be read: no changes said
+        return []
+    first = next((i for i, e in enumerate(all_) if e["id"] in ids), None)
+    if first is None:                                    # (rolled up into its snapshot since: not said)
+        return []
+    before = its.fold(item, all_[:first], k)
+    after = its.fold(item, all_[:first] + [e for e in all_[first:] if e["id"] in ids], k)
+    a, b = {**before.fields, "state": before.state}, {**after.fields, "state": after.state}
+    out = []
+    for f in [f for f in b if f != "state"] + ["state"]:
+        if f in b and (f not in a or a[f] != b[f]) and not (f == "state" and b[f] is None):
+            out.append({"field": f, "from": _short(a.get(f)), "to": _short(b.get(f))})
+    out = [c for c in out if c["field"] == "state"] + [c for c in out if c["field"] != "state"]
+    return out[:ACTED_SHOWN]
+
+
+def _short(v):
+    if v is None or isinstance(v, (bool, int, float)):
+        return v
+    s = v if isinstance(v, str) else json.dumps(v, default=str)
+    return s if len(s) <= 80 else s[:79] + "…"
 
 
 def _replied(e: dict) -> dict:

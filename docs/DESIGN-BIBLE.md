@@ -810,7 +810,14 @@ markdown, and the cost is per turn.
 - **Built** (panel `transcript`, fecfc03d9; components/Transcript.tsx): `fold` (`{tools: line | open | hidden,
   thinking: folded | shown | hidden}`), `cut` (none: 6), `margin` (turn, tokens_in, tokens_out, cost, time; none: all
   but time), `controls` (expand, thinking, raw, follow), `links` (`ids`: ids of known kinds in the text are links;
-  `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
+  `none`), `acted` (`shown` | `hidden`; none: shown: beside each tool call that asked for an action, a sidenote in a margin
+  column between the conversation and the turn's numbers, level with its call (Tufte; on a phone, folded back under
+  the call's line; the owner, 2026-12-05: "as a margin to the right or left of the message, they are annotations on
+  the message"): each item the action's events changed, a link to it, and each field they changed under it,
+  `field  before → after`, folded from those events, plain small text; an action that changed none, itself and how it ended; known by ids only: the action's `tool_use`, the id
+  Claude Code sends in the call's `_meta`, and its command's events `causedby` its request, `$ERGOSTAT_CAUSE`; the
+  owner, 2026-12-05: "show a link to the projection item ... what fields were changed by the message"), `who`
+  (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
   (`{about: agent | item | session, placeholder, when: running | always}`: a plain box under the conversation whose
   words are the owner's message about the page's thing, `POST /api/message`, delivered to its running session as its
   next turn; built minimal 2026-12-04 for stories 13 and 14, its proposal

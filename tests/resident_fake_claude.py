@@ -92,15 +92,17 @@ class Mcp:
             if d.get("id") == self.n:
                 return d
 
-    def call(self, name, args):
+    def call(self, name, args, use=None):
         if self.proc is None:
             return "no actions server"
-        got = self.ask("tools/call", {"name": name, "arguments": args})
+        # as Claude Code calls it: the call's id (its transcript's tool_use id) in _meta
+        got = self.ask("tools/call", {"name": name, "arguments": args,
+                                      **({"_meta": {"claudecode/toolUseId": use}} if use else {})})
         return ((got.get("result") or {}).get("content") or [{}])[0].get("text") or json.dumps(got)
 
 
 MCP = Mcp()
-CALLS = []                      # this turn's tool calls: (action, its arguments, what it said)
+CALLS = []                      # this turn's tool calls: (action, its arguments, what it said, its tool_use id)
 SYSTEM = flag(ARGS, "--append-system-prompt") or ""
 for _words, _rules in (RULES.get("by_prompt") or {}).items():
     if _words in SYSTEM:
@@ -188,9 +190,10 @@ def answer(text):
             continue
         for one in ([rule] if rule.get("act") else []) + list(rule.get("acts") or []):
             args = {k: fill(v, item, fields) for k, v in (one.get("args") or {}).items()}
-            got = MCP.call(one["act"], args)
+            use = f"toolu_{uuid.uuid4().hex[:12]}"
+            got = MCP.call(one["act"], args, use)
             said.append(f"(called {one['act']}: {briefly(got)})")
-            CALLS.append((one["act"], args, got))
+            CALLS.append((one["act"], args, got, use))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
@@ -239,8 +242,7 @@ for raw in sys.stdin:
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
             f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
-    for name, args, said in CALLS:
-        use = f"toolu_{uuid.uuid4().hex[:12]}"
+    for name, args, said, use in CALLS:
         keep("assistant", [{"type": "tool_use", "id": use, "name": f"mcp__actions__{name}", "input": args}])
         keep("user", [{"type": "tool_result", "tool_use_id": use, "content": said}])
     TURNS += 1

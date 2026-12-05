@@ -152,6 +152,47 @@ def test_one_session_serves_both_blocks_each_acting_through_its_own_valves(tmp_p
         e.close()
 
 
+def test_each_call_in_its_chat_says_the_item_it_acted_on_and_the_fields_it_changed(tmp_path, fake):
+    """The chat's acted-on lines (owner, 2026-12-05): a tool call that asked for an action is known by its id (the
+    action's ``tool_use``, which Claude Code sends in the call's ``_meta``), and the events the action's command
+    recorded by the action's cause; the transcript answer gives the call each item they changed, with its fields
+    before and after, folded from those events. A call is never matched by its words."""
+    from ergostat.modelquery.answer import transcript
+    from ergostat.spec.engine import Engine
+    from ergostat.transcripts import Ingester
+    fake.rules(rules={"new": {"act": "triage", "args": {"issue": "{item}"},
+                              "status": {"is": "done", "state": "triaged", "says": "triaged it"}},
+                      "triaged": {"act": "fix", "args": {"issue": "{item}"},
+                                  "status": {"is": "done", "state": "fixed", "says": "fixed it"}}})
+    p = project(tmp_path)
+    SAID.clear()
+    LAST.append(p)
+    e = Engine(p, say=SAID.append)
+    e.start_all()
+    try:
+        assert wait_for(lambda: "triage" in e.triggers.at and "fixer" in e.triggers.at, 20)
+        p.events.add("issue.reported", item="issue/1", source="feed", data={"title": "it crashes"})
+        assert wait_for(lambda: state_of(p, "issue/1") == "fixed", 60)
+    finally:
+        e.close()
+    asked = events(p, "ergostat.action.requested")
+    assert asked and all(str(a["data"].get("tool_use") or "").startswith("toolu_") for a in asked)
+    made = [x for x in p.events.query(n=None, item="issue/1") if x["type"] in ("issue.triaged", "issue.fixed")]
+    assert {x["causedby"] for x in made} == {a["id"] for a in asked}      # each caused by its action's request
+    session = asked[0]["data"]["session"]
+    Ingester(p, p.model.spec).once()
+    got = transcript(p.events.query(n=None, item=session), p)
+    calls = [c for x in got["events"] if x["type"] == "claude.tool-use" for c in x["data"]["tool_calls"]]
+    acted = {c["name"]: c.get("acted") for c in calls}
+    assert acted["mcp__actions__triage"] == [{"item": "issue/1", "action": next(
+        a["item"] for a in asked if a["data"]["action"] == "triage"),
+        "changes": [{"field": "state", "from": "new", "to": "triaged"}]}], acted
+    assert acted["mcp__actions__fix"][0]["changes"] == [{"field": "state", "from": "triaged", "to": "fixed"}]
+    said = [x for x in got["events"] if x["type"] == "claude.message"]
+    assert said and not any("acted" in json.dumps(x["data"]) for x in said)   # a message with no object: nothing
+    assert "acted" not in json.dumps(p.events.query(n=None, item=session))   # the record's own events unchanged
+
+
 def test_its_page_readings_name_the_agent_and_its_blocks(tmp_path):
     from ergostat.resident.api import get, reading
     p = project(tmp_path)

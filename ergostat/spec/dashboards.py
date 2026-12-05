@@ -359,6 +359,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "controls": ("list", "its toolbar: expand (Expand all), thinking (Show its thinking), raw (Raw JSON), follow "
                              "(the live tail's Follow)"),
         "links": ("text", "ids: ids of known kinds in the text are links to their pages; none: plain"),
+        "acted": ("text", "shown (none: shown): beside each tool call that asked for an action, a sidenote in a margin: each item the action's "
+                          "events changed, a link to it, and the fields they changed (field  before → after); hidden"),
         "who": ("data", "the words for each role ({user: you, assistant: AI}; none: user, assistant)"),
         "order": ("text", "oldest (the conversation as it was had) or newest first; with send: oldest only (a chat)"),
         "height": ("number", "with send: the chat's height in pixels, the conversation scrolling inside it and the box "
@@ -558,7 +560,7 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
              "to": ("item", "projection", "agent", "goal", "path", "dashboard")},
     "bars": {"format": ("number", "duration", "share")},
     "document": {"format": ("markdown", "yaml", "json", "code", "log-tail", "fields")},
-    "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"),
+    "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"), "acted": ("shown", "hidden"),
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
     "decisions": {"answer": ANSWERS, "link": ("entry",)},
