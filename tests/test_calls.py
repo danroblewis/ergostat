@@ -441,10 +441,13 @@ def test_a_call_the_stopped_engine_recorded_is_recorded_once_by_the_commands_fal
     monkeypatch.setenv("ERGOSTAT_CALL_RETRY", "30")
 
     def lost(argv, seen, env=None):
+        held = tmp_path / "held.json"
+        if env is not None:            # (an earlier engine's run may have written it before it was killed: job/9, ready
+            held.unlink(missing_ok=True)                 # from the start, is taken by every engine here; its lease over)
         e = started(p)
         if env is not None:
             p.events.add("job.arrived", item="job/1", source="test")
-            got = wait_for(lambda: written(tmp_path / "held.json"))
+            got = wait_for(lambda: (h := written(held)) and h["ERGOSTAT_RUN"] in e.live and h)   # a run this engine holds
             for k, v in got.items():
                 monkeypatch.setenv(k, v)
         monkeypatch.setenv("ERGOSTAT_SOCKET", e.socket)
