@@ -382,7 +382,8 @@ class Rounds:
     def round(self, run: str, ctx: dict, env: dict) -> int:
         """A round: the items shared out, then each session with news takes its turn; then what those turns finished
         is let go at once (a resolved ticket held no longer) and, when that gave items out (one that waited for a
-        session), the sessions given them take their turns in a second pass of the same round."""
+        session), the sessions given them take their turns in a second pass of the same round, and what that pass
+        finished is let go before the round ends too."""
         b = self.block()
         began = self.now()
         code, done = self.one_pass(b, run, ctx, env, began, share=True)
@@ -390,9 +391,12 @@ class Rounds:
             with self.lock:
                 moves = self.share_out(b, run, env)
             if any(m["do"] == "assign" for m in moves):
-                got, _ = self.one_pass(b, run, {**ctx, "messages": [], "trigger": "items given out this round"}, env,
-                                       began, share=False)
+                got, more = self.one_pass(b, run, {**ctx, "messages": [], "trigger": "items given out this round"},
+                                          env, began, share=False)
                 code = code or got
+                if more and not self.cancel.is_set():
+                    with self.lock:                 # (what the second pass finished let go too, not at the next round)
+                        self.share_out(b, run, env)
         if done:
             self.last_end = time.time()                 # (the gap is wall time, as built)
         return code

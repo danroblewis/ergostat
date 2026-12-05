@@ -432,6 +432,25 @@ def test_a_resolved_ticket_is_let_go_by_its_round_and_one_waiting_is_given_its_s
         d.close()
 
 
+def test_what_the_second_pass_finished_is_let_go_by_the_same_round(tmp_path, fake, said):
+    """The item that waited for a session and took its seat in the round's second pass: resolved by that turn, it is
+    let go before the round ends, not held until the next round (resident-desk's ticket/5)."""
+    done = {"act": "resolve", "args": {"ticket": "{item}"}, "status": {"is": "done", "state": "resolved", "says": "ok"}}
+    fake.rules(rules={"ticket/1": done, "ticket/2": done, **WAIT})
+    p = project(tmp_path, most=1)
+    d = Desk(p, Clock())
+    try:
+        opened(p, "ticket/1", "login")
+        opened(p, "ticket/2", "billing")
+        d.round()
+        assert state_of(p, "ticket/2") == "resolved"
+        assert len(fake.turns()) == 2                   # ticket/2's turn, the same round
+        billing = d.sessions("ran").get("billing") or d.sessions().get("billing")
+        assert billing.fields["holds"] == [] and billing.fields["held"] == ["ticket/2"]
+    finally:
+        d.close()
+
+
 def test_stopping_ends_each_live_session_and_a_start_takes_it_up_again_with_its_items(tmp_path, fake, said):
     """Ergostat stopping: no session reads "running" while nothing runs it; started again, each is taken up again with
     what it held, its conversation resumed, not marked back."""
