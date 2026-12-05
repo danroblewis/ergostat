@@ -1315,3 +1315,33 @@ def test_what_each_projection_made_of_each_event_is_kept_across_passes_and_folds
     asked.clear()
     assert dd.projections(p.model.spec, wider, every=True, kept=kept) == dd.projections(p.model.spec, wider, every=True)
     assert 0 < len(asked) - len(wider) <= len(wider) - 400
+
+
+def test_an_event_stamped_at_the_very_instant_a_pass_begins_is_read_and_counted_alike_however_it_was_ordered(
+        tmp_path, monkeypatch):
+    """A replay may write an event stamped at the instant the structure finder starts before it starts or after: the
+    pass reads the world's events stamped before it began, and dynamics-due counts what came since by the same rule,
+    so both orders give the same window and the same count."""
+    from ergostat.library.run import modelling3 as m3
+    evs = farm(days=0.5)
+    t_pass = evs[399]["time"] + 30.0
+    tie = {"id": "tie", "time": t_pass, "source": "farm", "type": "job.submitted", "data": {"job": "jtie"}}
+    got = []
+    for first in (True, False):
+        d = tmp_path / str(first)
+        d.mkdir()
+        p = project(d, JOBS)
+        _recorded(p, evs[:400], shift_to_now=False)
+        if first:
+            _recorded(p, [tie], shift_to_now=False)
+        monkeypatch.setattr(m3.time, "time", lambda: t_pass)
+        with m3.own_state():
+            m3.find(p, 50_000, 1.25, budget=0)
+            if not first:
+                _recorded(p, [tie], shift_to_now=False)
+            _recorded(p, evs[400:470], shift_to_now=False)
+            monkeypatch.setattr(m3.time, "time", lambda: evs[469]["time"] + 1.0)
+            _, last = m3._read(p)
+            got.append((last["read"], dd.world_since(p, last["seq"], last["until"], evs[469]["time"] + 1.0),
+                        m3.due(p, 1.25)))
+    assert got[0] == got[1] == (400, 71, 0), got

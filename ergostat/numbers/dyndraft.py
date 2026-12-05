@@ -69,49 +69,61 @@ def key_of(*parts) -> str:
 
 # ---- reading
 
-def newest(p, most: int = MOST) -> list[dict]:
+def newest(p, most: int = MOST, before: float | None = None) -> list[dict]:
     """The record's newest ``most`` events of the world, oldest first: ergostat's own left out before they are counted,
-    so the window is the same whatever ergostat itself wrote (how many blocks ran, and when)."""
+    so the window is the same whatever ergostat itself wrote (how many blocks ran, and when). ``before``: only those
+    stamped before it (a pass's start: an event stamped at that very instant may be written before or after the pass
+    starts, so it waits for the next)."""
     from ..spec import trying
     from .unexplained import own
     spec = getattr(getattr(p, "model", None), "spec", None)
     most = max(1, int(most))
     evs: list[dict] = []
-    before = None
+    below = None
     while len(evs) < most:
         want = most - len(evs)
-        got = p.events.query(n=want, skip=trying.SKIP, before_seq=before) or []
+        got = p.events.query(n=want, skip=trying.SKIP, before_seq=below) or []
         if not got:
             break
-        evs = [e for e in got if not own(e, spec)][-want:] + evs
+        evs = [e for e in got if not own(e, spec) and (before is None or float(e.get("time") or 0.0) < before)
+               ][-want:] + evs
         if len(got) < want:
             break
-        before = min(int(e.get("seq") or 0) for e in got)
+        below = min(int(e.get("seq") or 0) for e in got)
     evs.sort(key=lambda e: (float(e.get("time") or 0.0), e.get("seq") or 0))
     return evs
 
 
-def world_after(p, seq: int, upto: int | None = None) -> int:
-    """How many of the world's events the record holds after ``seq`` (to ``upto``, the newest when none): ergostat's
-    own left out as ``newest`` leaves them out. A process that asks again (a sensor's daemon) counts only what came
-    since it last counted."""
+def world_since(p, seq: int, until: float, now: float) -> int:
+    """How many of the world's events (ergostat's own left out as ``newest`` leaves them out) stamped before ``now``
+    came since a pass that began at ``until`` with the record at ``seq``: those written after it (late ones too), and
+    those written before it but stamped at or after its start (its window left them out). Events of one instant written
+    in either order are counted alike, so the count is the same whatever ergostat wrote between them. A process that
+    asks again (a sensor's daemon) counts only what was written since it last counted."""
     from ..spec import trying
     from .unexplained import own
     spec = getattr(getattr(p, "model", None), "spec", None)
-    upto = p.events.last_seq() if upto is None else int(upto)
-    seq = int(seq or 0)
-    key = (id(p.events), seq)
+    key = (id(p.events), int(seq), float(until))
     was = _WORLD.get(key)
-    if was is None or was[0] > upto:
-        was = (seq, 0)
-    got = p.events.query(n=None, after_seq=was[0], before_seq=upto + 1, skip=trying.SKIP) if upto > was[0] else []
-    n = was[1] + sum(1 for e in got or () if not own(e, spec))
+    if was is None:
+        early = p.events.query(n=None, since=float(until), before_seq=int(seq) + 1, skip=trying.SKIP) \
+            if seq >= 0 else []
+        was = (int(seq), 0, [float(e.get("time") or 0.0) for e in early or () if not own(e, spec)])
+    c, n, pend = was
+    got = p.events.query(n=None, after_seq=c, skip=trying.SKIP) or []
+    pend = list(pend)
+    for e in got:
+        c = max(c, int(e.get("seq") or 0))
+        if not own(e, spec):
+            pend.append(float(e.get("time") or 0.0))
+    still = [t for t in pend if t >= now]                  # (stamped at or after now: counted once now passes them)
+    n += len(pend) - len(still)
     _WORLD.clear()
-    _WORLD[key] = (upto, n)
+    _WORLD[key] = (c, n, still)
     return n
 
 
-_WORLD: dict = {}           # (the record, from seq) -> (counted to seq, how many): world_after's last count
+_WORLD: dict = {}           # (the record, the pass's seq and start) -> (counted to seq, how many, stamps still ahead)
 
 
 def theirs(spec) -> dict:
@@ -131,21 +143,26 @@ def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = 
     {event id: the kind of event that took it}}`` (those of two states or more; with ``every``, all of the model's own;
     the rest with their kinds alone, so that dyninfer tells a family's kinds apart: ``record.kinds_of``).
 
-    ``kept`` (``read_events``' memory, kept across passes): what each projection made of each event it was asked about
-    (whether it reads it, the kind of event that takes it, its objects), by the projection as written and the newest
-    event asked: only the events newer than that are asked again, so a pass asks in proportion to the new events. The
+    ``kept`` (``read_events``' memory, kept across passes): what each projection made of each event of the last pass's
+    window (whether it reads it, the kind of event that takes it, its objects), by the projection as written: only the
+    events new to the window are asked, so a pass asks in proportion to the new events. The
     objects are folded afresh over ``evs`` each time (each one's states from its first event in them), the same as
     ``workbench.fold_all``'s."""
     from ..spec import workbench as wb
     from ..spec.items import fold
     out = []
     folded = every_projection(spec) if every else theirs(spec)
+    if kept is not None:
+        n, asked = int(kept.get(" pass") or 0), set(kept.get(" window") or ())
+        if len({e["id"] for e in evs}) < len(evs):
+            kept.clear()                                    # (an id twice: nothing kept, everything asked)
+            kept = None
     for name, kind in every_projection(spec).items():
         try:
             if kept is None:
                 items, by_key, took, *_ = wb.fold_all(kind, evs, history=False)
             else:
-                read = read_events(kind, evs, kept)
+                read = read_events(kind, evs, kept, asked, n)
                 by_key, took = {}, {}
                 for e in evs:
                     got = read.get(e["id"])
@@ -172,48 +189,41 @@ def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = 
                 members.setdefault(e["id"], {})[str(k)] = state
         out.append({"name": name, "members": members, "kinds": took})
     if kept is not None:
-        for n in [n for n in kept if n not in every_projection(spec) and not n.startswith(" ")]:
-            kept.pop(n)                                     # (a projection gone from the model: forgotten)
+        for k in [k for k in kept if k not in every_projection(spec) and not k.startswith(" ")]:
+            kept.pop(k)                                     # (a projection gone from the model: forgotten)
+        kept[" pass"], kept[" window"] = n + 1, [e["id"] for e in evs]
     return out
 
 
-def read_events(kind, evs: list[dict], kept: dict) -> dict:
+def read_events(kind, evs: list[dict], kept: dict, asked: set, n: int) -> dict:
     """``{event id: (the kind of event that took it or None, its objects (a tuple; None: the remainder))}`` of the
     events of ``evs`` that ``kind`` reads, as ``workbench.fold_all`` reads them; from ``kept`` (``{projection: {"as":
-    the projection as written, "from" and "upto": the oldest and newest seq of the events it was asked about, "read":
-    {...}}}``) for the events between them asked before (every event between them was: a window of the record's
-    newest), the rest asked now. A projection written otherwise is asked afresh. ``kept`` is left holding the events
-    of ``evs`` alone."""
+    the projection as written, "pass": the pass it was asked in, "read": {...}}}``) for the events of ``asked`` (the
+    last pass's, ``n``) when it was asked about them as written now, the rest asked now. ``kept`` is left holding the
+    events of ``evs`` alone, for pass ``n + 1``."""
     from ..spec.changes import form_of
     sig = hashlib.sha1(repr(kind).encode()).hexdigest()
-    was = kept.get(kind.name)
-    if not was or was.get("as") != sig:
-        was = {"as": sig, "from": 0, "upto": -1, "read": {}}
-    lo, upto, old = int(was.get("from", 0)), int(was["upto"]), was["read"]
+    was = kept.get(kind.name) or {}
+    if was.get("as") != sig or was.get("pass") != n:
+        asked, was = set(), {}
+    old = was.get("read") or {}
     read: dict = {}
-    top = upto
     for e in evs:
-        seq = e.get("seq")
-        if seq is not None and lo <= int(seq) <= upto:
-            got = old.get(e["id"])
+        i = e["id"]
+        if i in asked:
+            got = old.get(i)
             if got is not None:
-                read[e["id"]] = got
+                read[i] = got
             continue
-        if seq is not None:
-            top = max(top, int(seq))
         if not kind.reads(e):
             continue
         own = str(e.get("type") or "").startswith("ergostat.") or form_of(e) != "data"
         ek = None if own else kind.kind_of(e)
         if ek is None and not own:
-            read[e["id"]] = (None, None)
+            read[i] = (None, None)
             continue
-        read[e["id"]] = (ek.name if ek is not None else None, tuple(kind.keys_of(e)))
-    if any(e.get("seq") is None for e in evs):
-        kept.pop(kind.name, None)                           # (events with no place in the record: never kept)
-    else:
-        seqs = [int(e["seq"]) for e in evs]
-        kept[kind.name] = {"as": sig, "from": min(seqs, default=0), "upto": top, "read": read}
+        read[i] = (ek.name if ek is not None else None, tuple(kind.keys_of(e)))
+    kept[kind.name] = {"as": sig, "pass": n + 1, "read": read}
     return read
 
 

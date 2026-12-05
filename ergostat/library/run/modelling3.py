@@ -5,8 +5,8 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
 
     modelling3 dynamics-due [--regrow R]
         the sensor of dynamics-due: 1 when the dynamics are to be inferred again: never inferred, the model's
-        projections or structure changed since, or the world's events grew by R since (its newest events counted;
-        ergostat's own never, so when a pass runs does not depend on how many blocks ran), else 0
+        projections or structure changed since, or the world's events grew by R since (its newest events counted, by
+        their stamps; ergostat's own never, so when a pass runs does not depend on how many blocks ran), else 0
     modelling3 dynamics [--events N] [--regrow R]
         the structure finder: dyninfer over the newest N events and the model's projections; each draft an object of
         ergostat.structure: found (a change ready), waiting (for the stocks or flows it stands on), or unexpressed
@@ -86,11 +86,14 @@ def due(p, regrow: float) -> int:
     if not dd.theirs(spec):
         return 0
     _, last = _read(p)
+    now = time.time()
     if not last:
-        return 1 if dd.world_after(p, 0) >= 50 else 0
+        return 1 if dd.world_since(p, -1, 0.0, now) >= 50 else 0
     if last.get("signature") != dd.signature(spec):
         return 1
-    grown = dd.world_after(p, int(last.get("seq") or 0))       # (the world's events alone: never ergostat's own)
+    # (the world's events alone, never ergostat's own, come since the last pass: the same count however the events of
+    # one instant and ergostat's own runs were ordered)
+    grown = dd.world_since(p, int(last.get("seq") or 0), float(last.get("until", last.get("at")) or 0.0), now)
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
 
 
@@ -133,15 +136,17 @@ def declared(spec) -> list[str]:
     return sorted(n for n in dd.every_projection(spec) if n not in inferred)
 
 
-def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | None = None):
+def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | None = None,
+          before: float | None = None):
     """The model of the newest ``most`` events over the model's projections: the joint structure search's
     (``dyninfer.search.improve``, at most ``budget`` units of its work, ``SEARCH_CAP_S`` seconds a ceiling, the owner's
     declared projections never changed) and its
     proposals (``search.proposals``); with no budget, or when the search fails, stage 1's (``dyninfer.infer``) and no
-    proposals. ``(model or None, events, proposals or None)``."""
+    proposals. ``(model or None, events, proposals or None)``. ``before``: the newest stamped before it alone (a pass's
+    start)."""
     from ...numbers import dyndraft as dd
     from ...numbers import dyninfer
-    evs = dd.newest(p, most) if evs is None else evs
+    evs = dd.newest(p, most, before) if evs is None else evs
     if len(evs) < 50:
         return None, evs, None
     kept = _folds(p)
@@ -240,13 +245,15 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
     spec = p.model.spec
     t = time.perf_counter()
     seq = p.events.last_seq()
-    m, evs, props = infer(p, spec, most, budget)
+    now = time.time()                    # (the pass reads the world's events stamped before it began)
+    m, evs, props = infer(p, spec, most, budget, before=now)
     drafts, was_last = _read(p)
     out = {"found": 0, "waiting": 0, "unexpressed": 0, "kept": 0, "read": len(evs)}
-    # (the world's events to seq, counted on from the last pass's count: a turned-down draft's evidence grows by them)
-    world = (int(was_last["world"]) + dd.world_after(p, int(was_last.get("seq") or 0), seq)
-             if "world" in (was_last or {}) else dd.world_after(p, 0, seq))
-    last = {"signature": dd.signature(spec), "seq": seq, "world": world, "read": len(evs), "at": time.time()}
+    # (the world's events to now, counted on from the last pass's count: a turned-down draft's evidence grows by them)
+    world = (int(was_last["world"]) + dd.world_since(p, int(was_last["seq"]), float(was_last["until"]), now)
+             if "world" in (was_last or {}) and "until" in was_last else dd.world_since(p, -1, 0.0, now))
+    last = {"signature": dd.signature(spec), "seq": seq, "until": now, "world": world, "read": len(evs),
+            "at": time.time()}
     if m is None:
         _keep(p, last=last)
         note(f"dynamics: {len(evs)} events: too few to infer from")
