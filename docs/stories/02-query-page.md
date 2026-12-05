@@ -40,6 +40,9 @@ has, SQL the item views, PromQL the metrics, the events source the record. What 
    reads.
 3. **No saved queries.** No `queries:` and no named-query store: this browser's recent queries (localStorage) and the
    link are enough.
+4. **It opens on a base query** (2026-12-05): "it should start with $system and it should run immediately when the
+   Query page is opened." Opened with no query in its address (the model source), the box holds `$system` and its
+   answer is drawn at once, with no click; a query in the address wins. Cleared and run, the box stays empty.
 
 ## Mockup (approved, 1280 wide)
 

@@ -84,7 +84,7 @@ def test_off_the_page_sends_nothing(browser, tmp_path):
         pg = opened(browser, url + "/overview")
         pg.on("request", lambda r: sent.append(r.url) if "/api/use/" in r.url else None)
         pg.locator("#nav a", has_text="Query").click()
-        pg.wait_for_url(re.compile(r".*/query$"), timeout=WAIT)
+        pg.wait_for_url(re.compile(r".*/query(\?q=%24system)?$"), timeout=WAIT)   # (it opens on the base query)
         with pg.expect_response(lambda r: "/api/status" in r.url, timeout=WAIT):   # the status asked again (5 s)
             pass
         assert sent == [] and not p.events.query(n=1, type=us.VIEWED) and not pg.errs

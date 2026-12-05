@@ -8,6 +8,7 @@ It needs Playwright and a Chromium, as the smoke suite (tests/test_react_pages.p
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -116,10 +117,10 @@ def test_choosing_another_system_keeps_the_page_when_it_has_one(browser, plant):
         pg.goto(url + "/" + page)
         tree.click()
         pg.locator(".system-menu .menu-item", has_text="qa").click()
-        pg.wait_for_url(f"**/factory/qa/{page}", timeout=WAIT)
+        pg.wait_for_url(re.compile(rf".*/factory/qa/{page}(\?.*)?$"), timeout=WAIT)   # (Query opens on $system)
         tree.click()
         pg.locator(".system-menu .menu-item", has_text="plant").click()
-        pg.wait_for_url(f"**/{page}", timeout=WAIT)
+        pg.wait_for_url(re.compile(rf".*/{page}(\?.*)?$"), timeout=WAIT)
     pg.close()
 
 

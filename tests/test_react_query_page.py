@@ -41,7 +41,7 @@ def box(pg) -> str:
 
 def test_each_source_runs_and_the_nav_names_query(browser, site):
     url, _ = site
-    pg = opened(browser, url + "/query")
+    pg = opened(browser, url + "/query?q=")   # (an empty box: else it opens on $system)
     pg.wait_for_selector("#nav a:has-text('Query')", timeout=WAIT)
     assert "Events" not in pg.locator("#nav a").all_inner_texts()
     # the model query, the default source: run with ⌘↵ (Ctrl on others), a step Back returns to
@@ -142,7 +142,7 @@ def test_the_model_query_offers_only_what_takes_its_rows(browser, site):
     only the shapes that draw what the text gives (a document needs one row: not offered for the whole system; a log
     needs events); after `|` the step that narrows to one row, then the document; the fix said when it is run anyway."""
     url, _ = site
-    pg = opened(browser, url + "/query")
+    pg = opened(browser, url + "/query?q=")   # (an empty box: else it opens on $system)
     pg.locator(".query-box .cm-content").click()
     pg.keyboard.type("$system | as ")
     popup = pg.locator(".cm-tooltip-autocomplete")
@@ -230,6 +230,34 @@ def test_a_sorted_slice_with_no_as_is_the_whole_slice_its_parts_a_table(browser,
     pg.locator(".slice-section[data-section='parts'] .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
     assert pg.locator("[data-testid='query-drawn-by']").count() == 0
     assert settled(pg) == []
+    pg.close()
+
+
+def test_it_opens_on_the_base_query_answered_and_a_query_in_the_address_wins(browser, site):
+    """The owner's 2026-12-05: "start with $system and ... run immediately when the Query page is opened". Opened with
+    no query, the box holds $system, put into the address, and its answer (the whole slice) is drawn with no click;
+    cleared and run, the box stays empty; a query in the address is the one asked."""
+    url, _ = site
+    pg = opened(browser, url + "/query")
+    pg.get_by_test_id("slice-view").wait_for(timeout=WAIT)
+    assert box(pg) == "$system" and asked(pg).get("q") == "$system"
+    pg.locator(".query-box .cm-content").click()
+    pg.keyboard.press("ControlOrMeta+a")
+    pg.keyboard.press("Backspace")
+    pg.keyboard.press("Escape")
+    pg.keyboard.press("Control+Enter")
+    pg.wait_for_function("() => !new URLSearchParams(location.search).has('q')", timeout=WAIT)
+    pg.get_by_text("Write a query and run it.").wait_for(timeout=WAIT)
+    assert pg.locator(".query-box .cm-placeholder").count() == 1             # (the box empty: its placeholder)
+    assert settled(pg) == []
+    pg.close()
+    pg = opened(browser, url + "/query?q=" + quote("all | where kind = goal | as table"))
+    pg.locator(".query-drawn .panel-kind-table tbody tr").first.wait_for(timeout=WAIT)
+    assert box(pg) == "all | where kind = goal | as table"
+    pg.close()
+    pg = opened(browser, url + "/query?source=sql")                 # (another source: no base query)
+    pg.locator(".query-box .cm-placeholder").wait_for(timeout=WAIT)
+    assert "q" not in asked(pg)
     pg.close()
 
 

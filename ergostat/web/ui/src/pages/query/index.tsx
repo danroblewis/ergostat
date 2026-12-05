@@ -41,6 +41,9 @@ import { isPlan, ONE_RENDERING, SliceView, type ArrangedSection } from "./SliceV
    to=, runs=1...: the log's own, draw.address), its rows linking to their items, asked again every 3 s. */
 
 const KINDS_FIRST: Record<Src, string> = { model: "table", sql: "table", promql: "time-chart", events: "log" };
+/** The query the page opens with when its address has none: the system in scope, answered at once (the owner's,
+ *  2026-12-05: "it should start with $system and it should run immediately"). A query in the address wins. */
+export const BASE_QUERY = "$system";
 /** The events source drawn as a log: the Events page's log, its filter in the address (the page's box is its query). */
 const LOG_DRAW = { fold: true, filter: ["unexplained", "scope", "remotes", "runs"], address: true, read: true };
 const EVERY_EVENTS = 3000;           // ms: the record is asked again this often, as the Events page did
@@ -127,7 +130,11 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   goalAction?: (asked: Asked) => ReactNode }) {
   const [params, setParams] = useSearchParams();
   const source: Src = isSrc(params.get("source")) ? (params.get("source") as Src) : "model";
-  const text = params.get("q") || "";
+  // (opened with no query: the base query, put into the address as if run, so the answer is drawn with no click;
+  //  once there, the box is the owner's: cleared and run, it stays empty)
+  const opened = useRef(!params.has("q") && source === "model");
+  if (params.has("q")) opened.current = false;
+  const text = params.get("q") || (opened.current ? BASE_QUERY : "");
   const kind = params.get("kind") || KINDS_FIRST[source];
   const drawRaw = params.get("draw");
   const draw = useMemo(() => drawOf(drawRaw), [drawRaw]);
@@ -227,6 +234,9 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
       recordRan(source, text, result);
     }
   }, [result, answers.loading, source, text]);
+  useEffect(() => {
+    if (opened.current) change({ q: BASE_QUERY }, false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const run = (t = typed) => {
     if (drafter.start(t)) return;
     if (t.trim()) {

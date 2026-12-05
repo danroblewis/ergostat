@@ -14,7 +14,7 @@ pytestmark = pytest.mark.slow
 
 def test_tab_completes_what_the_type_allows(browser, site):  # noqa: F811
     url, _ = site
-    pg = opened(browser, url + "/query")
+    pg = opened(browser, url + "/query?q=")   # (an empty box: else it opens on $system)
     pg.locator(".query-box .cm-content").click()
     pg.keyboard.type("all | goals stu")
     pg.locator(".cm-tooltip-autocomplete li[aria-selected]", has_text="stuck").wait_for(timeout=WAIT)
@@ -38,7 +38,7 @@ def test_tab_completes_what_the_type_allows(browser, site):  # noqa: F811
 
 def test_the_findings_are_said_with_their_severity(browser, site):  # noqa: F811
     url, _ = site
-    pg = opened(browser, url + "/query")
+    pg = opened(browser, url + "/query?q=")   # (an empty box: else it opens on $system)
     pg.locator(".query-box .cm-content").click()
     pg.keyboard.type("all | where kind = goal | as table")
     pg.keyboard.press("Escape")

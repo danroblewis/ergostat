@@ -55,7 +55,7 @@ def site(tmp_path, monkeypatch):
 
 def test_the_query_page_drafts_a_make_line_and_runs_the_draft(browser, site):
     p, url = site
-    pg = opened(browser, url + "/query")
+    pg = opened(browser, url + "/query?q=")   # (an empty box: else it opens on $system)
     pg.locator(".query-box .cm-content").click()
     pg.keyboard.type(ASK)
     pg.keyboard.press("Escape")
