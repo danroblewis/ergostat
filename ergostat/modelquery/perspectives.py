@@ -60,7 +60,7 @@ def focus_on(st, s: Step) -> None:
                 rank.setdefault(p, 3)
     kept = set(rank) & sel.parts
     if not named:
-        sel.notes.append("focus on: what it was given names no part of the model: none is left")
+        sel.notes.append("focus on: what it was given is empty (no goal off, say), so there is nothing to focus on")
     loops = (st.a.snap.get("loops") or {}) if any(p.startswith("goal.") for p in kept) else {}
 
     def off(p: str) -> int:              # (a goal off first among its rank: what matters most)
@@ -73,7 +73,8 @@ def focus_on(st, s: Step) -> None:
     st.order = order
     st.named = [p for p in order if rank[p] == 0]
     counts = [sum(1 for p in kept if rank[p] == i) for i in range(4)]
-    sel.notes.append("focus on: " + ", ".join(f"{n} {w}" for n, w in zip(counts, WHY, strict=True) if n))
+    if kept:
+        sel.notes.append("focus on: " + ", ".join(f"{n} {w}" for n, w in zip(counts, WHY, strict=True) if n))
 
 
 # ---- a level over the window, and a straight line through it
@@ -203,7 +204,8 @@ def forecast(st, s: Step) -> R.Rows:
                 continue
             op, x = tb
             row["goal"] = name
-            off = c.violated(level) if hasattr(c, "violated") else False
+            off = c.violated(level, float(c.tolerance or 0.0))
+            x = x - c.tolerance if op in (">=", ">") else x + c.tolerance if op in ("<=", "<") else x
             if op in ("<=", "<"):
                 toward = -b if off else b       # (off: how fast it comes down to x; met: how fast it climbs to x)
             elif op in (">=", ">"):
@@ -284,9 +286,10 @@ def progress(st, s: Step) -> R.Rows:
         now = lp.get("value") if lp.get("value") is not None else (pts[-1][1] if pts else None)
         then = pts[0][1] if pts else None
         a.computed_reading(f"goal.{name}", "progress")
-        gap = (lambda v: None if v is None else abs(c.error(v)))
+        tol = float(c.tolerance or 0.0)                 # (within its tolerance is met: no gap)
+        gap = (lambda v: None if v is None else max(0.0, abs(c.error(v)) - tol))
         g_now, g_then = gap(now), gap(then)
-        fit = line([(t, abs(c.error(v))) for t, v in pts])
+        fit = line([(t, gap(v)) for t, v in pts])
         speed = None if fit is None else -fit[0] * 3600.0          # (the gap closing an hour: + closes, − opens)
         row = {"id": f"goal.{name}", "goal": name, "state": None, "setpoint": c.setpoint, "now": now, "then": then,
                "gap": g_now, "gap then": g_then, "closed": None, "share": None, "speed": None, "in reach": None,
