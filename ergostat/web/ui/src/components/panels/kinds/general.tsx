@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { dur, nowS } from "../../../lib/format";
+import { dur, fmt, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
 import { useStatus } from "../../../state/status";
 import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../../../lib/presets";
-import { bucketed, coarsened, seriesOf, type Drawn, type Span } from "../../../lib/timechart";
+import { bucketed, coarsened, seriesOf, type Drawn, type Span, type TSeries } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
 import { named, RowScope, useHovered, useOffer, useScope, varsFor, wordsOf } from "../../../state/variables";
 import { PanelFrame } from "../../charts/PanelView";
+import { type Fit, PanelWidth, usePanelFit } from "../../charts/panelSize";
+import { Spark } from "../../charts/Spark";
 import { usePanelResults } from "../../charts/QueryPanel";
 import { Decisions, entryOf, type Entry } from "../../Decisions";
 import { useDetail } from "../../Detail";
@@ -147,7 +149,7 @@ function usePick(def: PanelDef, rows: Row[]): Pick | undefined {
 
 /** Framed as every panel is, under its own title or its preset's; with what went wrong said, or loading. */
 function Framed({ def, preset, tools, children, state, controls }: {
-  def: PanelDef; preset?: Preset; tools?: ReactNode; children: () => ReactNode; controls?: ReactNode;
+  def: PanelDef; preset?: Preset; tools?: ReactNode; children: (fit: Fit) => ReactNode; controls?: ReactNode;
   state: { results?: Result[]; error?: Error | null; problem?: string; ready: boolean };
 }) {
   const errors = (state.results || []).filter((r) => r.error);
@@ -155,7 +157,7 @@ function Framed({ def, preset, tools, children, state, controls }: {
   const body = state.problem ? <p className="note lvl-error">{state.problem}</p>
     : !state.ready || !state.results ? (state.error ? <p className="note lvl-error">{state.error.message}</p> : <Loading />)
     : errors.length ? <>{errors.map((r) => <p key={r.id} className="note lvl-error" role="alert">{r.error}</p>)}</>
-    : children();
+    : <Fitted adapt={def.draw?.adapt} draw={children} />;
   return (
     <PanelFrame panel={{ ...asQueryPanel(def), title: def.title ?? preset?.title ?? "", note: def.note ?? preset?.note }} tools={tools}
       className={`panel-kind-${def.panel}`} says={says}>
@@ -163,6 +165,12 @@ function Framed({ def, preset, tools, children, state, controls }: {
       {def.fit ? body : <div className="panel-table">{body}</div>}
     </PanelFrame>
   );
+}
+
+/** What a component draws, inside its frame: told the panel's fit, its measured width's rendering (panelSize.ts). */
+function Fitted({ adapt, draw }: { adapt?: unknown; draw: (fit: Fit) => ReactNode }) {
+  const fit = usePanelFit(adapt);
+  return <>{draw(fit)}</>;
 }
 
 /** The component drawn once for all its rows, or once per row (`repeat: row`, B9). */
@@ -239,6 +247,20 @@ export function sortedBy(rows: Row[], sort: string): Row[] {
   });
 }
 
+/** A narrow table's key columns (Design Bible §5.7): its `draw.keys` when given, else its first column, the links, and
+ *  its first measure (a number, a bar or a sparkline), at most three, in their order. */
+export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefined>, keys?: unknown): ColumnDef[] {
+  const named = Array.isArray(keys) ? keys.map(String) : typeof keys === "string" ? keys.split(",").map((x) => x.trim()) : null;
+  if (named) return cols.filter((x) => named.includes(x.name));
+  const shown = cols.filter((x) => x.title !== "" || x.format === "link");    // (a column with no title is an aside)
+  const first = shown[0];
+  const links = shown.filter((x) => x !== first && x.format === "link");
+  const measure = shown.find((x) => x !== first && !links.includes(x) && (typed.get(x.name) === "number"
+    || ["number", "bar", "sparkline", "duration", "ago"].includes(String(x.format || ""))));
+  const keep = new Set([first, ...links.slice(0, 1), measure].filter(Boolean));
+  return cols.filter((x) => keep.has(x));
+}
+
 function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   const own = (def.draw || {}) as Record<string, any>;
   const list = useListWords(own);
@@ -268,12 +290,19 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
   ) : null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c} controls={controls}>
-      {() => {
+      {(fit) => {
         const typed = new Map(((main?.columns || []) as { name: string; type?: string }[]).map((x) => [x.name, x.type]));
-        const cols: ColumnDef[] = (Array.isArray(c.draw.columns) && c.draw.columns.length
+        // (tiny: the table as its count, a stat tile; a row's own words are a wider panel's)
+        if (fit === "tiny" && rows.length > 1 && !def.repeat) {
+          return <div data-fit="tiny" title={`${rows.length} rows: wider, the panel draws them`}>
+            <StatTiles rows={[{ value: rows.length, label: String(c.draw.noun || "rows") }]} value="value" label="label" /></div>;
+        }
+        const all: ColumnDef[] = (Array.isArray(c.draw.columns) && c.draw.columns.length
           ? restOf(c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)), columns) : columns.map((n) => ({ name: n })))
           .map((x: ColumnDef) => (x.format ? x : typed.get(x.name) === "series" ? { ...x, format: "sparkline" }   // (a series cell)
             : typed.get(x.name) === "time" ? { ...x, format: "time" } : x));                       // (a moment: a time, not 1,796,039,255)
+        const cols = fit === "whole" ? all : keyColumns(all, typed, c.draw.keys);
+        const dropped = all.length - cols.length;
         const h: Row = rowsOf(head).rows[0] || {};
         const key = c.draw.key ? h[c.draw.key] : undefined;
         const keyList = typeof key === "string" ? (() => { try { return JSON.parse(key); } catch { return [key]; } })() : key;
@@ -298,6 +327,9 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
                 empty={c.draw.empty} pick={pick} sort={list.sort} onSort={list.onSort} flex={c.draw.flex} group={grouping}
                 ctx={{ answers: c.by, join: c.draw.join, answer: c.draw.answer, answered: () => setAnswered((n) => n + 1) }} />
             ))}
+            {dropped > 0 && <p className="small muted table-narrow" data-fit="narrow"
+              title={all.filter((x) => !cols.includes(x)).map((x) => x.title || x.name).join(", ")}>
+              {dropped} more column{dropped === 1 ? "" : "s"} when wider</p>}
             {list.show && main?.hidden?.n > 0 && <FinishedNote n={main!.hidden.n} states={main!.hidden.states || []} onShow={list.show} />}
           </>
         );
@@ -369,13 +401,14 @@ function StatFrame({ def, every, refreshKey, tools }: FrameProps) {
   const to = statHref(c.draw.to || (c.draw.count ? "dashboard" : undefined), scope, scopeHref);
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => {
+      {(fit) => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
+        // (tiny: a tile its number and words alone, no sparkline under it)
         return <>{perRow(def, rows, (rs) => <StatTiles rows={rs} value="value" label={series || c.draw.label || c.draw.count || assumed?.label ? "label" : undefined}
           unit={c.draw.unit} format={c.draw.format} href="href" to={to} pick={pick} of={c.draw.of}
           group={rows.some((r) => r.group != null) ? "group" : undefined} hideZero={!!c.draw.hide_zero}
           cap={c.draw.cap} segments={c.draw.segments} empty={c.draw.empty}
-          spark={c.draw.spark == null || c.draw.spark === false ? undefined : series ? "spark" : String(c.draw.spark)} />)}<Assumed words={assumed?.assumed} /></>;
+          spark={c.draw.spark == null || c.draw.spark === false || fit === "tiny" ? undefined : series ? "spark" : String(c.draw.spark)} />)}<Assumed words={assumed?.assumed} /></>;
       }}
     </Framed>
   );
@@ -394,11 +427,12 @@ function BarsFrame({ def, every, refreshKey, tools }: FrameProps) {
   const pick = usePick(def, rows);
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => {
+      {(fit) => {
         if (!rows.length) return <p className="muted">{c.draw.empty || "Nothing to show."}</p>;
+        // (narrow: each bar its length alone, the numbers beside it a wider panel's)
         return <>{perRow(def, rows, (rs) => <BarsView rows={rs} category={b.category} value={range ? c.draw.value : b.value} format={c.draw.format}
           range={range} mark={typeof c.draw.mark === "string" ? c.draw.mark : undefined}
-          columns={c.draw.columns ?? (b.beside?.length ? [b.value!, ...b.beside] : undefined)} hover={c.draw.hover} pick={pick} />)}
+          columns={fit !== "whole" ? undefined : c.draw.columns ?? (b.beside?.length ? [b.value!, ...b.beside] : undefined)} hover={c.draw.hover} pick={pick} />)}
           <Assumed words={range ? undefined : b.assumed} /></>;
       }}
     </Framed>
@@ -486,7 +520,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   if (def.quiet && c.results && !said.some((s) => s.values.some((v) => v != null))) return null;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
-      {() => {
+      {(fit) => {
         if (!series.some((s) => s.values.some((v) => v != null))) {          // not measurable yet: said, never failing
           const head = empty?.head ? firstRow(c.by.get(String(empty.head))) || {} : {};
           const row = bound.row?.values?.[0];
@@ -502,6 +536,8 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             </div>
           );
         }
+        // (narrow: a sparkline a series beside its last value, as Tufte's; a response's y, r and u each its own line)
+        if (fit !== "whole") return <SparkRows series={said} />;
         let band: Band | null = null;
         if (d.band && typeof d.band === "object") {
           const b = d.band;
@@ -545,6 +581,34 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
         </>);
       }}
     </Framed>
+  );
+}
+
+const SPARKS = 8;                                  // a narrow time chart's lines, at most (then "and N more")
+
+/** C3 narrow (Design Bible §5.7): each series a row of its name, its sparkline over the window (its goal's band shaded,
+ *  when it has one) and its last value with its unit; ink only, no axis. */
+function SparkRows({ series }: { series: TSeries[] }) {
+  const w = useContext(PanelWidth) ?? 300;
+  const shown = series.filter((s) => s.values.some((v) => v != null)).slice(0, SPARKS);
+  const more = series.length - shown.length;
+  const sw = Math.max(48, Math.min(220, w - 170));
+  return (
+    <div className="spark-rows" data-fit="narrow">
+      {shown.map((s, i) => {
+        const pts = s.times.map((t, j) => [t, s.values[j]] as [number, number | null]).filter((p): p is [number, number] => p[1] != null);
+        const last = pts.length ? pts[pts.length - 1][1] : null;
+        return (
+          <div key={`${s.query}:${s.at}:${i}`} className="spark-row">
+            <span className="spark-name" title={s.how || s.name}>{s.name}</span>
+            {pts.length > 1 ? <Spark points={pts} w={sw} h={22} allowed={s.band ? { lo: s.band.lo, hi: s.band.hi } : undefined} />
+              : <span className="muted small">one reading</span>}
+            <span className="spark-last">{last == null ? "–" : fmt(last)}{s.unit ? <span className="muted"> {s.unit}</span> : null}</span>
+          </div>
+        );
+      })}
+      {more > 0 && <p className="small muted">and {more} more when wider</p>}
+    </div>
   );
 }
 

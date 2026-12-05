@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
 import { PanelFrame } from "../charts/PanelView";
+import { useRoomy } from "../charts/panelSize";
 import type { PanelDef } from "../panels/types";
 import { useOffer, useScope, varsFor } from "../../state/variables";
 import { Legend, LEGEND_TYPE } from "../Attention";
@@ -89,9 +90,9 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
             <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
           </>
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
-        : <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
-            reduced={!!def.compact} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
-            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}
+        : <Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
+            reduced={!!def.compact || !roomy} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
+            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}</Roomy>}
       {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
         // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
         //  note does)
@@ -139,3 +140,9 @@ function useGridActs(def: PanelDef, data: any): GridActs {
 }
 
 export default DiagramPanel;
+
+/** Inside its frame: whether the panel is wide enough for a diagram's labels on its wires (Design Bible §5.7); narrower,
+ *  it is drawn reduced, as a dashboard cell's (`draw: {adapt: false}`: whole at any width). */
+function Roomy({ adapt, children }: { adapt?: unknown; children: (roomy: boolean) => ReactNode }) {
+  return <>{children(useRoomy(adapt))}</>;
+}

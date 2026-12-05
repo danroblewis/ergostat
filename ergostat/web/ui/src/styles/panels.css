@@ -1,7 +1,7 @@
 /* chart panels (panels.js): design tokens only. The legend sits beside the plot and nothing sits on it */
 /* a panel is its title and what it shows under a hairline rule: no box, no radius, no card (invariant 13, DESIGN.md
    §8.1 "Surfaces": no cards, no boxes in boxes) */
-.panel-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); align-items: stretch; }
+.panel-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); align-items: stretch; }
 .panel { --panel-h: calc(var(--sp-7) * 6); --legend-w: calc(var(--side-w) * 0.72);
   container-type: inline-size; display: flex; flex-direction: column; min-width: 0; height: var(--panel-h); overflow: hidden;
   background: var(--bg); border: 0; border-top: var(--hair) solid var(--line); border-radius: 0; color: var(--ink); }
@@ -28,9 +28,9 @@
   .panel-form-table { height: auto; max-height: var(--panel-h); }
 }
 
-.panel-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-3) 0 var(--sp-2); }
+.panel-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) 0 var(--sp-1); }
 .panel-names { flex: 1 1 auto; min-width: 0; }
-.panel-title { margin: 0; overflow: hidden; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); text-overflow: ellipsis; white-space: nowrap; }
+.panel-title { margin: 0; overflow: hidden; font-size: var(--text); font-weight: 600; line-height: var(--leading); text-overflow: ellipsis; white-space: nowrap; }
 .panel-note { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .panel-says { color: var(--ink-2); white-space: normal; max-width: 80ch; }   /* (`says:`: a sentence from its answer, said whole) */
 .panel-readout { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums;
@@ -41,7 +41,7 @@
 .panel-flag.is-late { color: var(--warn); }
 .panel-flag.is-error { color: var(--bad); }
 
-.panel-body { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0 0 var(--sp-2); }
+.panel-body { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0 0 var(--sp-1); }
 /* a document's fields as one row of labelled values (draw: {layout: row}): a page's head facts */
 .general-fields-row { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); margin: 0; }
 .general-fields-row > div { display: inline-flex; gap: var(--sp-2); align-items: baseline; }
@@ -365,3 +365,12 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 /* "Open in Query": a panel's query on the Query page, a small plain link at the head's right, beside its tools */
 .panel-open-query { flex: none; margin-left: auto; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; text-decoration: none; }
 .panel-open-query:hover, .panel-open-query:focus-visible { color: var(--accent); text-decoration: underline; }
+
+/* a panel drawn narrow (Design Bible §5.7, panelSize.ts): a time chart as a sparkline a series with its last value,
+   Tufte's; ink only, no axis, one line each */
+.spark-rows { display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
+.spark-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(4.5em, auto); align-items: center; gap: var(--sp-2);
+  min-width: 0; font-size: var(--text-sm); }
+.spark-name { overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.spark-last { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table-narrow { margin: var(--sp-0) 0 0; }

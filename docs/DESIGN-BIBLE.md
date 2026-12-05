@@ -1196,6 +1196,27 @@ by the item's key (`dashboards: items: KEY:`; a built-in projection's under `pag
 chain (lib/designs `pageLevels`, its head; Resolve.tsx draws the page itself for an item that has one), *drawn from:
 this item's own*, **Revert** to the next level.
 
+
+### 5.7 Size-adaptive rendering and density (owner, 2026-12-05)
+
+The owner: *"panels dynamically adjust their rendering format based on their size; reduce white space, fit more
+information on a page."* Every panel's frame measures its own width as it is laid out and resized
+(components/charts/panelSize.ts), and each general component draws itself at one of three fits by it. This is an
+option on the existing components, not a new one; `draw: {adapt: false}` keeps a panel whole at any width.
+
+| width of the panel | fit | what changes |
+|---|---|---|
+| 420 px and wider | whole | as before |
+| 260 to 420 px | narrow | C3 time chart: each series one row, its name, a sparkline over the window (its goal's band shaded) and its last value with its unit, no axes (at most 8, then *and N more when wider*). C1 table: its key columns (`draw.keys`, else its first column, its first link and its first measure, at most three), with *N more columns when wider* (the dropped ones named on hover). C4 bars: each bar its length alone, the numbers beside it dropped. |
+| below 260 px | tiny | as narrow, and: C1 table of more than one row drawn as one stat tile, its row count (`draw.noun`, else *rows*); C2 stat tiles drop their sparklines. |
+| below 560 px | (diagram) | C9-C11 drawn reduced, as a dashboard cell's (no names or values on its wires, no Values button). |
+
+Unmeasured (before the first layout, a test with no layout) is *whole*: a panel never flashes its small form.
+
+**Density** (the same date): the page's and dashboard's padding, the panel head's padding, a table's cell padding
+(4 px over 8 px) and the leading (1.35) are tightened to a textbook's; a panel's title is the body size, bold. No
+boxes, chips or cards were added: what was white space is now data.
+
 ---
 
 ## Appendix A. Where configurations live

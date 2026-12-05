@@ -1,13 +1,13 @@
 /* The Dashboard: a 12-column grid of panels (dashboard.js). Tokens only, light and dark. */
-.page.dash { position: relative; padding: var(--sp-3) var(--sp-4) var(--sp-6); }   /* holds .dash-live, which otherwise stretches the document */
-.dash-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); }
+.page.dash { position: relative; padding: var(--sp-2) var(--sp-3) var(--sp-5); }   /* holds .dash-live, which otherwise stretches the document */
+.dash-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
 /* the title and its edit field take the same height, so Edit moves no panel */
 .page .dash-head h1 { margin: 0; font-size: var(--text-lg); line-height: var(--sp-6); min-width: 0; overflow-wrap: anywhere; }
 .dash-title-input { font-size: var(--text-lg); font-weight: 600; min-width: 0; max-width: 100%; box-sizing: border-box;
                     height: var(--sp-6); min-height: 0; padding-block: 0; line-height: normal; }
 .dash-said { white-space: nowrap; }
 /* the variables, at the top: a name over its choice */
-.dash-vars { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
+.dash-vars { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-2); }
 .dash-vars[hidden] { display: none; }
 /* the variables under the page's head, across the grid (DashboardView `lead`) */
 .panel-grid > .dash-lead { grid-column: 1 / -1; }
