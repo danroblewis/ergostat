@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:ergostat/web/static/app/assets/shared-DB-RfGzD.js
-import{j as o,ad as n,r as c}from"./index-BHGaasNW.js";const i=c.createContext({}),p=(e,a)=>`${e}?${JSON.stringify(Object.entries(n(a)).sort(([t],[r])=>t<r?-1:1))}`;function x({answers:e,children:a}){var r;const t={};for(const s of e)t[p(s.path,s.params||{})]=s.state,t[r=`${s.path}?*`]??(t[r]=s.state);return o.jsx(i.Provider,{value:t,children:a})}export{x as S};
-========
-import{j as o,ad as n,r as c}from"./index-CSIcdNRu.js";const i=c.createContext({}),p=(e,a)=>`${e}?${JSON.stringify(Object.entries(n(a)).sort(([t],[r])=>t<r?-1:1))}`;function x({answers:e,children:a}){var r;const t={};for(const s of e)t[p(s.path,s.params||{})]=s.state,t[r=`${s.path}?*`]??(t[r]=s.state);return o.jsx(i.Provider,{value:t,children:a})}export{x as S};
->>>>>>>> parent of 299a2d1ed (The loop design's typed move line and number fields take the spacing tokens (--sp-2, --sp-1), no literal px (test_style_tokens)):ergostat/web/static/app/assets/shared-CIe98BzC.js
