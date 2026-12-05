@@ -5,7 +5,9 @@
 - ``dyn-CASE`` for each dyngen case (workqueue, autoscale, inventory, accounts, fulfil, farm, lagged): the case's
   events streamed live by ``dynstream.py``, one daemon per source, against the case's dynamics.json;
 - ``aws``: examples/aws-sim's streams (ergostat.example.yaml with modelling3 in place of modelling, AI off: the
-  router's free stand-in), against loops.yaml (phase A of the handover: the simulator's controllers, read-only).
+  router's free stand-in), against loops.yaml (phase A of the handover: the simulator's controllers, read-only). Its
+  replay's recording is ``awsrec.py``'s ``loops-act`` recipe (round 10E: every true loop acts); ``aws-two-spike``
+  is the same case on the recording rounds 1 to 10 replayed (two traffic spikes and pod loss), kept to compare.
 
 **Targets** (each case's ``targets``; a run passes when all hold):
 
@@ -45,6 +47,7 @@ class Case:
     targets: dict = field(default_factory=dict)
     dyn: str | None = None          # the dyngen case
     events: int = 5000              # the dyngen case's size
+    recipe: str | None = None       # aws: awsrec.py's recipe for a replay's recording
 
     def truth(self, speed: float, seed: int = 1) -> dict:
         if self.kind == "farm":
@@ -112,7 +115,7 @@ class Case:
             return out
         import awsrec                                # aws-sim's streams in batch mode, its scenarios on (awsrec.py)
         with open(out, "w") as f:
-            for r in awsrec.make(minutes, seed=6 if seed == 1 else seed):
+            for r in awsrec.make(minutes, seed=None if seed == 1 else seed, recipe=self.recipe or awsrec.RECIPE):
                 f.write(json.dumps(r, separators=(",", ":")) + "\n")
         return out
 
@@ -122,9 +125,12 @@ TARGET_FARM = {"stocks": ["backlog", "rendering"], "loops": ["dispatcher"], "sig
 
 CASES: dict[str, Case] = {
     "farm": Case("farm", "farm", speed=10.0, minutes=20.0, targets=TARGET_FARM),
-    "aws": Case("aws", "aws", speed=1.0, minutes=20.0,
+    "aws": Case("aws", "aws", speed=1.0, minutes=20.0, recipe="loops-act",
                 targets={"stocks": [], "loops": ["replicaset", "hpa"], "sign": True, "setpoint_tol": None,
                          "lag_factor": 2.0, "within_min": None}),
+    "aws-two-spike": Case("aws-two-spike", "aws", speed=1.0, minutes=20.0, recipe="two-spike",
+                          targets={"stocks": [], "loops": ["replicaset", "hpa"], "sign": True, "setpoint_tol": None,
+                                   "lag_factor": 2.0, "within_min": None}),
 }
 for _d in DYN_CASES:
     CASES[f"dyn-{_d}"] = Case(f"dyn-{_d}", "dyn", speed=60.0, minutes=20.0, dyn=_d,

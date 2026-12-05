@@ -27,8 +27,13 @@ blurred.
 Last, the bench's own matcher (``e2escore.match_loops_by_behaviour``) is asked which true loop a correctly written
 ReplicaSet loop would be scored as, at the lags it could say.
 
-    python3 awsrec.py 240 > runs/aws-batch240.jsonl     # the bench's batch recording (once)
-    uv run python oracle.py runs/aws-batch240.jsonl [--json OUT]
+    python3 awsrec.py 240 --recipe two-spike > runs/aws-batch240.jsonl   # rounds 1 to 10's recording
+    python3 awsrec.py 120 > runs/aws-loops-act120.jsonl                   # round 10E's (the bench's aws case)
+    uv run python oracle.py runs/aws-loops-act120.jsonl [--json OUT]
+
+Round 10E added the other six loops (``others``): no stage of the pipeline reads them yet, so how their decisions are
+read is the oracle's own choice, two ways each where it matters (a decision a minute, pooled; and object by object,
+each object's own records), said in ``others``'s docstring.
 """
 
 from __future__ import annotations
@@ -284,6 +289,209 @@ def decisions(w: dict) -> dict:
     return out
 
 
+
+# ---- the other six loops (round 10E): each a decision a minute while it is engaged
+
+def others(path: Path, t0: float) -> dict:
+    """The six loops the two-spike recording never shows acting, each read off the recording as a decision a minute:
+    the minutes the controller is engaged (what it senses is off its setpoint, or it acts), the level it read then
+    (at the truth's lag before the minute, where ``loops.yaml`` gives one) and what it did in the minute. The event
+    loops act once per thing sensed (one restart a crash, one replacement a failed instance), so a decision a minute
+    with the level it read is what gives a fit anything to explain.
+
+    - rolling-update, a Deployment a minute while it rolls out (``cd.rollout`` Progressing to Complete or Aborted):
+      its ready pods over its spec.replicas at the minute's start (the Deployment's own record: what it may take
+      down), against the replicas it scaled the old ReplicaSets down by in the minute;
+    - kubelet-restart, the pods pooled: containers down (OOMKilled, not started again) at the minute's start or
+      killed in it, against restarts (Started after a kill) in it;
+    - asg-replacement: failed instances (their node NotReady after Ready, not yet removed) now and 480, 690 and 900 s
+      before (its lag is 8 to 15 minutes), against the Auto Scaling group's TerminateInstances in the minute;
+    - taint-eviction: pods on a failed node, not yet marked for deletion, now and 300 s before (its lag), against the
+      TaintManagerEvictions in the minute;
+    - canary-rollback, web and checkout a minute while a pipeline rollout runs: the 5xx share of the service's target
+      group that minute, against a canary rollback queued in it (1 or 0: the check runs at the minute's end);
+    - incident-response, a minute while an incident is open (opened to mitigated): the critical alerts firing, against
+      the responder's actions on the world in it (a rollback, an HPA's maximum raised)."""
+    evs = []
+    for x in Path(path).read_text().splitlines():
+        if not x.strip():
+            continue
+        e = json.loads(x)
+        if e["event"] in ("lb.access", "k8s.metrics", "helpdesk.webhook", "helpdesk.views", "load.minute",
+                          "app.metrics", "lb.target"):
+            continue
+        e["w"] = world_time(e) - t0
+        evs.append(e)
+    evs.sort(key=lambda e: (e["w"], e["at"]))
+    base = t0 % 60                   # (the minutes the world's own: its records' minutes are on the clock's)
+    M = lambda t: int((t + base) // 60)                              # noqa: E731
+    sets = {k: {} for k in ("rs_old_spec", "roll_dn", "down_start", "killed", "restart", "fail", "asg", "taint",
+                            "evict", "canary_min", "share", "canary_rb", "inc_min", "crit", "inc_act")}
+    rollout: dict = {}               # svc -> {"rs": new RS, "pipeline": bool} while it rolls out
+    dep: dict = {}                   # svc -> (readyReplicas, spec.replicas), its Deployment's last record
+    down: set = set()                # pods whose container is down
+    node_state: dict = {}            # node -> Ready | NotReady
+    failed: dict = {}                # node -> since (a failed node not yet removed)
+    pod_node: dict = {}              # pod -> node, for pods not marked for deletion
+    firing: dict = {}                # alert fingerprint -> critical?
+    open_inc: set = set()
+    pod_recs, node_recs = [], []     # (t, pod, down) and (t, node, failed, pods on it): each object's own records
+    restarts: dict = {}              # pod -> the times its container was started again after a kill
+    evicted: dict = {}               # node -> the times its pods were marked for deletion by the taint manager
+    gone: dict = {}                  # failed node -> when it was removed (the Auto Scaling group's replacement)
+    level_series = {"failed": Step(), "on_failed": Step(), "down": Step(), "crit": Step()}
+
+    def bump(k, m, v=1.0):
+        sets[k][m] = sets[k].get(m, 0.0) + v
+
+    def refresh(t):
+        level_series["failed"].set(t, len(failed))
+        level_series["on_failed"].set(t, sum(1 for n in pod_node.values() if n in failed))
+        level_series["down"].set(t, len(down))
+        level_series["crit"].set(t, sum(1 for c in firing.values() if c))
+
+    for e in evs:
+        t, d, ev = e["w"], e.get("data") or {}, e["event"]
+        m = M(t)
+        if ev == "k8s.watch":
+            o = d.get("object") or {}
+            kind, typ, md = o.get("kind"), d.get("type"), o.get("metadata") or {}
+            if kind == "Pod":
+                name = md.get("name")
+                node = (o.get("spec") or {}).get("nodeName")
+                if typ == "DELETED" or md.get("deletionTimestamp"):
+                    pod_node.pop(name, None)
+                    down.discard(name)
+                elif node:
+                    pod_node[name] = node
+                if typ != "DELETED":
+                    st = json.dumps(((o.get("status") or {}).get("containerStatuses") or [{}])[0].get("state"))
+                    pod_recs.append((t, name, 1.0 if ("OOMKilled" in st or "CrashLoopBackOff" in st) else 0.0))
+            elif kind == "Deployment" and typ != "DELETED":
+                dep[md.get("name")] = (float((o.get("status") or {}).get("readyReplicas") or 0),
+                                       float((o.get("spec") or {}).get("replicas") or 0))
+            elif kind == "Node":
+                name = md.get("name")
+                ready = any(c.get("type") == "Ready" and c.get("status") == "True"
+                            for c in (o.get("status") or {}).get("conditions") or [])
+                if typ == "DELETED":
+                    if name in failed:
+                        gone[name] = t
+                    failed.pop(name, None)
+                    node_state.pop(name, None)
+                else:
+                    if not ready and node_state.get(name) == "Ready":
+                        failed[name] = t
+                    node_state[name] = "Ready" if ready else "NotReady"
+                    node_recs.append((t, name, name in failed,
+                                      float(sum(1 for n in pod_node.values() if n == name))))
+            elif kind == "Event":
+                reason = o.get("reason")
+                inv = o.get("involvedObject") or {}
+                if reason == "OOMKilled":
+                    down.add(inv.get("name"))
+                    bump("killed", m)
+                elif reason == "Started" and inv.get("name") in down:
+                    down.discard(inv.get("name"))
+                    bump("restart", m)
+                    restarts.setdefault(inv.get("name"), []).append(t)
+                elif reason == "TaintManagerEviction":
+                    bump("taint", m)
+                    if inv.get("name") in pod_node:
+                        evicted.setdefault(pod_node[inv.get("name")], []).append(t)
+                    pod_node.pop(inv.get("name"), None)
+                elif reason == "ScalingReplicaSet":
+                    mm = re.search(r"Scaled (up|down) replica set (\S+) from (\d+) to (\d+)", o.get("message") or "")
+                    svc = inv.get("name")
+                    if mm and svc in rollout and mm.group(2) != rollout[svc]["rs"] and mm.group(1) == "down":
+                        bump("roll_dn", (svc, m), float(mm.group(3)) - float(mm.group(4)))
+        elif ev == "aws.eventbridge":
+            det = d.get("detail") or {}
+            if det.get("eventName") == "TerminateInstances" and \
+                    "AutoScaling" in str((det.get("userIdentity") or {}).get("arn")):
+                bump("asg", m)
+        elif ev == "cd.rollout":
+            svc = d.get("service")
+            if d.get("phase") == "Progressing":
+                rollout[svc] = {"rs": d.get("replicaSet"), "pipeline": d.get("trigger") == "pipeline", "from": m}
+            else:
+                rollout.pop(svc, None)
+        elif ev == "ci.run":
+            if d.get("kind") == "rollback" and d.get("trigger") == "canary" and d.get("status") == "queued":
+                bump("canary_rb", (d.get("pipeline", "").replace("shop-", ""), m))
+        elif ev == "lb.metrics":
+            svc = str(d.get("targetGroup") or "").split("-")[2:3]
+            if svc and d.get("RequestCount"):
+                sets["share"][(svc[0], m)] = (d.get("HTTPCode_Target_5XX_Count", 0) +
+                                              d.get("HTTPCode_ELB_5XX_Count", 0)) / d["RequestCount"]
+        elif ev == "alerts.webhook":
+            for a in d.get("alerts") or []:
+                fp = a.get("fingerprint")
+                if a.get("status") == "firing":
+                    firing[fp] = (a.get("labels") or {}).get("severity") == "critical"
+                else:
+                    firing.pop(fp, None)
+        elif ev == "incident.update":
+            act = d.get("action")
+            if act == "opened":
+                open_inc.add(d.get("id"))
+            elif act in ("mitigated", "resolved"):
+                open_inc.discard(d.get("id"))
+            elif act == "identified" and re.search(r"^rollback of|maximum raised", str(d.get("summary") or "")):
+                bump("inc_act", m)
+        # the minutes each controller is engaged in, as they happen
+        for svc, r in rollout.items():
+            if svc in dep:
+                sets["rs_old_spec"].setdefault((svc, m), dep[svc][0] - dep[svc][1])
+            if r["pipeline"] and svc in ("web", "checkout"):
+                sets["canary_min"][(svc, m)] = True
+        if open_inc:
+            sets["inc_min"][m] = True
+        refresh(t)
+    end = M(max(e["w"] for e in evs))
+    lv = level_series
+    out = {}
+    out["rolling-update (ready - replicas, a Deployment a minute)"] = [
+        (m + 1 - base / 60, x, None, sets["roll_dn"].get((svc, m), 0.0)) for (svc, m), x in sorted(sets["rs_old_spec"].items(),
+                                                                                         key=lambda k: k[0][1])]
+    ku = []
+    for m in range(end + 1):
+        x = lv["down"].at(m * 60 - base - TIE) + sets["killed"].get(m, 0.0)
+        y = sets["restart"].get(m, 0.0)
+        if x or y:
+            ku.append((m + 1 - base / 60, x, None, y))
+    out["kubelet-restart (containers down, pooled)"] = ku
+    for name, key, act, lag in (("asg-replacement (failed instances, now)", "failed", "asg", 0),
+                                *[(f"asg-replacement (failed instances, {s} s before)", "failed", "asg", s)
+                                  for s in (480, 690, 900)],
+                                ("taint-eviction (pods on a failed node, now)", "on_failed", "taint", 0),
+                                ("taint-eviction (pods on a failed node, 300 s before)", "on_failed", "taint", 300)):
+        ds = []
+        for m in range(end + 1):
+            x = lv[key].at(m * 60 - base - lag - TIE)
+            y = sets[act].get(m, 0.0)
+            if x or y:
+                ds.append((m + 1 - base / 60, x, None, y))
+        out[name] = ds
+    # ... and the event loops object by object, each object's own records its decisions: a Pod's records against its
+    # restarts within the kubelet's longest back-off (302 s); a Node's against its pods the taint manager marks within
+    # 300 s (and 30 more), and against its removal (the group's replacement) within 15 minutes (and 30 s more)
+    def within(ts, t, w):
+        return float(sum(1 for x in ts or () if t < x <= t + w))
+    out["kubelet-restart, object by object (a Pod's records: down)"] = [
+        (t / 60, x, None, within(restarts.get(n), t, 307.0)) for t, n, x in pod_recs]
+    out["taint-eviction, object by object (a Node's records: its pods, if failed)"] = [
+        (t / 60, k if f else 0.0, None, within(evicted.get(n), t, 330.0)) for t, n, f, k in node_recs]
+    out["asg-replacement, object by object (a Node's records: failed)"] = [
+        (t / 60, 1.0 if f else 0.0, None, within([gone[n]] if n in gone else [], t, 930.0)) for t, n, f, k in node_recs]
+    out["canary-rollback (5xx share, web and checkout rolling out)"] = [
+        (m + 1 - base / 60, sets["share"].get((svc, m), 0.0), None, sets["canary_rb"].get((svc, m), 0.0))
+        for (svc, m) in sorted(sets["canary_min"], key=lambda k: k[1])]
+    out["incident-response (critical alerts firing)"] = [
+        (m + 1 - base / 60, lv["crit"].at(m * 60 - base - TIE), None, sets["inc_act"].get(m, 0.0)) for m in sorted(sets["inc_min"])]
+    return out
+
+
 def found(ds: list, T: float) -> dict | None:
     """The structure pass at minute ``T``: the decisions up to its cut, fitted out of sample as dyninfer fits them."""
     cut = (1 - HOLD_OUT) * T
@@ -469,6 +677,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     w = replay(Path(a.recording))
     ds = decisions(w)
+    ds.update(others(Path(a.recording), w["t0"]))
     out: dict = {"loops": {}, "silent": silent_counts(Path(a.recording))}
     print(f"recording: {w['end'] / 60:.1f} minutes")
     print("\nthe controllers' records, by 120 and 240 minutes:")
@@ -507,7 +716,7 @@ def main(argv=None) -> int:
     print("\nthe ReplicaSet controller's passes by 120, by Deployment:", by_app)
     print("its passes' minutes:", [round(p_["t"] / 60, 1) for p_ in rs if p_["t"] <= 14400])
     for k, (shows, why) in SILENT.items():
-        print(f"\n== {k}: {shows}: {out['silent'][k][0]} by 120, {out['silent'][k][1]} by 240 ({why})")
+        print(f"\n== {k}: {shows}: {out['silent'][k][0]} by 120, {out['silent'][k][1]} by 240 (in the two-spike recording: {why})")
     sys.path.insert(0, str(HERE.parent))
     import e2escore
     import truth

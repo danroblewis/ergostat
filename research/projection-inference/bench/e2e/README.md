@@ -84,6 +84,7 @@ structure items turned down or unexpressed and why), `coverage` (the curve over 
 | `farm` | examples/modelling3-farm (`farm_stream.py`), 10x | its `truth.json` (states and laws), laid on the run's own record | both stocks and the dispatcher's loop written; its sign right, setpoint within 2, lag within x2 |
 | `dyn-workqueue`, `dyn-autoscale`, `dyn-inventory`, `dyn-accounts`, `dyn-fulfil`, `dyn-farm`, `dyn-lagged` | the dyngen case (`dynstream.py`, one daemon a source), 60x | its `dynamics.json`, laid on the run's own record event by event | every stock (not dormant) and every loop written, signs right, lags within x2 |
 | `aws` | examples/aws-sim's ten streams (speed 1) | `loops.yaml` (9 controllers; no stock series) | the ReplicaSet's and the HPA's loops written (phase A of the handover) |
+| `aws-two-spike` | the same; its replay's recording `awsrec.py --recipe two-spike` (rounds 1 to 10's; `aws` replays `loops-act` since round 10E) | the same | the same |
 
 A truth's times are in the case's own seconds; the run's `--speed` scales them to the record's.
 
@@ -799,3 +800,89 @@ What's next:
 3. A drifting projection drafted again in place should take the inferred stocks on it with it (they are modelling's
    own, drafted again on the new states), as a new version's do; then `S` gives the instance projection its
    terminations and the cluster autoscaler a valve for its scale-down.
+
+## Round 10E: a recording where the loops act (2026-12-05, main at 3989f9ff8, offline and one replay)
+
+Round 10B found the two-spike recording cannot carry the aws target: six of the nine true loops never act in it, and
+the HPA and the cluster autoscaler act too seldom for the judge (8 decisions by the fit's cut, 12 after). The `aws`
+case now replays a recording in which every loop acts: `awsrec.py`'s recipe `loops-act` (the default), seeded and
+made from aws-sim's own scenarios, nothing edited by hand. The old recording is the recipe `two-spike` and the case
+`aws-two-spike` (byte for byte the old `aws-batch240.jsonl`), so earlier rounds stay comparable. Recordings are made
+when a run starts, as before; none is committed (120 minutes of `loops-act` is 96 MB, 3 to 6 s to make).
+
+```sh
+python3 awsrec.py 120 > runs/aws-loops-act120.jsonl          # the bench's aws recording (seed 10)
+python3 awsrec.py 240 --recipe two-spike > runs/aws-batch240.jsonl
+uv run python oracle.py runs/aws-loops-act120.jsonl
+uv run python e2e.py run aws --replay --minutes 120          # loops-act
+uv run python e2e.py run aws-two-spike --replay --minutes 120  # the recording of rounds 1 to 10
+```
+
+**The scenario** (`RECIPES["loops-act"]`, world seed 10): Monday 2026-11-23 from 13:00 UTC (the working day, so the
+pipeline's own deploys run, and the load climbs to its 15:00 peak), with
+
+- a threefold traffic spike of 30 to 60 minutes every 15 minutes, on a different pair of services each time;
+- a bad version every 5 minutes, web and checkout in turn: each rolls out, its canary check sees errors over 5% and the
+  pipeline rolls it back (23 canary rollbacks by 120, 49 rollouts ended);
+- versions of the api and search that leak memory, shipped again each hour (the on-call rolls a leaking version back
+  in an incident): 124 OOMKills by 120, each restarted by the kubelet;
+- a node failing every 5 minutes: the taint manager evicts its pods after 300 s (78 by 120), the Auto Scaling group
+  replaces it 8 to 15 minutes on (27 instances terminated by 120), and the cluster autoscaler launches nodes for the
+  pods left waiting (40 launched);
+- the pod-loss workers, as before. 48 pages by 120 (20 high urgency), two incidents declared, three acts by the
+  on-call (a rollback, two HPA maxima raised).
+
+**The oracle, extended.** `oracle.py` now reads the six other loops too (`others`). No stage of the pipeline reads
+them yet, so how their decisions are read is the oracle's choice, two ways where it matters: a decision a minute
+while the controller is engaged (pooled), and object by object (each Pod's or Node's own records, the action its
+restarts, evictions or removal within the loop's lag). The rules applied are unchanged (`loops.oos2`, `loopjudge`).
+
+| loop | two-spike: knowable by (rules as written) | decisions by 120 (acting) | loops-act: knowable by | decisions by 120 (acting) |
+|---|---|---:|---|---:|
+| replicaset | 47.2 each record; 66.2 its ReplicaSet records | 92 (92); 32 (32) | **6.2** each record; **25.2** its ReplicaSet records | 883 (828); 305 (272) |
+| hpa | not by 120 (found 87) | 476 minutes (32) | **23.2** (cpu) | 474 (71) |
+| cluster-autoscaler | not by 120 (12 decisions) | 12 (12) | **81.0** | 47 (47) |
+| rolling-update | never: no deploy | 0 | **50.0** (ready − replicas, a Deployment a minute) | 187 (68) |
+| kubelet-restart | never: no leak | 0 | **98.0** pooled a minute; **52.5** object by object | 39 (36); 3087 records (127) |
+| asg-replacement | never: no node failure | 0 | **70.0** pooled a minute (level now); **12.5** object by object | 117 (20); 107 (31) |
+| taint-eviction | never: no node failure | 0 | **53.0** pooled a minute (level 300 s before); **11.4** object by object | 113 (20); 107 (17) |
+| canary-rollback | never: no deploy | 0 | **62.0** (5xx share, a minute of a pipeline rollout) | 77 (23) |
+| incident-response | never: one page, nothing done | 0 | **never**: 2 acting minutes in 87 of incidents open | 87 (2) |
+
+Eight of the nine loops are knowable by 120 minutes under the judge's rules as written, against one before.
+
+**What could not be made to act.**
+
+- **incident-response** cannot reach 20 decisions in 120 minutes however the scenario is set. The on-call acts once
+  an incident (a rollback, or an HPA's maximum raised: 3 acts in 2 incidents here), and incidents serialise: a page
+  while one is open is linked to it, and a new one opens only after the open one's services have been healthy five
+  minutes running. The shortest cycle is about 15 minutes (the alert's 3 minutes, an ack of 1 to 6, a declaration 2
+  to 8 later, the act 4 to 15 later, then 5 healthy minutes), typically 30 or more, so 8 acts by 120 is the ceiling
+  and 4 the likely number. And the busier the world (for every other loop), the longer an incident stays open: here
+  the second, opened at 48.6, is still open at 120.
+- **The pooled, minute-by-minute readings of the event loops depend on the seed.** On seeds 11 and 12 (same recipe)
+  each loop still acts as often (20 to 23 ASG replacements, 20 to 23 eviction minutes, 62 to 127 restarts, 21 to 22
+  canary rollbacks by 120), and the object-by-object readings stay knowable (asg and taint at 11.6 to 12.7, kubelet at
+  22.6 to 95.3), but the pooled ones do not always: rolling-update, taint 300 s before and canary on seed 11, and
+  rolling-update, kubelet, asg and taint on seed 12, are not knowable by 120. A delay of 300 s or 8 to 15 minutes, with
+  a node failing every 5, leaves a minute's level a poor predictor of a minute's action. Seed 10 is the bench's.
+- **The busy world costs the pooled ReplicaSet readings**: on one level summed over the Deployments (the setpoint
+  handed or not) it no longer passes by 120; object by object it passes at 6.2.
+
+**Baseline: main at 3989f9ff8 on the new recording** (replay, AI off, 120 minutes, the host, its own home and
+VictoriaMetrics):
+
+| run | case | min | proj | loops R | t stock | t loop found, prop, judged | made, acc, refused, failed | unexpl end | wall | cpu s/sim h | pass |
+|---|---|---:|---:|---:|---:|---|---|---:|---:|---:|---|
+| aws-base-loopsact | aws (loops-act) | 120 | 32 | 0/9 | 17.1 | 27, 89, 95.2 | 157, 43, 97, 22 | 0.042 | 8473 s | 4249 | fail |
+
+For scale, round 8's aws-base1 on the two-spike recording: 0/9, its loop proposed at 95, 2201 s wall, 1135 CPU s a
+simulated hour. The new recording has five times the events by 120 (117 thousand against 22 thousand; 37 thousand
+against 10 thousand without the access log), and the replay costs 3.7 times the CPU a simulated hour.
+
+What the baseline did: neither target loop (replicaset, hpa) was found ("no loop structure on its sensor or
+decisions"). The one loop proposed (at 89) is scored as asg-replacement by the bench's matcher (by behaviour: round
+10B's caveat, the matcher compares event type, period and lag) and failed its judge at 95.2 (skill -112.68 on 49
+held-out decisions). incident-response is found at 27 but unexpressed: "it acts through no flow the projections hold".
+The oracle's minutes are what the decisions allow; today's stages (stocks, setpoints, the judge on the error, round
+10B's list) are what stand between them and a written loop.
