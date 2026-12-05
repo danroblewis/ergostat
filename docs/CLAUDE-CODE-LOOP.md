@@ -131,11 +131,28 @@ start on them (`on:`), no AI:
 - `kb` (a program): on a fix, writes a knowledge-base record from the session's objects (the test it ran, the files it
   fixed, its phases): `kb/<session>`.
 
+## What modelling2 infers from the same events (a spike, 2026-12-05)
+
+The example run with none of its object projections declared and `uses: {modelling: {use: modelling2, with:
+{accept: all}}}`, for about ten minutes: modelling2 wrote three projections, all from the labelled events alone:
+
+- `item`, keyed by the event's item, states **verified → committed → pushed** from `file.verified`, `file.committed`,
+  `file.pushed`: the tail of the declared file lifecycle, found without being told;
+- `session-2` and `session-3`, keyed by `data.session` and stateless: every object event of one session (its file
+  reads and edits, its test runs, its commits; and the hooks' `process.*` events) gathered under the session that
+  holds them. That is the lease seen from the other side: the objects grouped by their holder.
+
+It did not find the first half of the file lifecycle (read, edited, failing) as states, nor the process's phases (the
+phase is a field of `process.moved`, not an event type). So the declared projections stay declared (invariant 11),
+and the inferred `item` agrees with them where it reaches. One thing to fix in modelling2 found on the way: a model
+whose `projections:` is an empty map (`projections: {}`) gets a second `projections:` key from the writer, and every
+change it drafts is refused as not compiling.
+
 ## Not yet
 
 - Limits read live from goals: the limits are the model's parameters, written into the hooks at install time;
   changing them means installing again.
-- Projection inference: the states are declared; modelling2/3 drafting the `file` and `process` projections from the
-  raw labelled events is the next step.
+- Projection inference: the states are declared; modelling2 infers part of them (above). Labelling the phase as an
+  event type of its own (`process.entered-fix`, ...) would let it infer the process's states too.
 - Re-engaging a session that has ended (not just stopped): a new `claude --resume` with the reason, as a block, would
   be a valve on the world and was not built.

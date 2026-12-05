@@ -254,3 +254,15 @@ def test_the_example_passes_check_and_its_panels_answer_and_its_projections_fold
     assert "file/cc-9a7e0003/src/importer.py" in rows["Files held"] and "abandoned" in rows["Files held"]
     assert "file/cc-600d0001/src/export.py" in rows["Files held"]
     assert "commit/1a2b3c4" in rows["Commits"]
+
+
+def test_the_pre_hook_refuses_past_calls_per_turn_and_a_new_prompt_starts_the_count_again(tmp_path):
+    proj = _project(tmp_path, **{"calls-per-turn": 3, "orient-calls": 100})
+    c = session.Claude("0e0e0008-0000-0000-0000-000000000008", proj, tmp_path / "hooked", 0.0)
+    c.s.prompt("look around")
+    c.flush()
+    assert [c.read(f"a{k}.py") for k in range(4)] == [True, True, True, False]
+    assert "This would be tool call 4 since the owner's last message; the limit is 3" in c.refused
+    c.s.prompt("and again")
+    c.flush()
+    assert c.read("b.py") is True
