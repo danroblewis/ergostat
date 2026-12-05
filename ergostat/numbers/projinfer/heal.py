@@ -57,6 +57,9 @@ SETTLE = 2            # windows back at the level before a drifting projection i
 COOLDOWN = 3          # windows after a repair before the same projection is repaired again
 BASELINE = 2          # windows before the level is set
 LEAST = 5             # events of a window a decision needs
+STATE_REFUSED = re.compile(r"""["']([^"']+)["'] is not (?:one of )?its states|state '([^']+)'""")   # (the fold's
+                      # refusal of a state value the projection does not have, its value quoted either way: the fold
+                      # writes it as JSON, "shutting-down"; the value read by its first group or its second)
 KEEP = 20_000         # its objects' keys kept (the newest)
 VALUES = 2_000        # values kept of each field it reads, when written
 ORPHAN_FIELD = 0.9    # orphans of a family naming its objects under one field, at least
@@ -232,8 +235,13 @@ def health(body: dict, kind, evs: list[dict], ref: dict, known: set, memo: dict 
                 orphans[fam][p] += 1
     nor = sum(on.values())
     orphan = nor / (nor + len(keyed)) if nor + len(keyed) >= LEAST else None
+    unsaid = moved = 0                                # (a state its objects now reach that it does not have)
+    for it in items.values():
+        moved += len(it.moves)
+        unsaid += sum(1 for r in it.refused if STATE_REFUSED.search(str(r.get("why") or "")))
+    states = unsaid / (unsaid + moved) if unsaid + moved >= LEAST else None
     parts = {"fitness": fitness, "coverage": min(cov.values()) if cov else None, "orphans": orphan,
-             "midlife": midlife}
+             "midlife": midlife, "states": states}
     score = 1.0
     if fitness is not None and readn >= LEAST:
         score *= fitness
@@ -243,6 +251,8 @@ def health(body: dict, kind, evs: list[dict], ref: dict, known: set, memo: dict 
         score *= 1 - orphan
     if midlife is not None:
         score *= 1 - midlife
+    if states is not None:
+        score *= 1 - states
     return {"score": round(score, 4), "parts": {k: (None if v is None else round(v, 4)) for k, v in parts.items()},
             "read": readn, "keyed": len(keyed), "objects": len(items), "new": len(new),
             "orphans_by": {f"{s}\x1f{t}": {"n": on[(s, t)], "fields": dict(c)} for (s, t), c in orphans.items()},
@@ -688,7 +698,7 @@ def new_states(body: dict, kind, h: dict) -> dict | None:
     seen = Counter()
     for it in (h.get("_items") or {}).values():
         for r in it.refused:
-            m = re.search(r"'([^']+)' is not (?:one of )?its states|state '([^']+)'", str(r.get("why") or ""))
+            m = STATE_REFUSED.search(str(r.get("why") or ""))
             if m:
                 seen[m.group(1) or m.group(2)] += 1
         for m_ in it.moves:

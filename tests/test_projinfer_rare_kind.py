@@ -266,3 +266,42 @@ def test_a_rare_kind_whose_change_the_model_superseded_is_proposed_again(tmp_pat
     assert x["healing"]["change"] is None and x["healing"]["refused"] == "superseded"
     assert x["kin_tried"] == {"ci\x1faudit.note": 3}          # (its family free to be proposed again at once)
     assert m2._follow(p, x, {}, pr.stored(p), {"healed": 0}) is False
+
+
+INSTANCE = textwrap.dedent("""\
+        description: instances
+        query: (source == 'ec2' and type == 'state.change')
+        key: instance
+        fields:
+          instance: null
+          state:
+            values: [pending, running]
+        events:
+          change: {when: source == 'ec2' and type == 'state.change', instance: data.instance, state: data.state}
+        """)
+
+
+def test_a_state_its_objects_reach_later_that_it_does_not_have_is_a_drift_and_added(tmp_path):
+    """aws-sim (2026-12-05): the instance projection was written at 21 minutes, while its instances had only been
+    pending and running; from 55 they were shut down and terminated, and the fold refused each such move (its state
+    is not one of the projection's), so the terminated stayed running and nothing drifted. A state value refused is
+    now part of the projection's score, and the healer adds the new states (the refusal read as the fold writes it)."""
+    p = _project(tmp_path)
+    comp = _comp(p, "instance")
+    kind = comp(INSTANCE)
+    assert kind is not None
+    def evs(n: int, end: bool) -> list[dict]:
+        out = []
+        for i in range(n):
+            for k, s in enumerate(["pending", "running"] + (["shutting-down", "terminated"] if end else [])):
+                out.append({"id": f"{end}{i}-{k}", "time": 1.7e9 + 100 * i + 10 * k, "source": "ec2",
+                            "type": "state.change", "data": {"instance": f"i-{end}{i}", "state": s}})
+        return out
+    before = hl.health(hl.body_of(INSTANCE), kind, evs(8, False), {}, set())
+    assert before["parts"]["states"] == 0 and before["score"] == 1.0
+    after = hl.health(hl.body_of(INSTANCE), kind, evs(8, True), {}, set())
+    assert after["parts"]["states"] == 0.5 and after["score"] == 0.5, after["parts"]
+    r = hl.new_states(hl.body_of(INSTANCE), kind, after)
+    assert r is not None and "shutting-down" in r["why"] and "terminated" in r["why"], r
+    fixed = comp(r["text"])
+    assert hl.health(hl.body_of(r["text"]), fixed, evs(8, True), {}, set())["score"] == 1.0

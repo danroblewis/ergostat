@@ -743,3 +743,59 @@ that reads the error), hpa (not knowable by 120; 92 only with E, and then only t
 Caveat: the oracle reads the world on its own clock (`data.time`); the recording delays each event 0 to 10 s, so the
 pipeline sees each pass a little blurred (the judge's window is 10 s). The minutes above are what the decisions allow,
 not a run.
+
+## After (2026-12-05, round 10C, the host, replays): the eight loops other than the ReplicaSet's
+
+Experiment C of round 10: get any one of aws-sim's true loops other than the ReplicaSet's written by 120 minutes.
+Before is github main at 475db0ff5 (round 9's `aws-F1`, `aws-F2`). The recording is the batch recording
+(`aws-batch240.jsonl`), AI off, each run with its own home and VictoriaMetrics.
+
+**What acts in the first 120 minutes** (the recording read directly, minutes from its first event), and how far
+modelling3 got on each (aws-F1's record and end state; stage 1 run offline on it at 60, 90 and 120 minutes):
+
+| loop | acts by 120 | how far it got |
+|---|---|---|
+| hpa | yes: 510 HPA records (4 a minute), 32 SuccessfulRescale | never a controller: its records are taken by the `deployment` projection's catch-all `other` and by the search's `pod-5-1-and-pod-5-2` (every `k8s.watch`). Given a family of their own (offline oracle) they still give no loop: their period reads 1 s (four HPAs a pass), no valve follows them within the window, and its desiredReplicas interleaves four objects. What it senses (CPU, a reading of load per pod) is no stock the model has |
+| cluster-autoscaler | yes: 10 RunInstances (32.8 to 41, 110.9), 10 TerminateInstances (55.7 to 75.5) | its records (`ec2-feed/aws.eventbridge`, the CloudTrail calls) are a controller with a valve, `instance:(new)->pending` (linked 0.75), but no sensor fits (one scale-up, in the first half of the fit only). The search found it once (aws-F1 at 95, on `pod-5-1-and-pod-5-2-k8s-watch`), unexpressed. The judge needs 12 of its records after the change: it writes 3 after minute 61, so it cannot be written by 120 wherever it is proposed |
+| rolling-update | no rollout in 240 minutes (the 32 ScalingReplicaSet are the HPA's rescales passed on) | nothing to find |
+| kubelet-restart | no OOMKilled in 240 minutes | nothing to find |
+| asg-replacement | no instance fails in 240 minutes | nothing to find |
+| taint-eviction | no node NotReady in 240 minutes (only new nodes before Ready) | nothing to find |
+| canary-rollback | no `ci.run` or `cd.rollout` in the recording | nothing to find |
+| incident-response | first alert and page at 156 minutes | nothing to find by 120 |
+
+So by 120 minutes on this recording at most three true loops act (replicaset, hpa, cluster-autoscaler), and of the
+other eight only the HPA writes enough records for the judge. No change to the loop finder alone gets one written: the
+HPA needs its records told from a catch-all projection's, a period read from its passes, its decision per object, and
+a sensor the model can say (a reading); the cluster autoscaler needs more of its records than the recording has.
+
+**A gap found on the way** (tried, `S`, not pushed): the `instance` projection is written at 21 minutes with the
+states it had seen (pending, running); from 55 its instances are shut down and terminated, the fold refuses each such
+move (`state: "shutting-down" is not one of its states`), and a terminated instance stays running in its stock. The
+healer's new-state repair never matched the refusal (it looked for the value in single quotes; the fold writes it as
+JSON), and a refused state was no part of the projection's score. `S` counts refused state values in the score and
+reads the refusal either way. In the replays it changes nothing by 120: `instance` drifts at 52 to 53 on the fixed bars
+(it keys 67% of what it reads: the CloudTrail calls in its family name no instance-id) and is drafted again in place,
+and every redraft is turned away because the inferred stocks `instance-pending` and `instance-running` sense states the
+redraft (states by kind of event) does not have.
+
+| run | code | loops R | t loop prop / judged / wr | made | refused | failed | wall | cpu s/sim h | pass |
+|---|---|---:|---|---:|---:|---:|---:|---:|---|
+| aws-F1, F2 (round 9) | main | 0/9 | - / - / - | 51, 50 | 18, 18 | 3, 2 | 1916, 1891 s | 982, 968 | fail |
+| aws-S1, S2 | S | 0/9 | - / - / - | 50, 51 | 18, 18 | 2, 3 | 1925, 1938 s | 970, 982 | fail |
+| farm-S | S | 1/1, written at 39.1 | 17 / 39.1 / 39.1 | 5 | 0 | 0 | - | 90.9 | PASS |
+| wq-S | S | 1/1 (lag x1.61), written at 931 | 759 / 931 / 931 | 10 | 0 | 0 | - | 59.1 | PASS |
+
+The S runs repeat round 9's two trajectories row for row. dynbench (dyn-tuning) line for line the same; the search on
+dyn-tuning the same scores; modelling2 on tuning the same.
+
+What's next:
+
+1. A recording in which the other loops act within the window (being built: experiment 10E). On this one the
+   120-minute target for any loop but the ReplicaSet's and the HPA's cannot be met.
+2. The HPA as a controller: an object's records that a projection takes only as a catch-all (no stocks of it) may be
+   a controller's; its period from its passes in the fit; its decision summed over its objects, as a handed value is;
+   and a reading (an auxiliary) as a loop's sensor, which modelling3 cannot say yet.
+3. A drifting projection drafted again in place should take the inferred stocks on it with it (they are modelling's
+   own, drafted again on the new states), as a new version's do; then `S` gives the instance projection its
+   terminations and the cluster autoscaler a valve for its scale-down.
