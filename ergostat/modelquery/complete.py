@@ -297,6 +297,7 @@ def _steps_for(held: str | None, model) -> list[dict]:
         out += [_opt(s, f"one {s} and its submodel", "parts") for s in SINGULAR]
         out += [_opt(s, "select parts", "select") for s in ("keep", "around", "connecting", "path", "about", "drop",
                                                            "fold", "open")]
+        out += [_opt("focus on", "what matters around (a sub-query): its loops, what feeds it, its goals", "select")]
         out += [_opt("loops through", "every loop through these parts", "select"), _opt("in", "in (a sub-query)",
                                                                                          "select")]
         out += [_opt(s, "the slice's window", "time") for s in TIME] + [_opt("as of", "read as it was then", "time")]
@@ -492,8 +493,10 @@ def suggest(model, before: str, values: dict | None = None) -> dict:
     if last.kind == "word" and last.text in ("along", "edges") or (last.kind == "sym" and last.text == "," and any(
             t.text in ("along", "edges") for t in seg)):
         return {"from": at, "options": [_opt(e, "an edge kind") for e in EDGE_KINDS], "held": held}
-    if first in ("keep", "around", "connecting", "path") and (len(seg) == 1 or last.kind == "sym" and last.text == ","
-                                                              or last.kind == "word" and last.text == "to"):
+    if first == "focus" and len(seg) == 1:
+        return {"from": at, "options": [_opt("on", "focus on (a sub-query), or on parts")], "held": held}
+    if first in ("keep", "around", "connecting", "path", "focus") and (
+            len(seg) == 1 or last.kind == "sym" and last.text == "," or last.kind == "word" and last.text in ("to", "on")):
         parts = slice_parts(model, pipe_text, values) if pipe_text and not member else None
         g = graph_of(model)
         return {"from": at, "options": [_opt(x, _detail(g.nodes[x]), type_="variable") for x in
