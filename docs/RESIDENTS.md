@@ -205,7 +205,7 @@ Run: `examples/resident-designer/README.md` (with the stand-in, the design `queu
 ## Reading what they did
 
 - **The agent page** (`/agents/NAME`): its sessions, live first (key, holds, context, last turn), its turns, its cost.
-- **A session's page** (`/session/ID`): what it holds now, its conversation, a box to say something to it (not for a
+- **A session's page** (`/session/ID`): what it holds now, its questions in the Inbox (each opens it), its conversation, a box to say something to it (not for a
   watched session: ergostat did not start it).
 - **An item's page**: the sessions that worked it (`sessions`), each step said by the block that took it.
 - **The Inbox**: a session's question links to that session.

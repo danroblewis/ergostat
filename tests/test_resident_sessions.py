@@ -6,6 +6,7 @@ import json
 import shlex
 import sys
 import textwrap
+import time
 import uuid
 from pathlib import Path
 
@@ -516,6 +517,24 @@ def test_a_sessions_question_links_to_that_session_in_the_inbox(tmp_path, fake, 
         e = got[0]
         assert e["link"] == f"/{login}" and e["session"] == login and e["about"] == "ticket/1"
         assert e["summary"].startswith(f"desk's session {login.removeprefix('session/')} asks about ticket/1: ")
+        # ... and back: the session's page lists its questions (the Inbox's history items carry the session)
+        from ergostat.inbox import entries as inbox_entries
+        from ergostat.modelquery.answer import answer
+        from ergostat.web.server import Live
+        inbox_entries.entries(p, p.model.spec)              # (the live Inbox: its history written)
+        design = json.loads((Path(__file__).resolve().parent.parent / "ergostat" / "web" / "ui" / "src" / "lib"
+                             / "designs" / "current.json").read_text())
+        panel = next(x for x in design["pages"]["session"]["panels"] if x.get("id") == "asks")
+        t = time.time()
+        got = answer(Live(p), p, panel["query"]["model"], {"item": login}, t - 3600, t + 5, 60,
+                     time.monotonic() + 20, False)
+        names = [c["name"] for c in got["columns"]]
+        rows = [dict(zip(names, r)) for r in got["rows"]]
+        assert [r["id"] for r in rows] == [f"ergostat.inbox/{e['id']}"] and rows[0]["state"] == "waiting", rows
+        assert rows[0]["summary"] == e["summary"]
+        other = answer(Live(p), p, panel["query"]["model"], {"item": "session/desk-none-00000000"}, t - 3600, t + 5,
+                       60, time.monotonic() + 20, False)
+        assert other["rows"] == []                       # (another session's page: none of them)
     finally:
         d.close()
 

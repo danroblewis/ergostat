@@ -18,7 +18,8 @@ ASKED = ("class", "kind", "summary", "why", "link")
 OPEN = ("open",)            # how(): a change its record has not ended (still made, checked, testing, passed...)
 # what its card is drawn from while it waits (the Inbox's list, SPEC §12o): how it is answered and what it says
 CARD = ("verbs", "warn", "run", "suggest", "flow", "unit", "block", "system", "title", "waits", "details", "links",
-        "buttons", "fold", "type", "subject", "verb", "change", "evidence", "from")   # (entries.py ``structured``)
+        "buttons", "fold", "type", "subject", "verb", "change", "evidence", "from",   # (entries.py ``structured``)
+        "session")              # (a resident session's question: that session, so its page lists what it asked)
 
 
 def item_of(eid: str) -> str:

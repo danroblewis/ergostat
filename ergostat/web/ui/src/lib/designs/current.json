@@ -4415,6 +4415,39 @@
      "why": "field holds, not follow holds: every session's page has this panel, and the session projection has the relation holds only in a model with a resident of many sessions (a follow of a relation a projection lacks is refused, never quiet)"
     },
     {
+     "id": "asks",
+     "name": "Its questions in the Inbox",
+     "size": "full",
+     "fit": true,
+     "quiet": true,
+     "note": "what this session asked the owner, the newest first: each waits in the Inbox until answered; a row opens it",
+     "query": {
+      "model": "all | projection ergostat.inbox | items | where session = $item | show id, state, summary, asked | sort -asked | as table"
+     },
+     "on": {
+      "click": "link"
+     },
+     "draw": {
+      "columns": [
+       {
+        "name": "id",
+        "title": "question",
+        "format": "link",
+        "to": "item",
+        "text": "{summary}"
+       },
+       "state",
+       {
+        "name": "asked",
+        "format": "ago"
+       }
+      ],
+      "flex": "id",
+      "empty": "It asked the owner nothing."
+     },
+     "why": "a session's question links to that session from the Inbox (resident/inbox.py); this is the way back: the Inbox's history items (ergostat.inbox) carry the session that asked (inbox/history.py CARD)"
+    },
+    {
      "id": "subagents",
      "name": "Its subagents",
      "size": "full",
