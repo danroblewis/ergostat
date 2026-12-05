@@ -4274,7 +4274,9 @@
      "last",
      "reading",
      "stops",
-     "stop"
+     "stop",
+     "cost by line",
+     "cost by line warn"
     ],
     "ids": [
      "1",
