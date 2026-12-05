@@ -187,7 +187,7 @@ def forecast(st, s: Step) -> R.Rows:
         row.update({"rate": round(rate, 6), "band": round(band, 6),
                     "ahead": round(level + b * span, 6), "ahead lo": round(level + (b - 2 * se) * span, 6),
                     "ahead hi": round(level + (b + 2 * se) * span, 6),
-                    "method": f"a straight line through the last {window}'s {len(pts)} levels (least squares: its "
+                    "method": f"a straight line through the last {window}'s levels (least squares: its "
                               f"slope the net flow), its band two standard errors of the slope, carried {window} ahead"})
         words = []
         steady = abs(rate) <= band or rate == 0
