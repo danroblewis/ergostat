@@ -99,7 +99,9 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   and take the waiting items), its block says it `affects:` that stock, so the loop is seen closed without a flow
   the record does not show. A stock its valves fill, at once or after a delay (the agents on shift, after the call),
   that its decisions rise with, or one they drain that its decisions rise as it falls (the roster the calls take
-  from), echoes its decisions and is never its sensor; nor is a stock only its own valves move once it decides.
+  from), echoes its decisions and is never its sensor; nor is a stock only its own valves move once it decides, nor
+  one the work of what its valves fill moves one hop on (the agents it calls in take the waiting items: the items in
+  service rise after its calls as the agents on shift do, each start an act within an agent's phase).
 
 Measured on `examples/modelling3-farm` (2026-12-03, live on the host, an hour each, minutes from the first event; the
 README there has the table): with these, both stocks written in 16, 12 and 11 minutes at `--speed` 1, 4 and 10;

@@ -210,6 +210,28 @@ def test_a_stock_only_a_controllers_own_valves_move_is_never_its_sensor():
     assert "backlog" not in lps._own_record(flows, ["admit"], 50.0, 3600.0)
 
 
+def test_a_stock_the_called_agents_work_fills_echoes_the_calls_one_hop_on():
+    """The workqueue's items in service: each started by an agent on shift (an act within the agent's phase, the agent
+    stock the staffing calls fill). It rises after the calls as the agents on shift do, so it echoes them one hop on and
+    is never the staffing loop's sensor; the waiting items those starts drain are not taken by it."""
+    from types import SimpleNamespace
+
+    from ergostat.numbers.dyninfer import loops as lps
+    rec = SimpleNamespace(projections=[
+        {"name": "agent", "phases": {"on+done+started": ["on", "done", "started"]},
+         "orig": {"a1": "on", "s1": "started", "s2": "started", "d1": "done"}},
+        {"name": "item", "objects": {}}])
+    flows = {"call": {"from": "agent:rostered", "to": "agent:called", "eids": ["c1"]},
+             "on": {"from": "agent:called", "to": "agent:on+done+started", "eids": ["a1"]},
+             "arrive": {"from": None, "to": "item:arrived", "eids": ["r1", "r2", "r3"]},
+             "start": {"from": "item:arrived", "to": "item:started", "eids": ["s1", "s2"]},
+             "done": {"from": "item:started", "to": None, "eids": ["d1"]}}
+    filled = lps.downstream({"flows": flows}, ["call"])
+    assert filled == {"agent:called", "agent:on+done+started"}
+    assert lps.taken(rec, flows, filled) == {"item:started"}
+    assert lps.taken(rec, flows, {"agent:called"}) == set()          # (the agents not yet on: nothing of theirs)
+
+
 def test_a_flat_lag_fit_of_few_decisions_says_the_shortest_lag_its_noise_allows():
     """Of a sensor's lags, the shortest whose out-of-sample R² is within what sampling moves it by (``(1 - best) /
     sqrt(n)``, or a tenth of the best, the wider): a staffing level fitted on 47 decisions at R² 0.21 at 3600 s and

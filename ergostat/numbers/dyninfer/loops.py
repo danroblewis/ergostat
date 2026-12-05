@@ -52,7 +52,7 @@ from bisect import bisect_left, bisect_right
 
 from . import stats
 from .record import Held, Record
-from .structure import fam_name
+from .structure import _slug, fam_name
 
 WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds
 LINKED = 0.5           # ... for this share of the valve's events or more
@@ -626,7 +626,32 @@ def _context(rec: Record, fam: tuple, valves: list[str], flows: dict, handed: di
     # (and what its valves drain: a roster the calls take from is lower after each call, so it too may only echo the
     # decisions; the test, as for what they fill, is whether the decisions predict it better after than before)
     drains = {flows[v]["from"] for v in valves if flows[v]["from"]}
-    return {"src": src, "sp": sp, "own": own, "ends": ends | drains, "fills": ends, "drains": drains}
+    return {"src": src, "sp": sp, "own": own, "ends": ends | drains, "fills": ends | taken(rec, flows, ends),
+            "drains": drains}
+
+
+TAKEN = 0.5            # the share of a flow's moves that are the work of objects in a stock its controller fills
+
+
+def taken(rec: Record, flows: dict, filled: set) -> set:
+    """The stocks one hop on from what a controller's valves fill: those entered by the work of the objects it fills
+    (the agents it calls in come on and take the waiting items: each item's ``started`` is an act of an agent on
+    shift, in that agent's phase, ``record.phase``). Such a stock rises after its decisions as the agents on shift do,
+    so it echoes them; it is what is acted on, never the sensor. (Not what those moves drain: the waiting items are
+    what the agents are called in for.)"""
+    lent: set = set()
+    for p in rec.projections:
+        for label, order in (p.get("phases") or {}).items():
+            if _slug(p["name"], label) in filled:
+                lent |= {eid for eid, s in (p.get("orig") or {}).items() if s in order[1:]}
+    if not lent:
+        return set()
+    out: set = set()
+    for f in flows.values():
+        ids = f.get("eids") or ()
+        if f.get("to") and f["to"] not in filled and ids and sum(1 for e in ids if e in lent) >= TAKEN * len(ids):
+            out.add(f["to"])
+    return out | (downstream({"flows": flows}, [n for n, f in flows.items() if f.get("to") in out]) - filled)
 
 
 def _r2(f: dict) -> float:

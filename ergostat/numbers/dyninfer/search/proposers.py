@@ -304,7 +304,8 @@ def screen(m: dict, ctx, valves: list[str], lags: list[float]) -> list[tuple]:
             firsts.add(f"{p['name']}:{max(p['first'], key=p['first'].get)}")
     d, _ = lps.directions(counts, flows, firsts)
     act = [sum(d.get(v, 1) * counts[v][j] for v in valves) for j in range(sc.n)]
-    fills = {flows[v]["to"] for v in valves if flows[v]["to"]}
+    fills = lps.downstream(m, valves)                       # what its valves fill, and the work of what they fill
+    fills |= lps.taken(m["record"], flows, fills)            # (the items the agents it calls in take) echo it
     best: dict = {}
     for s, x in m["stocks"].items():
         if x.get("dormant") or s in fills:
