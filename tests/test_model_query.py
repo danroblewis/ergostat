@@ -273,7 +273,7 @@ def test_a_cut_leaves_stubs_never_silence(chirp):
                                                      "given back", "cpu", "memory", "said", "cost known", "note",
                                                      "asked", "failed"]),
     ("modelling | keep block.drafter | sessions", "sql", ["id", "started", "took", "turns", "tokens", "cost", "state", "key",
-                                                         "slot", "holds", "context", "last turn"]),
+                                                         "slot", "holds", "context", "last turn", "model"]),
     ("chirp | inbox", "sql", ["id", "state", "type", "subject", "from", "age", "fields", "asked", "title", "verbs",
                               "root"]),
     ("chirp | keep block.ec2-feed | events", "events", ["time", "type", "item", "source", "data"]),
