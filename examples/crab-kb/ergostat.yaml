@@ -684,6 +684,14 @@ dashboards:
     panels:
       - name: Goals
         query: {model: "all | goals | show name, state, value, keeps, how far, why | sort name | as table"}
+        draw:
+          columns:
+            - {name: name, title: goal, format: link, to: goal}
+            - state
+            - {name: value, title: now, format: number}
+            - keeps
+            - {name: how far, none: ""}
+            - {name: why, none: ""}
         size: full
         fit: true
       - name: Hypotheses, ranked
