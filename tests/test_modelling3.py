@@ -1260,3 +1260,31 @@ def test_a_loop_whose_decisions_are_the_objects_it_makes_is_judged_on_its_error_
     assert good["n"] >= 30 and good["skill"] > 0.9 and lj.verdict(good, 1.0)[0] == "passed", good
     bad = lj.held_out(p, p.model.spec, loop, t0 + 40 * 120 - 10, t0 + 80 * 120)
     assert bad["skill"] is not None and bad["skill"] < 0.1, bad
+
+
+def test_the_structure_finder_is_due_on_the_worlds_events_alone_never_on_ergostats_own(tmp_path):
+    """dynamics-due counts the world's events since the last pass, never ergostat's own (its block runs, readings,
+    changes, a projection's published events): when a pass runs depends on the world, not on how many blocks ran. The
+    events a pass reads are the newest of the world's, however many of ergostat's own lie between them."""
+    from ergostat.library.run import modelling3 as m3
+    p = project(tmp_path, JOBS)
+    evs = farm(days=0.5)
+    _recorded(p, evs[:400])
+    with m3.own_state():
+        assert m3.due(p, 1.25) == 1                                     # never inferred
+        m3.find(p, 300, 1.25, budget=0)
+        _, last = m3._read(p)
+        assert last["read"] == 300 and last["world"] == 400
+        for i in range(500):                                          # ergostat's own: many, never the world's
+            p.events.add("block.ran", source="ergostat", item=f"ergostat.run/{i}", data={"i": i})
+            p.events.add("ergostat.reading", source="ergostat", data={"i": i})
+            p.events.add("x.published", source="projection:job", data={"i": i})
+        assert m3.due(p, 1.25) == 0
+        assert len(dd.newest(p, 300)) == 300                          # the window: 300 of the world's, as before
+        _recorded(p, [{**e, "id": e["id"] + "b"} for e in evs[400:474]])
+        assert m3.due(p, 1.25) == 0                                     # 74 of the world's: under a quarter of 300
+        _recorded(p, [{**e, "id": e["id"] + "b"} for e in evs[474:475]])
+        assert m3.due(p, 1.25) == 1                                     # 75: a quarter
+        m3.find(p, 300, 1.25, budget=0)
+        _, last = m3._read(p)
+        assert last["world"] == 475 and m3.due(p, 1.25) == 0

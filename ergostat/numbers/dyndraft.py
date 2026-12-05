@@ -70,13 +70,48 @@ def key_of(*parts) -> str:
 # ---- reading
 
 def newest(p, most: int = MOST) -> list[dict]:
-    """The record's newest ``most`` events, oldest first, ergostat's own left out."""
+    """The record's newest ``most`` events of the world, oldest first: ergostat's own left out before they are counted,
+    so the window is the same whatever ergostat itself wrote (how many blocks ran, and when)."""
     from ..spec import trying
     from .unexplained import own
     spec = getattr(getattr(p, "model", None), "spec", None)
-    evs = [e for e in (p.events.query(n=max(1, int(most)), skip=trying.SKIP) or []) if not own(e, spec)]
+    most = max(1, int(most))
+    evs: list[dict] = []
+    before = None
+    while len(evs) < most:
+        want = most - len(evs)
+        got = p.events.query(n=want, skip=trying.SKIP, before_seq=before) or []
+        if not got:
+            break
+        evs = [e for e in got if not own(e, spec)][-want:] + evs
+        if len(got) < want:
+            break
+        before = min(int(e.get("seq") or 0) for e in got)
     evs.sort(key=lambda e: (float(e.get("time") or 0.0), e.get("seq") or 0))
     return evs
+
+
+def world_after(p, seq: int, upto: int | None = None) -> int:
+    """How many of the world's events the record holds after ``seq`` (to ``upto``, the newest when none): ergostat's
+    own left out as ``newest`` leaves them out. A process that asks again (a sensor's daemon) counts only what came
+    since it last counted."""
+    from ..spec import trying
+    from .unexplained import own
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    upto = p.events.last_seq() if upto is None else int(upto)
+    seq = int(seq or 0)
+    key = (id(p.events), seq)
+    was = _WORLD.get(key)
+    if was is None or was[0] > upto:
+        was = (seq, 0)
+    got = p.events.query(n=None, after_seq=was[0], before_seq=upto + 1, skip=trying.SKIP) if upto > was[0] else []
+    n = was[1] + sum(1 for e in got or () if not own(e, spec))
+    _WORLD.clear()
+    _WORLD[key] = (upto, n)
+    return n
+
+
+_WORLD: dict = {}           # (the record, from seq) -> (counted to seq, how many): world_after's last count
 
 
 def theirs(spec) -> dict:

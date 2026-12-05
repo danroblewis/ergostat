@@ -5,7 +5,8 @@ and the record's newest events, and ``numbers/dyndraft`` drafts what the model c
 
     modelling3 dynamics-due [--regrow R]
         the sensor of dynamics-due: 1 when the dynamics are to be inferred again: never inferred, the model's
-        projections or structure changed since, or the record grew by R since (its newest events counted), else 0
+        projections or structure changed since, or the world's events grew by R since (its newest events counted;
+        ergostat's own never, so when a pass runs does not depend on how many blocks ran), else 0
     modelling3 dynamics [--events N] [--regrow R]
         the structure finder: dyninfer over the newest N events and the model's projections; each draft an object of
         ergostat.structure: found (a change ready), waiting (for the stocks or flows it stands on), or unexpressed
@@ -86,10 +87,10 @@ def due(p, regrow: float) -> int:
         return 0
     _, last = _read(p)
     if not last:
-        return 1 if p.events.last_seq() >= 50 else 0
+        return 1 if dd.world_after(p, 0) >= 50 else 0
     if last.get("signature") != dd.signature(spec):
         return 1
-    grown = p.events.last_seq() - int(last.get("seq") or 0)
+    grown = dd.world_after(p, int(last.get("seq") or 0))       # (the world's events alone: never ergostat's own)
     return 1 if grown >= (regrow - 1.0) * max(50, int(last.get("read") or 0)) else 0
 
 
@@ -213,9 +214,12 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
     t = time.perf_counter()
     seq = p.events.last_seq()
     m, evs, props = infer(p, spec, most, budget)
-    drafts, _ = _read(p)
+    drafts, was_last = _read(p)
     out = {"found": 0, "waiting": 0, "unexpressed": 0, "kept": 0, "read": len(evs)}
-    last = {"signature": dd.signature(spec), "seq": seq, "read": len(evs), "at": time.time()}
+    # (the world's events to seq, counted on from the last pass's count: a turned-down draft's evidence grows by them)
+    world = (int(was_last["world"]) + dd.world_after(p, int(was_last.get("seq") or 0), seq)
+             if "world" in (was_last or {}) else dd.world_after(p, 0, seq))
+    last = {"signature": dd.signature(spec), "seq": seq, "world": world, "read": len(evs), "at": time.time()}
     if m is None:
         _keep(p, last=last)
         note(f"dynamics: {len(evs)} events: too few to infer from")
@@ -247,8 +251,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
                                 "why": "found again on its projection as another change widened it: redrafted, "
                                        + ("held out from now (its law fitted on the record)" if fitted else
                                           "held out since the change it replaces was made")})
-            drafts[k] = {**was, "state": "found", "says": d["says"], "raw": d["raw"], "seq": seq, "read": len(evs),
-                         "replaces": was.get("change"), "afresh": fitted, "fitted": d.get("fitted")}
+            drafts[k] = {**was, "state": "found", "says": d["says"], "raw": d["raw"], "seq": seq, "world": world,
+                         "read": len(evs), "replaces": was.get("change"), "afresh": fitted, "fitted": d.get("fitted")}
             out["found"] += 1
             continue
         refit = None
@@ -269,7 +273,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
             was["refit_said"] = raw.pop("sensor_lag")
             said = re.sub(r"lag \d+(?:\.\d+)?s", f"lag {lag}s", str(was.get("says") or d["says"]), count=1)
             put(p, k, "found", {"what": "loop", "says": said, "why": raw["reasons"][0]["says"]})
-            drafts[k] = {**was, "state": "found", "says": said, "raw": raw, "seq": seq, "read": len(evs), "refit": True}
+            drafts[k] = {**was, "state": "found", "says": said, "raw": raw, "seq": seq, "world": world, "read": len(evs),
+                         "refit": True}
             out["found"] += 1
             continue
         if was.get("state") in ("proposed", "written"):
@@ -278,7 +283,8 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
         if d["what"] == "stocks" and d.get("raw") and d.get("projection") in held:
             out["kept"] += 1                              # a projection's stocks under test: another set found for it
             continue                                      # waits for its verdict (stable drafts, one hold-out at a time)
-        if was.get("state") == "turned-down" and len(evs) + seq - int(was.get("seq") or 0) < regrow * max(1, int(
+        if was.get("state") == "turned-down" and len(evs) + (world - int(was["world"]) if "world" in was else
+                                                              seq - int(was.get("seq") or 0)) < regrow * max(1, int(
                 was.get("read") or 0)):
             out["kept"] += 1                              # turned down: found again only once the record grew
             continue
@@ -293,7 +299,7 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
             out["kept"] += 1
             continue
         put(p, k, state, said)
-        drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "read": len(evs),
+        drafts[k] = {"state": state, "says": d["says"], "raw": d.get("raw"), "seq": seq, "world": world, "read": len(evs),
                      "what": d["what"], **({"proj": d["proj"]} if d.get("proj") else {}),
                      **{k_: d[k_] for k_ in ("projection", "families", "fitted") if d.get(k_)}}
         out[state] += 1
