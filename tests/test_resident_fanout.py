@@ -165,6 +165,10 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
         # resolved), each with other tickets, so each run names every item its turns held (was: runs 0)
         w = ask(p, "all | item ticket/1 | items | show id, sessions n, runs n | as table")[0]
         assert w["runs n"] >= 2, w
+        # (and those runs' other sessions are not its: only the login session worked ticket/1)
+        assert w["sessions n"] == 1, w
+        assert {r["sessions n"] for r in ask(p, "all | projection ticket | items | show id, sessions n | as table")} \
+            == {1}
         # a resolved ticket is let go by the round that resolved it, not at the next wake
         held = [s for s in ask(p, "all | blocks | where name = desk and resident | sessions | where state = running "
                                   "| show id, holds | as table")]

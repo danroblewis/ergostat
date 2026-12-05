@@ -94,6 +94,18 @@ def projections_of(a, ids: list[str], prefer=()) -> dict[str, str]:
     return out
 
 
+def _took_several(a, runs: list[str]) -> set[str]:
+    """Those of ``runs`` that took several items (their ``items``: runitems.derive), by id, from the item index."""
+    out: set[str] = set()
+    for j in range(0, len(runs), MOST):
+        part = runs[j:j + MOST]
+        params = {"projection": RUN, **{f"r{i}": x for i, x in enumerate(part)}}
+        got = a.sql("select id from item_fields where projection = :projection and field = 'items' and id in ("
+                    + ", ".join(f":r{i}" for i in range(len(part))) + ")", params)
+        out |= {r[0] for r in (got[1] if got else [])}
+    return out
+
+
 def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -> tuple[list[tuple[str, str, str]], bool]:
     """The items the relation ``name`` names from each of ``rows`` (``(id, projection)``), either way, one hop:
     ``(from, id, projection)`` each, in the order found (a run the newest first), each id once. A row whose projection has
@@ -104,6 +116,9 @@ def follow(a, rows: list[tuple[str, str | None]], name: str, most: int = MOST) -
     by: dict[str | None, list[str]] = {}
     for i, k in rows:
         by.setdefault(k, []).append(i)
+    if name == "sessions" and by.get(RUN):            # (a run that took several items, a resident's round: its
+        several = _took_several(a, by[RUN])           #  sessions are each its own item's, reached by that item's own
+        by[RUN] = [i for i in by[RUN] if i not in several]   # relation, never every session of the round)
 
     def add(src: str, i: str, k: str) -> bool:
         nonlocal cut
