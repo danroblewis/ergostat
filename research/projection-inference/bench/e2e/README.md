@@ -580,3 +580,97 @@ What's next:
    round's notes); the HPA as a controller is the outer loop of a cascade, the owner's to write, so the 120-minute
    target for aws needs either the ReplicaSet loop proposed by about minute 58 (1 and 2) or a decision on outer loops
    under `accept: all`.
+
+## After (2026-12-04, round 8, the host, replays)
+
+Before is github main at 2d1eaf6ad (round 7's code, `base`). The variants, each from a worktree of main with its patch:
+`A`, no stock of a projection whose objects mostly never leave their first state is a loop's sensor (round 7's next
+step 1); `B`, a projection's stocks drafted whole that have not moved in the record held out wait for record in which
+they move, whatever new finding they make (next step 2); `C`, `B` and one that moved by less than any noise waits too,
+and may then pass on conservation; `D`, the value a ReplicaSet is handed object by object matched on every record read,
+not the fit's three quarters; `E`, a loop's decisions held out from the structure finder's cut (what its fit did not
+read) rather than from when the change was made; `F` = A+B+C+D+E, `G` = `F` with C's conservation pass; `H`, what was
+pushed: A+B+C, the waiting kept to a draft whose every stock is its own (`fresh`), D and E left out. Each run had its
+own home and VictoriaMetrics (a free port), AI off, eight to twelve at once on the host, aws-sim's batch recording at
+120 minutes, the workqueue's 20 simulated hours, the farm's 60 minutes. "pod-ip wr" is when pod-ip's stocks were
+written, "loop prop" when the ReplicaSet loop was proposed and on what (minutes from the first event).
+
+| run | case | code | loops R | pod-ip wr | loop prop | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---|---:|---:|---|
+| aws-base1 | aws | main | 0/9 | 73 | 95, pod-ip-target | 2201 s | 1135 | fail |
+| aws-A1, A2 | aws | A | 0/9 | 73 | 80, pod-ip-pod | 1994, 1998 s | 1036, 1034 | fail |
+| aws-B1, B2 | aws | B | 0/9 | 36 | 67, pod-ip-pod; 64, instance-pending | 1775, 2024 s | 907, 1036 | fail |
+| aws-C1, C2 | aws | C | 0/9 | 21 | 66, pod-ip-pod | 2010, 2017 s | 1030, 1028 | fail |
+| aws-AB1, AB2 | aws | A+B | 0/9 | 36 | 67, pod-ip-pod | 1646, 1647 s | 844, 844 | fail |
+| aws-AC1, AC2 | aws | A+C | 0/9 | 21 | 64, instance-pending; 66, pod-ip-pod | 1968, 1861 s | 1007, 955 | fail |
+| aws-ACD1, ACD2 | aws | A+C+D | 0/9 | 21 | 64, instance-pending; 66, pod-ip-pod | 2075, 1857 s | 1061, 950 | fail |
+| aws-F1, F2 | aws | F | 0/9 | 36 | 64, instance-pending | 1918, 1909 s | 986, 982 | fail |
+| aws-G1, G2 | aws | G | 0/9 | 21 | 64, instance-pending | 1977, 1977 s | 1006, 1003 | fail |
+| aws-H1, H2 | aws | H | 0/9 | 21 | 64, instance-pending | 2015, 2011 s | 1034, 1029 | fail |
+| wq-N1 (round 7) | dyn-workqueue | main | 1/1 (lag x1.61), written at 931 | - | 759 | 1071 s | 53.7 | PASS |
+| wq-AB1 | dyn-workqueue | A+B | 1/1 (lag x1.61), written at 931 | - | 759 | 1113 s | 54.5 | PASS |
+| wq-F1 | dyn-workqueue | F | 1/1 (lag x1.61), written at 871 | - | 759 | 1030 s | 50.7 | PASS |
+| wq-H1 | dyn-workqueue | H | 1/1 (lag x1.61), written at 931 | - | 759 | 1102 s | 54.6 | PASS |
+| farm-N1 (round 7) | farm | main | 1/1, written at 39.1 | - | 17 | 90 s | 94.4 | PASS |
+| farm-AB1, F1, H1 | farm | A+B, F, H | 1/1, written at 39.1, 38.1, 39.1 | - | 17 | 92, 92, 93 s | 95.4, 96.1, 96.0 | PASS |
+
+The two runs of a variant made the same changes at the same minutes but for the loop's sensor (B, A+C, A+C+D: one run
+each proposed it on instance-pending at 64, the other on pod-ip-pod at 66 or 67). No regression on the other benches
+(A+B, F and H alike): dynbench (dyn-tuning) line for line the same as round 7's, bits too; the search on dyn-tuning the
+same scores (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50, cascades 3/6, bits 7783); modelling2 on tuning
+the same (key 0.82, ev F1 0.95, states 0.65, finish 0.53). The unit suite passes (8867, in the container).
+
+What changed (H):
+
+- **A catch-all state is no sensor** (`dyninfer/loops.sensed`, `lifecycle` moved there from `dyndraft`). A projection
+  whose objects mostly never leave their first state gets no stocks (modelling3 drafts none), so no count of it is a
+  loop's sensor, nor waited for: `deployment-other` (the HPA's records entering the deployment projection's catch-all
+  state each minute, R² 0.95, an echo of the HPA) is no longer the ReplicaSet loop's sensor at 48 to 59. A projection
+  whose states are the kind of its last event keeps its stocks as sensors (dyngen's customers seen through their
+  requests: the accounts case's loop is sensed on them). Alone (A) the loop is proposed at 80 on pod-ip-pod where main
+  proposed it at 95 on pod-ip-target (round 7 expected 74).
+- **Stocks drafted whole wait for record in which they move** (`judge.decide`, `fresh`). pod-ip's stocks were failed
+  at 11 to 19 and again at 31, 51 because the pods held still in their ten minutes held out and the model they leave
+  makes one new finding (`projection-enters-many-times`: pods enter both `target` and `pod` from outside). A draft
+  whose every stock is its own now waits, while what it touches has not moved or moved by less than any noise, for
+  record in which it moves, and may pass on conservation (its flows replay its stocks): pod-ip's stocks are written at
+  21 (conservation; 36 on the record alone, B) where main wrote them at 73, and the run fails 2 changes where main
+  failed 17 (the records-and-readings change, failed at 31 and 51 the same way, waits too). A change touching a stock
+  the model has (a flow into it counting an arrival twice) is dropped at its first look as before, and is never passed
+  on conservation while it makes a new finding.
+- **The CPU**: 1029 to 1034 s a simulated hour against 1135 (fewer drafts failed and redrafted); 844 to 1036 across
+  the variants, following the run's trajectory.
+- **The cost**: refused changes rise from 6 to 18 (an instance projection redraft that would break `instance-pending`'s
+  sensor, refused each pass now that the instance stocks are written by 21), each refused by `check` at once.
+- Tried and left out: **D**, the handed values matched on every record (a link, not a fit): the Deployments' values are
+  matched at 60 where they were at 64 offline, but in the replays the loop is then proposed at 64 on instance-pending in
+  three runs of four, no better than without it. **E**, a loop's decisions held out from the cut its fit read to: the
+  workqueue's loop is written at 871 where it was at 931 (still x1.61, PASS), but on aws it changes nothing by 120, and
+  it changes what the judge holds out (the owner's to decide). Both kept beside the round's notes.
+
+Why aws stays 0/9 at 120 minutes, and what blocks it:
+
+- **The loop proposed at 64 to 67 has no verdict by 120.** On pod-ip-pod its decision is the ReplicaSets'
+  `status.readyReplicas` (fitted `2.08 + 0.93 · pod-ip-pod`): a reading of the pods it holds, not a decision. Held out
+  from the fit's cut (E, offline on aws-AB1's end state with its own VictoriaMetrics) it has 12 decisions from minute
+  50 at a skill of -0.86 (19 from 45 at 0.07; 2 since it was made, at 67): it would fail, not pass, whenever the judge
+  saw enough of it. On instance-pending (sign +1, R² 0.66) it follows the instances the pods' scale-up launches, an echo
+  one hop on, not what the controller senses.
+- **The fit's halves disagree before 64.** Offline on round 6's end state at minute 60 (the fit reads to 45, 20 of the
+  controller's decisions), pod-ip-pod explains `readyReplicas` at R² 0.87 but its slope's sign differs between the
+  halves, so it is not taken; at 53 (16 decisions) R² 0.61, not taken either. The loop cannot be proposed on pod-ip much before
+  64 with its decisions as they are now read.
+
+What's next:
+
+1. The ReplicaSet controller's decision: its records' `status.*` replicas are readings of the pods each ReplicaSet
+   holds (object by object, by its `app` label), as its `spec.replicas` is a value handed object by object: a number
+   that equals the count of a projection's objects named alike is a reading, never a decision; its decision is then
+   the pods it creates and deletes (its valve), fitted against `spec.replicas - pods` (the setpoint handed less the
+   level).
+2. A stock one hop on from what a controller's valves fill (the instances the pending pods call up) echoes its
+   decisions: `taken` sees one hop through a phase only; the pods' scale-up launching instances is another kind's
+   records (the autoscaler's), not a phase.
+3. E (the decisions held out from the fit's cut) for the owner: it writes the workqueue's loop an hour earlier, and
+   would let a burst controller be judged on the record its fit never read.
+4. Round 7's item 3 stands (the catch-all projections and the HPA as a cascade's outer loop, the owner's to write).
