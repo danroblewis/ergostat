@@ -8241,8 +8241,9 @@ the goal, or any of them when the goal's loop closes; a block that only reads th
 not name, whose loop does not close, is a cause and still reads the stock) that reads the goal's stock (not
 the goal) is drawn reading the gap (stock → gap → flow, its sign kept, no loop added or lost), and its
 link crosses to another system as any line does (to a stub, or a closed module's port); a goal nothing
-in the model acts on (no block serves it, or an open loop) keeps its gap, marked *→ no feedback* with no
-link out, and the legend says what the mark means. The stock's panel names the same goals, each bound
+in the model acts on (no block serves it, or an open loop) keeps its gap, its connector out drawn as a short
+stub ending in a small open circle, reaching nothing, with no loop marker (Sterman's way: the open loop drawn, never
+said at the gap), and the legend says what the stub means once. The stock's panel names the same goals, each bound
 as the goal writes it (`desired users ≥ 180`). A goal not holding says so on its gap, after the gap's value: the
 goal's word from `/api/loops` (goalWord; nothing in dynamics.js maps a status), `off` with the one phrase of how far
 (`7 · off by 7 tickets`), `no feedback` for an open goal not already so marked, `stale` or `unknown` muted; a goal

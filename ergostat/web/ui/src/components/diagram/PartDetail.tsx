@@ -99,7 +99,6 @@ export function SdPartPanel({ n, g }: { n: any; g: any }) {
           ["gap", n.role === "gap" ? `now ${n.offBy || n.valueText || "not known yet"}` : null],
           ["what it is", n.role === "gap" ? `the goal ${n.goal}'s discrepancy, worked out from the stock ${n.of} and its desired level: not measured itself`
             : n.role === "desired" ? `the goal ${n.goal}'s setpoint for the stock ${n.of}: declared, not measured` : null],
-          ["feedback", n.noFeedback ? "none: nothing in the model acts on this gap, so no loop closes it (an open loop)" : null],
           ["switching", n.switching], ["description", n.description], ["flow", n.kind === "cloud" ? n.flow : null],
         ])} />
         {tail}

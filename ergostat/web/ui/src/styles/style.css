@@ -869,6 +869,9 @@ svg.sd .node.inferred .sd-valve { fill: var(--sd-paper); stroke: var(--sd-ink); 
 svg.sd .node.k-stock.inferred .sd-stock { stroke-dasharray: 7 4; }
 /* information, not material: connectors, shadows and stubs in the ink's second tone; a goal's gap driving its flow full ink */
 svg.sd .edge .sd-connector { stroke: var(--sd-ink-2); stroke-width: 1.5; }
+/* an open loop: a gap's connector out that reaches nothing, ending in a small open circle (Sterman: drawn, not said) */
+svg.sd .sd-open-stub .sd-stub-line { fill: none; stroke: var(--sd-ink-2); stroke-width: 1.5; }
+svg.sd .sd-open-stub .sd-stub-end { fill: var(--sd-paper); stroke: var(--sd-ink-2); stroke-width: 1.3; }
 svg.sd .edge .sd-head { fill: var(--sd-ink-2); stroke: none; }
 svg.sd .edge .sd-connector.sd-drive { stroke: var(--sd-ink); }
 svg.sd .edge .sd-head.sd-drive { fill: var(--sd-ink); }

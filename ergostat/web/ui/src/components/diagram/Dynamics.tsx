@@ -7,7 +7,7 @@ import { arrowHead, curve, edgePoints, pipeHead, roundedPath, shortened, textWid
 import { fmt } from "../../lib/format";
 import { levelSpark, loopMarks, SPARK, type DynamicsDraw, type LoopMark } from "./dynamicsDraw";
 import { loopSpots } from "./chain";
-import { nameOf, portSide, SD_STOCK, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_LINE, SYS_ROW, SYS_SPARK, SYS_TOP, sysLines, sysLinesTop, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
+import { nameOf, portSide, SD_STOCK, SD_STUB, sdAuxLines, sdLabelLines, sdLevel, sdNoUnit, sdStockLines, sdValue, SYS_LINE, SYS_ROW, SYS_SPARK, SYS_TOP, sysLines, sysLinesTop, systemDescLines, UPKEEP, type Layout, type SdLine } from "./layout";
 
 /* The Dynamics view: stocks, flows (pipes with their valves), clouds, auxiliaries, connectors, and closed systems as
    modules with their connection points (dynamics.js's SD_DRAW and sdEdgeContent). Class names are the old page's. */
@@ -92,12 +92,20 @@ function Pending({ n, w, h }: { n: any; w: number; h: number }) {
 }
 
 function Aux({ n, w, h }: { n: any; w: number; h: number }) {
+  // (a gap nothing acts on: its connector out, up from its name, ending open; no loop closes, so no B is drawn)
+  const top = n.noFeedback ? SD_STUB : 0;
   return (
     <g>
-      <rect className="hit sd-aux" width={w} height={h} rx={3} />
+      {top > 0 && (
+        <g className="sd-open-stub" data-open-loop={n.goal || n.id}>
+          <path className="sd-stub-line" d={`M${w / 2},${top} V5`} />
+          <circle className="sd-stub-end" cx={w / 2} cy={3} r={2.6} />
+        </g>
+      )}
+      <rect className="hit sd-aux" y={top} width={w} height={h - top} rx={3} />
       {sdAuxLines(n).map((t, i) => (
-        <text key={i} x={w / 2} y={14 + i * 14} textAnchor="middle"
-          className={i === 0 ? "t-label sd-name" : t === "(exogenous)" ? "t-sub sd-exo" : t.startsWith("→") ? "t-sub sd-exo sd-nofeedback" : "t-sub sd-value" + (n.role === "desired" ? "" : " live")}>
+        <text key={i} x={w / 2} y={top + 14 + i * 14} textAnchor="middle"
+          className={i === 0 ? "t-label sd-name" : t === "(exogenous)" ? "t-sub sd-exo" : "t-sub sd-value" + (n.role === "desired" ? "" : " live")}>
           {t}
         </text>
       ))}

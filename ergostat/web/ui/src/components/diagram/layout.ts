@@ -37,8 +37,11 @@ export function sdValue(n: any): string {
 export const sdNoUnit = (n: any) => n.kind === "stock" && !n.bare && !(n.unit || "").trim();
 export function sdAuxLines(n: any): string[] {
   if (n.role === "decision") return [nameOf(n)];
-  return [nameOf(n), sdValue(n), n.exogenous ? "(exogenous)" : null, n.noFeedback ? "→ no feedback" : null].filter(Boolean) as string[];
+  return [nameOf(n), sdValue(n), n.exogenous ? "(exogenous)" : null].filter(Boolean) as string[];
 }
+/** A gap nothing acts on (an open loop): its connector out drawn and ending in a short open stub, Sterman's way, with
+ *  no loop marker; never said in words at the gap (the legend says it once). The stub's room above the gap's words. */
+export const SD_STUB = 16;
 /** The rung's word, as a flow's label says who moves it ("program block ec2-feed": invariant 4, never just "agent"). */
 export const RUNG_WORD: Record<string, string> = { person: "person", ai: "AI", "narrow-ai": "narrow AI", decision: "decision", program: "program", rule: "rule" };
 /** One short line of a flow's label (v1's proposal 9: name; rung word and block; rate, never a " · " chain). */
@@ -116,7 +119,7 @@ export function sdSize(n: any): [number, number] {
     n.source ? textWidth(n.source) + 24 : 0), n.source ? 74 : 58];
   if (n.kind === "auxiliary") {
     const lines = sdAuxLines(n);
-    return [Math.max(...lines.map((t, i) => textWidth(t) * (i === 0 ? 1.02 : 0.92))) + 10, 6 + lines.length * 14];
+    return [Math.max(...lines.map((t, i) => textWidth(t) * (i === 0 ? 1.02 : 0.92))) + 10, 6 + lines.length * 14 + (n.noFeedback ? SD_STUB : 0)];
   }
   if (n.kind === "system") return systemSize(n);
   if (n.kind === "terminal") return [textWidth(n.label) + 16, 22];
