@@ -34,8 +34,14 @@ def post(live, q: dict, body: bytes) -> tuple[int, dict]:
         return 400, {"error": str(e)}
 
 
-def listing(p, item: str | None = None) -> dict:
+def listing(p, item: str | None = None, mid: str | None = None) -> dict:
+    """The latest messages (about ``item``, when given; ``mid``: that one alone, as the page's box follows the one it
+    sent until it is answered)."""
     from ..messages import measures, record
+    if mid:
+        m = record.get(p, mid)
+        keep = ("id", "state", "text", "by", "sent", "time", "routed_to", "deliveries", "answers", "outcome", "about")
+        return {"messages": [{k: m.get(k) for k in keep}] if m else []}
     ms = sorted(record.stored(p).values(), key=lambda m: -m["time"])
     if item:
         ms = [m for m in ms if item in (m.get("about") or [])

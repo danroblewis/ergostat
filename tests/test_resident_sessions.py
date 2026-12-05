@@ -320,6 +320,96 @@ def test_a_message_about_a_session_reaches_that_session_alone_and_one_about_the_
         d.close()
 
 
+def _hello(p, d, about):
+    from ergostat.messages import deliver, record, route
+    m = route.send(p, p.model.spec, "hello", about=about, via="page")
+    d.round(trigger="chat", messages=[deliver._brief(record.get(p, m["id"]))])
+    return m["id"]
+
+
+def test_hello_to_a_resident_with_no_session_yet_opens_one_and_it_answers(tmp_path, fake, said):
+    fake.rules(rules=WAIT, reply="hello, owner")
+    p = project(tmp_path)
+    d = Desk(p, Clock())
+    try:
+        assert d.sessions(None) == {}
+        _hello(p, d, "block.desk")
+        texts = fake.turns()
+        assert len(texts) == 1 and "hello" in texts[0]["text"] and not texts[0]["resumed"]
+        assert list(d.sessions()) == ["owner"]           # a session of its own for the owner's words
+    finally:
+        d.close()
+
+
+def test_hello_after_every_session_ended_idle_takes_the_last_one_up_again(tmp_path, fake, said):
+    fake.rules(rules={"open": {"act": "resolve", "args": {"ticket": "{item}"},
+                               "status": {"is": "done", "state": "resolved", "says": "done"}}}, reply="hello, owner")
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    try:
+        opened(p, "ticket/1", "login")
+        d.round()
+        clock.go(1)
+        d.round()                                        # resolved: let go, it holds nothing
+        login = d.sessions()["login"]
+        clock.go(91)
+        d.w.tick()                                       # idle past 90s: ended
+        assert d.sessions() == {} and "login" in d.sessions("ran")
+        n = len(fake.turns())
+        _hello(p, d, "block.desk")
+        got = fake.turns()[n:]
+        assert len(got) == 1 and got[0]["resumed"] and "hello" in got[0]["text"]
+        assert d.sessions()["login"].id == login.id     # the same conversation, running again
+    finally:
+        d.close()
+
+
+def test_hello_to_a_session_that_ended_reaches_it_resumed(tmp_path, fake, said):
+    fake.rules(rules={"open": {"act": "resolve", "args": {"ticket": "{item}"},
+                               "status": {"is": "done", "state": "resolved", "says": "done"}}}, reply="hello, owner")
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    try:
+        opened(p, "ticket/1", "login")
+        opened(p, "ticket/2", "billing")
+        d.round()
+        clock.go(1)
+        d.round()
+        billing = d.sessions()["billing"].id
+        clock.go(91)
+        d.w.tick()
+        assert d.sessions() == {}
+        n = len(fake.turns())
+        _hello(p, d, billing)
+        got = fake.turns()[n:]
+        assert len(got) == 1 and "the billing session" in got[0]["text"] and got[0]["resumed"]
+        assert list(d.sessions()) == ["billing"]
+    finally:
+        d.close()
+
+
+def test_hello_while_sessions_run_holding_nothing_goes_to_one_of_them(tmp_path, fake, said):
+    fake.rules(rules={"open": {"act": "resolve", "args": {"ticket": "{item}"},
+                               "status": {"is": "done", "state": "resolved", "says": "done"}}}, reply="hello, owner")
+    p = project(tmp_path)
+    clock = Clock()
+    d = Desk(p, clock)
+    try:
+        opened(p, "ticket/1", "login")
+        d.round()
+        clock.go(1)
+        d.round()
+        assert d.sessions()["login"].fields["holds"] == []
+        n = len(fake.turns())
+        _hello(p, d, "block.desk")
+        got = fake.turns()[n:]
+        assert len(got) == 1 and "hello" in got[0]["text"] and list(d.sessions()) == ["login"]
+    finally:
+        d.close()
+
+
 def test_handoff_in_one_session_leaves_the_others_id(tmp_path, fake, said):
     fake.rules(rules=WAIT, context_start=8000, context_step=3000, note="login: 2FA is clock skew")
     p = project(tmp_path, handoff=10000)

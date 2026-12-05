@@ -371,6 +371,40 @@ class Rounds:
                 out.setdefault(h.id, []).append(m)
         return out
 
+    def take_up_for(self, b, run: str, env: dict, msgs: list[dict], live: list[asg.Holder]) -> list[asg.Holder]:
+        """The owner's words never wait for work to arrive. A message about a session that ended takes that session
+        up again (its conversation resumed); one that no running session would get (about the block, or an item no
+        session holds, while none runs) takes up the session that ended last (within ``keep``), else opens one
+        (``owner``) for it. Returns the running sessions after."""
+        hs = self.holders()
+        ids = {h.id for h in live}
+        named_ended: list[str] = []
+        need_one = False
+        for m in msgs:
+            named = set(m.get("sessions") or []) | set(m.get("about") or [])
+            if named & ids:
+                continue
+            ended = [h for h in hs if h.id in named and h.state != "running" and h.id not in self.lost]
+            if ended:
+                named_ended.append(ended[0].id)
+            elif not live:
+                need_one = True
+        took = False
+        for hid in dict.fromkeys(named_ended):
+            self.again(b, hid, run, env)
+            took = True
+        if need_one and not took:
+            now = self.now()
+            keep = b.resident.keep
+            ended = sorted((h for h in hs if h.state != "running" and h.id not in self.lost
+                            and (keep is None or now - h.since <= keep)), key=lambda h: -h.since)
+            if ended:
+                self.again(b, ended[0].id, run, env)
+            else:
+                self.open_session(b, "owner", "owner", run, env)
+            took = True
+        return [h for h in self.holders() if h.state == "running"] if took else live
+
     def estimate(self, f: dict) -> float:
         """What a session's next turn may cost: its last turn's, else the block's median turn (0 with none)."""
         if isinstance(f.get("last_cost"), (int, float)):
@@ -409,6 +443,8 @@ class Rounds:
             if share:
                 self.share_out(b, run, env)
             live = [h for h in self.holders() if h.state == "running"]
+            if ctx.get("messages"):
+                live = self.take_up_for(b, run, env, list(ctx["messages"]), live)
             msgs = self.messages_for(list(ctx.get("messages") or []), live)
             todo = []
             for h in live:

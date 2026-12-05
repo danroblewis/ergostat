@@ -11486,8 +11486,9 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent and resident and sharing = one | queue | as table",
+   "query": "all | where kind = block and name = $agent and resident | queue | as table",
    "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query",
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > queue"
    ],
    "page": "agent",
@@ -11512,7 +11513,7 @@
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent and resident and sharing = one | queue | as table",
+   "rewrite": "all | where kind = block and name = $agent and resident | queue | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -11520,7 +11521,7 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent and resident and sharing = one | sessions | sort -started | first 1 | events | as transcript",
+   "query": "all | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > transcript"
    ],
@@ -11532,7 +11533,7 @@
     "events": 0
    },
    "unstable": [],
-   "rewrite": "all | block $agent | where resident and sharing = one | sessions | sort -started | first 1 | events | as transcript",
+   "rewrite": "all | block $agent | where resident | sessions | sort -last turn, -started | first 1 | events | as transcript",
    "rules": [
     "where kind = X and name = V -> X V (the singular, its focus)"
    ],
@@ -11542,33 +11543,25 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | where kind = block and name = $agent and resident | queue | as table",
+   "query": "all | where kind = block and name = $agent and resident | show name | as table",
    "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query > reachable"
    ],
    "page": "agent",
    "today": {
     "shape": "table",
     "parts": 0,
-    "of": "queue",
+    "of": "parts",
     "rows": 0,
     "total": 0,
     "columns": [
-     "arrived",
-     "kind",
-     "type",
-     "item",
-     "text",
-     "from",
      "id",
-     "priority",
-     "session",
-     "block"
+     "name"
     ],
     "ids": []
    },
    "unstable": [],
-   "rewrite": "all | where kind = block and name = $agent and resident | queue | as table",
+   "rewrite": "all | where kind = block and name = $agent and resident | show name | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

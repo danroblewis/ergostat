@@ -69,6 +69,12 @@ stand-in (about 15 s live). Then open:
 - the run's line on the agent page says what it left (the design, the step, the missed share from and to); the Inbox
   has nothing to answer.
 
+**To say hello**: open `http://127.0.0.1:$WEB/agents/designer` and type in the box under *Its conversation*
+(`hello`), then Send (or ⌘↵): the answer shows under the box within a turn (about a second with the stand-in, a few
+seconds live with haiku), *designer, AI agent, in session/designer-… answered: …*, and in the conversation above it.
+Before the goal has woken it there is no session yet: your words open one (`designer-owner`); after its session ended,
+it is taken up again. From a terminal: `ergostat message --about block.designer "hello"`.
+
 **How long to wait.** Give it about half a minute with the stand-in, a minute live, before opening the pages above:
 the goal must stay off past its on-delay (20 s) before the designer wakes. Once the goal is *done* its session holds
 nothing, and ends after the default `idle:` of 30 minutes (the session list then says *idle*: not a fault).

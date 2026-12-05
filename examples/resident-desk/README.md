@@ -93,9 +93,14 @@ nothing ends after its `idle:` (90 s for the desk's, 2 min for the lead's), so 2
 
 Stop it with Ctrl-C: each live session is recorded as ended (*ergostat stopped*), still holding its tickets, and the
 next start takes each up again with them, its conversation resumed. `sim/state/` keeps the feed's place and the tracker's world: delete it to play the scenario again.
-To talk to a session: its page's box, or `ergostat message --about session/desk-login-... "..."`; a message about a
-ticket goes to the session that holds it, one about `block.desk` to every session holding tickets (the first answer
-answers it).
+**To say hello**: open **Agents → desk** (or **lead**), type in the box under *Its conversation* (`hello`), and press
+Send (or ⌘↵). The answer shows under the box within a turn (about a second with the stand-in, 5 to 15 s live), *desk,
+AI agent, in session/desk-login-… answered: …*, and in the conversation above it, without a reload. A message about
+`block.desk` goes to every session holding tickets (the first answer answers it); with none running (all ended
+*idle*), the session that ran last is taken up again, its conversation resumed, and with none ever, one is opened for
+your words (`desk-owner`). A session's own page has the same box, for that one session, running or ended (an ended
+one is taken up again). From a terminal: `ergostat message --about block.desk "hello"` (or `--about
+session/desk-login-...`, or a ticket's id: the session that holds it).
 
 ## What you will see: the stand-in run (2026-12-04)
 

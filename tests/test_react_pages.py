@@ -826,6 +826,52 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
         server.server_close()
 
 
+def test_saying_hello_to_a_resident_on_its_agent_page_shows_its_answer(browser, tmp_path, monkeypatch):
+    """examples/resident-desk with nothing to do yet (no tickets, no session): hello typed in the agent page's box
+    opens a session for the owner's words, and the stand-in's answer shows under the box and in the conversation,
+    without a reload; then the same on that session's own page."""
+    import shlex
+    import sys
+
+    from ergostat.spec.engine import Engine
+    d = tmp_path / "resident-desk"
+    shutil.copytree(ROOT / "examples" / "resident-desk", d, ignore=shutil.ignore_patterns("state"))
+    (d / "sim" / "scenario.json").write_text("[]")
+    rules = tmp_path / "rules.json"
+    rules.write_text('{"reply": "hello, owner: nothing waits on me"}')
+    monkeypatch.setenv("ERGOSTAT_CLAUDE", f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'tests' / 'resident_fake_claude.py'))}")
+    monkeypatch.setenv("FAKE_RULES", str(rules))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    p = Project(mdl.load(d))
+    e = Engine(p, say=lambda *a, **k: None)
+    e.start_all()
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/agents/desk")
+        box = pg.locator("[data-panel=chat] [data-send] textarea")
+        box.wait_for(timeout=WAIT)
+        box.fill("hello")
+        pg.locator("[data-panel=chat] [data-send] button", has_text="Send").click()
+        pg.wait_for_selector("[data-panel=chat] [data-answer]:has-text('hello, owner')", timeout=60_000)
+        assert "AI agent" in pg.locator("[data-panel=chat] [data-answer]").inner_text()
+        pg.wait_for_selector("[data-panel=chat] :text('nothing waits on me') >> nth=1", timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        s = [i for i in p.events.query(n=None, type="session.started") if (i["data"] or {}).get("role") == "desk"][0]["item"]
+        pg = opened(browser, url + f"/{s}")
+        box = pg.locator("[data-panel=transcript] [data-send] textarea")
+        box.wait_for(timeout=WAIT)
+        box.fill("hello again")
+        pg.locator("[data-panel=transcript] [data-send] button", has_text="Send").click()
+        pg.wait_for_selector("[data-panel=transcript] [data-answer]:has-text('hello, owner')", timeout=60_000)
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        e.close()
+
+
 def test_a_loop_design_s_typed_move_and_number_field_preview_then_make(browser, tmp_path):
     """Loop design round 3, hands-on: a move typed in 4's line is tried first (its verdict, Make) and the page drawn as
     the design would be (a preview, nothing recorded); a number changed in 1b does the same; Make records it."""

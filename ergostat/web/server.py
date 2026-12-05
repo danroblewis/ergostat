@@ -1491,7 +1491,7 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
         return resident(p, unquote(name))[1]
     if head == "messages":                        # the owner's messages, about one item or all (SPEC §12h)
         from .messages_api import listing
-        return listing(p, one("item") or None)
+        return listing(p, one("item") or None, one("id") or None)
     if head == "report" and name:                 # a report upstream: its text, its link, its scrub log (SPEC §12m)
         from .reports_api import get as report
         return report(p, "/".join(unquote(x) for x in parts[1:]))

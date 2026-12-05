@@ -914,7 +914,8 @@ function TranscriptFrame(p: FrameProps) {
 function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   const [running, setRunning] = useState(false);
   const [sent, setSent] = useState(0);                     // (a message sent: asked again at once, then live)
-  const c = useComponent({ ...def, live: !!def.live && running }, every, sent ? `${String(refreshKey ?? "")}|sent${sent}` : refreshKey);
+  const [awaiting, setAwaiting] = useState(false);         // (a message sent and not yet answered: live meanwhile)
+  const c = useComponent({ ...def, live: !!def.live && (running || awaiting) }, every, sent ? `${String(refreshKey ?? "")}|sent${sent}` : refreshKey);
   const got = rowsResult(c) as unknown as TranscriptAnswer | undefined;
   const now = !!got?.session?.running;
   useEffect(() => { setRunning(now); }, [now]);
@@ -927,7 +928,11 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   const words: Record<string, string> = { ...wordsOf(bound),
     ...Object.fromEntries(ADDRESS.filter((w) => typeof q[w] === "string").map((w) => [w, q[w]])), ...(q.params || {}) };
   const about = send ? aboutOf(send.about, words[send.about]) : null;
-  if (def.quiet && got && !got.events?.length) return null;
+  // (its `reachable` query: rows when the box reaches something with no conversation yet, a resident that never ran:
+  // the chat drawn, empty, with its box, never hidden as quiet)
+  const reach = send ? c.by.get("reachable") : undefined;
+  const reachable = !!got?.session?.resident || (!!reach && rowsOf(reach).rows.length > 0);
+  if (def.quiet && got && !got.events?.length && !reachable) return null;
   // with send:, a chat (the Bible proposal dialogs.md 6): oldest first in a box of a fixed height, what waits (its
   // `queue` query: the owner's messages its next turn takes) grey at its bottom, the box pinned under it
   const queue = send ? c.by.get("queue") : undefined;
@@ -938,7 +943,8 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
   }
   // (a session ergostat only watched: no message from here reaches it, so no box)
   const box = send && !got?.session?.observed && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
-    running={now} when={send.when} onSent={() => setSent((n) => n + 1)} />;
+    running={now} when={send.when} onSent={() => setSent((n) => n + 1)} onWaiting={setAwaiting}
+    reachable={reachable} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => ((got as any)?.shape === "log" ? <div className={send ? "transcript-with-send" : undefined}>

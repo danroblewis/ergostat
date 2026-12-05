@@ -818,7 +818,12 @@ markdown, and the cost is per turn.
   [dialogs.md](bible/proposals/dialogs.md), 2026-12-04; transcript-send.md 3a): oldest at the top in a scroll box
   `height` pixels tall (none: 560; a dialog's own in a dialog), the box pinned under it, following new turns only while
   the reader is at the bottom ("N new turns ↓" else), the owner's messages still waiting (the panel's second query,
-  `queue`) grey at its bottom, a resident's turn prompt folded to one line; `order: newest` refused with it; `live` is
+  `queue`) grey at its bottom, a resident's turn prompt folded to one line; after Send, the box follows the message
+  (`GET /api/messages?id=`) and says under it what it waits for, then the answer's words and who said it (*desk, AI
+  agent, in session/…*), the panel asking live meanwhile; a resident's session counts as reachable when it ended (a
+  message takes it up again), and a third query `reachable` (rows: the box reaches something with no conversation yet,
+  a resident that never ran) keeps the chat drawn, empty, with its box (2026-12-04, saying hello to a resident:
+  ordinary reviewed code on C18, no new component); `order: newest` refused with it; `live` is
   the panel's `live: true` (B11), with Follow. Its query is the model query `all | sessions | where id = $item |
   events | as log` (every session's events read whole, oldest first, each turn its tokens in and out, its model and
   its cost at that model's price, and whether the session still runs). HTML in the markdown is shown as text. Seen on

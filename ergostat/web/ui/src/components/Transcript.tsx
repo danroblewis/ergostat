@@ -1,6 +1,6 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Marked } from "marked";
-import { apiSend, isPublic } from "../lib/api";
+import { apiGet, apiSend, isPublic } from "../lib/api";
 import { stamp } from "../lib/format";
 import { itemHref } from "../lib/hrefs";
 import { projectionsOfId } from "../lib/routes";
@@ -22,7 +22,7 @@ export interface Turn {
 export type TranscriptEvent = RecordEvent & { turn?: number };
 export interface TranscriptAnswer {
   events: TranscriptEvent[]; turns?: Turn[]; total?: number; profile?: string | null;
-  session?: { model?: string | null; state?: string | null; running?: boolean; agent?: string | null;
+  session?: { model?: string | null; state?: string | null; running?: boolean; agent?: string | null; resident?: boolean;
     /** a session ergostat only watched (Claude Code's own): no transcript copied, what it is known by instead */
     observed?: { observed_as?: string; turns?: number; prompt?: string; said?: string } };
 }
@@ -558,13 +558,20 @@ export const Previewing = createContext(false);
  *  ergostat.message, routed to the work it is about and delivered to its running session as its next turn). One
  *  hairline-framed box the conversation's width: the textarea, two lines growing with the words to eight, and under
  *  them inside the frame "⌘↵ sends" (grey) and Send at the right; the accent only on focus. Cmd or Ctrl+Enter sends;
- *  under it, what the write answered. */
-export function SendBox({ about, placeholder, running, when, onSent }: {
+ *  under it, what the write answered, then the message followed (GET /api/messages?id=) until it is answered: what it
+ *  is waiting for while it waits, and the answer's words, by whom, once it is answered (`onWaiting`: the panel keeps
+ *  asking meanwhile, so the turn that answers it is drawn without a reload). A resident's session that ended is
+ *  `reachable`: a message to it takes it up again. */
+export function SendBox({ about, placeholder, running, when, onSent, onWaiting, reachable }: {
   about: string | null; placeholder?: string; running: boolean; when?: "running" | "always"; onSent: () => void;
+  onWaiting?: (waiting: boolean) => void; reachable?: boolean;
 }) {
   const [text, setText] = useState("");
   const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [follow, setFollow] = useState<{ id: string; at: number } | null>(null);
+  const [answer, setAnswer] = useState<{ by: string; says: string } | null>(null);
+  const [linger, setLinger] = useState(false);       // (answered: the panel asks a little longer, for the turn's end)
   const preview = useContext(Previewing);
   const area = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {                              // grows with its words, two lines to eight (then it scrolls)
@@ -573,8 +580,41 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
+  useEffect(() => {                                    // the message sent, followed until it is answered (10 minutes)
+    if (!follow) return;
+    let stop = false;
+    const look = async () => {
+      if (stop) return;
+      try {
+        const got = await apiGet<any>("messages", { id: follow.id });
+        const m = got?.messages?.[0];
+        const a = Array.isArray(m?.answers) ? m.answers[m.answers.length - 1] : m?.answers;
+        if (m?.state === "answered" && a?.says) {
+          // (an answer from a session is an AI agent's: its block, its rung, the session it was said in)
+          setAnswer({ by: a.session ? `${a.by || "its agent"}, AI agent, in ${a.session}` : String(a.by || "it"), says: String(a.says) });
+          setSaid(null);
+          setFollow(null);
+          setLinger(true);
+          onSent();
+          return;
+        }
+        if (m?.outcome) setSaid({ ok: true, words: `${m.outcome}; waiting for its answer…` });
+      } catch { /* (asked again at the next look) */ }
+      if (Date.now() - follow.at < 600_000) timer = window.setTimeout(look, 2000);
+      else setFollow(null);
+    };
+    let timer = window.setTimeout(look, 1000);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [follow]);
+  useEffect(() => { onWaiting?.(!!follow || linger); }, [follow, linger]);
+  useEffect(() => {                                    // (the turn that answered ends a moment after its answer)
+    if (!linger) return;
+    const t = window.setTimeout(() => setLinger(false), 15_000);
+    return () => window.clearTimeout(t);
+  }, [linger]);
+  useEffect(() => () => onWaiting?.(false), []);
   if (isPublic() || !about) return null;
-  if (when !== "always" && !running) {
+  if (when !== "always" && !running && !reachable) {
     return <p className="muted small transcript-send-off" data-send-off>Its session is not running: a message sent now waits for its next run.</p>;
   }
   const send = async () => {
@@ -584,7 +624,10 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
     try {
       const m = await apiSend<any>("message", { text: t, about });
       setText("");
-      setSaid({ ok: true, words: `Sent: ${m?.outcome || m?.state || "received"}.` });
+      setAnswer(null);
+      const sent = m?.state === "routed" || m?.state === "received" || m?.state === "delivered";
+      setSaid({ ok: m?.state !== "unrouted", words: `Sent: ${m?.outcome || m?.state || "received"}${sent ? "; waiting for its answer…" : "."}` });
+      if (sent && m?.id) setFollow({ id: String(m.id), at: Date.now() });
       onSent();
     } catch (e: any) {
       setSaid({ ok: false, words: String(e?.message || e) });
@@ -606,6 +649,7 @@ export function SendBox({ about, placeholder, running, when, onSent }: {
         </div>
       </div>
       {said && <p className={said.ok ? "muted small" : "small lvl-error"} data-sent>{said.words}</p>}
+      {answer && <p className="small" data-answer><span className="muted">{`${answer.by} answered: `}</span>{answer.says}</p>}
     </div>
   );
 }

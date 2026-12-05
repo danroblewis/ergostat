@@ -1986,15 +1986,19 @@
      "fit": true,
      "quiet": true,
      "live": true,
-     "note": "the session it runs in, a chat: the newest at the bottom; what you send waits there in grey, then is its next turn",
+     "note": "the session it runs in (of many: the one that took its latest turn), a chat: the newest at the bottom; what you send waits there in grey, then is its next turn, and its answer shows under the box (no session running: the one that ran last is taken up again, none yet: one is opened)",
      "query": [
       {
        "id": "transcript",
-       "model": "all | where kind = block and name = $agent and resident and sharing = one | sessions | sort -started | first 1 | events | as transcript"
+       "model": "all | where kind = block and name = $agent and resident | sessions | sort -last turn, -started | first 1 | events | as transcript"
       },
       {
        "id": "queue",
-       "model": "all | where kind = block and name = $agent and resident and sharing = one | queue | as table"
+       "model": "all | where kind = block and name = $agent and resident | queue | as table"
+      },
+      {
+       "id": "reachable",
+       "model": "all | where kind = block and name = $agent and resident | show name | as table"
       }
      ],
      "draw": {
@@ -2008,7 +2012,8 @@
        "about": "agent",
        "placeholder": "Say something to {agent}",
        "when": "always"
-      }
+      },
+      "empty": "No session yet: what you say opens one for your words."
      }
     },
     {
