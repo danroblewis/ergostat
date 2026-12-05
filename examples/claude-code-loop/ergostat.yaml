@@ -1,0 +1,421 @@
+# Claude Code as a control system ergostat watches and keeps on track, without rewriting it
+# (docs/CLAUDE-CODE-LOOP.md). README.md says what it shows and how to point it at your own sessions.
+# A session holds objects (files, tests, commits, todos) and follows a process (orient, edit, verify, fix, commit).
+# Its stocks are what it holds open; Claude Code's own hooks are the sensors and valves ergostat adds: a refusal past
+# a limit, and a stop sent back with what is left open. The objects' moves start ordinary blocks: the suite, a merge
+# gate, a knowledge-base record.
+name: claude-code-loop
+
+agents:
+  watcher:
+    kind: program
+    description: "reads Claude Code's transcripts, read-only (python -m ergostat.claude_watch --objects)"
+  hooks:
+    kind: program
+    description: "Claude Code's hooks (python -m ergostat.claude_hook), run by Claude Code at each call and stop"
+  claude:
+    kind: ai
+    description: "Claude Code sessions, observed: ergostat neither starts nor runs them"
+  sim:
+    kind: program
+    description: "plays made-up Claude Code sessions, and a scripted stand-in for Claude Code that runs the hooks"
+  suite-runner:
+    kind: program
+    description: "runs the project's suite (sim/suite.py)"
+  kb-writer:
+    kind: program
+    description: "writes a knowledge-base record from a session's objects (sim/kb.py)"
+  gate-rule:
+    kind: rule
+    description: "a commit made is queued at the merge gate"
+
+parameters:
+  # the limits the hooks hold every session to (sim/install_hooks.py writes them into the project's hooks):
+  # low here so the made-up sessions meet them; the mined p90 of real sessions is in docs/CLAUDE-CODE-LOOP.md
+  calls-per-turn: {value: 200, unit: calls, description: "tool calls between two prompts of the owner's, at most"}
+  orient-calls: {value: 12, unit: calls, description: "calls in a row reading and searching, at most (the mined p90: about 75)"}
+  fix-calls: {value: 40, unit: calls, description: "calls in a row in an edit-and-test loop, at most"}
+  reengage-most: {value: 2, unit: times, description: "a stop sent back at most this often between two prompts"}
+
+projections:
+  process:
+    description: "a Claude Code session's process: its phase, and the stocks it holds open"
+    query: key.startswith('process/')
+    fields:
+      state: {values: [orient, plan, edit, fix, verify, commit, delegate, spinning, asking, gave-up, done]}
+      session: text
+      files_unverified: integer
+      files_uncommitted: integer
+      files_changed: integer
+      tests_failing: integer
+      todos_open: integer
+      same_failure: integer
+      calls: integer
+      calls_turn: integer
+      fixes: integer
+      why: text
+      outcome: text
+      phases:
+      commits: integer
+      refused: integer
+      refusal: text
+      reengaged: integer
+      reengaged_why: text
+    emit:
+      state: transitions
+      verified-stop: "state == 'done' and files_changed > 0 and files_unverified == 0 and tests_failing == 0"
+      fixed: "outcome == 'committed' and fixes > 0"
+    events:
+      moved:     {when: type == 'process.moved', '...': data, state: data.phase}
+      ended:     {when: type == 'process.ended', '...': data}
+      refused:   {when: type == 'process.refused', refused: data.refused, refusal: data.why}
+      reengaged: {when: type == 'process.reengaged', reengaged: data.time, reengaged_why: data.why}
+    show: [session, files_unverified, tests_failing, todos_open, calls, fixes, outcome]
+  file:
+    description: "a file a session holds: read, edited, verified by a check after its last edit, committed"
+    query: key.startswith('file/')
+    finished: [pushed, abandoned]
+    lost: [abandoned]
+    fields:
+      state: {values: [read, edited, failing, verified, committed, pushed, abandoned]}
+      path: text
+      session: text
+      edits: {type: integer, fold: add}
+      by: text
+      commit: text
+    events:
+      read:      {when: type == 'file.read', '...': data, state: set('read')}
+      edited:    {when: type == 'file.edited', '...': data, state: set('edited'), edits: 1}
+      failed:    {when: type == 'file.failed', by: data.by, state: set('failing')}
+      verified:  {when: type == 'file.verified', by: data.by, state: set('verified')}
+      committed: {when: type == 'file.committed', commit: data.commit, state: set('committed')}
+      pushed:    {when: type == 'file.pushed', state: set('pushed')}
+      abandoned: {when: type == 'file.abandoned', state: set('abandoned')}
+    show: [path, session, edits, by, commit]
+  test:
+    description: "a test command a session ran: its latest run passed or failed"
+    query: key.startswith('test/')
+    finished: [abandoned]
+    lost: [abandoned]
+    fields:
+      state: {values: [passed, failed, abandoned]}
+      suite: text
+      session: text
+      runs: integer
+      failed_in_a_row: integer
+      passed: integer
+      failed: integer
+    events:
+      passed:    {when: type == 'test.passed', '...': data, state: set('passed')}
+      failed:    {when: type == 'test.failed', '...': data, state: set('failed')}
+      abandoned: {when: type == 'test.abandoned', state: set('abandoned')}
+    show: [suite, session, runs, failed_in_a_row, passed, failed]
+  commit:
+    description: "a commit a session made, and whether it was pushed"
+    query: key.startswith('commit/')
+    fields:
+      state: {values: [made, pushed]}
+      subject: text
+      branch: text
+      sha: text
+      files: integer
+      unverified: integer
+      session: text
+    events:
+      made:   {when: type == 'commit.made', '...': data, state: set('made')}
+      pushed: {when: type == 'commit.pushed', state: set('pushed')}
+    show: [subject, branch, files, unverified, session]
+  todo:
+    description: "a todo a session wrote for itself"
+    query: key.startswith('todo/')
+    finished: [done, abandoned]
+    lost: [abandoned]
+    fields:
+      state: {values: [open, started, done, abandoned]}
+      subject: text
+      session: text
+    events:
+      opened:    {when: type == 'todo.opened', '...': data, state: set('open')}
+      started:   {when: type == 'todo.started', '...': data, state: set('started')}
+      done:      {when: type == 'todo.done', '...': data, state: set('done')}
+      abandoned: {when: type == 'todo.abandoned', state: set('abandoned')}
+  background:
+    description: "a command a session started in the background"
+    query: key.startswith('background/')
+    fields:
+      state: {values: [running, ended]}
+      command: text
+      status: text
+      session: text
+    events:
+      started: {when: type == 'background.started', '...': data, state: set('running')}
+      ended:   {when: type == 'background.ended', '...': data, state: set('ended')}
+  pr:
+    description: "a pull request a session opened"
+    query: key.startswith('pr/')
+    fields:
+      state: {values: [opened]}
+      number: integer
+      session: text
+    events:
+      opened: {when: type == 'pr.opened', '...': data, state: set('opened')}
+  gate:
+    description: "a commit at the merge gate"
+    query: key.startswith('gate/')
+    fields:
+      state: {values: [queued]}
+      commit: text
+      subject: text
+      unverified: integer
+    events:
+      queued: {when: type == 'gate.queued', '...': data, state: set('queued')}
+  suite:
+    description: "the project's suite, run when a session stopped with its files verified"
+    query: key.startswith('suite/')
+    fields:
+      state: {values: [passed, failed]}
+      exit: integer
+      seconds: number
+      process: text
+    events:
+      passed: {when: type == 'suite.passed', '...': data, state: set('passed')}
+      failed: {when: type == 'suite.failed', '...': data, state: set('failed')}
+  kb:
+    description: "a knowledge-base record of a fix, written from the session's objects"
+    query: key.startswith('kb/')
+    fields:
+      state: {values: [recorded]}
+      process: text
+      fixes: integer
+      record: text
+      files:
+      tests:
+    events:
+      recorded: {when: type == 'kb.recorded', '...': data, state: set('recorded')}
+
+stocks:
+  files-unverified:
+    unit: files
+    description: "files a session edited and no check has passed on since (the error the loop works off)"
+    sensor: {projection: file, state: [edited, failing], every: 30s}
+  files-verified:
+    unit: files
+    description: "files verified and not yet committed"
+    sensor: {projection: file, state: verified, every: 30s}
+  tests-failing:
+    unit: tests
+    description: "test commands whose latest run failed"
+    sensor: {projection: test, state: failed, every: 30s}
+  sessions-off-track:
+    unit: sessions
+    description: "sessions that stopped holding work open (gave up)"
+    sensor: {projection: process, state: gave-up, every: 30s}
+
+flows:
+  edits:
+    to: files-unverified
+    description: "Claude Code's valve: its edits (a disturbance to this loop: nothing here decides them)"
+    sensor: {projection: file, entering: edited}
+  verifications:
+    from: files-unverified
+    to: files-verified
+    description: "a test or check passing after a file's last edit (the session's own, or one the Stop hook sent it back for)"
+    sensor: {projection: file, entering: verified}
+  commits:
+    from: files-verified
+    description: "files committed"
+    sensor: {projection: file, entering: committed}
+  abandoned:
+    from: files-unverified
+    description: "files a session ended holding, never verified"
+    sensor: {projection: file, entering: abandoned}
+
+  tests-failed:
+    to: tests-failing
+    description: "a test command's run failing (after it passed, or its first)"
+    sensor: {projection: test, entering: failed}
+  tests-passed:
+    from: tests-failing
+    description: "a failing test command passing again, or left failing when its session ended"
+    sensor: {projection: test, leaving: failed}
+  going-off-track:
+    to: sessions-off-track
+    description: "a session stopping with work open"
+    sensor: {projection: process, entering: gave-up}
+  back-on-track:
+    from: sessions-off-track
+    description: "a session going on again (the owner's next prompt, or the Stop hook sending it back)"
+    sensor: {projection: process, leaving: gave-up}
+
+goals:
+  nothing-left-unverified:
+    stock: files-unverified
+    hold: "<= 0"
+    description: "every file a session edits is verified by a test or check before it stops"
+    stall: {by: 1, within: 30m}
+  sessions-on-track:
+    stock: sessions-off-track
+    hold: "<= 0"
+    description: "no session stops with work open"
+
+blocks:
+  play:
+    type: program
+    agent: sim
+    description: "the world, not a valve: four made-up sessions written into sim/state/projects/demo a few lines at a time"
+    run: python3 sim/play.py
+    every: 5s
+  hooked:
+    type: program
+    agent: sim
+    description: "the world: a scripted stand-in for Claude Code in sim/state/project, running its hooks as Claude Code does"
+    run: python3 sim/session.py
+    every: 5s
+  watch:
+    type: program
+    agent: watcher
+    description: "the sensor: each session's objects and phase, read from its transcript (read-only)"
+    daemon:
+      # your own: --root ~/.claude/projects/<one project's folder> --since 2d (README.md)
+      run: python3 -m ergostat.claude_watch --root sim/state/projects/demo --state sim/state/watch.json --objects --idle 2m --progress 20s
+  relay:
+    type: program
+    agent: hooks
+    description: "the sensor of the hooks: what they did (a call refused, a stop sent back) and the objects they saw, relayed from the project's events file"
+    daemon:
+      run: python3 -m ergostat.claude_hook relay --events sim/state/project/.claude/ergostat-events.jsonl --place sim/state/relay.json
+  stop-hook:
+    type: external
+    agent: hooks
+    description: "the outer controller, run by Claude Code at each stop: a session stopping with files edited and not verified, a check failing or todos open is sent back with what is open (at most reengage-most times)"
+    in: goal.nothing-left-unverified
+    out: block.claude-code
+  pre-hook:
+    type: external
+    agent: hooks
+    description: "the limiter, run by Claude Code before each call: a call past calls-per-turn, or past a phase's calls in a row (orient-calls, fix-calls), is refused with why"
+    in: goal.sessions-on-track
+    out: block.claude-code
+  claude-code:
+    type: external
+    agent: claude
+    description: "the inner loop, a servo: the model's turn decides, its edits and commands act, its tool results are what it senses; it verifies what it edited, or is sent back to"
+    in: [block.stop-hook, block.pre-hook]
+    out: [flow.verifications, flow.back-on-track]
+  suite:
+    type: program
+    agent: suite-runner
+    description: "a session stopped with every file it changed verified: run the project's suite"
+    on: {event: process.verified-stop, emits: [suite.passed, suite.failed]}
+    run: python3 sim/suite.py
+  merge-gate:
+    type: emit
+    agent: gate-rule
+    description: "a commit made is queued at the merge gate"
+    on: {event: commit.made}
+    emit:
+      event: gate.queued
+      item: "'gate/' + key.replace('commit/', '')"
+      data:
+        commit: key
+        subject: data.subject
+        unverified: data.unverified
+  kb:
+    type: program
+    agent: kb-writer
+    description: "a session ended with a fix committed: record what it fixed in the knowledge base"
+    on: {event: process.fixed, emits: [kb.recorded]}
+    run: python3 sim/kb.py
+
+dashboards:
+  loop:
+    title: Claude Code's sessions as control loops
+    nav: Loop
+    panels:
+      - name: Sessions
+        note: "each session's phase now, what it holds open, how many calls, fix loops, re-engagements and refusals by the hooks, and how it ended"
+        query: {model: "all | projection process | items | show id, state, files_unverified, tests_failing, todos_open, calls, fixes, reengaged, refused, outcome | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - {name: state, title: phase}
+            - {name: files_unverified, title: unverified, format: number}
+            - {name: tests_failing, title: failing, format: number}
+            - {name: todos_open, title: todos, format: number}
+            - {name: calls, format: number}
+            - {name: fixes, title: fix loops, format: number}
+            - {name: reengaged, title: sent back, format: number, none: ""}
+            - {name: refused, title: refused, format: number, none: ""}
+            - {name: outcome, title: ended, none: running}
+        size: full
+        fit: true
+      - name: What the hooks did
+        note: "a stop sent back with what was open, and a call refused past a limit (the model's parameters)"
+        query: {model: "all | projection process | items | where reengaged or refused | show id, reengaged_why, refusal | as table"}
+        on: {click: link}
+        draw:
+          flex: reengaged_why
+          columns:
+            - {name: id, format: link, to: item}
+            - {name: reengaged_why, title: sent back because}
+            - {name: refusal, title: refused because}
+        size: full
+        fit: true
+      - name: Files held
+        note: "each file a session changed, and where it is: edited, failing (a check after its last edit failed), verified, committed, pushed, or abandoned"
+        query: {model: "all | projection file | items | where state != read | show id, state, edits, by, commit | as table"}
+        on: {click: link}
+        draw:
+          flex: id
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - {name: edits, format: number}
+            - {name: by, title: verified by}
+            - {name: commit, format: link, to: item}
+        size: full
+        fit: true
+      - name: Files by state
+        query: {model: "all | projection file | items | count by state | as bars"}
+        size: m
+        fit: true
+      - name: Tests
+        note: "each test command a session ran: its latest run, how many runs, how many failed in a row"
+        query: {model: "all | projection test | items | show id, state, suite, runs, failed_in_a_row | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - suite
+            - {name: runs, format: number}
+            - {name: failed_in_a_row, title: failed in a row, format: number}
+        size: m
+        fit: true
+      - name: Commits
+        note: "commits the sessions made, and whether they were pushed"
+        query: {model: "all | projection commit | items | show id, state, subject, branch, files, session | as table"}
+        on: {click: link}
+        draw:
+          flex: subject
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - subject
+            - branch
+            - {name: files, format: number}
+            - {name: session, format: link, to: item}
+        size: m
+        fit: true
+      - name: What the moves started
+        note: "ordinary blocks started by the objects' moves: the merge gate on a commit, the suite on a verified stop, a knowledge-base record on a fix"
+        query: {model: "all | projection gate, suite, kb | items | show id, state, first | sort -first | as table"}
+        on: {click: link}
+        draw:
+          columns:
+            - {name: id, format: link, to: item}
+            - state
+            - {name: first, title: when, format: time}
+        size: m
+        fit: true

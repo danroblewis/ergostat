@@ -241,6 +241,19 @@ a disturbance is added to the model.
   its very point. The roles stay separate blocks, each with its own items, goals, valves, runs, claims and cost; the
   agent only changes what context the session has. Each act is recorded as the role's whose valve it used, never the
   agent's (invariant 6), and moving one of the roles down the ladder is still changing that one block.
+- **A Claude Code session is a control system ergostat watches and keeps on track** (owner, 2026-12-05: "the Claude
+  Code session likely has leases for several projection items ... figure out what control system a claude code
+  session is following ... we can decompose claude code without rewriting claude code ourselves"; a prototype ahead
+  of approval, the owner decides). Its transcript is read as evidence about the objects it holds (files: read, edited,
+  failing, verified, committed, pushed, abandoned; test commands; commits; todos), each an item, and about the phase
+  of its process (orient, plan, edit, fix, verify, commit, delegate, spinning; at a stop done, asking or gave-up):
+  `claude_objects.py`, `claude_watch --objects`; the states are declared, none inferred yet (invariant 11). Claude
+  Code's hooks, installed only into one project's `.claude/` the owner names, are the outer controller and its valves:
+  a stop with work open is sent back with the concrete reason; a call past a limit (the model's parameters) is refused
+  with why (`claude_hook.py`). No invariant changes: the hooks act only on the session they were installed for, by the
+  owner's choice of project (invariant 6). The process mined from the owner's sessions (content-free): good
+  autonomous runs are orient → edit → verify ⇄ fix → commit → done, about 130 calls; the failures are stopping with
+  edits never checked, and a fix loop that never converges (docs/CLAUDE-CODE-LOOP.md; examples/claude-code-loop).
 
 ## People
 

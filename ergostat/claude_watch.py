@@ -157,6 +157,9 @@ class Reader:
         except ValueError:
             return
         kind = d.get("type")
+        if agg.get("cc") is not None:                # --objects: the objects it holds, its phase (claude_objects.py)
+            from . import claude_objects
+            claude_objects.label(d, agg["cc"])
         if kind == "ai-title" and d.get("aiTitle"):
             agg["title"] = _head(d["aiTitle"])
             return
@@ -233,7 +236,8 @@ def totals(agg: dict) -> dict:
 class Watch:
     def __init__(self, root: Path, state: Path, since: float, most: int, idle: float, progress: float,
                  all_: bool = False, now=time.time, emit=None, own: Path | None = None, transcripts: Path | None = None,
-                 others: list[Path] | None = None, home: Path | None = None):
+                 others: list[Path] | None = None, home: Path | None = None, objects: bool = False):
+        self.objects = objects
         self.root, self.state_path, self.since, self.most = root, state, since, most
         self.own_path, self.transcripts = own, transcripts
         self.own: dict[str, str] = {}
@@ -351,7 +355,34 @@ class Watch:
     def agg(self, path: Path) -> tuple[dict, bool]:
         key = str(path)
         a = self.st["files"].setdefault(key, Reader.fresh())
+        if self.objects and a.get("cc") is None:
+            from . import claude_objects
+            a["cc"] = claude_objects.fresh()
         return a, Reader.read(path, a)
+
+    def news(self, item: str, aggs: list[dict]) -> int:
+        """``--objects``: what each of an item's transcripts did to the objects it holds, and its process's phase, as
+        events (claude_objects.py), its items named for this one; once it has ended, what it left open and how."""
+        if not self.objects:
+            return 0
+        from . import claude_objects as co
+        s = self.st["items"].get(item) or {}
+        owner = item.split("/", 1)[-1]
+        n = 0
+        for a in aggs:
+            cc = a.get("cc")
+            if cc is None:
+                continue
+            if s.get("ended"):
+                co.ended(cc)
+            elif cc.get("closed"):                   # started again: what it leaves is said again when it ends
+                cc["closed"] = False
+            for event, it, data in cc["news"]:
+                data = {k: (item if v == "{session}" else v) for k, v in data.items()}
+                self.emit({"event": event, "item": it.replace("{owner}", owner), "data": data})
+                n += 1
+            cc["news"] = []
+        return n
 
     def session(self, f: Path) -> int:
         sid = f.stem
@@ -378,6 +409,8 @@ class Watch:
             if via == "subprocess":
                 static.update(parent=[self.item_of(src)])
         n = 0 if own else self.item(item, {**static, **self.copied(item, [f])}, a, grew, finished=False)
+        if not own:
+            n += self.news(item, [a])
         sub = f.parent / sid / "subagents"
         # a workflow's runs: its journal (wf_*.json, written by Claude Code only when the workflow ends), or, while it
         # runs, its agents' folder and live journal.jsonl: either makes the workflow item, so its agents are under it from their first look
@@ -521,7 +554,8 @@ class Watch:
             outcome = WF_OUT.get(state) or (state if state not in ("running", "pending", "queued") else None)
         else:
             outcome = "finished" if meta.get("finished") else None
-        return self.item(item, static, a, grew, finished=bool(outcome), outcome=outcome)
+        n = self.item(item, static, a, grew, finished=bool(outcome), outcome=outcome)
+        return n + self.news(item, [g for g, _ in got])
 
     def copied(self, item: str, files: list[Path]) -> dict:
         """``--transcripts``: each file's new complete lines copied to ``<transcripts>/<item>.jsonl`` (as the owner
@@ -709,6 +743,8 @@ def main(argv=None) -> int:
     ap.add_argument("--progress", type=_dur, default=_dur("1m"), help="a running one's progress at most this often")
     ap.add_argument("--every", type=_dur, default=_dur("5s"), help="seconds between looks (5s)")
     ap.add_argument("--once", action="store_true", help="look once and stop")
+    ap.add_argument("--objects", action="store_true", help="also record the objects each session holds (files, tests, "
+                                                           "commits, todos) and its process's phase (claude_objects.py)")
     ap.add_argument("--own", help="the sessions ergostat itself started, never recorded again (default: "
                                   f"$ERGOSTAT_STATE_DIR/{OWN}, when it runs as an ergostat daemon)")
     ap.add_argument("--transcripts", help="copy each watched transcript into this folder (unscrubbed: the owner's "
@@ -728,7 +764,7 @@ def main(argv=None) -> int:
     except RuntimeError:
         h = None
     w = Watch(Path(os.path.expanduser(a.root)), Path(a.state), a.since, a.most, a.idle, a.progress, a.all,
-              own=own, transcripts=copies, home=h)
+              own=own, transcripts=copies, home=h, objects=a.objects)
     if a.once:
         w.look()
         return 0

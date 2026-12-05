@@ -222,6 +222,12 @@ uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.cla
   --state /tmp/watch.json --once | head
 ```
 
+**Its objects and its process** (`--objects`): what each session holds (files read, edited, verified by a test
+after their last edit, committed; test commands; commits; todos), each an item, and the phase of its process
+(orient, edit, verify, fix, commit; at a stop done, asking or gave-up). With Claude Code's hooks in one project of
+yours, a session stopping with work open is sent back with what is open, and a call past a limit is refused:
+`examples/claude-code-loop`, docs/CLAUDE-CODE-LOOP.md.
+
 ## Reading what they did
 
 - **The agent page** (`/agents/NAME`): *shared as* says when its session is its agent's (*one session of fixer-ai,

@@ -10156,6 +10156,22 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection commit | items | show id, state, subject, branch, files, session | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "commit is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection commit | items | show id, state, subject, branch, files, session | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection ergostat.agent | events | rate per minute by time, kind | as time-chart",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
@@ -10341,6 +10357,54 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | projection file | items | count by state | as bars",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "file is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection file | items | count by state | as bars",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection file | items | where state != read | show id, state, edits, by, commit | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "file is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection file | items | where state != read | show id, state, edits, by, commit | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection gate, suite, kb | items | show id, state, first | sort -first | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "gate is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection gate, suite, kb | items | show id, state, first | sort -first | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "all | projection hypothesis | items | show asks, rank, label, says, inconsistency, behind, judged, empty | sort asks, rank | as table",
    "sources": [
     "examples/crab-kb/ergostat.yaml: dashboards > research > panels > query"
@@ -10398,6 +10462,38 @@
    },
    "unstable": [],
    "rewrite": "all | projection part | items | show id, change, state, title, sessions n, cost | sort id | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection process | items | show id, state, files_unverified, tests_failing, todos_open, calls, fixes, reengaged, refused, outcome | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "process is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection process | items | show id, state, files_unverified, tests_failing, todos_open, calls, fixes, reengaged, refused, outcome | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection process | items | where reengaged or refused | show id, reengaged_why, refusal | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "process is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection process | items | where reengaged or refused | show id, reengaged_why, refusal | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10542,6 +10638,22 @@
    },
    "unstable": [],
    "rewrite": "all | projection session | items | where workflow and observed_as = subagent | show id, workflow, phase, label, state, outcome, seconds, cost_usd | sort phase | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | projection test | items | show id, state, suite, runs, failed_in_a_row | as table",
+   "sources": [
+    "examples/claude-code-loop/ergostat.yaml: dashboards > loop > panels > query"
+   ],
+   "today": {
+    "error": "test is not a projection of the model"
+   },
+   "unstable": [],
+   "rewrite": "all | projection test | items | show id, state, suite, runs, failed_in_a_row | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
