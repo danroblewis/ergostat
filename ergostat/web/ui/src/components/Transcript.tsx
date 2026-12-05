@@ -18,7 +18,10 @@ import { Button } from "./ui";
 export interface Turn {
   turn: number; seq?: number; time?: number; tokens_in: number | null; tokens_out: number | null;
   cache_read: number | null; model?: string | null; cost: number | null;
+  /** what the session held while the turn ran (chatnotes.py `frames`): a frame over the stretch, not a change */
+  frames?: Frame[];
 }
+export interface Frame { item: string; how: string; via?: string; first?: boolean; last?: boolean }
 export type TranscriptEvent = RecordEvent & { turn?: number };
 export interface TranscriptAnswer {
   events: TranscriptEvent[]; turns?: Turn[]; total?: number; profile?: string | null;
@@ -33,7 +36,7 @@ export interface TranscriptOptions {
   controls?: string[];
   links?: "ids" | "none";
   /** beside each tool call, a sidenote: the items its action changed, a link each, and the fields it changed (shown; none: shown) */
-  acted?: "shown" | "hidden";
+  notes?: "shown" | "hidden";
   who?: Record<string, string>;
   order?: "oldest" | "newest";
   empty?: string;
@@ -111,17 +114,23 @@ const thinkingTokens = (text: string) => Math.max(1, Math.round(text.length / 4)
 export interface ReplyLine {
   kind: "status" | "answer" | "ask" | "claim"; raw: string; item?: string; is?: string; state?: string; on?: string;
   says?: string; message?: string; question?: string; about?: string; claim?: string; verdict?: string;
+  /** the line's notes in the margin (chatnotes.py `replied`) */
+  notes?: Note[];
 }
 export interface Reply { prose: string; lines: ReplyLine[] }
 
 type Part =
-  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean; reply?: Reply }
-  | { kind: "thinking"; key: string; text: string }
-  | { kind: "call"; key: string; name: string; input: unknown; head?: string; result?: Result; acted?: Acted[] }
+  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean; reply?: Reply; notes?: Note[] }
+  | { kind: "thinking"; key: string; text: string; notes?: Note[] }
+  | { kind: "call"; key: string; name: string; input: unknown; head?: string; result?: Result; notes?: Note[] }
   | { kind: "result"; key: string; result: Result };
-/** What a call acted on (modelquery/answer.py `_acted`): an item its action's events changed, each field before and
- *  after (folded from those events), or, when it changed none, the action itself and how it ended. */
-export interface Acted { item: string; action?: string; outcome?: string | null; changes: { field: string; from: unknown; to: unknown }[] }
+/** A note in the margin (chatnotes.py): an item, how it was linked (`id`: exact; `lease`: the session's hold on it,
+ *  a frame; `seen`: seen afterwards; `refers`: what the words refer to, both inferred), `via` the link's words, and
+ *  the fields it changed, before and after (folded from the events), or how its action ended. */
+export interface Note {
+  item: string; how: string; via?: string; action?: string; outcome?: string | null; confidence?: number;
+  changes?: { field: string; from: unknown; to: unknown }[];
+}
 interface Result { text: string; error?: boolean; truncated?: boolean; bytes?: number; full?: { file?: string; line?: number } }
 
 /** A turn's events as the parts drawn: each call paired with its result by its id (a result whose call is not here
@@ -130,13 +139,15 @@ function partsOf(evs: TranscriptEvent[], calls: Map<string, Part & { kind: "call
   const parts: Part[] = [];
   for (const e of evs) {
     const d = (e.data || {}) as Record<string, any>;
-    (d.thinking || []).forEach((t: any, i: number) => parts.push({ kind: "thinking", key: `${e.id}:t${i}`, text: String(t.text || "") }));
+    (d.thinking || []).forEach((t: any, i: number) => parts.push({ kind: "thinking", key: `${e.id}:t${i}`, text: String(t.text || ""),
+      ...(Array.isArray(t.notes) && t.notes.length ? { notes: t.notes as Note[] } : {}) }));
     (d.messages || []).forEach((m: any, i: number) => parts.push({ kind: "said", key: `${e.id}:m${i}`, role: String(m.role || "assistant"),
       text: String(m.text || ""), meta: !!m.meta, truncated: !!m.truncated,
-      ...(m.reply && Array.isArray(m.reply.lines) ? { reply: m.reply as Reply } : {}) }));
+      ...(m.reply && Array.isArray(m.reply.lines) ? { reply: m.reply as Reply } : {}),
+      ...(Array.isArray(m.notes) && m.notes.length ? { notes: m.notes as Note[] } : {}) }));
     (d.tool_calls || []).forEach((c: any, i: number) => {
       const p = { kind: "call" as const, key: `${e.id}:c${i}`, name: String(c.name || "tool"), input: c.input, head: c.input_head,
-        ...(Array.isArray(c.acted) && c.acted.length ? { acted: c.acted as Acted[] } : {}) };
+        ...(Array.isArray(c.notes) && c.notes.length ? { notes: c.notes as Note[] } : {}) };
       if (c.id) calls.set(String(c.id), p);
       parts.push(p);
     });
@@ -168,18 +179,31 @@ function Cut({ r, cut, all, links }: { r: Result; cut: number; all: boolean; lin
 
 const valueOf = (v: unknown) => v == null || v === "" ? "–" : typeof v === "string" ? v : JSON.stringify(v);
 
-/** The objects a call acted on, a sidenote level with the call in a margin beside the conversation (owner,
- *  2026-12-05: "as a margin to the right or left of the message, they are annotations on the message"; Tufte's
- *  sidenotes): each item a link, then each field it changed, `field  before → after`; plain small text in ink-2, no
- *  colour (invariant 13). On a phone it folds back under the call. */
-function ActedOn({ acted, links }: { acted: Acted[]; links: boolean }) {
+/** How a note was linked, in words (every note says it): by an id in the record (exact), by the session's hold on an
+ *  item (a frame), seen afterwards or referred to (inferred, invariant 11: in italic). */
+export function howOf(n: Note): string {
+  if (n.how === "id") return n.via ? `by id, ${n.via}` : "by id";
+  if (n.how === "lease") return n.via || "held";
+  if (n.how === "seen") return "seen afterwards";
+  if (n.how === "refers") return n.via ? `refers to, ${n.via}` : "refers to";
+  return n.how;
+}
+const INFERRED = new Set(["seen", "refers"]);
+
+/** A call's (or a line's) notes, a sidenote level with it in a margin beside the conversation (owner, 2026-12-05: "as
+ *  a margin to the right or left of the message, they are annotations on the message"; Tufte's sidenotes): each item a
+ *  link and how it was linked, then each field it changed, `field  before → after`; plain small text in ink-2, no
+ *  colour (invariant 13); an inferred one in italic. On a phone it folds back under the call. */
+export function Notes({ notes, links }: { notes: Note[]; links: boolean }) {
   return (
-    <div className="transcript-acted small" data-acted>
-      {acted.map((o) => (
-        <div key={o.item} className="transcript-status" data-acted-item={o.item}>
+    <div className="transcript-acted small" data-notes>
+      {notes.map((o) => (
+        <div key={`${o.how}:${o.item}`} className={`transcript-status${INFERRED.has(o.how) ? " transcript-inferred" : ""}`}
+          data-note-item={o.item} data-how={o.how}>
           {links ? <ItemLink id={o.item} /> : o.item}
-          {o.outcome && !o.changes.length && <>{" "}<span className="transcript-acted-change">{o.outcome}</span></>}
-          {o.changes.map((c) => (
+          {" "}<span className="transcript-note-how muted">{howOf(o)}</span>
+          {o.outcome && !(o.changes || []).length && <>{" "}<span className="transcript-acted-change">{o.outcome}</span></>}
+          {(o.changes || []).map((c) => (
             <Fragment key={c.field}>{" "}<span className="transcript-acted-change" data-field={c.field}>
               <span className="muted">{c.field}</span>{"\u2002"}{valueOf(c.from)} → {valueOf(c.to)}
             </span></Fragment>
@@ -190,13 +214,37 @@ function ActedOn({ acted, links }: { acted: Acted[]; links: boolean }) {
   );
 }
 
-function Call({ p, open, cut, all, links, acted }: { p: Part & { kind: "call" }; open: boolean; cut: number; all: boolean; links: boolean; acted: boolean }) {
+/** What the session held over a stretch of its turns (owner, 2026-12-05: leases as a frame, "a very good heuristic"):
+ *  a hairline down the margin the length of the stretch, one per item, and where the stretch begins the item, a link,
+ *  and how it was held. A frame, not a change: it says nothing was done to the item. */
+function Frames({ frames, links }: { frames: Frame[]; links: boolean }) {
+  const begun = frames.filter((f) => f.first);
+  return (
+    <div className="transcript-frames small" data-frames>
+      {frames.map((f, i) => (
+        <span key={`${f.item}:${f.via}`} aria-hidden data-frame={f.item} style={{ left: `${i * 6}px` }}
+          className={`transcript-frame${f.first ? "" : " transcript-frame-on"}${f.last ? "" : " transcript-frame-off"}`} />
+      ))}
+      {begun.length > 0 && (
+        <div className="transcript-frame-labels">
+          {begun.map((f) => (
+            <div key={`${f.item}:${f.via}`} className="transcript-status" data-frame-label={f.item} data-how={f.how}>
+              {links ? <ItemLink id={f.item} /> : f.item}{" "}<span className="transcript-note-how muted">{howOf(f as Note)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Call({ p, open, cut, all, links, noted }: { p: Part & { kind: "call" }; open: boolean; cut: number; all: boolean; links: boolean; noted: boolean }) {
   const [mine, setMine] = useState<boolean | null>(null);
   const shown = mine ?? open;
   const input = p.input !== undefined ? JSON.stringify(p.input, null, 2) : p.head ? `${p.head}…` : "";
   return (
-    <div className={`transcript-call${acted && p.acted ? " transcript-call-noted" : ""}`} data-call={p.name}>
-      {acted && p.acted && <ActedOn acted={p.acted} links={links} />}
+    <div className={`transcript-call${noted && p.notes ? " transcript-call-noted" : ""}`} data-call={p.name}>
+      {noted && p.notes && <Notes notes={p.notes} links={links} />}
       <button type="button" className="transcript-tool" aria-expanded={shown} onClick={() => setMine(!shown)}>
         <span aria-hidden>{shown ? "▾" : "▸"}</span>
         <span className="transcript-tool-name">{p.name}</span>
@@ -260,7 +308,7 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const margin = Array.isArray(options.margin) && options.margin.length ? options.margin : MARGIN;
   const controls = (Array.isArray(options.controls) ? options.controls : CONTROLS).filter((c) => !(chat && c === "follow"));
   const links = options.links !== "none";
-  const acted = options.acted !== "hidden";
+  const notesShown = options.notes !== "hidden";
   const who = options.who || {};
   const running = !!answer.session?.running;
   const [expand, setExpand] = useState(false);
@@ -363,7 +411,9 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const lastN = turns.length ? turns[turns.length - 1].n : -1;
   const shownThinking = thinking !== "hidden";
   // (a margin for the calls' sidenotes, only when one has one)
-  const noted = acted && tools !== "hidden" && turns.some((t) => t.parts.some((p) => p.kind === "call" && !!p.acted));
+  const noted = notesShown && turns.some((t) => t.parts.some((p) => (p.kind === "call" && tools !== "hidden" && !!p.notes)
+    || (p.kind === "thinking" && thinking !== "hidden" && !!p.notes)
+    || (p.kind === "said" && (!!p.notes || !!p.reply?.lines.some((l) => l.notes && l.notes.length)))) || !!t.info?.frames?.length);
   // (in a chat, its name with its rung, invariant 4: a session's words are an AI agent's)
   const named0 = who.assistant ?? answer.session?.agent ?? null;
   const agent = chat && named0 && !who.assistant ? `${named0}, AI agent` : named0;
@@ -378,7 +428,8 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
         const asked = new Set(parts.flatMap((p) => p.kind === "said" && p.role === "user" ? (batchOf(p.text)?.ids ?? []) : []));
         let named = false;
         return (
-        <div key={n} className="transcript-turn" data-turn={n}>
+        <div key={n} className="transcript-turn" data-turn={n}
+          style={noted && info?.frames?.length ? { ["--frames-w" as string]: `${info.frames.length * 6 + 6}px` } : undefined}>
           <div className="transcript-body">
             {raw ? <pre className="transcript-code" data-raw>{JSON.stringify(evs, null, 2)}</pre> : parts.map((p) => {
               if (p.kind === "said") {
@@ -388,7 +439,7 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
                   const name = named ? null : agent;
                   named = true;
                   return <ReplyView key={`${p.key}:${expand}`} r={p.reply} who={name} asked={asked} messages={messages}
-                    open={expand} links={links} />;
+                    open={expand} links={links} noted={notesShown} notes={p.notes} />;
                 }
                 const label = p.meta ? "the harness, in the user's name" : who[p.role] ?? (p.role === "user" ? "user"
                   : p.role === "assistant" && chat && !named ? agent : null);
@@ -397,16 +448,21 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
                   <Fragment key={p.key}>
                     {label && <div className="transcript-who">{label}</div>}
                     {p.meta ? <HarnessNote text={p.text} links={links} />
-                      : <div className={p.role === "user" ? "transcript-you" : "transcript-them"}><Said text={p.text} links={links} /></div>}
+                      : <div className={`${p.role === "user" ? "transcript-you" : "transcript-them"}${noted && p.notes ? " transcript-call-noted" : ""}`}>
+                        {noted && p.notes && <Notes notes={p.notes} links={links} />}<Said text={p.text} links={links} /></div>}
                   </Fragment>
                 );
               }
-              if (p.kind === "thinking") return shownThinking ? <Thinking key={`${p.key}:${showThinking || expand}`} text={p.text} shown={showThinking || expand} links={links} /> : null;
+              if (p.kind === "thinking") return !shownThinking ? null : noted && p.notes
+                ? <div key={`${p.key}:${showThinking || expand}`} className="transcript-call-noted"><Notes notes={p.notes} links={links} />
+                  <Thinking text={p.text} shown={showThinking || expand} links={links} /></div>
+                : <Thinking key={`${p.key}:${showThinking || expand}`} text={p.text} shown={showThinking || expand} links={links} />;
               if (p.kind === "call") return tools === "hidden" ? null
-                : <Call key={`${p.key}:${expand}`} p={p} open={expand || tools === "open"} cut={cut} all={expand} links={links} acted={acted} />;
+                : <Call key={`${p.key}:${expand}`} p={p} open={expand || tools === "open"} cut={cut} all={expand} links={links} noted={notesShown} />;
               return <Cut key={`${p.key}:${expand}`} r={p.result} cut={cut} all={expand} links={links} />;
             })}
           </div>
+          {noted && info?.frames?.length ? <Frames frames={info.frames} links={links} /> : null}
           {margin.length > 0 && <Margin t={info} show={margin} last={n === lastN} running={running} />}
         </div>
         );
@@ -543,27 +599,33 @@ function Verdict({ l }: { l: ReplyLine }) {
 /** A resident's reply (C18, the owner's 2026-12-04: "I don't want to read JSON"): its words as said; each answer to
  *  the owner its words, as the reply to the message it names; each status one line (the item, what it is, what it
  *  says, the claim's verdict); an ask the question it put; the lines as written a click away ("show raw"). */
-function ReplyView({ r, who, asked, messages, open, links }: {
-  r: Reply; who: string | null; asked: Set<string>; messages: Map<string, string>; open: boolean; links: boolean;
+function ReplyView({ r, who, asked, messages, open, links, noted, notes }: {
+  r: Reply; who: string | null; asked: Set<string>; messages: Map<string, string>; open: boolean; links: boolean; noted: boolean;
+  notes?: Note[];
 }) {
+  const note = (l: ReplyLine) => noted && l.notes && l.notes.length ? <Notes notes={l.notes} links={links} /> : null;
+  const cls = (l: ReplyLine, base: string) => noted && l.notes && l.notes.length ? `${base} transcript-call-noted` : base;
   const [raw, setRaw] = useState(open);
   const sep = <span className="muted" aria-hidden> · </span>;
   return (
     <div className="transcript-reply transcript-them" data-reply>
       {who && <div className="transcript-who" data-who>{who}</div>}
-      {r.prose.trim() && <Said text={r.prose} links={links} />}
+      {r.prose.trim() && (noted && notes ? <div className="transcript-call-noted"><Notes notes={notes} links={links} /><Said text={r.prose} links={links} /></div>
+        : <Said text={r.prose} links={links} />)}
       {r.lines.map((l, i) => {
         if (l.kind === "answer") {
           const to = l.message && !asked.has(l.message) ? messages.get(l.message) : undefined;
           return (
-            <div key={i} className="transcript-answer" data-answer={l.message || ""}>
+            <div key={i} className={cls(l, "transcript-answer")} data-answer={l.message || ""}>
+              {note(l)}
               {to != null && <p className="muted small">{`answering your “${to.length > 80 ? `${to.slice(0, 80)}…` : to}”`}</p>}
               <Said text={l.says || ""} links={links} />
             </div>
           );
         }
         if (l.kind === "status") return (
-          <div key={i} className="transcript-status small" data-status={l.item} data-is={l.is}>
+          <div key={i} className={cls(l, "transcript-status small")} data-status={l.item} data-is={l.is}>
+            {note(l)}
             {links ? <ItemLink id={l.item} /> : l.item}{sep}<span>{isWords(l)}</span>
             {l.says && <>{sep}<span className="transcript-status-says"><Linked text={l.says} links={links} /></span></>}
             {l.verdict && <>{sep}<Verdict l={l} /></>}

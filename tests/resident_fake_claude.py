@@ -61,10 +61,11 @@ def out(obj):
     sys.stdout.flush()
 
 
-def keep(kind, content):
+def keep(kind, content, mid=None):
     rec = {"type": kind, "uuid": str(uuid.uuid4()), "sessionId": SID,
            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-           "message": {"role": kind, "content": content, **({"model": MODEL} if kind == "assistant" else {})}}
+           "message": {"role": kind, "content": content, **({"model": MODEL} if kind == "assistant" else {}),
+                       **({"id": mid} if mid else {})}}
     with open(TRANSCRIPT, "a") as f:
         f.write(json.dumps(rec) + "\n")
 
@@ -250,9 +251,10 @@ for raw in sys.stdin:
     COST += float(RULES.get("cost_step", 0.01))
     usage = {"input_tokens": 3, "cache_read_input_tokens": TOKENS, "cache_creation_input_tokens": 100,
              "output_tokens": 50}
-    keep("assistant", [{"type": "text", "text": reply}])
-    out({"type": "assistant", "session_id": SID, "message": {"model": MODEL, "content": [{"type": "text", "text": reply}],
-                                                             "usage": usage}})
+    mid = f"msg_{uuid.uuid4().hex[:16]}"          # (the API message's id: in its transcript line and on the stream)
+    keep("assistant", [{"type": "text", "text": reply}], mid)
+    out({"type": "assistant", "session_id": SID, "message": {"id": mid, "model": MODEL,
+                                                             "content": [{"type": "text", "text": reply}], "usage": usage}})
     out({"type": "result", "subtype": "success", "is_error": False, "result": reply, "session_id": SID,
          "num_turns": 1, "duration_ms": int((time.time() - t0) * 1000), "total_cost_usd": round(COST, 6),
          "usage": usage})

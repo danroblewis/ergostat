@@ -94,6 +94,7 @@ def made(p, spec: Spec, by: str, raw, run: str | None = None, n: int = 0, at: fl
     c = {"says": says, "about": about, "check": check, "kind": kind, "block": by, "rung": rung_of(spec, by),
          "model": model_of(spec, by, raw), "run": run, "made": now,
          **({"session": str(raw["session"])} if raw.get("session") else {}),
+         **({"said_in": str(raw["said_in"])} if raw.get("said_in") else {}),   # the message that made it (its id)
          **({"params": params} if params else {}),
          **({"evidence_given": raw["evidence"]} if raw.get("evidence") is not None else {})}
     ev = p.events.add(f"{CLAIM}.made", item=item_of(cid), source=by, causedby=run, data=c, at=now)

@@ -11375,7 +11375,9 @@ to say. Every value is shell-quoted. It runs in the session's folder (or `in:`, 
 (`ergostat event --add`) outside a run of its own is caused by the action's `requested` event, so what the act changed
 is known to be its own. The request also keeps `tool_use`, the id Claude Code gives the call (its `_meta`'s
 `claudecode/toolUseId`, the same id the session's transcript gives that call), so a session's chat says, under each
-call, the items it changed and how (the Transcript's `acted`).
+call, the items it changed and how (the Transcript's `notes`). A resident's claim keeps `said_in`, the id of the
+message that made it (the API message's, which its transcript line keeps as `mid`), so the line that made it is known
+by id.
 
 The session asks for an action as a tool: ergostat runs an MCP server for it (`ergostat.actions.server`, its tools
 `mcp__actions__NAME`, one per action the block names, and `action_status`). A call is recorded, `ergostat.action.requested`

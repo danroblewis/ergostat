@@ -124,7 +124,7 @@ class Claude:
             self.proc.stdin.flush()
         except (BrokenPipeError, OSError, ValueError):
             return None
-        end, context, n, seen = time.monotonic() + timeout, 0, 0, False
+        end, context, n, seen, mid = time.monotonic() + timeout, 0, 0, False, None
         while True:
             if cancel.is_set():
                 return None
@@ -146,12 +146,13 @@ class Claude:
                 continue
             if d.get("type") == "assistant":
                 n += 1
+                mid = (d.get("message") or {}).get("id") or mid     # the API message's id, as its transcript keeps it
                 u = (d.get("message") or {}).get("usage") or {}
                 ctx = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
                                                        "cache_creation_input_tokens", "output_tokens"))
                 context = ctx or context
             elif d.get("type") == "result":
-                return {**d, "_context": context, "_assistant": n}
+                return {**d, "_context": context, "_assistant": n, **({"_said_in": mid} if mid else {})}
 
     def close(self) -> None:
         try:
@@ -174,9 +175,12 @@ class Claude:
                 pass
 
 
-def translate(text: str, items: set[str], session: str | None, model: str | None) -> tuple[list[str], dict, list]:
+def translate(text: str, items: set[str], session: str | None, model: str | None,
+              said_in: str | None = None) -> tuple[list[str], dict, list]:
     """A turn's result text read: the lines the run gives the engine (its status lines as claims or decisions, its
-    claims and answers marked with the session), what it said of each item, and its asks."""
+    claims and answers marked with the session), what it said of each item, and its asks. ``said_in``: the id of the
+    message the text is (the API message's, which its transcript line keeps): each claim carries it, so the line of the
+    conversation that made it is known by id (the chat's margin, chatnotes.py)."""
     lines, statuses, asks = [], {}, []
     for raw in (text or "").splitlines():
         s = raw.strip()
@@ -197,6 +201,7 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
             words = protocol.words(it, rec)
             if rec.get("state"):
                 lines.append(json.dumps({"claim": {"says": words, "about": it, "check": {"state": rec["state"]},
+                                                   **({"said_in": said_in} if said_in else {}),
                                                    **({"session": session} if session else {}),
                                                    **({"model": model} if model else {})}}))
             else:
@@ -212,6 +217,7 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
             continue
         if isinstance(obj.get("claim"), dict):
             obj["claim"] = {**obj["claim"], **({"session": session} if session else {}),
+                            **({"said_in": said_in} if said_in else {}),
                             **({"model": model} if model else {})}
         elif isinstance(obj.get("answer"), dict) and session:
             obj["answer"] = {**obj["answer"], "session": session}
@@ -460,7 +466,7 @@ class Wrapper(Rounds):
         model = self.model_of(b)
         ids = {i["id"] for i in batch.items}
         lines, statuses, asks = translate(str(res.get("result") or ""), ids, self.kept.item if self.kept else None,
-                                          model)
+                                          model, res.get("_said_in"))
         cost = self.forward(run, res, "\n".join(lines))
         again = []
         for a, was in ask_inbox.sort(self.p, self.spec, b, asks):
