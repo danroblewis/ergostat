@@ -1845,6 +1845,226 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | focus on ($slice | goals stuck, correcting) | as control",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > focus > panels > query"
+   ],
+   "page": "focus",
+   "today": {
+    "shape": "control",
+    "parts": 11,
+    "nodes": [
+     "blk:keep-tasks-running-held",
+     "blk:stopper",
+     "demux:tasks",
+     "out:stock.tasks-running",
+     "ref:tasks-running-held",
+     "sen:stock.tasks-running",
+     "sum:tasks-running-held"
+    ],
+    "loops": [
+     "tasks-running-held"
+    ],
+    "rows": [
+     "tasks-running-held"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | focus on ($slice | goals stuck, correcting) | as control",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | focus on ($slice | goals stuck, correcting) | forecast | show name, says | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > focus > panels > query"
+   ],
+   "page": "focus",
+   "today": {
+    "shape": "table",
+    "parts": 11,
+    "of": "forecast",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "name",
+     "says"
+    ],
+    "ids": [
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-running"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | focus on ($slice | goals stuck, correcting) | forecast | show name, says | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | focus on ($slice | goals stuck, correcting) | happened | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > focus > panels > query"
+   ],
+   "page": "focus",
+   "today": {
+    "shape": "table",
+    "parts": 11,
+    "of": "happened",
+    "rows": 7,
+    "total": 7,
+    "columns": [
+     "part",
+     "about",
+     "page",
+     "time",
+     "kind",
+     "what",
+     "count",
+     "link",
+     "bad"
+    ],
+    "ids": [
+     "block.stopper",
+     "goal.tasks-running-held",
+     "projection.task"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | focus on ($slice | goals stuck, correcting) | happened | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | focus on ($slice | goals stuck, correcting) | show via, kind, name, state | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > focus > panels > query"
+   ],
+   "page": "focus",
+   "today": {
+    "shape": "table",
+    "parts": 11,
+    "of": "parts",
+    "rows": 11,
+    "total": 11,
+    "columns": [
+     "id",
+     "kind",
+     "name",
+     "state",
+     "via"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper",
+     "controller.tasks-running-held",
+     "flow.tasks-activating-to-running",
+     "flow.tasks-running-to-deactivating",
+     "goal.tasks-running-held",
+     "sensor.tasks-running.main",
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-running",
+     "valve.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | focus on ($slice | goals stuck, correcting) | show via, kind, name, state | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | forecast | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > forecast > panels > query"
+   ],
+   "page": "forecast",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "forecast",
+    "rows": 9,
+    "total": 9,
+    "columns": [
+     "id",
+     "level",
+     "unit",
+     "rate",
+     "band",
+     "ahead",
+     "ahead lo",
+     "ahead hi",
+     "goal",
+     "to goal",
+     "to empty",
+     "says",
+     "method",
+     "points",
+     "kind",
+     "name",
+     "system"
+    ],
+    "ids": [
+     "auxiliary.oldest-task-running",
+     "stock.tasks-activating",
+     "stock.tasks-deactivating",
+     "stock.tasks-deprovisioning",
+     "stock.tasks-pending",
+     "stock.tasks-provisioning",
+     "stock.tasks-running",
+     "stock.tasks-stopped",
+     "stock.tasks-stopping"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | forecast | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | forecast | first 1 | show method | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > forecast > panels > query"
+   ],
+   "page": "forecast",
+   "today": {
+    "shape": "document",
+    "parts": 54,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "method"
+    ],
+    "ids": [
+     "a straight line through the last 16m's 53 levels (least squares: its slope the net flow), its band two standard errors of the slope, carried 16m ahead"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | forecast | first 1 | show method | as document",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | funnel | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > goal > panels > panels > query"
@@ -2254,6 +2474,39 @@
    },
    "unstable": [],
    "rewrite": "$slice | goals | show name, system, state, keeps, y, acting, stuck at, unit, allowed lo, allowed hi | sort state | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | goals | show name, y over window, allowed lo, allowed hi | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > progress > panels > query"
+   ],
+   "page": "progress",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "name",
+     "y over window",
+     "allowed lo",
+     "allowed hi"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | goals | show name, y over window, allowed lo, allowed hi | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -4319,6 +4572,51 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | progress | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > progress > panels > query"
+   ],
+   "page": "progress",
+   "today": {
+    "shape": "table",
+    "parts": 54,
+    "of": "progress",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "state",
+     "setpoint",
+     "now",
+     "then",
+     "gap",
+     "gap then",
+     "closed",
+     "share",
+     "speed",
+     "in reach",
+     "toward",
+     "finished",
+     "finished an hour",
+     "counts",
+     "says",
+     "goal"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | progress | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | projections drawn | show name, objects, drawn, process map, read since, capped | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > diagrams > panels > query"
@@ -4415,6 +4713,26 @@
    },
    "unstable": [],
    "rewrite": "$slice | projections | drop internal | associations | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | projections | drop internal | moved | where finished = 1 | count by time, projection | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > progress > panels > query"
+   ],
+   "page": "progress",
+   "today": {
+    "shape": "series",
+    "parts": 1
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | projections | drop internal | moved | where finished = 1 | count by time, projection | as time-chart",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -5432,6 +5750,74 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | since $looked | happened | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > since > panels > query"
+   ],
+   "page": "since",
+   "today": {
+    "error": "$looked has no value here: the page has no word looked and the dashboard no variable looked (the page's words: system, projection, item, agent, goal, session; or a variable)"
+   },
+   "unstable": [],
+   "rewrite": "$slice | since $looked | happened | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | since $looked | happened | count by time | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > since > panels > query > span"
+   ],
+   "page": "since",
+   "today": {
+    "error": "$looked has no value here: the page has no word looked and the dashboard no variable looked (the page's words: system, projection, item, agent, goal, session; or a variable)"
+   },
+   "unstable": [],
+   "rewrite": "$slice | since $looked | happened | count by time | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | since $looked | happened | sum count by time, kind | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > since > panels > query > when"
+   ],
+   "page": "since",
+   "today": {
+    "error": "$looked has no value here: the page has no word looked and the dashboard no variable looked (the page's words: system, projection, item, agent, goal, session; or a variable)"
+   },
+   "unstable": [],
+   "rewrite": "$slice | since $looked | happened | sum count by time, kind | as time-chart",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | since $looked | progress | show goal, state, setpoint, toward | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > since > panels > query"
+   ],
+   "page": "since",
+   "today": {
+    "error": "$looked has no value here: the page has no word looked and the dashboard no variable looked (the page's words: system, projection, item, agent, goal, session; or a variable)"
+   },
+   "unstable": [],
+   "rewrite": "$slice | since $looked | progress | show goal, state, setpoint, toward | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | states | as bars",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: pages > projection > panels > panels > query"
@@ -5730,6 +6116,26 @@
    },
    "unstable": [],
    "rewrite": "$slice | steps | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | stocks | as time-chart",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > forecast > panels > query"
+   ],
+   "page": "forecast",
+   "today": {
+    "shape": "series",
+    "parts": 8
+   },
+   "unstable": [
+    "series"
+   ],
+   "rewrite": "$slice | stocks | as time-chart",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

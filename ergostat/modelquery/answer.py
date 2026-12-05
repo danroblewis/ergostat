@@ -87,6 +87,10 @@ def _select(st: State, s: Step) -> None:
     if st.rows is not None:
         raise QueryError(f"{s.name} selects parts: it comes before the rows are expanded", s.at)
     live = [k for k in EDGE_KINDS if k not in sel.dropped_edges]
+    if s.name == "focus":                            # focus on (Q): what matters around Q (perspectives.py)
+        from .perspectives import focus_on
+        focus_on(st, s)
+        return
     if s.name in ("connecting", "path", "around", "keep"):
         named = [part_of(g, b, v) for v in s.args["parts"]]
         gone = [nid for nid in named if nid not in sel.parts]
@@ -1162,6 +1166,9 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError("queue follows parts (a resident block), not rows", s.at)
         st.rows = R.queue(a, [x.split(".", 1)[1] for x in sorted(sel.parts) if x.startswith("block.")])
+    elif s.name in ("happened", "forecast", "progress"):    # the perspectives (docs/stories/16 to 19)
+        from . import perspectives as P
+        st.rows = getattr(P, s.name)(st, s)
     elif s.name == "inbox":
         if prev is not None:
             raise QueryError("inbox follows parts, not rows", s.at)

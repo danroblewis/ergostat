@@ -68,7 +68,7 @@ SELECTING = ("connecting", "path", "around", "goal", "loop", "item", "about", "p
 # only the focus. Any other converting step reads the whole submodel's cover (a goal's events are its loop's: 4.3).
 FOCUS_SHAPES = ("document", "series")
 FOCUS_STEPS = {
-    "goal": ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals"),
+    "goal": ("steps", "funnel", "parts", "decisions", "crossings", "alarms", "proposals", "progress"),
     "block": ("runs", "sessions", "made", "compared", "definition", "events"),
     "projection": ("items", "states", "moves", "fields", "kinds", "counted"),
 }

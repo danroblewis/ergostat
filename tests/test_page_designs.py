@@ -94,7 +94,7 @@ TRACE_PAGES = ("ergostat.run", "ergostat.episode")     # item pages binding more
 # an item page of their own
 DESIGN_PAGES = {
     "current": ({"overview", "diagrams", "goals", "agents", "inbox", "agent", "goal", "item", "session",
-                 "projection"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
+                 "projection", "since", "progress", "forecast", "focus"}, {"ergostat.inbox", "ergostat.run", "ergostat.episode"}),
 }
 
 

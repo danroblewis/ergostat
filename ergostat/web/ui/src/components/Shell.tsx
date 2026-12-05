@@ -4,7 +4,7 @@ import { isPublic } from "../lib/api";
 import { ago, clock, dur, recordedShort } from "../lib/format";
 import { dashboardHref, diagramHref, itemHref, projectionHref, scopeHref } from "../lib/hrefs";
 import { querySend, useSavedQueries, type SavedQuery } from "../lib/savedQueries";
-import { DEFAULTS, NAV_FIXED, NAV_OWN, PAGED_PROJECTIONS } from "../lib/pages";
+import { DEFAULTS, NAV_FIXED, NAV_OWN, NAV_VIEWS, PAGED_PROJECTIONS } from "../lib/pages";
 import { THEME_WORDS, THEMES, useTheme } from "../state/theme";
 import { useApi } from "../hooks/useApi";
 import type { ProjectionRoute } from "../lib/routes";
@@ -32,7 +32,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const s = scopedBy(table, scope);
   const segs = table?.scopes[scope]?.segments || {};
   const present = ([d]: [string, string]) => !table || !!segs[d];
-  const fixed = NAV_FIXED.filter(present), own = NAV_OWN.filter(present);
+  const fixed = NAV_FIXED.filter(present), own = NAV_OWN.filter(present), views = NAV_VIEWS.filter(present);
   const navDashboards: [string, string][] = (list || []).filter((d) => d.nav != null && isScopes(d, scope, table))
     .map((d) => [dashboardHref(d.name), d.nav || d.title || d.name]);
   const builtIn = (p: ProjectionRoute) => p.name.startsWith("ergostat.");
@@ -62,6 +62,8 @@ export function Shell({ children }: { children: ReactNode }) {
         </span>
         <nav id="nav" aria-label={`${scope || "The top level"}: its dashboards and projections`}>
           <span className="nav-section" data-nav-section="ergostat">{fixed.map(link)}</span>
+          {views.length > 0 && <span className="nav-bar-sep" aria-hidden="true" />}
+          {views.length > 0 && <span className="nav-section" data-nav-section="views">{views.map(link)}</span>}
           <span className="nav-bar-sep" aria-hidden="true" />
           <span className="nav-section" data-nav-section="own">
             {own.map(link)}

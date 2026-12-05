@@ -30,7 +30,8 @@ RESERVED = ("api", "static")
 # project's `page-design:` naming one is said as a finding and drawn with `current`
 DESIGNS = ("current",)
 REMOVED_DESIGNS = ("v1", "v2", "v3", "v4", "v5")
-BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item")
+BUILTIN = ("overview", "diagrams", "goals", "agents", "query", "inbox", "agent", "goal", "item",
+           "progress", "since", "forecast", "focus")
 # the pages of one thing a dashboard may be drawn for (``page:``) → the address's word it binds: a panel's parameter
 # written ``$WORD`` (``agent: $agent``) takes it from the address (/agents/NAME, /PROJECTION/ID, /PROJECTION). A
 # dashboard named as a projection is that projection's page and binds ``$projection`` too. Every dashboard binds

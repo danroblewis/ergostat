@@ -11,11 +11,12 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     nouns      = NOUN { "," NOUN } { quality } ;                (* goals stuck, correcting; blocks ai in $system *)
     quality    = [ "not" ] word { "," word } | "in" system ;
     singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
-    select     = "keep" parts | "connecting" parts [ along ] | "path" part "to" part [ along ]
+    select     = "focus" "on" ( sub | parts )                 (* the set, its loops, what feeds and drains it, their goals *)
+               | "keep" parts | "connecting" parts [ along ] | "path" part "to" part [ along ]
                | "around" part [ "within" int ] [ along ] | "about" name | "loops" "through" ( parts | sub ) ;
     narrow     = "where" cond | "drop" ( "where" cond | sub | nouns | quality { quality } ) | "in" sub
                | "first" int | "sort" order ;
-    time       = "during" ( duration | variable ) | "since" ( "start" | moment ) | "between" moment "and" moment
+    time       = "during" ( duration | variable ) | "since" ( "start" | moment | duration ) | "between" moment "and" moment
                | "as" "of" moment ;                              (* "of" is reserved: never a shape *)
     data       = "unexplained" | "shared" ;
     expand     = EXPAND | "feedback" | "follow" name | "with" names | "field" path | "overlap"
@@ -59,12 +60,13 @@ from .graph import EDGE_KINDS, NODE_KINDS
 ALGEBRA = 4
 
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
-          "open", "block", "system")
+          "open", "block", "system", "focus")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episodes", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
-          "queue", "moved", "turns")
+          "queue", "moved", "turns",
+          "happened", "forecast", "progress")      # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")
@@ -689,6 +691,13 @@ class _Parser:
                 a["names"].append(self.value("a relation's name"))
         elif name == "field":
             a["path"] = self.value("the field, and its part (field review.findings)")
+        elif name == "focus":                         # focus on (Q), focus on A, B: what matters around them
+            if not self.word("on"):
+                self.fail("focus on (QUERY), or focus on A, B: on goes here")
+            if self.tok.kind == "sym" and self.tok.text == "(":
+                a["sub"] = self.sub("focus on (…)")
+            else:
+                a["parts"] = self.parts()
         elif name == "keep":
             if self.tok.kind == "word" and self.tok.text == "where":
                 self.fail("keep names parts; a filter is its own step, where (revision 4)")

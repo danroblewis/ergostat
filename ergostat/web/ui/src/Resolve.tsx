@@ -32,6 +32,7 @@ const Query = lazy(() => import("./pages/query"));
 const MakeGoal = lazy(() => import("./pages/query/MakeGoal"));
 const SavedQuery = lazy(() => import("./pages/query/SavedQueryPage"));
 const Inbox = lazy(() => import("./pages/inbox"));
+const Perspective = lazy(() => import("./pages/perspective"));
 // a dashboard the model declares: loaded when one is shown, so the first load does not bring every panel
 const Declared = lazy(() => import("./components/panels/Declared").then((m) => ({ default: m.DeclaredDashboard })));
 const NewDashboard = lazy(() => import("./components/panels/NewDashboard"));
@@ -44,6 +45,8 @@ const DEFAULT_PAGES: Record<string, (system: string) => ReactNode> = {
   agents: (system) => <Agents key={system} system={system} />,
   query: (system) => <Query key={system} system={system} goalAction={(asked) => <Suspense fallback={null}><MakeGoal asked={asked} /></Suspense>} />,
   inbox: (system) => <Inbox key={system} system={system} />,
+  ...Object.fromEntries((["since", "progress", "forecast", "focus"] as const).map((p) =>
+    [p, (system: string) => <Perspective key={`${p}:${system}`} page={p} system={system} />])),
 };
 
 /** ergostat's own page for an address, a link to it from a dashboard drawn in its place. */

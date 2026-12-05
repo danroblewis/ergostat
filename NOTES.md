@@ -501,6 +501,13 @@ a disturbance is added to the model.
   (pyproject.toml, pinned): `uv tool install 'ergostat[discover]'`. The core stays standard-library only; the structure
   finder runs the vendored search with ergostat's own interpreter, and without the extra it does not run and says so.
   Nothing in ergostat installs or fetches a package at runtime.
+- **Perspectives on a running system** (owner, 2026-12-05: "what progress has been made; a timeline of what happened
+  since I last looked; predictions of the system's future state; what is important"). Four ways of looking, each a
+  model-query step and a default dashboard in the nav bar: **Since** (`since 15m | happened`; *last look* kept per
+  viewer in the browser, a convenience, never the record), **Progress** (`progress`: each goal's gap now and then, its
+  speed, items finished), **Forecast** (`forecast`: each stock carried ahead on a straight line through the window's
+  levels, its band and method said) and **Focus** (`focus on (Q)`: Q and what matters around it, ranked; narrowing,
+  never wider than its input). Their numbers are computed, never stored. Stories 16 to 19.
 - **The first use case is AI agents** as a general solution to every role.
 - **Ergostat adds nothing of its own accord**: no built-in agents, no built-in units of work.
 

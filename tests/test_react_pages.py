@@ -119,7 +119,7 @@ def test_the_header_names_the_pages_and_no_project_list(browser, site):
     pg = opened(browser, site + "/goals")
     pg.wait_for_selector("#nav a", timeout=WAIT)
     pg.wait_for_selector("#nav a:has-text('Ticket')", timeout=WAIT)     # the model's projections, after a bar
-    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Inbox", "Goals", "Agents", "ticket"]
+    assert pg.locator("#nav a").all_inner_texts() == ["Overview", "Diagrams", "Query", "Since", "Progress", "Forecast", "Focus", "Inbox", "Goals", "Agents", "ticket"]
     pg.locator("#nav a", has_text="Ticket").click()                      # each at /PROJECTION
     pg.wait_for_url("**/ticket", timeout=WAIT)
     assert pg.locator("select#project").count() == 0
@@ -936,3 +936,16 @@ def test_saved_queries_are_in_the_nav_bar_as_dashboards_and_a_proposal_is_accept
         server.server_close()
     assert sq.one(p, pid)["state"] == "saved" and sq.one(p, pid)["pinned"]
     assert p.events.query(n=1, type=sq.SAID)[0]["data"]["text"] == "tickets matter more this week"
+
+
+@pytest.mark.parametrize("page,panel", [("since", "What happened, part by part"), ("progress", "Each goal: how far, and how fast"),
+                                        ("forecast", "Where each stock is heading"), ("focus", "What it holds, ranked")])
+def test_each_perspective_draws_its_dashboard(browser, site, page, panel):
+    """The perspectives (docs/stories/16 to 19): each a default dashboard of model-query panels, in the nav bar."""
+    pg = opened(browser, site + "/" + page)
+    pg.locator(f"article.panel[aria-label='{panel}']").wait_for(timeout=WAIT)
+    assert pg.locator("#nav [data-nav-section='views'] a.on").inner_text() in ("Since", "Progress", "Forecast", "Focus")
+    if page == "since":                                  # since: last look, a list of its own
+        assert pg.locator("select").filter(has_text="last look").count() >= 1
+    assert settled(pg) == []
+    pg.close()

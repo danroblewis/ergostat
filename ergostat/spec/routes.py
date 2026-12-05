@@ -54,7 +54,8 @@ from urllib.parse import quote, unquote
 from .scope import TOP, scope
 
 RESERVED = ("api", "static")
-DEFAULTS = ("overview", "diagrams", "goals", "agents", "query", "inbox")
+DEFAULTS = ("overview", "diagrams", "goals", "agents", "query", "inbox",
+            "progress", "since", "forecast", "focus")     # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
 SHOWS = {"goals": "goal", "agents": "agent"}        # a default dashboard whose next segment names one thing
 # the built-in projections whose list is a default dashboard and whose objects are the things under it (modelitems.py):
 # the projection is at its system's Goals or Agents, an object at its goal's or agent's own address

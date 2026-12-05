@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { encodeQuery, type Answer } from "../lib/query";
 import { useTime } from "./time";
@@ -78,6 +78,29 @@ function useOptions(declared: Variables): Record<string, string[] | undefined> {
   }, [got.data, listed.data, prom?.[0], declared]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** A listed value that means *when I last looked at this page* (docs/stories/16: since I last looked): sent as the
+ *  moment of the viewer's previous visit to this address, kept in this browser alone (a convenience, never the
+ *  record); on a first visit, the last 15 minutes. */
+export const LAST_LOOK = "last look";
+const lookKey = (path: string) => `ergostat.looked:${path}`;
+
+/** The moment (seconds since 1970, as text) of the viewer's previous look at this address, when a variable lists
+ *  `last look`; this look is kept for the next. Read once, when the dashboard is opened. */
+function useLastLook(declared: Variables): string | null {
+  const { pathname } = useLocation();
+  const wanted = Object.values(declared).some((v) => Array.isArray(v.values) && v.values.map(String).includes(LAST_LOOK));
+  const [prev] = useState<string | null>(() => {
+    if (!wanted) return null;
+    let was: string | null = null;
+    try {
+      was = window.localStorage.getItem(lookKey(pathname));
+      window.localStorage.setItem(lookKey(pathname), String(Math.floor(Date.now() / 1000)));
+    } catch { /* (no storage: the first visit's words) */ }
+    return was && /^\d+$/.test(was) ? was : null;
+  });
+  return prev;
+}
+
 /** The variables as declared, a `values: none` (the word) read as no values: set only by a panel's click. */
 export function listedOnly(variables?: Variables | null): Variables {
   return Object.fromEntries(Object.entries(variables || {}).map(([n, v]) =>
@@ -95,6 +118,7 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
   const opts = useOptions(declared);
   const [offered, setOffered] = useState<Record<string, string | null>>({});
   const [hover] = useState(() => new HoverStore());
+  const looked = useLastLook(declared);
   const chosen = useCallback((name: string) => q.get(key(name)), [q]);
   const set = useCallback((name: string, value: string | null) => setQ((p) => {
     const n = new URLSearchParams(p);
@@ -115,9 +139,11 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
         const first = v.values ? all[0] : offered[name];
         out[name] = { values: first != null ? [first] : [], all: false };
       } else out[name] = { values: [v.default], all: false };
+      // (last look: the moment of the viewer's previous look, else the last 15 minutes)
+      out[name] = { ...out[name], values: out[name].values.map((x) => (x === LAST_LOOK ? looked ?? "15m" : x)) };
     }
     return out;
-  }, [declared, q, opts, offered]);
+  }, [declared, q, opts, offered, looked]);
   const value = useMemo<Scope>(() => ({ declared, bound, chosen, set, options: (n) => opts[n], offer, hover }),
     [declared, bound, chosen, set, opts, offer, hover]);
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;

@@ -30,7 +30,8 @@ export const SETS: Record<Design, DesignSet> = { current: CURRENT };
 export const PAGE_WORDS: Record<PageName, string> = {
   overview: "overview", diagrams: "Diagrams page", goals: "Goals page", agents: "Agents page",
   inbox: "Inbox", agent: "agent page", goal: "goal page", projection: "projection list", item: "item page",
-  session: "session page",
+  session: "session page", since: "Since last look", progress: "Progress page", forecast: "Forecast page",
+  focus: "What matters page",
 };
 
 const INBOX = "ergostat.inbox";

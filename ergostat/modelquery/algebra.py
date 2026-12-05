@@ -315,6 +315,18 @@ def moment_of(text: str, at) -> float:
     return d.timestamp()
 
 
+DURATION_UNITS = ("s", "m", "h", "d", "w")
+
+
+def since_of(text: str, at, until: float) -> float:
+    """What ``since`` starts from: a duration back from the window's end (``since 15m``: the last fifteen minutes; the
+    perspective *since I last looked*, docs/stories/16), else a moment (``since 2026-12-05T09:00``)."""
+    t = text.strip()
+    if t[-1:] in DURATION_UNITS and t[:-1].replace(".", "", 1).isdigit():
+        return until - number_of(t, at)
+    return moment_of(t, at)
+
+
 def time_step(st, s: Step) -> None:
     """``during``, ``since``, ``between``, ``as of``: the first replaces the page's window, each later one narrows it
     (clipped, never grown: L1)."""
@@ -331,7 +343,7 @@ def time_step(st, s: Step) -> None:
             span = number_of(b.text(v), v.at)
             new = (until - span, until)
     elif s.name == "since":
-        new = (0.0 if s.args.get("start") else moment_of(b.text(s.args["moment"]), s.args["moment"].at), until)
+        new = (0.0 if s.args.get("start") else since_of(b.text(s.args["moment"]), s.args["moment"].at, until), until)
     elif s.name == "between":
         t1 = moment_of(b.text(s.args["from"]), s.args["from"].at)
         t2 = moment_of(b.text(s.args["to"]), s.args["to"].at)

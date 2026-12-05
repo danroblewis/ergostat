@@ -203,6 +203,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
 | `about ENTRY` | the parts an Inbox entry is about, and the loops of the goals among them | `all \| about $item \| as control` |
 | `keep A, B, ...` | only the parts named | `all \| keep block.drafter, block.stopper \| as table` |
+| `focus on (Q)` or `focus on A, B` | what Q names and what matters around it: its loops, the flows feeding and draining its stocks and the stocks at their other ends, the goals on those stocks with their loops; ranked, and `via` says why each is kept | `chirp \| focus on (chirp \| goals stuck) \| show via \| as table` |
 | `drop where TEST` | everything but the parts that pass the test; each kept neighbour gets a stub | `chirp \| drop where kind = parameter \| as dynamics` |
 | `drop edges KINDS` | every part, without the edges of those kinds | `chirp \| drop edges information \| as dynamics` |
 | `fold SYSTEMS` or `fold all` | those systems drawn as one box each | `all \| fold tasks \| as dynamics` |
@@ -226,7 +227,7 @@ grows it says so: it is a widening step, the language's joins. No step widens wi
 
 | kind | steps | what it does |
 |---|---|---|
-| narrowing | `goal`, `keep`, `where`, `drop`, `connecting`, `path`, `around`, `loop`, `item`, `projection`, `budget`, `about`, `first` | keeps some of what is left (`around A within N` walks only the parts left: from `all`, the neighbourhood of A; after `goal X`, the part of X's loop near A) |
+| narrowing | `goal`, `keep`, `focus`, `where`, `drop`, `connecting`, `path`, `around`, `loop`, `item`, `projection`, `budget`, `about`, `first` | keeps some of what is left (`around A within N` walks only the parts left: from `all`, the neighbourhood of A; after `goal X`, the part of X's loop near A) |
 | widening | `loops` (before a drawing or a select step), `with`, `follow`, `neighbours` | adds what is joined to what is left: the loops through the parts, the items a relation names, an item's neighbours |
 | a change of shape | `items`, `runs`, `events`, `steps`, `parts`, `states`, `sessions`, `loops` (before anything else) and the other expand steps; `show`, `sort`, `as` | turns parts into rows of another kind, or says how they are shown; it is compared with nothing before it |
 | drawing only | `open`, `fold`, `drop edges` | changes how the parts are drawn, never which |
@@ -669,6 +670,62 @@ all | where kind = block and system = '' | events | as series
 
 ```query
 all | about $item | as control
+```
+
+### Perspectives: `since`, `happened`, `progress`, `forecast`, `focus on`
+
+Four ways a person looks at a running system (the owner, 2026-12-05), each a step, each a default dashboard in the nav
+bar (Since, Progress, Forecast, Focus; docs/stories/16 to 19). Every number they give is computed (ergostat's own),
+from readings the language already reads: the levels `show level over the window` asks, the moment's goals, the item
+index's moves.
+
+**What happened since I last looked.** `since 15m` sets the window to the last fifteen minutes (`since` takes a
+duration, or a moment: `since 2026-12-05T09:00`); `happened` makes a row a happening to the slice's parts: a goal that
+went off or came back (`goal`), an alarm (`alarm`), items that `arrived`, `moved` and `finished` (a row each kind and
+projection, counted), a decision asked about a part (`decision`), runs that failed (`fault`, a row a block). Columns:
+`part`, `about` (its words), `page` (its page), `time`, `kind`, `what`, `count`, `link`, `bad`. The rows come grouped
+by part, each part's in time. The Since page's `last look` is the moment of your previous look at that page, kept in
+your browser.
+
+```query
+chirp | since 15m | happened | as table
+```
+
+```query
+chirp | since 15m | happened | sum count by time, kind | as series
+```
+
+**Progress.** `progress` makes a row a goal of the slice: `state`, `setpoint`, `now` and `then` (its value now and
+at the window's start), `gap` and `gap then` (how far from its bound), `closed` and `share` (of the gap), `speed` (the
+gap closing an hour: a straight line through it; negative, it opens), `in reach` (when it would close at that speed),
+`toward` and `says` in words, and `finished` and `finished an hour`: the items of the projections counting its stock
+that finished in the window.
+
+```query
+chirp | progress | show goal, state, toward, speed, finished | as table
+```
+
+**Forecast.** `forecast` makes a row each stock and auxiliary of the slice (and what a goal kept holds): `level`,
+`rate` (the net flow an hour: the slope of a straight line through the window's levels, least squares), `band` (two
+standard errors of that slope), `ahead`, `ahead lo`, `ahead hi` (carried a window ahead), `goal`, `to goal` (when it
+is back within its goal's bound at that rate), `to empty`, `says` in words, and `method`, the method said plainly. A
+stock with fewer than three readings is not measurable yet, and says so.
+
+```query
+chirp | forecast | show level, rate, band, says | as table
+```
+
+**What matters.** `focus on (Q)` narrows to Q's parts and what matters around them (the table of select steps), the
+parts ordered by why they are kept (`via`: `named`, `on its loops`, `feeds or drains it`, `a goal on it`), a goal that
+is off first among its rank. It never adds a part the steps before left out. The other perspectives then read only
+the focus:
+
+```query
+all | focus on (all | goals stuck, correcting) | as control
+```
+
+```query
+chirp | focus on (chirp | projection task) | forecast | show says | as table
 ```
 
 ### Comments and `!!make`
@@ -1326,6 +1383,13 @@ an item with no sessions has none.
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
 
 ## 6. Language changelog
+
+### Perspectives (docs/stories/16 to 19; 2026-12-05)
+
+- **`focus on (Q)`**, **`focus on A, B`**: a select step, narrowing: Q's parts and what matters around them, ranked,
+  `via` saying why.
+- **`happened`**, **`progress`**, **`forecast`**: converting steps from a slice (the perspectives above).
+- **`since D`** takes a duration back from the window's end (`since 15m`) as well as a moment.
 
 ### Aggregates and the remaining gaps (docs/proposals/model-algebra.md, section 21; 2026-12-04)
 
