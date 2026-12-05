@@ -299,7 +299,7 @@ def progress(st, s: Step) -> R.Rows:
         if g_now is not None and g_then is not None:
             row["closed"] = round(g_then - g_now, 6)
             row["share"] = round((g_then - g_now) / g_then, 4) if g_then > 0 else None
-        if speed is not None:
+        if speed is not None and not (g_now == 0 and g_then == 0):    # (met all the window: no speed to tell)
             row["speed"] = round(speed, 6) + 0.0
             if g_now and speed > 0:
                 row["in reach"] = g_now / (speed / 3600.0)

@@ -4987,7 +4987,7 @@
       "range": {
        "query": "span"
       },
-      "empty": "Nothing happened here in this time."
+      "empty": "nothing happened here in this time"
      },
      "why": "how much happened, a bar a step and a colour a kind of happening: where to look first"
     },
@@ -5133,7 +5133,7 @@
      },
      "draw": {
       "style": "bars",
-      "empty": "No item finished in the window."
+      "empty": "no item finished in the window"
      },
      "why": "done counts: the items of each projection that reached a finished state"
     },
@@ -5231,7 +5231,7 @@
       "model": "$slice | stocks | as time-chart"
      },
      "draw": {
-      "empty": "No stock here is measured."
+      "empty": "no stock here is measured"
      },
      "why": "the levels the lines are fitted to"
     },
