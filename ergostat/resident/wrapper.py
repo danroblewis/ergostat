@@ -39,9 +39,11 @@ from . import inbox as ask_inbox
 from . import ASKED, HANDOFF, STARTED, STOPPED, TURN, TURNED, item_of, write_live
 from . import batch as bt
 from . import protocol
+from ..costs.meter import Meter
 from .rounds import TICK, Rounds
 
 HEARTBEATS = ("heartbeat", "schedule")   # a wake that gives again what stays unhandled, nothing new needed
+INTERRUPT_GRACE = 5.0       # seconds a turn interrupted at its cap is given to end before it is killed
 STARTUP = 120.0             # seconds a turn waits for the session's first line before it is taken for dead
 MOST_NOTE = 12_000          # characters of a handoff's state kept
 
@@ -95,7 +97,10 @@ def log(text: str) -> None:
 class Claude:
     """One Claude Code process in streaming mode: a user message in, its stream read until the turn's result."""
 
-    def __init__(self, args: list[str], env: dict, cwd: str):
+    def __init__(self, args: list[str], env: dict, cwd: str, model: str | None = None):
+        self.model = model
+        self.meter = Meter(model)             # this turn's spend so far (costs/meter.py): reset at each turn
+        self.stopped: dict | None = None      # this turn's stop at its cap: {cap, metered, pending, killed}
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                      text=True, env=env, cwd=cwd, start_new_session=True)
         self.lines: queue.Queue = queue.Queue()
@@ -116,9 +121,13 @@ class Claude:
     def alive(self) -> bool:
         return self.proc.poll() is None
 
-    def turn(self, text: str, cancel: threading.Event, timeout: float) -> dict | None:
+    def turn(self, text: str, cancel: threading.Event, timeout: float, cap: float | None = None) -> dict | None:
         """The turn's result message, with ``_context`` (the tokens its last request held) and ``_assistant`` (how
-        many assistant messages it had); None when the process ended, was cancelled or ran out of time first."""
+        many assistant messages it had); None when the process ended, was cancelled or ran out of time first. Its
+        streamed usage is metered (``self.meter``); at ``cap`` dollars it is interrupted, and killed when no result
+        comes within ``INTERRUPT_GRACE`` seconds: ``self.stopped`` then says so, and the result (the interrupt's, or
+        None after a kill) is returned with ``_stopped``."""
+        self.meter, self.stopped = Meter(self.model), None
         try:
             self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
             self.proc.stdin.flush()
@@ -127,6 +136,10 @@ class Claude:
         end, context, n, seen = time.monotonic() + timeout, 0, 0, False
         while True:
             if cancel.is_set():
+                return None
+            if self.stopped is not None and time.monotonic() > self.stopped["at"] + INTERRUPT_GRACE:
+                self.kill()                      # (no result after the interrupt: its process group ended)
+                self.stopped["killed"] = True
                 return None
             left = end - time.monotonic()
             if left <= 0 or (not seen and time.monotonic() > end - timeout + STARTUP and not self.alive()):
@@ -144,14 +157,31 @@ class Claude:
                 continue
             if not isinstance(d, dict):
                 continue
+            self.meter.add(d)
             if d.get("type") == "assistant":
                 n += 1
                 u = (d.get("message") or {}).get("usage") or {}
                 ctx = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
                                                        "cache_creation_input_tokens", "output_tokens"))
                 context = ctx or context
+                if cap is not None and self.stopped is None:
+                    spent = self.meter.usd()
+                    if spent is not None and spent >= cap:
+                        self.stopped = {"cap": round(float(cap), 6), "metered": spent, "pending": self.meter.pending(),
+                                        "at": time.monotonic(), "killed": False}
+                        self.interrupt()
             elif d.get("type") == "result":
-                return {**d, "_context": context, "_assistant": n}
+                got = {**d, "_context": context, "_assistant": n}
+                return {**got, "_stopped": "cap"} if self.stopped is not None else got
+
+    def interrupt(self) -> None:
+        """Claude Code's stream-json interrupt: the turn ends with a result and its conversation stays whole."""
+        try:
+            self.proc.stdin.write(json.dumps({"type": "control_request", "request_id": f"req_{uuid.uuid4().hex[:12]}",
+                                              "request": {"subtype": "interrupt"}}) + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
 
     def close(self) -> None:
         try:
@@ -246,6 +276,7 @@ class Wrapper(Rounds):
         self.recent: collections.deque = collections.deque()
         self.lock = threading.Lock()
         self.session_usage = None
+        self.stop_note = ""                      # what its next turn is told first, after one stopped at its cap
         self.live_now: dict = {}
         self.live("ready" if self._before().get("session_id") else "starting")
 
@@ -344,7 +375,7 @@ class Wrapper(Rounds):
         self.sid, self.base, self.turns_here = sid, 0.0, 0
         self.session_usage = costs_ai.Usage(model)
         log(f"session {sid[:8]} ({how}) in {cwd}: {shlex.join(args[:12])} ...")
-        self.claude = Claude(args, env, cwd)
+        self.claude = Claude(args, env, cwd, model=model)
         self.add(STARTED, {"session": item, "session_id": sid, "how": how, "model": model,
                            "transcript": str(transcript_of(sid, cwd, env=env))}, causedby=run)
 
@@ -408,16 +439,23 @@ class Wrapper(Rounds):
             say(decision=f"no turn: nothing new since turn {batch.turn - 1}",
                 why=f"woken by {batch.why or 'its schedule'}; nothing it has not been given", run=run)
             return 0
+        try:                                             # the run's reserve: this turn's share of it (the backstop)
+            got = self.reserve(env, run, 0.0)
+        except Exception as e:
+            say(decision=f"no turn: {e}", why="the run's reserve (the backstop, T1)", run=run)
+            return 0
+        entry, cap = (got[0] if got else None), self.cap_of(b, None, got)
         cfg = self.sandbox(env)
-        text = bt.text(batch, self.name)
+        text = self.stop_note + bt.text(batch, self.name)
+        self.stop_note = ""
         for attempt in (0, 1):
             if self.claude is None or not self.claude.alive():
                 self.start(b, cfg, run, resume=attempt == 0 and bool(self._before().get("session_id")))
             self.add(TURN, {**batch.summary(), "run": run, "chars": len(text), "session": self.kept.item},
                      causedby=run)
             self.live("busy", run=run, since=time.time(), batch=batch.summary(), turn=batch.turn)
-            res = self.claude.turn(text, self.cancel, b.timeout or 3600.0)
-            if res is not None or self.cancel.is_set() or self.turns_here or attempt:
+            res = self.claude.turn(text, self.cancel, b.timeout or 3600.0, cap=cap)
+            if res is not None or self.cancel.is_set() or self.turns_here or attempt or self.claude.stopped:
                 break
             why = " | ".join(list(self.claude.err)[-3:]) or "it ended before its first answer"
             log(f"session {self.sid and self.sid[:8]} could not be taken up ({why}): a fresh one from its last state")
@@ -425,15 +463,33 @@ class Wrapper(Rounds):
             self.add(TURNED, {"run": run, "turn": batch.turn, "error": f"its session ended: {why}"[:500],
                               "session_id": "", "session": ""}, causedby=run)
         if res is None:
-            why = "cancelled" if self.cancel.is_set() else ("its session ended: " + " | ".join(
-                list(self.claude.err)[-3:]) if self.claude else "its session ended")
+            c = self.claude
+            stopped = c.stopped if c is not None else None
+            metered = c.meter.usd() if c is not None else None
+            why = (f"stopped at its cost cap, {stopped['cap']:.2f} USD (killed: no result {INTERRUPT_GRACE:g} s after "
+                   "its interrupt)" if stopped else "cancelled" if self.cancel.is_set() else
+                   ("its session ended: " + " | ".join(list(c.err)[-3:]) if c else "its session ended"))
+            session = self.kept.item if self.kept else None
+            self.forward_dead(run, self.sid, metered, self.session_usage, bool(stopped))
             self.drop()
-            self.add(TURNED, {"run": run, "turn": batch.turn, "error": why[:500]}, causedby=run)
+            self.add(TURNED, {"run": run, "turn": batch.turn, "turns": 1, "cost_usd": round(metered or 0.0, 6),
+                              **({"estimated": True} if metered is not None else {"cost_unknown": True}),
+                              **({"stopped": "cap", "cap": stopped["cap"], "said": why} if stopped
+                                 else {"error": why[:500]}), "line": "", "session": session}, causedby=run)
+            self.settle(env, run, entry, metered)
+            self.measure(b, "", session, c, metered, len(batch.items), "cap" if stopped else None, time.time())
             self.live("ready", why_not=why[:300])
             self.last_end = time.time()
+            if stopped:
+                from .rounds import stop_note
+                self.stop_note = stop_note(stopped)
+                self.recent.append(self.last_end)
+                return 0
             return 1
         self.turns_here += 1
-        return self.ended(run, b, batch, res)
+        code, cost = self.ended(run, b, batch, res)
+        self.settle(env, run, entry, cost)
+        return code
 
     def spent(self, res: dict) -> float | None:
         total = res.get("total_cost_usd")
@@ -447,7 +503,8 @@ class Wrapper(Rounds):
         """The turn's result as the run's line: its cost this turn's alone, its text the lines the run gives."""
         delta = self.spent(res)
         line = {k: v for k, v in res.items() if not k.startswith("_")}
-        line.update({"result": result, "total_cost_usd": delta, "num_turns": res.get("num_turns") or 1})
+        line.update({"result": result, "total_cost_usd": delta, "num_turns": res.get("num_turns") or 1,
+                     **({"stopped": "cap"} if res.get("_stopped") else {})})
         if self.session_usage is not None:
             self.session_usage.add_result(line)
         say(**line, run=run)
@@ -460,6 +517,14 @@ class Wrapper(Rounds):
         lines, statuses, asks = translate(str(res.get("result") or ""), ids, self.kept.item if self.kept else None,
                                           model)
         cost = self.forward(run, res, "\n".join(lines))
+        from .rounds import metered_note, stop_note
+        c = self.claude
+        stopped = c.stopped if res.get("_stopped") and c is not None else None
+        metered = c.meter.usd() if c is not None else None
+        if cost is None:
+            cost = metered
+        if stopped:
+            self.stop_note = stop_note(stopped)
         again = []
         for a, was in ask_inbox.sort(self.p, self.spec, b, asks):
             if was:                                  # (the same question waits already: linked to it, never again)
@@ -484,15 +549,18 @@ class Wrapper(Rounds):
                           "tokens": res.get("usage"), "context": context, "statuses": statuses,
                           "unhandled": still, "waiting": waiting, "seconds": round((res.get("duration_ms") or 0) / 1000, 1),
                           **({"unsaid": missing} if missing else {}), **({"asked_again": again} if again else {}),
-                          "error": bool(res.get("is_error")),
+                          "error": bool(res.get("is_error")) and not stopped, "line": "", **metered_note(cost, metered),
+                          **({"stopped": "cap", "cap": stopped["cap"]} if stopped else {}),
                           "session": self.kept.item if self.kept else None, "session_id": self.sid}, causedby=run)
+        self.measure(b, "", self.kept.item if self.kept else None, c, cost, len(batch.items),
+                     "cap" if stopped else None, time.time())
         self.last_end = time.time()
         self.recent.append(self.last_end)
         if context >= r.handoff and not res.get("is_error"):
             self.handoff(run, b, context)
         self.live("ready", turn=batch.turn, context=context, last={"run": run, "turn": batch.turn, "cost_usd": cost,
                                                                     "statuses": len(statuses), "at": self.last_end})
-        return 1 if res.get("is_error") else 0
+        return (1 if res.get("is_error") and not stopped else 0), cost
 
     def handoff(self, run: str, b, context: int) -> None:
         """The session writes its state; a fresh one takes over from it at the next turn."""

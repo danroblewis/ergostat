@@ -162,7 +162,7 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "rows": ("text", "the query whose answer is its rows (the others: its caption's head)"),
         "caption": ("text", "words above it, filled from the head query's one row: {column}"),
         "key": ("text", "the head's column naming the key fields, said first and large"),
-        "emphasis": ("text", "a column: rows where it is true are marked"),
+        "emphasis": ("text", "a column: rows where it is true are marked; {column, level: warn}: their words in amber; or a list"),
         "flex": ("text", "the column cut short with an ellipsis when the panel is narrow, its full words on hover (none: "
                          "the one of the longest words; 'none': no column is cut); every column is on one line"),
         "empty": ("text", "the words when there are no rows"),

@@ -33,7 +33,9 @@ decides.
 - **The two loops** are not a cascade: the lead does not set the desk's goal, it adds work to the desk's stock. In
   control terms the lead is a supervisor that generates load for the inner loop; the two loops are coupled through the
   stock of open tickets.
-- **Bounds.** `budget: {daily: 2, max-cost: 0.6}`: two dollars a day for the whole model, each round reserving 0.6. The
+- **Bounds.** `budget: {daily: 2, max-cost: 0.6, feedback: on}`: two dollars a day for the whole model, each round
+  reserving 0.6 (the backstop: no turn takes more than its share of it), and each topic's turns capped at 3 times what
+  its own turns have cost (95th percentile), learned from the record (*What a topic costs*, below). The
   desk: `turns-an-hour: 60`, `gap: 15s`; the lead: 30 and 20 s. At most 3 + 2 Claude processes, usually one or two.
 
 The other parts: `feed` (a program, every 3 s, plays `sim/scenario.json`: three customers' tickets at once, the owner's
@@ -47,7 +49,7 @@ You need ergostat checked out (here `/path/to/ergostat`), `uv`, VictoriaMetrics,
 
 ```sh
 cp -R /path/to/ergostat/examples/resident-desk /tmp/desk && cd /tmp/desk
-victoria-metrics -storageDataPath=/tmp/desk-vm -httpListenAddr=127.0.0.1:18431 &
+victoria-metrics -storageDataPath=/tmp/desk-vm -httpListenAddr=127.0.0.1:18431 -retentionPeriod=1y &
 export ERGOSTAT_HOME=/tmp/desk-home ERGOSTAT_METRICS_URL=http://127.0.0.1:18431
 ```
 
@@ -154,9 +156,61 @@ was left. This time the AI desk blocked both of the lead's tickets, asking the l
 lead's titles were vague), and the lead said it waits on the owner: the milestone stayed open. A reply to the lead's
 session from its page (or `ergostat message --about session/lead-milestone-1-...`) moves it on.
 
+## What a topic costs (2026-12-05)
+
+Each topic is a **line of work** of the desk (docs/proposals/cost-feedback.md, SPEC §9.9): its turns' costs are
+measured, compared each day with what that topic's turns cost when its line was learned, and, with `feedback: on`,
+each turn is stopped at a cap learned from them. To see it without weeks of waiting, `sim/history.py` writes eight
+weeks of the desk's turns before today (none spent: tokens priced as sonnet's), in which login's turns came to cost
+about 2.5 times as much four weeks ago (their context grew from about 20k tokens to 60k), and runs the day's check as
+the engine would have four weeks ago. VictoriaMetrics must keep two months (`-retentionPeriod=1y`, above). In the
+example's folder, with the settings above:
+
+```sh
+uv run --project /path/to/ergostat python sim/history.py
+uv run --project /path/to/ergostat ergostat cost --check
+```
+
+What it said (2026-12-05):
+
+```
+LINE            STATE   A TURN NOW  REFERENCE  ×     STOPS (7 D)  CAP
+login (desk)    rising  $0.089      $0.042     2.1×  0            $0.32
+billing (desk)  steady  $0.040      $0.040     1.0×  0            $0.25
+docs (desk)     steady  $0.029      $0.029     1.0×  0            $0.25
+login (desk): $0.089 a turn over the last 14 days at today's prices, $0.042 when learned (10-10 to 11-06); 14 of 14
+session-days above it, for 14 days. Context a turn 61k tokens, 20k tokens when learned; output a turn 7k tokens, 4k
+tokens when learned; capped at $0.32 a turn (3 × p95 $0.11 of 168 turns)
+billing (desk): $0.040 a turn, learned from 112 costs (10-10 to 11-06); capped at $0.25 a turn (the floor, $0.25)
+docs (desk): $0.029 a turn, learned from 56 costs (10-10 to 11-06); capped at $0.25 a turn (the floor, $0.25)
+```
+
+Then run the desk with `sim/costs.json`, the stand-in of the run above with one turn that runs away (the first turn
+given ticket/4, the lead's login ticket, streams messages of $0.19 each, each a call to resolve left without its
+result):
+
+```sh
+ERGOSTAT_CLAUDE="python3 /path/to/ergostat/tests/resident_fake_claude.py" FAKE_RULES=$PWD/sim/costs.json \
+  CLAUDE_CONFIG_DIR=/tmp/desk-claude uv run --project /path/to/ergostat ergostat run --foreground --port 18790
+```
+
+What you will see, about 16 s in: the **login-2** session's turn on ticket/4 is interrupted after its second message,
+at **$0.37** of its **$0.32** cap (login's learned cap; it can pass it by one call), recorded on the turn as *stopped:
+cap*, not as a failure; its session is kept and told at its next turn (the heartbeat's, or news of ticket/4) that its
+last turn was stopped while `mcp__actions__resolve` had no result. The other turns go as before; the stand-in reports
+$0 a turn, and the meter's price of its tokens (about $0.001) is kept beside it (`metered`) since the two differ.
+
+- **Agents**: *Standing out* counts *1 costs more*; the desk's row says *desk · costs more: 2.1× a turn (login)*, with
+  the words beside it.
+- **Agents → desk**, *What it did*: *cost by line*, each topic's line in words.
+- **Goals → tickets-answered**, *Its parts along the loop*: the desk's controller and valve rows in amber, *costs more:
+  2.1× a turn (login)*. The goal stays *met*: a cost rise is not a stuck goal, and nothing goes to the Inbox.
+- `ergostat cost --json` for the same as data; `ergostat cost --rebase desk/login` takes login's cost now as its
+  reference (learned again from the next 28 days).
+
 ## Tests
 
 `tests/test_resident_assign.py` (sharing items out), `tests/test_resident_sessions.py` (rounds, each session's own
 state, resume, re-entry, refusals, messages, handoff, the run's reserve, failures), `tests/test_resident_fanout.py` (this
-example, compressed to seconds, with the stand-in), `tests/test_resident_desk_example.py` (`check` and the dashboard's
-queries), and a browser case in `tests/test_react_pages.py`. None runs a real model.
+example, compressed to seconds, with the stand-in), `tests/test_resident_desk_example.py` (`check`, the dashboard's
+queries, and `sim/history.py`'s login rise), `tests/test_spend_resident.py` (a turn stopped at its cap), and a browser case in `tests/test_react_pages.py`. None runs a real model.

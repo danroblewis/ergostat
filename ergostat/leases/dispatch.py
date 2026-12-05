@@ -148,6 +148,9 @@ class Dispatcher:
                                 budget.recover(self.p, self.spec)    # (at most once a minute: SPEC §9.9)
                             except Exception as e:
                                 self.e.say(f"budget: recovery: {type(e).__name__}: {e}")
+                            if self.spec.budget is not None and self.e.leads():   # the cost of AI work by line, daily
+                                from ..costs import spend
+                                spend.later(self.p, self.spec)       # (on a thread of its own, when due)
                         self.behind = False
                         if self.blocks or self.holding:      # (a model with no block that takes: nothing to watch)
                             self.watch()

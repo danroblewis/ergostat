@@ -1,8 +1,8 @@
 # The cost of AI work: measured, noticed, and capped by feedback
 
-Status: **revised after two reviews (2026-12-05); stage 1 being built, as the coordinator decided while the owner was
+Status: **revised after two reviews (2026-12-05); stage 1 built, as the coordinator decided while the owner was
 away; the owner decides.** The first draft (28dafe632) is in git; section 11 lists each review finding and what changed.
-What stage 1 builds is section 10.
+What is built is section 10.
 
 The owner's words of 2026-12-05, asked whether resident turns should have a cost cap:
 
@@ -71,7 +71,10 @@ metered:
 - **A dead or cancelled turn** is recorded at its metered cost, never 0, and that cost is settled in the run's ledger
   and forwarded as the run's (so the run's cost and the day's budget see it).
 - **A stopped turn is not a failure**: it does not count toward a session's failures in a row, nor the block's
-  three errors in a row. The session is resumed (`--resume`) at its next turn.
+  three errors in a row, and T1 does not trip on it (its run is bounded already). Its cost is not taken as what a
+  turn costs (the estimate that lets a turn into a round leaves stopped turns out, or the next would be put off for
+  ever). The session is resumed (`--resume`) at its next turn: on news of what it holds, or its heartbeat, never at
+  once (a turn that runs away again would only be stopped again).
 - **The meter against the report**: when a turn's result says its cost, the metered and the reported are compared,
   and a gap over 10% is said in the turn's record (`metered`), so a meter that drifts from the truth is seen.
 
@@ -102,11 +105,13 @@ Events stay for what happened (section 6).
    not remembered, so it is the same whenever it is asked). Back to **steady** when the recent median falls under
    1.2 × the reference.
 
-**Simulated** (`tests/test_spend_rule.py`; Review B's setup, log-normal σ = 1 turns, a session effect σ_s that lasts
-the session): a year of daily checks of unchanged work raises a false rise in about 2% of lines at σ_s = 0.2, 17% at
-0.3 (sessions of a week each, one at a time: a week at 1.4× is then ordinary), 6% at 30 turns a week, 0% at 400 a
-week in two-day sessions; a 21-day hold halves those (7% at 0.3) and costs about two weeks of delay. A rise of +5% a
-week is caught in every run, at a median of 10 weeks (×1.6) at 140 turns a week, 15 weeks at 30 a week.
+**Simulated** (`tests/test_spend.py`, through `costs/spend.py`'s own test; Review B's setup: log-normal σ = 1 turns, a
+session effect σ_s that lasts the session, one session a week at a time, 140 turns a week): a year of daily checks
+of unchanged work says a rise in none of the lines with independent turns, in about 2% (2 to 10% between seeds) at
+σ_s = 0.2, and in 17 to 22% at σ_s = 0.3 (a week at 1.4× is then ordinary, and a reference learned from four
+sessions is itself off by about a tenth). A 21-day hold makes those 0.6% and 8%, three weeks later; the 14 days the
+coordinator decided are kept, and the numbers said. A rise of +5% a week is caught in every run, at a median of 11
+weeks (×1.7) at 140 turns a week, and within 26 weeks at 30 a week. One long session costing more is never a rise.
 
 **Said in words**, from the same measurements, with the largest change first:
 
@@ -160,11 +165,11 @@ event (`ergostat.resident.turned`) gains `stopped`, `cap`, `metered`, `estimated
 Existing components and options only; one option extended (C1 Table's `emphasis` takes `{column, level: warn}`, the
 row's words in amber), no new component, no new panel:
 
-- **The agent page**: *What it did* gains `spend`, each of its lines in words (ink).
+- **The agent page**: *What it did* gains `cost by line`, each of its lines in words (ink).
 - **The agents page**: *Standing out* counts "costs more" (a line rising or stopping), and the block's `exception` says
   "costs more: 2.2× a turn" with its words as why.
 - **A goal's page**, *Its parts along the loop*: a part whose block has a line rising or stopping says it in its row,
-  the row in amber (`emphasis: {column: spend warn, level: warn}`). The goal's state, the header's count and the Inbox
+  the row in amber (`emphasis: {column: cost by line warn, level: warn}`). The goal's state, the header's count and the Inbox
   are unchanged: a cost rise is not a stuck goal and not a decision.
 - **`ergostat.spend`'s own pages** (the projection's list and item pages, its history), and the session's page (a
   stopped turn in its history).
@@ -217,7 +222,7 @@ The cap is an ergostat control loop in its own right (invariant 2), its blocks' 
 
 ## 10. What is built (stage 1), and what is left
 
-**Stage 1**: the meter and the backstop on both resident paths (interrupt, then kill; dead and stopped turns at their
+**Built (stage 1)**: the meter and the backstop on both resident paths (interrupt, then kill; dead and stopped turns at their
 metered cost; stopped turns no failure; the next turn told); the measurements; the noticing rule and its words; the
 learned cap behind `feedback:`, for resident turns and non-resident runs' reserves; `ergostat.spend`; `ergostat cost`;
 the agent page, the agents page and a goal's parts; SPEC §9.9 and §9.3, docs/RESIDENTS.md; the example
@@ -227,6 +232,14 @@ the agent page, the agents page and a goal's parts; SPEC §9.9 and §9.3, docs/R
 a rebase taken automatically after a rise stands; explaining a rise by a definition or price change beyond the
 factors above; the Blocks diagram's words; SPEC §9.9's rule rewritten beyond a run's reserve under `feedback: on`;
 the watcher's own Claude Code sessions measured as lines.
+
+**As built, where it differs from the text above**: the model query's fields are `cost by line` and `cost by line
+warn` (`spend` was taken: `spend today`); a block's `exception` says a rising or stopping line before *behind
+schedule*; a goal's parts carry the short words (*costs more: 2.1× a turn (login)*). Tests: `tests/test_spend.py`
+(the meter, the rule over a simulated year, the cap, the check from VictoriaMetrics, the CLI, the model query),
+`tests/test_spend_resident.py` (a turn run away and stopped on both paths, interrupted and killed, resumed),
+`tests/test_resident_desk_example.py` and a browser case in `tests/test_react_pages.py`. The example:
+`examples/resident-desk/README.md`, *What a topic costs*.
 
 ## 11. After review
 

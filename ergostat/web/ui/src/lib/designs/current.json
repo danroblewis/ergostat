@@ -191,7 +191,7 @@
           "none": ""
          },
          {
-          "name": "spend",
+          "name": "cost by line",
           "title": "AI spend",
           "format": "bar",
           "none": ""
@@ -1360,12 +1360,17 @@
        "id": "daemon",
        "name": "daemon stopped",
        "model": "$slice | where exception ~ 'daemon *' | as table"
+      },
+      {
+       "id": "costs",
+       "name": "costs more",
+       "model": "$slice | where exception ~ 'costs more*' or exception ~ 'stopped at its cap*' | as table"
       }
      ],
      "draw": {
       "count": true,
       "hide_zero": true,
-      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule."
+      "empty": "None stands out: no last run failed, none never ran, none is behind its schedule, none costs more than its own reference."
      }
     },
     {
@@ -2618,9 +2623,9 @@
      "name": "What it did",
      "size": "full",
      "fit": true,
-     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held.",
+     "note": "In the window: its runs, how long they took, and what they cost (dollars as Claude Code reported them; est. where only tokens were known and a price table priced them), their tokens, CPU and the most memory one run held. Its spend: each line of its AI work (a key of its sessions, or the block) against its own reference, rising or stopped at its cap said in words (SPEC §9.9).",
      "query": {
-      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory | as document"
+      "model": "all | where kind = block and name = $agent | show runs in window, failed in window, took p50, took p90, cost in window, cost known, tokens in window, cpu in window, peak memory, cost by line | as document"
      },
      "draw": {
       "format": "fields",
@@ -2980,9 +2985,20 @@
          "{reading}"
         ],
         "off": "stops"
+       },
+       {
+        "name": "cost by line",
+        "title": "its cost",
+        "none": ""
        }
       ],
-      "emphasis": "stops",
+      "emphasis": [
+       "stops",
+       {
+        "column": "cost by line warn",
+        "level": "warn"
+       }
+      ],
       "flex": "reading",
       "empty": "Its loop has no parts the model names."
      }

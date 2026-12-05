@@ -270,6 +270,7 @@ class RunBudget:
     daily: float
     max_cost: float
     where: Where | None = None
+    feedback: dict | None = None     # the learned cap (costs/spend.py): {k, floor, least}; None: off
 
     def problem(self) -> str | None:
         """Why these values are out of bounds, or None."""

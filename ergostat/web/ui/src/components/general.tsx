@@ -553,8 +553,24 @@ function useFlexRoom() {
  *  (`flex`, else the widest words) cut short with an ellipsis when the panel is narrow, its full words on hover; a
  *  table still wider than its panel scrolls in its own box. `group`: the rows under their groups' headings, each
  *  heading folding its rows when clicked (B6). */
+/** C1 `emphasis`: a column whose true rows are marked (bold, with the key's mark), or `{column, level: "warn"}`, whose
+ *  true rows' words are said in amber (a warning, invariant 13: the words carry it), or a list of either. */
+export type Emphasis = string | { column: string; level?: "warn" } | (string | { column: string; level?: "warn" })[];
+
+function emphasised(emphasis: Emphasis | undefined, r: Row): { bold: boolean; warn: boolean } {
+  const list = Array.isArray(emphasis) ? emphasis : emphasis ? [emphasis] : [];
+  let bold = false, warn = false;
+  for (const e of list) {
+    const col = typeof e === "string" ? e : e?.column;
+    if (!col || !r[col] || r[col] === "false") continue;
+    if (typeof e !== "string" && e.level === "warn") warn = true;
+    else bold = true;
+  }
+  return { bold, warn };
+}
+
 export function TableView({ columns, rows, emphasis, caption, empty, pick, sort, onSort, flex, group, ctx }: {
-  columns: ColumnDef[]; rows: Row[]; emphasis?: string; caption: string; empty?: string; pick?: Pick;
+  columns: ColumnDef[]; rows: Row[]; emphasis?: Emphasis; caption: string; empty?: string; pick?: Pick;
   sort?: string | null; onSort?: (column: string) => void;
   /** the column that is cut short (C1 `flex`; "none": none) */
   flex?: string | null; group?: Grouping; ctx?: CellContext;
@@ -570,8 +586,8 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
   const flexed = flexColumn(cols, rows, flex);
   const cls = (c: ColumnDef) => [num(c) ? "num" : "", c.name === flexed ? "cell-flex" : ""].filter(Boolean).join(" ") || undefined;
-  const row = (r: Row, i: number | string) => (
-    <tr key={i} className={[emphasis && r[emphasis] ? "row-emphasis" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
+  const row = (r: Row, i: number | string) => { const em = emphasised(emphasis, r); return (
+    <tr key={i} className={[em.bold ? "row-emphasis" : "", em.warn ? "row-warn" : "", pickedClass(pick, r)].filter(Boolean).join(" ") || undefined}
       data-row={String(r[cols[0]?.name] ?? i)} aria-selected={pick ? pick.picked(r) : undefined}
       onClick={pick ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) pick.pick(r); } : undefined}
       title={pick?.label}>
@@ -579,11 +595,11 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
         <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
           {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} /></span>
             : <Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} />}
-          {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
+          {j === 0 && em.bold ? <span className="row-mark muted" data-key-mark>key</span> : null}
         </td>
       ))}
     </tr>
-  );
+  ); };
   const summed = group?.totals === true ? cols.filter((c) => rows.some((r) => typeof r[c.name] === "number")).map((c) => c.name)
     : Array.isArray(group?.totals) ? group!.totals : [];
   const firstTotal = cols.findIndex((c) => summed.includes(c.name));

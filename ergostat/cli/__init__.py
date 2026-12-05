@@ -443,6 +443,8 @@ def build() -> argparse.ArgumentParser:
     remote_topics(sub, common)
     from .ai import register as ai_topics
     ai_topics(sub, common)
+    from .cost import register as cost_topics
+    cost_topics(sub, common)
     from .library import register as library_topics
     library_topics(sub, common)
     from .reports import register as report_topics

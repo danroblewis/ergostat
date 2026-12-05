@@ -489,6 +489,11 @@ def _through(sup, b, begun: dict, h: Handle, said, usage, item, fence, key: str)
                                  data=data, id=adopt.end_id(run))
         h.kept.acked(run)
         costs_record.write_series(eng.p, b.name, data, ended["time"])
+        try:                                                     # its cost by its line (costs/spend.py)
+            from ..costs import spend
+            spend.record_run(eng.p, eng.spec, b, data, ended["time"])
+        except Exception:
+            pass
         eng.after_end(b, eng.spec, begun, data, said, failed, None, "", "", logged=False)
         if item:
             back = {"why": h.note, "count": False} if h.requeue else None

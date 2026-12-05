@@ -592,6 +592,14 @@ class Victoria:
         mid = [(t, mean) for _, mean, t, _ in self.bucketed(series, since, until, points) if first[0] < t < last[0]]
         return [first, *mid, last]
 
+    def labelled_rows(self, name: str, since: float, until: float, **labels: str) -> list[tuple[dict, list]]:
+        """Every series of this project named ``name`` (written under labels of its own, ``put``) with these labels'
+        values, and its readings in ``[since, until]`` one by one (costs/spend.py)."""
+        self._sync_reads()
+        sel = "{" + f'__name__={_q(name)},project={_q(self.project)}' + \
+            "".join(f",{k}={_q(str(v))}" for k, v in labels.items()) + "}"
+        return [(m, [x for x in pts if since <= x[0] <= until]) for m, pts in self._rows(sel, since, until)]
+
     def labelled(self, since: float, until: float, most: int, skip=lambda labels: False,
                  marker: str | None = None) -> list[tuple[dict, list[tuple[float, float]]]]:
         """This project's samples written under names and labels of their own (no ``series`` label; with ``marker``,

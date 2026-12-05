@@ -6526,7 +6526,9 @@ bank of identical controllers on separate channels, one role.
   items it holds, with their `with:` members (a member's event is news for its holder) and a mark: *NEW to you*,
   *BACK to you* (with what it last said of it), *FROM an ended session*, *FROM a failed session*. Before each turn the
   run's own ledger (T1, section 9.9) is asked whether that session's last turn cost (none yet: the block's median turn)
-  still fits the run's reserve; a turn that does not fit is **put off** (first next round). Each turn is given an equal
+  still fits the run's reserve; a turn that does not fit is **put off** (first next round); a turn stopped at its cap
+  is not counted as what a turn costs. Every turn, of one session or many, is **metered and capped while it runs**
+  (section 9.9, *The cost of AI work by line*). Each turn is given an equal
   share of what remains of `timeout:`. A message about a session (`session/...`), or about an item a session holds,
   goes to that session; one about the block to every session holding items (the first answer answers it; the others
   are told so). A round that takes no turn costs nothing (its `agent.ran` says `cost_usd: 0`).
@@ -7664,6 +7666,52 @@ would have been, and set aside (`.imported`); one that cannot be read means no c
   nothing to the ledger, so `ergostat session`s started inside it also see the whole reserve: such a run can spend
   up to about twice its reserve (plus a turn each) before T1 sees it. The day's budget is held by the permit above
   charging actual costs; T1 bounds how far one run goes past its reserve, and makes no "never above" claim.
+
+**The cost of AI work by line** (2026-12-05; docs/proposals/cost-feedback.md, built at the coordinator's decision
+while the owner was away, the owner decides). With `budget:` declared:
+
+- **A line of work** is one block's work with one key: a resident whose sessions are keyed by a field
+  (`sessions: {by: topic}`) has a line per value; every other block is one line, the block alone.
+- **A resident turn is metered and capped while it runs** (both paths: one session, and many). Its cap is its share
+  of what is left of the run's reserve (the single session now takes from the run's ledger too) and, with
+  `feedback:` on, at most its line's learned cap. The meter (`costs/meter.py`) prices each streamed `assistant`
+  message's usage by its model (`prices.py`), each message id counted once at the largest copy of each field, cache
+  writes kept an hour at twice the input price. At the cap the turn is **interrupted** (stream-json `control_request`
+  `interrupt`) and, with no result within 5 s, its process group killed. It is recorded on `ergostat.resident.turned`
+  as `stopped: cap` with `cap` and its cost (reported, else metered, `estimated`); it is **not a failure** (no
+  session failure counted, no error for the three-errors hold, and T1 does not trip on a resident turn its meter
+  stopped); the session is resumed at its next turn, told first that its last turn was stopped and which tool call
+  was left without a result. A turn that dies or is cancelled is recorded at its metered cost, never 0, said as the
+  run's cost and settled in the run's ledger. A gap of more than a tenth between a turn's metered and reported cost is
+  kept on its turned event (`metered`). Narrowly: a message's usage arrives when its call ends, so a turn can pass its
+  cap by one call; a model with no price is not stopped (its cost unknown); a subagent the stream does not show is
+  seen only in the result.
+- **Measured**: each resident turn and each non-resident AI run writes `ergostat_spend{block, line, model, measure,
+  stopped}` to VictoriaMetrics, `measure` one of `usd`, `input`, `output`, `cache_read`, `cache_write`,
+  `cache_write_1h`, `items`, `session` (the session as a number, a hash of its id: never an id as a label).
+- **Noticed**, once a day (the dispatcher's clock, on a thread of its own; `ergostat cost --check` now): every cost is
+  priced at today's prices from its tokens. A line's **reference** is fixed when its last 28 days first hold 30 costs
+  (`ergostat.spend.learned`: `reference`, `p95`, `n`, `since`, `until`) and recomputed at today's prices from that
+  window while it is kept; only the owner's `ergostat cost --rebase LINE` moves it (`ergostat.spend.rebased`). The
+  **recent window** is 7 days, widened by 7 (to 28) until it holds 30 costs and 10 session-days (a session's turns on
+  one day). The day's test: its median at least 1.5 × the reference, and a one-sided sign test of its session-days'
+  medians against the reference at p < 0.001. **Rising** when the test held on each of the last 14 days (worked out
+  from the measurements; `ergostat.spend.rose`, with its words and factors: context, output, cache rewrites and items
+  a turn, the largest change first); **steady** again when the median is under 1.2 × (`ergostat.spend.steady`).
+- **The learned cap** (`budget: {..., feedback: on}`, or `{k, floor, least}`: k 1.5 to 20, default 3; floor above 0
+  and at most `max-cost`, default 0.25; least 10 to 1000, default 30; off by default): `min(max-cost, max(floor, k ×
+  p95))` over the last 28 days' costs not stopped at a cap, at today's prices, from `least` costs on; at most once a
+  week, rising at most ×1.5 (`ergostat.spend.cap`). A resident turn is capped at it; a non-resident run **reserves**
+  it (the permit, T1 and `--max-budget-usd` take that reserve); a resident's round still reserves `max-cost`.
+- **Stops**: 3 or more turns stopped at a cap in 7 days is *stopping*; more than 1 in 20 of them, *binding*
+  (`ergostat.spend.stops`): facts said in amber, never questions.
+- **The object**: the built-in projection `ergostat.spend` (with `budget:`), one item per line
+  (`ergostat.spend/BLOCK[/KEY]`), states learning, steady, rising. A block with a line rising or stopping says so as
+  its `exception` (`costs more: 2.2× a turn`), its model query fields `cost by line` (its lines in words) and `cost by line
+  warn`; a goal's loop parts carry `cost by line` (the short words) and `cost by line warn`. The pages: the agent page's *What it did*, the agents page's
+  *Standing out*, a goal's *Its parts along the loop* (the row in amber, C1 `emphasis: {column, level: warn}`).
+  `ergostat cost [LINE] [--json] [--check] [--rebase LINE]` lists the lines. `[budget]` in `ergostat.toml` takes no
+  `feedback` (its runs are measured as lines all the same).
 
 ## 10. Agents
 

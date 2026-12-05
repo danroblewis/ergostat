@@ -364,7 +364,7 @@ def run_agent(project, agent, trigger: dict | None = None, why: str = "schedule"
         if spec is not None and spec.budget is not None:
             from .costs import ai as costs_ai
             if costs_ai.is_claude(cmd):         # T1: its reserve as its cap, ours replacing any in the command
-                cmd = capped(cmd, budget.reserve_of(spec, blk))
+                cmd = capped(cmd, budget.reserve_of(spec, blk, project))
         return _ran(project, agent, trigger, why, version, started, begun, cmd)
     except BaseException:
         if begun["id"] in budget.OPEN:          # raised before its end: its reserve stays charged

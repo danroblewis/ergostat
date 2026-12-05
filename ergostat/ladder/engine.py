@@ -59,7 +59,7 @@ def room(eng, spec, b) -> str | None:
         left = budget.left(eng.p, spec)
     except Exception as e:                                    # unread: never spent on a guess
         return f"the budget could not be read: {e}"
-    need = budget.reserve_of(spec, b)
+    need = budget.reserve_of(spec, b, eng.p)
     keep = RESERVE * float(spec.budget.daily)
     if left - need < keep:
         return f"{left:.2f} left of {spec.budget.daily:g} today; a shadow keeps {keep:.2f} for the agents that act"

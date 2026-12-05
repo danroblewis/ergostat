@@ -202,6 +202,17 @@ designer:
 Run: `examples/resident-designer/README.md` (with the stand-in, the design `queue-short-1` on the page
 `/ergostat.loop-design` about 20 s after the start; live: one turn of haiku, about half a cent).
 
+## What a turn may cost
+
+Every turn, of one session or many, is metered while it runs and stopped at its cap: its share of the run's reserve
+(`budget: {max-cost}`, the backstop) and, with `budget: {feedback: on}`, its line's learned cap (3 × its p95, at least
+$0.25). A stopped turn is interrupted (killed 5 s later if it goes on), recorded at its metered cost, never counted as
+a failure, and its session is told at its next turn. Each line of work (a key of `sessions: {by: FIELD}`, else the
+block) is compared each day with its own reference: a line that comes to cost 1.5 × as much, on most of its
+session-days, for 14 days, is said in amber ("costs more") on the agents page, the agent page and its goal's parts.
+`ergostat cost` lists every line. The desk shows it: `examples/resident-desk/README.md`, *What a topic costs*. The
+design: [proposals/cost-feedback.md](proposals/cost-feedback.md), SPEC §9.9.
+
 ## Reading what they did
 
 - **The agent page** (`/agents/NAME`): its sessions, live first (key, holds, context, last turn), its turns, its cost.

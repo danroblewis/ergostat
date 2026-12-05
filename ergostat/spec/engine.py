@@ -1377,7 +1377,7 @@ class Engine:
         if "run" not in b.params and "--output-format" not in cmd and costs_ai.is_claude(cmd):
             cmd += " --output-format json"                # its result as JSON: its text, and its cost (SPEC §9.1)
         if "run" not in b.params and spec.budget is not None and costs_ai.is_claude(cmd):   # T1: its reserve, ours wins
-            cmd = re.sub(r"\s--max-budget-usd(?:=|\s+)\S+", "", cmd) + f" --max-budget-usd {budget.reserve_of(spec, b)}"
+            cmd = re.sub(r"\s--max-budget-usd(?:=|\s+)\S+", "", cmd) + f" --max-budget-usd {budget.reserve_of(spec, b, self.p)}"
         return cmd, prompt + AI_FOOTER + payload
 
     def run_block(self, b: Block, why: str, extra: dict | None = None, spec: Spec | None = None,
@@ -1490,7 +1490,7 @@ class Engine:
             env["ERGOSTAT_COMMAND"] = f"{ctx['command']['amount']:g}"
         env.pop("ERGOSTAT_EVENT", None)
         env.pop("ERGOSTAT_JOURNAL", None)                        # (a kept run's own, below: never one inherited)
-        reserve = budget.reserve_of(spec, b) if spec.budget is not None else None
+        reserve = budget.reserve_of(spec, b, self.p) if spec.budget is not None else None
         env.pop("ERGOSTAT_MAX_COST", None)                       # its cap (T1, SPEC §9.9), never one inherited
         if reserve is not None:
             env["ERGOSTAT_MAX_COST"] = str(reserve)
@@ -1549,7 +1549,9 @@ class Engine:
         trip: list[bool] = []
 
         def logged(got: list[str], n: int) -> None:             # (after its AI usage was taken: it had n parts before)
-            if reserve is not None and len(usage.parts) > n and budget.tripped(usage.parts, reserve):
+            if reserve is not None and len(usage.parts) > n and budget.tripped(usage.parts, reserve) \
+                    and not (getattr(b, "resident", None) is not None and usage.parts[-1].get("stopped")):
+                # (a resident's turn its meter stopped at its cap: bounded already, and not a failure)
                 from ..leases import kill as lease_kill
                 trip.append(True)                               # T1: its process group stopped (SPEC §9.9)
                 lease_kill.kill(self, begun["id"], budget.T1, item, fence, b.name)
@@ -1764,6 +1766,8 @@ class Engine:
             outcome["done"] = lambda: adopt.let_go(*kept_end)
         try:                                                     # its numbers as series of its block (SPEC §9.1)
             costs_record.write_series(self.p, b.name, data, ended["time"])
+            from ..costs import spend
+            spend.record_run(self.p, spec, b, data, ended["time"])   # its cost by its line (costs/spend.py)
             self.faults.ok(f"block/{b.name}/costs")
         except Exception as e:
             self.faults.failed(f"block/{b.name}/costs", e, f"{b.name}'s run costs", {"about": f"ergostat.agent/{b.name}"})

@@ -1703,7 +1703,7 @@ class Compiler:
         if not isinstance(m, dict):
             self.err("budget: a map (daily:, max-cost:)", w, "not-a-map")
             return
-        self.keys(m, {"daily", "max-cost"}, "budget")
+        self.keys(m, {"daily", "max-cost", "feedback"}, "budget")
         got = {}
         for k in ("daily", "max-cost"):
             v = m.get(k)
@@ -1715,11 +1715,43 @@ class Compiler:
             else:
                 got[k] = float(v)
         if len(got) == 2:
-            b = RunBudget(got["daily"], got["max-cost"], w)
+            b = RunBudget(got["daily"], got["max-cost"], w, self.feedback(m, got["max-cost"]))
             if why := b.problem():
                 self.err(why, w, "out-of-bounds")
             else:
                 spec.budget = b
+                from ..costs.spend import SPEND, kind as spend_kind
+                spec.items[SPEND] = spend_kind()             # built in, with budget:: each line of AI work (§9.9)
+
+    def feedback(self, m, backstop: float) -> dict | None:
+        """``budget.feedback``: the learned cap (docs/proposals/cost-feedback.md section 5): off (the default), on, or a
+        map of ``k`` (1.5 to 20), ``floor`` (above 0, at most max-cost) and ``least`` (10 to 1000)."""
+        from ..costs import spend
+        v = m.get("feedback")
+        if v is None or v is False or v == "off":
+            return None
+        if v is True or v == "on":
+            return {"k": spend.K, "floor": min(spend.FLOOR, backstop), "least": spend.LEAST}
+        if not isinstance(v, dict):
+            self.err(f"budget.feedback: on, off, or a map of k, floor and least, not {v!r}", m.at("feedback"),
+                     "bad-value")
+            return None
+        self.keys(v, {"k", "floor", "least"}, "budget.feedback")
+        got = {"k": spend.K, "floor": min(spend.FLOOR, backstop), "least": spend.LEAST}
+        for k, lo, hi, whole in (("k", 1.5, 20.0, False), ("floor", 0.0, backstop, False), ("least", 10, 1000, True)):
+            x = v.get(k)
+            if x is None:
+                continue
+            if isinstance(x, bool) or not isinstance(x, int | float) or (whole and x != int(x)):
+                self.err(f"budget.feedback.{k}: a {'whole ' if whole else ''}number, not {x!r}", v.at(k), "bad-number")
+            elif not (lo < x <= hi if k == "floor" else lo <= x <= hi):
+                self.err(f"budget.feedback.{k}: out of bounds: {x:g} is not {'above' if k == 'floor' else 'from'} "
+                         f"{lo:g} {'and at most' if k == 'floor' else 'to'} {hi:g}" + (" (max-cost)" if k == "floor"
+                                                                                          else ""), v.at(k),
+                         "out-of-bounds")
+            else:
+                got[k] = int(x) if whole else float(x)
+        return got
 
     def named(self, section: str):
         pat = PROJECTION_NAME if section == "projections" else NAME     # a projection's may hold _ (an outside log's)

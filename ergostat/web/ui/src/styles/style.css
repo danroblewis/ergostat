@@ -1359,6 +1359,7 @@ svg .node.unmeasurable text { fill: var(--muted); }
 .general-table .cell-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   max-width: min(var(--cell-flex-max), 60cqw, var(--cell-flex-room, 100vw)); }
 .general-table tr.row-emphasis td { font-weight: 600; }
+.general-table tr.row-warn td { color: var(--warn); }   /* C1 emphasis {level: warn}: its words carry the warning */
 .general-table .row-mark { margin-left: var(--sp-1); font-weight: normal; font-size: var(--text-sm); }
 .table-key { font-size: var(--text-lg); margin: 0 0 var(--sp-1); }
 .table-key-name { color: var(--muted); font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; }

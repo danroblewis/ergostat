@@ -826,6 +826,38 @@ def test_a_resident_of_many_sessions_agent_page_and_a_session_page_draw(browser,
         server.server_close()
 
 
+def test_a_line_of_work_costing_more_is_said_on_the_agents_agent_and_goal_pages(browser, tmp_path):
+    """examples/resident-desk with its history (sim/history.py: login's turns 2.5 times as costly for four weeks;
+    docs/proposals/cost-feedback.md): the agent page's What it did says each line in words, and the goal's parts along
+    the loop say it in amber; no page error. (The agents page's Standing out counts it once the block has run: an
+    engine that is not running says each block not run first.)"""
+    import importlib.util
+    from ergostat.costs import spend
+    d = tmp_path / "resident-desk"
+    shutil.copytree(ROOT / "examples" / "resident-desk", d, ignore=shutil.ignore_patterns("state"))
+    p = Project(mdl.load(d))
+    h = importlib.util.spec_from_file_location("history", d / "sim" / "history.py")
+    history = importlib.util.module_from_spec(h)
+    h.loader.exec_module(history)
+    history.play(p)
+    spend.check(p, p.model.spec, force=True)
+    server, url = web.serve(p, 0)
+    try:
+        pg = opened(browser, url + "/agents/desk")
+        pg.wait_for_selector("[data-panel=what-it-did] :text('login (desk): $0.0')", timeout=WAIT)
+        assert settled(pg) == []
+        pg.close()
+        pg = opened(browser, url + "/goals/tickets-answered")
+        row = pg.locator("[data-panel=parts] tr.row-warn").first
+        row.wait_for(timeout=WAIT)
+        assert "costs more" in row.inner_text()
+        assert settled(pg) == []
+        pg.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_saying_hello_to_a_resident_on_its_agent_page_shows_its_answer(browser, tmp_path, monkeypatch):
     """examples/resident-desk with nothing to do yet (no tickets, no session): hello typed in the agent page's box
     opens a session for the owner's words, and the stand-in's answer shows under the box and in the conversation,

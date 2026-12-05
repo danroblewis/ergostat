@@ -269,4 +269,5 @@ dashboards:
         size: full
         fit: true
 
-budget: {daily: 2, max-cost: 0.6}
+# the day's AI budget; feedback: each line of work's cap learned from its own costs (SPEC §9.9)
+budget: {daily: 2, max-cost: 0.6, feedback: on}
