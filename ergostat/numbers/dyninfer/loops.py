@@ -8,8 +8,10 @@ in its lag, as the gap its passes keep when it writes a burst of records a pass)
 
 **Its decisions** (rule 3 of the proposal: a loop's decisions are events a valve made, or a decision event that names a
 setting) are the valves' counts each period, and the numbers its records carry that are neither a reading of a stock
-(``structure.readings``: those are what it sensed) nor a constant (its setpoint, kept as the loop's) nor a value
-another controller handed it (its setpoint, set from outside: the cascade's link).
+(``structure.readings``: those are what it sensed; nor, object by object, a count of a projection's objects named
+alike, ``counted``: a ReplicaSet's readyReplicas and the pods of its app) nor a constant (its setpoint, kept as the
+loop's) nor a value another controller handed it (its setpoint, set from outside: the cascade's link; nor a number of
+its own records equal to it, ``setpoint_paths``).
 
 **A loop** is a controller whose decisions follow a stock's level at a lag (``LAGS``), out of sample: fitted on one
 half of the training time and judged on the other, both ways round (``oos2``), the slope's sign the same in both
@@ -52,7 +54,7 @@ import math
 from bisect import bisect_left, bisect_right
 
 from . import stats
-from .record import Held, Record, texts
+from .record import Held, Record, Series, texts
 from .structure import _slug, fam_name
 
 WINDOW = 10.0          # a valve's event follows its controller's record within this many seconds
@@ -243,9 +245,10 @@ def _net(counts: dict, flows: dict, firsts: set) -> tuple | None:
 
 
 def _actions(rec: Record, fam: tuple, valves: list[str], flows: dict, reads: dict, P: float,
-             handed: dict, firsts: set = frozenset()) -> list[dict]:
+             handed: dict, firsts: set = frozenset(), counted: dict | None = None) -> list[dict]:
     """A controller's decisions as series: each valve's count (or units) each period, and each number its records carry
     that is a decision (its level, and its change: an integral controller moves it by the error)."""
+    counted = counted or {}
     ts = [rec.when[e] for e in rec.by_fam[fam] if rec.when[e] <= rec.cut]
     out = []
     on = ts if len(ts) >= LEAST else sorted(t for v in valves for t in flows[v]["times"] if t <= rec.cut)
@@ -277,6 +280,8 @@ def _actions(rec: Record, fam: tuple, valves: list[str], flows: dict, reads: dic
             continue                                  # a reading: what it sensed
         if (fam, path) in handed:
             continue                                  # its setpoint, handed to it
+        if path in counted.get(fam, ()):
+            continue                                  # a reading of a count of objects named alike (``counted``)
         pts = rec.field(fam, path, train_only=True)
         if len(pts) < LEAST or len({v for _, v in pts}) < 3:
             continue
@@ -550,6 +555,125 @@ def handed_by_object(rec: Record, series: dict, found: dict) -> dict:
     return {k: (out[k][1], out[k][2]) for k in top.values()}
 
 
+END = 0.9              # a word an object's events carry once, as its last, in this share of the objects carrying it
+                       # or more (and never its first): the object's end (a watch's DELETED, a target deregistered)
+
+
+def lives(rec: Record, rp: dict) -> tuple[dict, dict]:
+    """A projection's objects' lives and names: ``({object: end time or None}, {word path: {object: value}})``. An
+    object's end is the first of its events carrying a word that ends lives (``END``: once an object, its last event,
+    never its first, carried by a fifth of the objects or more, three at least); its names, the first value of each
+    word its events carry."""
+    cache = rec.__dict__.setdefault("_lives", {})
+    if rp["name"] in cache:
+        return cache[rp["name"]]
+    objs = rp["objects"]
+    seen: dict = {}
+    names: dict = {}
+    for o, xs in objs.items():
+        at: dict = {}
+        for i, (_t, _s, e) in enumerate(xs):
+            for path, v in texts(rec.data.get(e)).items():
+                at.setdefault((path, v), []).append(i)
+                names.setdefault(path, {}).setdefault(o, v)
+        for k, ix in at.items():
+            c = seen.setdefault(k, [0, 0, 0])
+            c[0] += 1
+            c[1] += len(ix) == 1 and ix[0] == len(xs) - 1
+            c[2] += ix[0] == 0
+    ends = {k for k, (n, last, first) in seen.items()
+            if n >= max(3, 0.2 * len(objs)) and last >= END * n and not first}
+    end: dict = {}
+    for o, xs in objs.items():
+        end[o] = next((t for t, _s, e in xs if ends and any(texts(rec.data.get(e)).get(a) == b for a, b in ends)),
+                      None) if ends else None
+    cache[rp["name"]] = (end, names)
+    return end, names
+
+
+def counted(rec: Record) -> dict:
+    """``{family: {path: (projection, states, name path)}}``: the numbers a controller's records carry that read, object
+    by object, a count of a projection's objects named alike (a ReplicaSet's ``status.readyReplicas`` and the pods
+    with its ``app`` label, alive, in the states counted): read at each record's instant they track that count
+    (``structure.TRACK_R`` and its slope, one for one, as a reading tracks a stock), over ``KEYED_LEAST`` objects or
+    more. Such a number is what the controller saw, never its decision (its decision is what it moved: its valves)."""
+    from .structure import TRACK_R, TRACK_SLOPE
+    out: dict = {}
+    for fam in rec.other_fams:
+        ids = [e for e in rec.by_fam.get(fam, []) if rec.when[e] <= rec.cut]
+        if len(ids) < LEAST:
+            continue
+        paths = [pa for pa, n in rec.paths(fam).items() if n >= LEAST]
+        if not paths:
+            continue
+        wa = rec.words(fam)
+        for rp in rec.projections:
+            end, names = lives(rec, rp)
+            for ka, ma in wa.items():
+                A = set(ma.values())
+                for kb, mb in names.items():
+                    if len(A & set(mb.values())) < max(KEYED_LEAST, 0.5 * len(A)):
+                        continue
+                    for combo in [(s_,) for s_ in rp["states"]] + [tuple(rp["states"])]:
+                        lv: dict = {}                   # the count of each name's live objects in the states
+                        for o, xs in rp["objects"].items():
+                            nm = mb.get(o)
+                            if nm is None or nm not in A:
+                                continue
+                            se = lv.setdefault(nm, Series())
+                            was = False
+                            stop = end.get(o)
+                            for t, st, _e in xs:
+                                if stop is not None and t >= stop:
+                                    break
+                                now = st in combo
+                                if now != was:
+                                    se.add(t, 1.0 if now else -1.0)
+                                    was = now
+                            if was and stop is not None:
+                                se.add(stop, -1.0)
+                        for pa in paths:
+                            if pa in out.get(fam, {}):
+                                continue
+                            v, c, keys, prev = [], [], set(), {}
+                            up = down = 0
+                            for e in ids:
+                                x = rec.nums.get(e, {}).get(pa)
+                                nm = ma.get(e)
+                                if x is None or nm not in lv:
+                                    continue
+                                v.append(x)
+                                c.append(lv[nm].at(rec.when[e] - TIE))
+                                keys.add(nm)
+                                if nm in prev:
+                                    up += c[-1] > prev[nm]
+                                    down += c[-1] < prev[nm]
+                                prev[nm] = c[-1]
+                            # (a level that rises and falls: a count that only grows, of objects in a state they never
+                            #  leave, tracks anything that grows with the record)
+                            if len(v) < LEAST or len(keys) < KEYED_LEAST or len(set(c)) < 3 or min(up, down) < 2:
+                                continue
+                            if stats.corr(v, c) >= TRACK_R and TRACK_SLOPE[0] <= stats.slope(c, v) <= TRACK_SLOPE[1]:
+                                out.setdefault(fam, {})[pa] = (rp["name"], list(combo), ka)
+    return out
+
+
+def setpoint_paths(rec: Record, handed: dict) -> dict:
+    """``{family: {path}}``: the numbers a controller's records carry equal to the value it is handed on its own records
+    (``KEYED_EQUAL`` of them; a ReplicaSet's ``status.replicas``, its ``spec.replicas`` once made): the setpoint again,
+    never its decision."""
+    out: dict = {}
+    for fi, pi in handed:
+        mine = {e: v for _t, v, e in rec.field(fi, pi, train_only=True, eids=True)}
+        for pa in rec.paths(fi):
+            if pa == pi:
+                continue
+            got = [(v, mine[e]) for _t, v, e in rec.field(fi, pa, train_only=True, eids=True) if e in mine]
+            if len(got) >= LEAST and sum(abs(a - b) <= 1e-9 * max(1.0, abs(a)) for a, b in got) >= KEYED_EQUAL * len(got):
+                out.setdefault(fi, set()).add(pa)
+    return out
+
+
 def handed_series(rec: Record, fam: tuple, path: str, key: str | None = None) -> list[tuple[float, float]]:
     """The value handed down, ``(time, value)``: the family's own, or, handed object by object (``key``: the path
     naming the object in the setter's records), the sum of each object's value held (four Deployments' replicas: the
@@ -667,6 +791,9 @@ def infer(rec: Record, model: dict) -> dict:
     flows, stocks, reads = model["flows"], model["stocks"], model["readings"]
     valves = link_valves(rec, flows)
     handed = handed_values(rec, reads)
+    apart = counted(rec)                  # the numbers its records carry that it read, or was handed again
+    for f_, ps in setpoint_paths(rec, handed).items():
+        apart[f_] = {**{p_: None for p_ in ps}, **apart.get(f_, {})}
     res = residence(rec, model)
     ctrl = {}
     span = rec.span()
@@ -695,7 +822,7 @@ def infer(rec: Record, model: dict) -> dict:
         said = period(ts, acted, by_passes=True)     # (how often it decides, as said: the loop's period and its lag)
         lags = sorted({rec.secs(L) for L in LAGS if rec.secs(L) <= span / 10} |
                       {k * P for k in (1, 2, 3) if k * P <= span / 10})
-        acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts)
+        acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts, apart)
         if not acts:
             continue
         consts = {}
@@ -757,6 +884,7 @@ def infer(rec: Record, model: dict) -> dict:
     model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
                                           "records": c["records"], "lags": sensor_lags(c, model, res)}
                            for f, c in ctrl.items()}
+    model["counted"] = {fam_name(f): {p_: x for p_, x in ps.items() if x} for f, ps in apart.items()}
     keyed = getattr(rec, "handed_keys", None) or {}
     model["handed"] = {f"{fam_name(a[0])}:{a[1]}": f"{fam_name(b[0])}:{b[1]}" for a, b in handed.items()
                        if a not in keyed}

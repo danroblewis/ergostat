@@ -99,7 +99,10 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   catch-all state entered again and again by another controller's records, the HPA's each minute) is never a loop's
   sensor, nor waited for. The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
   `min(backlog, 20 - rendering)` says nothing of rendering while the backlog is short), so at the farm's trough it
-  waits for decisions the backlog did not cap. A controller whose records carry the level it wants (a staffing
+  waits for decisions the backlog did not cap. A number a controller's records carry that reads, object by object, a count of a projection's objects
+  named alike (a ReplicaSet's `readyReplicas`, the pods of its `app` alive in a state, a pod's DELETED its end, a count that rises and falls:
+  tracking that count at each record's instant, as a reading tracks a stock) is what it saw, never its decision; nor is
+  one equal, record by record, to the value it is handed (its `status.replicas`). A controller whose records carry the level it wants (a staffing
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
   (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
   A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted

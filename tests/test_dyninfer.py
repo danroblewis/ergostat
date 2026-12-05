@@ -323,3 +323,63 @@ def test_a_catch_all_state_whose_objects_never_leave_their_first_is_no_sensor():
               "on-hand": {"kind": "quantity", "of": {"reading": "x"}}}
     assert set(loops.sensed(rec, stocks)) == {"pod:pending", "on-hand"}
     assert not loops.lifecycle(rec, "deployment")[0] and loops.lifecycle(rec, "pod")[0]
+
+
+def _replicasets(seed: int = 5):
+    """aws-sim's ReplicaSets in small: each record carries the replicas its Deployment wants (``spec``, then held on
+    ``status.replicas`` too) and the pods of its app running then (``ready``); the pods are a projection's objects (pending, then
+    running twenty seconds on), each named by its app, a watch's DELETED its last event once scaled down."""
+    import random
+    rng = random.Random(seed)
+    evs, members, n = [], {}, 0
+    pods: dict = {a: [] for a in ("web", "api", "search")}
+    t0 = 1.7e9
+
+    def pod(t, name, a, state, kind):
+        nonlocal n
+        n += 1
+        evs.append({"id": f"p{n}", "time": t, "source": "k8s", "type": "pod",
+                    "data": {"type": kind, "name": name, "labels": {"app": a}}})
+        members[f"p{n}"] = {name: state}
+    for a in pods:
+        for k in range(3):
+            pod(t0 - 100, f"{a}-{k}", a, "running", "ADDED")
+            pods[a].append([f"{a}-{k}", t0 - 100])
+    want = {a: 3 for a in pods}
+    made = 3
+    for minute in range(90):
+        for a in pods:
+            if rng.random() > 0.35:
+                continue
+            t = t0 + 60 * minute + rng.random() * 5
+            ready = sum(1 for _nm, up in pods[a] if up <= t)
+            want[a] = max(1, min(12, want[a] + rng.choice((-2, -1, 1, 2, 3))))
+            evs.append({"id": f"rs{minute}{a}", "time": t, "source": "k8s", "type": "rs",
+                        "data": {"labels": {"app": a}, "spec": want[a], "status": {"replicas": want[a],
+                                                                                "ready": ready}}})
+            while len(pods[a]) < want[a]:
+                made += 1
+                nm = f"{a}-{made}"
+                pod(t + 1, nm, a, "pending", "ADDED")
+                pod(t + 21, nm, a, "running", "MODIFIED")
+                pods[a].append([nm, t + 21])
+            while len(pods[a]) > want[a]:
+                nm, _up = pods[a].pop()
+                pod(t + 1, nm, a, "running", "DELETED")
+    return record.Record(evs, [{"name": "pod", "members": members}])
+
+
+def test_a_number_its_records_carry_that_reads_a_count_of_objects_named_alike_is_no_decision():
+    """A ReplicaSet's ``status.ready`` is the pods of its app running when it writes (object by object, by the app
+    label its records and the pods' carry; a pod's DELETED its end): a reading of what it holds, never its decision.
+    The replicas it is handed lead the pods (they are made after), so they are no reading; its ``status.replicas``,
+    equal to what it is handed record by record, is the setpoint again."""
+    from ergostat.numbers.dyninfer import loops
+    rec = _replicasets()
+    end, names = loops.lives(rec, next(p for p in rec.projections if p["name"] == "pod"))
+    assert sum(1 for v in end.values() if v is not None) >= 5 and "labels.app" in names
+    got = loops.counted(rec)
+    assert set(got) == {("k8s", "rs")} and set(got[("k8s", "rs")]) == {"status.ready"}, got
+    assert got[("k8s", "rs")]["status.ready"][:2] == ("pod", ["running"])
+    handed = {(("k8s", "rs"), "spec"): (("k8s", "deploy"), "replicas")}
+    assert loops.setpoint_paths(rec, handed) == {("k8s", "rs"): {"status.replicas"}}
