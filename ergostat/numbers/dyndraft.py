@@ -45,6 +45,8 @@ import math
 import re
 import statistics
 
+from .dyninfer import loops as lps
+
 MOST = 50_000            # the newest events of the record read, at most
 HOLD_OUT = 0.25          # the newest share of their span held out from what dyninfer learns
 HORIZON = 6              # steps ahead the held-out skill is scored at
@@ -297,31 +299,13 @@ def _state(n: str | None, proj: str) -> str | None:
     return n.split(":", 1)[1] if n and n.startswith(f"{proj}:") else None
 
 
-LIFECYCLE = 0.5         # a projection's events move its objects to another state at least this share of the time...
-LEAVE = 0.2             # ... and this share of its objects leave their first state: else no stocks are drafted of it
+LIFECYCLE = lps.LIFECYCLE   # (dyninfer's: a projection that gets no stocks senses no loop either)
+LEAVE = lps.LEAVE
 
 
 def lifecycle(m: dict, proj: str) -> tuple[bool, str]:
-    """Whether a projection's states are a lifecycle worth stocks: its events mostly move objects on (not an attribute
-    log whose "state" is only the kind of its last event: created, then updated again and again), and a fair share of
-    its objects leave their first state. ``(ok, why)``."""
-    p = next((x for x in m["record"].projections if x["name"] == proj), None)
-    if p is None:
-        return False, "no objects of it in the events read"
-    orig = p.get("orig") or {}               # (a phase's states as the projection's own: record.phase)
-    objs = [[(t, orig.get(eid, s), eid) for t, s, eid in xs] for xs in p["objects"].values()] if orig else \
-        list(p["objects"].values())
-    after = sum(max(0, len(xs) - 1) for xs in objs)
-    moved = sum(sum(1 for a, b in zip(xs, xs[1:]) if a[1] != b[1]) for xs in objs)
-    left = sum(1 for xs in objs if any(x[1] != xs[0][1] for x in xs[1:]))
-    share, leave = (moved / after if after else 0.0), (left / len(objs) if objs else 0.0)
-    if share < LIFECYCLE:
-        return False, (f"its states are mostly the kind of its last event: {share:.0%} of its objects' later events move "
-                       f"them to another state (an attribute log, not a lifecycle): no stocks of it; its objects are "
-                       f"counted by the projection itself")
-    if leave < LEAVE:
-        return False, (f"{leave:.0%} of its objects ever leave their first state: no stock would move; no stocks of it")
-    return True, f"{share:.0%} of its later events move objects on, {leave:.0%} of its objects leave their first state"
+    """Whether a projection's states are a lifecycle worth stocks (``dyninfer.loops.lifecycle``). ``(ok, why)``."""
+    return lps.lifecycle(m["record"], proj)
 
 
 def stock_drafts(m: dict, spec, laws_: dict, step: float) -> list[dict]:

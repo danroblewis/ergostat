@@ -411,9 +411,14 @@ def _harm(s: dict | None, threshold: float) -> bool:
 
 
 def decide(ev: dict, threshold: float, answers: int, new: int, held: float, needs: float,
-           simpler: bool = False) -> tuple[str | None, str, float | None]:
+           simpler: bool = False, fresh: bool = False) -> tuple[str | None, str, float | None]:
     """The verdict (kept, dropped or inconclusive), why, and None; or None, why, and about how much more record (s)
-    it needs: keep testing. ``needs``: the least record the change is judged on, the unit the bound counts in."""
+    it needs: keep testing. ``needs``: the least record the change is judged on, the unit the bound counts in.
+    ``fresh``: every stock it touches is one it adds (a projection's stocks drafted): one that makes a new finding is
+    then judged on the record as any other, waiting while what it touches has not moved (or less than any noise),
+    not dropped at its first look for a record that cannot yet tell it (a pod's addresses held still for ten
+    minutes); one that touches a stock the model has is dropped at once when no better (a flow into it counting an
+    arrival twice)."""
     units = held / max(needs, 1.0)
     least = floor_of(ev)
     walk = not ev.get("tau")                              # what only accumulates: its noise may walk
@@ -442,11 +447,12 @@ def decide(ev: dict, threshold: float, answers: int, new: int, held: float, need
                                f"{_says(near)}"), None
     fine = all(s is None or s["est"] > -threshold for _, s in others)
     tiny = abs(near["before"] - near["after"]) + near["half"] * (near["before"] or 1.0) <= FLOOR   # below any noise
-    if not near["moved"] and not answers and not simpler and not new:     # the replay is the same with it: no evidence
-        if held < horizon(needs):
+    if not near["moved"] and not answers and not simpler and (not new or fresh):   # the replay is the same with it:
+        if held < horizon(needs):                                                   # no evidence, either way
             return None, "the replay is the same with it on the record so far: it waits for record in which it moves", None
-        return "inconclusive", (f"the replay is the same with it on all of {dur(held)} held out {near_}: it needs more "
-                                f"record, of a time when what it touches moves"), None
+        if not new:
+            return "inconclusive", (f"the replay is the same with it on all of {dur(held)} held out {near_}: it needs "
+                                    f"more record, of a time when what it touches moves"), None
     if near["lo"] > 0 and near["est"] >= threshold and fine and not tiny:
         return "kept", (f"better {near_}: the scaled error falls by {_says(near)} {span} (the threshold is "
                         f"{_pct(threshold)}; a change no better passes so at most {_pct(ALPHA)} of the time), and no "
@@ -459,6 +465,9 @@ def decide(ev: dict, threshold: float, answers: int, new: int, held: float, need
             return "kept", (f"simpler, and no worse (within {_pct(threshold)}, {near_}: {_says(near)}, and elsewhere) "
                             f"{span}"), None
     if tiny or (near["hi"] < threshold and near["lo"] > -threshold):     # told apart by less than that, or than the floor
+        if new and fresh and tiny and not answers and held < horizon(needs):     # moved less than any noise: alike
+            return None, (f"what it touches has barely moved so far ({_says(near)}, below any noise) {span}: it waits "
+                          f"for record in which it moves"), None
         if new:
             return "dropped", f"no better {near_} ({_says(near)}) {span}, and it makes {new} new finding{'s' if new > 1 else ''}", None
         if held >= GIVE_UP * needs:
@@ -702,9 +711,11 @@ def run(p, by: str = "judge", at: float | None = None, most: int = MOST) -> dict
                 continue
             results = slices(ev, windows(since, now, pol.windows, min(nd["tau"] or 0.0, nd["needs"] / 2)))
             f = x.get("findings") or {}
+            fresh = bool(x.get("dynamics")) and all(r in (x.get("new_parts") or []) for r in nd["stocks"])
             verdict, why, more = decide(ev, pol.threshold, len(f.get("answered") or []), len(f.get("new") or []), held,
-                                        nd["needs"], simpler=complexity(after) < complexity(spec))
-            if verdict in (None, "inconclusive") and base is not spec and held + 1.0 >= nd["needs"]:
+                                        nd["needs"], simpler=complexity(after) < complexity(spec), fresh=fresh)
+            if verdict in (None, "inconclusive") and base is not spec and held + 1.0 >= nd["needs"] \
+                    and (fresh or not f.get("new")):     # (a finding it makes of a stock the model has: the record alone)
                 cv, cwhy = conserves(ev, spec, after, held, nd["needs"])    # a stock held at its limit: persistence
                 if cv is not None:                                          # cannot tell it; its flows conserve it
                     verdict, why = cv, cwhy

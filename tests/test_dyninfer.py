@@ -305,3 +305,21 @@ def test_a_controller_writing_a_burst_each_pass_decides_once_a_pass():
     one = [60.0 * k + rng.uniform(0, 2) for k in range(40)]        # one record a pass: as before
     assert loops.passes(one) is None
     assert 55 <= loops.period(one, by_passes=True) <= 65
+
+
+def test_a_catch_all_state_whose_objects_never_leave_their_first_is_no_sensor():
+    """A projection whose objects mostly never leave their first state gets no stocks (modelling3 drafts none), so no
+    count of it is a loop's sensor: its other state, entered again and again by another controller's records, echoes
+    that controller. A projection whose states are the kind of its last event keeps its stocks as sensors."""
+    from types import SimpleNamespace
+    from ergostat.numbers.dyninfer import loops
+    stuck = {f"d{i}": [(0.0, "deployment", f"a{i}")] + [(t, "deployment", f"b{i}{t}") for t in range(1, 5)]
+             for i in range(99)}
+    stuck["d99"] = [(0.0, "deployment", "x"), (1.0, "other", "y")]
+    live = {f"p{i}": [(0.0, "pending", f"c{i}"), (1.0, "running", f"e{i}")] for i in range(10)}
+    rec = SimpleNamespace(projections=[{"name": "deployment", "objects": stuck}, {"name": "pod", "objects": live}])
+    stocks = {"deployment:other": {"kind": "count", "of": {"projection": "deployment", "states": ["other"]}},
+              "pod:pending": {"kind": "count", "of": {"projection": "pod", "states": ["pending"]}},
+              "on-hand": {"kind": "quantity", "of": {"reading": "x"}}}
+    assert set(loops.sensed(rec, stocks)) == {"pod:pending", "on-hand"}
+    assert not loops.lifecycle(rec, "deployment")[0] and loops.lifecycle(rec, "pod")[0]

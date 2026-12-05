@@ -412,6 +412,17 @@ def test_the_verdict_rules_inconclusive_elsewhere_and_simpler():
     assert jd.decide(w(1, 1.0), 0.02, 0, 0, 1800, 600)[:1] == (None,)               # the replay the same: it waits
     v, why, _ = jd.decide(w(1, 1.0), 0.02, 0, 0, 86400, 600)                        # ... a day at least
     assert v == "inconclusive" and why.startswith("the replay is the same with it")
+    # a change making a new finding whose replay is the same so far (a stock that never moved held out) is no evidence
+    # either way: it waits for record in which it moves, then is dropped only if it is no better
+    # (a projection's stocks drafted, each stock it touches its own: fresh)
+    v, why, _ = jd.decide(w(1, 1.0), 0.02, 0, 1, 1800, 600, fresh=True)
+    assert v is None and "waits for record in which it moves" in why
+    assert jd.decide(w(1, 1.0), 0.02, 0, 1, 86400, 600, fresh=True)[0] == "dropped"
+    v, why, _ = jd.decide(w(0.0015, 0.0), 0.02, 0, 1, 1800, 600, fresh=True)         # moved below any noise: alike
+    assert v is None and "barely moved" in why
+    assert jd.decide(w(0.0015, 0.0), 0.02, 0, 1, 86400, 600, fresh=True)[0] == "dropped"
+    # one touching a stock the model has (a flow into it counting an arrival twice): dropped at its first look
+    assert jd.decide(w(0.0015, 0.0), 0.02, 0, 1, 1800, 600)[0] == "dropped"
     assert jd.decide(w(1, 1.0), 0.02, 0, 0, 600, 600, simpler=True)[0] == "kept"
     v, why, _ = jd.decide(w(1, 0.5, 1, 1.5), 0.02, 0, 0, 600, 600)
     assert v == "dropped" and why.startswith("worse elsewhere: the rest of the model by 50%")

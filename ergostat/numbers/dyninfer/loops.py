@@ -609,6 +609,59 @@ def actuation(model: dict, res: dict, flow: str, sensor: str) -> float:
     return total
 
 
+LIFECYCLE = 0.5         # a projection's events move its objects to another state at least this share of the time...
+LEAVE = 0.2             # ... and this share of its objects leave their first state: else it gets no stocks, nor senses
+
+
+def shares(rec: Record, proj: str) -> tuple[float, float] | None:
+    """A projection's later events that move its objects to another state, and its objects that ever leave their
+    first state, as shares; None when none of its objects is in the record."""
+    p = next((x for x in rec.projections if x["name"] == proj), None)
+    if p is None:
+        return None
+    orig = p.get("orig") or {}               # (a phase's states as the projection's own: record.phase)
+    objs = [[(t, orig.get(eid, s), eid) for t, s, eid in xs] for xs in p["objects"].values()] if orig else \
+        list(p["objects"].values())
+    after = sum(max(0, len(xs) - 1) for xs in objs)
+    moved = sum(sum(1 for a, b in zip(xs, xs[1:]) if a[1] != b[1]) for xs in objs)
+    left = sum(1 for xs in objs if any(x[1] != xs[0][1] for x in xs[1:]))
+    return (moved / after if after else 0.0), (left / len(objs) if objs else 0.0)
+
+
+def lifecycle(rec: Record, proj: str) -> tuple[bool, str]:
+    """Whether a projection's states are a lifecycle worth stocks: its events mostly move objects on (not an attribute
+    log whose "state" is only the kind of its last event: created, then updated again and again), and a fair share of
+    its objects leave their first state. ``(ok, why)``."""
+    got = shares(rec, proj)
+    if got is None:
+        return False, "no objects of it in the events read"
+    share, leave = got
+    if share < LIFECYCLE:
+        return False, (f"its states are mostly the kind of its last event: {share:.0%} of its objects' later events move "
+                       f"them to another state (an attribute log, not a lifecycle): no stocks of it; its objects are "
+                       f"counted by the projection itself")
+    if leave < LEAVE:
+        return False, (f"{leave:.0%} of its objects ever leave their first state: no stock would move; no stocks of it")
+    return True, f"{share:.0%} of its later events move objects on, {leave:.0%} of its objects leave their first state"
+
+
+def sensed(rec: Record, stocks: dict) -> dict:
+    """The stocks a loop may sense: each but a count of a projection whose objects mostly never leave their first
+    state (``LEAVE``: it gets no stocks, ``lifecycle``). Such a projection's other states are a catch-all entered
+    again and again by another controller's records (the deployment projection's ``other``, the HPA's each minute):
+    a count of them echoes that controller, and is never in the model to be sensed. (A projection whose states are
+    the kind of its last event keeps its stocks as sensors: the customers seen through their requests, the record
+    re-keyed by the search.)"""
+    ok: dict = {}
+    for x in stocks.values():
+        pj = (x.get("of") or {}).get("projection") if x.get("kind") == "count" else None
+        if pj is not None and pj not in ok:
+            got = shares(rec, pj)
+            ok[pj] = got is None or got[1] >= LEAVE
+    return {n: x for n, x in stocks.items()
+            if not (x.get("kind") == "count" and not ok.get((x.get("of") or {}).get("projection"), True))}
+
+
 def infer(rec: Record, model: dict) -> dict:
     """The loops and cascades: ``{name: loop}`` (also kept as ``model["loops"]``), and the controllers looked at."""
     flows, stocks, reads = model["flows"], model["stocks"], model["readings"]
@@ -617,7 +670,7 @@ def infer(rec: Record, model: dict) -> dict:
     res = residence(rec, model)
     ctrl = {}
     span = rec.span()
-    sensors = {n: x["series"] for n, x in stocks.items()}
+    sensors = {n: x["series"] for n, x in sensed(rec, stocks).items()}
     firsts = set()                       # the state each projection's objects start in
     for p in rec.projections:
         if p.get("first"):

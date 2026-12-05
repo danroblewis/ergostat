@@ -82,14 +82,22 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   good as anything on it: such a draft is passed on what it claims instead, at the same first look, when replayed from
   its flows alone its stocks follow their record (a scaled error of 0.01 at most), the flows moved, and the model it
   leaves passes the extreme-conditions tests (`judge.conserves`). Flows that count an arrival twice do not conserve,
-  and are never passed so.
+  and are never passed so. A projection's stocks drafted whole (every stock the change touches its own) whose stocks
+  have not moved in the record held out (or less than any noise) wait for record in which they move, even when the
+  model they leave makes a new finding (`projection-enters-many-times`: a pod's addresses entered two ways): such a
+  finding is judged on the record with the rest, not by dropping the change at its first look; one that touches a
+  stock the model has (a flow into it counting an arrival twice) is dropped at once when no better, as before. A
+  draft whole may be passed on conservation with such a finding: its flows conserving its stocks is the record
+  saying the arrivals are not counted twice.
 - **On the system's own clock**: dyninfer's thresholds in seconds (a state held under a minute is no stock, a
   valve's events within 10 s of its controller's record, the lags) are set for work that waits minutes; on a faster
   system they scale with its slowest median dwell (over five minutes, never above 1), and a valve's window is at most
   a tenth of its controller's period. The farm run ten times faster keeps its rendering stock and its loop.
 - **Loops**: proposed once their stocks and flows are written, and **written after 12 of the controller's decisions**
   follow the stock as their fit said (12 minutes for a controller deciding every minute, an hour for one deciding every
-  five). The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
+  five). A stock of a projection whose objects mostly never leave their first state (it gets no stocks: a
+  catch-all state entered again and again by another controller's records, the HPA's each minute) is never a loop's
+  sensor, nor waited for. The line is fitted, and judged, on the decisions its valves' sources did not cap (a dispatcher admitting
   `min(backlog, 20 - rendering)` says nothing of rendering while the backlog is short), so at the farm's trough it
   waits for decisions the backlog did not cap. A controller whose records carry the level it wants (a staffing
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
