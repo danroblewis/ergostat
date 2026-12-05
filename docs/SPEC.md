@@ -7977,6 +7977,13 @@ change only through the use's `with:`):
   `tolerance:` is a band too (the gate turns on past the setpoint by more than it, and off back within the setpoint),
   so a goal with one is not noted, nor a stock held at `<= 0` (a queue held empty releases once empty). The band is
   its author's choice, so no modelling request is raised for it (§12e).
+- **agent-unrelated-blocks**: an AI agent (`kind: ai` or `narrow-ai`, or filling `ai` blocks) one of whose blocks
+  shares no context with any other block it fills: no projection it takes, no stock, flow, auxiliary or goal it reads
+  or moves (a flow with its stocks, a stock with its projection), and no block it commands or is commanded by. Its
+  sessions would carry what the other blocks need and none of it helps this one (MODELLING-WELL.md, *Placing agents*);
+- **agent-over-capacity**: a declared agent whose blocks that take items may ask for more runs at once (each its
+  `pool:`) than its `at-once`, one of them asking for several: the parallelism they declare never happens. Where an
+  agent goes is the owner's design, so neither placement note raises a modelling request (§12e);
 - **one-object-stock**: a stock that can only be 0 or 1 because it reads one object's state: a `projection:` sensor
   whose `where:` pins the projection's whole key (or `id`), or a stock read by a command, query or daemon whose record
   read only 0 and 1. Not noted when the record read it past 1 over a meaningful span (20 readings over an hour), nor

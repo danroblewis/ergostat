@@ -394,6 +394,76 @@ all; two flows nothing moves come in as disturbances; and the collector is title
 goal the block that moves its stock's outflow; name the collector; give the sweep's work to a block that takes the
 items (below).
 
+### Placing agents: how many, and which blocks each fills
+
+A block is a role; an agent is what fills it (NOTES.md). The number of agents is not the number of blocks: one agent
+may fill several, and which blocks go on one agent is a design decision of its own (owner, 2026-12-05). It is the
+decision a production engineer makes when buying equipment for a line, and the textbooks' words fit it plainly:
+
+- **Machine assignment.** Each machine (agent) is given the operations (blocks) it is good at. A machine costs money
+  and has a capacity; the line has a budget. Declare each agent under `agents:` with its `kind:` (its rung), its
+  `at-once:` (how many runs it does at the same time: its capacity) and, for an AI, its `model:` and `cost:`; then put
+  `agent: NAME` on each block it fills.
+- **Line balancing.** Spread the work so no agent is idle while another is swamped. The load on an agent is the sum
+  of what its blocks ask of it, not what any one asks.
+- **Utilisation.** The share of the time an agent's runs are running, over its `at-once`. Near 100% means work queues
+  in front of it; very low means it costs more than it does.
+- **The bottleneck.** The busiest agent with work waiting for it sets the pace of everything behind it. Adding agents
+  anywhere else changes nothing; relieve the bottleneck first (Goldratt, *The Goal*; Hopp and Spearman, *Factory
+  Physics*, ch. 7).
+
+**Group blocks under one agent when they share context.** For an AI agent, what it knows is its context window, and
+every block it fills adds to it. Put blocks together when the context one builds up helps the other:
+
+- they work on the same items (both take or read one projection: triage and fix of the same tickets);
+- they are adjacent in the loop (one commands the other, or one's output is the other's input);
+- one decides and the other acts on the same stock (a controller and the valve moving its flow).
+
+**Split them** when the context would be noise (a weekly digest beside ticket fixing: neither helps the other, and
+each fills the other's window), when the skills differ (a reviewer is a different agent from the author, on purpose),
+or when the load would saturate one agent (its blocks together ask for more runs at once than its `at-once`).
+
+```yaml
+agents:
+  desk:                 # one AI agent for the help desk's tickets: it triages and fixes the same tickets
+    kind: ai
+    model: sonnet
+    at-once: 3          # its capacity: triage asks 1, fixer asks 2
+    cost: 0.05/run
+  writer:               # the digest shares nothing with the tickets: an agent of its own
+    kind: ai
+    model: haiku
+blocks:
+  triage:
+    {type: ai, agent: desk, prompt: triage the ticket, takes: {projection: ticket, at: new, to: [triaged]},
+     out: flow.tickets-triaged}
+  fixer:
+    {type: ai, agent: desk, prompt: fix the ticket, takes: {projection: ticket, at: triaged, to: [closed]}, pool: 2,
+     out: flow.tickets-closed}
+  digest: {type: ai, agent: writer, prompt: write the week's digest, every: 7d, out: flow.notes-written}
+```
+
+**The ladder moves a block, not an agent.** When a role moves down the ladder (an AI block becomes a program, a rule,
+or is retired), it leaves its agent and the agent's other blocks stay where they are: `triage` can become a rule on
+an agent of its own while `fixer` stays on `desk`. An agent whose every block has moved down is itself retired, and
+that is a success (invariant 4). Look again at the grouping after each move: an agent left with one block may be
+cheaper as a smaller model.
+
+**What `check` says** (advisory notes, never errors; modelling never acts on them: where an agent goes is yours):
+
+- `agent-unrelated-blocks`: an AI agent one of whose blocks shares no item, stock, flow, goal or block with any other
+  block it fills. Its fix: give the block an agent of its own, or put it with blocks that work on the same items.
+- `agent-over-capacity`: an agent whose blocks that take work may ask for more runs at once than its `at-once` (each
+  block's `pool:`), so the parallelism they declare never happens. Its fix: raise `at-once`, or move a block off it.
+
+**What the page shows.** The Agents page's panel *The roster* is the factory's roster beside the process diagram: a heading per
+agent, saying in a line its rung, how many blocks it fills, its capacity, how busy it was over the window, what waits
+for it, what it cost and whether it is the bottleneck; under it each block it fills, with its rung, its roles, what it
+is doing now, its own share of the time and what waits for it. Each block's page says the same in its first panel.
+In a model query these are a block's readings `agent`, `agent says`, `agent busy`, `agent waiting`, `agent cost`,
+`agent at once`, `bottleneck`, `agent blocks`, `shares its agent with`, `busy` and `waiting` (QUERYING.md): for
+example `all | blocks | where bottleneck = 'the bottleneck' | show agent, agent says | as table`.
+
 ## 3. Process: the process map
 
 The Process view is process mining's directly-follows graph, object-centric: one map per projection, drawn from the
@@ -594,6 +664,8 @@ Ordered by what matters most. Go through each after `check` is clean.
 5. Cascades set setpoints (`out: goal.X`), with the time-scale ratio said.
 6. Few signals cross systems.
 7. No `process:` that was not identified.
+8. Agents placed by context (Placing agents): blocks on one AI agent share items, a stock or a loop; each agent
+   has its `kind`, `at-once` and, for an AI, its `model`; no agent is asked for more at once than it can do.
 
 **Process**
 
@@ -647,7 +719,8 @@ be: no built-in join, and no way for a scheduled block's events to name a cause.
 
 Sterman, *Business Dynamics* (2000): ch. 5–6 (stocks, flows, links), 11 (delays), 12 (coflows), 13 (decision
 rules). Meadows, *Thinking in Systems*. Franklin, Powell and Emami-Naeini, *Feedback Control of Dynamic Systems*;
-Åström and Murray, *Feedback Systems*; Seborg et al., *Process Dynamics and Control* (cascade, time-scale
+Åström and Murray, *Feedback Systems*; Hopp and Spearman, *Factory Physics* (utilisation, bottlenecks); Goldratt,
+*The Goal* (the bottleneck sets the pace); Seborg et al., *Process Dynamics and Control* (cascade, time-scale
 separation). van der Aalst, *Process Mining: Data Science in Action* (directly-follows graphs, object-centric
 process mining). The review questions behind this page are [00-oracle.md](proposals/coordinator/00-oracle.md); its
 words are [01-terminology.md](proposals/coordinator/01-terminology.md); the reading list is [READING.md](READING.md).

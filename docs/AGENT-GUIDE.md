@@ -1795,6 +1795,32 @@ blocks:
       data: {error: data.error, "[data.feature]": data.delta}   # [expr]: a field named by a value
 ```
 
+## 3q. Placing agents: how many, and which blocks each fills
+
+Once the blocks are right, decide what fills them. The number of agents is not the number of blocks (owner,
+2026-12-05): one agent may fill several blocks, and which ones go together is chosen by the context each agent should
+have. It is a production engineer's equipment decision: each machine does several operations, must be good at them,
+costs money and has to fit the budget. MODELLING-WELL.md, *Placing agents*, has the craft; in short:
+
+1. **Start with one agent per kind of work.** List the blocks that need an AI (or a person). For each pair, ask: do
+   they work on the same items, sit next to each other in the loop, or does one decide what the other acts on, on the
+   same stock? If yes, they may share an agent: what one learns helps the other.
+2. **Split where context would be noise, the skills differ, or the load would swamp it.** A weekly report beside
+   ticket work, an author and its own reviewer, a block taking twenty items at once beside one taking two: separate
+   agents.
+3. **Declare each agent's cost, capacity and rung.** `agents: {NAME: {kind: ai, model: sonnet, at-once: 3, cost:
+   0.05/run}}`, and `agent: NAME` on each block it fills. `at-once` is its capacity: at least the `pool:`s of the
+   blocks on it that take items, added up, or their items queue behind it.
+4. **Check, then look.** `ergostat check` notes `agent-unrelated-blocks` (an AI agent's block that shares nothing
+   with its others) and `agent-over-capacity` (blocks asking for more at once than the agent can do). Both are
+   advice; the placement is the owner's. Once it runs, the Agents page's panel *The roster* says each agent's load over the
+   window (how busy, what waits, what it cost) and names the bottleneck: the busiest agent with work waiting.
+5. **Let each block move down the ladder on its own.** A block that becomes a rule or a program leaves its agent; the
+   agent's other blocks stay. Look at the grouping again after each move; an agent left with no blocks is retired.
+
+Don't build a "manager" agent that fills every AI block so it "knows everything": its window fills with what none of
+its blocks needs, and it becomes the bottleneck.
+
 ## 4. Common mistakes
 
 | Looks like | What went wrong | Fix |
@@ -1815,6 +1841,7 @@ blocks:
 | An incident's title or severity in the team's fields, stale or disagreeing | One entity's data copied into another's fold | Keep `incident: INC-42` in the team, declare it a relation, read the title through the link (section 3p) |
 | A projection whose every item is refused, or a relation with no links, where the events' ids are numbers | A float or a boolean id (a whole number is taken as text) | Write the key or the relation's field as `str(data.id)`: the refusal and `check`'s `ids-not-text` say which |
 | Two kinds of work and no dashed line between them in the Process view | The children were opened by a scheduled block, which nothing caused | Open them from the run that holds the parent's lease (MODELLING-WELL.md section 3) |
+| One AI agent filling every AI block, or blocks waiting though the agent is idle elsewhere (`agent-unrelated-blocks`, `agent-over-capacity`) | Agents placed by convenience, not by the context each needs; its `at-once` below what its blocks ask | Group blocks that share items or a loop; give the rest agents of their own; raise `at-once` or split (section 3q) |
 
 ## 5. Tools
 

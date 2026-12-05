@@ -1,0 +1,91 @@
+# Placing agents (docs/MODELLING-WELL.md, Placing agents; tests/test_placement.py): tickets triaged and fixed by one AI
+# agent, "desk", that shares its context across both blocks (the same tickets, one decides, the other acts), and a
+# weekly digest also put on it, which shares nothing with them. desk runs one at a time, and the fixer asks for two.
+name: placement-demo
+
+agents:
+  desk:
+    kind: ai
+    model: haiku
+    at-once: 1
+    description: one Claude Code agent for the help desk
+  feed:
+    kind: program
+
+projections:
+  ticket:
+    query: key.startswith('ticket/')
+    finished: [closed]
+    fields:
+      state: {values: [new, triaged, closed]}
+    events:
+      opened:  {when: type == 'ticket.opened', state: set('new')}
+      triaged: {when: type == 'ticket.triaged', state: set('triaged')}
+      closed:  {when: type == 'ticket.closed', state: set('closed')}
+  note:
+    query: key.startswith('note/')
+    fields:
+      state: {values: [written]}
+    events:
+      written: {when: type == 'note.written', state: set('written')}
+
+stocks:
+  tickets-new:
+    unit: tickets
+    sensor: {projection: ticket, state: new}
+  tickets-open:
+    unit: tickets
+    sensor: {projection: ticket, state: triaged}
+  notes:
+    unit: notes
+    sensor: {projection: note, state: written}
+
+flows:
+  tickets-opened:
+    to: tickets-new
+    description: a disturbance, the users' asks
+    sensor: {projection: ticket, entering: new}
+  tickets-triaged:
+    from: tickets-new
+    to: tickets-open
+    sensor: {projection: ticket, entering: triaged}
+  tickets-closed:
+    from: tickets-open
+    sensor: {projection: ticket, entering: closed}
+  notes-written:
+    to: notes
+    sensor: {projection: note, entering: written}
+
+goals:
+  none-open:
+    stock: tickets-open
+    hold: "<= 0"
+
+blocks:
+  intake:
+    type: program
+    agent: feed
+    run: echo 1
+    every: 1h
+  triage:
+    type: ai
+    agent: desk
+    prompt: triage the ticket
+    takes: {projection: ticket, at: new, to: [triaged]}
+    out: flow.tickets-triaged
+  fixer:
+    type: ai
+    agent: desk
+    prompt: fix the ticket
+    takes: {projection: ticket, at: triaged, to: [closed]}
+    pool: 2
+    out: flow.tickets-closed
+    affects: [goal.none-open]
+  digest:
+    type: ai
+    agent: desk
+    prompt: write the week's digest
+    every: 7d
+    out: flow.notes-written
+
+budget: {daily: 1, max-cost: 0.2}

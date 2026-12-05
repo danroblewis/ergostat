@@ -181,6 +181,7 @@ def _runs_today(a: Asker, n: Node) -> int | None:
 
 
 from ..resident.api import TYPES as _RESIDENT
+from . import load as _load
 
 
 def _resident(a: Asker, n: Node, what: str):
@@ -1463,6 +1464,9 @@ READINGS: dict[str, dict[str, tuple]] = {
               "peak memory": (COMPUTED, "number", lambda a, n: _mb(_use(a, n).get("memory_peak"))),
               "prompt": (LITERAL, "text", _prompt),
               "log": (COMPUTED, "text", _log),
+              # where it is placed (load.py, docs/MODELLING-WELL.md Placing agents): its agent, the blocks that agent
+              # fills, its load over the window, and whether it is the bottleneck
+              **{w: (COMPUTED, t, (lambda w: lambda a, n: _load.reading(a, n, w))(w)) for w, t in _load.TYPES.items()},
               # a resident agent's (resident/api.py): one session filling the block, busy or ready, what waits
               **{w: (LITERAL if w in ("resident", "state item") else COMPUTED, t,
                      (lambda w: lambda a, n: _resident(a, n, w))(w)) for w, t in _RESIDENT.items()}},
