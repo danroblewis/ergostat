@@ -1,9 +1,10 @@
 import { useMemo, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { stamp } from "../../lib/format";
 import { scopeHref } from "../../lib/hrefs";
 import { expand, PARAMS, usePresets } from "../../lib/presets";
 import type { Panel } from "../../lib/query";
-import { named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
+import { chosenSaid, exceptedOf, named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
 import { AppLink, Button } from "../ui";
 import { PanelFrame } from "../charts/PanelView";
 import { usePanelResults } from "../charts/QueryPanel";
@@ -127,10 +128,18 @@ function texts(def: PanelDef): [string, string][] {
     : []));
 }
 
+/** A chosen value as the head says it: a moment (seconds since 1970, as a brushed range's ends are) as a time. */
+const said = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? stamp(Number(v)) : v);
+
 /** A variable set only by a panel's click (values: none), said in the head of each panel whose query reads it while a
  *  value is chosen ("state stopped ×"), with a way to let it go: what filters this panel, beside it. */
 function ChosenSaid({ def }: { def: PanelDef }) {
   const s = useScope();
+  if (Object.keys(s.steps).length) {        // (a page with a scope says its choices once; a panel only how it differs)
+    const except = [...texts(def).flatMap(([, t]) => exceptedOf(t)), ...(((def as { except?: string[] }).except) || [])];
+    const off = except.filter((k) => chosenSaid(s, Object.keys(s.declared).filter((n) => named(s.steps[k] || "", [n], "model").length)).length);
+    return off.length ? <span className="panel-chosen small muted" data-differs>{off.map((k) => (k === "range" ? "its whole life" : `every ${k}`)).join(", ")}</span> : null;
+  }
   const set = Object.entries(s.declared).filter(([n, v]) => !v.values && s.chosen(n) != null).map(([n]) => n);
   if (!set.length) return null;
   const read = new Set(texts(def).flatMap(([src, t]) => named(t, set, src)));
@@ -141,7 +150,7 @@ function ChosenSaid({ def }: { def: PanelDef }) {
         const t = s.declared[n].title || n;
         return (
           <span key={n} className="panel-chosen small" data-chosen={n}>
-            <span className="muted">{t}</span> {s.chosen(n)}{" "}
+            <span className="muted">{t}</span> {said(s.chosen(n))}{" "}
             <Button variant="ghost" title={`Let it go: every ${t}`} aria-label={`Let ${t} go`} onClick={() => s.set(n, null)}>×</Button>
           </span>
         );

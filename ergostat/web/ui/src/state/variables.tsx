@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { encodeQuery, type Answer } from "../lib/query";
+import { stamp } from "../lib/format";
 import { useTime } from "./time";
 
 /* A dashboard's variables and what its panels share while they are used (the component sheets' behaviours, approved
@@ -18,14 +19,40 @@ export type Variables = Record<string, Variable>;
 /** What a query is sent of each variable it names: the values chosen (none: null in SQL), and whether that is all. */
 export interface Bound { values: string[]; all: boolean }
 
+/** A page's scope (the design panel's parent query, a prototype: scratchpad p-pqdesign/synthesis.md): named narrowing
+ *  steps, `{item: "item $item", range: "between $from and $to"}`, that a panel's model query continues by starting
+ *  with the word `scope` (`scope except range | through | as spans`). */
+export type ScopeSteps = Record<string, string>;
+
+/** A panel's model query with its leading `scope` (or `scope except A, B`) written out as the page's steps: `all |`
+ *  and each step not excepted, in order. A text that does not start with `scope`, or a page with none, is as written. */
+export function expandScope(text: string, steps: ScopeSteps | undefined): string {
+  if (!steps || !Object.keys(steps).length) return text;
+  const m = /^\s*scope(?:\s+except\s+([\w-]+(?:\s*,\s*[\w-]+)*))?\s*(?=\||$)/.exec(text);
+  if (!m) return text;
+  const left = new Set((m[1] || "").split(",").map((x) => x.trim()).filter(Boolean));
+  const kept = Object.entries(steps).filter(([k]) => !left.has(k)).map(([, v]) => v);
+  return ["all", ...kept].join(" | ") + text.slice(m[0].length).replace(/^\s*/, " ");
+}
+
+/** The steps a panel's query leaves out of the page's scope (`scope except range`): what it says it differs by. */
+export function exceptedOf(text: unknown): string[] {
+  const m = typeof text === "string" ? /^\s*scope\s+except\s+([\w-]+(?:\s*,\s*[\w-]+)*)/.exec(text) : null;
+  return m ? m[1].split(",").map((x) => x.trim()) : [];
+}
+
 interface Scope {
   declared: Variables;
+  /** the page's scope: its named narrowing steps (none: a page without one) */
+  steps: ScopeSteps;
   /** each variable's values now: chosen, else its default */
   bound: Record<string, Bound>;
   /** the value chosen in the address, if any */
   chosen: (name: string) => string | null;
   /** choose a value (null: let it go, its default again) */
   set: (name: string, value: string | null) => void;
+  /** choose several at once (a range brushed: its start and end), in one change of the address */
+  setMany: (values: Record<string, string | null>) => void;
   /** the values its `values:` query lists (undefined while asked) */
   options: (name: string) => string[] | undefined;
   /** a panel's first row, offered as `latest` for a variable it sets (B2) */
@@ -48,7 +75,7 @@ export class HoverStore {
 }
 
 const NONE: Scope = {
-  declared: {}, bound: {}, chosen: () => null, set: () => undefined, options: () => undefined, offer: () => undefined,
+  declared: {}, steps: {}, bound: {}, chosen: () => null, set: () => undefined, setMany: () => undefined, options: () => undefined, offer: () => undefined,
   hover: new HoverStore(),
 };
 const ScopeContext = createContext<Scope>(NONE);
@@ -111,7 +138,8 @@ export function listedOnly(variables?: Variables | null): Variables {
 export const listedVariables = (variables?: Variables | null): [string, Variable][] =>
   Object.entries(listedOnly(variables)).filter(([, v]) => v.values);
 
-export function DashboardScope({ variables, children }: { variables?: Variables | null; children: ReactNode }) {
+export function DashboardScope({ variables, scope, children }: { variables?: Variables | null; scope?: ScopeSteps | null; children: ReactNode }) {
+  const steps = useMemo(() => scope || {}, [JSON.stringify(scope || {})]); // eslint-disable-line react-hooks/exhaustive-deps
   // (`values: none`, as YAML and a design write it: a variable set only by a panel's click, with no values listed)
   const declared = useMemo(() => listedOnly(variables), [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useSearchParams();
@@ -124,7 +152,12 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
     const n = new URLSearchParams(p);
     if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }, { replace: true }), [setQ]);
+  }), [setQ]);                 // (a history entry: Back undoes a choice, as the design panel asked)
+  const setMany = useCallback((values: Record<string, string | null>) => setQ((p) => {
+    const n = new URLSearchParams(p);
+    for (const [name, value] of Object.entries(values)) if (value == null) n.delete(key(name)); else n.set(key(name), value);
+    return n;
+  }), [setQ]);
   const offer = useCallback((name: string, value: string | null) =>
     setOffered((o) => (o[name] === value ? o : { ...o, [name]: value })), []);
   const bound = useMemo(() => {
@@ -144,8 +177,8 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
     }
     return out;
   }, [declared, q, opts, offered, looked]);
-  const value = useMemo<Scope>(() => ({ declared, bound, chosen, set, options: (n) => opts[n], offer, hover }),
-    [declared, bound, chosen, set, opts, offer, hover]);
+  const value = useMemo<Scope>(() => ({ declared, steps, bound, chosen, set, setMany, options: (n) => opts[n], offer, hover }),
+    [declared, steps, bound, chosen, set, setMany, opts, offer, hover]);
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 
@@ -210,4 +243,24 @@ export function useOffer(name: string | undefined, value: unknown) {
   const { offer } = useScope();
   const v = value == null ? null : String(value);
   useEffect(() => { if (name) offer(name, v); }, [name, v, offer]);
+}
+
+/** The click-set variables (values: none) chosen now among `names`, said as a line says them: a range's two ends as
+ *  "from 11:00 to 14:30", another as "part valve.triage"; each with what lets it go. (The prototype's page line and an
+ *  empty panel's words: scratchpad p-pqdesign/synthesis.md.) */
+export function chosenSaid(s: Pick<Scope, "declared" | "chosen" | "setMany">, names?: string[]):
+  { key: string; words: string; go: () => void }[] {
+  const set = Object.entries(s.declared).filter(([n, v]) => !v.values && s.chosen(n) != null && (!names || names.includes(n)))
+    .map(([n]) => n);
+  const out: { key: string; words: string; go: () => void }[] = [];
+  const t = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? stamp(Number(v)) : String(v));
+  if (set.includes("from") || set.includes("to")) {
+    const a = s.chosen("from"), b = s.chosen("to");
+    out.push({ key: "range", words: a && b ? `from ${t(a)} to ${t(b)}` : a ? `from ${t(a)}` : `until ${t(b)}`,
+      go: () => s.setMany({ from: null, to: null }) });
+  }
+  for (const n of set.filter((x) => x !== "from" && x !== "to")) {
+    out.push({ key: n, words: `${s.declared[n].title || n} ${t(s.chosen(n))}`, go: () => s.setMany({ [n]: null }) });
+  }
+  return out;
 }

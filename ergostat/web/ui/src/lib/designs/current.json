@@ -3695,6 +3695,81 @@
      "quiet": true
     },
     {
+     "row": "Explore it",
+     "panels": [
+      {
+       "id": "through",
+       "name": "Where it was",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "note": "a lane per part of the model it passed through: its presence in a stock a bar, a move a tick in its flow's lane, a block's act a tick",
+       "query": {
+        "model": "scope except range | through | as spans"
+       },
+       "draw": {
+        "lane": {
+         "column": "lane"
+        },
+        "start": "start",
+        "end": "end",
+        "label": "way",
+        "label_at": "hover",
+        "still_open": "outline",
+        "now": true,
+        "range": "spans",
+        "hover": "{way} {state}"
+       },
+       "on": {
+        "drag": {
+         "set": [
+          "from",
+          "to"
+         ]
+        },
+        "click": {
+         "set": "part",
+         "from": "id"
+        }
+       }
+      },
+      {
+       "id": "record",
+       "name": "The record",
+       "size": "full",
+       "quiet": true,
+       "query": {
+        "model": "scope | changes | where part = $part or into = $part or flow = $part | show time, type, field, from, to, by, rung, part, into | as table"
+       },
+       "draw": {
+        "empty": "No change recorded."
+       }
+      },
+      {
+       "id": "touched-lit",
+       "name": "What it passed through, its whole life",
+       "size": "m",
+       "query": {
+        "model": "scope except range | as control"
+       },
+       "draw": {
+        "highlight": "$part"
+       }
+      },
+      {
+       "id": "touched-narrowed",
+       "name": "What it passed through, narrowed",
+       "size": "m",
+       "query": {
+        "model": "scope | as control"
+       },
+       "draw": {
+        "highlight": "$part"
+       }
+      }
+     ]
+    },
+    {
      "row": "Its life",
      "panels": [
       {
@@ -4287,7 +4362,26 @@
      ],
      "default": "all",
      "title": "show"
+    },
+    "from": {
+     "values": "none",
+     "default": "none",
+     "title": "from"
+    },
+    "to": {
+     "values": "none",
+     "default": "none",
+     "title": "to"
+    },
+    "part": {
+     "values": "none",
+     "default": "none",
+     "title": "part"
     }
+   },
+   "scope": {
+    "item": "item $item",
+    "range": "between $from and $to"
    }
   },
   "session": {

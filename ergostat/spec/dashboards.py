@@ -969,7 +969,7 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "field": ("text", "only this numeric field"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
     "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
-                   "hover: detail, drag: window}"),
+                   "hover: detail, drag: window | {set: [FROM, TO]}}"),
     "axis": ("choice", "share: a time hovered is shown on every panel of the dashboard that shares its axis"),
     "repeat": ("data", "drawn once per row: row (of its own answer), $VARIABLE (each value chosen), or {by: QUERY} "
                        "(each row of that query, its first column $row)"),
@@ -1015,7 +1015,7 @@ WORDS = {"size": ("s", "m", "l", "full"), "axis": WORDS_AXIS}
 # {set: VARIABLE, from: COLUMN} (the dashboard's variable set to the clicked row's column; panels reading it ask again;
 # a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
 # page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
-ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
+ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window", "set")}
 CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart"}   # the components a click on a row, a tile, a
 #                                                         bar, a span, a process map's state or a series' name is for
 DRAGGED = {"spans", "time-chart"}                # a time axis a drag can brush
@@ -1528,7 +1528,19 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
                       at("on"), "bad-dashboard")
                 ok = False
                 continue
-            if word == "set":
+            if word == "set" and ev == "drag":       # B4, set: the range brushed, two variables (story 20, a prototype)
+                two = does.get("set")
+                if set(does) != {"set"} or not isinstance(two, list) or len(two) != 2 or not all(
+                        isinstance(v, str) and v.strip() for v in two):
+                    c.err(f"{what}.on.drag: {{set: [FROM, TO]}}: the two variables the range brushed sets, its start "
+                          "and its end", at("on"), "bad-dashboard")
+                    ok = False
+                elif [v for v in two if v not in variables]:
+                    gone = [v for v in two if v not in variables]
+                    c.err(f"{what}.on.drag.set: {', '.join(map(repr, gone))} not a variable of this dashboard (declare "
+                          f"it: variables: {{{gone[0]}: {{values: none}}}})", at("on"), "bad-dashboard")
+                    ok = False
+            elif word == "set":
                 if set(does) - {"set", "from"} or not isinstance(does.get("from"), str) or not does["from"].strip():
                     c.err(f"{what}.on.{ev}: {{set: VARIABLE, from: COLUMN}}: the variable set, and the column of the "
                           "row clicked it is set to", at("on"), "bad-dashboard")

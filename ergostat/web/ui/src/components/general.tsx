@@ -731,7 +731,7 @@ const LETTER = 6.2;
  *  (`range`) or its own; each hovered saying what it is, from when and for how long; the time spent in each under a
  *  single band. */
 export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
-  now, range, shared, pick, onBrush, hovered, onHover }: {
+  now, range, shared, pick, onBrush, selected, onClear, hovered, onHover }: {
   rows: Row[]; start: string; end: string; label?: string; lane?: string; laneLink?: boolean; lanes?: string[];
   stillOpen?: string; showNow?: boolean; labelAt?: string; emphasis?: string; hover?: string; now: number;
   /** the times drawn (the window), else the spans' own */
@@ -742,6 +742,9 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   pick?: Pick;
   /** a drag across the band: the times it went from and to (B4) */
   onBrush?: (from: number, to: number) => void;
+  /** a range brushed and held (B4, set), drawn shaded until let go; a click on it lets it go */
+  selected?: [number, number];
+  onClear?: () => void;
   /** the time hovered on the dashboard's shared axis, drawn as a line (B5), and the time hovered here */
   hovered?: number | null;
   onHover?: (t: number | null) => void;
@@ -838,6 +841,11 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
                 : <span key={`w${i}`} className="span-after span-before small" data-before style={{ right: `calc(100% - ${pct(s.from)})` }}>{words(s)}</span>
             )))}
             {nowIn && <span className="spans-now" data-now style={{ left: pct(now) }} />}
+            {selected && selected[1] >= t0 && selected[0] <= t1 && (
+              <span className="spans-brushed" data-brushed title="the range chosen: click to let it go"
+                onMouseDown={(e) => e.stopPropagation()} onClick={onClear}
+                style={{ left: pct(selected[0]), width: `calc(${pct(selected[1])} - ${pct(selected[0])})` }} />
+            )}
             {hovered != null && hovered >= t0 && hovered <= t1 && <span className="spans-crosshair" data-crosshair style={{ left: pct(hovered) }} />}
             {drag && Math.abs(drag.b - drag.a) > 4 && (
               <span className="spans-brush" data-brushing style={{ left: pct(timeAt(Math.min(drag.a, drag.b), drag.box)),
@@ -1233,6 +1241,9 @@ interface ChartProps {
   label: string; now: number;
   shared?: boolean; hovered?: number | null; onHover?: (t: number | null) => void;
   onBrush?: (from: number, to: number) => void;
+  /** a range brushed and held (B4, set), drawn shaded until let go; a click on it lets it go */
+  selected?: [number, number];
+  onClear?: () => void;
   /** a mark clicked (B1: on: {click: link}) */
   onMark?: (m: Mark) => void;
   /** a series' name clicked (B2: on: {click: {set, from}}) */
@@ -1574,6 +1585,9 @@ export function TimeChartView(given: ChartProps) {
       }
     }
     if (hovered != null && hovered >= t0 && hovered <= t1) parts.push(<line key="hover" className="tc-crosshair" data-crosshair x1={X(hovered)} x2={X(hovered)} y1={0} y2={H} />);
+    if (p.selected && p.selected[1] >= t0 && p.selected[0] <= t1) parts.push(<rect key="brushed" className="tc-brushed" data-brushed
+      x={X(p.selected[0])} y={0} width={Math.max(1, X(p.selected[1]) - X(p.selected[0]))} height={H}
+      onMouseDown={(ev) => ev.stopPropagation()} onClick={p.onClear}><title>the range chosen: click to let it go</title></rect>);
     if (drag && Math.abs(drag.b - drag.a) > 4) parts.push(<rect key="brush" className="tc-brushing" data-brushing x={Math.min(drag.a, drag.b)} y={0} width={Math.abs(drag.b - drag.a)} height={H} />);
     return (
       <div key={d.key} className="tc-pane" data-pane={d.key} data-kind={d.kind}>

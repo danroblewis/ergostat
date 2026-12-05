@@ -10,7 +10,7 @@ import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
 import { useStatus } from "../../state/status";
-import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
+import { chosenSaid, DashboardScope, exceptedOf, expandScope, listedVariables, useScope, type ScopeSteps, type Variables } from "../../state/variables";
 import { DataTable } from "../Table";
 import { Previewing } from "../Transcript";
 import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
@@ -112,6 +112,8 @@ export type Editing = {
   begin: () => void;
   /** its variables, chosen in its top row (state/variables.tsx) */
   variables?: Variables;
+  /** its scope: the page's named narrowing steps its panels' queries continue (a prototype) */
+  scope?: ScopeSteps;
   /** while editing, the Draft with AI box (a question answered with a page: lib/draftPage.ts) */
   drafting: ReactNode;
   /** where the panels are drawn while they are arranged (the drop line is drawn in it), and that line */
@@ -748,13 +750,14 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     editing,
     row,
     // while editing, a quiet panel is drawn too, so it can be moved, changed or removed
-    panels: shown.map((d) => filled(editing && d.quiet ? { ...d, quiet: undefined } : d, bound)),
+    panels: shown.map((d) => filled(scoped(editing && d.quiet ? { ...d, quiet: undefined } : d, base?.scope), bound)),
     bar: <>{bar}{error && <ErrorNote error={error} />}</>,
     tools,
     dialog: open && <PanelEditor def={open.def} adding={open.adding} bind={bound} onSave={put} onCancel={() => setOpen(null)}
       onCopy={(d) => change((ps) => [...ps, { ...d, id: fresh().id }])} />,   // a compiled query, a panel of its own
     begin,
     variables: base?.variables,
+    scope: base?.scope,
     drafting,
     area,
     arranging: editing && <>
@@ -770,6 +773,39 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     replace,
     find: (id) => latest.current.find((x) => x.id === id),
   };
+}
+
+/** A panel whose model query starts with `scope` (or `scope except A`) with it written out as the page's steps, before
+ *  its `$WORD`s are filled (so the scope's `$item` is the page's); `except` kept on it, for its head's words. */
+function scoped(d: PanelDef, steps?: ScopeSteps): PanelDef {
+  if (!steps || !Object.keys(steps).length) return d;
+  let except: string[] = [];
+  const one = (e: unknown) => {
+    if (!e || typeof e !== "object" || Array.isArray(e) || typeof (e as { model?: unknown }).model !== "string") return e;
+    const text = (e as { model: string }).model;
+    except = [...except, ...exceptedOf(text)];
+    return { ...(e as object), model: expandScope(text, steps) };
+  };
+  const q = (v: unknown) => (Array.isArray(v) ? v.map(one) : one(v));
+  const out = { ...d, ...(d.query != null ? { query: q(d.query) } : {}), ...(d.queries != null ? { queries: q(d.queries) } : {}) } as PanelDef;
+  return except.length ? ({ ...out, except } as PanelDef) : out;
+}
+
+/** The page's line (a prototype of the design panel's parent query: scratchpad p-pqdesign/synthesis.md): what the
+ *  page is narrowed to now, said once under its head, each choice with × to let it go (Back undoes it too); "its whole
+ *  life" when nothing is chosen. Drawn only on a page with a scope. */
+function ScopeLine() {
+  const s = useScope();
+  if (!Object.keys(s.steps).length) return null;
+  const said = chosenSaid(s);
+  return (
+    <p className="dash-scope small" data-scope-line>
+      {said.length ? <><span className="muted">narrowed to </span>{said.map((x, i) => (
+        <span key={x.key} className="panel-chosen" data-chosen={x.key}>{i ? <span className="muted"> · </span> : null}{x.words}{" "}
+          <Button variant="ghost" title="Let it go" aria-label={`Let ${x.words} go`} onClick={x.go}>×</Button></span>))}</>
+        : <span className="muted">its whole life: drag across a time chart to narrow it, click a lane to choose</span>}
+    </p>
+  );
 }
 
 /** The dashboard's top row: a choice for each variable whose values a query lists (one set only by a panel's click,
@@ -832,13 +868,13 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
   return (
-    <DashboardScope variables={ed.variables}>
+    <DashboardScope variables={ed.variables} scope={ed.scope}>
       {ed.drafting}
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
         {/* (while editing, its panels are a preview: a send box in one sends nothing) */}
         <Previewing.Provider value={ed.editing}><DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
-          lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined}
+          lead={listedVariables(ed.variables).length || ed.scope ? <>{listedVariables(ed.variables).length ? <VariablesRow /> : null}<ScopeLine /></> : undefined}
           tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} /></Previewing.Provider>
         {ed.arranging}
       </div>

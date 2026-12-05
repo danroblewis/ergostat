@@ -33,6 +33,8 @@ export interface DashboardDef {
   page?: string | null;
   /** its variables (`variables:`), each chosen in its top row or set by a panel's click (state/variables.tsx) */
   variables?: Variables;
+  /** its scope: named narrowing steps its panels' queries continue with `scope` (a prototype) */
+  scope?: Record<string, string>;
 }
 
 /** What a panel's body is drawn from: its declaration, and the page's refresh. */

@@ -221,5 +221,6 @@ export function normalizeDashboard(d: any): DashboardDef {
   return { title: d?.title || "", description: d?.description, since: d?.since ?? d?.window ?? null,
     panels: flatten(Array.isArray(d?.panels) ? d.panels : []),
     ...(d?.name ? { name: d.name } : {}), ...(d?.nav != null ? { nav: d.nav } : {}), ...(d?.page ? { page: d.page } : {}),
-    ...(d?.variables && typeof d.variables === "object" && Object.keys(d.variables).length ? { variables: d.variables } : {}) };
+    ...(d?.variables && typeof d.variables === "object" && Object.keys(d.variables).length ? { variables: d.variables } : {}),
+    ...(d?.scope && typeof d.scope === "object" ? { scope: d.scope } : {}) };
 }
