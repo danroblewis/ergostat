@@ -197,6 +197,9 @@ def _select(st: State, s: Step) -> None:
                 k = got[1][0][0] if got and got[1] else None
             if k:
                 sel.projections.append(k)
+            if sel.windowed:                 # (after a time step: only what it touched in its window: story 20)
+                from .itemx import parts_in
+                touched &= parts_in(a, g, name, True)
         sel.parts &= touched
         sel.narrowed = True
     elif s.name == "drop":
@@ -898,6 +901,16 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         else:
             st.rows = AS.associations(a, g, sel.parts, s.at)
             st.rows.doc = {"start": sel.start}
+        return 0
+    if s.name in ("changes", "through"):            # (one item explored: its changes, the parts it passed through)
+        from . import itemx
+        from .node import _one
+        if prev is not None and prev.kind != "items":
+            raise QueryError(f"{s.name} follows one item: item I | {s.name}, or item I | items | {s.name}", s.at)
+        item = _one(a, prev, s.name, s.at) if prev is not None else sel.item
+        if prev is None and item is None:
+            raise QueryError(f"{s.name} follows one item: item I | {s.name}", s.at)
+        st.rows = (itemx.changes if s.name == "changes" else itemx.through)(a, g, item, sel.windowed)
         return 0
     if s.name in ("next", "lineage", "causes", "caused", "neighbours"):   # (one item as a node: story 7)
         from . import node
@@ -2255,6 +2268,9 @@ def as_graph(st: State, at) -> dict:
     if st.rows is not None and st.rows.kind == "neighbours":     # (an item's neighbours, it in the middle: story 7)
         from .node import neighbours_graph
         return neighbours_graph(st.rows)
+    if st.rows is not None and st.rows.kind == "through":       # (the parts one item passed through: story 20)
+        ids = sorted({str(r["id"]) for r in st.rows.rows if str(r["id"]) in st.g.nodes})
+        return _parts_graph(st, set(ids))
     if st.rows is not None and st.rows.kind == "associations" and not st.rows.projection:   # (story 9: the ER diagram)
         from . import associations as AS
         return AS.graph(st.a, st.g, st.rows, (st.rows.doc or {}).get("start"))
@@ -2262,9 +2278,14 @@ def as_graph(st: State, at) -> dict:
         raise QueryError("as graph draws parts, a projection's moves (projection P | moves | as graph) or an item's "
                          "neighbours (item I | items | neighbours | as graph): it comes before other rows are expanded",
                          at)
+    return {**_parts_graph(st, st.sel.parts), "stubs": stubs(st.g, st.sel)}
+
+
+def _parts_graph(st: State, parts: set[str]) -> dict:
+    """The S5 graph of some parts: a node each, an edge each of the model's edges between two of them."""
     g, sel = st.g, st.sel
-    ids = sorted(sel.parts)
-    edges = [e for e in g.edges if e.source in sel.parts and e.target in sel.parts and e.kind not in sel.dropped_edges]
+    ids = sorted(parts)
+    edges = [e for e in g.edges if e.source in parts and e.target in parts and e.kind not in sel.dropped_edges]
     full = {"kind": "model", "nodes": {"id": ids, "label": [g.nodes[i].name for i in ids],
                                        "type": [g.nodes[i].kind for i in ids],
                                        "group": [g.nodes[i].system for i in ids], "fields": []},
@@ -2275,8 +2296,7 @@ def as_graph(st: State, at) -> dict:
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     from ..datasources._frames import _graph
     from ..query.graphs import panel
-    got = panel(_graph(full), {})
-    return {**got, "stubs": stubs(g, sel)}
+    return panel(_graph(full), {})
 
 
 def _moves_graph(st: State) -> dict:

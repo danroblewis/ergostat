@@ -381,6 +381,8 @@ An expand step follows a link the model holds, and turns what you have into rows
 | `causes` | item (a run is one), or event about no item, that caused its events, upstream | `item`, `projection`, `name`, `state`, `what`, `source`, `type`, `caused`, `events`, `hops`, `first`, `last`, `way` | `all \| item $item \| items \| causes` |
 | `caused` | item (or run) its events caused, downstream | as `causes` | `all \| item $item \| items \| caused` |
 | `associations` | item it is linked to, grouped by association: those its relations name and those naming it (at most 10 an association, then a row of how many more, `link` to them all) | `association` (the group: role, the other kind, how many, cardinality, source), `role`, `projection`, `way`, `count`, `cardinality`, `source`, `declared`, `item`, `said`, `state`, `facts` (the link's own: `predicted setosa`), `more`, `link` | `all \| item $item \| items \| associations \| as table` |
+| `changes` | change it took, oldest first: each field an event changed and each move (also after `item ID` alone) | `time`, `event`, `type`, `kind` (its projection's kind of event), `field` (`state` for a move), `from`, `to`, `op`, `by` (the writer), `rung`, `run`, `part` (the where: the role its writer fills, a valve first, else the block; for a move no block of the model made, the flow that counted it), `flow`, `into` (the stock it came to be counted in), `lane`, `start`, `end` | `all \| item $item \| changes \| as table` |
+| `through` | contact it had with a part of the model, oldest first: a stay in a stock that counted it (`present in`, a span), a move a flow counted (`moved by`), a block that took it or wrote its events and the roles it fills (`acted on it`), a sensor that counted it (`read it`), a goal on a stock it was in (`counted toward`) (also after `item ID` alone) | `id` (the part), `kind`, `name`, `way`, `start`, `end` (none while still there), `state`, `times`, `now`, `goal`, `by` (a move's event type; a block's `took it` or `wrote it`), `lane`, `link` | `all \| item $item \| through \| as table` |
 | `neighbours` | item it is related to, or that caused or was caused by it | `item`, `projection`, `name`, `state`, `way` (related, upstream, downstream, both), `how`, `events`, `last` | `all \| item $item \| items \| neighbours \| as graph` |
 
 `items` reads any field the projection declares, and these besides, each only when you name it:
@@ -418,6 +420,33 @@ followed, 300 lookups by id and 2,000 of what an event caused at most, said in t
 `writers` of a projection reads its moves in the window by the source that made each, and the events of its newest 20
 items. `writers` and `readers` after `item ID` alone (no `items`) are refused: say `items` for the item's, or `projection
 P` for its projection's.
+
+**One item explored** (docs/stories/20-exploring-one-item.md). `changes` is what happened to it, field by field:
+each change from what to what, who made it (`by`, `rung`, `run`) and *where* in the model (`part`: the valve or other
+role its writer fills, else the block; a move no block of the model made, the flow that counted it), with the flow that
+counted a move and the stock it came to be counted in. `through` is where it was: its **presence** in each stock that
+counted it, a span from when it came into a state the stock counts to when it left (one span while it stays counted,
+whatever states it passes through there; leaving ends the span, it is never a negative row), each move a flow counted,
+each block that took it or wrote its events with the valve it fills and that valve's flows, each sensor that counted it
+while it was there, each goal on such a stock. Its **contributions**, what it counted in, are `through | where way in
+('read it', 'counted toward')`. Both read the item's own fold (its events by its key) and the model, never the record;
+at most 500 rows, its latest. `as spans` draws them on one time axis (`lane` a field, or a part's kind and name);
+`through | as graph` draws the parts it touched with the model's edges between them.
+
+```query
+all | item $item | through | where way = 'present in' | show name, start, end, state | as table
+```
+
+**A time step narrows an item.** After `item ID`, or before it, `between`, `since` or `during` keeps only what the item
+touched in that window: `item ID | between T1 and T2 | as control` (or `as dynamics`, `as table`) draws its path
+narrowed to the parts it was in contact with then, and `changes` and `through` after a time step keep only the rows in
+it. Without one they read its whole life. `between $from and $to` with no value chosen for either narrows nothing (as
+`where PROP = $NAME`), and one end not chosen is the window's own, so one query serves the whole life and a range a
+dashboard chooses.
+
+```query
+all | item $item | since 1h | changes | where field = state | show time, from, to, by, part | as table
+```
 
 **From blocks** (keep blocks first: `where kind = block`, or `keep block.NAME`):
 
@@ -1383,6 +1412,13 @@ an item with no sessions has none.
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
 
 ## 6. Language changelog
+
+### One item explored (docs/stories/20; 2026-12-05)
+
+`changes` and `through`, after one item (`item ID`, or its row): its changes field by field with where in the model
+each was made, and the parts it passed through, its presence in each stock a span. A time step (`between`, `since`,
+`during`) after or before `item ID` narrows the item's path, and these rows, to what it touched in the window;
+`between $from and $to` with neither chosen narrows nothing. `through | as graph` draws the parts it touched.
 
 ### Perspectives (docs/stories/16 to 19; 2026-12-05)
 

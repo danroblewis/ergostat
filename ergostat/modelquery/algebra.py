@@ -335,6 +335,10 @@ def time_step(st, s: Step) -> None:
                          "slice's window", s.at)
     a, b = st.a, st.b
     since, until, past = a.since, a.until, a.past
+    if s.name == "between" and b.any(s.args["from"]) and b.any(s.args["to"]):
+        return                                # (neither end chosen: it narrows nothing, as where PROP = $NAME)
+    if s.name == "since" and not s.args.get("start") and b.any(s.args["moment"]):
+        return
     if s.name == "during":
         v = s.args["span"]
         if v.kind == "var" and v.text == "window" and "window" not in b.values:
@@ -345,8 +349,9 @@ def time_step(st, s: Step) -> None:
     elif s.name == "since":
         new = (0.0 if s.args.get("start") else since_of(b.text(s.args["moment"]), s.args["moment"].at, until), until)
     elif s.name == "between":
-        t1 = moment_of(b.text(s.args["from"]), s.args["from"].at)
-        t2 = moment_of(b.text(s.args["to"]), s.args["to"].at)
+        # (an end not chosen, $NAME with no value: the window's own end there)
+        t1 = since if b.any(s.args["from"]) else moment_of(b.text(s.args["from"]), s.args["from"].at)
+        t2 = until if b.any(s.args["to"]) else moment_of(b.text(s.args["to"]), s.args["to"].at)
         if t2 < t1:
             raise QueryError("between T1 and T2: T1 comes first", s.at)
         new = (t1, t2)
@@ -364,6 +369,9 @@ def time_step(st, s: Step) -> None:
     a._snap = None
     a._map = None
     st.sel.windowed = True
+    if st.sel.item is not None:               # (an item selected before: only what it touched in the window: story 20)
+        from .itemx import parts_in
+        st.sel.parts &= parts_in(a, st.g, st.sel.item, True)
 
 
 # ---- what a slice covers of the record (4.2), for events

@@ -88,12 +88,14 @@ EXPANDS: dict[str, tuple[frozenset, str]] = {
     "feedback": (_PARTS, "loops"),                          # (the listing's word now: loops, D2)
     "overlap": (_PARTS, "overlap"),                         # (a group's coupling: section 10)
     "moved": (frozenset({None, "items"}), "moved"),         # (each move as a row: 21.5)
+    "changes": (frozenset({None, "items"}), "changes"),     # (one item explored: docs/stories/20)
+    "through": (frozenset({None, "items"}), "through"),
 }
 # each data shape: the rows it draws (None: the parts; ANY: whatever rows), as answer.py's handlers take them
 ANY = "*"
 SHAPE_FOLLOWS: dict[str, frozenset] = {
     "dynamics": _PARTS, "control": _PARTS, "process": _PARTS, "response": _PARTS,
-    "graph": frozenset({None, "moves", "neighbours", "associations"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
+    "graph": frozenset({None, "moves", "neighbours", "associations", "through"}), "schema": frozenset({None, "fields"}), "log": frozenset({"events"}),
     "series": frozenset({None, "states", "events", "numbers", "buckets", "costs", "aggregate"}), "distribution": frozenset({ANY}),
     "table": frozenset({None, ANY}), "pivot": frozenset({None, ANY}), "points": frozenset({None, ANY}),
     "document": frozenset({None, ANY}),
