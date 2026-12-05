@@ -982,3 +982,98 @@ What's next:
    model load (0.2 to 0.3 s for each of 700 to 1,100 runs) are the next costs.
 3. The structure finder still reads every event each pass, so its cost grows with the record (49 s a pass at 120
    minutes); a build kept by its events' extent across passes would make it grow with the new events only.
+
+
+## After (2026-12-05, round 10A, the host, replays): the ReplicaSet loop's decision is the pods it makes and ends
+
+Before is github main at 475db0ff5 (round 9's pushed code; its `v12b` runs are the same code). The hypothesis (round 8's
+next step 1): the ReplicaSet controller's decision is not a number its records carry but the pods it makes and ends,
+fitted on the setpoint it holds less the pods alive. Variants, each from a worktree of 475db0ff5 with its patch, AI
+off, each run its own home and VictoriaMetrics, aws-sim's batch recording to 120 minutes, two aws replays at once at
+most:
+
+- `V1`: a controller handed its setpoint object by object acts through the flows that make or end the objects its
+  records name (`loops.owned_valves`: a flow of a projection whose objects carry the word its records name theirs by,
+  its moves within a pass of a record naming the same); each record's decision those moves after it, beside the
+  setpoint.
+- `V2`: the decision is a **pass** (one object's moves within 10 s, their sum), fitted **on the error object by
+  object** (the level that object's own latest record holds, less that object's live count: its moves since the
+  record began), out of sample as any loop (`oos2`, R² 0.2, the halves agreeing); the setpoint is any level the
+  controller's records hold object by object (not one it read, round 9's `counted`), so no Deployment need be matched
+  (they are matched only from 60 to 64); the word naming its objects is whichever its passes follow best. The draft
+  keeps the line on the error (`dyndraft.owned_decisions`), and the judge holds it out the same way
+  (`loopjudge._held_out_owned`: each pass since the proposal, the setpoint read off the controller's own records at
+  it). Until that fit holds, the controller is read as before.
+- `V4`: `V2`, and the end of the objects it makes is its valve too before any has ended in the cut (a ReplicaSet
+  scaled down ends the pods it made), and a state's end is read on the whole record read, not the fit's cut
+  (`structure.counts`: a state left anywhere in it is a stock, one entered only after the cut an end).
+- `V5`, what the patch is: `V4`, and a flow is an owned valve only when its moves are its kind of event (80%: every
+  `pods.added` a pod made). In `V2` and `V4` the pod-ip projection's first sight of an IP (minutes after the pod is
+  made, the pod waiting for a node) passed as the ReplicaSet's valve, and the judge, which reads a valve by its kind of
+  event, counted every Pod watch event of pod-ip's as a pod made: a loop proposed at 53 that can never be judged.
+- `D1`, `D2`, `D3`, `D5`: **diagnostics, not the bench**: `V1`, `V2`, `V4` and `V5` with a projection of the pods'
+  lifecycle declared in the model beside the example's (`pods`, keyed by name: `live` on the watch's ADDED, `deleted`
+  on its DELETED), which modelling does not draft today. They say whether the decision and the judge carry the loop to
+  written once a live-pod stock is there. The hook that adds it (`E2E_AWS_EXTRA_PROJ` in `cases.py`) is not in the
+  patch.
+
+Two bench fixes (`e2escore`), both in the patch: a loop is matched to aws-sim's true loops by the kind of record it
+decides by (its projection's kind, `event-2.replica-set` -> replicaset, a word of what the true loop acts by) before
+the event type, period and lag, in the score and in the timeline (round 10B: a right ReplicaSet loop at a 30 s lag was
+scored hpa); and a loop's sign is read off a valve's `driven-by` the way the flow runs (a flow out of what it senses,
+`+stock`, is balancing: the pods deleted the more there are). Every row below is scored with them.
+
+| run | code | loops R | RS loop proposed (on) | judged / written | wall | cpu s | cpu s/sim h | pass |
+|---|---|---:|---|---|---:|---:|---:|---|
+| aws-v12b1, v12b2 (round 9) | main | 0/9 | - (unexpressed, no setpoint) | - | 1919, 1786 s | 1968, 1826 | 984, 913 | fail |
+| aws-V1 | V1 | 0/9 | 66 (instance-ec2, sign +1: wrong) | no verdict | 1914 s | 1919 | 959 | fail |
+| aws-V2a | V2 | 0/9 | 53 (pod-ip-pod) | no verdict | 2112 s | 2145 | 1073 | fail |
+| aws-V4a, V4b | V4 | 0/9 | 53, 53 (pod-ip-pod) | no verdict | 2032, 2029 s | 2081, 2058 | 1040, 1029 | fail |
+| aws-V5a, V5b | V5 | 0/9 | - (unexpressed, as main) | - | 1913, 1897 s | 1957, 1937 | 979, 968 | fail |
+| aws-D1 | V1 + pods | 0/9 | 67 (wrong; the right one waited from 64 for pods-live, written 74) | no verdict | 2270 s | 2293 | 1147 | fail |
+| aws-D2 | V2 + pods | 0/9 | 55 (pods-live, its making flow alone) | no verdict (5 passes held out) | 2229 s | 2256 | 1128 | fail |
+| aws-D3 | V4 + pods | **1/9** (sign right, lag x1.07) | 55 (pods-live) | **65.6 / 65.6** (12 passes, skill 0.21) | 2177 s | 2211 | 1105 | fail (hpa) |
+| aws-D5 | V5 + pods | **1/9** (sign right, lag x1.07) | 55 (pods-live) | **65.6 / 65.6** (12 passes, skill 0.21) | 2292 s | 2292 | 1146 | fail |
+| farm-V2, V4 | V2, V4 | 1/1 | 17 | 39.1 / 39.1 | 123, 95 s | 114, 98 | 114, 98 | PASS |
+| wq-V2, V4 | V2, V4 | 1/1 (lag x1.61) | 759 | 931 / 931 | 1329, 1176 s | 1252, 1149 | 63, 57 | PASS |
+
+farm and the workqueue run as round 9's (farm-v12b 17 / 39.1, 98 s/sim h; wq-v12b 759 / 931, 58), line for line. The
+regress checks (`V4`, in the container) are round 9's to the digit: the search on dyn-tuning (stocks R 0.78, flows R
+0.73, loops P 0.80, loops R 0.50, cascades 3/6, bits 7783), modelling2 on tuning (key 0.82, ev F1 0.95, states 0.65,
+finish 0.53), dynbench line for line. `V5` differs from `V4` only where a flow's moves are a few of their kind's events.
+
+**Not pushed**: on the bench as it is, aws stays 0/9 (`V5`: the patch changes nothing there, and makes no wrong
+proposal). The patch is kept with the round's notes.
+
+What it shows, and why:
+
+- **The decision as the hypothesis says is right, and enough to write the loop by 120 once its stock is there.** With
+  the pods' lifecycle declared (`D3`, and `D5` with the patch, the same to the minute), pods-live is proposed at 45 and written at 55; the ReplicaSet loop is found on
+  it from 45 (from 48 as proposed: R² 0.87, sign −1, lag 32 s, every 65 s, its setpoint spec.replicas read off its
+  own records, each app's), waits for the stock, is proposed at 55 as it is written, passes the judge on 12 passes held out (skill 0.21, slope 1.13 against 0.89 fitted) and
+  is written at 65.6: the first aws loop written within 120 minutes, matched to replicaset with its sign right. Round
+  10B's oracle put the earliest at 62 to 69 when proposed by 47 to 48.
+- **Each piece was needed.** On a record's level (`a + b·level`, main) the loop fails held out (round 10B, skill
+  −0.22). On every record of the controller (`V1`) it is too few (32 records by 120) and is found only once a Deployment
+  hands the setpoint (60 to 64). A pass fitted on its error object by object is found at 47 to 48 offline. Without the
+  end of the pods as its valve (`D2`) the judge sees only what it makes, five passes after 55, no verdict. With a
+  state's end read on the cut alone (`D1`), `live` is an end until a scale-down is fitted (the pods are first deleted at
+  43; the cut is three quarters of the record read), so pods-live is proposed at 64 and written at 74, too late; read
+  on the record read it is a stock from 45.
+- **What blocks the bench: no stock of the live pods** (round 10B's item 1). modelling2 drafts `pod` with one state
+  (`running`) and pod-ip keyed by IP, with no end; none counts the pods alive. The first DELETED is at 43, so a
+  lifecycle with an end can be drafted at 44 at the earliest, then judged as a projection, then its stocks: the loop
+  could be proposed at about 60 at best, and from 60 the record has about a dozen passes in all (ten by 69, then 110
+  and 120), so a judge that holds out from the proposal passes it by 120 only when it is proposed before about 60.
+
+What's next:
+
+1. The pods' lifecycle drafted by modelling2 as early as its first ADDED: a projection keyed by name whose kinds of
+   event are the watch's ADDED and DELETED (round 6's `'deleted' if data.type == 'DELETED' else ...`, which waits for
+   a DELETED in its sample). Without it the ReplicaSet loop cannot be written on this recording; with it `D3` writes it
+   at 65.6. On 10E's recording (every loop acting, more scale events) the same code should have time to spare.
+2. The judge reads a valve by its kind of event: a flow that is one kind's first event per object (pod-ip's first
+   sight of an IP) cannot be read so. The owned valves now require the kind to be the move; a judge that folds the
+   projection to read its moves would lift that.
+3. Owned decisions for the other aws controllers that make and end objects (the cluster autoscaler's instances, named
+   by its node group), once 10E's recording has them act.

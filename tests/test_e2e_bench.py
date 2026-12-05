@@ -283,6 +283,14 @@ def test_aws_loops_match_by_behaviour():
                      "observed-nothing": {"decides": "x-feed/x.thing", "every_s": 60.0, "lag_s": 30.0}}}
     m = e2escore.match_loops_by_behaviour(t, got, 1.0)
     assert set(m) == {"observed-scaler"} and m["observed-scaler"] in {"replicaset", "rolling-update", "hpa"}
+    # (the kind of record it decides by, its projection's kind, says which of the loops k8s.watch shows it is, at any
+    #  lag: round 10B's ReplicaSet loop at a 30 s lag was scored hpa)
+    for lag in (3.0, 30.0, 90.0):
+        got = {"loops": {"rs": {"decides": "k8s-feed/k8s.watch/event-2.replica-set", "every_s": 55.0, "lag_s": lag}}}
+        assert e2escore.match_loops_by_behaviour(t, got, 1.0) == {"rs": "replicaset"}
+    assert e2escore._behaves(t, "replicaset", "k8s-feed/k8s.watch/event-2.replica-set")
+    assert not e2escore._behaves(t, "hpa", "k8s-feed/k8s.watch/event-2.replica-set")
+    assert e2escore._behaves(t, "hpa", "k8s-feed/k8s.watch")
 
 
 def test_the_cases_and_the_dyn_stream(tmp_path, capsys):

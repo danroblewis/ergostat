@@ -102,7 +102,15 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   waits for decisions the backlog did not cap. A number a controller's records carry that reads, object by object, a count of a projection's objects
   named alike (a ReplicaSet's `readyReplicas`, the pods of its `app` alive in a state, a pod's DELETED its end, a count that rises and falls:
   tracking that count at each record's instant, as a reading tracks a stock) is what it saw, never its decision; nor is
-  one equal, record by record, to the value it is handed (its `status.replicas`). A controller whose records carry the level it wants (a staffing
+  one equal, record by record, to the value it is handed (its `status.replicas`). A controller that makes and ends the
+  objects its records name (a ReplicaSet's pods, each carrying its `app`: flows of a projection that make or end its
+  objects, their moves within a pass of a record naming the same, and every event of their kind such a move) decides by
+  those moves: a pass of one object's moves (within 10 s) is one decision, fitted, drafted and judged on its error
+  object by object, the level its own records hold for that object (its `spec.replicas`, held object by object, no
+  Deployment needed) less that object's live count. Its sensor is the stock its objects are made into; it acts
+  through the flows that make and end them, the end too before any has ended. Until that fit holds out of sample, the
+  controller is read as before. A state left anywhere in the record read is a stock, one entered only after the fit's
+  cut an end (a pod's `live` is a stock from the first scale-down read, not the first fitted). A controller whose records carry the level it wants (a staffing
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
   (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
   A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted

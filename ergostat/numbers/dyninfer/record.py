@@ -381,7 +381,10 @@ class Record:
 
     def words(self, fam: tuple, most: int = 40) -> dict[str, dict[str, str]]:
         """A family's text fields that may name its objects (carried by nine events of ten, two to ``most`` values,
-        some repeated): ``{path: {event id: value}}``."""
+        some repeated): ``{path: {event id: value}}`` (kept: read, never changed)."""
+        cache = self.__dict__.setdefault("_words", {})
+        if (fam, most) in cache:
+            return cache[(fam, most)]
         ids = self.by_fam.get(fam, [])
         got: dict[str, dict[str, str]] = {}
         for eid in ids:
@@ -392,6 +395,7 @@ class Record:
             k = len(set(vs.values()))
             if len(vs) >= 0.9 * len(ids) and 2 <= k <= most and k < len(vs):
                 out[p] = vs
+        cache[(fam, most)] = out
         return out
 
     def paths(self, fam: tuple) -> dict[str, int]:

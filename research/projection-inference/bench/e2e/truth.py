@@ -145,7 +145,9 @@ def aws_loops(path: Path = AWS_LOOPS, speed: float = 1.0) -> dict:
         loops[n] = {"sensor": None, "setpoint": None, "acts_on": [], "sign": SIGNS.get(n),
                     "lag_s": (sum(lag_range) / 2 if lag_range else None),
                     "every_s": float(per) if isinstance(per, int | float) else None, "period": per,
-                    "lag_range": lag_range, "shows": shows, "what": x.get("what")}
+                    "lag_range": lag_range, "shows": shows, "what": x.get("what"),
+                    # (the kinds of object its acts name, as words: ReplicaSet MODIFIED -> replicaset)
+                    "acts_words": sorted({w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", str(sa.get("acts") or ""))})}
     return {"case": "aws", "time_scale": 1.0 / speed, "objects": {"kinds": {}}, "projections": {}, "stocks": {},
             "sinks": {}, "flows": {}, "loops": loops, "cascades": [], "decoys": {}, "horizon": 6, "series": False}
 

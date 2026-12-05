@@ -199,6 +199,10 @@ def written(run: rc.Run) -> dict:
                 m = re.search(r"([+-]?)\s*stock\." + re.escape(str(sensor)) + r"\b", db)
                 if m:
                     sign = -1 if m.group(1) == "-" else +1
+                    if (flows.get(a[5:]) or {}).get("from") == sensor:
+                        sign = -sign            # (a flow out of what it senses, more the more there is: balancing)
+                    if (flows.get(a[5:]) or {}).get("to") == sensor:
+                        break                   # (a flow into it says the loop's sign as it is)
         says = " ".join(structures[s]["data"].get("says") or "" for s in by_block.get(n, [])[-1:])
         if sign is None:
             m = re.search(r"sign ([+-]1)", says)
@@ -217,6 +221,22 @@ def written(run: rc.Run) -> dict:
 
 # ---- aws: loops by behaviour
 
+def _kind(decides: str) -> str:
+    """The kind of record a loop decides by, as one word: its projection's kind (``event-2.replica-set`` -> replicaset)."""
+    return re.sub(r"[^a-z0-9]", "", (decides.split("/") + ["", ""])[2].rpartition(".")[2].lower())
+
+
+def _behaves(truth: dict, name: str, decides: str) -> bool:
+    """Whether a loop deciding by ``decides`` (source/type[/projection.kind]) is about the true loop ``name``: the kind
+    of record it decides by named in what that loop acts by; else, when no true loop names that kind, its type among the
+    event types that show the true loop (a type seven loops share, k8s.watch, says none of them apart)."""
+    y = truth["loops"][name]
+    kind = _kind(decides)
+    if kind and any(kind in (x.get("acts_words") or []) for x in truth["loops"].values()):
+        return kind in (y.get("acts_words") or [])
+    return (decides.split("/") + [""])[1] in (y.get("shows") or [])
+
+
 def match_loops_by_behaviour(truth: dict, got: dict, ts: float) -> dict:
     """aws-sim's loops (no series): a written loop matches a true one when the event types that show the true
     controller include its decisions' type; among those, one whose period and lag agree counts first."""
@@ -224,9 +244,14 @@ def match_loops_by_behaviour(truth: dict, got: dict, ts: float) -> dict:
     for n, x in got["loops"].items():
         dec = str(x.get("decides") or "")
         typ = (dec.split("/") + [""])[1]               # (source/type, or source/type/projection.kind)
+        # (the kind of record it decides by, its projection's kind: event-2.replica-set -> replicaset; a type that seven
+        #  true loops share, k8s.watch, tells them apart only by it)
+        kind = _kind(dec)
         for l, y in truth["loops"].items():
             if typ and typ in (y.get("shows") or []):
                 s = 1.0
+                if kind and kind in (y.get("acts_words") or []):
+                    s += 3.0
                 if y.get("every_s") and x.get("every_s"):
                     s += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
                 if y.get("lag_range") and x.get("lag_s"):
@@ -498,7 +523,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
                         "source": str(d.get("decides") or "").split("/", 1)[0],
                         "type": str(d.get("decides") or "").split("/", 1)[-1]})):
                     sids.append(sid)
-                elif not y.get("decides") and str(d.get("decides") or "").split("/", 1)[-1] in (y.get("shows") or []):
+                elif not y.get("decides") and _behaves(truth, l, str(d.get("decides") or "")):
                     sids.append(sid)
         loops_story[l] = {**loop_story(sids), "structures": len(sids)}
     targets = case.targets

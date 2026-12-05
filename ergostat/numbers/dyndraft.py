@@ -610,6 +610,19 @@ def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float,
     return kept if free and len(kept) >= CAPPED_LEAST else out
 
 
+def owned_decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
+    """Each decision of a controller whose decisions are the objects it makes and ends (``loops.owned_passes``: a
+    ReplicaSet's pods, a pass of them one decision), ``(time, its error then, its signed action)``: the setpoint the
+    object's own records held less the object's live count, object by object (``loops.owned_rows``)."""
+    from .dyninfer.loops import owned_rows
+    rec = m["record"]
+    fam = _fam(lp["decides"], rec)
+    ow = lp.get("owned") or {}
+    if fam is None or not ow.get("names"):
+        return []
+    return owned_rows(rec, fam, ow, m["flows"], train_only=False)
+
+
 def fit_line(pts: list[tuple[float, float, float]]) -> tuple[float, float] | None:
     xs, ys = [p[1] for p in pts], [p[2] for p in pts]
     if len(xs) < 8:
@@ -632,6 +645,14 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
     if len(consts) == 1:
         (k, v), = consts.items()
         return float(v), f"the constant its records carry ({k} {v:g})"
+    ow = lp.get("owned") or {}
+    if ow.get("setpoint"):                  # (its own records' value, object by object: what it was handed)
+        from .dyninfer.loops import handed_series
+        fam = _fam(lp["decides"], rec)
+        vals = [v for _, v in handed_series(rec, fam, ow["setpoint"], ow["key"])] if fam else []
+        if vals:
+            return float(statistics.median(vals)), (f"held object by object by its own records (each "
+                                                    f"{ow['key']}'s {ow['setpoint']}: their sum's median)")
     hand = next((src for dst, src in (m.get("handed") or {}).items() if dst.startswith(f"{lp['decides']}:")), None)
     if hand is not None:
         fam = _fam(hand.rsplit(":", 1)[0], rec)
@@ -721,8 +742,15 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             d["lag_seen"] = lag_seen(spec, d, lp, m, names)
             out.append(d)
             continue
-        pts = decisions(m, lp, free=True) if not inner else []
-        if not inner:
+        owned = (lp.get("owned") or {}) if not inner else {}
+        pts = decisions(m, lp, free=True) if not inner and not owned else []
+        if owned:
+            fit = fit_line([q for q in owned_decisions(m, lp) if q[0] <= rec.cut])
+            if fit is None:
+                d["unexpressed"] = "its decisions (the objects it makes and ends) do not move with the level yet"
+                out.append(d)
+                continue
+        elif not inner:
             free = [q for q in decisions(m, lp, free="only") if q[0] <= rec.cut]
             if len(free) < CAPPED_LEAST:
                 d["unexpressed"] = (f"{len(free)} of its decisions so far moved less than its valves' sources held "
@@ -730,11 +758,14 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                     f"drafted again as the record grows")
                 out.append(d)
                 continue
-        fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
+        if not owned:
+            fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
         # (the way it holds: its signed action, by its valves' effect on what it senses, against the level: more
         #  filling the lower it is, >=; else <=. The fit says it where there is one: dyninfer's sign is of the action it
         #  chose, which may be a number its records carry, such as the level it read)
         hold = ">=" if (fit[1] < 0 if fit and abs(fit[1]) > 1e-9 else lp["sign"] < 0) else "<="
+        if owned:                                   # (fitted on the error: more made the more it is short)
+            hold = ">=" if fit[1] > 0 else "<="
         tol = max(1.0, round(abs(sp) * 0.1, 3))
         g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
              "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions"}
@@ -762,7 +793,9 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         for v in vs_ok:
             if not inner:
                 link = -signs[v]                          # a balancing loop: less sensed, more filled toward it
-                if b.get("affects") and fit and abs(fit[1]) > 1e-9:
+                if owned:                                 # (its valves' effect as made and ended: on the error)
+                    link = -owned["signs"].get(v, signs[v])
+                elif b.get("affects") and fit and abs(fit[1]) > 1e-9:
                     link = 1 if fit[1] > 0 else -1        # (it moves what it senses the record's way, not by this
                     #                                        flow: the valve opens as the decisions follow the level)
                 edit.append({"part": f"flow.{flow_names[v]}",
@@ -782,6 +815,12 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                            if m["flows"].get(v, {}).get("from") in names
                                            and m["flows"][v]["from"] != lp["sensor"]}),   # (a decision they capped: not judged)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
+                        **({"owned": {"key": owned["key"], "setpoint": owned["setpoint"], "early": owned["early"], "on": "error",
+                                      "gap": owned.get("gap"),
+                                      "most": owned["most"],
+                                      "valves": [[list(k), owned["signs"].get(v, signs[v]), owned["names"][v]] for v in vs_ok
+                                                 if v in owned["names"] for k in (m["flows"][v].get("fams") or {})]}}
+                           if owned else {}),
                         **({"field": decided_field(m, lp)} if decided_field(m, lp) else {}),
                         **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
                         "records": fm.get("records")}}

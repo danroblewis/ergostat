@@ -97,6 +97,8 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
         got_ = sorted(p.measurements.range(sr, since - 3600.0, until) or []) if sr else []
         if got_:
             srcs.append(([t for t, _ in got_], [v for _, v in got_]))
+    if loop.get("owned"):
+        return _held_out_owned(p, spec, loop, fam, since, until, (a, b))
     xs, ys, capped = [], [], 0
     field = loop.get("field")
     for e in recs:
@@ -131,6 +133,77 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
     skill = 1 - sse / sst if sst > 0 else None
     return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
             "fitted_slope": round(b, 4), "capped": capped, "why": None}
+
+
+def _text(data, path: str) -> str | None:
+    for k in path.split("."):
+        if not isinstance(data, dict):
+            return None
+        data = data.get(k)
+    return data if isinstance(data, str) else None
+
+
+def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, fit: tuple) -> dict:
+    """A loop whose decisions are the objects its controller makes and ends (dyninfer's ``loops.owned_passes``: a
+    ReplicaSet's pods), held out object by object: the moves of its valves (``owned.valves``: the kinds of event, their
+    sign, the word naming the object each moves) of each object its records name (``owned.key``), grouped into passes
+    (``owned.gap`` apart at most), each pass since one decision, its action their sum, against ``a + b·error``: the
+    setpoint the object's own latest record held (``owned.setpoint``, up to ``early`` after the pass) less the object's
+    live count before the pass (its moves since the record began)."""
+    ow = loop["owned"]
+    a, b = fit[0], fit[1]
+    early, gap = float(ow.get("early") or 0.0), float(ow.get("gap") or 10.0)
+    held: dict = {}
+    for e in records(p, spec, fam, 0.0, until + early):
+        nm, v = _text(e.get("data"), str(ow["key"])), _path(e.get("data"), str(ow["setpoint"]))
+        if nm is not None and v is not None:
+            held.setdefault(nm, []).append((float(e["time"]), v))
+    for v in held.values():
+        v.sort()
+    moves: dict = {}
+    for f, sign, kb in ow.get("valves") or []:
+        for e in records(p, spec, list(f), 0.0, until, n=MOST * 4):
+            nm = _text(e.get("data"), str(kb))
+            if nm in held:
+                moves.setdefault(nm, []).append((float(e["time"]), float(sign)))
+    xs, ys = [], []
+    for nm, ms in moves.items():
+        ms.sort()
+        hs = held[nm]
+        ht = [t for t, _ in hs]
+        lv, cur = 0.0, None
+        passes = []
+        for t, sg in ms:
+            if cur is not None and t - cur[3] <= gap:
+                cur[1] += sg
+                cur[3] = t
+            else:
+                if cur is not None:
+                    passes.append(cur)
+                cur = [t, sg, lv, t]
+            lv += sg
+        if cur is not None:
+            passes.append(cur)
+        for t, y, lv0, _end in passes:
+            if t < since:
+                continue
+            j = bisect_right(ht, t + early)
+            if not j:
+                continue
+            xs.append(hs[j - 1][1] - lv0)
+            ys.append(y)
+    n = len(xs)
+    if n < 2:
+        return {"n": n, "skill": None, "why": f"{n} decisions held out"}
+    my = sum(ys) / n
+    sst = sum((y - my) ** 2 for y in ys)
+    sse = sum((y - (a + b * x)) ** 2 for x, y in zip(xs, ys))
+    mx = sum(xs) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
+    skill = 1 - sse / sst if sst > 0 else None
+    return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
+            "fitted_slope": round(b, 4), "capped": 0, "why": None, "on": "error, object by object"}
 
 
 def _path(data, path: str) -> float | None:

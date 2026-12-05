@@ -684,6 +684,214 @@ def setpoint_paths(rec: Record, handed: dict) -> dict:
     return out
 
 
+OWNED = 0.5            # a flow whose moves, this share of them or more, come within a pass of a record naming the same
+                       # object (by the words both carry), is that controller's valve: the objects it makes and ends
+OWNED_KIND = 0.8       # ... and its moves this share of their kind of event or more (a pod's ADDED: each one a pod made)
+OWNED_EARLY = 5.0      # (s) ... a move stamped this much before the record at most (the watch stamps the ReplicaSet's
+                       # status after the pods it made)
+
+
+def _object_of(rp: dict) -> dict:
+    """``{event id: object}`` of a projection's objects' events."""
+    cache = rp.setdefault("_obj_of", {})
+    if not cache:
+        for o, xs in rp["objects"].items():
+            for _t, _s, e in xs:
+                cache[e] = o
+    return cache
+
+
+def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: float) -> dict:
+    """``{flow: name path}``: the flows a controller handed its setpoint object by object moves by the objects it owns
+    (a ReplicaSet's pods, created and deleted: each pod carries its ReplicaSet's ``app``). A flow of a projection whose
+    objects carry the words the controller's records name theirs by (``key``, the setpoint's own key), and whose moves
+    come, ``OWNED`` of them, within one pass of a record naming the same object (``P`` after it, or ``OWNED_EARLY``
+    before it), is the controller's valve even where its moves are not within ``window`` of a record (a ReplicaSet's
+    surplus pods end once their grace is over, seconds to half a minute after). Its decision is then those moves, record
+    by pass (``owned_passes``)."""
+    ma = rec.words(fam).get(key) or {}
+    A = set(ma.values())
+    if len(A) < KEYED_LEAST:
+        return {}
+    recs: dict = {}
+    for e, nm in ma.items():
+        if rec.when[e] <= rec.cut:
+            recs.setdefault(nm, []).append(rec.when[e])
+    for v in recs.values():
+        v.sort()
+    early = OWNED_EARLY
+    out: dict = {}
+    for fn, x in flows.items():
+        if fn in taken or x.get("kind") != "count" or not x.get("projection") or not x.get("eids"):
+            continue
+        if x.get("from") is not None and x.get("to") is not None:
+            continue                     # (it moves objects between states: not one that makes or ends them)
+        if any(n < OWNED_KIND * len(rec.by_fam.get(f, ())) for f, n in (x.get("fams") or {}).items()):
+            continue                     # (its moves are a few of their kind's events: its kind of event is no record
+            #                               of what it made, and the judge reads a valve by its kinds of event)
+        rp = next((p for p in rec.projections if p["name"] == x["projection"]), None)
+        if rp is None:
+            continue
+        _end, names = lives(rec, rp)
+        of = _object_of(rp)
+        best = None
+        for kb, mb in names.items():
+            if len(A & set(mb.values())) < max(KEYED_LEAST, 0.5 * len(A)):
+                continue
+            hit = n = 0
+            for t, e in zip(x["times"], x["eids"]):
+                if t > rec.cut:
+                    continue
+                nm = mb.get(of.get(e))
+                if nm is None:
+                    continue
+                n += 1
+                rs = recs.get(nm) or []
+                i = bisect_right(rs, t + early)
+                hit += bool(i) and t - rs[i - 1] <= P
+            if n >= LEAST and hit >= OWNED * n and (best is None or hit / n > best[0]):
+                best = (hit / n, kb, hit)
+        if best is not None:
+            out[fn] = (best[1], best[2], x["projection"])
+    # (the objects it owns are one kind: the projection whose moves follow its records most often)
+    by: dict = {}
+    for fn, (kb, hits, pj) in out.items():
+        by[pj] = by.get(pj, 0) + hits
+    if not by:
+        return {}
+    top = max(by, key=by.get)
+    got = {fn: kb for fn, (kb, _h, pj) in out.items() if pj == top}
+    # (the end of the objects it makes is its too, though none has ended yet in the record it learns from: a
+    #  ReplicaSet scaled down ends the pods it made; named alike)
+    made = {flows[fn]["to"] for fn in got if flows[fn].get("from") is None and flows[fn].get("to")}
+    kb0 = next(iter(got.values()))
+    for fn, x in flows.items():
+        if (fn not in got and fn not in taken and x.get("projection") == top and x.get("to") is None
+                and x.get("from") in made and all(n >= OWNED_KIND * len(rec.by_fam.get(f, ()))
+                                                  for f, n in (x.get("fams") or {}).items())):
+            got[fn] = kb0
+    return got
+
+
+PASS_GAP = 10.0         # (s) moves of one object's own within this of each other are one pass's (one decision)
+
+
+def owned_passes(rec: Record, fam: tuple, key: str, flows: dict, owned: dict, signs: dict,
+                 train_only: bool = True) -> list[tuple[float, str, float, float]]:
+    """A controller's decisions as the moves of the objects it owns, ``[(time, object, action, level before)]``: the
+    moves of its owned valves (``owned_valves``) of each object its records name (an object's pods: those carrying
+    its ``app``), signed by their effect (``directions``: +1 made, -1 ended), grouped into passes (moves of one object's
+    within ``PASS_GAP`` of each other), each pass one decision, its action their sum; and the level it acted on, the
+    object's own live count before the pass (its moves since the record began: what it made less what it ended)."""
+    names = set((rec.words(fam).get(key) or {}).values())
+    moves: dict = {}
+    for fn, kb in owned.items():
+        x = flows[fn]
+        rp = next((p for p in rec.projections if p["name"] == x["projection"]), None)
+        if rp is None:
+            continue
+        mb = lives(rec, rp)[1].get(kb) or {}
+        of = _object_of(rp)
+        for t, e in zip(x["times"], x["eids"]):
+            nm = mb.get(of.get(e))
+            if nm in names:
+                moves.setdefault(nm, []).append((t, float(signs.get(fn, 1))))
+    gap = PASS_GAP
+    out = []
+    for nm, ms in moves.items():
+        ms.sort()
+        lv, cur = 0.0, None
+        for t, sg in ms:
+            if cur is not None and t - cur[4] <= gap:
+                cur[2] += sg
+                cur[4] = t
+            else:
+                if cur is not None:
+                    out.append(tuple(cur[:4]))
+                cur = [t, nm, sg, lv, t]
+            lv += sg
+        if cur is not None:
+            out.append(tuple(cur[:4]))
+    out.sort()
+    return [d for d in out if not train_only or d[0] <= rec.cut]
+
+
+def owned_rows(rec: Record, fam: tuple, info: dict, flows: dict, train_only: bool = True) -> list[tuple]:
+    """Each owned decision ``(time, error, action)``: the setpoint the object's own latest record held (up to
+    ``early`` after the pass's first move: the watch stamps the record after the pods it made) less the object's live
+    count before the pass."""
+    ma = rec.words(fam).get(info["key"]) or {}
+    held: dict = {}
+    for t, v, e in rec.field(fam, info["setpoint"], eids=True):
+        if e in ma:
+            held.setdefault(ma[e], []).append((t, v))
+    hs = {k: Held(x) for k, x in held.items()}
+    out = []
+    for t, nm, y, lv in owned_passes(rec, fam, info["key"], flows, info["names"], info["signs"], train_only):
+        h = hs.get(nm)
+        sp = h.at(t + info["early"]) if h is not None else None
+        if sp is not None:
+            out.append((t, sp - lv, y))
+    return out
+
+
+def owned_loop(rec: Record, fam: tuple, flows: dict, valves: dict, firsts: set, P: float, keyed: dict,
+               apart: dict) -> tuple[dict, dict | None]:
+    """A controller whose decisions are the objects it makes and ends (``owned_valves``), fitted object by object on
+    its error, ``(valves, info)``: each pass's action (``owned_passes``) against the setpoint its records hold for that
+    object less the object's live count (``owned_rows``), out of sample (``oos2``: R² ``R2_MIN``, the halves' slopes
+    agreeing). Its objects are named by the word its records carry that the valves' objects carry too (the key its
+    handed setpoint is matched by, when it is handed one; else the word naming the most of them). The setpoint is the
+    number it is handed, held object by object by its own records, or the level its records carry object by object
+    (not what it read, ``counted``) that explains its passes best: a ReplicaSet's spec.replicas, before the Deployments'
+    records say it. ``info["fit"]`` says the fit; None when there is no such loop."""
+    if len([e for e in rec.by_fam.get(fam, []) if rec.when[e] <= rec.cut]) < LEAST:
+        return {}, None
+    taken = {v for f, vs in valves.items() if f != fam for v in vs}
+    hk = next(((k, x) for k, x in keyed.items() if k[0] == fam), None)
+    keys = list(dict.fromkeys(([hk[1][1][0]] if hk is not None else []) + list(rec.words(fam))))
+    top = None
+    for ka in keys:                           # (each word naming its objects tried: the one its passes follow best)
+        owned = owned_valves(rec, fam, ka, flows, taken, P)
+        if not owned:
+            continue
+        sg = owned_signs(flows, owned, firsts)
+        if 1 not in sg.values():
+            continue                          # (nothing it makes: what it ends alone says no level)
+        sps = [hk[0][1]] if hk is not None else []
+        for path, n in sorted(rec.paths(fam).items()):
+            if n < LEAST or path in apart.get(fam, ()) or path in sps:
+                continue
+            vs = [v for t, v in handed_series(rec, fam, path, ka) if t <= rec.cut]   # (held object by object)
+            if len(set(vs)) >= 3 and level(vs):
+                sps.append(path)
+        # (the pass and the stamp's skew are the controller's own burst, seconds on any clock: never scaled)
+        info = {"key": ka, "names": owned, "signs": sg, "most": P, "early": OWNED_EARLY, "gap": PASS_GAP,
+                "setpoints": sps}
+        for path in sps:
+            rows = owned_rows(rec, fam, {**info, "setpoint": path}, flows)
+            if len(rows) < LEAST or len({r[1] for r in rows}) < 2:
+                continue
+            f = oos2([[r[1]] for r in rows], [r[2] for r in rows])
+            if "signs" not in f:
+                continue
+            sg2 = f["signs"]
+            ok = f["r2"] >= R2_MIN and not (sg2[0] and sg2[1] and sg2[0] != sg2[1]) and f["w"][1] > 0
+            if top is None or (ok, f["r2"]) > (top[2]["ok"], top[2]["r2"]):
+                top = (owned, {**info, "setpoint": path},
+                       {"r2": round(f["r2"], 4), "slope": f["w"][1], "halves": sg2, "n": len(rows), "ok": ok})
+    if top is None:
+        return {}, None
+    return top[0], {**top[1], "fit": top[2]}
+
+
+def owned_signs(flows: dict, owned: dict, firsts: set) -> dict:
+    """Each owned valve's direction in the controller's one action (``directions``: what makes objects +1, what ends
+    them -1)."""
+    counts = {v: [float(len(flows[v]["times"]))] * 3 for v in owned}
+    return directions(counts, flows, firsts)[0] if counts else {}
+
+
 def handed_series(rec: Record, fam: tuple, path: str, key: str | None = None) -> list[tuple[float, float]]:
     """The value handed down, ``(time, value)``: the family's own, or, handed object by object (``key``: the path
     naming the object in the setter's records), the sum of each object's value held (four Deployments' replicas: the
@@ -801,6 +1009,7 @@ def infer(rec: Record, model: dict) -> dict:
     flows, stocks, reads = model["flows"], model["stocks"], model["readings"]
     valves = link_valves(rec, flows)
     handed = handed_values(rec, reads)
+    keyed_of = getattr(rec, "handed_keys", None) or {}
     apart = counted(rec)                  # the numbers its records carry that it read, or was handed again
     for f_, ps in setpoint_paths(rec, handed).items():
         apart[f_] = {**{p_: None for p_ in ps}, **apart.get(f_, {})}
@@ -833,7 +1042,10 @@ def infer(rec: Record, model: dict) -> dict:
         lags = sorted({rec.secs(L) for L in LAGS if rec.secs(L) <= span / 10} |
                       {k * P for k in (1, 2, 3) if k * P <= span / 10})
         acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts, apart)
-        if not acts:
+        owned, owned_info = owned_loop(rec, fam, flows, valves, firsts, said, keyed_of, apart)
+        if not (owned_info or {}).get("fit", {}).get("ok"):
+            owned, owned_info = {}, None    # (none until its fit holds: the controller read as before)
+        if not acts and owned_info is None:
             continue
         consts = {}
         for path in rec.paths(fam):
@@ -847,8 +1059,9 @@ def infer(rec: Record, model: dict) -> dict:
         fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
-        ctrl[fam] = {"period": said, "acts": acts, "fits": fits, "valves": valves.get(fam, []), "consts": consts,
-                     "records": len(ts), "read": read, "dormant": cx["dormant"]}
+        ctrl[fam] = {"period": said, "acts": acts, "fits": fits, "valves": valves.get(fam, []) + [
+                         v for v in owned if v not in valves.get(fam, [])], "consts": consts,
+                     "records": len(ts), "read": read, "dormant": cx["dormant"], "owned": owned_info}
     loops: dict = {}
     # the controllers with valves of their own: the loops
     for fam, c in ctrl.items():
@@ -1051,6 +1264,20 @@ def _loops_of(fam: tuple, c: dict, flows: dict) -> list[dict]:
     """One loop a controller, on the sensor that explains its decisions best; a second only where one of its valves
     empties a dormant stock of its own that the first sensor does not explain (a dispatcher that books what is packed
     and releases what is held once the carrier is back: the retry loop)."""
+    ow = c.get("owned") or {}
+    if (ow.get("fit") or {}).get("ok"):
+        # (its decisions the objects it makes and ends, on its error object by object: its one loop, on the stock
+        #  they are counted in)
+        made = [v for v, s_ in ow["signs"].items() if s_ > 0]
+        sensor = flows[made[0]]["to"] or flows[made[0]]["from"]
+        f = ow["fit"]
+        return [{"name": f"loop:{fam_name(fam)}", "decides": fam_name(fam), "sensor": sensor, "sensor_lag": 0.0,
+                 "setpoint": None, "acts_on": [f"flow:{v}" for v in ow["names"]], "valves": list(ow["names"]),
+                 "sign": -1, "period_s": c["period"], "inferred": True, "owned": {k: v for k, v in ow.items()
+                                                                                  if k != "setpoints"},
+                 "evidence": {"action": "owned", "r2": f["r2"], "slope": -f["slope"],
+                              "halves": [-x for x in f["halves"]], "decisions": f["n"],
+                              "on": f"its error object by object: {ow['setpoint']} less the {sensor} it owns"}}]
     main = _best(c["acts"], c["fits"], read=c.get("read"))
     if main is None:
         return []

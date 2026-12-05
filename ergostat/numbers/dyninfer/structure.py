@@ -76,8 +76,8 @@ def counts(rec: Record) -> tuple[dict, dict]:
                         came[eid] = (prev0, orig.get(eid, s))
                     prev = s
                 prev0 = orig.get(eid, s)
-        left = {a for t, a, b, _ in moves if a is not None and t <= rec.cut}
-        entered = {b for t, a, b, _ in moves if t <= rec.cut}
+        left = {a for t, a, b, _ in moves if a is not None}           # (the record observed: an end is a state never
+        entered = {b for t, a, b, _ in moves}                          #  left in all of it, a stock one left in it)
         sinks = entered - left - set(p.get("phases") or ())   # (a phase's objects act in it all along: never done)
         live = [s for s in p["states"] if s not in sinks]
         first = {}

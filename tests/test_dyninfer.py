@@ -383,3 +383,65 @@ def test_a_number_its_records_carry_that_reads_a_count_of_objects_named_alike_is
     assert got[("k8s", "rs")]["status.ready"][:2] == ("pod", ["running"])
     handed = {(("k8s", "rs"), "spec"): (("k8s", "deploy"), "replicas")}
     assert loops.setpoint_paths(rec, handed) == {("k8s", "rs"): {"status.replicas"}}
+
+
+def _owned(seed: int = 7):
+    """A ReplicaSet controller in small: each record names its app and carries the replicas it is to hold (``spec``);
+    within seconds it makes the pods missing and ends the ones too many (a projection's objects, ``live`` then
+    ``deleted``, each carrying its app); its records come a few a pass, fewer than the pods it moves."""
+    import random
+    rng = random.Random(seed)
+    evs, members, n = [], {}, 0
+    pods: dict = {a: [] for a in ("web", "api", "search")}
+    t0 = 1.7e9
+    made = 0
+
+    def pod(t, name, a, state, kind):
+        nonlocal n
+        n += 1
+        evs.append({"id": f"p{n}", "time": t, "source": "k8s", "type": f"pod.{kind.lower()}",
+                    "data": {"type": kind, "name": name, "labels": {"app": a}}})
+        members[f"p{n}"] = {name: state}
+    want = {a: 3 for a in pods}
+    for a in pods:
+        for _k in range(3):
+            made += 1
+            pod(t0 - 100 + made, f"{a}-{made}", a, "live", "ADDED")
+            pods[a].append(f"{a}-{made}")
+    for minute in range(120):
+        for a in pods:
+            if rng.random() > 0.3:
+                continue
+            t = t0 + 60 * minute + rng.random() * 5
+            want[a] = max(1, min(14, want[a] + rng.choice((-3, -2, -1, 1, 2, 3))))
+            evs.append({"id": f"rs{minute}{a}", "time": t, "source": "k8s", "type": "rs",
+                        "data": {"labels": {"app": a}, "spec": want[a]}})
+            k = 0
+            while len(pods[a]) < want[a]:
+                made += 1
+                k += 1
+                pod(t + 0.5 * k, f"{a}-{made}", a, "live", "ADDED")
+                pods[a].append(f"{a}-{made}")
+            while len(pods[a]) > want[a]:
+                k += 1
+                pod(t + 2 + 0.5 * k, pods[a].pop(), a, "deleted", "DELETED")
+    return evs, [{"name": "pod", "members": members}]
+
+
+def test_a_controller_whose_decisions_are_the_objects_it_makes_and_ends_is_fitted_on_its_error_object_by_object():
+    """Its records are few a pass; its decisions are the pods it makes and ends (the flows into and out of the live
+    pods, named by the app its records name), a pass of them one decision, fitted on the error object by object: the
+    replicas its record holds for that app less the app's live pods. Its loop senses the live pods, sign -1, its
+    setpoint the number its own records carry (no Deployment hands it here)."""
+    import ergostat.numbers.dyninfer as di
+    from ergostat.numbers.dyninfer import loops
+    evs, projs = _owned()
+    m = di.infer(evs, projs, cut=evs[0]["time"] + 0.75 * (max(e["time"] for e in evs) - evs[0]["time"]))
+    lp = m["loops"].get("loop:k8s/rs")
+    assert lp is not None, m["loops"]
+    assert lp["sensor"] == "pod:live" and lp["sign"] == -1 and lp["evidence"]["action"] == "owned"
+    assert lp["owned"]["setpoint"] == "spec" and lp["owned"]["key"] == "labels.app"
+    assert set(lp["valves"]) == {"pod:(new)->live", "pod:live->deleted"}
+    assert lp["evidence"]["r2"] >= 0.9
+    rows = loops.owned_rows(m["record"], ("k8s", "rs"), lp["owned"], m["flows"], train_only=False)
+    assert rows and all(abs(e - y) < 1e-9 for _t, e, y in rows), rows[:5]

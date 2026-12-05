@@ -1230,3 +1230,33 @@ def test_the_writer_is_started_only_for_candidates_it_has_something_to_do_for(mo
     for x in cands.values():
         x.pop("change", None)
     assert m2.to_write(None) == 4
+
+
+def test_a_loop_whose_decisions_are_the_objects_it_makes_is_judged_on_its_error_object_by_object(tmp_path):
+    """loopjudge on a controller that makes and ends the objects it owns (a ReplicaSet's pods): each pass of an app's
+    pods since, against the replicas its own latest record holds for that app less the app's live pods then (its
+    moves since the record began); a controller that makes them at random fails."""
+    import time as _t
+    p = project(tmp_path, "stocks:\n  live: {unit: pods, sensor: {run: echo 0, every: 1m}}\n")
+    rng = random.Random(3)
+    t0 = _t.time() - 6 * 3600
+    live = {"web": 0, "api": 0}
+    n = 0
+    for i in range(80):
+        a = ("web", "api")[i % 2]
+        t = t0 + i * 120
+        want = rng.randint(1, 9)
+        p.events.add("rs", source="k8s", at=t, data={"app": a, "spec": want})
+        d = want - live[a] if i < 40 else rng.randint(-3, 3)
+        for k in range(abs(d)):
+            n += 1
+            p.events.add("pod.added" if d > 0 else "pod.deleted", source="k8s", at=t + 0.5 + k * 0.5,
+                         data={"app": a, "name": f"p{n}"})
+        live[a] += d
+    loop = {"decides": ["k8s", "rs"], "sensor": "live", "lag_s": 0.0, "fit": [0.0, 1.0],
+            "owned": {"key": "app", "setpoint": "spec", "early": 5.0, "gap": 10.0,
+                      "valves": [[["k8s", "pod.added"], 1, "app"], [["k8s", "pod.deleted"], -1, "app"]]}}
+    good = lj.held_out(p, p.model.spec, loop, t0 - 10, t0 + 39 * 120 + 60)
+    assert good["n"] >= 30 and good["skill"] > 0.9 and lj.verdict(good, 1.0)[0] == "passed", good
+    bad = lj.held_out(p, p.model.spec, loop, t0 + 40 * 120 - 10, t0 + 80 * 120)
+    assert bad["skill"] is not None and bad["skill"] < 0.1, bad
