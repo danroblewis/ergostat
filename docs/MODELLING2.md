@@ -121,6 +121,16 @@ It waits until events have come after the change was made (the judge's hold-out,
 change that removes a projection, or changes what a goal, stock, block or page would read (the counts are in the
 verdict: "stock.x 2 -> 6"), always waits for you, unless `accept: all`.
 
+**A projection drafted again from the larger record.** A written projection that drifts and that no repair restores
+(two windows) is drafted again from the sample as it is by then, which holds far more than the first minutes it was
+drafted on. A draft taking its events is its redraft, never turned away as its duplicate nor for taking no unexplained
+event (they are explained: by the one it replaces). It is written beside it as a new version, cited by its drift
+(aws-sim's `pod-ip`, drafted at 0.3 minutes from the watch's first listing, keyed a pod and its load balancer target by
+one address and read every watch event, keying a fifth of them; drafted again at 45 minutes, the pods are one
+projection keyed by name and the targets another, with their own lifecycle), and the old one is retired once the new
+is verified and nothing reads it. The stocks, flows and goals modelling inferred on the old one are modelling's own and
+are drafted again on the new: they make no change of it the owner's; a part you declared, a dashboard or a page does.
+
 ## Cleanup: projections removed, merged or related
 
 Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped

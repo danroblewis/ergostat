@@ -1489,3 +1489,22 @@ def test_a_family_of_readings_of_its_objects_is_never_healed_in_as_a_kind_of_eve
              "data": {"deployment": rng.choice(["web", "api", "search"])}} for i in range(12)]
     h2 = {"orphans_by": {"ci\x1frollout.started": {"n": 12, "fields": {"data.deployment": 12}}}}
     assert heal.new_kind(body, h2, set(), None, evs2)["families"] == [["ci", "rollout.started"]]
+
+
+def test_a_projection_drafted_again_in_shadow_is_no_duplicate_and_its_inferred_parts_wait_for_no_owner():
+    """A written projection drifting with no repair (``reinfer``: pod-ip, keying a pod and its load balancer target
+    under one address, a fifth of what it reads) is drafted again from the larger record: a draft taking its events is
+    its redraft, never turned away as its duplicate. The stocks modelling inferred on it are modelling's own (drafted
+    again on the new version); a part the owner declared is the owner's to move."""
+    from types import SimpleNamespace as NS
+    spec = NS(items={"pod-ip": object(), "deployment": object()},
+              stocks={"pod-ip-target": NS(inferred="ergostat.model-change/ab12"), "mine": NS(inferred=None)},
+              flows={"pod-ip-new-to-target": NS(inferred="ergostat.model-change/ab12")}, auxiliaries={}, goals={})
+    cands = {"a": {"name": "pod-ip", "state": "drifting", "reinfer": True, "item": "pod-ip-a"},
+             "b": {"name": "deployment", "state": "drifting", "reinfer": None},
+             "c": {"name": "gone", "state": "drifting", "reinfer": True}}
+    assert set(m2.in_shadow(spec, cands)) == {"pod-ip"}
+    assert m2.declared(spec, ["stock.pod-ip-target", "flow.pod-ip-new-to-target", "stock.mine", "dashboard.d"]) == \
+        ["stock.mine", "dashboard.d"]
+    assert m2._dup_of("duplicates projection pod-ip: it takes x's events with a key already") == "pod-ip"
+    assert m2._dup_of("none of its events is unexplained now") is None

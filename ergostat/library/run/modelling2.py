@@ -621,16 +621,19 @@ def widened(p, spec, x: dict, w: dict, ids: list[str]) -> dict:
             "reasons": [{"says": says, "evidence": f"request:{i}"} for i in ids] or [{"says": says, "evidence": "none"}]}
 
 
-def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None, keys=None) -> str | None:
+def _model_overlap(p, spec, evs: list[dict], target: set, own=None, keys=None, only: set | None = None) -> str | None:
     """A projection of the model that already takes half the candidate's events with a key naming its objects
-    (``keys``: the candidate's; any key when None): its name."""
+    (``keys``: the candidate's; any key when None): its name. ``own``: a name (or a set of them) never counted;
+    ``only``: these alone looked at."""
     from ...numbers.projinfer import infer as inf
     keys = keys_text(keys)
+    own = own if isinstance(own, set) else {own}
     mine = inf.spread([e for e in evs if e["id"] in target], 2000)
     if not mine:
         return None
     for name, k in (spec.items or {}).items():
-        if name.startswith("ergostat.") or getattr(k, "where", None) is None or name == own:
+        if name.startswith("ergostat.") or getattr(k, "where", None) is None or name in own or \
+                (only is not None and name not in only):
             continue
         n = 0
         for e in mine:
@@ -642,6 +645,24 @@ def _model_overlap(p, spec, evs: list[dict], target: set, own: str | None = None
         if n >= 0.5 * len(mine):
             return name
     return None
+
+
+def in_shadow(spec, cands: dict) -> dict:
+    """The model's projections drafted again in shadow (``reinfer``: drifting, no repair found; or keying too small a
+    share of what it reads, ``thin``): ``{name: candidate}``. A draft taking their events is no duplicate of them but
+    their redraft, from the larger record they have now (a new version beside, the old retired once it is verified)."""
+    return {x["name"]: x for x in cands.values() if x["state"] == "drifting" and x.get("reinfer")
+            and x["name"] in (spec.items or {})}
+
+
+def _keyed(x: dict) -> str:
+    f = (x.get("drift") or {}).get("fitness")
+    return f"{f:.0%}" if isinstance(f, int | float) else "too few"
+
+
+def _dup_of(why) -> str | None:
+    m = re.match(r"duplicates projection (\S+?):", str(why or ""))
+    return m.group(1) if m else None
 
 
 def candidates(argv: list[str]) -> int:
@@ -665,6 +686,7 @@ def draft_candidates(p, path=None) -> dict:
         evs = st.sample_events(c)
     before = snapshot(cands)
     names = {x["name"] for x in cands.values()}
+    shadow = in_shadow(spec, cands)
     from ...numbers.projinfer import draft as dr
     for ident, d in drafts.items():
         old = cands.get(ident)
@@ -684,12 +706,17 @@ def draft_candidates(p, path=None) -> dict:
                    and x["to"] in (spec.items or {})]
         d = {**d, "variants": {v: dr.related(t, written) for v, t in d["variants"].items()}}
         if old and old.get("variants") == d["variants"] and old.get("why") == d["why"] and \
-                old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected"):
-            continue                                       # nothing new since it was drafted (or a quarter more)
+                old["state"] != "retired" and (d["events"] < GROW * max(1, old.get("events") or 0) or old["state"] != "rejected") \
+                and not (old["state"] == "rejected" and _dup_of(old.get("why")) in shadow):
+            continue                                       # nothing new since it was drafted (or a quarter more; or the
+            #                                                projection it duplicated is drafted again in shadow now)
         other = REDRAFT and bool(old and old["state"] not in ("written", "drifting") and not old.get("change")
                      and not old.get("was_written") and old.get("classes") is not None and not set(old["classes"]) & set(d["classes"]))
-        name = old["name"] if old and not other else d["name"]     # (another object under its id: named as drafted)
-        if not old or other and name != old["name"]:
+        redraft = None
+        if shadow and d["why"] is None and not (old and old["state"] in ("written", "drifting")):
+            redraft = _model_overlap(p, spec, evs, set(d["target"]), None, d.get("keys"), only=set(shadow))
+        name = old["name"] if old and not other and not redraft else d["name"]   # (another object under its id, or a
+        if not old or (other or redraft) and name != old["name"]:              # drifting one's redraft: as drafted)
             names.discard(old["name"] if old else None)
             base, i = name, 2
             while name in names or name in (spec.items or {}):
@@ -698,12 +725,17 @@ def draft_candidates(p, path=None) -> dict:
         why = d["why"] or (f"too little evidence yet: {d['events']} of its events sampled (it needs {LEAST})"
                            if d["events"] < LEAST else None)
         if why is None:
-            dup = _model_overlap(p, spec, evs, set(d["target"]), old["name"] if old and old.get("was_written") else None,
+            dup = _model_overlap(p, spec, evs, set(d["target"]),
+                                 {old["name"] if old and old.get("was_written") else None, redraft} | set(shadow),
                                  d.get("keys"))
             if dup and old and dup == old["name"] and old.get("change"):
                 continue                                   # its own, written: the writer marks it so
             if dup and not widening(spec, evs, {"name": name, "families": d["families"], "keys": d.get("keys")}):
                 why = f"duplicates projection {dup}: it takes {ident}'s events with a key already"
+        if redraft and why is None:
+            info_r = {"redrafts": redraft, "drift_item": shadow[redraft]["item"]}
+        else:
+            info_r = {}
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
                 "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why,
@@ -724,8 +756,8 @@ def draft_candidates(p, path=None) -> dict:
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
                         "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"),
-                        "classes": d.get("classes"),
-                        "was_written": bool(old and old.get("was_written"))}
+                        "classes": d.get("classes"), **info_r,
+                        "was_written": bool(old and old.get("was_written")) and not info_r}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
         if ident not in drafts and x["state"] in ("suspected", "keyed", "folded", "rejected") or \
                 ident not in drafts and x["state"] == "validated" and not x.get("change"):
@@ -938,6 +970,7 @@ def write_all(p, path=None) -> dict:
         evs = st.sample_events(c)
     before = snapshot(cands)
     changes = pr.stored(p) if any(x.get("change") for x in cands.values()) else {}
+    shadow = in_shadow(spec, cands)
     reqs = None
     ready: list = []
     folds = None
@@ -998,7 +1031,12 @@ def write_all(p, path=None) -> dict:
             out["proposed"] += 1
             continue
         mine = x["name"] if x.get("was_written") else None    # drifting: drafted again, in place of its own
-        dup = _model_overlap(p, spec, evs, set(x["target"]), mine, x.get("keys"))
+        if x.get("redrafts") and x["redrafts"] not in shadow:
+            x.update(state="rejected", why=f"the projection it drafts again, {x['redrafts']}, is not drifting now")
+            put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
+            out["rejected"] += 1
+            continue
+        dup = _model_overlap(p, spec, evs, set(x["target"]), {mine, x.get("redrafts")} | set(shadow), x.get("keys"))
         if dup or (x["name"] in (spec.items or {}) and not mine):
             x.update(state="rejected", why=f"duplicates projection {dup or x['name']} of the model")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
@@ -1010,6 +1048,10 @@ def write_all(p, path=None) -> dict:
                     and r.get("state") in ("open", "held", "proposed")]
         fams = {(s, t) for s, t in x["families"]}
         mine = [r["id"] for r in reqs if ((r.get("group") or {}).get("source"), (r.get("group") or {}).get("type")) in fams]
+        if x.get("redrafts"):                              # a drifting projection drafted again from the larger record:
+            x["breaking_of"], x["alone"] = x["redrafts"], True   # a new version beside it, cited by its drift (its
+            ready.append((x, []))                              # events are explained: by the one it replaces)
+            continue
         if not mine:
             x.update(state="rejected", why="none of its events is unexplained now: another projection takes them")
             put(p, CANDIDATE, x["item"], "rejected", {"why": x["why"]})
@@ -1041,9 +1083,18 @@ def write_all(p, path=None) -> dict:
                                            "says": f"a projection {x['name']} inferred by modelling2's programs (no "
                                                    f"AI): fitness {x.get('fitness')} on {x.get('events')} sampled "
                                                    f"events, no violation", "confidence": 0.7})
+            if x.get("redrafts"):
+                was = shadow[x["redrafts"]]
+                why = (f"{x['redrafts']} drafted again from the larger record ({x.get('events')} sampled events, "
+                       f"fitness {x.get('fitness')}): it keys {_keyed(was)} of the events it reads")
+                put(p, CANDIDATE, x["drift_item"], "drifting", {"why": why[:500], "projection": x["redrafts"],
+                                                                "version": x["name"]})
+                raw["reasons"] = [{"says": why, "evidence": f"drift:{CANDIDATE}/{x['drift_item']}"}]
+                raw["parts"] = [f"items.{x['name']}"]
             if x.get("breaking_of"):
                 deps = dependents(spec, x["breaking_of"])
-                owner = (f"{', '.join(deps[:5])} read {x['breaking_of']}'s shape" if deps else
+                own = declared(spec, deps)
+                owner = (f"{', '.join(own[:5])} read{'s' if len(own) == 1 else ''} {x['breaking_of']}'s shape" if own else
                          None if _accept_all(spec) else "a breaking change waits for the owner")
                 raw["heals"] = {"what": "re-inferred", "kind": "breaking", "projection": x["breaking_of"],
                                 "version": x["name"], "dependents": deps, "why": "no additive repair restored it",
@@ -1230,6 +1281,21 @@ def dependents(spec, name: str) -> list[str]:
     return out
 
 
+def declared(spec, deps: list[str]) -> list[str]:
+    """Of a projection's dependents, those the owner declared: a stock, flow or goal modelling inferred on it (marked
+    ``inferred:``) is modelling's own, drafted again on the new version, never a reason to wait for the owner. A
+    dashboard or a page is the owner's."""
+    from ...numbers import exercised as ex
+    tables = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries, "goal": spec.goals}
+    out = []
+    for d in deps:
+        kind, _, name = d.partition(".")
+        x = (tables.get(kind) or {}).get(name)
+        if x is None or not ex.inferred(x):
+            out.append(d)
+    return out
+
+
 def _version(spec, name: str) -> str:
     base = re.sub(r"-v\d+$", "", name)
     n = 2
@@ -1260,10 +1326,11 @@ def _heal_change(p, spec, x: dict, r: dict, accept_all: bool) -> dict:
                 "reasons": [{"says": says[:600], "evidence": f"drift:{CANDIDATE}/{x['item']}"}]}
     new = _version(spec, name)
     deps = dependents(spec, name)
+    own = declared(spec, deps)
     said = (f"# inferred: {PENDING} (a new version of {name} by modelling2's programs: {r['what']}; {name} retired "
             f"later)\n")
     edit, _, _ = trying.placed(p, spec, new, said + r["text"])
-    owner = (f"{', '.join(deps[:5])} read{'s' if len(deps) == 1 else ''} {name}'s shape" if deps else
+    owner = (f"{', '.join(own[:5])} read{'s' if len(own) == 1 else ''} {name}'s shape" if own else
              None if accept_all else "a breaking change waits for the owner")
     return {"kind": "structure", "parts": [f"items.{new}"],
             "title": f"projection {new}: a new version of {name} ({r['what']})"[:200],
