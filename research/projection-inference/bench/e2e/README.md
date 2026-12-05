@@ -332,3 +332,75 @@ What blocks each case now:
   spec.replicas, handed by the HPA. Next: modelling2 redrafts a projection that drifts under its bars (pod-ip keys 20%
   of its events) with its states from the record it has by then; the per-Deployment loop with the setpoint handed
   (the cascade from the HPA).
+
+## After (2026-12-04, round 5, the host, replays)
+
+Before is github main at 8570c288d; after is this round's code (the workqueue's fix alone: `a`; with modelling2's
+redraft: `f`, the code pushed, 41605c7c2 and 8c6c6aafe). Each run had its own home and VictoriaMetrics, AI off, and
+ran from a worktree of the commit named. The workqueue ran twice each way (its finder's timing varies run to run).
+
+| run | case | code | stocks R | flows R | loops R | t loop prop / wr | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| wq-b1 | dyn-workqueue | main | 5/5 | 7/8 | 0/1 (proposed on item-started, never judged) | 723 / - | 1379 s | 69.2 | fail |
+| wq-b2 | dyn-workqueue | main | 5/5 | 7/8 | 0/1 (the same) | 723 / - | 1377 s | 69.0 | fail |
+| wq-a1 | dyn-workqueue | the one-hop echo | 5/5 | 7/8 | 1/1 (sign right, setpoint 0 off, lag x1.61) | 759 / 931 | 1156 s | 57.8 | PASS |
+| wq-a2 | dyn-workqueue | the one-hop echo | 5/5 | 7/8 | 1/1 (sign right, setpoint 0 off, lag x1.61) | 759 / 931 | 1150 s | 57.6 | PASS |
+| wq-f1 | dyn-workqueue | round 5 | 5/5 | 7/8 | 1/1 (sign right, setpoint 0 off, lag x1.61) | 759 / 931 | 1284 s | 62.1 | PASS |
+| wq-f2 | dyn-workqueue | round 5 | 5/5 | 7/8 | 1/1 (sign right, setpoint 0 off, lag x1.61) | 759 / 931 | 1283 s | 62.0 | PASS |
+| aws-b1 | aws | main | - | - | 0/9 (no loop found) | - / - | 1516 s | 777 | fail |
+| aws-a1 | aws | round 5 (with the lag rule left out) | - | - | 0/9 (the ReplicaSet records' loop found at 48, no setpoint) | - / - | 2142 s | 1101 | fail |
+| aws-f1 | aws | round 5 | - | - | 0/9 (the same loop found at 48, no setpoint) | - / - | 2103 s | 1086 | fail |
+| aws-a1L | aws | round 5 (with the lag rule left out), all 240 minutes | - | - | 0/9 (the same, still no setpoint at 240) | - / - | 4718 s | 1209 | fail |
+| farm-b1 | farm | main | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39 | 89 s | 100 | PASS |
+| farm-f1 | farm | round 5 | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39 | 105 s | 108 | PASS |
+
+No regression on the other benches: dynbench (dyn-tuning) line for line the same, the search on dyn-tuning the same
+scores (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50, cascades 3/6), modelling2 on tuning the same (key
+0.82, ev F1 0.95, states 0.61, finish 0.55).
+
+What changed:
+
+- **A stock the work of what a controller fills moves, one hop on, echoes it** (`dyninfer/loops.taken`, and the
+  search's sensor screen, `search/proposers.screen`). Round 3 kept a loop's sensor off what its valves fill and what
+  those objects go on to by flows; the items in service are filled by another projection's flow (waiting to started),
+  whose events are the agents' own work: each item's `started` is a state the agent projection borrows within its
+  phase (`record.phase`, the `on+done+started` stock the staffing calls fill). A flow whose moves are mostly such
+  events fills what it enters one hop on, and is said so. The waiting items it drains are not taken: they are what
+  the agents are called in for. At minute 723 the finder now finds no loop (the waiting items fit R² 0.19, under 0.2);
+  at 759 it proposes the loop on the waiting items, written at 931 (6 replays of 6: these four and two with the lag
+  rule below that was left out).
+- **A drifting projection drafted again from the larger record** (`modelling2.in_shadow`, `draft_candidates`,
+  `write_all`). modelling2's healer already marked aws-sim's `pod-ip` (and `k8s`) drifting with no repair
+  (`reinfer`), but the redraft never landed: its drafts from the larger sample (the pods keyed by name, the load
+  balancer targets keyed by their address with their own lifecycle) were each turned away as a duplicate of the very
+  projection they redraft, or for taking no unexplained event (its events are explained, by the one it replaces).
+  Now a draft taking a drifting projection's events is its redraft: a new version beside it, cited by its drift (the
+  judge's `drift:` evidence). And the stocks, flows and goals modelling inferred on the old one no longer make that
+  change the owner's (they are drafted again on the new one; a part you declared, a dashboard or a page still does).
+  On aws-sim the pods are written at 45.6 minutes in both runs (`pod`, keyed by name: the Pod watch events and the
+  kubelet's Events about it, beside `k8s`, which keyed them with the metrics), and in one run the load balancer
+  targets at 36.1 (`target`, keyed by address, apart from `pod-ip`). The ReplicaSet records' loop is found in both (at
+  48 minutes; never in the run before, though round 4's run found it too, so that may be timing).
+- Tried and left out: a written loop's lag lengthened only once the newest pass rules the written lag out (twice the
+  sampling noise below its best). The staffing level's fit is flat (R² 0.12 to 0.22 at every lag on 48 decisions),
+  so its refitted lag wanders from pass to pass (3069, 1269, 2169, 4869, 2169 s in one run; 3069, 1269, 510, 2169 s in
+  another), and the loop's lag partly with the actuation estimate, which moves too. Both runs ended at 2169 s (x1.61,
+  within the target) with or without it: no measured gain, so not kept.
+
+What blocks each case now:
+
+- **dyn-workqueue**: passes, its lag x1.61 by the last pass's refit. The lag is weakly determined (a PI controller on a
+  15-minute gauge, R² about 0.2 at every lag), so a run ending between two refits could see x3.6 (4869 s). Next: refit
+  the loop's lag on its sensor lag alone (the actuation estimate moves the words too), and say a lag the fit cannot
+  pin as a range.
+- **aws**: the pods are their own projection now, but drafted with no state (the `full` variant's state is the pod's
+  phase, which a DELETED watch event still says is Running, and the kubelet's Events about a pod carry none; the
+  `kinds` variant takes every kind of event as a state, its order scrambled by the Events), so no stock counts the
+  live pods and the ReplicaSet loop senses something else (its action crosses 0 at -436: no setpoint). Next: a
+  projection's state from its own lifecycle events alone (the kind its objects all end with, a watch's DELETED, its
+  end; events of another kind naming it leave the state as it was), then the live pods as the ReplicaSet loop's
+  sensor; then its setpoint, each Deployment's spec.replicas, handed per object (`handed_values` matches values
+  across families without keys, so four Deployments interleaved never match), which is item 3, the per-Deployment
+  loop with the HPA setting spec.replicas: not started.
+- The cost: aws-sim's engine CPU a simulated hour rose from 777 to 1101 s (15 projections written, against 10: the
+  redrafts beside the drifting ones, which stay while their stocks read them).
