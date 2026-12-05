@@ -1077,3 +1077,157 @@ What's next:
    projection to read its moves would lift that.
 3. Owned decisions for the other aws controllers that make and end objects (the cluster autoscaler's instances, named
    by its node group), once 10E's recording has them act.
+
+## Round 11D: aws's replay on `loops-act` made cheaper and more repeatable (2026-12-05, against main at b55be15ec, the host, replays)
+
+Round 10E made `loops-act` aws's recording: five times the events of the old one, and a 120-minute replay of main
+took 8,473 s of wall time at 4,249 CPU s a simulated hour. This round takes repeated work out of that replay without
+changing what is decided, and takes ergostat's own events out of when the structure finder runs. AI off; each run its
+own home and its own VictoriaMetrics on a free port; the host (Docker was down); other agents' work shared the
+machine, so wall times are loaded ones.
+
+**1. `dynamics-due` counts the world's events alone** (decided: not the owner's call). It counted the record's growth
+in all events, ergostat's own included (about 40% of aws's record), so when the structure finder ran depended on how
+many blocks ran and when. Now:
+
+- the sensor counts the world's events come since the last pass (`dyndraft.world_since`): those written after it (late
+  ones too) and those written before it but stamped at or after its start, ergostat's own never;
+- a pass reads the newest of the world's events stamped before it began (`dyndraft.newest`, paging back past
+  ergostat's own, so its window is 50,000 of the world's however many of ergostat's own lie between);
+- a turned-down draft's evidence grows by the world's events too (a running count kept with the last pass);
+- it also fires once any of the world's events came and the newest is ten minutes after the last pass began
+  (`FLOOR_S`). Counting the world's events alone, the dyn workqueue (a few events a minute) grows by a quarter only
+  every few hours of its clock: the finder ran 11 times in 1,200 minutes where main ran it 51 times (on ergostat's own
+  events), a draft found at minute 469 was written stale at 511 with a stock the replay never moves, the judge waited
+  for it until 975, and the staffing loop was not judged by 1,200: the case failed (`wq, no floor` below). With the
+  floor it passes at main's minutes. The floor reads the world's own stamps: a first version read the sensor daemon's
+  clock, which in a replay seems to be the host's, not the record's, and fired every minute.
+
+Counting by stamps matters: a version that counted by the record's order took the same 15 passes at the same minutes
+over the same events in a parallel and a serial replay of the two-spike recording, then one apart by one event (a world
+event stamped at the very instant the finder started, written before it in one run and after in the other), and from
+there the runs drifted. With the stamp rule an event of that instant is read and counted alike in either order.
+
+**2. The structure finder, incremental where it can be exact.** One pass on aws's `loops-act` end state (50,000
+events; offline, the host, no profiler) took 157 s with main's code: seven builds of stage 1's layers (Record, stocks
+and flows, readings, gauges, loops) on the projection sets the search tried, 87% of it, and the projections folded over
+every event, most of the rest.
+
+- **Kept across passes: what each projection made of each event** (whether it reads it, the kind of event that takes
+  it, its objects: a function of the projection as written and the event alone), in `modelling3/folds.pickle`, by the
+  last window's events: a pass asks only the events new to its window, then folds the objects afresh over the window,
+  the same as `workbench.fold_all`. The same pass with the memory of a pass at 40,000 events leaves the same state,
+  every draft, structure and summary, byte for byte, as with none.
+- **Shared within a pass: each part of a build that reads only what another build has alike** (`Record.memo`): a
+  reading against a stock's level at each delay (`structure._tracks`), a controller's decisions against each sensor
+  (`loops._fit_one`), the values handed across families (`loops._handed_pairs`), each kept by what it reads
+  (`record.fingerprint`: a level or a held value whole, interned). On four dyn cases the search's model, its every
+  judged move and its score are the same to the bit as with every build made afresh (and the test fails when two
+  levels that differ are taken for one).
+- The same pass now takes 98 s (159 with step 1 alone), with the same drafts, structures and summary.
+- **Not kept across passes: the builds themselves.** A pass's window is the newest 50,000 of the world's events and its
+  cut three quarters of their span, so each pass fits, selects and scores over another span: least-squares
+  selections, out-of-sample fits both ways round and code lengths that cannot be carried from one span to the next and
+  come out equal. Once the window is full (minute 40 or so of `loops-act`) every number of every build changes each
+  pass. A build kept by its events' extent equals a fresh one only while the window grows from a fixed start and the
+  cut stays put, which no pass does. For a pass to cost in proportion to its new events the window or the cut would
+  have to change: a decision, not made here.
+
+**3. The key finder and the drift checker: tried, and left out.** The same memory for the two blocks' folds of
+their sample (what a projection as written made of an event, kept across runs in the template's state folder, one file
+a block) is exact only when kept by all an event says, not its id: the key finder folds an event as written and again
+with its cause's item (`inherit`), and a memory kept by the id handed one the other's objects (a two-spike replay took
+another path from minute 6). Kept by the id and a digest of the event, it is exact (on aws's end state a drift run and
+a key-finder run leave the same state, byte for byte, as without it; a two-spike replay with it and one without make
+the same 27 passes and the same 28 changes at the same minutes), but it does not pay: the digest of every event costs
+about what asking a projection about it does. Offline a drift run took 32.9 CPU s where it took 37.0; in aws's replay
+the drift checker took 401 CPU s in 156 runs where main's took 310 in 160. It is not pushed (the aws runs below ran
+with it: their drift checker's 401 s would be about 310 without, and nothing they decided depends on it). The key
+finder's cost is its key search over the sample (13 of its 18 s), not its folds; its sample is already bounded
+(`RESERVOIR`), and a search on the new events only, or on a smaller sample, changes which keys it finds.
+
+**4. Process start and model load**, measured, not changed: a block's process takes 0.36 s to start and load aws's
+model, 0.16 s of it reading the 38 library templates' YAML to resolve `uses: modelling3`, 0.13 s opening the record.
+On aws (`loops-act`, main) the blocks started 923 processes in 120 minutes: at 0.3 s each about 300 of its 6,842 CPU
+s, 4%. Not changed this round.
+
+**The replays.** Main at b55be15ec against this round's code (steps 1 and 2 with the floor and the stamp rule; the
+aws and two-spike runs also with step 3's block memory, which is not pushed), AI off, 120 minutes of aws's
+recordings, 60 of the farm's, 1,200 of the workqueue's; `--serial` runs one child process at a time. Columns: wall time; CPU a simulated hour; the structure finder's passes and their seconds; block runs a
+simulated hour; changes made, refused, failed; when the first stock was written; when a loop was found, proposed and
+judged; projections written and the last; target loops written.
+
+| run | min | wall s | CPU s / sim h | passes | finder s | block runs / sim h | made | refused | failed | t stock | t loop found, prop, judged | proj, last | loops |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| aws, main | 120.1 | 6820 | 3434 | 34 | 3165 | 530 | 175 | 114 | 22 | 17.1 | 27.0, 90.0, 96.2 | 33, 107.0 | 0/2 |
+| aws, this round | 120.1 | 5164 | 2611 | 29 | 1519 | 531 | 165 | 104 | 25 | 17.1 | 10.0, 89.0, 95.2 | 32, 114.3 | 0/2 |
+| aws, this round, `--serial` | 120.2 | 5631 | 2834 | 31 | 1795 | 529 | 172 | 105 | 25 | 17.1 | 10.0, 89.0, 95.2 | 36, 114.3 | 0/2 |
+| two-spike, main | 120.1 | 1754 | 870 | 33 | 703 | 383 | 42 | 8 | 3 | 14.2 | 83.0, -, - | 12, 92.7 | 0/2 |
+| two-spike, this round | 120.1 | 1362 | 690 | 26 | 402 | 367 | 30 | 2 | 2 | 11.2 | 83.0, -, - | 11, 91.1 | 0/2 |
+| two-spike, this round, again | 120.1 | 1351 | 688 | 27 | 423 | 364 | 28 | 1 | 2 | 11.2 | -, -, - | 10, 77.7 | 0/2 |
+| two-spike, this round, `--serial` | 120.1 | 1366 | 696 | 27 | 425 | 365 | 28 | 1 | 2 | 11.2 | -, -, - | 10, 77.7 | 0/2 |
+| two-spike, `--serial`, no memory | 120.1 | 1348 | 685 | 27 | 424 | 366 | 28 | 1 | 2 | 11.2 | -, -, - | 10, 77.7 | 0/2 |
+| farm, main | 59.9 | 123 | 118 | 20 | 3 | 263 | 5 | 0 | 0 | 16.0 | 10.0, 17.0, 39.1 | 1, 5.2 | 1/1 |
+| farm, this round | 59.9 | 92 | 96 | 11 | 1 | 254 | 5 | 0 | 0 | 16.0 | 10.0, 17.0, 39.1 | 1, 5.2 | 1/1 |
+| wq, main | 1198.0 | 1231 | 59 | 51 | 15 | 104 | 10 | 0 | 0 | 386.1 | 759.0, 759.0, 931.0 | 2, 435.3 | 1/1 |
+| wq, no floor | 1198.0 | 1204 | 57 | 11 | 3 | 115 | 8 | 0 | 0 | 386.1 | 829.0, 976.0, - | 2, 435.3 | 0/1 |
+| wq, this round | 1198.0 | 1146 | 57 | 68 | 21 | 107 | 10 | 0 | 0 | 386.1 | 751.0, 751.0, 931.0 | 2, 435.3 | 1/1 |
+
+Where aws's CPU went (each process's own CPU, from a `sitecustomize` hook):
+
+| process | aws, main: runs, CPU s | aws, this round: runs, CPU s |
+|---|---:|---:|
+| structure-finder | 34, 3171 | 29, 1526 |
+| key-finder | 131, 1478 | 133, 1471 |
+| engine | 3, 892 | 3, 801 |
+| other | 45, 491 | 45, 478 |
+| drift-checker | 160, 310 | 156, 401 |
+| validator | 95, 218 | 96, 217 |
+| candidate-writer | 106, 83 | 107, 111 |
+| candidate-finder | 102, 84 | 102, 83 |
+| profiler | 141, 43 | 147, 43 |
+| structure-writer | 14, 43 | 17, 36 |
+| change-pipeline | 91, 30 | 91, 28 |
+| route-ticket | 1, 0 | 1, 0 |
+| all | 923, 6842 | 927, 5196 |
+
+**What it saves on aws**: wall time 6,820 s to 5,164 (24% less) and CPU a simulated hour 3,434 to 2,611 (24% less;
+round 10E's main took 8,473 s and 4,249 before round 10D), the structure finder's CPU 3,171 s to 1,526 (52% less) in 29
+passes where main ran 34. The key finder (1,471 s), the engine (801 s) and the drift checker are now the largest costs
+after the structure finder.
+
+**Repeatable?** Serially, yes: two serial two-spike replays of this code (one with the block memory, one without)
+make the same 27 passes at the same minutes over the same events and the same 28 changes at the same minutes. In
+parallel, more than main but not wholly: a parallel and a serial run make the same first 19 passes, then part at
+minute 46, where a change the key finder made 0.15 s later in one run (its run started later in the minute, as the
+child processes finished in another order) was accepted 0.1 minute later; earlier versions of this code made the same
+30 changes in parallel and serially. A second parallel run took the serial runs' path: the same 28 changes at the same minutes but one accepted 0.1 minute
+later, 25 of 27 passes alike. Main's runs part by minute 16 (round 10D: 51, 51, 27 and 48 changes in
+four runs). The rest of the parallel spread is the other blocks', not the structure finder's. On aws a parallel and a serial run of this code make the same first 25 passes over the same events (to minute 79) and
+the same 159 changes to minute 60, where the key finder's drafts came 0.4 minute apart; 165 and 172 changes in all.
+
+**Same decisions?** Within a pass, yes, to the bit (the shared builds' test on four dyn cases; the fold memories on
+aws's end state, the same state byte for byte). The dyn bench, the search on dyn-tuning
+and modelling2 on tuning give the same numbers line for line (the search's us/ev 1,913, now 1,648; modelling2's 363 and
+366). Across a run, step 1 changes when passes come, which is its point, so a replay takes another path than main's:
+on the two-spike recording 28 to 30 changes where main made 42, one or two refused where it had eight, two failed where
+three; the first stock written at 11.2 where main's came at 14.2; no target loop written, as before. The farm makes
+the same changes at the same minutes; the workqueue too, its loop proposed 8 minutes sooner (751 against 759) and
+judged at the same minute (931). On aws: 165 and 172 changes where main made 175, 104 and 105 refused where it had 114, 25 failed where 22; the first
+stock written at 17.1, as main's; a loop found at 10 (main 27), proposed at 89 (90) and judged at 95.2 (96.2); no
+target loop written, as before.
+
+What's next:
+
+1. **The key finder** now costs about as much as the structure finder on aws: its key search over the whole sample
+   each run. A class's result is not its rows' alone (the search's votes, envelope and value index cross classes), so
+   keeping one across runs needs care; a bounded sample, stated as such, changes what it finds (the owner's call).
+2. **The structure finder's builds** still cost in proportion to the window (98 s a pass at 50,000 events): a pass
+   costs in proportion to its new events only with a window or a cut fixed between passes (a window by whole blocks of
+   the record, say), a decision.
+3. **Parallel replays** still part where blocks finish in another order (a change made a fraction of a second later is
+   judged a tenth of a minute later); serial replays repeat.
+4. **A process's start and model load** (0.36 s, 0.16 of it the library's YAML) for each block run.
+5. **A sensor daemon's clock**: the floor's first version suggests `time.time()` in a `serve` daemon reads the host's
+   time in a replay, not the record's; a sensor comparing it with the record's stamps would misread. Worth checking
+   against docs/DEVELOPMENT.md, *The clock*.

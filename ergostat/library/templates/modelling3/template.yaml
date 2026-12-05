@@ -10,7 +10,7 @@ reading: |
   gauge reads), the flows that conserve them (finished states clouds), the controllers in the record (families of
   events their valves follow), the loops (a controller whose decisions follow a stock, out of sample both ways round)
   and the cascades (a value one controller hands another). dynamics-due is 1 while the inference is due: never made,
-  the model's projections or structure changed since (a draft written), or the world's events grown by regrow since (ergostat's own never counted). Each
+  the model's projections or structure changed since (a draft written), or the world's events grown by regrow since, or any come ten minutes after the last pass (ergostat's own never counted). Each
   thing found is an object of ergostat.structure (numbers/dyndraft.py): found, with the change the model can express
   (a projection's stocks and flows, a carried quantity's stock and its sum: flows, an observed loop as an external
   block on an agent of the rung its decisions show, commanded by a goal at the setpoint they imply, acting through its
