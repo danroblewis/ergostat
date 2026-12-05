@@ -206,7 +206,14 @@ def test_a_diagram_panel_is_added_in_place_and_cancel_forgets_it(browser, site):
                          ".includes('diagrams')", timeout=WAIT)   # what the kind shows, in a sentence (once
     #                                                                /api/panel-kinds has answered: a race under load)
     editor.get_by_label("Title").fill("Control")
-    editor.get_by_label("Model query").fill("all | as control")             # its model query, as text
+    # its model query, as text: typed after the editor's own select-all (a fill selects the DOM's text, which CodeMirror
+    # reads a moment later: under load the text went in before the old one, "all | as control$system | as dynamics")
+    text = editor.locator(".pe-model .cm-content")
+    text.click(timeout=WAIT)
+    text.press("ControlOrMeta+a")
+    text.type("all | as control")
+    pg.wait_for_function("() => document.querySelector(\"[aria-label='Edit panel'] .pe-model .cm-content\")?.innerText.trim()"
+                         " === 'all | as control'", timeout=WAIT)
     assert editor.get_by_role("button", name="Add query").count() == 0           # a diagram asks no query
     editor.get_by_role("button", name="Save panel").click()
     added = pg.locator(".panel.panel-form-diagram[aria-label='Control']")
