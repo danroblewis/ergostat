@@ -422,6 +422,8 @@ farm's 60.
 | aws-C1 | aws | C | - | - | 0/9 (the same) | - / - | 1581 s | 846 | fail |
 | aws-D1 | aws | D | - | - | 0/9 (no setpoint at its last pass, -416) | - / - | 1723 s | 899 | fail |
 | aws-E1 | aws | E | - | - | 0/9 (the same) | - / - | 2047 s | 1062 | fail |
+| aws-a1L | aws | round 5, all 240 minutes | - | - | 0/9 (no setpoint at 240) | - / - | 4718 s | 1209 | fail |
+| aws-E240 | aws | E, all 240 minutes | - | - | 1/9 (the ReplicaSet records' loop, sign right, setpoint 43 handed by the Deployments) | 95 / 177.5 | 4058 s | 1045 | fail |
 | wq-f1, f2 | dyn-workqueue | main | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1284 s | 62.1 | PASS |
 | wq-A1 | dyn-workqueue | A | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 982 s | 49.4 | PASS |
 | wq-C1 | dyn-workqueue | C | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1029 s | 51.6 | PASS |
@@ -466,11 +468,16 @@ Causes, and what blocks aws now:
   merges and heals with none: no stock. The lifecycle fix applies to any draft from a sample holding both phases (120
   minutes, 44 minutes) but no redraft follows once `pod` is written and healthy. Next: a written projection whose
   state field (or field end) a redraft would add, redrafted as a new version (`breaking_of`), not left at one state.
-- **The ReplicaSet loop's setpoint** is found offline at 120 minutes by both stage 1 and the search, but the run's last
-  structure pass (the record grown by a quarter) came before enough ReplicaSet records were in its training part
-  (eight, over two Deployments): the run ends with the old words, "crosses 0 at -416". A 240-minute replay is the
-  next measure. Its sensor is still pod-ip's target, whose stocks are unexpressed in these runs ("its states are
-  mostly the kind of its last event"), so the loop would wait for them.
+- **The ReplicaSet loop's setpoint** is found offline at 120 minutes by both stage 1 and the search, but in the
+  120-minute replays the last structure pass (the record grown by a quarter) came before enough ReplicaSet records
+  were in its training part (eight, over two Deployments), so they end with the old words ("crosses 0 at -416"). In
+  the 240-minute replay it is proposed at 95 minutes and written at 177.5, its setpoint 43 (the Deployments'
+  spec.replicas summed, object by object), sign -1: the first aws loop written. Its sensor is pod-ip's target (the
+  load balancer's targets, about the live pods), not the pods (no pod stock: above), its period read as 1 s (the
+  records' shortest gap, two records a pass), and the bench matches it by its type (k8s.watch) to asg-replacement,
+  not replicaset (no period or lag to tell them apart): the replicaset target itself still fails. Next: the pods'
+  stock as its sensor (the redraft above), its period from its passes, and the HPA's own records as a controller (the
+  deployment projection takes them as its states).
 - **The CPU**: 846 to 1062 s a simulated hour (12 to 15 projections) against 1086 (15): it follows how many pod
   versions the run's trajectory writes, not the cleanup's retire, which never fired on aws-sim (the new `pod` has no
   stocks of its own, so `pod-ip`'s parts cannot move to it).
