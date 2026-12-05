@@ -98,20 +98,7 @@ class Rounds:
         r = b.resident
         _, _, got = its.in_states(self.p.events, self.spec, r.projection, list(r.states) or None, items=True)
         got = sorted(got, key=lambda i: (i.entered or 0, i.id))
-        if r.projection == "ergostat.goal":            # (spec.modelitems.GOAL)
-            got = [i for i in got if self.delayed(i.id.split("/", 1)[1])]
         return [(i.id, asg.key_of(r.by, i.id, i.fields)) for i in got]
-
-    def delayed(self, goal: str) -> bool:
-        """A goal off past its on-delay this spell: its ``goal.delayed`` (state.record_delays, once a spell, about the
-        ``loop.off`` that began it) newer than its last ``loop.holding``. A goal only briefly off (a correcting goal
-        not yet past its on-delay) is never taken; one that comes back on leaves the states and is let go."""
-        ev = self.p.events
-        late = ev.query(n=1, item=goal, type="goal.delayed")
-        if not late:
-            return False
-        back = ev.query(n=1, item=goal, type="loop.holding")
-        return not back or (late[-1].get("seq") or 0) > (back[-1].get("seq") or 0)
 
     # ---- a share-out, as events on each holder's item
 

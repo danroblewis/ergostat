@@ -6983,6 +6983,11 @@ taken or ended comes or goes without a reload, and its clocks (taken for, expire
 read that draws the same as the last leaves the panel alone. Its words are taken and
 being worked, never held (docs/vocabulary.md).
 
+A block with no `out:` whose `emits:` move a projection's items between two states one stock's sensor counts together
+(a fan-in rule's `change.gathered`) is said by `check` as that (`moves-within-stock`), never *no visible effect*. A
+resident run whose turns held one item names it as the run's `item`; a resident's reply lines that start with `{` but
+are not JSON (a tool's answer quoted across lines) are its words, never refused.
+
 #### Operating states
 
 An operating state is a situation of the whole model that schedules its limits

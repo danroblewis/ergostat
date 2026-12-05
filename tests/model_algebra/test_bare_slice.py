@@ -27,7 +27,7 @@ def test_the_plan_names_each_section_and_answers_none(story1):
         assert not {"rows", "nodes", "series", "events"} & set(s), f"{s['section']}: the plan answers no section"
         assert s["ask"] == s["section"]
         assert s["keep"].endswith(s["heading"]), "the heading's step keeps the section alone"
-    assert got["parts"] == 172
+    assert got["parts"] == 171
     assert got["took_ms"] < 50 * 4, "the structure only (12.4: 50 ms; four times that on a loaded machine)"
 
 
@@ -74,17 +74,17 @@ def test_a_drawing_of_a_big_slice_folds_to_120_parts(story1):
     assert "folded" not in plain, "as dynamics on its own keeps today's bounds (12.3)"
     for view in ("dynamics", "control"):
         got = ask(story1, f"all\n| as {view}", bare=view)
-        assert got["folded"], "172 parts: past 120, the largest system folded"
+        assert got["folded"], "171 parts: past 120, the largest system folded"
         assert got["drawn_parts"] <= BARE["drawn"]
-        assert got["cut_line"] == f"{got['drawn_parts']} of 172 parts drawn: {', '.join(got['folded'])} folded to a box"
+        assert got["cut_line"] == f"{got['drawn_parts']} of 171 parts drawn: {', '.join(got['folded'])} folded to a box"
     small = ask(story1, "all | goal tasks-running-held\n| as control", bare="control")
     assert "folded" not in small and small["cut_line"] == "9 parts, all drawn"
 
 
 def test_a_section_says_what_was_cut(story1):
     parts = ask(story1, "all\n| as table", bare="parts")
-    assert len(parts["rows"]) == BARE["parts"] and parts["total"] == 172
-    assert parts["cut_line"] == "first 50 of 172 parts"
+    assert len(parts["rows"]) == BARE["parts"] and parts["total"] == 171
+    assert parts["cut_line"] == "first 50 of 171 parts"
     series = ask(story1, "all\n| as series", bare="readings")
     assert len(series["series"]) == BARE["series"] < series["total"]
     assert series["cut_line"] == f"12 of {series['total']:,} series"
@@ -129,7 +129,7 @@ def test_the_query_engine_takes_bare_on_a_model_query(story1):
         {"id": "s", "source": "model", "text": "all\n| as table", "bare": "parts"}]})
     got = {r["id"]: r for r in query_answer(story1.live, story1.p, raw)["results"]}
     assert got["p"]["plan"] is True and got["p"]["sections"], got["p"]
-    assert got["s"]["cut_line"] == "first 50 of 172 parts"
+    assert got["s"]["cut_line"] == "first 50 of 171 parts"
     bad = {"since": 3600, "points": 60, "queries": [{"id": "x", "source": "model", "text": "all", "bare": "every"}]}
     try:
         said = query_answer(story1.live, story1.p, encode(bad))["results"][0].get("error")

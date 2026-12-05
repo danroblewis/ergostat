@@ -8,8 +8,8 @@ valves the owner granted (invariant 6). The design: [proposals/re-entrant-reside
 (its sections 15 to 18 say what was built), SPEC §9.3. Built as a prototype ahead of approval, at the owner's
 instruction of 2026-12-04; the owner decides.
 
-Six kinds, each with its YAML and the example to run. Each example is copied to a folder of its own and run there
-with its own `ERGOSTAT_HOME` and VictoriaMetrics, never your own. The desk, the review and the designer run **without
+Five kinds, each with its YAML and the example to run. Each example is copied to a folder of its own and run there
+with its own `ERGOSTAT_HOME` and VictoriaMetrics, never your own. The desk and the review run **without
 AI** (a scripted stand-in plays Claude Code, nothing spent):
 
 ```sh
@@ -28,7 +28,6 @@ README has its lines, copy-pasteable, what you will see, and what a live run cos
 | A pool, fan-out and fan-in | a lead splits work into parts; a pool of sessions writes them side by side; a rule gathers | `examples/resident-review` |
 | A lead over a milestone | a session per milestone, given the milestone's tickets as its members | `examples/resident-desk` (the lead) |
 | A watcher of Claude Code | not a resident: a collector that makes your own Claude Code sessions, subagents and workflows into session items | `examples/claude-code-watch` |
-| A designer | a session per goal that stays off, designing that goal's loop, never adopting it | `examples/resident-designer` |
 
 ## 1. One session
 
@@ -171,34 +170,6 @@ writing nothing but its state file:
 uv run --project /path/to/ergostat python -m ergostat.claude_watch --root ~/.claude/projects/-Users-you-yourproject \
   --state /tmp/watch.json --once | head
 ```
-
-## 6. A designer
-
-Two ideas joined: a resident bound to a **goal**, and the loop-design tools. When the goal stays off past its
-on-delay (`goal.delayed`), its session wakes, starts a design from the model's own loop, takes moves one at a time
-(each already tried on the design's test) until one is **better**, and leaves the design for the owner, waiting on
-them. Every step is recorded as its agent's, rung AI; `drafts:` serves no adopt, and nothing in the model or the world
-changes. A goal that goes off again next week goes back to the same session, which reads its earlier design first.
-A resident of `ergostat.goal` holds only a goal off past its on-delay (its `goal.delayed` newer than its last time
-back on), never one merely correcting for a moment; a goal back on before its session's turn is let go, and that
-session takes no turn.
-
-```yaml
-designer:
-  type: ai
-  agent: designer-ai             # kind: ai, model: haiku
-  prompt: prompts/designer.md
-  resident:
-    items: {projection: ergostat.goal, states: [correcting, stuck]}
-    sessions: {by: item, most: 2}
-    turns-an-hour: 6
-  on: {event: goal.delayed}
-  drafts: [loop-design]          # loop_design_new, next, step, expand, back, show, list, play
-  tools: []
-```
-
-Run: `examples/resident-designer/README.md` (with the stand-in, the design `queue-short-1` on the page
-`/ergostat.loop-design` about 20 s after the start; live: one turn of haiku, about half a cent).
 
 ## Reading what they did
 

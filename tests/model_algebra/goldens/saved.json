@@ -2623,23 +2623,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "$slice | items | field steps | sort -n | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "error": "steps is not a field of task's items (taskArn, cluster, group, task_definition, launch_type, cpu, memory, stop_code, requested_by, account, region)"
-   },
-   "unstable": [],
-   "rewrite": "$slice | items | field steps | sort -n | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "$slice | items | field verdict | show verdict, why, by | as document",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v1.json: items > ergostat.model-change > panels > query",
@@ -8398,7 +8381,7 @@
    "page": "inbox",
    "today": {
     "shape": "table",
-    "parts": 172,
+    "parts": 171,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -8667,66 +8650,6 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | as control",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "control",
-    "parts": 172,
-    "nodes": {
-     "n": 69,
-     "sha1": "cf5c5eb7fc6071d0"
-    },
-    "loops": [
-     "events-explained",
-     "model-fits",
-     "requests-handled",
-     "tasks-provisioning-held",
-     "tasks-running-held",
-     "tasks-running-on-time"
-    ],
-    "rows": [
-     "tasks-provisioning-held",
-     "tasks-running-on-time",
-     "requests-handled",
-     "events-explained",
-     "model-fits",
-     "tasks-running-held"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | as control",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | as dynamics",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "dynamics",
-    "parts": 172,
-    "nodes": {
-     "n": 71,
-     "sha1": "3d1aef88cb684b0c"
-    }
-   },
-   "unstable": [],
-   "rewrite": "all | as dynamics",
-   "rules": [],
-   "verdict": "changes",
-   "expect": "beyond",
-   "why": "all is opened in all three views; fold modelling folds it (5.4 item 9)",
    "rewrite_today": "same"
   },
   {
@@ -9015,46 +8938,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | candidates $part | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "table",
-    "parts": 172,
-    "of": "candidates",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "move",
-     "said",
-     "kind",
-     "part",
-     "verdict",
-     "verdict_said",
-     "missed",
-     "offset",
-     "swings",
-     "rebound",
-     "missed said",
-     "offset said",
-     "swings said",
-     "rebound said",
-     "verbs"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | candidates $part | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | daemons alarm | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > overview > panels > query > daemons down"
@@ -9076,50 +8959,6 @@
    },
    "unstable": [],
    "rewrite": "all | daemons alarm | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | definition | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "document",
-    "parts": 172,
-    "of": null,
-    "rows": 1,
-    "total": null,
-    "columns": [
-     "text"
-    ],
-    "ids": [
-     "modelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nebs-feed: {type: program, daemon: ebs-feed, description: \"EBS volume events (simulated)\"}\n\nec2-feed: {type: program, daemon: ec2-feed, description: \"EC2 instance events (simulated)\"}\n\necs-feed: {type: program, daemon: ecs-feed, description: \"ECS task events (simulated)\"}\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\n\n\n\n\n\n\n\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nrds-feed: {type: program, daemon: rds-feed, description: \"RDS DB instance events (simulated)\"}\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nstopper:\n  type: ai\n  goal: tasks-running-held\n  system: tasks\n  prompt: Stop the task you are given when a free slot lets you; say so if none is free.\n  takes: {projection: task, at: [running]}\n  pool: 1\n  out: flow.tasks-running-to-deactivating\n  description: stops a task that has run long enough\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\nmodelling:\n  use: modelling\n  with:\n    ai: true\n    accept: all\n\ntasks-provisioning-held:\n  stock: tasks-provisioning\n  hold: \"<= 3\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks waiting in provisioning, where they arrive, at most 3\"\n\ntasks-running-held:\n  stock: tasks-running\n  hold: \"<= 10\"\n  tolerance: 0\n  system: tasks\n  description: \"tasks in running, at most 10\"\n  on-delay: 10m           # missed this long: goal.delayed, a bad event on an item's timeline (Story 5)\n\ntasks-running-on-time:\n  auxiliary: oldest-task-running\n  hold: \"<= 45m\"\n  system: tasks\n  description: \"no task stays in running longer than 45 minutes\"\n\nkey: key\nfields: {}\nevents:\n  agent.ran:\n    state: set('idle')\n  agent.failed:\n    state: set('failing')\n  ergostat.agent.added:\n    state: set('idle')\n  ergostat.agent.retired:\n    state: set('retired')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.claim.made:\n    state: set('made')\n  ergostat.claim.verified:\n    state: set('verified')\n  ergostat.claim.contradicted:\n    state: set('contradicted')\n  ergostat.claim.unchecked:\n    state: set('unchecked')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.context.succeeded:\n    state: set('succeeded')\n  ergostat.context.failed:\n    state: set('failed')\n  ergostat.context.used:\n    state: set('started')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.correction.proposed:\n    state: set('proposed')\n  ergostat.correction.confirmed:\n    state: set('confirmed')\n  ergostat.correction.retired:\n    state: set('retired')\n  ergostat.correction.dismissed:\n    state: set('dismissed')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.daemon.started:\n    state: set('running')\n  ergostat.daemon.restarted:\n    state: set('restarting')\n  ergostat.daemon.failed:\n    state: set('given-up')\n  ergostat.daemon.stopped:\n    state: set('stopped')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.decision.proposed:\n    state: set('proposed')\n  ergostat.decision.confirmed:\n    state: set('confirmed')\n  ergostat.decision.superseded:\n    state: set('superseded')\n  ergostat.decision.dismissed:\n    state: set('dismissed')\n\n\nkey: key\nfields: {}\nevents:\n  switched-on:\n    state: set('switched-on')\n  switched-off:\n    state: set('switched-off')\n  stepped:\n    state: set('stepped')\n  started:\n    state: set('started')\n  restarted:\n    state: set('restarted')\n  given-up:\n    state: set('given-up')\n  stopped:\n    state: set('stopped')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.fault.started:\n    state: set('open')\n  ergostat.fault.changed:\n    state: set('open')\n  ergostat.fault.cleared:\n    state: set('cleared')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.finding.opened:\n    state: set('open')\n  ergostat.finding.resolved:\n    state: set('resolved')\n  ergostat.finding.dismissed:\n    state: set('dismissed')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.model.fitted:\n    state: set('fitted')\n\n\nkey: key\nfields: {}\nevents:\n  loop.holding:\n    state: set('met')\n  loop.off:\n    state: set('correcting')\n  ergostat.goal.added:\n    state: set('unmeasured')\n  ergostat.goal.removed:\n    state: set('removed')\n  ergostat.goal.stuck:\n    state: set('stuck')\n  ergostat.goal.acting:\n    state: set('correcting')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.inbox.approved:\n    state: set('approved')\n  ergostat.inbox.denied:\n    state: set('denied')\n  ergostat.inbox.done:\n    state: set('done')\n  ergostat.inbox.superseded:\n    state: set('superseded')\n  ergostat.inbox.asked:\n    state: set('waiting')\n  ergostat.inbox.tried:\n    state: set('waiting')\n\n\nkey: key\nfields: {}\nevents:\n  ladder.moved:\n    state: set('moved')\n  ladder.returned:\n    state: set('returned')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.loop-design.started:\n    state: set('designing')\n  ergostat.loop-design.stepped:\n    state: set('designing')\n  ergostat.loop-design.adopted:\n    state: set('adopted')\n  ergostat.loop-design.abandoned:\n    state: set('abandoned')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.message.received:\n    state: set('received')\n  ergostat.message.unrouted:\n    state: set('unrouted')\n  ergostat.message.routed:\n    state: set('routed')\n  ergostat.message.delivered:\n    state: set('delivered')\n  ergostat.message.answered:\n    state: set('answered')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.model-change.checked:\n    state: set('checked')\n  ergostat.model-change.testing:\n    state: set('testing')\n  ergostat.model-change.reviewing:\n    state: set('reviewing')\n  ergostat.model-change.passed:\n    state: set('passed')\n  ergostat.model-change.accepted:\n    state: set('accepted')\n  ergostat.model-change.refused:\n    state: set('refused')\n  ergostat.model-change.failed:\n    state: set('failed')\n  ergostat.model-change.dismissed:\n    state: set('dismissed')\n  ergostat.model-change.superseded:\n    state: set('superseded')\n  ergostat.model-change.sent-back:\n    state: set('sent-back')\n  ergostat.model-change.rejected:\n    state: set('rejected')\n  ergostat.model-change.verified:\n    state: set('verified')\n  ergostat.model-change.regressed:\n    state: set('regressed')\n  ergostat.model-change.inconclusive:\n    state: set('inconclusive')\n  ergostat.model-change.made:\n    state: set('made')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.modelling-request.raised:\n    state: set('open')\n  ergostat.modelling-request.reopened:\n    state: set('open')\n  ergostat.modelling-request.proposed:\n    state: set('proposed')\n  ergostat.modelling-request.held:\n    state: set('held')\n  ergostat.modelling-request.answered:\n    state: set('answered')\n  ergostat.modelling-request.dismissed:\n    state: set('dismissed')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.parameter.estimated:\n    state: set('estimated')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.question.asked:\n    state: set('asked')\n  ergostat.question.drafted:\n    state: set('drafted')\n  ergostat.question.kept:\n    state: set('kept')\n  ergostat.question.dropped:\n    state: set('dropped')\n\n\nkey: key\nfields: {}\nevents:\n  model.refused:\n    state: set('refused')\n  model.taken:\n    state: set('taken')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.report.drafted:\n    state: set('drafted')\n  ergostat.report.reviewed:\n    state: set('reviewed')\n  ergostat.report.submitted:\n    state: set('submitted')\n  ergostat.report.dismissed:\n    state: set('dismissed')\n\n\nkey: key\nfields: {}\nevents:\n  agent.started:\n    state: set('running')\n  agent.ran:\n    state: set('ran')\n  agent.failed:\n    state: set('failed')\n\n\nkey: key\nfields: {}\nevents:\n  steptest.offered:\n    state: set('offered')\n  steptest.approved:\n    state: set('approved')\n  steptest.dismissed:\n    state: set('dismissed')\n  steptest.started:\n    state: set('started')\n  steptest.stepped:\n    state: set('stepped')\n  steptest.finished:\n    state: set('finished')\n  steptest.abandoned:\n    state: set('abandoned')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.unexplained.unexplained:\n    state: set('unexplained')\n  ergostat.unexplained.judging:\n    state: set('judging')\n  ergostat.unexplained.reviewing:\n    state: set('reviewing')\n  ergostat.unexplained.sent-back:\n    state: set('sent-back')\n  ergostat.unexplained.waiting:\n    state: set('waiting')\n  ergostat.unexplained.explained:\n    state: set('explained')\n  ergostat.unexplained.held:\n    state: set('held')\n  ergostat.unexplained.ignored:\n    state: set('ignored')\n\n\nkey: key\nfields: {}\nevents:\n  ergostat.verdict.asked:\n    state: set('asked')\n  ergostat.verdict.met:\n    state: set('met')\n  ergostat.verdict.unmet:\n    state: set('unmet')\n  ergostat.verdict.contradicted:\n    state: set('contradicted')\n  ergostat.verdict.unjudged:\n    state: set('unjudged')\n  ergostat.verdict.overruled:\n    state: set('overruled')\n  ergostat.verdict.missed:\n    state: set('missed')\n\n\nquery: key.startswith('session/')\nkey: key\nfields:\n  state:\n    type: text\n    values:\n    - running\n    - ran\n    - failed\n    - lost\n    fold: replace\n  role:\n    type: text\n    fold: replace\n  model:\n    type: text\n    fold: replace\n  turns:\n    type: integer\n    fold: replace\n  cost_usd:\n    type: number\n    fold: replace\n  seconds:\n    type: number\n    fold: replace\n  messages:\n    type: any\n    fold: append\n  tool_calls:\n    type: any\n    fold: append\n  tool_results:\n    type: any\n    fold: append\n  thinking:\n    type: any\n    fold: append\n  tokens_in:\n    type: integer\n    fold: add\n  tokens_out:\n    type: integer\n    fold: add\nevents:\n  started:\n    when: type == 'session.started'\n    '...': data\n    state: set('running')\n  ran:\n    when: type == 'session.ran'\n    '...': data\n    state: set('ran')\n  failed:\n    when: type == 'session.failed'\n    '...': data\n    state: set('failed')\n  lost:\n    when: type == 'session.lost'\n    '...': data\n    state: set('lost')\n  said:\n    when: type.startswith('claude.')\n    '...': data\n\n\nquery: source == 'ecs-feed'\nkey:\n- taskArn\ntime: data.time\nfields:\n  taskArn:\n    type: text\n    fold: replace\n  state:\n    type: text\n    values:\n    - provisioning\n    - pending\n    - activating\n    - running\n    - deactivating\n    - stopping\n    - deprovisioning\n    - stopped\n    fold: replace\n  cluster:\n    type: text\n    fold: replace\n  group:\n    type: text\n    fold: replace\n  task_definition:\n    type: text\n    fold: replace\n  launch_type:\n    type: text\n    fold: replace\n  cpu:\n    type: text\n    fold: replace\n  memory:\n    type: text\n    fold: replace\n  stop_code:\n    type: text\n    fold: replace\n  requested_by:\n    type: text\n    fold: replace\n  account:\n    type: text\n    fold: replace\n  region:\n    type: text\n    fold: replace\nevents:\n  state-changed:\n    when: data['detail-type'] == 'ECS Task State Change'\n    key:\n    - data.detail.taskArn\n    taskArn: data.detail.taskArn\n    state: lower(data.detail.lastStatus)\n    cluster: data.detail.clusterArn\n    group: data.detail.group\n    task_definition: data.detail.taskDefinitionArn\n    launch_type: data.detail.launchType\n    cpu: data.detail.cpu\n    memory: data.detail.memory\n    stop_code: data.detail.stopCode\n    account: data.account\n    region: data.region\n  run-requested:\n    when: data.detail.eventName == 'RunTask'\n    key:\n    - each(data.detail.responseElements.tasks, 'taskArn')\n    taskArn: each(data.detail.responseElements.tasks, 'taskArn')\n    requested_by: data.detail.userIdentity.arn\n  stop-requested:\n    when: data.detail.eventName == 'StopTask'\n    key:\n    - data.detail.requestParameters.task\n    taskArn: data.detail.requestParameters.task\n    requested_by: data.detail.userIdentity.arn\n"
-    ]
-   },
-   "unstable": [],
-   "rewrite": "all | definition | as document",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "error": "name is not a column of these rows (text, id)"
-   },
-   "unstable": [],
-   "rewrite": "all | definition | show name, goal, shown, said, by, rung, verdict_said | as document",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -9296,7 +9135,7 @@
    "page": "item:ergostat.inbox",
    "today": {
     "shape": "table",
-    "parts": 172,
+    "parts": 171,
     "of": "inbox",
     "rows": 1,
     "total": 1,
@@ -9332,7 +9171,7 @@
    ],
    "today": {
     "shape": "table",
-    "parts": 172,
+    "parts": 171,
     "of": "inbox",
     "rows": 2,
     "total": 2,
@@ -10380,38 +10219,6 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection ergostat.loop-design | items | show id, name, goal, step, said, by, rung, verdict | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: lists > ergostat.loop-design > panels > query"
-   ],
-   "page": "projection:ergostat.loop-design",
-   "today": {
-    "shape": "table",
-    "parts": 1,
-    "of": "items",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "id",
-     "name",
-     "goal",
-     "step",
-     "said",
-     "by",
-     "rung",
-     "verdict"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | projection ergostat.loop-design | items | show id, name, goal, step, said, by, rung, verdict | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
    "query": "all | projection ergostat.model-change | moved | where to = accepted | say time = \"{time}\", label = \"written: {title or a model change}\", id = \"{item}\" | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v5.json: pages > overview > panels > query > written"
@@ -10937,7 +10744,7 @@
    "page": "projection",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -10967,7 +10774,7 @@
    "page": "projection",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -10997,7 +10804,7 @@
    "page": "diagrams",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11025,7 +10832,7 @@
    "page": "goals",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11054,7 +10861,7 @@
    "page": "diagrams",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11081,7 +10888,7 @@
    "page": "goals",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11108,7 +10915,7 @@
    "page": "inbox",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11136,7 +10943,7 @@
    "page": "inbox",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11167,7 +10974,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11194,7 +11001,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11222,7 +11029,7 @@
    "page": "overview",
    "today": {
     "shape": "document",
-    "parts": 172,
+    "parts": 171,
     "of": null,
     "rows": 1,
     "total": null,
@@ -11267,123 +11074,6 @@
    },
    "unstable": [],
    "rewrite": "all | sensors | where health = failing | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | simulate before | show y, u | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query > before"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "series",
-    "parts": 172
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "all | simulate before | show y, u | as series",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | simulate steps | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query > steps"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "series",
-    "parts": 172
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "all | simulate steps | as series",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | simulate | marks | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query > marks"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "table",
-    "parts": 172,
-    "of": "marks",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "time",
-     "said",
-     "kind"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | simulate | marks | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | simulate | scores | as table",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "table",
-    "parts": 172,
-    "of": "scores",
-    "rows": 0,
-    "total": 0,
-    "columns": [
-     "score",
-     "now",
-     "said",
-     "before",
-     "before_value",
-     "better"
-    ],
-    "ids": []
-   },
-   "unstable": [],
-   "rewrite": "all | simulate | scores | as table",
-   "rules": [],
-   "verdict": "keeps",
-   "expect": "same",
-   "why": "the steps keep their meaning",
-   "rewrite_today": "same"
-  },
-  {
-   "query": "all | simulate | show r, y, e, u | as series",
-   "sources": [
-    "ergostat/web/ui/src/lib/designs/current.json: items > ergostat.loop-design > panels > query > now"
-   ],
-   "page": "item:ergostat.loop-design",
-   "today": {
-    "shape": "series",
-    "parts": 172
-   },
-   "unstable": [
-    "series"
-   ],
-   "rewrite": "all | simulate | show r, y, e, u | as series",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",

@@ -918,15 +918,8 @@ while the design fixed them) and the lead's revision fixed exactly that.
 Built as a prototype ahead of approval, at the owner's instruction; the owner decides. A guide to every kind now
 possible, each with its YAML and the example to run: [docs/RESIDENTS.md](../RESIDENTS.md).
 
-- **A designer** (`examples/resident-designer`, `tests/test_resident_designer.py`): the two ideas of the day joined. A
-  resident whose items are a built-in projection's, `{projection: ergostat.goal, states: [correcting, stuck]}`, a
-  session per goal, woken by `goal.delayed` (the goal stayed off past its on-delay). `drafts: [loop-design]` serves
-  its session the loop-design tools (no adopt), each step recorded with the block's agent as its maker, rung AI.
-  It starts a design from the model's own loop, takes moves until one is better on the test, and leaves it, waiting
-  on the owner. Live (haiku): one turn, 13 s, **$0.0045**; it took add-integral (missed 85% → 22%), noted the effort
-  doubled, asked the owner whether to adopt and said it changed nothing. The engine now looks at the goals' words
-  itself (every 5 s) when a block wakes on `goal.delayed`, `goal.stuck` or `goal.acting`: they were recorded only when
-  a page or a status looked, so with no page open the designer would never have woken.
+- A designer (a resident bound to a goal, drafting its loop through the loop-design tools) was built here and
+  removed on 2026-12-05 with the loop design, at the owner's decision.
 - **The watcher on a real folder** (claude-code-watch.md, its status): run read-only over this machine's whole
   folder (`--all --since 30d`: 5,000 sessions, 1,766 subagents, 31 workflows, 27 s); no file failed, but six formats
   were read wrongly or not at all, each now read and reproduced by hand in `tests/test_claude_watch.py` (a workflow's
@@ -935,20 +928,16 @@ possible, each with its YAML and the example to run: [docs/RESIDENTS.md](../RESI
 - **The gaps round 2 left.** A session ergostat started is no longer recorded twice by the watcher (`sessionlog.Kept`
   names it in `claude-sessions.jsonl` before it starts; its subagents are under ergostat's own item); `--transcripts`
   is built (a copy as each file grows, named as the item's `transcript`); `check` says what the gather rule does
-  (`moves-within-stock`) and that a designer only drafts (`drafts-only`), never *no visible effect*.
+  (`moves-within-stock`), never *no visible effect*.
 
-**Not built, and why.** A design's name is the session's choice (the prompt
-asks for the goal and the date). The scripted stand-in writes its transcripts under `~/.claude/projects` unless
+**Not built, and why.** The scripted stand-in writes its transcripts under `~/.claude/projects` unless
 `CLAUDE_CONFIG_DIR` is set (seen on the real folder: other runs' stand-in sessions, which the watcher reads as
 sessions with no working folder).
 
 ## 18. Round 4 (2026-12-04, before the owner's try)
 
-- **The designer holds only goals off past their on-delay.** A resident of `ergostat.goal` takes a goal only when
-  its `goal.delayed` is newer than its last `loop.holding` (off past its on-delay this spell, declared or measured);
-  a goal merely correcting for a moment is never taken. After another session's turn, a session's items are shared
-  out again before its own: one that left its states while it waited (a goal back on, a ticket resolved) is let go
-  and the session takes no turn (*left its states before its turn*). Round 3's "not built" (a goal merely correcting
-  taken too) is closed.
+- **Items shared out again before a session's turn.** After another session's turn, a session's items are shared
+  out again before its own: one that left its states while it waited (a ticket another turn resolved) is let go and
+  the session takes no turn (*left its states before its turn*).
 - **A residual opened once.** The first look of a fresh record opened a newly significant residual twice (the second
   with no event): the running engine's item index did not yet hold the first. Fixed in `state.note_residuals`.

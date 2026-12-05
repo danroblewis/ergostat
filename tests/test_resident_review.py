@@ -78,6 +78,16 @@ def test_the_example_passes_check_and_its_panels_answer():
         ask(p, panel["query"]["model"])
 
 
+def test_check_says_the_gather_rule_moves_within_one_stock():
+    """The gather rule has no out: but its change.gathered moves a change between two states one stock counts:
+    check says that (moves-within-stock), never no visible effect; feed, the world, has none."""
+    from ergostat.spec.findings import find
+    spec, _ = read(EXAMPLE / "ergostat.yaml")
+    got = {(f.code, f.about) for f in find(spec, extremes=False)}
+    assert ("moves-within-stock", "block.gather") in got
+    assert ("no-visible-effect", "block.gather") not in got and ("no-visible-effect", "block.feed") in got
+
+
 def test_split_pool_gather_review_revise_and_close(tmp_path, monkeypatch):
     root = compressed(tmp_path)
     log = tmp_path / "fake.log"

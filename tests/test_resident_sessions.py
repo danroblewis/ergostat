@@ -669,3 +669,26 @@ def test_a_key_past_its_share_of_turns_an_hour_goes_last_in_a_round(tmp_path, fa
         assert "the billing session" in turns[0]["text"] and "the login session" in turns[1]["text"]
     finally:
         d.close()
+
+
+def test_a_session_whose_item_left_its_states_while_it_waited_takes_no_turn(tmp_path, said):
+    """After another session's turn a session's items are shared out again before its own: one that left the block's
+    states while it waited (a ticket another turn resolved) is let go, and a session left holding nothing takes no
+    turn (rounds.left_before_turn)."""
+    import threading
+
+    from ergostat.resident import assign as asg
+    from ergostat.resident.rounds import Rounds
+    p = project(tmp_path)
+    r = Rounds.__new__(Rounds)
+    r.p, r.spec = p, p.model.spec
+    b = p.model.spec.blocks["desk"]
+    shared = []
+    r.lock = threading.Lock()
+    r.share_out = lambda b, run, env: shared.append(run) or []
+    h = asg.Holder("session/desk-login-1", "login", "login", holds=["ticket/1"])
+    r.holders = lambda: [asg.Holder(h.id, h.key, h.slot, holds=[])]          # the share-out let it go
+    assert r.left_before_turn(b, "run1", {}, h) and shared == ["run1"]
+    assert any("left its states before its turn" in (x.get("decision") or "") for x in said)
+    r.holders = lambda: [h]                                                  # still held: its turn as before
+    assert not r.left_before_turn(b, "run1", {}, h)
