@@ -342,6 +342,22 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             break
     states_used: dict[str, str] = {}
     whens: set = set()
+    # (the objects' own kinds of event set their state; another kind keyed by a field naming them (the kubelet's Events
+    # about a pod, by their involvedObject) leaves it as it was; a kind ending their lives (a watch's DELETED) is their
+    # end, whatever state its field still says: ``infer.own_kinds``)
+    own = set(p.get("own") or order)
+    # (another kind: events that are objects of their own, carrying the field the projection's objects are named by
+    #  for their own name, a kubelet Event's metadata.name, and naming ours in another, its involvedObject)
+    naming = {c for c in order if c not in own and classes[c].get("via") != "reference"
+              and (cls_rows.get(c) or {}).get(keyp[0], 0) >= 0.5}
+    ends = {c: v for c, v in (p.get("ends") or {}).items() if c in classes}
+    end_words: list[str] = []
+    # (no kind of their own ends their lives but a value of a word field does: their state is it, said first)
+    endf = p.get("end_field") if sf else None
+    endf_expr = expr_of(endf["path"]) if endf else None
+    endf_word = slug(endf["value"]) or "ended" if endf else None
+    if endf_expr is not None and "each(" in endf_expr:
+        endf_expr = None
     for c in sorted(order, key=lambda c: (-len(inf.LABELS.get(c, (c, ()))[1]),
                                           any(v == "(other)" for _, v in inf.LABELS.get(c, (c, ()))[1]))):
         cond = _conditions(c, all_classes, frozenset(p["attributes"]))
@@ -369,7 +385,15 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         whens.add(entry["when"])
         for f, x in zip(key_fields, kexpr):
             entry[f] = x
-        if sf:
+        if c in naming and st is not None:
+            pass
+        elif sf and c in ends and ends[c]:
+            entry["state"] = f"set({lit(kn)})"
+            end_words.append(kn)
+        elif sf and endf and endf_expr and c in own and (cls_rows.get(c) or {}).get(endf["path"], 0) >= 0.5:
+            end_words[:] = [endf_word]
+            entry["state"] = f"{lit(endf_word)} if {endf_expr} == {lit(endf['value'])} else {sf_expr}"
+        elif sf:
             entry["state"] = sf_expr
         elif st is not None:
             s = inf.COARSE.get(c, c)
@@ -389,8 +413,8 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     values = None
     if st is not None:
         if sf:
-            values = _order(st)
-            finished = list(st["finished"])
+            values = _order(st) + [w for w in end_words if w not in _order(st)]
+            finished = end_words or list(st["finished"])      # (an end of their own: their only finished state)
         else:
             renamed = {k: states_used[k] for k in states_used}
             o = [renamed[x] for x in _order(st) if x in renamed]
@@ -413,7 +437,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     ident = hashlib.sha256(f"{inf.LABELS.get(order[0], (order[0],))[0]}|{keyp[0]}".encode()).hexdigest()[:10]
     return {"id": ident, "name": name, "yaml": text, "key": keyp[:arity], "families": used_fams,
             "kinds": [k for k, _ in kinds], "classes": order, "states": values or [], "state_field": sf,
-            "fields": [f for f in fields if f not in key_fields], "variant": variant,
+            "fields": [f for f in fields if f not in key_fields], "variant": variant, "ended": bool(end_words),
             "paths": {**{p: f for p, _, f in attrs if f in fields},
                       **{k: f for k, f in zip(classes[order[0]]["key"][:arity], key_fields)}}}
 

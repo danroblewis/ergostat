@@ -401,3 +401,90 @@ def test_a_projection_superseded_by_its_verified_new_version_is_removed(tmp_path
     p = judged(p)
     assert "order" not in p.model.spec.items and "order-v2" in p.model.spec.items
 
+
+
+def _versions(tmp_path: Path, extra: str) -> Project:
+    pods = """\
+  pod-ip:
+{STAMP}    query: (source == 'k8s' and type == 'pod')
+    key: ip
+    fields:
+      ip: null
+      state:
+        values: [pod, target]
+    events:
+      pod:
+        when: source == 'k8s' and type == 'pod'
+        ip: data.ip
+        state: set('pod')
+  pod:
+{STAMP}    query: (source == 'k8s' and type == 'pod')
+    key: name
+    fields:
+      name: null
+      state:
+        values: [Pending, Running]
+    events:
+      pod:
+        when: source == 'k8s' and type == 'pod'
+        name: data.name
+        state: data.phase
+""".format(STAMP=STAMP)
+    old_parts = """\
+stocks:
+  pod-ip-pod:
+    inferred: ergostat.model-change/0a1b2c3d
+    sensor: {projection: pod-ip, state: pod}
+flows:
+  pod-ip-new-to-pod:
+    inferred: ergostat.model-change/0a1b2c3d
+    to: pod-ip-pod
+    sensor: {projection: pod-ip, entering: pod, over: 1h}
+goals:
+  pod-ip-pod-held:
+    inferred: ergostat.model-change/0a1b2c3d
+    stock: pod-ip-pod
+    hold: ">= 3"
+"""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "ergostat.yaml").write_text(HEAD + pods + old_parts + textwrap.dedent(extra))
+    m = mdl.load(tmp_path)
+    assert not [x for x in m.problems if x.level == "error"], [str(x) for x in m.problems if x.level == "error"]
+    return Project(m)
+
+
+def test_a_superseded_projections_own_parts_go_with_it_once_its_new_version_has_stocks(tmp_path):
+    """aws-sim's pod-ip, drafted again as pod (keyed by name, its phase its state): the stocks, flows and goals
+    modelling inferred on pod-ip read it, so the cleanup never removed it, and the engine folded both. Once pod has
+    stocks of its own (modelling3 drafted them again there), pod-ip goes with its own parts, in one change; before,
+    or while a part the owner declared or a block reads them, it stays."""
+    p = _versions(tmp_path / "a", "")
+    deps = m2.readers(p.model.spec, "pod-ip")
+    assert set(deps) == {"stock.pod-ip-pod", "flow.pod-ip-new-to-pod", "goal.pod-ip-pod-held"}
+    own, why = m2.moved_parts(p.model.spec, "pod-ip", "pod", deps)
+    assert own == [] and "no stocks of its own" in why
+    moved = "  pod-running:\n    inferred: ergostat.model-change/0a1b2c3d\n    sensor: {projection: pod, state: Running}\n"
+    text = (tmp_path / "a" / "ergostat.yaml").read_text().replace("stocks:\n", "stocks:\n" + moved)
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "ergostat.yaml").write_text(text)
+    p = Project(mdl.load(tmp_path / "b"))
+    own, why = m2.moved_parts(p.model.spec, "pod-ip", "pod", m2.readers(p.model.spec, "pod-ip"))
+    assert own == ["flow.pod-ip-new-to-pod", "goal.pod-ip-pod-held", "stock.pod-ip-pod"] and why is None
+    raw = m2._removal(p, p.model.spec, "pod-ip", "superseded", "test", "pod holds its objects", also=own)
+    from ergostat.numbers import trial as tr
+    from ergostat.numbers import yamledit as ye
+    after = tr.spec_after(p, [ye.Edit.from_dict(d) for d in raw["edit"]["files"]])
+    assert "pod-ip" not in after.items and "pod-ip-pod" not in after.stocks and "pod-running" in after.stocks
+    assert "pod-ip-pod-held" not in after.goals and "pod-ip-new-to-pod" not in after.flows
+    # a block reading its stock: it stays
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "ergostat.yaml").write_text(text + "blocks:\n  watcher: {type: external, in: stock.pod-ip-pod}\n")
+    p = Project(mdl.load(tmp_path / "c"))
+    own, why = m2.moved_parts(p.model.spec, "pod-ip", "pod", m2.readers(p.model.spec, "pod-ip"))
+    assert own == [] and "watcher" in why
+    # a stock the owner declared on it: it stays
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "ergostat.yaml").write_text(text.replace(
+        "  pod-ip-pod:\n    inferred: ergostat.model-change/0a1b2c3d\n", "  pod-ip-pod:\n"))
+    p = Project(mdl.load(tmp_path / "d"))
+    assert m2.moved_parts(p.model.spec, "pod-ip", "pod", m2.readers(p.model.spec, "pod-ip"))[0] == []

@@ -947,7 +947,7 @@ def reports_status(st: dict) -> bool:
     return st["state"] >= 1 and st["attrs"] >= 1
 
 
-def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, links_from):
+def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, links_from, refs=frozenset()):
     """Describe one projection from its items' rows."""
     # fields seen, per class, per item
     nitems = len(item_rows)
@@ -1048,10 +1048,99 @@ def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, lin
     cls_states = next(st for _, _, p, st in scored if p is None)
     alternatives = [{"field": p, "score": sc_, "bits": st.get("bits")} for sc_, _, p, st in scored[1:4]]
     links = links_from
+    own, ends = own_kinds(rows, times, item_rows, [c for c in life if c not in refs], subj, state_field)
+    end_field = None if ends or not state_field else end_value(rows, times, item_rows, own, state_field)
     return {"items": nitems, "lifecycle_classes": life, "reading_classes": readings, "scope": sorted(scope),
             "attributes": sorted(attrs), "changing": sorted(changing), "state_field": state_field,
             "state_alternatives": alternatives,
-            "states": states, "class_states": cls_states, "links": links}
+            "states": states, "class_states": cls_states, "links": links, "own": own, "ends": ends,
+            "end_field": end_field}
+
+
+def end_value(rows, times, item_rows, own, field) -> dict | None:
+    """Where no kind of event of their own ends the objects' lives (one kind holds the whole watch, its type a field),
+    a value of a word field of their own events that does (``{path, value}``: ``data.type`` DELETED, once an object
+    and its last own event in nine objects of ten, never its first), whose events still say a state other events say
+    (a deleted pod's phase, Running): read as their state, the objects would never end."""
+    oset = set(own)
+    stats: dict = {}
+    n_obj = 0
+    for it, ix in item_rows.items():
+        seq = [i for i in sorted(ix, key=lambda i: (times[i], i)) if cls_of_row[i] in oset]
+        if len(seq) < 2:
+            continue
+        n_obj += 1
+        seen = Counter()
+        for i in seq:
+            for p, v in rows[i].items():
+                if p != field and p not in ("source", "type") and isinstance(v, str) and token_like(v):
+                    seen[(p, v)] += 1
+        for k, c in seen.items():
+            x = stats.setdefault(k, [0, 0, 0, 0])
+            x[0] += 1
+            x[1] += c == 1
+        for p, v in rows[seq[-1]].items():
+            if (p, v) in stats:
+                stats[(p, v)][2] += 1
+        for p, v in rows[seq[0]].items():
+            if (p, v) in stats:
+                stats[(p, v)][3] += 1
+    best = None
+    for (p, v), (h, once, last, first) in stats.items():
+        if h >= 3 and h >= 0.5 * n_obj and once >= 0.95 * h and last >= 0.9 * h and first <= 0.1 * h:
+            if best is None or (last / h, h) > best[0]:
+                best = ((last / h, h), p, v)
+    if best is None:
+        return None
+    _, p, v = best
+    said = {str(rows[i][field]) for ix in item_rows.values() for i in ix
+            if cls_of_row[i] in oset and rows[i].get(p) == v and rows[i].get(field) is not None}
+    other = {str(rows[i][field]) for ix in item_rows.values() for i in ix
+             if cls_of_row[i] in oset and rows[i].get(p) != v and rows[i].get(field) is not None}
+    return {"path": p, "value": v} if said & other else None
+
+
+def own_kinds(rows, times, item_rows, life, subj, field) -> tuple[list[str], dict]:
+    """The kinds of event that are the objects' own (of ``life``, the kinds keyed as the group's, not those naming its
+    objects beside their own: those keyed by the path most of their events are keyed by: a pod's watch events by its
+    own name, not the kubelet's Events naming it by their involvedObject), and those of them
+    that end an object's life (``ends``: a watch's DELETED, once an object and its last own event in nine objects of
+    ten, never its first), each with the state field's values its events still carry where other own kinds carry them
+    too (a DELETED pod still says Running: read as its state, the pod would stay running for ever). Events of another
+    kind naming the object are not its lifecycle: they leave its state as it was (``draft.candidate``)."""
+    paths = Counter()
+    for it, ix in item_rows.items():
+        for i in ix:
+            c = cls_of_row[i]
+            k = tuple((subj.get(c) or {}).get("key") or ()) if c in life else ()
+            if k:
+                paths[k] += 1
+    if not paths:
+        return list(life), {}
+    path = paths.most_common(1)[0][0]
+    own = [c for c in life if tuple((subj.get(c) or {}).get("key") or ()) == path]
+    oset = set(own)
+    have, once, last, first, vals = Counter(), Counter(), Counter(), Counter(), defaultdict(set)
+    for it, ix in item_rows.items():
+        seq = [i for i in sorted(ix, key=lambda i: (times[i], i)) if cls_of_row[i] in oset]
+        if len(seq) < 2:
+            continue
+        n = Counter(cls_of_row[i] for i in seq)
+        for c, k in n.items():
+            have[c] += 1
+            once[c] += k == 1
+        last[cls_of_row[seq[-1]]] += 1
+        first[cls_of_row[seq[0]]] += 1
+        if field:
+            for i in seq:
+                if rows[i].get(field) is not None:
+                    vals[cls_of_row[i]].add(str(rows[i][field]))
+    ends = {}
+    for c in own:
+        h = have[c]
+        if h >= 3 and once[c] >= 0.95 * h and last[c] >= 0.9 * h and first[c] <= 0.1 * h and len(own) >= 2:
+            ends[c] = sorted(vals[c] & set().union(*(vals[x] for x in own if x != c)))
+    return own, ends
 
 
 cls_of_row: list = []
@@ -1336,7 +1425,7 @@ def infer(times: list[float], rows: list[dict], vc=None, profiles=None, window=N
                    "why": "its key's values are the other's, one way, and it lives a life of its own"}
                   for r in joined["relations"] if r["from"] == g]
         used = {c: k for c, k in used.items() if k}
-        f = fold(rows, times, cls, subj, list(used), item_rows, labels, span_end, links)
+        f = fold(rows, times, cls, subj, list(used), item_rows, labels, span_end, links, frozenset(via.get(g, {})))
         f["validation"] = validate(rows, times, item_rows, f, {c for c in used if not labels[c]["reading"]})
         f["id"] = g
         f["classes"] = {}

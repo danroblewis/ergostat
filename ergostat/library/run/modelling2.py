@@ -55,6 +55,7 @@ import re
 import json
 import sys
 import time
+from pathlib import Path
 
 from .common import note, project
 
@@ -373,20 +374,21 @@ def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, al
         why = "its key cannot be said in the expression language"
     ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
     name = d["name"] if d else "unkeyed"
-    variants, state_path = {}, None
+    variants, state_path, ended = {}, None, False
     for v in ("full", "kinds", "nostate", "main"):
         x = dr.candidate(pj, rows, pres, allc, v)
         if x is not None:
             variants[v] = x["yaml"]
             if v == "full":
                 state_path = x.get("state_field")
+                ended = bool(x.get("ended"))
     # (a candidate turned away keeps its families too: what it was turned away as is said of them, ``verdicts``)
     fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else
                                                          sorted({inf.LABELS.get(c, (c, ()))[0] for c in pj["classes"]}))]
     return ident, {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                    "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                    "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
-                   "state_path": state_path,
+                   "state_path": state_path, "ended": ended,
                    "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
                    "group": pj["_group"],
                    "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
@@ -755,7 +757,7 @@ def draft_candidates(p, path=None) -> dict:
             put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
-                        "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"),
+                        "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"), "ended": d.get("ended"),
                         "classes": d.get("classes"), **info_r,
                         "was_written": bool(old and old.get("was_written")) and not info_r}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
@@ -819,6 +821,12 @@ def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dic
     if lengths:
         order = list(lengths)                         # (full, kinds, nostate, main: an equal score keeps the fuller)
         v = min(order, key=lambda k: (round(lengths[k], 6), order.index(k)))
+        # (a state field its own lifecycle ends, equal within a bit an object held out, no more than the code of one
+        #  yes-or-no about each object, the noise of the held-out sample: kept. aws-sim's pods, their phase as their
+        #  state and DELETED their end, 0.6 bits over 65 pods behind their own kinds of event as their states)
+        if x.get("ended") and "full" in lengths and v != "full" and \
+                lengths["full"] <= lengths[v] + max(1, kept["full"]["score"].get("objects") or 0) * TIE_BITS:
+            v = "full"
         lengths[None] = next(iter(kept.values()))["score"]["raw"]     # (the null: its events left unexplained)
         post = sc.posterior(lengths)
         if NULL and lengths[None] < lengths[v]:
@@ -849,6 +857,7 @@ def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dic
     return "rejected", best or {}
 
 
+TIE_BITS = 1.0               # a state field its lifecycle ends, within this many bits an object held out: kept
 TOLERANCE = 0.5              # the share of held-out objects breaking a constraint that breaks the candidate
 REJECT = None                # a candidate whose object-ness confidence (score.objectness) is under this rejected (off:
                              # measured at 0.5, 2026-12-02, it turned away couriers, true kinds living as long as the
@@ -1752,14 +1761,71 @@ def _files(edits: list) -> list[dict]:
     return [ye.merge(es).as_dict() for es in files.values()]
 
 
-def _removal(p, spec, name: str, what: str, says: str, releases: str | None) -> dict:
+def moved_parts(spec, old: str, new: str, deps: list[str]) -> tuple[list[str], str | None]:
+    """Of what reads a superseded projection ``old``, modelling's own parts on it (stocks, flows and auxiliaries
+    counting its objects and the goals on them, each marked ``inferred:``) that go with it once its stocks have moved
+    to ``new``: ``new`` has stocks of its own written (modelling3 drafts them again there), and nothing else reads the
+    old's (no block, relation, dashboard, page or part the owner declared). ``([], why)`` when it cannot go yet."""
+    if not deps:
+        return [], None
+    if declared(spec, deps):
+        return [], None
+    kinds = {d.partition(".")[0] for d in deps}
+    if not kinds <= {"stock", "flow", "auxiliary", "goal"}:
+        return [], None
+    if not any(any(getattr(s, "items", None) and s.items.get("kind") == new for s in x.sensors.values())
+               for x in (spec.stocks or {}).values()):
+        return [], f"modelling's own parts read it, and {new} has no stocks of its own yet: they move first"
+    refs = set(deps)
+
+    def names(x) -> set:
+        out = set()
+        for v in (x if isinstance(x, list) else [x]):
+            if hasattr(v, "kind") and hasattr(v, "name"):
+                out.add(f"{v.kind}.{v.name}")
+        return out
+    for n, b in (spec.blocks or {}).items():
+        said = set()
+        for v in [*(b.inputs or {}).values(), *(b.outputs or {}).values()]:
+            said |= names(v)
+        said |= set(re.findall(r"\b(?:stock|flow|goal|auxiliary)\.[\w-]+", repr(b.params or {})))
+        hit = sorted(said & refs)
+        if hit:
+            return [], f"block {n} reads {hit[0]}"
+    for g, x in (spec.goals or {}).items():
+        of = getattr(x, "of", None)
+        ref = f"{getattr(of, 'kind', '')}.{getattr(of, 'name', '')}"
+        if ref in refs and f"goal.{g}" not in refs:
+            return [], f"goal {g} reads {ref}"
+    for n, x in (spec.flows or {}).items():
+        if f"flow.{n}" in refs:
+            continue
+        ends = {f"stock.{v}" for v in (x.source, x.target) if v} | names(list(x.driven_by or []))
+        hit = sorted(ends & refs)
+        if hit:
+            return [], f"flow {n} reads {hit[0]}"
+    return sorted(refs), None
+
+
+def _part_line(spec, ref: str):
+    from ...numbers import yamledit as ye
+    kind, _, name = ref.partition(".")
+    table = {"stock": spec.stocks, "flow": spec.flows, "auxiliary": spec.auxiliaries, "goal": spec.goals}[kind]
+    x = table[name]
+    ye.own(x.where, f"{kind} {name}")
+    f = Path(x.where.file)
+    return f, ye.name_line(f, x.where.line, name)
+
+
+def _removal(p, spec, name: str, what: str, says: str, releases: str | None, also: list[str] | None = None) -> dict:
     from ...numbers import display
     from ...numbers import yamledit as ye
     f, at = display._projection_line(spec, name)
     fid = _finding(p, what, [name], says)
-    return {"kind": "structure", "parts": [f"items.{name}"], "confidence": 0.6,
+    edits = [ye.remove_entry(f, at)] + [ye.remove_entry(*_part_line(spec, r)) for r in also or []]
+    return {"kind": "structure", "parts": [f"items.{name}", *also] if also else [f"items.{name}"], "confidence": 0.6,
             "title": f"projection {name} removed ({WHAT[what]})"[:200],
-            "edit": {"files": _files([ye.remove_entry(f, at)])},
+            "edit": {"files": _files(edits)},
             "cleanup": {"what": what, "projections": [name], "removes": [name], "why": says[:600],
                         **({"releases": releases} if releases else {})},
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
@@ -2033,15 +2099,18 @@ def cleanup_all(p, path=None) -> dict:
         if st_ not in ("accepted", "verified") or not (st_ == "verified" or (settled and hn["enough"] and not hn["poor"])):
             continue
         deps = readers(spec, old)
-        if deps:
+        own, why_kept = moved_parts(spec, old, new, deps)
+        if deps and not own:
             found("superseded", [old], f"its new version {new} is verified, but {', '.join(deps[:4])} read it: "
-                                       f"the owner moves them, then it can go")
+                                       + (why_kept or "the owner moves them, then it can go"))
             continue
         says = (f"projection {old} is superseded by its new version {new}, verified (" +
                 ("by the prediction check" if st_ == "verified" else
                  f"it keys {cl._pct(hn.get('keyed_share') or 0)} of the {hn['read']} sampled events it reads, at the "
-                 f"bars for {VERIFY_LOOKS} looks") + "), and nothing reads it: removed (the record keeps every event)")
-        raw = _removal(p, spec, old, "superseded", says, f"its new version {new} holds its objects")
+                 f"bars for {VERIFY_LOOKS} looks") + "), and nothing reads it" +
+                (f" but modelling's own parts on it ({', '.join(own[:6])}), drafted again on {new}: removed with it"
+                 if own else "") + ": removed (the record keeps every event)")
+        raw = _removal(p, spec, old, "superseded", says, f"its new version {new} holds its objects", also=own)
         ok, why = _tried(p, spec, raw, evs)
         if not ok:
             found("superseded", [old], f"its removal fails the simulation: {why}")

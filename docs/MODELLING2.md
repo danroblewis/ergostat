@@ -131,6 +131,18 @@ projection keyed by name and the targets as another, with their own lifecycle), 
 new is verified and nothing reads it. The stocks, flows and goals modelling inferred on the old one are modelling's own and
 are drafted again on the new: they make no change of it the owner's; a part you declared, a dashboard or a page does.
 
+**An object's state is its own lifecycle.** A projection's state is read from its objects' own events (those keyed
+by the objects' own id: a pod's watch events by its name), never from another kind of event that names them (the
+kubelet's Events about a pod, by their `involvedObject`): those leave the state as it was. A kind of event that ends
+its objects' lives (once an object, its last own event in nine objects of ten, never its first: a watch's DELETED) is
+their end, a state of its own, whatever its state field still says (a deleted pod's phase still says Running: read as
+its state, every pod would stay running for ever, and no stock could count the live ones). Where the watch's events
+are one kind, the value of a word field that ends them (`data.type` DELETED) is said in the state:
+`state: "'deleted' if data.type == 'DELETED' else data.object.status.phase"`. A state field its own lifecycle ends so
+is kept over the candidate's other variants (its kinds of event, no state) when within a bit an object held out of
+the fewest: within the noise of the held-out sample, its states say more (aws-sim's pods, 0.6 bits over 65 pods
+behind their kinds of event as their states).
+
 ## Cleanup: projections removed, merged or related
 
 Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped
@@ -147,7 +159,10 @@ unless `accept: all`.
 - **A projection that is no longer used is retired.** It is removed when its new version (`NAME-v2`, written when an
   upstream change broke it) has held for a while, or when none of its kinds of event have come for seven days. It is
   only removed if nothing reads it (no stock, flow, goal, block, relation, dashboard or page). If something does, the
-  reason is logged and the projection stays. You lose nothing: the record keeps every event. If an idle projection's
+  reason is logged and the projection stays. The stocks, flows and goals modelling inferred on a superseded one go
+  with it, in the same change, once its new version has stocks of its own (modelling3 drafts them again there) and
+  nothing else reads them (no block, nothing you declared): before this, aws-sim's redrafted `pod-ip` stayed for ever
+  beside `pod`, read by its own stocks, and the engine folded both. You lose nothing: the record keeps every event. If an idle projection's
   events come back, the removal is undone.
 - **Two projections of one object are merged.** When two projections share most of their ids and agree on what
   they say about each one (the same customer, the same total), they are one object's lifecycle written in two. They

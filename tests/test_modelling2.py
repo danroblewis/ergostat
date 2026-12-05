@@ -10,6 +10,8 @@ import json
 import random
 import textwrap
 import time
+
+import yaml
 from pathlib import Path
 
 from ergostat import model as mdl
@@ -1508,3 +1510,67 @@ def test_a_projection_drafted_again_in_shadow_is_no_duplicate_and_its_inferred_p
         ["stock.mine", "dashboard.d"]
     assert m2._dup_of("duplicates projection pod-ip: it takes x's events with a key already") == "pod-ip"
     assert m2._dup_of("none of its events is unexplained now") is None
+
+
+def _pods(n: int = 60, seed: int = 5) -> list[dict]:
+    """A Kubernetes watch: each pod ADDED Pending (its MODIFIED at times stamped first), MODIFIED again Pending then
+    Running (and again Running), DELETED still saying Running; the kubelet's Events naming each pod by its
+    involvedObject between."""
+    rng = random.Random(seed)
+    evs, t = [], 1.7e9
+    for i in range(n):
+        name, t0 = f"web-{i:03d}", t + i * 40 + rng.random() * 10
+        first = (0, "ADDED", "Pending") if rng.random() < 0.6 else (2.5, "ADDED", "Pending")  # (watch order jitter)
+        steps = [first, (2, "MODIFIED", "Pending"), (9, "MODIFIED", "Running")]
+        steps += [(20 + 30 * k, "MODIFIED", "Running") for k in range(rng.randint(0, 3))]
+        end = 600 + rng.random() * 600
+        steps.append((end, "DELETED", "Running"))
+        for dt, typ, phase in steps:
+            evs.append({"time": t0 + dt, "source": "k8s", "type": "k8s.watch",
+                        "data": {"type": typ, "object": {"kind": "Pod", "metadata": {"name": name, "uid": f"u{i}"},
+                                                         "status": {"phase": phase}}}})
+        for dt, reason in ((3, "Scheduled"), (6, "Pulled"), (8, "Started"), (end - 3, "Killing")):
+            evs.append({"time": t0 + dt, "source": "k8s", "type": "k8s.watch",
+                        "data": {"type": "ADDED", "object": {"kind": "Event", "reason": reason,
+                                                             "metadata": {"name": f"{name}.{reason}"},
+                                                             "involvedObject": {"kind": "Pod", "name": name}}}})
+    evs.sort(key=lambda e: e["time"])
+    for k, e in enumerate(evs):
+        e["id"] = f"e{k}"
+    return evs
+
+
+def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(tmp_path):
+    """aws-sim's pods: the state a pod's own watch events say (its phase), never another kind's naming it (the
+    kubelet's Events about it leave it as it was), and the DELETED event its end, though its phase still says
+    Running: drafted so, the running pods are counted, the deleted ones gone (as the phase alone, a deleted pod
+    stays Running for ever)."""
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.spec import workbench as wb
+    evs = _pods()
+    rows = [flat.flatten(e) for e in evs]
+    times = [e["time"] for e in evs]
+    res = inf.infer(times, rows)
+    (pj,) = [p for p in res["projections"] if any("Pod" in c for c in p["classes"])]
+    assert pj["state_field"] == "data.object.status.phase", pj["state_field"]
+    # (the pod's watch events one kind here: the value of its type that ends a pod's life, its end)
+    assert pj["end_field"] == {"path": "data.type", "value": "DELETED"}, pj["end_field"]
+    d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
+    body = yaml.safe_load(d["yaml"])
+    assert body["fields"]["state"]["values"][-1] == "deleted", body["fields"]["state"]
+    for k, ev in body["events"].items():
+        if "'Event'" in ev["when"]:
+            assert "state" not in ev, (k, ev)
+        else:
+            assert ev["state"] == "'deleted' if data.type == 'DELETED' else data.object.status.phase", ev
+    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
+    kind = mdl.load(tmp_path).spec.items["pod"]
+    items, *_ = wb.fold_all(kind, evs)
+    states = {it.state for it in items.values()}
+    assert states == {"deleted"}, states
+    half = [e for e in evs if e["time"] <= evs[len(evs) // 2]["time"]]
+    items, *_ = wb.fold_all(kind, half)
+    live = sum(1 for it in items.values() if it.state in ("Pending", "Running"))
+    true = len({e["data"]["object"]["metadata"]["name"] for e in half if e["data"]["object"]["kind"] == "Pod"}) - \
+        sum(1 for e in half if e["data"]["type"] == "DELETED")
+    assert live == true
