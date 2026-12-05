@@ -143,6 +143,15 @@ is kept over the candidate's other variants (its kinds of event, no state) when 
 the fewest: within the noise of the held-out sample, its states say more (aws-sim's pods, 0.6 bits over 65 pods
 behind their kinds of event as their states).
 
+**A watch of objects ends them before any has ended.** Where a word field on every one of the objects' own events says
+the change (a Kubernetes watch's ADDED, MODIFIED, DELETED; an audit log's created, updated, deleted; a change feed's
+insert, update, delete; any case), their word for an end is known before the sample holds one: the one it holds, else
+the one a stream saying their making so says (ADDED: DELETED). Their lifecycle is drafted so from the first listing:
+the end its own kind of event, first, and an end state; each kind holding their making split in two, their making
+(`added`) in the state the kind gives them, the rest a change that leaves the state as it was. aws-sim's pods are
+drafted keyed by name with their end from minute 2, where before an end came only with the first DELETED at minute 43.
+It is kept over the other variants whenever it holds: no sample before the first end can show what the end is worth.
+
 ## Cleanup: projections removed, merged or related
 
 Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped

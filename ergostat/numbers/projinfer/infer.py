@@ -1050,11 +1050,109 @@ def fold(rows, times, cls, subj, group_classes, item_rows, labels, span_end, lin
     links = links_from
     own, ends = own_kinds(rows, times, item_rows, [c for c in life if c not in refs], subj, state_field)
     end_field = None if ends or not state_field else end_value(rows, times, item_rows, own, state_field)
-    return {"items": nitems, "lifecycle_classes": life, "reading_classes": readings, "scope": sorted(scope),
+    watch = watch_of(rows, times, item_rows, own) if WATCH else None
+    return {"watch": watch, "items": nitems, "lifecycle_classes": life, "reading_classes": readings, "scope": sorted(scope),
             "attributes": sorted(attrs), "changing": sorted(changing), "state_field": state_field,
             "state_alternatives": alternatives,
             "states": states, "class_states": cls_states, "links": links, "own": own, "ends": ends,
             "end_field": end_field}
+
+
+# the words a stream of keyed objects says each change by: an object made, changed, ended (a Kubernetes watch's ADDED,
+# MODIFIED, DELETED; an audit log's created, updated, deleted; a change feed's insert, update, delete), whatever case
+VERBS = {"create": ("added", "add", "created", "create", "inserted", "insert"),
+         "update": ("modified", "modify", "updated", "update", "changed", "change", "patched", "patch"),
+         "delete": ("deleted", "delete", "removed", "remove")}
+WATCH = True               # a watch of objects (watch_of): their lifecycle drafted from its verbs, the end said before
+                           # any is seen (off: an end only once the sample holds one, end_value and own_kinds)
+
+
+def verb_role(v) -> str | None:
+    """The change a word says (create, update, delete), or None: the word alone, whatever its case."""
+    if not isinstance(v, str):
+        return None
+    w = v.strip().lower()
+    return next((r for r, ws in VERBS.items() if w in ws), None)
+
+
+def verb_like(create: str, role: str) -> str:
+    """The word of ``role`` a stream that says ``create`` would say: its tense and case (ADDED -> DELETED, MODIFIED;
+    created -> deleted, updated; insert -> delete, update)."""
+    past = create.lower().endswith("ed")
+    w = {"delete": "deleted" if past else "delete",
+         "update": ("modified" if create.lower() == "added" else "updated") if past else "update"}[role]
+    if create.isupper():
+        return w.upper()
+    return w.capitalize() if create[:1].isupper() else w
+
+
+def watch_of(rows, times, item_rows, own) -> dict | None:
+    """A watch of objects: a word field on every one of the objects' own events whose values are the words of a
+    change (``VERBS``), one word for each change, the word of their making among them and, where an object has it, its
+    first own event, once (``{path, create, update, delete, seen}``). Its word for their end is known before any
+    object has ended: the one the sample holds, else the one a stream saying their making so says (``verb_like``:
+    ADDED -> DELETED), so their lifecycle, with its end, is drafted from the first listing rather than from the first
+    deletion. What the field or the words' stream is called never decides; the words are the evidence."""
+    oset = set(own)
+    n_cls, have_cls = Counter(), defaultdict(Counter)
+    for ix in item_rows.values():
+        for i in ix:
+            c = cls_of_row[i]
+            if c in oset:
+                n_cls[c] += 1
+                for p, v in rows[i].items():
+                    if p not in ("source", "type") and isinstance(v, str) and verb_role(v):
+                        have_cls[p][c] += 1
+    best = None
+    for p, by in have_cls.items():
+        # (the kinds of the watch: the objects' own kinds saying the word on their every event; another stream's
+        #  naming them by the same key, their metrics, is no part of it)
+        mine = {c for c, k in by.items() if k >= 0.9 * n_cls[c]}
+        if not mine:
+            continue
+        seqs = []
+        for ix in item_rows.values():
+            seq = [i for i in sorted(ix, key=lambda i: (times[i], i)) if cls_of_row[i] in mine]
+            if seq:
+                seqs.append(seq)
+        if len(seqs) < 3:
+            continue
+        vals = Counter(rows[i][p] for s in seqs for i in s if rows[i].get(p) is not None)
+        roles: dict = {}
+        for v in vals:
+            roles.setdefault(verb_role(v), []).append(v)
+        if None in roles or "create" not in roles or any(len(ws) > 1 for ws in roles.values()):
+            continue
+        create = roles["create"][0]
+        made = [s for s in seqs if any(rows[i].get(p) == create for i in s)]
+        if len(made) < 3:
+            continue
+        once = sum(1 for s in made if sum(1 for i in s if rows[i].get(p) == create) == 1)
+        if once < 0.9 * len(made) or rank(rows, made, p, create) > 0.25:
+            continue                                     # (an object made again, or late in its life: no making)
+        if "delete" in roles:
+            ended = [s for s in seqs if any(rows[i].get(p) == roles["delete"][0] for i in s)]
+            if rank(rows, ended, p, roles["delete"][0]) < 0.75:
+                continue                                 # (objects going on long after their end: no end)
+        got = {"path": p, "create": create,
+               "update": roles["update"][0] if "update" in roles else verb_like(create, "update"),
+               "delete": roles["delete"][0] if "delete" in roles else verb_like(create, "delete"),
+               "seen": sorted(vals), "objects": len(made),
+               "makes": sorted({cls_of_row[i] for s in made for i in s if rows[i].get(p) == create})}
+        if best is None or (len(made), -depth_of(p), p) > (best["objects"], -depth_of(best["path"]), best["path"]):
+            best = got
+    return best
+
+
+def rank(rows, seqs, p, v) -> float:
+    """Where in its objects' lives a word comes, on average: 0 their first event, 1 their last (an event delivered a
+    little out of order, a watch's MODIFIED arriving before its ADDED, moves it a little, never to the other end)."""
+    at = []
+    for s in seqs:
+        ix = [k for k, i in enumerate(s) if rows[i].get(p) == v]
+        if ix:
+            at.append(ix[0] / (len(s) - 1) if len(s) > 1 else float(verb_role(v) == "delete"))
+    return sum(at) / len(at) if at else 0.0
 
 
 def end_value(rows, times, item_rows, own, field) -> dict | None:

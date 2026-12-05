@@ -1231,3 +1231,72 @@ What's next:
 5. **A sensor daemon's clock**: the floor's first version suggests `time.time()` in a `serve` daemon reads the host's
    time in a replay, not the record's; a sensor comparing it with the record's stamps would misread. Worth checking
    against docs/DEVELOPMENT.md, *The clock*.
+
+## After (2026-12-05, round 11A, the host, replays): the pods' lifecycle drafted from their first listing
+
+Before is round 10A's code (branch r10a-owned, `V5`; its rows `aws-V5a`, `aws-V5b`). The hypothesis (10A's next item 1):
+with modelling2 drafting the pods' lifecycle (keyed by name, an end state) from the watch's first listing rather than
+from its first DELETED, the ReplicaSet loop 10A's diagnostic wrote at 65.6 is written on the bench. Each variant from
+a worktree of r10a-owned with its patch, AI off, its own home and VictoriaMetrics, `aws-two-spike` on the same batch
+recording as 10A (`aws-batch240.jsonl`) to 120 minutes, each run twice, two aws replays at once at most:
+
+- `v2`: modelling2 knows a watch of objects by its words (`infer.watch_of`): a word field on every one of the
+  objects' own events whose values are the words of a change (create, update, delete, in any case and tense:
+  ADDED/MODIFIED/DELETED, created/updated/deleted, insert/update/delete), the word of their making once an object and
+  early in its life (the record has a pod's MODIFIED before its ADDED in 20 of 44 pods), and its end word known before
+  any is seen (the one a stream saying ADDED says: DELETED). The draft's states are `live` (the making) and `deleted`
+  (the end, a kind of its own); changes leave the state.
+- `v4`: as `v2`, but each kind keeps the state it had (a pod's phase, its kind's word), the end a kind of its own
+  placed first, each kind holding the making split in two (its making `added`, the rest a change leaving the state);
+  and dyninfer reads an event of a kind saying no state as no step of its object's life (`dyndraft.projections`),
+  so a making and an end is no attribute log to `loops.lifecycle`.
+- `v5`: `v4`, and the judge reads an owned valve's moves by folding its projection (`loopjudge._folded_moves`; 10A's
+  next item 2), so a flow whose moves are a few of their kinds' events is a valve too (`loops.FOLDED`): the pods made
+  by the change that overtook their ADDED in the record are made by kind `pod`, and the gate on the kind (80%) turned
+  the valve away.
+- `v6`, what the patch is: `v5`, and an owned controller's line is Theil and Sen's (`dyndraft.robust_line`): the
+  passes a ReplicaSet made before its record said the new replicas (read at an error of 0, actions 5 and 8) pulled the
+  least squares line to 1.12 + 0.85·error, which held out on passes that act on the error exactly scored a skill of
+  -1.5 to -0.5; the robust line is 0 + 1.0·error.
+
+| run | code | loops R | RS loop found / proposed / judged / written | first pod stock | wall | cpu s | cpu s/sim h | pass |
+|---|---|---:|---|---|---:|---:|---:|---|
+| aws-V5a, V5b (10A) | r10a-owned | 0/9 | - (unexpressed, no setpoint) | 21 (pod-ip) | 1913, 1897 s | 1957, 1937 | 978, 968 | fail |
+| aws-D3, D5 (10A, pods declared) | V5 + pods | 1/9 | 45 / 55 / 65.6 / 65.6 | 55 | 2177, 2292 s | 2211, 2292 | 1105, 1146 | fail (hpa) |
+| aws2-v2a, v2b | v2 | 0/9 | 74 / - (unexpressed: no flow holds its objects) | none of the pods | 1590, 1630 s | 1617, 1647 | 808, 823 | fail |
+| aws2-v4a, v4b | v4 | 0/9 | 66 / 66, 69 (on instance-pending: wrong) / - / - | 58.3, 68.3 | 1751, 1749 s | 1789, 1786 | 894, 892 | fail |
+| aws2-v5a, v5b | v5 | 0/9 | 45 / 59 / no verdict (skill -0.5 on 15 passes) / - | 58.3 | 1726, 1723 s | 1776, 1771 | 887, 885 | fail |
+| aws2-v6a, v6b | v6 | **1/9** (sign right, lag x1.07) | 53 / 59 / **66.5 / 69.7** (12 passes, skill 0.88) | 58.3 | 1645, 1644 s | 1689, 1689 | 843, 844 | fail (hpa) |
+| farm-v3..v6 | v3..v6 | 1/1 | 17 / 39.1 | | | | 95 to 112 | PASS |
+| wq-v3..v6 | v3..v6 | 1/1 (lag x1.61) | 759 / 931 | | | | 55 to 61 | PASS |
+
+farm and the workqueue are round 10A's line for line at every variant. The regress checks (`v2`, `v4`, `v6`; on the
+host, Docker being down) are 10A's to the digit: the search on dyn-tuning (stocks R 0.78, flows R 0.73, loops P 0.80,
+loops R 0.50, cascades 3/6, bits 7783), dynbench line for line, modelling2 on tuning (key 0.82, ev F1 0.95, states
+0.65, finish 0.53) but for `v2` (states 0.63: aws-6's pods lost their phases to `live`, why `v4` keeps each kind's
+state; with it the only change on aws-6 is the autoscalers' `deleted` end).
+
+What it shows, and why:
+
+- **The ReplicaSet loop is written on the bench, at 69.7, both runs.** modelling2 drafts `k8s` (the pods, keyed by
+  name) with its `deleted` end at 2.3; once pods are deleted (43.4) modelling3 finds its live pods a stock at 48,
+  written at 58.3 after the judge's hold-out; the loop on it, owned (its error object by object, R2 0.57), is proposed
+  at 59 as the stock is written, passes 12 passes held out at 66.5 (skill 0.88, slope 1.22 against 1.0) and is
+  written at 69.7. 10A's diagnostic, its pods declared, wrote it at 65.6: the four minutes are the stock (48 here, 45
+  there) and the accept after the verdict.
+- **Each piece was needed.** Drafting the watch alone (`v2`) gives no stock: dyninfer read a lifecycle whose changes
+  leave the state as an attribute log. With the stock (`v4`) the owned loop was not found: half the pods are made by a
+  MODIFIED the record has before their ADDED, so the make flow's moves were 64% of their kind's events, under the 80%
+  the judge needed to read a valve by its kind; the loop found instead was on `instance-pending`, never judged. Judged
+  by folding (`v5`), the loop on the pods is found and proposed at 59 but cannot pass: its least squares line's
+  intercept (1.12) came from two passes made before their setpoint's record. The robust line passes at once.
+- **CPU and wall fell** (843 s/sim h against 978; 1645 s wall against 1913): the record's pods are read as one
+  projection's objects from the start, not redrafted at 45.6.
+- hpa stays unwritten: it waits for the pods' stock and flows the ReplicaSet loop holds (the HPA's own loop structure
+  is round 10C's).
+
+Not done here, next: the stock is found only once pods have ended (48): `loops.lifecycle` wants a fifth of the objects
+to have left their first state, though the watch's end is drafted from minute 2 (accepting a predicted end would move
+the proposal to about 48 and the write to about 64); the first listing is still also drafted keyed by IP (`pod-ip`,
+joined with the load balancer's targets) because a name seen once at 0.2 minutes reads as a record; and the replay on
+`aws` (loops-act).

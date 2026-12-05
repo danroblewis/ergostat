@@ -358,11 +358,29 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     endf_word = slug(endf["value"]) or "ended" if endf else None
     if endf_expr is not None and "each(" in endf_expr:
         endf_expr = None
+    # (a watch of objects, ``infer.watch_of``: its word for their end is their end, said before any has ended, its
+    #  kind first (the first kind whose when: holds takes an event); each of its kinds holding their making split in
+    #  two, their making first, in the state the kind gives them, so that what made each is a kind of its own)
+    watch = _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_fields, taken_names) \
+        if variant == "full" and WATCH else None
+    wclasses: set = set()
+    if watch is not None:
+        endf = None
+        wclasses = watch["classes"]
+        for kn, entry in watch["kinds"]:
+            kinds.append((kn, entry))
+            whens.add(entry["when"])
+        end_words.append(watch["end"])
+        for fam in watch["families"]:
+            if fam not in used_fams:
+                used_fams.append(fam)
     for c in sorted(order, key=lambda c: (-len(inf.LABELS.get(c, (c, ()))[1]),
                                           any(v == "(other)" for _, v in inf.LABELS.get(c, (c, ()))[1]))):
         cond = _conditions(c, all_classes, frozenset(p["attributes"]))
         if cond is not None and " and ".join(cond) in whens:
             continue                                     # (one kind already: split only by an attribute)
+        if watch is not None and cond is not None and c in wclasses and any(x in watch["said"] for x in cond):
+            continue                                     # (a kind of the watch's making or end: taken above)
         if cond is None:
             SKIPPED.append((c, "its when: cannot be said", inf.LABELS.get(c)))
             continue
@@ -387,6 +405,10 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             entry[f] = x
         if c in naming and st is not None:
             pass
+        elif watch is not None and c not in wclasses:
+            pass                                         # (another stream naming them: their state as it was)
+        elif watch is not None and sf:
+            entry["state"] = sf_expr
         elif sf and c in ends and ends[c]:
             entry["state"] = f"set({lit(kn)})"
             end_words.append(kn)
@@ -403,6 +425,15 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         for path, e, fname in attrs:
             if present.get(path, 0) >= 0.5:
                 entry[fname] = e
+        if watch is not None and c in watch["makes"] and watch["make"] not in cond:
+            mk, i = watch["make_word"], 2
+            while mk in taken_names:
+                mk, i = f"{watch['make_word']}-{i}", i + 1
+            taken_names.add(mk)
+            kinds.append((mk, {**entry, "when": f"{entry['when']} and {watch['make']}"}))
+            whens.add(kinds[-1][1]["when"])
+            if not sf:                                   # (the rest of the kind: changes of an object it made, in the
+                entry = {k_: v_ for k_, v_ in entry.items() if k_ != "state"}   # state its making gave it)
         kinds.append((kn, entry))
         fam = inf.LABELS.get(c, (c, ()))[0]
         if fam not in used_fams:
@@ -420,6 +451,9 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             o = [renamed[x] for x in _order(st) if x in renamed]
             values = o + [v for v in states_used.values() if v not in o]
             finished = [renamed[x] for x in st["finished"] if x in renamed]
+            if watch is not None:                        # (the watch's end: their end, whatever else seemed to be)
+                values += [w for w in end_words if w not in values]
+                finished = list(end_words)
         if values:
             fields["state"] = {"values": values}
     for path, e, fname in attrs:
@@ -438,8 +472,79 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     return {"id": ident, "name": name, "yaml": text, "key": keyp[:arity], "families": used_fams,
             "kinds": [k for k, _ in kinds], "classes": order, "states": values or [], "state_field": sf,
             "fields": [f for f in fields if f not in key_fields], "variant": variant, "ended": bool(end_words),
+            "watch": watch is not None,
             "paths": {**{p: f for p, _, f in attrs if f in fields},
                       **{k: f for k, f in zip(classes[order[0]]["key"][:arity], key_fields)}}}
+
+
+WATCH = True                # a watch's word for its objects' end drafted as their end before any is seen (``_watch_kinds``)
+
+
+def _disjoint(a: list[str], b: list[str]) -> bool:
+    """Two kinds' when:s can never both hold: one says a field is a value the other says it is not."""
+    eq = {}
+    for x in a:
+        m = re.fullmatch(r"(.+?) == (.+)", x)
+        if m:
+            eq[m.group(1)] = m.group(2)
+    for x in b:
+        m = re.fullmatch(r"(.+?) == (.+)", x)
+        if m and m.group(1) in eq and eq[m.group(1)] != m.group(2):
+            return True
+        m = re.fullmatch(r"(.+?) not in \[(.*)\]", x)
+        if m and m.group(1) in eq and eq[m.group(1)] in [y.strip() for y in m.group(2).split(",")]:
+            return True
+    return False
+
+
+def _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_fields, taken) -> dict | None:
+    """The end of a watch's objects (``p["watch"]``, ``infer.watch_of``) as a kind of event of its own, its word's
+    (an end state), the when: the objects' own kinds of the watch share and the word; and what their making's kinds
+    say (``make``: its condition; ``makes``: the kinds holding it). None when it cannot be said, or would take another
+    of the projection's kinds' events."""
+    w = p.get("watch")
+    if not w:
+        return None
+    wexpr = expr_of(w["path"])
+    if wexpr is None or "each(" in wexpr:
+        return None
+    mine = [c for c in order if c in own and classes[c].get("via") != "reference"
+            and (cls_rows.get(c) or {}).get(w["path"], 0) >= 0.5 and len(classes[c]["key"]) >= arity]
+    if not mine:
+        return None
+    conds = [_conditions(c, all_classes, frozenset(p["attributes"])) for c in mine]
+    if any(x is None for x in conds):
+        return None
+    end_c = f"{wexpr} == {lit(w['delete'])}"
+    verbs = {f"{wexpr} == {lit(v)}" for v in w.get("seen") or ()} | {end_c}
+    common = [x for x in conds[0] if all(x in c_ for c_ in conds[1:]) and x not in verbs
+              and not x.startswith(f"{wexpr} not in ")]
+    for c in order:                       # (the projection's other kinds of the same stream: never taken from them)
+        if c in mine:
+            continue
+        other = _conditions(c, all_classes, frozenset(p["attributes"]))
+        if other is None or not _disjoint(common, other):
+            return None
+    kexpr = [expr_of(k) for k in classes[mine[0]]["key"][:arity]]
+    if any(x is None or "each(" in x for x in kexpr):
+        return None
+    end = slug(w["delete"]) or "ended"
+    kn, i = end, 2
+    while kn in taken:
+        kn, i = f"{end}-{i}", i + 1
+    taken.add(kn)
+    entry = {"when": " and ".join(common + [end_c])}
+    for f_, x in zip(key_fields, kexpr):
+        entry[f_] = x
+    entry["state"] = f"set({lit(end)})"
+    fams = []
+    for c in mine:
+        fam = inf.LABELS.get(c, (c, ()))[0]
+        if fam not in fams:
+            fams.append(fam)
+    return {"kinds": [(kn, entry)], "classes": set(mine), "said": {end_c}, "end": end, "families": fams,
+            "make": f"{wexpr} == {lit(w['create'])}", "make_word": slug(w["create"]) or "made",
+            "makes": set(w.get("makes") or ()) & set(mine)}
 
 
 # the cardinality step 4 measured of a link, where its test counted it (else left to the item index's count of its

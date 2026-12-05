@@ -733,6 +733,9 @@ def setpoint_paths(rec: Record, handed: dict) -> dict:
 OWNED = 0.5            # a flow whose moves, this share of them or more, come within a pass of a record naming the same
                        # object (by the words both carry), is that controller's valve: the objects it makes and ends
 OWNED_KIND = 0.8       # ... and its moves this share of their kind of event or more (a pod's ADDED: each one a pod made)
+FOLDED = True          # the judge reads an owned valve's moves by folding its projection (loopjudge._folded_moves), so a
+                       # flow whose moves are a few of their kinds' events (each object's first: a pod made by a change
+                       # its making was recorded after) is a valve too (off: OWNED_KIND, the judge reading its kinds)
 OWNED_EARLY = 5.0      # (s) ... a move stamped this much before the record at most (the watch stamps the ReplicaSet's
                        # status after the pods it made)
 
@@ -772,7 +775,7 @@ def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: 
             continue
         if x.get("from") is not None and x.get("to") is not None:
             continue                     # (it moves objects between states: not one that makes or ends them)
-        if any(n < OWNED_KIND * len(rec.by_fam.get(f, ())) for f, n in (x.get("fams") or {}).items()):
+        if not FOLDED and any(n < OWNED_KIND * len(rec.by_fam.get(f, ())) for f, n in (x.get("fams") or {}).items()):
             continue                     # (its moves are a few of their kind's events: its kind of event is no record
             #                               of what it made, and the judge reads a valve by its kinds of event)
         rp = next((p for p in rec.projections if p["name"] == x["projection"]), None)
@@ -813,7 +816,7 @@ def owned_valves(rec: Record, fam: tuple, key: str, flows: dict, taken: set, P: 
     kb0 = next(iter(got.values()))
     for fn, x in flows.items():
         if (fn not in got and fn not in taken and x.get("projection") == top and x.get("to") is None
-                and x.get("from") in made and all(n >= OWNED_KIND * len(rec.by_fam.get(f, ()))
+                and x.get("from") in made and all(FOLDED or n >= OWNED_KIND * len(rec.by_fam.get(f, ()))
                                                   for f, n in (x.get("fams") or {}).items())):
             got[fn] = kb0
     return got

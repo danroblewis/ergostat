@@ -179,6 +179,9 @@ def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = 
             out.append({"name": name, "members": {}, "kinds": took})
             continue
         members: dict = {}
+        # (an event of a kind that says no state is a change of its object, no step of its life (a watch's MODIFIED):
+        #  left out of its states, so that a lifecycle of a making and an end is not read as an attribute log)
+        still = {k.name for k in kind.kinds if "state" not in k.fields}
         for k, es in by_key.items():
             it = items.get(k)
             moved = {m.get("event"): m.get("to") for m in (it.moves if it is not None else [])}
@@ -186,7 +189,8 @@ def projections(spec, evs: list[dict], every: bool = False, kept: dict | None = 
             for e in es:
                 if e["id"] in moved:
                     state = moved[e["id"]]
-                members.setdefault(e["id"], {})[str(k)] = state
+                members.setdefault(e["id"], {})[str(k)] = None if took.get(e["id"]) in still and \
+                    e["id"] not in moved else state
         out.append({"name": name, "members": members, "kinds": took})
     if kept is not None:
         for k in [k for k in kept if k not in every_projection(spec) and not k.startswith(" ")]:
@@ -718,6 +722,16 @@ def decisions(m: dict, lp: dict, free: bool = False) -> list[tuple[float, float,
     return kept if free and len(kept) >= CAPPED_LEAST else out
 
 
+def _moved(x: dict) -> dict:
+    """What an owned valve moves, for the judge to read by folding its projection (``loopjudge._folded_moves``): its
+    projection, the state it moves objects from (None: it makes them) and into (None: it ends them; ``sink``: the
+    state they end in, when one), and the families its events come from."""
+    proj = x.get("projection")
+    st = (lambda n: n.split(":", 1)[1] if n and str(n).startswith(f"{proj}:") else None)
+    return {"projection": proj, "from": st(x.get("from")), "to": st(x.get("to")), "sink": x.get("sink"),
+            "families": sorted({tuple(list(k)[:2]) for k in (x.get("fams") or {})})}
+
+
 def owned_decisions(m: dict, lp: dict) -> list[tuple[float, float, float]]:
     """Each decision of a controller whose decisions are the objects it makes and ends (``loops.owned_passes``: a
     ReplicaSet's pods, a pass of them one decision), ``(time, its error then, its signed action)``: the setpoint the
@@ -741,6 +755,20 @@ def fit_line(pts: list[tuple[float, float, float]]) -> tuple[float, float] | Non
         return None
     b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     return my - b * mx, b
+
+
+def robust_line(pts: list[tuple[float, float, float]]) -> tuple[float, float] | None:
+    """The line a controller's passes follow, Theil and Sen's: the median of the slopes between each two of them, and
+    the median of what is left: a few passes whose setpoint was recorded after them (a ReplicaSet's pods made before
+    its record says the new replicas, read as made at an error of 0) do not pull it, as they pull the least squares
+    line (``fit_line``) off its intercept, so that the judge holding it out finds no skill in a line it would pass."""
+    xs, ys = [p[1] for p in pts], [p[2] for p in pts]
+    if len(xs) < 8 or len(set(xs)) < 2:
+        return None
+    sl = sorted((ys[j] - ys[i]) / (xs[j] - xs[i]) for i in range(len(xs)) for j in range(i + 1, len(xs))
+                if xs[j] != xs[i])
+    b = statistics.median(sl)
+    return statistics.median(y - b * x for x, y in zip(xs, ys)), b
 
 
 def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
@@ -853,7 +881,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         owned = (lp.get("owned") or {}) if not inner else {}
         pts = decisions(m, lp, free=True) if not inner and not owned else []
         if owned:
-            fit = fit_line([q for q in owned_decisions(m, lp) if q[0] <= rec.cut])
+            fit = robust_line([q for q in owned_decisions(m, lp) if q[0] <= rec.cut])
             if fit is None:
                 d["unexpressed"] = "its decisions (the objects it makes and ends) do not move with the level yet"
                 out.append(d)
@@ -926,7 +954,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                         **({"owned": {"key": owned["key"], "setpoint": owned["setpoint"], "early": owned["early"], "on": "error",
                                       "gap": owned.get("gap"),
                                       "most": owned["most"],
-                                      "valves": [[list(k), owned["signs"].get(v, signs[v]), owned["names"][v]] for v in vs_ok
+                                      "valves": [[list(k), owned["signs"].get(v, signs[v]), owned["names"][v],
+                                                  _moved(m["flows"][v])] for v in vs_ok
                                                  if v in owned["names"] for k in (m["flows"][v].get("fams") or {})]}}
                            if owned else {}),
                         **({"field": decided_field(m, lp)} if decided_field(m, lp) else {}),

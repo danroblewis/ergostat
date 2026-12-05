@@ -374,7 +374,7 @@ def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, al
         why = "its key cannot be said in the expression language"
     ident = d["id"] if d else hid("p", n, sorted(pj["classes"]))
     name = d["name"] if d else "unkeyed"
-    variants, state_path, ended = {}, None, False
+    variants, state_path, ended, watch = {}, None, False, False
     for v in ("full", "kinds", "nostate", "main"):
         x = dr.candidate(pj, rows, pres, allc, v)
         if x is not None:
@@ -382,13 +382,14 @@ def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, al
             if v == "full":
                 state_path = x.get("state_field")
                 ended = bool(x.get("ended"))
+                watch = bool(x.get("watch"))
     # (a candidate turned away keeps its families too: what it was turned away as is said of them, ``verdicts``)
     fams = [list(inf.FAM_ST.get(f, (None, f))) for f in (d["families"] if d else
                                                          sorted({inf.LABELS.get(c, (c, ()))[0] for c in pj["classes"]}))]
     return ident, {"id": ident, "name": name, "why": why, "variants": variants, "key": d["key"] if d else [],
                    "families": fams, "kinds": d["kinds"] if d else [], "states": d["states"] if d else [],
                    "fields": d["fields"] if d else [], "items": pj["items"], "events": len(target),
-                   "state_path": state_path, "ended": ended,
+                   "state_path": state_path, "ended": ended, "watch": watch,
                    "target": sorted(target)[:5000], "classes": sorted(pj["classes"])[:20],
                    "group": pj["_group"],
                    "keys": sorted({str(k[0]) if inf.SEP2 in str(k[0]) else str(k[0]).split(inf.SEP, 1)[-1]
@@ -757,7 +758,7 @@ def draft_candidates(p, path=None) -> dict:
             put(p, CANDIDATE, iid, state, {**info, "yaml": next(iter(d["variants"].values()), None)})
         cands[ident] = {**info, "id": ident, "item": iid, "state": state, "variants": d["variants"],
                         "target": d["target"], "families": d["families"], "tries": 0,
-                        "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"), "ended": d.get("ended"),
+                        "keys": d.get("keys") or [], "group": d.get("group"), "state_path": d.get("state_path"), "ended": d.get("ended"), "watch": d.get("watch"),
                         "classes": d.get("classes"), **info_r,
                         "was_written": bool(old and old.get("was_written")) and not info_r}
     for ident, x in cands.items():                          # what the newest search no longer finds: retired
@@ -826,6 +827,10 @@ def _validate_one(p, x: dict, evs: list[dict], fitness: float) -> tuple[str, dic
         #  state and DELETED their end, 0.6 bits over 65 pods behind their own kinds of event as their states)
         if x.get("ended") and "full" in lengths and v != "full" and \
                 lengths["full"] <= lengths[v] + max(1, kept["full"]["score"].get("objects") or 0) * TIE_BITS:
+            v = "full"
+        # (a watch of objects' lifecycle, its end said from its verbs before any object has ended (infer.watch_of):
+        #  kept whenever it holds, since no sample before the first end can show what the end is worth)
+        if x.get("watch") and "full" in lengths and v != "full":
             v = "full"
         lengths[None] = next(iter(kept.values()))["score"]["raw"]     # (the null: its events left unexplained)
         post = sc.posterior(lengths)

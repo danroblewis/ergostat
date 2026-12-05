@@ -445,3 +445,54 @@ def test_a_controller_whose_decisions_are_the_objects_it_makes_and_ends_is_fitte
     assert lp["evidence"]["r2"] >= 0.9
     rows = loops.owned_rows(m["record"], ("k8s", "rs"), lp["owned"], m["flows"], train_only=False)
     assert rows and all(abs(e - y) < 1e-9 for _t, e, y in rows), rows[:5]
+
+
+def test_an_owned_controllers_line_is_not_pulled_by_passes_whose_setpoint_came_late():
+    """The line a controller that makes and ends objects follows (``dyndraft.robust_line``): its passes act on the
+    error (a + b·error with a 0, b 1), and a few passes made before the record saying their new setpoint (read as made
+    at an error of 0) do not pull it off, as they pull the least squares line's intercept."""
+    from ergostat.numbers import dyndraft as dd
+    pts = [(0.0, float(e), float(e)) for e in (2, 1, 1, 4, 3, 3, 7, 12, -3, -4, -2, -5, -4, -1, -2, -1)]
+    pts += [(0.0, 0.0, 5.0), (0.0, 0.0, 8.0)]
+    a, b = dd.robust_line(pts)
+    assert abs(a) < 1e-9 and abs(b - 1.0) < 1e-9, (a, b)
+    a2, b2 = dd.fit_line(pts)
+    assert a2 > 0.5                                  # (the least squares line, pulled off)
+    assert dd.robust_line(pts[:5]) is None
+
+
+def test_the_judge_reads_an_owned_valves_moves_by_folding_its_projection(tmp_path):
+    """A valve that makes objects, its moves each object's first event whatever its kind (a change recorded before
+    the making it followed): the judge folds the valve's projection and reads its moves (``loopjudge._folded_moves``),
+    not every event of the kinds the moves were made by."""
+    from ergostat import model as mdl
+    from ergostat.numbers import loopjudge as lj
+    (tmp_path / "ergostat.yaml").write_text(
+        "name: t\nprojections:\n  pod:\n    query: source == 'k8s'\n    key: name\n"
+        "    fields: {name: null, app: null, state: {values: [live, deleted]}}\n    events:\n"
+        "      deleted: {when: \"data.type == 'DELETED'\", name: data.name, state: \"set('deleted')\"}\n"
+        "      added: {when: \"data.type == 'ADDED'\", name: data.name, app: data.app, state: \"set('live')\"}\n"
+        "      changed: {when: \"data.type == 'MODIFIED'\", name: data.name}\n")
+    spec = mdl.load(tmp_path).spec
+    evs, n = [], 0
+    for i in range(6):
+        t = 100.0 * i
+        order = ["MODIFIED", "ADDED"] if i % 2 else ["ADDED", "MODIFIED"]    # (half overtaken by a change)
+        for k, typ in enumerate(order + ["MODIFIED", "MODIFIED", "DELETED"]):
+            n += 1
+            evs.append({"id": f"e{n}", "seq": n, "time": t + k, "source": "k8s", "type": "k8s.watch",
+                        "data": {"type": typ, "name": f"p{i}", "app": "web"}})
+
+    class Events:
+        def query(self, n=None, source=None, type=None, since=None, until=None):
+            return [e for e in evs if e["source"] == source and e["type"] == type and e["time"] <= until]
+
+    class P:
+        events = Events()
+    made = lj._folded_moves(P(), spec, {"projection": "pod", "from": None, "to": "live",
+                                        "families": [["k8s", "k8s.watch"]]}, 1e9)
+    ended = lj._folded_moves(P(), spec, {"projection": "pod", "from": "live", "to": None, "sink": "deleted",
+                                         "families": [["k8s", "k8s.watch"]]}, 1e9)
+    assert len(made) == 6 and len(ended) == 6, (made, ended)
+    assert all(d["name"] for _t, d in made)
+    assert lj._folded_moves(P(), spec, {"projection": "nope", "families": []}, 1e9) is None

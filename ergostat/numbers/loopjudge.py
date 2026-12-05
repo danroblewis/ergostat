@@ -161,7 +161,20 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
     for v in held.values():
         v.sort()
     moves: dict = {}
-    for f, sign, kb in ow.get("valves") or []:
+    done: set = set()
+    for f, sign, kb, *rest in ow.get("valves") or []:
+        flow = rest[0] if rest and isinstance(rest[0], dict) else None
+        got = _folded_moves(p, spec, flow, until) if flow else None
+        if got is not None:                          # (its moves as its projection folds them: each object's own)
+            k_ = (str(flow), str(kb))
+            if k_ in done:
+                continue                             # (one flow of several kinds of event: read once)
+            done.add(k_)
+            for t, data in got:
+                nm = _text(data, str(kb))
+                if nm in held:
+                    moves.setdefault(nm, []).append((t, float(sign)))
+            continue
         for e in records(p, spec, list(f), 0.0, until, n=MOST * 4):
             nm = _text(e.get("data"), str(kb))
             if nm in held:
@@ -204,6 +217,38 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
     skill = 1 - sse / sst if sst > 0 else None
     return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
             "fitted_slope": round(b, 4), "capped": 0, "why": None, "on": "error, object by object"}
+
+
+def _folded_moves(p, spec, flow: dict, until: float) -> list[tuple[float, dict]] | None:
+    """An owned valve's moves read by folding its projection over its families' events up to ``until``: ``[(time,
+    the data of the event that moved the object)]``, the moves out of ``from`` (None: an object made) into ``to``
+    (None: an end, ``sink`` when said); None when the projection is not in the model (its kinds of event are read
+    instead). A move is its object's own, whatever kind of event made it: a pod made by the change that overtook its
+    ADDED in the record is still one pod made."""
+    from ..spec import workbench as wb
+    kind = (spec.items or {}).get(str(flow.get("projection")))
+    if kind is None:
+        return None
+    evs = []
+    for fam in flow.get("families") or []:
+        evs += p.events.query(n=MOST * 20, source=fam[0], type=fam[1], since=0.0, until=until) or []
+    evs.sort(key=lambda e: (float(e["time"]), e.get("seq") or 0))
+    try:
+        items, *_ = wb.fold_all(kind, evs, history=False)
+    except Exception:                                # noqa: BLE001  (a projection that cannot fold: its kinds read)
+        return None
+    data = {e["id"]: e.get("data") for e in evs}
+    a, b, sink = flow.get("from"), flow.get("to"), flow.get("sink")
+    out = []
+    for it in items.values():
+        for m in it.moves:
+            fr, to = m.get("from"), m.get("to")
+            if fr != a or fr == to:
+                continue
+            if (b is not None and to != b) or (b is None and (to is None or (sink and to != sink))):
+                continue
+            out.append((float(m.get("time") or 0.0), data.get(m.get("event")) or {}))
+    return out
 
 
 def _path(data, path: str) -> float | None:

@@ -1540,13 +1540,14 @@ def _pods(n: int = 60, seed: int = 5) -> list[dict]:
     return evs
 
 
-def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(tmp_path):
-    """aws-sim's pods: the state a pod's own watch events say (its phase), never another kind's naming it (the
-    kubelet's Events about it leave it as it was), and the DELETED event its end, though its phase still says
-    Running: drafted so, the running pods are counted, the deleted ones gone (as the phase alone, a deleted pod
-    stays Running for ever)."""
+def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(tmp_path, monkeypatch):
+    """aws-sim's pods, with the watch's verbs not drafted as their lifecycle (``draft.WATCH`` off): the state a pod's
+    own watch events say (its phase), never another kind's naming it (the kubelet's Events about it leave it as it
+    was), and the DELETED event its end, though its phase still says Running: drafted so, the running pods are
+    counted, the deleted ones gone (as the phase alone, a deleted pod stays Running for ever)."""
     from ergostat.numbers.projinfer import draft as dr
     from ergostat.spec import workbench as wb
+    monkeypatch.setattr(dr, "WATCH", False)
     evs = _pods()
     rows = [flat.flatten(e) for e in evs]
     times = [e["time"] for e in evs]
@@ -1574,3 +1575,74 @@ def test_a_watched_objects_state_is_its_own_lifecycle_and_its_deletion_its_end(t
     true = len({e["data"]["object"]["metadata"]["name"] for e in half if e["data"]["object"]["kind"] == "Pod"}) - \
         sum(1 for e in half if e["data"]["type"] == "DELETED")
     assert live == true
+
+
+def _watched(evs: list[dict], tmp_path, name: str = "pod"):
+    """The projection drafted of the pods' watch events in ``evs`` (and the kubelet's Events naming them), compiled."""
+    from ergostat.numbers.projinfer import draft as dr
+    rows = [flat.flatten(e) for e in evs]
+    res = inf.infer([e["time"] for e in evs], rows)
+    (pj,) = [p for p in res["projections"] if any("Pod" in c for c in p["classes"])]
+    d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
+    (tmp_path / "ergostat.yaml").write_text(f"name: t\nprojections:\n  {name}:\n" + textwrap.indent(d["yaml"], "    "))
+    return pj, d, yaml.safe_load(d["yaml"]), mdl.load(tmp_path).spec.items[name]
+
+
+def test_a_watch_of_objects_is_their_lifecycle_its_end_said_before_any_has_ended(tmp_path):
+    """A watch of objects (a word on each of their own events saying the change: ADDED, MODIFIED, DELETED) is drafted
+    as their lifecycle from their first listing, keyed by name: their end the watch's word for it, a kind of event of
+    its own and an end state, said before the sample holds any (a stream saying ADDED says DELETED); their making a
+    kind of its own, in the state their kind of event gives them; so the record after it ends them, and the live ones
+    are counted as they come and go."""
+    from ergostat.spec import workbench as wb
+    evs = _pods()
+    early = [e for e in evs if e["data"]["type"] != "DELETED" and e["time"] <= evs[0]["time"] + 400]
+    assert len({e["data"]["object"]["metadata"]["name"] for e in early if e["data"]["object"]["kind"] == "Pod"}) >= 8
+    for sample in (early, evs):                            # (from the first minutes, and with deletions in it)
+        pj, d, body, kind = _watched(sample, tmp_path)
+        assert pj["watch"]["create"] == "ADDED" and pj["watch"]["delete"] == "DELETED", pj["watch"]
+        assert d["watch"] and d["ended"] and body["key"] == "metadata_name"
+        assert body["fields"]["state"]["values"][-1] == "deleted", body["fields"]["state"]
+        ev = body["events"]
+        first = next(iter(ev))
+        assert first == "deleted" and ev[first]["when"].endswith("data.type == 'DELETED'"), ev
+        assert ev[first]["state"] == "set('deleted')"
+        made = [k for k, x in ev.items() if x["when"].endswith("data.type == 'ADDED'")]
+        assert made and all("state" in ev[k] for k in made), ev
+        assert all("state" not in x for x in ev.values() if "'Event'" in x["when"]), ev    # (the kubelet's)
+        items, *_ = wb.fold_all(kind, evs)                 # (the whole record)
+        assert {it.state for it in items.values()} == {"deleted"}
+        half = [e for e in evs if e["time"] <= evs[len(evs) // 2]["time"]]
+        items, *_ = wb.fold_all(kind, half)
+        true = len({e["data"]["object"]["metadata"]["name"] for e in half if e["data"]["object"]["kind"] == "Pod"}) \
+            - sum(1 for e in half if e["data"]["type"] == "DELETED")
+        assert sum(1 for it in items.values() if it.state not in (None, "deleted")) == true
+    assert "DELETED" not in _watched(early, tmp_path)[0]["watch"]["seen"]
+
+
+def test_a_watch_is_known_by_its_words_whatever_their_case_and_no_other_field_is_one():
+    """The words of a change in any case and tense (created, updated: an audit log's; insert: a change feed's) are a
+    watch, its end the word such a stream would say; a status of other words (open, closed) is none, nor a word of
+    making that comes late in its objects' lives."""
+    def stream(words, n=12):
+        evs, t = [], 1.7e9
+        for i in range(n):
+            for k, w in enumerate(words):
+                evs.append({"time": t + i * 30 + k * 5, "source": "audit", "type": "audit.change",
+                            "data": {"action": w, "doc": {"id": f"doc-{i}", "owner": f"o{i % 3}"}}})
+        evs.sort(key=lambda e: e["time"])
+        for k, e in enumerate(evs):
+            e["id"] = f"e{k}"
+        return evs
+
+    def watch(evs):
+        rows = [flat.flatten(e) for e in evs]
+        res = inf.infer([e["time"] for e in evs], rows)
+        return [p.get("watch") for p in res["projections"]]
+
+    assert inf.verb_like("created", "delete") == "deleted" and inf.verb_like("insert", "delete") == "delete"
+    assert inf.verb_like("Added", "update") == "Modified" and inf.verb_like("ADDED", "delete") == "DELETED"
+    (w,) = [x for x in watch(stream(["created", "updated", "updated"])) if x]
+    assert (w["path"], w["create"], w["update"], w["delete"]) == ("data.action", "created", "updated", "deleted"), w
+    assert not any(watch(stream(["open", "updated", "closed"])))
+    assert not any(watch(stream(["updated", "updated", "created"])))
