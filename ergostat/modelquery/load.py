@@ -78,13 +78,14 @@ def table(a) -> dict:
     from .graph import graph_of
     g = graph_of(a.model)
     for name, ns in groups(spec).items():
-        busies, waits, costs, rungs = [], [], [], []
+        busies, waits, costs, rungs, daemons = [], [], [], [], 0
         for n in ns:
             node = g.nodes.get(f"block.{n}")
             if node is None:
                 continue
             col = _collects(a, node)
             bz = None if col else busy(a, n)
+            daemons += 1 if col else 0
             w = waiting(a, spec.blocks[n])
             out["blocks"][n] = {"busy": bz, "waiting": w}
             busies.append(bz or 0.0)
@@ -99,7 +100,7 @@ def table(a) -> dict:
         kind = (decl.kind if decl is not None and decl.kind else None) or next((r for r in rungs if r), None)
         out["agents"][name] = {"blocks": list(ns), "declared": decl is not None, "kind": kind, "at once": at_once,
                                "busy": sum(busies) / max(1, at_once), "waiting": sum(waits) if waits else None,
-                               "cost": sum(costs) if costs else None,
+                               "cost": sum(costs) if costs else None, "daemons only": bool(ns) and daemons == len(ns),
                                "model": getattr(decl, "model", None) if decl is not None else None}
     held = [(x["busy"], n) for n, x in out["agents"].items() if (x["waiting"] or 0) > 0 and x["busy"] >= BUSY]
     top = max(held)[1] if held else None
@@ -121,8 +122,9 @@ def says(name: str, x: dict) -> str:
         who += f" ({x['model']})"
     k = len(x["blocks"])
     parts = [f"{who} filling {k} block{'s' if k != 1 else ''}" if x.get("declared") else f"{who} of its own",
-             f"{x['at once']} at a time" if x["at once"] > 1 else "one at a time"]
-    load = [f"busy {round(100 * x['busy'])}% of the window"]
+             f"{x['at once']} at a time" if x["at once"] > 1 else "one at a time"][:1 if x.get("daemons only") else 2]
+    load = (["its daemon collects"] if x.get("daemons only")       # (a collector: no runs to be busy with)
+            else [f"busy {round(100 * x['busy'])}% of the window"])
     if x.get("waiting") is not None:
         load.append(f"{x['waiting']} waiting")
     if x.get("cost"):
