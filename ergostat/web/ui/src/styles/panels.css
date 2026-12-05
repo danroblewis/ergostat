@@ -374,3 +374,4 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .spark-name { overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 .spark-last { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table-narrow { margin: var(--sp-0) 0 0; }
+.panel:has(.panel-table > [data-fit=tiny]) .table-controls { display: none; }   /* a table drawn as its count: no search or pages */

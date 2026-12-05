@@ -548,6 +548,26 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
     pg.close()
 
 
+
+def test_a_panel_draws_itself_by_its_width(browser, declared):
+    """Design Bible 5.7 (owner, 2026-12-05): narrow, a time chart is a sparkline a series with its last value and a
+    table its key columns (tiny: its count); wide again, each is drawn whole."""
+    _, url = declared
+    pg = opened(browser, url + "/ops")
+    pg.set_viewport_size({"width": 400, "height": 900})
+    states = pg.locator(".panel-kind-time-chart[aria-label='Ticket states']")
+    states.locator(".spark-rows[data-fit=narrow] .spark-row").first.wait_for(timeout=WAIT)
+    assert states.locator(".time-chart").count() == 0
+    tickets = pg.locator(".panel-kind-table[aria-label='Open tickets']")     # (its key columns, or tiny: its count)
+    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)
+    assert "when wider" in tickets.locator("[data-fit]").first.inner_text() or \
+        tickets.locator("[data-fit=tiny] .panel-stat-num").inner_text() == "3"
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    states.locator(".time-chart").first.wait_for(timeout=WAIT)
+    assert states.locator(".spark-rows").count() == 0 and tickets.locator("[data-fit=narrow]").count() == 0
+    assert settled(pg) == []
+    pg.close()
+
 MODEL_DIAGRAMS = """
 dashboards:
   pics:
