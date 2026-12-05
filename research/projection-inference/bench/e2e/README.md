@@ -481,3 +481,102 @@ Causes, and what blocks aws now:
 - **The CPU**: 846 to 1062 s a simulated hour (12 to 15 projections) against 1086 (15): it follows how many pod
   versions the run's trajectory writes, not the cleanup's retire, which never fired on aws-sim (the new `pod` has no
   stocks of its own, so `pod-ip`'s parts cannot move to it).
+
+## After (2026-12-04, round 7, the host, replays)
+
+Before is github main at 3412ab2ca (round 6's code, `base`). After is this round's code, measured on snapshots of it:
+`P`, the period read from a controller's passes and used for its fit too; `L`, `P` with a written projection of one
+state drafted again with its lifecycle (modelling2); `N`, what was pushed: the passes' period said (the loop's period
+and the half period in its lag) while its decisions are fitted as before. Each run had its own home and
+VictoriaMetrics, AI off, from a worktree of the snapshot, five or six at once on the host (so the wall times are
+longer than round 6's). aws-sim's batch recording, the workqueue's 20 simulated hours, the farm's 60 minutes.
+
+| run | case | code | stocks R | flows R | loops R | t loop prop / wr | wall | cpu s/sim h | pass |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| aws-base | aws | main | - | - | 0/9 (proposed at 95 on pod-ip-target, "lag 4s, every 1s"; one decision held out by 120) | 95 / - | 2152 s | 1115 | fail |
+| aws-P1 | aws | P | - | - | 0/9 (proposed at 85 on instance-pending, sign +1) | 85 / - | 2075 s | 1070 | fail |
+| aws-L1 | aws | L | - | - | 0/9 (proposed at 88 on pod-ip-pod; the redraft never fired) | 88 / - | 2033 s | 1051 | fail |
+| aws-N1 | aws | N | - | - | 0/9 (proposed at 96 on pod-ip-target, as round 6; one decision held out by 120) | 96 / - | 2134 s | 1104 | fail |
+| aws-E240 | aws | main (round 6), 240 minutes | - | - | 1/9 (matched by type to asg-replacement, "every 1s", no lag said) | 95 / 177.5 | 4058 s | 1045 | fail |
+| aws-P240 | aws | P, 240 minutes | - | - | 0/9 (proposed at 88 on pod-ip-pod, lag 745 s: no verdict in 150 minutes) | 88 / - | 4742 s | 1228 | fail |
+| aws-N240 | aws | N, 240 minutes | - | - | 0/9 (an extra structure pass at 36.98 minutes, before any loop is found, and the run went its own way: the loop proposed only at 132 on pod-ip-target, "lag 31s, every 55s", no verdict by 240) | 132 / - | 4460 s | 1148 | fail |
+| wq-E1, E2 | dyn-workqueue | main (round 6) | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1041 s | 52.6 | PASS |
+| wq-P1 | dyn-workqueue | P | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1077 s | 53.7 | PASS |
+| wq-N1 | dyn-workqueue | N | 5/5 | 7/8 | 1/1 (lag x1.61) | 759 / 931 | 1071 s | 53.7 | PASS |
+| farm-E1 | farm | main (round 6) | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39.1 | 91 s | 105 | PASS |
+| farm-P1 | farm | P | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39.1 | 100 s | 102 | PASS |
+| farm-N1 | farm | N | 2/2 | 3/5 | 1/1 (setpoint 0 off, lag x1) | 17 / 39.1 | 90 s | 94 | PASS |
+
+No regression on the other benches (P, L and N alike): dynbench (dyn-tuning) line for line the same; the search on
+dyn-tuning the same scores (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50, cascades 3/6, bits 7783);
+modelling2 on tuning the same (key 0.82, ev F1 0.95, states 0.65, finish 0.53).
+
+What changed (N):
+
+- **A controller's period read from its passes** (`dyninfer/loops.passes`, `period(by_passes=True)`). aws-sim's
+  ReplicaSet controller moves two ReplicaSets a pass, seconds apart, about once a minute while the HPA rescales, at two
+  phases of the minute (right after the HPA's pass and on its own tick), so no one phase holds and the period fell back
+  to the records' shortest recurring gap: 1 to 2 s ("every 1s", its lag's half period 0.5 s). The records are grouped
+  into passes at the first break in their sorted gaps (a gap four times the one below it, gaps under a second counted
+  as one), and the period is read from the gaps between passes: 55 to 65 s on the recording at every cut from 40 to
+  240 minutes (the truth: 60). A controller writing one record a pass has no such break and keeps its period.
+- **Said, not fitted at.** `P` fitted the decisions at that period too (a pass's records one decision): the sensor the
+  ReplicaSet loop was proposed on moved from run to run (instance-pending, sign +1, at 85; pod-ip-pod with a 745 s
+  sensor lag at 88), and in the 240-minute run the judge never passed it (0/9 where round 6 had 1/9). So the period
+  that fits the decisions is as before (each record a decision), and the passes' period is what the loop says, its
+  `period_s` and the half period in its lag: the fits, the bits and the judge's held-out test are unchanged (the
+  judge's window is its own, `window_s`). `N` follows round 6's trajectory: the ReplicaSet loop found at 96 on
+  pod-ip-target (R² 0.4479, sign -1, the setpoint handed by the Deployments), now "lag 31s, every 55s" where it said
+  "lag 4s, every 1s".
+- Tried and left out: **a projection written with one state drafted again with its lifecycle** (`modelling2`: a
+  written candidate with one state and no state field nor end, `thin_states`; a draft keyed alike with a state field
+  its objects end by, `lifecycle_of`, as its redraft, a new version beside it). Offline on round 6's end state the
+  draft is there (`pod`, Pending, Running, deleted, keyed by name) and taken as `pod`'s redraft, but in the replay it
+  never fires: by the time the sample holds both phases, `pod-5` (the search's split of `pod`, keyed by name on every
+  `k8s.watch`, healed at 48.5) takes the pods' events with the same key, so the draft is its duplicate; and `pod` is
+  marked drifting at 66, so no longer written with one state. No measured effect, so not pushed (kept beside the
+  round's notes).
+
+Why aws stays 0/9 at 120 minutes, and what blocks it:
+
+- **The ReplicaSet loop cannot be written by 120 minutes on this recording.** The judge passes a loop on 12 of its
+  controller's decisions held out after it is proposed. The ReplicaSet controller writes 39 records in the first 120
+  minutes, 30 of them between minutes 32 and 70 (the traffic spikes), then one more by 120 (at 110). Proposed at 95
+  (round 6 and `N`) or 85 to 88 (`P`), it has one decision held out by 120. It would have to be proposed by about minute 58,
+  with its setpoint and a live-pods sensor; at 48 to 63 it is found but follows `deployment-other` (the deployment
+  projection's catch-all state, `kind not in [Deployment, Pod, ReplicaSet]`, entered by the HPA's records each minute:
+  R² 0.95, sign +1, an echo of the HPA, not what it senses) with no setpoint (the Deployments' values are matched to it
+  from minute 64), and `pod-ip`'s stocks are written only at 73 (proposed at 1, 21, 41: each turned down while the
+  pods held still in its 10 minutes held out, its one new finding, `projection-enters-many-times`, dropping it at once
+  instead of waiting for record in which they move).
+- **The HPA** decides every minute (four records a minute, about 250 an hour), so it could be written within minutes of being
+  proposed, but its records are the deployment projection's `other` state (and the search's `pod-5` takes every
+  `k8s.watch`), so they are no controller's; and as a controller it is the outer loop of a cascade (its
+  desiredReplicas handed on as the Deployments' spec.replicas, the ReplicaSet loop's setpoint), which modelling3
+  always leaves for the owner: under `accept: all` it would not be written either.
+- **The 240-minute runs are not one trajectory.** aws-N1 follows round 6's (and this round's base) pass for pass to
+  minute 85 (the same passes over the same event counts; the loop found at 96, the base's at 95, on pod-ip-target
+  with the same fit);
+  aws-N240, the same code, took a structure pass at 36.98 minutes the others did not (a projection change timed
+  otherwise under the load), 11 minutes before any loop is found, and its model went another way from there (the loop
+  waiting at 95 for a part of the model, proposed at 132, no verdict by 240). Its 0/9 against round 6's 1/9 is that
+  run's way, not this change (which changes no fit, bit or verdict, only what the loop says); one more 240-minute run
+  of each would say how often each way is taken, not run this round (80 minutes each under this load).
+- **The bench's match, when it is written**: with "every 55s, lag 31s" the ReplicaSet loop agrees in period and lag
+  with both replicaset and hpa (both every 60 s), so it scores 3 against asg-replacement's 2 (round 6's "every 1s",
+  no lag, tied asg-replacement at 1 and lost by name); between replicaset and hpa ties still go by name (hpa).
+
+What's next:
+
+1. The loops' sensors: a stock of a projection that gets no stocks (`deployment-other`, the catch-all state, its
+   projection "1% of its objects ever leave their first state") is never a loop's sensor, nor waited for (at 74 and 80
+   the ReplicaSet loop waits for it, and it never comes); then the ReplicaSet loop would be proposed on pod-ip's
+   stocks at 74, not 95.
+2. A held-out window in which a stock change's stocks never move (pod-ip's at 1, 21 and 41) waits for record in which
+   they move whatever new finding it makes (`judge.decide`: `projection-enters-many-times` drops it at once now), so
+   pod-ip's stocks are written at about 50, not 73.
+3. The catch-all projections (`deployment`'s `other`, the search's `pod-5` on every `k8s.watch` keyed by name) keep the
+   HPA's records from being a controller and the pods' lifecycle redraft from being taken (its patch is kept with the
+   round's notes); the HPA as a controller is the outer loop of a cascade, the owner's to write, so the 120-minute
+   target for aws needs either the ReplicaSet loop proposed by about minute 58 (1 and 2) or a decision on outer loops
+   under `accept: all`.
