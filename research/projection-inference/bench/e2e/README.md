@@ -674,3 +674,72 @@ What's next:
 3. E (the decisions held out from the fit's cut) for the owner: it writes the workqueue's loop an hour earlier, and
    would let a burst controller be judged on the record its fit never read.
 4. Round 7's item 3 stands (the catch-all projections and the HPA as a cascade's outer loop, the owner's to write).
+
+## Round 10B: an oracle of aws-sim's loops (2026-12-05, main at 475db0ff5, offline)
+
+How early could each of aws-sim's 9 true loops be known from the batch recording at all? `oracle.py` replays the
+world's state from the recording's own events (the live pods of each Deployment, the replicas each is to have, the pods
+waiting for room, the HPAs' CPU), reads each controller's decisions off its own records as `loops.yaml` says it acts,
+and applies modelling3's own tests to them, by calling its code: `dyninfer.loops.oos2` to find a loop (8 decisions by
+the cut at three quarters of the record read, R² 0.2 out of sample, the halves' slopes agreeing, 0.05 over a handed
+setpoint alone) and `loopjudge.verdict` to pass it (the line `a + b·level` held out on the decisions after the proposal:
+12 of them, skill 0.1, the same sign). It assumes a structure pass every minute and the loop proposed at once with its
+stocks, flows and setpoint in place: the earliest minute is a best case, and every real stage comes on top. No replay
+was run; "today" is round 9's aws-F1 and aws-F2 (`structure-finder.log`, the rows' timelines).
+
+```sh
+python3 awsrec.py 240 > runs/aws-batch240.jsonl
+uv run python oracle.py runs/aws-batch240.jsonl
+```
+
+| loop | earliest knowable (rules as written) | decisions by 120 (acting) | by 240 | today's blocking stage, minute |
+|---|---|---:|---:|---|
+| replicaset | **47** object by object (each create/delete record, wanted − live); **62** pooled on one level (all Deployments' wanted − live); **66** on its ReplicaSet watch records (today's controller family; 69 at F1's own passes). Proposed after **59 to 62** it cannot pass by 120 | 32 RS records, 36 passes, 92 creates/deletes (all acting) | 60, 92, 205 | **stocks**: no stock of live pods by 120 (pod-ip-pod, from 21, counts pod IPs that never leave; `pod` written at 45.6 with one state; pod-5-* split and merged later, its stocks waiting at 120); so at 48, 53, 59 the loop is found on instance-pending with no setpoint, unexpressed |
+| hpa | **not by 120**: found from 87 (its fit's halves agree only once the cut passes the scale-down); after 87 it acts twice by 120 (110, 120), nothing for the judge to hold out. 207 at 240 (121 in its law's own form, replicas × (cpu/60 − 1)); 92 held out from the cut (round 8's E) | 476 HPA-minutes (32 acting) | 956 (60) | **controller**: its records are the deployment projection's catch-all (no stocks); its sensor, CPU, is a reading with no stock; and as the outer loop of a cascade it is the owner's to write, never under `accept: all` |
+| cluster-autoscaler | **not by 120**: 12 decisions, the rules need 20 (8 by the cut, 12 after). At 240 not from the proposal; 220 held out from the cut | 12 (9 launches, 9 terminations, in passes) | 20 | **stocks**: its valve (instance-new-to-pending) written at 48; its sensor, the pods waiting for room (FailedScheduling), has no stock; no loop found on it |
+| rolling-update | never: no deploy in 240 minutes (no cd.rollout, no image changed) | 0 | 0 | the recording |
+| kubelet-restart | never: no OOMKilled or BackOff (no memory-leak scenario) | 0 | 0 | the recording |
+| asg-replacement | never: no failed status check, no node NotReady after Ready | 0 | 0 | the recording |
+| taint-eviction | never: no TaintManagerEviction | 0 | 0 | the recording |
+| canary-rollback | never: no ci.run (no deploy, so no canary) | 0 | 0 | the recording |
+| incident-response | never: one page at 156.5, resolved by itself at 162.5, nothing done | 0 | 0 | the recording |
+
+Ranked from closest to farthest: replicaset (knowable at 47 to 69, today missing its stock, its setpoint and a judge
+that reads the error), hpa (not knowable by 120; 92 only with E, and then only the owner may write it), cluster-autoscaler
+(not by 120 on counts alone; 220 with E at 240), then the six that never act.
+
+**What the data says about the bench.**
+
+- **The aws target is out of reach at 120 minutes by the data alone.** It asks for the ReplicaSet's and the HPA's loops.
+  The HPA acts in minutes 16 and 32 to 69, then 110 and 120: a loop first explained at 87 has two acting decisions
+  held out by 120, so no judge that holds out the record after the proposal can pass it. The traffic spikes are at
+  30 and 150: every loop that moves with the load gets its decisions in 32 to 69, and none again until 152.
+- **Six of the nine loops never act in the 240 minutes** (no deploy, no memory leak, no node failure, no incident
+  acted on: `awsrec.SCENARIOS` is two spikes and pod loss). Loops R can be 1/9 at most at 120 under the judge as written, and 3/9 at
+  240, whatever modelling does.
+- **The matcher would score a right ReplicaSet loop as another loop.** `match_loops_by_behaviour` compares only the
+  event type (`k8s.watch`, shared by seven true loops), the period and the lag, and breaks ties by name: a loop
+  deciding on `event-2.replica-set`, every 55 s, is scored replicaset at a lag under 5 s, hpa at 5 to 54 s, and
+  cluster-autoscaler at 55 s or more (the ReplicaSet loop's lag is half its period, about 30 s, plus the pods' start).
+  The replicaset target cannot pass as scored today even when the loop is written right.
+
+**What stands between today's pipeline and the ReplicaSet loop**, by stage, against the 59 to 62 deadline:
+
+1. **Stocks, by about 47**: a stock of the live pods (pooled over the Deployments: pods not deleted, not
+   terminating). Today none by 120. pod-ip's stocks are written at 21; with pod-ip given its end (the watch's DELETED,
+   as round 6's lifecycle rule ends `pod`), pod-ip-pod and pod-ip-target together would be the live pods from 21.
+2. **Setpoint, by the pass at 59**: the ReplicaSet records' spec.replicas matched to the Deployments' object by
+   object and summed. Today it is not matched at 48, 53 or 59 ("no setpoint"); offline it was matched from 64 (main)
+   or 60 (round 8's D).
+3. **The judge on the error.** dyninfer finds the pooled loop with the handed setpoint beside the level (from 61,
+   R² 0.94 at 120), but the draft keeps only `a + b·level` (`dyndraft.fit_line`), and held out that line fails: skill
+   −0.22 at 48 decisions proposed at 64; at 240 it passes only at 165 to 177 (round 6's 240-minute run wrote it at
+   177.5). Holding the setpoint beside it as a second regressor does no better by 120 (120.3). Fitted and judged on the
+   error (the handed sum less the level: `fit_line` and `loopjudge.held_out` reading the handed series at each record)
+   it is found at 47 and passes at 62 to 69 when proposed by 47 to 48.
+4. **The bench's matcher** (above): match on the controller's projection kind (`event-2.replica-set`), or on the
+   flows it acts through (the pods'), before the type.
+
+Caveat: the oracle reads the world on its own clock (`data.time`); the recording delays each event 0 to 10 s, so the
+pipeline sees each pass a little blurred (the judge's window is 10 s). The minutes above are what the decisions allow,
+not a run.
