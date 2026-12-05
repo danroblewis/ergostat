@@ -378,6 +378,39 @@ def test_a_question_goes_to_the_inbox_and_the_item_comes_back_until_answered(tmp
         e.close()
 
 
+def test_the_same_question_is_one_about_the_same_item_or_the_same_words():
+    from ergostat.resident.inbox import same
+    assert same({"item": "change/1", "question": "Merge it?"}, {"item": "change/1", "question": "Shall I merge?"})
+    assert not same({"item": "change/1", "question": "Merge it?"}, {"item": "change/2", "question": "Merge it?"})
+    assert not same({"item": None, "question": "Merge it?"}, {"item": "change/1", "question": "Merge it?"})
+    assert same({"item": None, "question": "Hold  merges, today?"}, {"item": None, "question": "hold merges today"})
+    assert not same({"item": None, "question": "Hold merges?"}, {"item": None, "question": "Hold releases?"})
+
+
+def test_a_question_still_waiting_is_not_asked_again_on_its_scheduled_turns(tmp_path, fake):
+    """A question waiting in the Inbox is one entry however many of its turns ask it again: each repeat is linked to
+    the waiting one (the turn's ``asked_again``), and each turn is told which of its questions still wait."""
+    from ergostat.inbox import entries
+    fake.rules(sleep=0.1, rules={"change/1": {"ask": "Merge {item} although its suite is flaky?"}})
+    p = project(tmp_path)
+    y = tmp_path / "m" / "ergostat.yaml"
+    y.write_text(y.read_text().replace("    timeout: 2m\n", "    timeout: 2m\n    every: 1s\n"))
+    p = Project(mdl.load(tmp_path / "m"))
+    e = start(p)
+    try:
+        ready(p, "change/1")
+        turned = wait_for(lambda: (lambda t: t if len(t) >= 3 else None)(events(p, TURNED, item_of("integrator"))))
+        assert turned and len(turned) >= 3, "a first turn and two scheduled ones"
+        asked = [x for x in entries.entries(p, p.model.spec) if x["kind"] == "resident"]
+        assert len(asked) == 1 and "flaky" in asked[0]["summary"]
+        assert len(events(p, ASKED, item_of("integrator"))) == 1
+        assert all(t["data"].get("asked_again") == [asked[0]["ask"]] for t in turned[1:3])
+        for g in fake.given()[1:3]:
+            assert "Your questions still waiting for the owner" in g["text"] and asked[0]["ask"] in g["text"]
+    finally:
+        e.close()
+
+
 def test_handoff_writes_its_state_and_a_fresh_session_starts_from_it_and_a_restart_resumes(tmp_path, fake):
     fake.rules(sleep=0.1, context_start=8000, context_step=3000, note="I keep change/1 canonical over change/9.",
                rules={"ready": {"act": "merge", "args": {"change": "{item}"},

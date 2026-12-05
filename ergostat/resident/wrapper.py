@@ -35,6 +35,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import inbox as ask_inbox
 from . import ASKED, HANDOFF, STARTED, STOPPED, TURN, TURNED, item_of, write_live
 from . import batch as bt
 from . import protocol
@@ -63,7 +64,8 @@ End every turn with JSON lines, one per item in the turn, each on a line of its 
 and name the state the item is in because of it.
 A question only the owner can answer: {{"ask": {{"item": "ID", "question": "a yes or no question"}}}}. It goes to the
 owner's Inbox (approve is yes, deny is no, with a note); the item then waits on the owner and the answer comes in a
-later turn. Do not stop the other work for it.
+later turn. Do not stop the other work for it. Ask a question once: each turn lists your questions still waiting, and
+one asked again is not sent again.
 A message from the owner: answer it with {{"answer": {{"message": "ergostat.message/ID", "says": "..."}}}}.
 Nobody answers mid-turn: decide, act, say what you did, and end the turn.
 """
@@ -458,7 +460,11 @@ class Wrapper(Rounds):
         lines, statuses, asks = translate(str(res.get("result") or ""), ids, self.kept.item if self.kept else None,
                                           model)
         cost = self.forward(run, res, "\n".join(lines))
-        for a in asks:
+        again = []
+        for a, was in ask_inbox.sort(self.p, self.spec, b, asks):
+            if was:                                  # (the same question waits already: linked to it, never again)
+                again.append(was)
+                continue
             aid = f"q-{uuid.uuid4().hex[:8]}"
             self.add(ASKED, {"ask": aid, "item": a.get("item"), "question": a["question"], "run": run,
                              "turn": batch.turn}, causedby=run)
@@ -477,7 +483,8 @@ class Wrapper(Rounds):
         self.add(TURNED, {"run": run, "turn": batch.turn, "turns": 1, "cost_usd": round(cost or 0.0, 6),
                           "tokens": res.get("usage"), "context": context, "statuses": statuses,
                           "unhandled": still, "waiting": waiting, "seconds": round((res.get("duration_ms") or 0) / 1000, 1),
-                          **({"unsaid": missing} if missing else {}), "error": bool(res.get("is_error")),
+                          **({"unsaid": missing} if missing else {}), **({"asked_again": again} if again else {}),
+                          "error": bool(res.get("is_error")),
                           "session": self.kept.item if self.kept else None, "session_id": self.sid}, causedby=run)
         self.last_end = time.time()
         self.recent.append(self.last_end)

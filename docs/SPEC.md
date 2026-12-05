@@ -6470,7 +6470,11 @@ blocks:
   "state": S, "on": W, "says": ...}}`. A status naming a `state` is a claim about I with `check: {state: S}` (section
   12g), checked after the run; one naming none is a decision. `{"ask": {"item": I, "question": Q}}` (or waiting `on:
   owner`) is an Inbox entry of kind `resident` (a question: approve is yes, deny is no, with a note; never answered by
-  `accept: all`); the answer is given in its next turn. Its claims and answers carry its session.
+  `accept: all`); the answer is given in its next turn. Its claims and answers carry its session. A question is one
+  entry while it waits: one the same as a question of the resident's still waiting (about the same item, or about none
+  with the same words, case, spacing and punctuation aside) is not opened again, its turn's `ergostat.resident.turned`
+  naming it (`asked_again`: the waiting asks' ids); and each turn is given its questions still waiting (a session:
+  its own, and those about items it holds), not to ask again.
 - **Handoff.** A turn that ends with its context (the last request's input and cache tokens) at or past `handoff:` asks
   the session, in the same run, to write its state for a successor; the state is recorded
   (`ergostat.resident.handoff`, `note`) and the next turn starts a fresh session from it. A wrapper started again

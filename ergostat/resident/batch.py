@@ -42,6 +42,7 @@ class Batch:
     session: str | None = None                       # a session of many: its item (it is given only what it holds)
     slot: str | None = None                          # ... and its name for its key (login, login-2)
     info: list = field(default_factory=list)         # messages answered by another session already: for its information
+    asked: list = field(default_factory=list)        # its questions still waiting for the owner (not to ask again)
 
     @property
     def news(self) -> bool:
@@ -131,6 +132,7 @@ def compose(p, b, ctx: dict, before: dict | None = None, now: float | None = Non
             out.items.append({"id": it.id, "state": it.state, "fields": _brief(it.fields), "new": new,
                               "unhandled": int(unhandled.get(it.id) or 0), "waiting": waiting.get(it.id),
                               "fresh": it.id not in unhandled})
+    out.asked = asked_waiting(p, b)
     woke = ctx.get("events") or ([ctx["event"]] if isinstance(ctx.get("event"), dict) else [])
     out.other = [_ev(e) for e in woke if isinstance(e, dict) and e.get("item") not in mine][-MOST_OTHER:]
     return out
@@ -203,7 +205,21 @@ def compose_session(p, b, ctx: dict, before: dict, holds: list, session: str | N
                           "fresh": mark is not None, "mark": mark, "said": said.get(iid),
                           "members": members, "members_new": sum(len(m["new"]) for m in members)})
     out.more = max(0, len(holds) - MOST_ITEMS)
+    out.asked = asked_waiting(p, b, session, set(holds))
     return out
+
+
+def asked_waiting(p, b, session: str | None = None, holds: set | None = None) -> list[dict]:
+    """Its questions still waiting for the owner, for its turn's brief: a session's own, and any about an item it
+    holds (asked by a session that held it before)."""
+    from . import inbox
+    try:
+        got = inbox.waiting(p, p.model.spec, b)
+    except Exception:                                # (never a reason for a turn not to be given)
+        return []
+    if session is None:
+        return got
+    return [w for w in got if w.get("session") == session or (w.get("item") and w["item"] in (holds or set()))]
 
 
 def _mark_words(p, i: dict) -> str:
@@ -256,6 +272,12 @@ def text(batch: Batch, name: str, p=None) -> str:
         for a in batch.answers:
             lines.append(f"- {a['ask']} about {a.get('item') or '-'} (you asked: {a.get('question')}): "
                          f"{a.get('verdict')} by {a.get('by')}" + (f", saying: {a['note']}" if a.get("note") else ""))
+    if batch.asked:
+        lines += ["", "## Your questions still waiting for the owner (in the Inbox: do not ask them again; the answer "
+                      "comes in a later turn)"]
+        for a in batch.asked:
+            lines.append(f"- {a.get('ask')} about {a.get('item') or '-'}, asked at {_when(a.get('time'))}: "
+                         f"{a.get('question')}")
     if batch.goals:
         lines += ["", "## Your goals"]
         for g, x in batch.goals.items():

@@ -654,7 +654,12 @@ class Rounds:
                     kept.append(x)
             lines = kept
         cost = self.forward_lane(run, lane, res, "\n".join(lines))
-        for a in asks:
+        from . import inbox as ask_inbox
+        again = []
+        for a, was in ask_inbox.sort(self.p, self.spec, b, asks):
+            if was:                                  # (the same question waits already: linked to it, never again)
+                again.append(was)
+                continue
             self.add(ASKED, {"ask": f"q-{uuid.uuid4().hex[:8]}", "item": a.get("item"), "question": a["question"],
                              "run": run, "turn": batch.turn, "session": h.id}, causedby=run)
         r = b.resident
@@ -681,6 +686,7 @@ class Rounds:
         self.add(TURNED, {"run": run, "session": h.id, "key": h.slot, "turns": 1, "cost_usd": round(cost or 0.0, 6),
                           "context": context, "statuses": statuses, "waited": waited, "started": start, "ended": ended,
                           "items": [i["id"] for i in batch.items], "error": bool(res.get("is_error")),
+                          **({"asked_again": again} if again else {}),
                           "seconds": round((res.get("duration_ms") or 0) / 1000, 1)}, causedby=run)
         self.recent.append(ended)
         self.recent_slot.setdefault(h.slot, []).append(ended)
