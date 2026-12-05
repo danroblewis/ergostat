@@ -3,7 +3,8 @@ baseline, docs/proposals/joint-structure-search.md, stage 1).
 
 **A controller** is a family of events no projection takes that its valves follow: a flow whose events come within
 ``WINDOW`` seconds after one of the family's events (``LINKED`` of them or more, ``LIFT`` times what chance gives) is
-that controller's valve. Its period is how often it decides (the shortest gap its records keep, ``period``).
+that controller's valve. Its period is how often it decides (the shortest gap its records keep, ``period``; said, and
+in its lag, as the gap its passes keep when it writes a burst of records a pass).
 
 **Its decisions** (rule 3 of the proposal: a loop's decisions are events a valve made, or a decision event that names a
 setting) are the valves' counts each period, and the numbers its records carry that are neither a reading of a stock
@@ -132,10 +133,12 @@ def _phase(ts: list[float], P: float) -> float:
     return math.hypot(c, s) / len(ts)
 
 
-def period(ts: list[float], acted: list[float] | None = None) -> float:
+def period(ts: list[float], acted: list[float] | None = None, by_passes: bool = False) -> float:
     """How often a controller decides: the longest period its records (or, when it writes few, its valves' moves) keep
     to one phase of (``PHASE``), tried among the gaps between them and their whole fractions (a controller that writes
-    a record only when it acts still acts on its tick); else the shortest gap that recurs (the 2nd percentile)."""
+    a record only when it acts still acts on its tick); else the shortest gap that recurs (the 2nd percentile); with
+    ``by_passes``, between its passes when it writes a burst of records each pass (``passes``: the ReplicaSets one pass
+    moves, seconds apart, read as 1 s without: the period its decisions are fitted at, each record one)."""
     acted = sorted(acted or [])
     gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 1.0] + [b - a for a, b in zip(acted, acted[1:]) if b - a > 1.0]
     if not gaps:
@@ -151,8 +154,31 @@ def period(ts: list[float], acted: list[float] | None = None) -> float:
     for P in sorted(cands, reverse=True):
         if _phase(on, P) >= PHASE:
             return P
+    starts = passes(on) if by_passes else None
+    if starts is not None:                       # a pass writes a burst of records: the gaps between its passes
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
     gaps.sort()
     return max(1.0, gaps[min(len(gaps) - 1, max(2, len(gaps) // 50))])
+
+
+BURST = 4.0            # a gap this many times the one below it in order parts a controller's passes from within them
+
+
+def passes(ts: list[float]) -> list[float] | None:
+    """When a controller that writes a burst of records each pass (one for each object it acts on: two ReplicaSets
+    moved in one pass, seconds apart) made its passes: the first record of each, the records within a pass the gaps
+    below the first break in their order (a gap ``BURST`` times the one below it or more, gaps under a second counted
+    as a second, three gaps or more on each side); None when its gaps have no such break (a record a pass)."""
+    gaps = sorted(b - a for a, b in zip(ts, ts[1:]) if b > a)
+    cut = next((max(gaps[i], 1.0) for i in range(2, len(gaps) - 3) if gaps[i + 1] >= BURST * max(gaps[i], 1.0)),
+               None)
+    if cut is None:
+        return None
+    out = [ts[0]]
+    for a, b in zip(ts, ts[1:]):
+        if b - a > cut:
+            out.append(b)
+    return out if len(out) >= 4 else None
 
 
 def oos2(rows: list[list[float]], y: list[float]) -> dict:
@@ -611,7 +637,9 @@ def infer(rec: Record, model: dict) -> dict:
         if len(ts) < LEAST:
             continue
         mine = valves.get(fam, [])
-        P = period(ts, [t for v in mine for t in flows[v]["times"] if t <= rec.cut])
+        acted = [t for v in mine for t in flows[v]["times"] if t <= rec.cut]
+        P = period(ts, acted)
+        said = period(ts, acted, by_passes=True)     # (how often it decides, as said: the loop's period and its lag)
         lags = sorted({rec.secs(L) for L in LAGS if rec.secs(L) <= span / 10} |
                       {k * P for k in (1, 2, 3) if k * P <= span / 10})
         acts = _actions(rec, fam, mine, flows, reads, P, handed, firsts)
@@ -629,7 +657,7 @@ def infer(rec: Record, model: dict) -> dict:
         fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
-        ctrl[fam] = {"period": P, "acts": acts, "fits": fits, "valves": valves.get(fam, []), "consts": consts,
+        ctrl[fam] = {"period": said, "acts": acts, "fits": fits, "valves": valves.get(fam, []), "consts": consts,
                      "records": len(ts), "read": read, "dormant": cx["dormant"]}
     loops: dict = {}
     # the controllers with valves of their own: the loops

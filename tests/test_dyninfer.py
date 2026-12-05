@@ -278,3 +278,30 @@ def test_a_value_handed_object_by_object_is_matched_by_the_words_naming_each_obj
     # the same values held across the objects (no key): never matched as one value
     rec.handed_keys = {}
     assert loops.handed_by_object(rec, {}, {}) == {}
+
+
+def test_a_controller_writing_a_burst_each_pass_decides_once_a_pass():
+    """aws-sim's ReplicaSet controller: a pass moves two ReplicaSets, seconds apart, about once a minute while the
+    HPA rescales (at two phases of the minute, so no one phase holds), and nothing for a quarter of an hour between.
+    Its period, as said (and in its lag), is read from the gaps between its passes (about a minute), not the records'
+    shortest gap (seconds: still the period its decisions are fitted at, each record one); a controller writing one
+    record a pass keeps its period as before."""
+    from ergostat.numbers.dyninfer import loops
+    import random
+    rng = random.Random(3)
+    ts, t = [], 0.0
+    for burst in range(4):
+        t += 900 + rng.uniform(0, 300)
+        for k in range(6):
+            t += 60 + rng.uniform(-8, 8) if k else 0.0
+            ts += [t, t + rng.uniform(3, 7)]
+    ts.sort()
+    gaps = sorted(b - a for a, b in zip(ts, ts[1:]))
+    assert gaps[2] < 10                                            # (the shortest gap is within a pass)
+    starts = loops.passes(ts)
+    assert starts is not None and len(starts) == 24, starts
+    assert 45 <= loops.period(ts, by_passes=True) <= 75, loops.period(ts, by_passes=True)
+    assert loops.period(ts) < 10                                  # (fitted each record a decision, as before)
+    one = [60.0 * k + rng.uniform(0, 2) for k in range(40)]        # one record a pass: as before
+    assert loops.passes(one) is None
+    assert 55 <= loops.period(one, by_passes=True) <= 65
