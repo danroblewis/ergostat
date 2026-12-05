@@ -247,7 +247,7 @@ def test_a_workflow_watched_while_it_runs_has_its_agents_under_it(tmp_path):
     for g in [{"event": "session.started", "item": i, "data": d} for i, d in first.items()] + got:
         p.events.add(g["event"], item=g["item"], source="watch", data=g["data"])
     now = time.time()
-    rows = answer(Live(p), p, "all | projection session | items | show id, parent_id, workflow, phase, label, outcome, "
+    rows = answer(Live(p), p, "all | projection session | items | show id, parent, workflow, phase, label, outcome, "
                               "cost_usd, state | as table", {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
     got_rows = {r[0]: r[1:] for r in rows["rows"]}
     assert got_rows[wf][:2] == ["session/cc-s1", "wfname"] and got_rows[wf][4] == "finished"
@@ -256,6 +256,11 @@ def test_a_workflow_watched_while_it_runs_has_its_agents_under_it(tmp_path):
     sub = answer(Live(p), p, f"all | item {wf} | items | follow subagents | show id | as table", {}, now - 3600, now + 5,
                  60, time.monotonic() + 20, False)
     assert [r[0] for r in sub["rows"]] == [agent]
+    # (the parent said once: no parent_id beside it; a count and a where by the relation read the one id it holds)
+    assert all("parent_id" not in g["data"] for g in got) and "parent_id" not in first[agent]
+    by = answer(Live(p), p, "all | projection session | items | where parent = 'session/cc-s1' | count by parent "
+                            "| as table", {}, now - 3600, now + 5, 60, time.monotonic() + 20, False)
+    assert by["rows"] == [["session/cc-s1", 1]]
 
 
 def test_a_first_time_read_late_and_an_inherited_model_are_corrected(tmp_path):
@@ -379,8 +384,7 @@ def test_derived_resumed_compacted_and_titled_sessions(tmp_path):
     assert (b["derived_from"], b["derived_via"]) == ("session/cc-aaaa0001", "compact") and "parent" not in b
     assert b["title"] == "Release 1.4" and b["agent_name"] == "release-lead" and b["compactions"] == 1
     assert b["prompt"] == "go on with the release"
-    assert (c["derived_via"], c["parent"], c["parent_id"]) == ("subprocess", ["session/cc-bbbb0002"],
-                                                               "session/cc-bbbb0002")
+    assert (c["derived_via"], c["parent"]) == ("subprocess", ["session/cc-bbbb0002"]) and "parent_id" not in c
 
 
 def test_a_session_ergostat_started_is_not_recorded_again_and_its_subagents_are_under_it(tmp_path):

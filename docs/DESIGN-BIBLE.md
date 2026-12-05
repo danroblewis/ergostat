@@ -519,7 +519,7 @@ The workhorse: most kinds become a table.
   (2026-11-30): `mark` (a column's value marked on each bar, a tick in ink, each bar then scaled to its own row; a row
   whose mark is past the range's second in amber: one item's time in a state against its peers', which replaced the
   `item-compare` kind) and a beside column's `none` (what an empty cell says). Since 2026-12-04: a beside column's
-  `unit` (as the table's: `USD`), and the category's own entry in `columns` (`{name: parent_id, title: parent}`) its
+  `unit` (as the table's: `USD`), and the category's own entry in `columns` (`{name: parent, title: parent}`) its
   heading only; each bar scaled to the largest however small (a sum of cents was drawn against 1). Not built: several values and
   `stacked`, `orientation`, `top`, `histogram`.
 - **Built from:** charts/Bars.tsx, StayBar in stats.tsx, costs' TopBars. Seen on a projection's page (Time in each

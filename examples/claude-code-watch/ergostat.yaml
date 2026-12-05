@@ -74,33 +74,33 @@ dashboards:
         fit: true
       - name: Fan-out
         note: "how many subagents each session, subagent or workflow spawned, and what they spent (a workflow is its own row, never counted again under its session)"
-        query: {model: "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent_id | sort -count | as table"}
+        query: {model: "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table"}
         draw:
           columns:
-            - {name: parent_id, title: parent, format: link, to: item}
+            - {name: parent, title: parent, format: link, to: item}
             - {name: count, title: spawned, format: number}
             - {name: sum cost_usd, title: they spent, format: number, unit: USD}
         size: m
         fit: true
       - name: Spent under each parent
         note: "the subagents' estimated cost, by the session, subagent or workflow that spawned them, the most first"
-        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars"}
+        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
         draw:
           sort: value-desc
           columns:
-            - {name: parent_id, title: parent}
+            - {name: parent, title: parent}
             - {name: sum cost_usd, title: spent, format: number, unit: USD}
         size: m
         fit: true
       - name: Subagents, newest first
         note: "its parent (a session, a subagent, or a workflow), how deep, what it was asked, its model, how it ended"
-        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
+        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table"}
         on: {click: link}
         draw:
           flex: description
           columns:
             - {name: id, format: link, to: item}
-            - {name: parent_id, title: parent, format: link, to: item}
+            - {name: parent, title: parent, format: link, to: item}
             - {name: depth, format: number}
             - description
             - model

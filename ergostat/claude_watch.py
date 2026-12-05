@@ -16,7 +16,7 @@ The items:
 
 - a session, ``session/cc-<sid8>``: ``observed_as: claude-code``, its title, workdir, model;
 - a subagent, ``session/cc-<sid8>-<agent10>``: ``observed_as: subagent``, ``parent`` (the relation; its inverse
-  ``subagents``) and ``parent_id`` (the same, a plain field to group by), ``depth``, ``agent_type``, ``description``,
+  ``subagents``; a count by it reads the one id it holds), ``depth``, ``agent_type``, ``description``,
   ``prompt`` (its first line), ``model``;
 - a workflow, ``session/cc-<sid8>-wf-<run8>``: ``observed_as: workflow``, its ``workflow`` name, ``phases``, its
   agents (each a subagent item whose ``parent`` is the workflow, with its ``phase`` and ``label``).
@@ -376,7 +376,7 @@ class Watch:
             # new id continues the session it came from: said, not made its parent)
             static.update(derived_from=self.item_of(src), derived_via=via)
             if via == "subprocess":
-                static.update(parent=[self.item_of(src)], parent_id=self.item_of(src))
+                static.update(parent=[self.item_of(src)])
         n = 0 if own else self.item(item, {**static, **self.copied(item, [f])}, a, grew, finished=False)
         sub = f.parent / sid / "subagents"
         # a workflow's runs: its journal (wf_*.json, written by Claude Code only when the workflow ends), or, while it
@@ -422,7 +422,7 @@ class Watch:
         w["aggs"] = []
         start = (j.get("startTime") or 0) / 1000 or _epoch(j.get("timestamp"))
         w["start"] = start
-        static = {"observed_as": "workflow", "agent_kind": "program", "parent": [parent], "parent_id": parent,
+        static = {"observed_as": "workflow", "agent_kind": "program", "parent": [parent],
                   "depth": 1, "workflow": w["name"], "run_id": run, "description": _head(j.get("summary") or ""),
                   "phases": [str(p.get("title")) for p in j.get("phases") or [] if isinstance(p, dict)],
                   "agents": len(w["entries"]) or int(j.get("agentCount") or 0) or None,
@@ -500,7 +500,7 @@ class Watch:
         model = str(meta.get("model") or "")
         if model in ("", "inherit"):                 # (the meta says inherit: the model its transcript names)
             model = _main_model(a) or str(entry.get("model") or "") or model
-        static = {"observed_as": "subagent", "agent_kind": "ai", "parent": [parent], "parent_id": parent,
+        static = {"observed_as": "subagent", "agent_kind": "ai", "parent": [parent],
                   "depth": depth, "agent_type": str(meta.get("agentType") or ""),
                   "description": _head(meta.get("description") or entry.get("label") or ""),
                   "model": model, "prompt": _first_line(a["prompt"]),

@@ -466,6 +466,8 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
         types.setdefault(n, None)
     expr: dict[str, str | None] = {n: e for n, (e, _) in {**R.ITEM_COLUMNS, **R.ITEM_MORE}.items() if n not in fielded}
     params: dict = dict(within[1]) if within else {}
+    related = set(getattr((getattr(a.spec, "items", None) or {}).get(k), "relations", None) or {}) \
+        - set(R.made_from_events(a.spec, k))
     for f in fields:
         if f == "step" and "step" not in R.item_fields(a.spec, k)[0]:   # (its step: its state's, bound; none: null)
             expr[f] = "(case l.state " + " ".join(
@@ -495,6 +497,10 @@ def _items(st: State, k: str, steps: list[Step], i: int, item: str | None = None
             # (a key inside a JSON field, as a column: review.round, 21.7; its path bound)
             expr[f] = f"json_extract({R.field_sql(_bound(params, 'n', fp[0]))}, :{_bound(params, 'jp', fp[1])})"
             types[f] = None
+        elif f not in expr and f in related:         # (a relation's ids, kept as a set: one id is that id, so a
+            v = R.field_sql(_bound(params, "n", f))  #  where, a sort and a count by it read the id, not the set)
+            expr[f] = (f"(select case when json_valid(v) and json_type(v) = 'array' and json_array_length(v) = 1 "
+                       f"then json_extract(v, '$[0]') else v end from (select {v} as v))")
         elif f not in expr:                          # (a field: its subquery, its name bound)
             expr[f] = R.field_sql(_bound(params, "n", f))
     wheres: list[str] = [f"l.id = :{_bound(params, 'item', item)}"] if item is not None else []

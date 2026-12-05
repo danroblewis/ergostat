@@ -59,7 +59,7 @@ incrementally (each file's offset kept in its state, as `transcripts.json` does)
 |---|---|---|
 | a session file | `session.started` (`how: observed`) | `session/cc-<sid8>`: `observed_as: claude-code`, `agent_kind: ai`, `session_id`, `workdir`, `model` |
 | it stops growing for `--idle` (10m) / grows again | `session.ran` / `session.started` (`how: again`) | |
-| a subagent's meta file | `session.started` (`how: observed`) | `session/cc-<sid8>-<agentid8>`: `observed_as: subagent`, `agent_kind: ai`, `parent` (the relation, 5.1 of re-entrant-residents) and `parent_id` (the same id as a plain field, for grouping), `depth`, `agent_type`, `description`, `model`, `prompt` (its first 500 characters) |
+| a subagent's meta file | `session.started` (`how: observed`) | `session/cc-<sid8>-<agentid8>`: `observed_as: subagent`, `agent_kind: ai`, `parent` (the relation, 5.1 of re-entrant-residents; a count or a sum by it reads the one id it holds: until 2026-12-04 a plain `parent_id` beside it said the same again), `depth`, `agent_type`, `description`, `model`, `prompt` (its first 500 characters) |
 | its meta says finished | `session.ran` | `turns`, `seconds`, `tokens_in`, `tokens_out`, `cost_usd` (priced from each assistant line's usage by `costs/ai.py`), `said` (its last assistant text, first 500 characters) |
 | a session ergostat itself started (its `session_id` already on a `session/...` item) | nothing for the session; its subagents name **that** item as `parent` | so a resident's own subagents appear under its session |
 
@@ -124,11 +124,11 @@ dashboards:
         query: {model: "all | projection session | items | where observed_as = subagent | count, sum cost_usd by state | as table"}
         size: full
       - name: Subagents, newest first
-        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, agent_type, description, state, seconds, cost_usd | sort -started | as table"}
+        query: {model: "all | projection session | items | where observed_as = subagent | show id, parent, depth, agent_type, description, state, seconds, cost_usd | sort -started | as table"}
         on: {click: link}
         size: full
       - name: Spent under each session
-        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars"}
+        query: {model: "all | projection session | items | where observed_as = subagent | sum cost_usd by parent | as bars"}
         size: m
 ```
 

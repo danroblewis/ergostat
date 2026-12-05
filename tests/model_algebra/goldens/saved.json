@@ -10571,15 +10571,15 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent_id | sort -count | as table",
+   "query": "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
    "sources": [
     "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
    "today": {
-    "error": "parent_id is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent_id | sort -count | as table",
+   "rewrite": "all | projection session | items | where observed_as = subagent | count, sum cost_usd by parent | sort -count | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10587,15 +10587,15 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "query": "all | projection session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
    "sources": [
     "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
    "today": {
-    "error": "parent_id is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where observed_as = subagent | show id, parent_id, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
+   "rewrite": "all | projection session | items | where observed_as = subagent | show id, parent, depth, description, model, outcome, turns, seconds, cost_usd, started_at | sort -started_at | as table",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
@@ -10603,15 +10603,15 @@
    "rewrite_today": "same"
   },
   {
-   "query": "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars",
+   "query": "all | projection session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
    "sources": [
     "examples/claude-code-watch/ergostat.yaml: dashboards > subagents > panels > query"
    ],
    "today": {
-    "error": "parent_id is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
+    "error": "parent is not a field of session's items (id, state, first, last, entered, events, took, step, role, model, turns, cost_usd, seconds, messages, tool_calls, tool_results, thinking, tokens_in, tokens_out, task)"
    },
    "unstable": [],
-   "rewrite": "all | projection session | items | where observed_as = subagent | sum cost_usd by parent_id | as bars",
+   "rewrite": "all | projection session | items | where observed_as = subagent | sum cost_usd by parent | as bars",
    "rules": [],
    "verdict": "keeps",
    "expect": "same",
