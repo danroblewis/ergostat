@@ -161,6 +161,10 @@ def test_the_lead_hands_out_and_gathers_and_a_reopened_ticket_goes_back(tmp_path
                 if (e["data"] or {}).get("origin") == "lead"} == {"lead"}
         # ticket/3's page counts the sessions that worked it (held, its inverse sessions), past ones too
         assert ask(p, "all | item ticket/3 | items | show id, sessions n | as table")[0]["sessions n"] >= 1
+        # ... and the runs that took it: ticket/1 was given to its session's turns in two rounds (blocked, then
+        # resolved), each with other tickets, so each run names every item its turns held (was: runs 0)
+        w = ask(p, "all | item ticket/1 | items | show id, sessions n, runs n | as table")[0]
+        assert w["runs n"] >= 2, w
         # a resolved ticket is let go by the round that resolved it, not at the next wake
         held = [s for s in ask(p, "all | blocks | where name = desk and resident | sessions | where state = running "
                                   "| show id, holds | as table")]

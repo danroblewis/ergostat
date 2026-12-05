@@ -1720,12 +1720,14 @@ class Engine:
                 **({"resources": resources} if resources else {}), **({"ai": ai} if (ai := usage.record()) else {})}
         if ai is None and code == 0 and not note and getattr(b, "resident", None) is not None:
             data["cost_usd"] = 0.0                               # a resident's wake that took no turn: no process, $0
-        if not item and getattr(b, "resident", None) is not None:   # a resident's run: the item its turn held, when one
-            try:
+        if not item and getattr(b, "resident", None) is not None:   # a resident's run: the item its turns held, when
+            try:                                                 # one; else every item they held (``items``)
                 held = {str(x) for t in self.p.events.caused_by(begun["id"]) if t.get("type") == "ergostat.resident.turn"
                         for x in ((t.get("data") or {}).get("items") or [])}
                 if len(held) == 1:
                     data["item"] = held.pop()
+                elif held:
+                    data["items"] = sorted(held)
             except Exception as e:                               # (never stops a run's end)
                 self.say(f"{b.name}: its turn's item: {type(e).__name__}: {e}")
         try:                                                     # its trace's last parts (spec/traces.py)

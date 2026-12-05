@@ -40,10 +40,12 @@ def run_kind(sessions=("session",)) -> ItemKind:
     """``sessions``: the projections its AI sessions are items of (the built-in ``session``, or the one the model
     declares for ``session/*``). ``item``: the item a run took (its start's ``item``), a relation to an item of any
     projection (no projection named: ``kinds`` empty), its inverse ``runs`` the runs that took an item, for every block
-    (the owner, 2026-11-30); the index keeps it past the cap on a block's runs (``itemindex.run_links``)."""
+    (the owner, 2026-11-30); the index keeps it past the cap on a block's runs (``itemindex.run_links``). ``items``: the
+    items a run took when it took several (a resident's round, its turns given several), each kept in ``run_links`` too,
+    so each item's ``runs`` counts it."""
     on = dict(zip(TYPES, STATES, strict=True))
     return ItemKind(RUN, f"{RUN}/*", list(STATES), on,
-                    ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said", *TRACE_START, *TRACE_END], {}, None,
+                    ["block", "outcome", "trigger", "seconds", "cost_usd", "moved", "said", "items", *TRACE_START, *TRACE_END], {}, None,
                     "one run of a machine block: what started it, how it ended, what it moved, cost and said, and its "
                     "log while kept; folded from its agent.started and agent.ran or agent.failed (built in)",
                     fold={"sessions": "union", "item": "replace"},
@@ -137,6 +139,7 @@ def derive(e: dict) -> dict | None:
                 **({"cpu": res["cpu"]} if isinstance(res.get("cpu"), (int, float)) else {}),
                 **({"memory": res["memory_peak"]} if isinstance(res.get("memory_peak"), (int, float)) else {}),
                 **({"sessions": sessions} if sessions else {}),
+                **({"items": [x for x in d["items"] if isinstance(x, str)]} if isinstance(d.get("items"), list) else {}),
                 **({"error": d.get("note") or "failed"} if state in ("failed", "timed-out") else {}),
                 **{k: d[k] for k in TRACE_END if d.get(k) is not None}}
     if not isinstance(run, str) or not run:

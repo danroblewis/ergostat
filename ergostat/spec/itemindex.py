@@ -1115,9 +1115,12 @@ class Index:
                 self.db.executemany("insert or ignore into item_events(rid, seq, ev) values (?,?,?)",
                                     [(rid, e.get("seq") or 0, e["id"]) for e in evs])
             self._keep_numbers(rid, it, numbered, renumbered)
-            if key[0] == RUN and isinstance(it.fields.get("item"), str) and it.fields["item"]:   # (kept past the cap)
-                self.db.execute("insert or ignore into run_links(item, run, t) values (?,?,?)",
-                                (it.fields["item"], id, it.fields.get("started") or it.first))
+            if key[0] == RUN:                              # (its item, or the items it took: kept past the cap)
+                took = [it.fields.get("item")] + list(it.fields.get("items") or []) \
+                    if isinstance(it.fields.get("items") or [], list) else [it.fields.get("item")]
+                self.db.executemany("insert or ignore into run_links(item, run, t) values (?,?,?)",
+                                    [(x, id, it.fields.get("started") or it.first) for x in dict.fromkeys(took)
+                                     if isinstance(x, str) and x])
             if k is not None and (k.relations or k.about):     # its links, as its fields now hold them
                 got = links_of(k, it.fields) + [(ABOUT, t) for t in parts_named(it.fields.get(k.about) if k.about else None)]
                 self._relink(rid, self.nid(k.name), {(self.nid(r), t) for r, t in got})
