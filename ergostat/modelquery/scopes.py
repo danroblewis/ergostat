@@ -143,10 +143,12 @@ def _context(g: ModelGraph, model, parts: set[str], start: str | None) -> set[st
     out = {x for x in parts if g.nodes[x].kind in CONTEXT_KINDS}
     if spec is not None:
         from ..fold import internal_below
-        from .answer import own_projection
+        from ..spec.ir import SESSION
         inner = internal_below(spec, start)
         own = {x for x in parts if set(g.chains.get(x) or ()) & inner}
-        own |= {x for x in parts if g.nodes[x].kind == "projection" and not own_projection(spec, g.nodes[x].name)}
+        # (ergostat's built-in projections and session; a template's (modelling's) go with its system, by the rule above)
+        own |= {x for x in parts if g.nodes[x].kind == "projection" and (g.nodes[x].name == SESSION or (
+            g.nodes[x].name.startswith("ergostat.") and g.nodes[x].system in (None, "ergostat")))}
         if own and parts - own - out:
             out |= own
     return out

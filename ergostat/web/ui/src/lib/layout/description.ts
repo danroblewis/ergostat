@@ -74,7 +74,16 @@ export interface PanelFacts extends AnswerFacts {
   /** the vocabulary's description of it and its answer's shape (table, stat, time chart, spans: lib/vocabulary) */
   cfg?: import("../vocabulary").PanelCfg;
   stats?: import("../vocabulary").Stats;
+  /** the part of the model it is about (modelquery/scopes.py; docs/proposals/model-shaped-pages.md): a scope of the
+   *  page's scope graph, its view (dynamics, control, process, model, loop, lifecycle), its element set (model part
+   *  ids) and the truly separable parts it falls in. None: the whole slice, or not known. A fact, read by the proposed
+   *  terms (terms.ts PROPOSED) and the proposed link rule; the default rule set does not read it. */
+  scope?: Scope;
 }
+
+export interface Scope { id: string; view: string; elements: string[]; parts: string[];
+  /** the share of its view's parts it is about (0 to 1): a part's panel answers that share of the whole's question */
+  share?: number }
 
 /** One edge of the query hierarchy: a writer's gesture writes names its readers' queries read. */
 export interface Link {

@@ -1,10 +1,11 @@
 # Model-shaped pages: the solver reads the model's shape
 
-> **Status: a design note (2026-12-06), nothing built.** The analysis is the one the owner agreed to on 2026-12-06,
-> with his correction of the same day: the model's shape is **information the solver knows**, never a page structure
-> laid down before the solve. Each stage of the build plan (section 9) waits for the owner's word. Any new component
-> or composition named here is a Bible proposal (docs/DESIGN-BIBLE.md 4.4), flagged as such, and not to be built from
-> this note.
+> **Status: a design note (2026-12-06); its first stage built as a prototype ahead of approval** (section 10). The
+> analysis is the one the owner agreed to on 2026-12-06, with his corrections of the same day: the model's shape is
+> **information the solver knows**, never a page structure laid down before the solve; and it is **a graph, not a
+> tree** (section 3). Invariant 14 (*Solved, not composed*): the shape enters the solver as facts, freely added; any
+> rule that reads them is a proposal, off by default until the owner decides (docs/solver/proposals/scope-terms.md).
+> Any new component or composition named here is a Bible proposal (docs/DESIGN-BIBLE.md 4.4).
 
 ## 1. The principle, in the owner's words
 
@@ -77,33 +78,49 @@ model may well land in one grid; a large one in clear groups. Nothing is separat
   projection `ergostat.finding`, keyed `CODE@ABOUT`, with a `source` (`check`, `loops`, `residual`) and the modelling
   `request` it raised. This is the route section 8 uses.
 
-## 3. The model's shape: a hierarchy found, never declared
+## 3. The model's shape: a scope graph found, never declared
 
-From coarse to fine. Each level is computed from the one graph (graph.py), so the three views agree.
+The owner, 2026-12-06: *"The dynamics model may be separable, but the control system may not be separable, and the
+process diagram is often very separable when the other two are not, so it's not as simple as making the model query
+result set separable and nesting the subqueries under the new segment, this is generating another graph instead of a
+stricter hierarchy, there are still many options because its a graph to explore and not a tree to traverse, and that
+graph gives the solver more things to explore and solve with."*
 
-1. **Separable parts.** Connected components over *all* the links that say two things are one system: `flow`,
-   `information`, `signal` (which brings a valve shared by two goals' loops), `counts`, and item lineage between
-   projections (an association with links counted). Two separable parts have no relationship in the model at all.
-2. **Loosely coupled modules**, inside a separable part: groups joined by a bridge, an edge or a single shared signal
-   whose removal splits the part. The coupling between the two sides can be said in coupling.py's signs.
-3. **Loops**: the strongly connected components of the directed graph (the feedback loops, R and B, and each goal's
-   control loop). A cascade (an outer loop setting an inner loop's setpoint) is a loop nested in a loop.
-4. **Chains**: the condensation of the graph (each loop shrunk to one node) is a DAG; its topological order is the
-   causal order, upstream to downstream. A chain is a path of stocks and flows through it, with its inflow at one end
-   and its outflow at the other.
-5. **Elements**: a stock, a flow, a goal, a projection, a block's role.
+So the shape is not one hierarchy (parts > modules > loops > chains > elements) but **each view's own cut** of the one
+graph (graph.py), and the overlaps between them:
 
-Two kinds of node do not hold a part together:
+| scopes | what is joined | a part is |
+|---|---|---|
+| `dynamics:NAME` | stocks, flows, auxiliaries, parameters by `flow` and `information` | a connected component of the stock-and-flow graph |
+| `control:NAME` | goals, controllers, valves, the sensors a controller reads, the plant they measure and set, by `signal` and the plant's `flow` | a connected component holding a goal or a controller |
+| `loop:NAME` | one goal's loop (select.py `goal_loop`) | inside a control part; two loops may share a valve or a stock |
+| `process:NAME` | projections by their relations (declared or inferred: the model's, not the record's), with what each counts | a connected component of projections |
+| `lifecycle:NAME` | one projection and what it counts | inside a process part |
+| `model:NAME` | every link kind but `fills`, and `counts` | a **truly separable** part: no relationship in the model to any other |
 
-- **Context.** A shared resource that touches everything (the AI budget, a collector that feeds every part, the
-  modelling system, an agent filling roles in several parts) joins every part to every other and says nothing about
-  how any one of them works. It is the **context band**: shown once, beside the parts, never the glue that makes the
-  model one part. Proposed test: the components are found with the context kinds left out (`budget`, `daemon`,
-  `system`, the `fills` edges, a collector), and any other node that would join three or more of the parts found, or
-  half of them, is context too. (Invariant 3 says an agent fills roles and is not one; joining two parts by the agent
-  that fills roles in both would make it one.)
-- **Blank.** A part made only of clouds and collectors (what split.ts already calls blank) is not a scope: it says
-  nothing of how the system works. It is named in the loose line, as now.
+Each scope is an element set (node ids) and the truly separable parts it falls in. The **scope graph**: a node a scope,
+an edge between two scopes that share elements, with how many, the Jaccard index and which contains the other. A
+dynamics part and a control part overlap in the stocks a loop holds; a lifecycle and a dynamics part in the stocks a
+projection counts. Relations between panels are read from these overlaps, never from membership in a tree: a panel
+about `loop:a` is near a panel about `dynamics:x` in proportion to what they share.
+
+Named from its goal (the first by name), else its main stock (the most wired), else its projection, else its most
+wired node. A node wired to nothing in a view is loose there (a sensor alone, a valve no controller sets); content
+wired to nothing (a stock, an auxiliary, a goal) is gathered into one last part of the view, `rest`.
+
+The finer levels of the first analysis (loosely coupled modules; chains in causal order) are not computed yet: they are
+more facts of the same kind, each a set of elements, and would join the scope graph as further nodes.
+
+**Context.** Two kinds of node do not hold a part together, and are left out first:
+
+- **Context.** A shared resource that touches everything (the AI budget, a daemon, a system's own node, a block that
+  fills roles in two or more parts or in none, a collector wired to nothing, ergostat's own upkeep systems and
+  projections beside a slice that has parts of its own) joins every part to every other and says nothing about how any
+  one of them works. Shown once, beside the parts, never the glue that makes the model one part. Any other node of a
+  hub kind (parameter, auxiliary, projection: a PLACEHOLDER list) whose removal leaves its neighbours in three or more
+  parts is context too, and said (`hubs`). (Invariant 3: an agent fills roles and is not one; a block filling roles in
+  one part goes with that part.)
+- **Blank.** A drawing's part made only of clouds and collectors is not a scope; it is named in the loose line.
 
 **Declared systems against emergent parts.** A system the owner declared and the parts found need not agree: one
 system can hold two separable parts, or one part can run across two systems. The mismatch is a design hint, said
@@ -114,6 +131,10 @@ plainly ("`billing` holds two separable parts: `invoices` and `refunds`"), never
 The shape is information about each candidate panel. The page structure is whatever the solve finds best.
 
 ### 4.1 The facts
+
+*As built (stage 1): each candidate panel may carry one **scope** (`PanelFacts.scope`: its id, view, element set and
+truly separable parts), from the scoped candidates and from a drawing's segments. The rest of this section is the
+fuller footprint first proposed.*
 
 Each panel's facts get its **footprint** in the hierarchy, from the parts its query is about (the model query knows
 them: coupling.py's "a set of parts is the graph's node ids, as a slice holds them"):
@@ -339,7 +360,27 @@ the proposal.
 experiment of 8.3: the headless runner, the ladders, the frozen weights, the report. *Owner decides:* which findings
 raise a modelling request and which are only said; the threshold of the test.
 
-## 10. Open questions for the owner
+## 10. What is built (2026-12-06, a prototype ahead of approval)
+
+- **Determine** (`ergostat/modelquery/scopes.py`): the scope graph of a slice, per view, as section 3; computed from
+  the model alone, once a slice, kept on the model's graph (made again when the model is loaded again).
+- **Provide** (`answer.py`): a drawing's answer (`as dynamics`, `as control`, `as process`, and the bare slice's
+  drawing sections) says its `segments` (the parts it draws apart, cut as split.ts cuts it, each with the model parts it
+  draws, the scope of its view it is and every one it draws something of) and carries the `scope_graph` of the query's
+  start. Each segment is the diagram shape over its nodes (docs/bible/proposals/diagram-segments.md). Steps:
+  `scopes` (a row a scope; `scopes | as graph` the scope graph) and `scope NAME` (one part of one view, to scope any
+  query): QUERYING.md *Scopes*.
+- **Candidates** (`candidates.py` `scoped`): for a system's page, a diagram of each part of each view that has two or
+  more parts, and the system's stocks, goals and runs questions asked of each part; one per element set and question;
+  ranked (drawings first), the first 24 kept, the rest said (`scoped_dropped`). Each carries its scope and the question it is a version
+  of (so the page's coverage counts it with the question asked of the whole).
+- **The solver**: the scope as a fact on each panel (facts.ts), a drawing's parts given their segment's scope
+  (DashboardView). The rules that read it are proposed and off by default (docs/solver/proposals/scope-terms.md):
+  `together` (proximity by overlap; interleaving of separable parts), `multiples` (`family` generalised), `spine`
+  (`coverage` over the model's parts, the organising view explored by the search), `sameParts` (`redundancy` over
+  element sets), and the hard rule `separable-links`.
+
+## 11. Open questions for the owner
 
 1. The unit's name: "separable part", "piece", or another word, given that `parts` is already a step?
 2. Does an agent filling roles in two parts join them, or is it context (this note's proposal)?
@@ -347,3 +388,16 @@ raise a modelling request and which are only said; the threshold of the test.
 4. When a long run of one part forms, should it carry its name as a heading, or be told by space alone?
 5. Should layout findings raise modelling requests from the start, or only be said until the measurement (8.3) shows
    they point at real defects?
+6. **What the first build found on examples/aws-sim (chirp, 2026-12-06).** chirp's own model is one part in every view
+   (`model:router-budget`; dynamics 1, control 1, process 1), with modelling and the ten collectors as context: its
+   Overview has nothing new to place, which is the model's shape, not the solver's. The `modelling` system is where the
+   views disagree, as the owner predicted: 6 truly separable parts, dynamics 4 (and a `rest` of three lone stocks),
+   control 5 (one a loop each), process 3; its scope graph 26 scopes and 63 overlaps (24 containments). Its control
+   *drawing* is one connected segment (shared process blocks join the loops) where the model's control links make five
+   parts: the drawing joins what the model keeps apart. Which is right is a question for the model or the drawing.
+7. **Is a part worth its share of its view?** A part's panel's importance is scaled by its share of the view's
+   elements (a fact), so the default rules keep the whole drawing over one part; without it they chose the most
+   legible single loop and lost the rest.
+8. **The proposed terms are weak against stability.** With them on, `together` charged the modelling Overview 2.6
+   (a separable part interleaved) and the solve kept the remembered layout: `stability` (weight 3) and the reorder
+   margin outweigh it. The weights are the owner's to pick.

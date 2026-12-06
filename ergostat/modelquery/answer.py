@@ -3190,7 +3190,7 @@ def _fork(live, p, text_, q, values, since, until, points, deadline, past, agg, 
 
 
 # ---- the bare slice (12.2, 12.3; story 11): every rendering the slice has data for, each bounded
-BARE = {"parts": 50, "items": 20, "projections": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120}
+BARE = {"parts": 50, "items": 20, "projections": 6, "series": 12, "events": 50, "runs": 20, "drawn": 120, "scoped": 12}
 SECTIONS = ("dynamics", "control", "process", "parts", "items", "readings", "events", "runs")
 # each section's own step: what its heading appends to keep it alone, at its own (deeper) bounds (12.3)
 HEADING = {"dynamics": "| as dynamics", "control": "| as control", "process": "| as process", "parts": "| as table",
@@ -3328,11 +3328,33 @@ def _plan(st: State, text_: str) -> dict:
     else:
         none("readings", "no part in it")
     add("events", f"{q}\n| events | first {BARE['events']} | as log", HEADING["events"], narrow["events"])
+    scoped = _scoped_sections(st, q, {x["section"] for x in sections})
     if "block" in kinds:
         add("runs", f"{q}\n| runs | first {BARE['runs']} | as table", HEADING["runs"], narrow["runs"])
     else:
         none("runs", "no block in it")
-    return {"sections": sections, "absent": absent}
+    return {"sections": sections, "absent": absent, **({"scoped": scoped} if scoped else {})}
+
+
+def _scoped_sections(st: State, q: str, have: set[str]) -> list[dict]:
+    """The drawing sections cut by the scope graph (scopes.py): for each drawing the slice has whose view cuts it into
+    two or more parts, a section a part, its query the slice scoped to the part and drawn in that view, its ``scope``
+    (id, view, element set, truly separable parts) a fact for the page's solver; at most BARE["scoped"]. Offered beside
+    the sections, never one of them: the page's solver may draw them, the slice as written does not."""
+    from .candidates import share_of
+    sg = scope_graph(st)
+    out = []
+    for view in ("dynamics", "control", "process"):
+        ss = [s for s in sg.scopes if s.view == view and not s.rest and s.elements & st.sel.parts]
+        if view not in have or len(ss) < 2:
+            continue
+        for s in ss:
+            step = f"| scope {s.id} | as {view}"
+            out.append({"section": view, "query": f"{q}\n{step}", "heading": step, "keep": _then(q, step), "narrow": [],
+                        "ask": view, "label": s.name,
+                        "scope": {"id": s.id, "view": s.view, "elements": sorted(s.elements), "parts": list(s.parts),
+                                  "share": share_of(s, ss)}})
+    return out[:BARE["scoped"]]
 
 
 def _bounded(name: str, got: dict, st: State | None) -> dict:
@@ -3398,7 +3420,7 @@ def _empty(x: dict) -> str | None:
     return None
 
 
-def offered_questions(a, text_: str, values: dict) -> dict:
+def offered_questions(a, text_: str, values: dict, st: State | None = None) -> dict:
     """The questions the base query's kind offers (candidates.py), each the analyser accepts."""
     from .candidates import candidates
     from .complete import problem
@@ -3416,7 +3438,12 @@ def offered_questions(a, text_: str, values: dict) -> dict:
         work = purpose_projections(a.spec, sys_name, lambda k: finished_of(a, k)) if a.spec is not None else []
     except Exception:                               # (no index to read: no purpose questions)
         work = []
-    return candidates(model, text_, said, ok=lambda t: problem(model, t) is None, within=within, work=work)
+    got = candidates(model, text_, said, ok=lambda t: problem(model, t) is None, within=within, work=work)
+    if st is not None and got["kind"] == "system":   # (the scope graph's: each view's parts, and questions of each)
+        from .candidates import scoped
+        more, dropped = scoped(scope_graph(st), text_.strip(), ok=lambda t: problem(model, t) is None)
+        got = {**got, "candidates": [*got["candidates"], *more], **({"scoped_dropped": dropped} if dropped else {})}
+    return got
 
 
 def _plain_name(t: str) -> bool:
@@ -3428,7 +3455,7 @@ def _plain_name(t: str) -> bool:
 def slice_plan(text_: str, st: State, t0: float, values: dict | None = None) -> dict:
     got = _plan(st, text_)
     if values is not None:
-        got = {**got, **offered_questions(st.a, text_, values)}
+        got = {**got, **offered_questions(st.a, text_, values, st)}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
             "took_ms": round((time.monotonic() - t0) * 1000, 1)}

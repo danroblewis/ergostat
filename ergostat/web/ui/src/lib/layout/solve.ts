@@ -13,7 +13,7 @@
 
 import { modelOf, type Fit, type Form, type Role } from "./contract";
 import { BAND_MIN, GAPS, linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
-import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
+import { evaluate, fixed, satisfies, TERMS, termsFor, type ReaderTerm, type TermContext, type TermValues } from "./terms";
 import { byTuple, evaluateCurrency, explain, rowTermsFor, termById, type Evaluated, type ScoringMode } from "./registry";
 import { buildTrace, eyesOf, type Scored0, type SolveTrace } from "./trace";
 
@@ -97,15 +97,18 @@ interface Option { dim: string; link: Link }
 /** Every link a candidate may use: for each dimension two or more panels split on, each panel that can write it,
  *  reaching its row's panels or the page's, read by every panel that can be narrowed by it (never by itself; never
  *  written by a repeated row's panel, each copy of which would write it). */
-function optionsOf(page: Page): Map<string, Option[]> {
+function optionsOf(page: Page, separable = false): Map<string, Option[]> {
   const by = new Map<string, Option[]>();
+  // (PROPOSED, scope-terms.md 5: a link between panels of truly separable parts only on time)
+  const apart = (w: PanelFacts, r: PanelFacts, dim: string) => separable && dim !== "time" && !!w.scope?.parts.length && !!r.scope?.parts.length
+    && !w.scope!.parts.some((x) => r.scope!.parts.includes(x));
   const ps = page.panels.filter((p) => !p.silent);
   const shared = (dim: string) => ps.filter((p) => p.splits.some((s) => s.dim === dim)).length >= 2;
   for (const w of ps) {
     if (w.repeated) continue;
     for (const e of w.emits) {
       if (!shared(e.dim)) continue;
-      const can = ps.filter((r) => r.id !== w.id && r.accepts.some((a) => a.dim === e.dim));
+      const can = ps.filter((r) => r.id !== w.id && r.accepts.some((a) => a.dim === e.dim) && !apart(w, r, e.dim));
       for (const reach of (w.group ? ["group", "page"] : ["page"]) as ("group" | "page")[]) {
         const readers = can.filter((r) => reach === "page" || r.group === w.group).map((r) => r.id);
         if (!readers.length) continue;
@@ -428,6 +431,8 @@ export interface SolveOptions {
   /** record why (trace.ts `SolveTrace`, on `layout.trace`): the chosen layout's terms, each panel's counterfactual
    *  value and placement, what was left off and why, the runner-ups. Only for the explain view: it costs extra scoring */
   why?: boolean;
+  /** the proposed rules too (terms.ts PROPOSED, the separable-links rule): all, or those named; off unless asked */
+  proposed?: boolean | string[];
   trace?: boolean;
   now?: () => number;
 }
@@ -444,12 +449,12 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const t0 = now();
   const budget = opts.budget ?? 400000;
   const scoring: ScoringMode = opts.scoring ?? "weighted";
-  const terms = opts.terms ?? (byTuple(scoring) ? rowTermsFor(scoring) : TERMS);
+  const terms = opts.terms ?? (byTuple(scoring) ? rowTermsFor(scoring) : termsFor(opts.proposed));
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
   const heads0 = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
   const totalImportance = page.panels.reduce((a, p) => a + (p.silent ? 0 : p.importance), 0) || 1;
-  const options = optionsOf(page);
+  const options = optionsOf(page, opts.proposed === true || (Array.isArray(opts.proposed) && opts.proposed.includes("separable-links")));
   const writable = new Set(options.keys());
   const rows = new Rows(page, band, byId, terms);
   // which panels are on the page: the YAML's (a panel in a row the YAML folds stays folded there), less those the
@@ -716,7 +721,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
         // side effect of laying the page out again, as in the later moves)
         const answers = !!pick && !!cur && ((pick.got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9
-          || (pick.got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9);
+          || (pick.got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9
+          || (pick.got.values.spine ?? 0) < (cur.values.spine ?? 0) - 1e-9);
         if (pick && (none || !cur || (answers && better(pick.got, cur)))) {
           const pr = none ? tries[0][1] : pick.pr;
           setPresence(pr);
@@ -773,9 +779,10 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         setPresence(was);
         yield got;
         if (opts.trace) log.push(`  move ${m.said}: ${got ? got.total.toFixed(2) + " " + JSON.stringify(Object.fromEntries(Object.entries(got.values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(2)]))) : "illegal"}`);
-        // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
-        // side effect of laying the page out again)
-        const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9 : true;
+        // (a panel is added only for what it answers or narrows: coverage (of questions, or with the proposed rules, of
+        // the model's parts: spine) or filter adequacy must fall, never for a side effect of laying the page out again)
+        const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9
+          || (got.values.spine ?? 0) < (cur.values.spine ?? 0) - 1e-9 : true;
         if (got && why && got.score < total && (!pick || better(got, pick.got))) pick = { m, pr, got, ls };
       }
       if (!pick) break;
@@ -964,7 +971,7 @@ export function narrowed(text: string, step: { at: Accept["at"]; text: string })
   let i: number;
   if (step.at === "time" || step.at === "parts") {
     i = 1;
-    const select = /^(item|goal|keep|projection|loop|around|connecting|path|focus|about|budget|drop|where|during|since|between|fold|open)\b/;
+    const select = /^(item|goal|keep|projection|loop|scope|around|connecting|path|focus|about|budget|drop|where|during|since|between|fold|open)\b/;
     if (step.at === "time") while (i < segs.length && select.test(segs[i])) i++;
   } else {
     i = segs.length;

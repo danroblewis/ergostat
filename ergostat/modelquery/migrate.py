@@ -59,7 +59,7 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "sessi
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts",
           "decisions", "crossings", "alarms", "compare", "placed", "proposals", "numbers", "buckets", "counted",
           "costs", "with", "assist", "questions", "made", "compared", "next", "lineage", "writers", "readers",
-          "causes", "caused", "neighbours", "associations", "feedback", "episodes", "queue", "moved",
+          "causes", "caused", "neighbours", "associations", "feedback", "episodes", "queue", "moved", "scopes",
           # (section 21's converting steps: a where after them tests their rows, never parts)
           "count", "rate", "sum", "mean", "min", "max", "p50", "p90", "say")
 DRAWINGS = ("dynamics", "control", "process", "blocks", "diagram")

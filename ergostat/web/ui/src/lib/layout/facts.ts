@@ -6,7 +6,7 @@ import type { Result } from "../query";
 import { splitPipes } from "./solve";
 import { layeredOf } from "./split";
 import { elementCharsOf } from "./elements/chars";
-import type { Accept, Emit, PanelFacts } from "./description";
+import type { Accept, Emit, PanelFacts, Scope } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
 /** The kinds the vocabulary describes (forms, sizes and skeletons by arithmetic): the rest are estimates. */
@@ -158,8 +158,12 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   // (what it says scales what it is worth: a flat line, a table of blanks, a drawing of parts wired to nothing say less;
   // prose with no figure goes unread: the owner, 2026-12-06)
   const proseCut = told.prose && !(kind === "document" && (!!draw.crumbs || draw.heading === 1)) ? 0.4 : 1;
-  const importance = imp0 * (0.35 + 0.65 * told.info) * proseCut;
-  const why = [why0, told.said, proseCut < 1 ? "prose with no figure: words alone go unread" : ""].filter(Boolean).join("; ");
+  // (a part of the model's view says that share of what the whole says: its question answered in part)
+  const share = scopeOf(def)?.share;
+  const partCut = typeof share === "number" && share > 0 && share < 1 ? share : 1;
+  const importance = imp0 * (0.35 + 0.65 * told.info) * proseCut * partCut;
+  const why = [why0, told.said, proseCut < 1 ? "prose with no figure: words alone go unread" : "",
+    partCut < 1 ? `about ${Math.round(100 * partCut)}% of its view's parts` : ""].filter(Boolean).join("; ");
   return {
     id: String(def.id), title: String(def.title || def.id), kind, group: group.id, repeated: group.repeated, folded: group.folded, yaml,
     nodes: countOf((result as { nodes?: unknown } | undefined)?.nodes),
@@ -180,6 +184,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     ...(group.id && text && /\|\s*show\s/.test(text) ? { family: `${group.id}|${splitPipes(text).map((x) => x.trim()).filter((x) => !/^show\b/.test(x)).join(" | ")}` } : {}),
     ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
     ...(VOCAB_KINDS.has(kind) ? echarsOf(kind, draw as Record<string, any>, result) : {}),
+    ...((scopeOf(def) ?? wholeOf(def, result)) ? { scope: (scopeOf(def) ?? wholeOf(def, result))! } : {}),
   };
 }
 
@@ -220,6 +225,25 @@ export function offWords(rows: Record<string, unknown>[], columns?: unknown): { 
   let off = 0;
   for (const r of rows) for (const f of flags) if (r[f]) off++;
   return off ? { off } : {};
+}
+
+/** The scope a panel's definition carries (`solverScope`: a candidate's, or a drawing's segment's), when it is one. */
+function scopeOf(def: Def): Scope | null {
+  const s = (def as { solverScope?: unknown }).solverScope as Partial<Scope> | undefined;
+  if (!s || typeof s.id !== "string" || !Array.isArray(s.elements)) return null;
+  return { id: s.id, view: String(s.view || ""), elements: s.elements.map(String), parts: Array.isArray(s.parts) ? s.parts.map(String) : [],
+    ...(typeof s.share === "number" ? { share: s.share } : {}) };
+}
+
+/** A whole drawing's scope (none given): every part of its view, from its answer's scope graph (modelquery/scopes.py),
+ *  so it is known to be about each of them; none when the answer carries no scope graph or the drawing is cut. */
+function wholeOf(def: Def, result: Result | undefined): Scope | null {
+  const r = result as unknown as { shape?: string; scope_graph?: { scopes?: { scope: string; view: string; ids: string[]; parts: string[]; rest?: boolean }[] } } | undefined;
+  const view = r?.shape;
+  if (!r?.scope_graph?.scopes || !view || !["dynamics", "control", "process"].includes(view) || typeof (def.draw || {}).part === "number") return null;
+  const mine = r.scope_graph.scopes.filter((s) => s.view === view);
+  if (!mine.length) return null;
+  return { id: `${view}:*`, view, elements: [...new Set(mine.flatMap((s) => s.ids))].sort(), parts: [...new Set(mine.flatMap((s) => s.parts))].sort() };
 }
 
 /** How many a field of an answer holds: a list its length, a table of columns (a graph's nodes, column by column) its

@@ -15,7 +15,7 @@ export const STEP_WORDS = new Set(("about against alarms around as assist associ
   + "daemons decisions definition drop during episodes events feedback field fields first flows focus fold follow forecast "
   + "funnel goal goals happened has in inbox item items keep kinds lacks lineage loop loops made max mean min moved moves "
   + "neighbours next numbers open overlap p50 p90 parameters parts path placed progress projection projections proposals "
-  + "questions queue rate readers refused relations runs say sensors sessions shared show since sort spans states stays "
+  + "questions queue rate readers refused relations runs say scope scopes sensors sessions shared show since sort spans states stays "
   + "steps stocks sum system systems through turns unexplained valves where with writers").split(" "));
 
 const WORD = /^[A-Za-z0-9_][A-Za-z0-9_.\-/:@*?[\]]*$/;

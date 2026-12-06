@@ -5277,9 +5277,9 @@
    "unstable": [],
    "rewrite": "chirp | scopes | where view = control",
    "rules": [],
-   "verdict": "changes",
-   "expect": "slice",
-   "why": "no as on a slice renders the whole slice, bounded, on the Query page (12, D8)",
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
    "rewrite_today": "same"
   },
   {

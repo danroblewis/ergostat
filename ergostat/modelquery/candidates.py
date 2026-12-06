@@ -414,3 +414,103 @@ def candidates(model, text: str, slice_text: str | None, ok=None, within: str | 
         c = {k: v for k, v in r.items() if k not in ("steps", "of")}
         out.append({**c, "query": query})
     return {"kind": kind, "candidates": out}
+
+
+# ---- the scope graph's candidates (docs/proposals/model-shaped-pages.md, stage 3): each view's parts drawn, and the
+# system's questions asked of each part, every one carrying its scope (its element set and view) as a fact for the
+# solver. Bounded: the parts of each view and the truly separable parts only, never unions of them; ranked, the first
+# MOST_SCOPED kept, and what is dropped said (``scoped_dropped``). Each says the question it is a scoped version of
+# (``question``: the system's question's id, or the drawing's view, as the bare plan's sections name it), so a page's
+# coverage counts it with the question asked of the whole.
+MOST_SCOPED = 24                            # (PLACEHOLDER: the solver's search stays bounded; MOST, a kind's)
+DRAWN_AS = {"dynamics": "dynamics", "control": "control", "process": "process", "loop": "control",
+            "lifecycle": "process"}
+SCOPED = [
+    # (id, says, steps, panel, draw, needs: the kinds the scope must hold)
+    ("stocks", "Where are {name}'s stocks heading?", "stocks, auxiliaries | as series", "time-chart",
+     {"nulls": "connect", "split": "unit", "empty": "None of its stocks read in the window."}, ("stock", "auxiliary")),
+    ("goals", "Are {name}'s goals met?", "goals | show name, state, keeps, value, unit, how far, why | as table",
+     "table", {"columns": [*GOAL_COLS, {"name": "why", "none": ""}], "flex": "why"}, ("goal",)),
+    ("purpose", "How much of {name}'s work reached its end?",
+     "projections | show name, title, finished, finished an hour, not finished, finished states | sort -finished | as table",
+     "stat", {"value": "finished", "label": ["title", "name"], "href": "name", "to": "projection",
+              "of": ["reached {finished states} in the window, {finished an hour} an hour; {not finished} still open",
+                     "reached {finished states} in the window"],
+              "empty": "None of its work reached its end in the window."}, ("projection",)),
+    ("runs-by-outcome", "How did {name}'s blocks' runs end?", "blocks | runs | count by time, outcome | as time-chart",
+     "time-chart", {"style": "bars", "legend": "below", "empty": "No block of it ran in the window."}, ("block",)),
+]
+
+
+def share_of(s, alike: list) -> float:
+    """How much of its view a part is: its elements over all its view's parts' (a fact: a part's panel answers that
+    share of the question the whole's answers)."""
+    total = sum(len(x.elements) for x in alike) or 1
+    return round(len(s.elements) / total, 3)
+
+
+def _drawn_view(s) -> str:
+    """The view a truly separable part is drawn in: control when it holds a goal, else dynamics when a stock, else
+    process (the note's 6: one diagram a part, of the view that suits it)."""
+    if s.view != "model":
+        return DRAWN_AS[s.view]
+    kinds = {x.split(".", 1)[0] for x in s.elements}
+    return "control" if "goal" in kinds else "dynamics" if kinds & {"stock", "auxiliary"} else "process"
+
+
+def scoped(sg, base: str, ok=None) -> tuple[list[dict], list[str]]:
+    """The scope graph's candidates: a diagram of each part of a view that has two or more (each goal's loop and each
+    lifecycle when there are two or more of them), and SCOPED's questions of each part of the truly separable parts
+    and of each view's parts, when there are two or more; one candidate per element set and question (a part the
+    same in two views is asked once). Ranked: the drawings first (invariant 9: the diagram is primary), then by the
+    parts each holds (goals first); the first MOST_SCOPED kept."""
+    by_view: dict[str, list] = {}
+    for s in sg.scopes:
+        if not s.rest:
+            by_view.setdefault(s.view, []).append(s)
+    out, seen = [], set()
+
+    def fact(s) -> dict:
+        return {"id": s.id, "view": s.view, "elements": sorted(s.elements), "parts": list(s.parts),
+                "share": share_of(s, by_view.get(s.view) or [s])}
+    for view in ("model", "control", "dynamics", "process", "loop", "lifecycle"):
+        ss = by_view.get(view) or []
+        if len(ss) < 2:
+            continue
+        for s in ss:
+            if view in ("loop", "lifecycle"):         # (a loop alone in its control part says what the part says)
+                over = [p for p in by_view.get(DRAWN_AS[view], []) if p.elements & s.elements]
+                if len(over) == 1 and sum(1 for o in ss if o.elements & over[0].elements) == 1:
+                    continue
+            kinds = {x.split(".", 1)[0] for x in s.elements}
+            rank = len(s.elements) + 10 * ("goal" in kinds) + 5 * (view == "model")
+            drawn = _drawn_view(s)
+            key = (frozenset(s.elements), "diagram")
+            if key not in seen:
+                seen.add(key)
+                out.append((rank + 1000, {"id": f"scope-{s.id}", "says": f"How is {s.name} built? ({view})",
+                                       "query": f"{base} | scope {s.id} | as {drawn}", "panel": "diagram",
+                                       "draw": {}, "purpose": list(BOTH), "fit": True, "scope": fact(s),
+                                       "question": drawn}))
+            if view in ("loop", "lifecycle"):
+                continue
+            for qid, says, steps, panel, draw, needs in SCOPED:
+                if not kinds & set(needs):
+                    continue
+                key = (frozenset(s.elements), qid)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append((rank, {"id": f"scope-{qid}-{s.id}", "says": says.format(name=s.name),
+                                   "query": f"{base} | scope {s.id} | {steps}", "panel": panel, "draw": dict(draw),
+                                   "purpose": [NOW], "scope": fact(s), "question": qid}))
+    out.sort(key=lambda x: (-x[0], x[1]["id"]))
+    kept, dropped = [], []
+    for _, c in out:
+        if ok is not None and not ok(c["query"]):
+            dropped.append(f"{c['id']}: the analyser refuses it")
+        elif len(kept) >= MOST_SCOPED:
+            dropped.append(f"{c['id']}: past the first {MOST_SCOPED}")
+        else:
+            kept.append(c)
+    return kept, dropped

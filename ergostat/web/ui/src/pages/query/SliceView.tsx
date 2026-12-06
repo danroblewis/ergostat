@@ -8,6 +8,7 @@ import { filled } from "../../components/panels/normalize";
 import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
+import { proposedRules } from "../../components/panels/DashboardView";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
@@ -43,9 +44,13 @@ const QUERY_BUDGET = 20000;
    there when it is let go over it (Enter: at its end). */
 
 export type Section = { section: string; query: string; heading: string | null; keep: string; narrow: string[];
-  ask: string; projection?: string; projections?: number };
+  ask: string; projection?: string; projections?: number;
+  /** a drawing section cut by the scope graph (the plan's `scoped`): the part's name, and its scope, a solver fact */
+  label?: string; scope?: { id: string; view: string; elements: string[]; parts: string[] } };
 export type Plan = { shape: "slice" | "fork"; plan: true; sections: Section[]; absent: { section: string; why: string }[];
-  parts?: number; of_parts?: number; took_ms?: number };
+  parts?: number; of_parts?: number; took_ms?: number;
+  /** the drawings cut by the scope graph, one section a part: offered to the solver, never drawn by the slice as written */
+  scoped?: Section[] };
 
 /** Whether an answer is a bare slice's (or a fork's) plan: drawn by the slice view, not as one panel. */
 export const isPlan = (r?: Result): r is Result & Plan => !!r && (r as { plan?: unknown }).plan === true
@@ -77,8 +82,8 @@ function defOf(s: Section, i: number, fork: boolean, bind: Record<string, string
 
 
 /** A section's name in the index and over it: its word, an Items section's projection, a fork's member as written. */
-const nameOf = (s: { section: string; projection?: string }, fork: boolean) =>
-  fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : WORDS[s.section] || s.section;
+const nameOf = (s: { section: string; projection?: string; label?: string }, fork: boolean) =>
+  fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
 const anchor = (i: number) => `slice-section-${i}`;
 
 /** Each section's key, which its place is remembered by: its section (an Items section's projection with it), or a
@@ -116,18 +121,20 @@ export interface Out {
   put: (a: ArrangedSection) => void;
 }
 
-export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: Plan; text: string;
+export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: { plan: Plan; text: string;
   bind: Record<string, string>;
   /** the query put in the box and run (a heading's or a narrowing step's): the address changes, Back returns */
   onRun: (q: string) => void;
   out?: Out;
   /** the arrangement drawn, its sections with something to draw in order, each time it changes */
   onArranged?: (a: ArrangedSection[]) => void }) {
-  const fork = plan.shape === "fork";
+  const fork = plan0.shape === "fork";
   // laid out by the solver: the plan's sections are the candidates, the solver chooses which to draw, their order,
   // spans, forms, heights and the filters between them, as on every page
   const explaining = useExplain();
   const host = useRef<HTMLDivElement>(null);
+  // (the solver is also offered each drawing cut by the scope graph, a section a part: the slice as written is not)
+  const plan = useMemo<Plan>(() => (plan0.scoped?.length ? { ...plan0, sections: [...plan0.sections, ...plan0.scoped] } : plan0), [plan0]);
   const [answers, setAnswers] = useState<Record<string, Result>>({});
   const outer = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
@@ -163,13 +170,14 @@ export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: 
     if (!band || !all) return null;
     const facts = keys.map((k, i) => {
       const s0 = plan.sections[i];
-      const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section };
+      const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section,
+        ...(s0.scope ? { solverScope: s0.scope } : {}) };
       return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
     });
     registerFacts(facts);
     const t = performance.now();
     // (with explain on, the same solve records why: lib/layout/trace.ts; the layout is the same either way)
-    const l = solve({ panels: facts, width: band.width, fold: firstScreenOf(host.current) }, { budget: QUERY_BUDGET, scoring: scoringSetting(), ...(explaining ? { why: true } : {}) });
+    const l = solve({ panels: facts, width: band.width, fold: firstScreenOf(host.current) }, { budget: QUERY_BUDGET, scoring: scoringSetting(), proposed: proposedRules(), ...(explaining ? { why: true } : {}) });
     const out = { ...l, ms: performance.now() - t };
     if (out.trace) {
       out.trace = { ...out.trace, base: { query: text } };

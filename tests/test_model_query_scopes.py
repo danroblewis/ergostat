@@ -140,3 +140,37 @@ def test_chirps_own_part_is_one_and_modelling_is_context(chirp):  # noqa: F811
     assert any(s.view == "lifecycle" and s.name == "task" for s in sg.scopes)
     got = ask(chirp, "all | as dynamics")
     assert any(s.get("context") for s in got["segments"])
+
+
+def test_the_plan_offers_each_parts_diagram_and_questions_with_its_scope(two):
+    p, live = two
+    now = time.time()
+    plan = answer(live, p, "all", {}, now - 3600, now, 60, time.monotonic() + 10, bare="plan")
+    sc = [c for c in plan["candidates"] if c.get("scope")]
+    ids = {c["id"] for c in sc}
+    assert {"scope-model:keep-full", "scope-model:keep-low"} <= ids
+    assert "scope-goals-model:keep-full" in ids and "scope-stocks-model:keep-low" in ids
+    # one candidate per element set and question: a part the same in two views is asked once
+    keys = [(tuple(c["scope"]["elements"]), c["id"].split("-")[1] if c["id"].count("-") > 1 else "d") for c in sc]
+    assert len(keys) == len(set(keys))
+    for c in sc:
+        assert c["scope"]["view"] and c["scope"]["elements"] and c["query"].startswith("all | scope ")
+        assert len(c["scope"]["parts"]) == 1
+        assert 0 < c["scope"]["share"] < 1                # (a part answers a share of its view's question)
+    from ergostat.modelquery.candidates import MOST_SCOPED
+    assert len(sc) <= MOST_SCOPED
+    for c in sc[:4]:                                  # (each is answered)
+        answer(live, p, c["query"], {}, now - 3600, now, 60, time.monotonic() + 10)
+
+
+def test_the_bare_plan_offers_each_drawing_cut_by_the_scope_graph_beside_its_sections(two):
+    p, live = two
+    now = time.time()
+    plan = answer(live, p, "all", {}, now - 3600, now, 60, time.monotonic() + 10, bare="plan")
+    assert all("scope" not in s for s in plan["sections"])            # (the slice as written is unchanged)
+    sc = plan["scoped"]
+    assert {(s["section"], s["scope"]["id"]) for s in sc} >= {("dynamics", "dynamics:queue"), ("dynamics", "dynamics:backlog"),
+                                                               ("control", "control:keep-full"), ("control", "control:keep-low")}
+    for s in sc:
+        got = answer(live, p, s["query"], {}, now - 3600, now, 60, time.monotonic() + 10, bare=s["ask"])
+        assert got["shape"] == s["section"] and got["nodes"]

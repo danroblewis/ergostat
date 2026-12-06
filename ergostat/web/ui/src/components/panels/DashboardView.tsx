@@ -215,6 +215,16 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
 export const WORKER_BUDGET = 1500000;
 
 /** The experiment's "base query alone": no panel the YAML gives is drawn, only what the solver takes from the query. */
+/** The proposed rules (terms.ts PROPOSED, the separable-links rule: docs/solver/proposals/scope-terms.md), for the
+ *  owner's review: off unless this browser asks (`ergostat.layout-proposed` = 1, or the rules' ids, comma-separated). */
+export function proposedRules(): boolean | string[] {
+  try {
+    const v = localStorage.getItem("ergostat.layout-proposed");
+    if (!v || v === "0") return false;
+    return v === "1" ? true : v.split(",").map((x) => x.trim()).filter(Boolean);
+  } catch { return false; }
+}
+
 function bareMode(): boolean {
   return env("layoutBare") === "1";
 }
@@ -359,7 +369,9 @@ type PlanSection = { section: string; query: string; ask: string; projection?: s
 /** A question the base query's kind offers (modelquery/candidates.py): its query, component and options, the line it
  *  answers, the purposes it serves, and the names it sets by a gesture (`on`, `sets`) or reads (`reads`). */
 type Offered = { id: string; says: string; query: string; panel: string; draw?: Record<string, unknown>; purpose?: string[];
-  head?: boolean; quiet?: boolean; fit?: boolean; on?: PanelDef["on"]; sets?: Record<string, string>; reads?: string[]; importance?: number; lead?: boolean };
+  head?: boolean; quiet?: boolean; fit?: boolean; on?: PanelDef["on"]; sets?: Record<string, string>; reads?: string[]; importance?: number; lead?: boolean;
+  /** the scope graph's (candidates.py `scoped`): the part it is about, and the question it is a scoped version of */
+  scope?: { id: string; view: string; elements: string[]; parts: string[] }; question?: string };
 type Plan = { sections: PlanSection[]; candidates: Offered[]; kind?: string };
 const planOf = (r?: Result): Plan | null => ((r as { plan?: boolean } | undefined)?.plan
   ? { sections: (r as unknown as Plan).sections || [], candidates: (r as unknown as Plan).candidates || [], kind: (r as unknown as Plan).kind } : null);
@@ -388,7 +400,9 @@ function candidatesOf(first: Map<string, Result>, base: string | undefined, word
   // only these, never its slice's sections)
   for (const c of whole?.candidates || []) {
     if (!serves(c.purpose, purpose) || asked.has(askedOf(c.query))) continue;
-    out.push({ panel: c.panel, id: `q-${c.id}`, title: c.says, size: "full", solverView: `${whole?.kind || "q"}:${c.id}`,
+    // (a scoped question counts as the question it is a version of: a drawing as its view, the rest as the whole's)
+    const view = c.scope ? (["dynamics", "control", "process"].includes(String(c.question)) ? String(c.question) : `${whole?.kind || "q"}:${c.question || c.id}`) : `${whole?.kind || "q"}:${c.id}`;
+    out.push({ panel: c.panel, id: `q-${c.id}`, title: c.says, size: "full", solverView: view, ...(c.scope ? { solverScope: c.scope } : {}),
       ...(c.fit ? { fit: true } : {}), ...(c.quiet ? { quiet: true } : {}), ...(c.draw && Object.keys(c.draw).length ? { draw: c.draw } : {}),
       ...(c.on ? { on: c.on } : {}), ...(c.sets ? { solverSets: c.sets } : {}), ...(c.reads ? { solverReads: c.reads } : {}),
       ...(typeof c.importance === "number" ? { solverImportance: c.importance } : {}), ...(c.lead ? { solverLead: true } : {}),
@@ -414,6 +428,18 @@ function candidatesOf(first: Map<string, Result>, base: string | undefined, word
       query: { ...words, model: sct.query.replace(/\s*\n\s*/g, " "), bare: sct.ask } } as PanelDef);
   }
   return out;
+}
+
+/** The scope a drawn part is (the answer's segment with the same nodes, modelquery/scopes.py `drawing_items`), with the
+ *  elements the segment draws; none when the answer says no segments. */
+function segmentScope(a: Result, nodes: string[]): { id: string; view: string; elements: string[]; parts: string[] } | null {
+  const r = a as unknown as { segments?: { nodes: string[]; elements?: string[]; scope?: string | null }[]; scope_graph?: { scopes?: { scope: string; view: string; ids: string[]; parts: string[] }[] } };
+  if (!Array.isArray(r.segments)) return null;
+  const mine = new Set(nodes);
+  const seg = [...r.segments].sort((x, y) => y.nodes.filter((n) => mine.has(n)).length - x.nodes.filter((n) => mine.has(n)).length)[0];
+  const s = seg?.scope ? (r.scope_graph?.scopes || []).find((x) => x.scope === seg.scope) : undefined;
+  // (its elements are what it draws: two cuts of one scope, a drawing without its information links, are not the same)
+  return s ? { id: s.scope, view: s.view, elements: seg.elements?.length ? seg.elements : s.ids, parts: s.parts } : null;
 }
 
 /** An answer's shape in buckets (what the forms read, never its values): the cache's key with the page and band. */
@@ -453,7 +479,7 @@ function searchInWorker(page: Page, budget: number, scoring = scoringSetting(), 
       resolve(e.data.error ? null : { layout: e.data.layout, ms: e.data.ms });
     };
     w.addEventListener("message", on);
-    w.postMessage({ id, page, opts: { budget, scoring, ...(why ? { why: true } : {}) } });
+    w.postMessage({ id, page, opts: { budget, scoring, proposed: proposedRules(), ...(why ? { why: true } : {}) } });
   });
 }
 
@@ -581,8 +607,10 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
       if (parts.length >= 2 && parts.length <= 4) return parts.map((x, k) => {
         const id = `${d.id}~${k}`;
         out.set(id, drawingPart(a, k));
+        const sc = segmentScope(a, x.nodes);
         // (what is left out is said once, under the first part)
-        return { ...d, id, title: `${d.title || d.id}: ${x.label}`, draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
+        return { ...d, id, title: `${d.title || d.id}: ${x.label}`, ...(sc ? { solverScope: sc } : {}),
+          draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
       });
       if (loose.length) { out.set(String(d.id), drawingPart(a)); return [{ ...d, draw: { ...(d.draw || {}), loose: "drop" } } as PanelDef]; }
       return [d];
@@ -601,9 +629,11 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     // (the first screen: the window's real height less where the page starts, the page opened at its top; no cap: a
     // tall screen shows more before any scroll; readers/viewport.ts)
     const fold = firstScreenOf(box.current);
-    // (the scoring mode, registry.ts: "weighted" by default; "currency" and "validated" for experiments, kept apart in the cache)
+    // (the scoring mode, registry.ts: "weighted" by default; "currency" and "validated" for experiments, kept apart in the cache;
+    // a layout found with the proposed rules is another rule set's: remembered apart too)
     const scoring = scoringSetting();
-    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}`);
+    const proposed = proposedRules();
+    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}${proposed ? `|${JSON.stringify(proposed)}` : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
     // (nor one an experiment's scoring laid out: kept apart by its mode, so a page judged under "validated" is never
@@ -620,7 +650,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
       given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
       candidates: C.map((d) => ({ def: d, answer: A.get(String(d.id)) })) });
     const t0 = performance.now();
-    const layout = solve(page, { budget: 0, scoring });
+    const layout = solve(page, { budget: 0, scoring, proposed });
     const quickMs = performance.now() - t0;
     const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
     const written = writtenOf(panels, window.innerWidth);

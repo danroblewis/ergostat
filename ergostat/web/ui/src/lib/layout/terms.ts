@@ -345,6 +345,136 @@ export const redundancy: ReaderTerm = {
 
 export const TERMS: ReaderTerm[] = [adequacy, placement, position, hidden, waste, stretch, family, length, load, motor, stability, author, redundancy, omitted, coverage];
 
+// ---------------------------------------------------------------------------------------------------------------
+// PROPOSED terms over the scope graph (docs/solver/proposals/scope-terms.md): written up for the owner's decision
+// (invariant 14: the rule set is mostly fixed; a new rule is proposed, reviewed and decided). OFF by default: not in
+// TERMS, used only when the page asks for them (solve's `proposed`, the browser's `ergostat.layout-proposed`). They
+// read each panel's `scope` (its element set, view and truly separable parts: facts, freely added) and nothing else of
+// the model; no name of a model, a part or an example. Weights are PLACEHOLDERS, modest, for the owner to pick.
+
+const jaccard = (a: string[], b: string[]): number => {
+  if (!a.length || !b.length) return 0;
+  const s = new Set(a);
+  let n = 0;
+  for (const x of b) if (s.has(x)) n++;
+  return n / (a.length + b.length - n);
+};
+const disjoint = (a: string[], b: string[]) => !!a.length && !!b.length && !a.some((x) => b.includes(x));
+/** The shown panels with a scope, in reading order. */
+const scoped = (d: LayoutDescription, ctx: TermContext) => d.order.filter((i) => d.placed[i] && ctx.byId.get(i)?.scope && !ctx.byId.get(i)!.silent).map((i) => ctx.byId.get(i)!);
+/** The question a panel answers (its view, as coverage counts it), else its kind. */
+const questionOf = (p: PanelFacts) => p.view ?? p.kind;
+
+/** Proximity by overlap (Gestalt proximity; Tufte's "adjacent in space"): two panels about overlapping parts of the
+ *  model read near each other, in proportion to their overlap (the Jaccard index of their element sets) and their
+ *  distance in reading order; and a run of one truly separable part interleaved with panels of a part disjoint from it
+ *  costs one a panel between (A B A). Sections emerge where this outweighs length and white space; none is laid down. */
+export const together: ReaderTerm = {
+  id: "together", standsFor: "PROPOSED (scope-terms.md 1): Gestalt proximity over the model's parts; interleaving of separable parts", placeholder: true,
+  weight: 0.5, threshold: 0.5,
+  whole(d, ctx) {
+    const ps = scoped(d, ctx);
+    if (ps.length < 2) return NONE;
+    const at = new Map(d.order.map((id, i) => [id, i]));
+    let near = 0, inter = 0;
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const J = jaccard(ps[i].scope!.elements, ps[j].scope!.elements);
+      if (J > 0) near += J * Math.max(0, Math.abs(at.get(ps[i].id)! - at.get(ps[j].id)!) - 1);
+    }
+    const parts = new Set(ps.flatMap((p) => p.scope!.parts));
+    const said: string[] = [];
+    for (const part of parts) {
+      const idx = ps.map((p, k) => (p.scope!.parts.includes(part) ? k : -1)).filter((k) => k >= 0);
+      if (idx.length < 2) continue;
+      const between = ps.slice(idx[0], idx[idx.length - 1] + 1).filter((p) => disjoint(p.scope!.parts, [part])).length;
+      if (between) { inter += between; said.push(`${part}: ${between} panel${between > 1 ? "s" : ""} of a separable part between its own`); }
+    }
+    const v = near / ps.length + inter;
+    if (near) said.push(`overlapping panels apart: ${(near / ps.length).toFixed(2)}`);
+    return { value: v, said };
+  },
+};
+
+/** Small multiples (Tufte): one question asked of several parts (the same `view`, different scopes) drawn alike: the same
+ *  span and form, and, across rows, the same columns. */
+export const multiples: ReaderTerm = {
+  id: "multiples", standsFor: "PROPOSED (scope-terms.md 2): small multiples over like parts; family generalised from a titled row to the scope graph", placeholder: true,
+  weight: 0.5, threshold: 0.5,
+  whole(d, ctx) {
+    const by = new Map<string, PanelFacts[]>();
+    for (const p of scoped(d, ctx)) by.set(questionOf(p), [...(by.get(questionOf(p)) || []), p]);
+    let v = 0;
+    const said: string[] = [];
+    for (const [q, ps] of by) {
+      if (ps.length < 2 || new Set(ps.map((p) => p.scope!.id)).size < 2) continue;
+      const pl = ps.map((p) => d.placed[p.id]);
+      const spans = new Set(pl.map((x) => x.span)).size - 1;
+      const fits = new Set(pl.map((x) => x.fit)).size - 1;
+      const off = pl.filter((x) => x.row !== pl[0].row && x.col !== pl[0].col).length;
+      const x = spans + 0.5 * fits + 0.5 * off;
+      if (x) { v += x; said.push(`${q} of ${ps.length} parts: ${spans + 1} widths, ${fits + 1} forms${off ? `, ${off} off its column` : ""}`); }
+    }
+    return { value: v, said };
+  },
+};
+
+/** Coverage over the scope graph, with the spine explored: the views that cut the page's slice into two or more parts
+ *  (from every panel the search may use) are each a candidate spine; the page is charged the share of the best spine's
+ *  parts that no shown panel is about (a panel is about a part when its scope is the part, overlaps it by half or
+ *  more, or holds it whole, as the whole view's drawing does), so the search finds which view's segmentation organises the page. `coverage` generalised from questions to
+ *  the model's parts. */
+export const spine: ReaderTerm = {
+  id: "spine", standsFor: "PROPOSED (scope-terms.md 3): coverage of the model's parts; which view organises the page", placeholder: true,
+  weight: 1, threshold: 0.34,
+  whole(d, ctx) {
+    const parts = new Map<string, Map<string, string[]>>();
+    for (const p of ctx.all) if (p.scope && !p.empty && !p.scope.id.endsWith(":*")) { const m = parts.get(p.scope.view) || new Map(); m.set(p.scope.id, p.scope.elements); parts.set(p.scope.view, m); }
+    const shown = scoped(d, ctx);
+    let best: { view: string; v: number; miss: number; of: number } | null = null;
+    for (const [view, m] of parts) {
+      if (m.size < 2) continue;
+      let miss = 0;
+      // (about the part: it is the part, overlaps it by half, or holds it whole, as a drawing of the whole view does)
+      for (const [id, el] of m) if (!shown.some((p) => p.scope!.id === id || jaccard(p.scope!.elements, el) >= 0.5
+        || (!!el.length && el.every((x) => p.scope!.elements.includes(x))))) miss++;
+      const v = miss / m.size;
+      if (!best || v < best.v || (v === best.v && view < best.view)) best = { view, v, miss, of: m.size };
+    }
+    if (!best) return NONE;
+    return { value: best.v, said: [`spine ${best.view}: ${best.of - best.miss} of its ${best.of} parts shown`] };
+  },
+};
+
+/** The same information twice, by the model's parts: two shown panels that ask one question (`view`) of the same parts
+ *  (the Jaccard index of their element sets 0.9 or more), whatever their query's text. `redundancy` generalised from
+ *  the query's text to its element set. */
+export const sameParts: ReaderTerm = {
+  id: "sameParts", standsFor: "PROPOSED (scope-terms.md 4): redundancy over element sets, not query texts", placeholder: true,
+  weight: 1, threshold: 0,
+  whole(d, ctx) {
+    const ps = scoped(d, ctx);
+    let v = 0;
+    const said: string[] = [];
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      if (questionOf(ps[i]) !== questionOf(ps[j]) || ps[i].kind !== ps[j].kind) continue;
+      if (jaccard(ps[i].scope!.elements, ps[j].scope!.elements) < 0.9) continue;
+      v += 1.5;
+      said.push(`${ps[j].id} shows what ${ps[i].id} shows, of the same parts`);
+    }
+    return { value: v, said };
+  },
+};
+
+export const PROPOSED: ReaderTerm[] = [together, multiples, spine, sameParts];
+/** The proposed hard rule (scope-terms.md 5): no filter link between two panels of truly separable parts, except on time. */
+export const PROPOSED_RULES = ["separable-links"] as const;
+
+/** The rule set a page asks for: the default, with the proposed terms (all, or those named) when it asks for them. */
+export function termsFor(proposed?: boolean | string[]): ReaderTerm[] {
+  if (!proposed) return TERMS;
+  return [...TERMS, ...PROPOSED.filter((t) => proposed === true || proposed.includes(t.id))];
+}
+
 export type TermValues = Record<string, number>;
 
 /** Every term's value on a whole description (its rows' values summed and its whole value), and what each counted. */
