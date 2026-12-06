@@ -494,6 +494,7 @@ correcting).
 |---|---|---|---|
 | `loops` | feedback loop through them (before a drawing or a select step it widens the parts instead: *Narrowing and widening*) | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
 | `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
+| `assumptions` | choice modelling made about a projection or a block where the record could have read another way (docs/stories/21) | `about`, `of`, `part`, `says`, `reading`, `sure`, `by`, `state`, `value`, `link` | `chirp \| projection task \| assumptions` |
 | `attention` | thing that needs the owner's attention | `group`, `heading`, `level`, `word`, `what`, `about`, `link`, `says`, `stops at`, ... | `all \| attention` |
 | `inbox` | Inbox entry about the parts selected (what it names, or a goal whose loop holds them); after `all`, the whole Inbox | `id`, `state`, `type`, `subject`, `from`, `age`, `fields`, `asked`, `title`, `verbs`, `root` | `chirp \| goal tasks-running-held \| inbox` |
 | `assist` | (one, after `item` of an Inbox entry its person's role answers in `moving: {phase: assist}`) its AI candidate's help: its state, and once the person answered what it would have decided and whether they agreed; none for any other entry | `role`, `candidate`, `rung`, `phase`, `state`, `said`, `decision`, `why`, `agree`, `agreement` | `all \| item $item \| assist` |

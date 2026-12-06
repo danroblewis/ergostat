@@ -5082,6 +5082,7 @@
         "empty": "It reads no kind of event."
        }
       },
+      {"id": "assumed", "name": "What modelling assumed", "size": "full", "fit": true, "quiet": true, "note": "each choice modelling made about this projection where the record could have read another way (an end, its key), and how sure it is: settled, can't tell, or answered, by whom (story 21)", "query": {"model": "$slice | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Everything here was declared."}},
       {
        "kind": "document",
        "id": "rules-yaml",
@@ -6376,6 +6377,7 @@
       "empty": "No readings in the window yet."
      }
     },
+    {"id": "assumed", "name": "Its loop, as modelling found it", "size": "full", "fit": true, "quiet": true, "note": "what modelling assumed of the loop it observed (story 21): its law and how often it slips from it (the rung signal: about 0, a program could do this), the stock it watches and its setpoint; each settled, can't tell, open (asked in the Inbox) or answered, and by whom", "query": {"model": "$slice | where kind = block | assumptions | show about, says, sure, by | as table"}, "draw": {"columns": [{"name": "about", "title": ""}, {"name": "says"}, {"name": "sure"}, {"name": "by", "none": ""}], "flex": "says", "empty": "Modelling assumed nothing of it: it was declared, or modelling3 has not observed it."}},
     {
      "id": "runs",
      "name": "Its runs",

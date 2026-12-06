@@ -174,6 +174,9 @@ def choose(p, spec, e: dict, now: float) -> str | None:
         return "approve" if "approve" in verbs and not _spent(p, spec) else None
     if k == "ladder":
         return "approve" if "approve" in verbs else None
+    if k == "ask":                                      # modelling's question: the reading the record leans to
+        v = e.get("policy_verb")                        # (numbers/assumptions.py ``policy_verb``, by ``asks``)
+        return v if v in verbs else None
     if k == "breaker":
         at = cooling(p, spec, e, now)
         return "approve" if at is not None and now >= at and "approve" in verbs else None

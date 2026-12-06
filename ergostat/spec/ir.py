@@ -553,6 +553,23 @@ def structure_kind() -> ItemKind:
     return k
 
 
+ASSUMPTION = "ergostat.assumption"   # the built-in under use: modelling3: what modelling assumed (numbers/assumptions.py)
+ASSUMPTION_STATES = ["said", "asked", "answered", "gone"]
+
+
+def assumption_kind() -> ItemKind:
+    """One choice modelling3 made where the record could have read another way (story 21): an end, a key, the stock
+    a loop watches, a setpoint assumed, a loop's law and how often it slips from it. Said (a line: settled or can't tell), asked
+    (a question for the owner, or for policy, in the Inbox), answered (a declared fact the next pass keeps, by whom), or
+    gone (the part it was about is no longer drafted)."""
+    k = _inferred_kind(ASSUMPTION, ASSUMPTION_STATES, ["about", "of", "says", "reading", "sure", "by"],
+                       "a choice modelling3 made about one part of the model where the record could have read "
+                       "another way: what it assumed, how sure it is (settled, can't tell), and, when it was asked, "
+                       "who answered (the owner, or policy with its rung); an answer is a declared fact the next "
+                       "modelling pass keeps", ["gone"])
+    return k
+
+
 PROTOTYPE = "ergostat.prototype"   # the built-in under use: modelling_knn, modelling_lvq, modelling_nearest_centroid
 PROTOTYPE_STATES = ["seeded", "stored", "absorbed", "edited", "suspect", "quarantined", "retired"]
 

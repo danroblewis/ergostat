@@ -70,6 +70,12 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
                 said = ladder.answer(p, spec, e, verb, n, note, by=by)
             except MoveError as x:
                 raise AnswerError(str(x)) from None
+        elif kind == "ask":                              # what modelling could not settle (numbers/assumptions.py)
+            from ..numbers import assumptions as asm
+            try:
+                said = asm.answer(p, spec, key, verb, n, note, by=by)
+            except asm.AskError as x:
+                raise AnswerError(str(x)) from None
         elif kind == "resident":                         # a resident agent's question (resident/inbox.py)
             from ..resident import inbox as resident
             said = resident.answer(p, e, verb, note, by)

@@ -97,6 +97,11 @@ params:
     min: 0
     max: 1000000
     description: 'the joint structure search''s budget each time the structure finder runs, in units of its work, never seconds (a system scored is a unit; the layers of a projection set built, 100), so a pass stops at the same move whatever the machine''s load; ten minutes of wall time a ceiling only; 0: stage 1''s inference alone, no search. It improves the projections, stocks, flows and loops together by one score, and proposes what it changed'
+  asks:
+    type: string
+    default: structure
+    choices: [structure, owner, all]
+    description: 'who answers modelling''s questions (story 21: what it could not settle) under accept all: structure (the default: policy answers a question of structure the record leans to by 0.75 or more, with that reading; a near-even one is yours), owner (every one is yours), or all (policy answers each with the reading the record leans to, however little). An assumed setpoint is asked apart, always yours (numbers/assumed.py)'
   churn:
     type: number
     default: 20
@@ -574,7 +579,7 @@ blocks:
     function: infer
     description: infers the record's dynamics on the model's projections (dyninfer over the newest dynamics-events events) and drafts each stock, flow, quantity, observed loop and cascade as an object of ergostat.structure - found with the change the model can express, waiting for what it stands on, or unexpressed with why
     goal: {name: dynamics-current, fresh: true}
-    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow} --search ${search}
+    run: ${lib} modelling3 dynamics --events ${dynamics-events} --regrow ${regrow} --search ${search} --asks ${asks}
     every: 1m
     timeout: 10m
     in: +stock.dynamics-due

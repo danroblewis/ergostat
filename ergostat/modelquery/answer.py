@@ -1171,6 +1171,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError("attention follows parts, not rows", s.at)
         st.rows = R.attention(a, g, sel)
+    elif s.name == "assumptions":                   # what modelling assumed of them (docs/stories/21)
+        if prev is not None:
+            raise QueryError("assumptions follows parts (a projection, a block), not rows", s.at)
+        st.rows = R.assumptions(a, sel)
     elif s.name in ("assist", "questions"):         # an Inbox entry's role in assist: its candidate's help (assist.py)
         if prev is not None or sel.item is None:
             raise QueryError(f"{s.name} follows an Inbox entry: all | item $item | {s.name}", s.at)

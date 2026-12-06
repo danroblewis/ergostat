@@ -44,6 +44,7 @@ DIR = "modelling3"
 BY = "modelling3"
 STRUCTURE = "ergostat.structure"
 META = "structures"            # the store's meta key: each draft's key -> its state, change, raw and evidence
+ASSUMED = "assumed"            # ... and what the last pass assumed (numbers/assumptions.py): key -> its state and words
 LAST = "dynamics"              # ... and the last inference: its signature, the record's newest seq, events read
 ENDED = ("failed", "inconclusive", "rejected", "dismissed", "refused", "regressed", "reverted", "sent-back")          # a change's ends that turn its draft down
 
@@ -174,10 +175,38 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
                 apart = set()
             m = search.improve(evs, projs, cut, work=budget, budget_s=SEARCH_CAP_S, declared=declared(spec),
                                sayable=True, apart=apart)
+            _answers(p, spec, m)
             return m, evs, search.proposals(m, spec)
         except Exception as e:                              # noqa: BLE001  (said, and stage 1's model drafted)
             note(f"dynamics: the search failed ({type(e).__name__}: {e}); stage 1's inference drafted instead")
-    return dyninfer.infer(evs, projs, cut), evs, None
+    m = dyninfer.infer(evs, projs, cut)
+    _answers(p, spec, m)
+    return m, evs, None
+
+
+def _answers(p, spec, m) -> None:
+    """What the owner (or policy) answered of modelling's questions, kept on the pass's model before it is drafted
+    (``numbers/assumptions.apply``: story 21)."""
+    from ...numbers import assumptions as asm
+    try:
+        asm.apply(m, asm.declared(p, spec) if p is not None else {})
+    except Exception as e:                              # noqa: BLE001  (said; the pass drafts as if none were given)
+        note(f"dynamics: the answers given could not be read ({type(e).__name__}: {e})")
+
+
+def _assumed(p, spec, m, found: list[dict]) -> dict:
+    """What this pass assumed, each an object of ``ergostat.assumption`` (story 21): settled, or open as a question in
+    the Inbox; answered ones kept."""
+    from ...numbers import assumptions as asm
+    st = _store()
+    with st.opened(p) as c:
+        kept = st.meta(c, ASSUMED, {}) or {}
+    rows = asm.drafted(m, spec, found, (m or {}).get("declared"))
+    kept, n = asm.sync(p, rows, kept, asm.answered_keys(p, spec))
+    import json
+    with st.opened(p) as c:
+        st.set_meta(c, ASSUMED, json.loads(json.dumps(kept, default=str)))
+    return n
 
 
 def projection_drafts(props: dict, spec) -> list[dict]:
@@ -349,6 +378,12 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
                      **{k_: d[k_] for k_ in ("projection", "families", "fitted") if d.get(k_)}}
         out[state] += 1
     _keep(p, drafts, last)
+    try:
+        if asm_on(spec):
+            a = _assumed(p, spec, m, found)
+            out["asked"] = a.get("asked", 0)
+    except Exception as e:                              # noqa: BLE001  (said; what was drafted stands)
+        note(f"dynamics: what it assumed could not be said ({type(e).__name__}: {e})")
     sr = summ.get("search")
     note(f"dynamics: {'the search' if sr else 'dyninfer'} over {len(evs)} events: {summ['stocks']} stocks, "
          f"{summ['flows']} flows, {summ['loops']} loops ({summ['cascades']} in cascades), {summ['dormant']} dormant; "
@@ -358,6 +393,11 @@ def find(p, most: int, regrow: float, budget: float = SEARCH_WORK) -> dict:
                                        " (converged)") if sr else ""))
     out["seconds"] = round(time.perf_counter() - t, 2)
     return out
+
+
+def asm_on(spec) -> bool:
+    from ...numbers.assumptions import KIND
+    return KIND in (getattr(spec, "items", None) or {})
 
 
 def _said(raw) -> str:
@@ -553,6 +593,8 @@ def main(argv: list[str]) -> int:
         ap.add_argument("command", choices=mine)
         ap.add_argument("--events", type=int, default=50_000)
         ap.add_argument("--regrow", type=float, default=1.25)
+        ap.add_argument("--asks", default="structure", choices=("structure", "owner", "all"),
+                        help="who answers modelling's questions under accept: all (read by the Inbox, story 21)")
         ap.add_argument("--search", type=float, default=SEARCH_WORK,
                         help="the joint structure search's budget a pass, in its units of work (0: stage 1's "
                              "inference alone)")

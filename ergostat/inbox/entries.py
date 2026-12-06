@@ -17,7 +17,8 @@ import time
 
 from ..spec.ir import MODELLING_REQUEST
 
-KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai", "resident", "setpoint")
+KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai", "resident", "setpoint",
+         "ask")
 _CACHE: dict = {}
 
 
@@ -67,7 +68,7 @@ def shaped(e: dict) -> dict:
 # what kind of decision each entry is, in the owner's words (2026-11-29): a change to the model, an action to let
 # through, a question only a person answers, a step of a loop's identification
 TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "ai": "action", "person": "question",
-        "request": "question", "resident": "question", "steptest": "step", "setpoint": "question"}
+        "request": "question", "resident": "question", "steptest": "step", "setpoint": "question", "ask": "question"}
 MOST_DIFF = 20_000              # characters of a change's diff kept on its entry (the rest: on its item's page)
 
 
@@ -480,6 +481,12 @@ def _request_link(r: dict) -> str:
     return f"/item/{MODELLING_REQUEST}/{r['id']}"
 
 
+def _asks(p, spec, now: float) -> list[dict]:
+    """What modelling could not settle, asked (numbers/assumptions.py, story 21): the most valuable open questions."""
+    from ..numbers import assumptions as asm
+    return asm.entries(p, spec, now)
+
+
 def _ladder(p, spec, now: float) -> list[dict]:
     """A role's move or return proposed, and the actions held for its incumbent (ladder/inbox.py)."""
     from ..ladder import inbox as ladder
@@ -511,7 +518,7 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
     if got is None:
         got = []
         for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold, _residents,
-                     _setpoints):
+                     _setpoints, _asks):
             try:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others

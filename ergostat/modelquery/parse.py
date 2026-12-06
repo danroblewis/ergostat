@@ -67,7 +67,8 @@ EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episo
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
           "queue", "moved", "turns",
           "changes", "through",                    # (one item explored: docs/stories/20)
-          "happened", "forecast", "progress")      # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
+          "happened", "forecast", "progress",      # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
+          "assumptions")                           # (what modelling could not settle: docs/stories/21)
 SHAPE_STEPS = ("where", "show", "sort", "first")
 SHAPES = ("series", "table", "pivot", "distribution", "graph", "dynamics", "control", "process", "schema", "log",
           "document", "points", "response")

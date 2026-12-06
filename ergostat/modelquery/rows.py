@@ -4426,6 +4426,35 @@ def attention(a: Asker, g: ModelGraph, sel) -> Rows:
     return Rows("attention", cols, rows[:MOST_ROWS])
 
 
+def assumptions(a: Asker, sel) -> Rows:
+    """What modelling assumed of the parts selected (docs/stories/21, numbers/assumptions.py): each choice it made about
+    a projection or a block where the record could have read another way, said (settled or can't tell), asked (a
+    question in the Inbox) or answered (by whom), from ``ergostat.assumption``'s objects; those gone left out. The most valuable open
+    first, then by what it is about."""
+    from ..numbers.assumptions import KIND
+    from ..spec import items as its
+    cols = [col("about", role="dim", cls=COMPUTED), col("of", cls=COMPUTED), col("part", cls=COMPUTED),
+            col("says", cls=COMPUTED), col("reading", cls=COMPUTED), col("sure", cls=COMPUTED), col("by", cls=COMPUTED),
+            col("state", cls=COMPUTED), col("value", "number", cls=COMPUTED), col("link", role="link", cls=COMPUTED)]
+    names = {x.split(".", 1)[1] for x in sel.parts if x.split(".", 1)[0] in ("block", "projection")}
+    if sel.projection:
+        names.add(sel.projection)
+    if a.spec is None or KIND not in (a.spec.items or {}) or not names:
+        return Rows("assumptions", cols, [])
+    _, _, got = its.in_states(a.p.events, a.spec, KIND, states=["said", "asked", "answered"], items=True)
+    rows = []
+    for it in got:
+        f = it.fields or {}
+        if f.get("of") not in names:
+            continue
+        rows.append({"about": f.get("about"), "of": f.get("of"), "part": f.get("part"), "says": f.get("says"),
+                     "reading": f.get("reading"), "sure": f.get("sure"), "by": f.get("by"), "state": it.state,
+                     "value": f.get("value"), "link": f"/item/{quote(it.id, safe='/.')}"})
+    rows.sort(key=lambda r: (r["state"] != "asked", -float(r["value"] or 0.0), str(r["about"]), str(r["says"])))
+    a.computed_reading("assumptions", "assumptions")
+    return Rows("assumptions", cols, rows[:MOST_ROWS])
+
+
 # ---- a projection's schema (the Design Bible S9): its definition from the model, what its objects hold from the index
 SCHEMA_BUCKETS = 10                 # a number field's spread, in this many buckets of its range
 SCHEMA_VALUES = 8                   # a word field's spread, its commonest values

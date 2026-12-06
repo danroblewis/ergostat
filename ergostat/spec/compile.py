@@ -2002,6 +2002,8 @@ class Compiler:
             if any(u.get("template") == "modelling3" for u in d.uses.values()):
                 from .ir import STRUCTURE, structure_kind
                 spec.items[STRUCTURE] = structure_kind()      # modelling3's structure drafts (numbers/dyndraft.py)
+                from .ir import ASSUMPTION, assumption_kind
+                spec.items[ASSUMPTION] = assumption_kind()    # what it assumed, and what was answered (story 21)
             if "flow-finder" in self.doc.sections.get("blocks", {}):   # (modelling_kalman's stage 2: its findings)
                 from .ir import DISCOVERY, discovery_kind
                 spec.items[DISCOVERY] = discovery_kind()

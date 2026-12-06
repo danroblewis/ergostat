@@ -401,6 +401,34 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | assumptions | show about, says, sure, by | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > projection > panels > panels > query"
+   ],
+   "page": "projection",
+   "today": {
+    "shape": "table",
+    "parts": 20,
+    "of": "assumptions",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "about",
+     "says",
+     "sure",
+     "by"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | assumptions | show about, says, sure, by | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | blocks ai | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query > AI"
@@ -4069,6 +4097,36 @@
    "verdict": "keeps",
    "expect": "same",
    "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | where kind = block | assumptions | show about, says, sure, by | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > part-controller > panels > query"
+   ],
+   "page": "part-controller",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "assumptions",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "about",
+     "says",
+     "sure",
+     "by"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "$slice | blocks | assumptions | show about, says, sure, by | as table",
+   "rules": [
+    "where kind = X -> the plural noun"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
    "rewrite_today": "same"
   },
   {
