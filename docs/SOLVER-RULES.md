@@ -9,6 +9,9 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 
 | id | module | currency | level | status | says |
 |---|---|---|---|---|---|
+| m2.ttff | M2 eye paths | F | page | component-validated | Expected fixations before the eye first lands on a panel that answers each question, from a gaze-transition chain over the page boxes fitted on UEyes. ([proposal](solver/proposals/m2-paths.md)) |
+| m2.reach | M2 eye paths | E | page | component-validated | The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |
+| m2.order | M2 eye paths | E | page | proposed | The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |
 | m3.misread | M3 perception | E | row | component-validated | A value read off a chart drawn shorter than the precision its question needs is misread: no loss above the knee, more for each halving below it. ([proposal](solver/proposals/m3-perception.md)) |
 | m3.find-off | M3 perception | F | page | component-validated | The looks it takes to find what is off: a red word guides the eye only from near it, so it is found by reaching its panel. ([proposal](solver/proposals/m3-perception.md)) |
 | m3.grouping | M3 perception | E | page | proposed | Panels meant to be read together (a filter and what it narrows, one figure in parts, a titled row) are seen together: nearer their fellows than anything else, aligned, or under one heading. ([proposal](solver/proposals/m3-perception.md)) |
