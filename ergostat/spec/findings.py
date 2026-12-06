@@ -138,6 +138,7 @@ def find(spec: Spec, extremes: bool = True) -> list[Problem]:
     unbounded(spec, say)
     unsigned(spec, say)
     structure(spec, say)
+    leased_state(spec, say)
     # a projection's state stocks, chained (the record's moves, when there is a record)
     from .chains import findings as chained
     chained(spec, say)
@@ -196,6 +197,77 @@ def cost_gated(spec: Spec, b) -> bool:
                 return True
         todo += [c for c in spec.commanders_of(x.name) if c.name not in seen]
     return False
+
+
+def _is_state(node, field: str) -> bool:
+    """Whether ``node`` reads the item's state before the event: ``item.state``, ``item['state']``, or a ``state``
+    handler's ``current``."""
+    import ast
+    if isinstance(node, ast.Attribute) and node.attr == "state":
+        return isinstance(node.value, ast.Name) and node.value.id == "item"
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "item":
+        return isinstance(node.slice, ast.Constant) and node.slice.value == "state"
+    return field == "state" and isinstance(node, ast.Name) and node.id == "current"
+
+
+def _texts(node) -> list[str]:
+    import ast
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return [x for e in node.elts for x in _texts(e)]
+    return []
+
+
+def compared_states(tree, field: str) -> list[str]:
+    """The states an expression compares the item's state with (``item.state == 'received'``,
+    ``current in ['a', 'b']``), in order, once each."""
+    import ast
+    got = []
+    for n in ast.walk(tree) if tree is not None else ():
+        if isinstance(n, ast.Compare):
+            sides = [n.left, *n.comparators]
+            if any(_is_state(x, field) for x in sides):
+                got += [s for x in sides if not _is_state(x, field) for s in _texts(x)]
+    return list(dict.fromkeys(got))
+
+
+def leased_state(spec: Spec, say) -> None:
+    """A projection's handler that compares the item's state with a state a block takes its items at: while a run holds
+    the item its state is ``leased`` (SPEC §9.5), so the comparison is false exactly while the work is being done, and
+    the run's own event does not move it on (the run ends with the item still leased, it is given back, taken again: a
+    loop). ``moves-from:`` says the same thing and reads a leased item as at the state it was taken from."""
+    import ast
+
+    from .ir import DEAD, LEASED
+    takers: dict[str, dict[str, list[str]]] = {}       # projection → state taken at → the blocks that take there
+    for b in spec.blocks.values():
+        if b.takes is not None:
+            for s in b.takes.at:
+                takers.setdefault(b.takes.kind, {}).setdefault(s, []).append(b.name)
+    for kname, at in takers.items():
+        k = spec.items.get(kname)
+        if k is None:
+            continue
+        for ek in k.kinds or ():
+            for field, v in [("when", ek.when), *(ek.fields or {}).items()]:
+                hit = [s for s in compared_states(getattr(v, "tree", None), field) if s in at and s not in (LEASED, DEAD)]
+                if not hit:
+                    continue
+                s, blocks = hit[0], ", ".join(at[hit[0]])
+                sv = (ek.fields or {}).get("state")
+                to = sv.literal if isinstance(getattr(sv, "literal", None), str) else next(
+                    (n.value for n in ast.walk(getattr(sv, "tree", None) or ast.Constant(None))
+                     if isinstance(n, ast.Constant) and n.value in k.states and n.value not in (*at, LEASED, DEAD)), None)
+                how = f"state: set('{to}') with" if to else "a constant state: set('S'), with"
+                say("compares-leased-state",
+                    f"projection {kname}: events.{ek.name}.{field} compares the item's state with {s!r}, but "
+                    f"{'block' if ',' not in blocks else 'blocks'} {blocks} take{'s' if ',' not in blocks else ''} its items "
+                    f"at {s}, and while a run holds one its state is {LEASED}, not {s}: the comparison is false exactly "
+                    f"while the work is done, so the run's own event does not move the item on, the run ends with it "
+                    f"still {LEASED}, and it is given back and taken again (a loop). Write {how} moves-from: "
+                    f"{{{ek.name}: [{s}]}} instead: it reads a leased item as at the state it was taken from",
+                    ek.where or k.where, f"projection.{kname}")
 
 
 def candidate_of(spec: Spec, name: str):

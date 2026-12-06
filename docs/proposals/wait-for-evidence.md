@@ -62,3 +62,12 @@ blocks:
   a lease outcome, shown under the item's state, never as one.
 - A program that always says "not yet" hides a broken check. The count of waits per item, and the `most:` stuck
   status, expose it.
+
+## What exists already (added by check-fold)
+
+A run can already give its item back **uncounted** and put it off: `{"nack": {"why": "revision 3 not published yet",
+"count": false, "after": "30m", "news": true}}` (SPEC section 9.5; `ergostat/spec/engine.py` `nack_of`). The pilot's
+dead letters are correct under today's rules. `news: true` wakes the item only on news of *that item*. Here the
+evidence is another item (the next revision), so today the only choice is to poll with `after:`. The design above adds
+waking on another item's events. Until it is decided, document the uncounted nack with `after:` in
+docs/AGENT-GUIDE.md as the way to wait.

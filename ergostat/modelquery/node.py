@@ -115,7 +115,9 @@ NEXT = ("state", "share", "moves", "finished", "from")
 def next_states(a: Asker, prev: Rows, at) -> Rows:
     """The states its items are known to move to from the state it is in, all time (the item index's per-projection
     count of each move, ``projection_steps``: one indexed read), each with its ``share`` of those moves (0 to 1), how
-    many (``moves``) and whether it finishes; none for an item in a finished state (the doc says so). A move into a
+    many (``moves``) and whether it finishes; none for an item in a finished state (the doc says so). With none on the
+    record yet, the states the model says it moves on to (``finished.declared_next``: no share, 0 moves; the doc's
+    ``declared``), so a sendback state is never shown as an end. A move into a
     lease's ``leased`` is the move from the state it was taken from, as the index counts it."""
     cols = [col("state", role="dim"), col("share", "number", "measure", COMPUTED), col("moves", "number", "measure"),
             col("finished", "bool", cls=COMPUTED), col("from", role="dim")]
@@ -136,6 +138,11 @@ def next_states(a: Asker, prev: Rows, at) -> Rows:
                 "and to_state is not null and to_state != from_state", {"projection": k, "state": now})
     moves = [(str(t), int(n or 0)) for t, n in (got[1] if got else []) if t not in ("leased",)]
     total = sum(n for _, n in moves)
+    if not moves:                                    # none on the record yet: where the model says it goes (no share)
+        from ..spec.finished import declared_next
+        rows = [{"state": t, "share": None, "moves": 0, "finished": t in done, "from": now}
+                for t in declared_next(a.spec, k, now)]
+        return Rows("next", cols, rows, projection=k, doc={"state": now, "moves": 0, "declared": bool(rows)})
     rows = [{"state": t, "share": round(n / total, 4) if total else None, "moves": n, "finished": t in done, "from": now}
             for t, n in sorted(moves, key=lambda x: (-x[1], x[0]))]
     return Rows("next", cols, rows, projection=k, doc={"state": now, "moves": total})

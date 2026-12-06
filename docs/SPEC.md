@@ -3016,7 +3016,10 @@ each an ordinary SQL panel over these views.
 **Which states are finished.** One rule (`spec/finished.py`) decides it for the Items listing, the relations' status
 and critical path, and the completion estimates: the states `messages: {done:}` declares for the projection, else those
 the projection's own `finished:` names (*declared*, either way),
-else the states after its first that no item has left yet (*inferred*, so it can change as items move); never its
+else the states after its first that no item has left yet (*inferred*, so it can change as items move), except a state
+the model says items move out of: one a `moves-from:` names, a flow's sensor counts moves `from:`, or a stock's sensor
+counts when a flow drains that stock (a sendback state, a claim rejected and back to be done again, waits; it is not
+done). Never its
 first state, a state a block takes from, `leased`, `dead`, or a state `messages: {paused:}` declares (those are
 *paused*, listed apart). A projection with one state, or with nothing declared and nothing inferable, *lives on*: it has
 no finished state (a pool is held, never done). `/api/items` gives each projection `finished`, `paused`, `dead` (a dead
@@ -3395,6 +3398,13 @@ not finished, paused, `leased` or `dead`, that no block's `takes:` names, and th
 (where items wait to be taken: `why` can only say `nothing`) or one no event of the projection moves an item out of (`work`
 with no one named). A projection whose finished states are inferred from the record is not judged. The agent guide's section 3m is how
 to build a model that answers (`tests/test_why_guide.py` runs its worked example and every command in it).
+
+`check` finds `compares-leased-state` (`spec/findings.py`) for a projection's handler (its `when:` or a field's value)
+that compares the item's state (`item.state`, `item['state']`, or `current` in a `state:` value) with a state a block's
+`takes:` takes its items at. While a run holds the item its state is `leased` (section 9.5), so the comparison is false
+exactly while the work is done: the run's own event does not move the item on, the run ends with it still leased, and it
+is given back and taken again, a loop. `moves-from:` with a constant state says the same and reads a leased item as at
+the state it was taken from.
 
 **Never enforced.** No transition is refused for a relation, and a block that does not ask (`takes: {unblocked:
 true}`, section 9.5) takes an item whatever it waits on: the record holds what happened. What relations are read
