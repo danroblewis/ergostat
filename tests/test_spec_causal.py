@@ -401,3 +401,55 @@ def test_a_built_in_block_reading_an_error_keeps_its_own_law(tmp_path):
     out: flow.processed"""))
     assert {(x.source, x.target): x.sign for x in links(s)}[("goal.inbox-short", "block.over")] == -1
     assert by_name(s)["inbox-short"].polarity == "B"
+
+
+AFFECTS = """
+projections:
+  ticket:
+    query: key.startswith('ticket/')
+    fields:
+      state: {values: [new, done]}
+    events:
+      done: {when: type == 'ticket.done', state: set('done')}
+stocks:
+  open:
+    sensor: {projection: ticket, state: new, every: 30s}
+flows:
+  reports:
+    to: open
+  closes:
+    from: open
+goals:
+  none-open:
+    stock: open
+    hold: "<= 0"
+blocks:
+  desk:
+    type: program
+    on: {event: [ticket.opened]}
+    run: echo 1
+    out: [flow.closes]
+    affects: goal.none-open
+"""
+
+
+def test_a_block_that_says_it_affects_its_goal_closes_a_balancing_loop(tmp_path):
+    """A block woken by events that reads nothing of its goal but says it affects it (``affects:``) is the goal's
+    controller (Spec.loop closes through it): it reads the goal's error, so its loop is found and balancing. A block a
+    controller commands, saying the same, stays that controller's actuator: no second loop."""
+    s = spec(tmp_path, AFFECTS)
+    assert s.loop("none-open").closes and s.loop("none-open").controllers == ["desk"]
+    got = by_name(s)
+    assert list(got) == ["none-open"] and got["none-open"].polarity == "B"
+    assert got["none-open"].parts == ["stock.open", "goal.none-open", "block.desk", "flow.closes"]
+    s = spec(tmp_path, AFFECTS.replace("""    out: [flow.closes]
+    affects: goal.none-open
+""", """    in: [block.keep]
+    out: [flow.closes]
+    affects: goal.none-open
+  keep:
+    type: onoff
+    goal: none-open
+    out: [block.desk]
+"""))
+    assert [lp.parts for lp in loops(s)] == [["stock.open", "goal.none-open", "block.keep", "block.desk", "flow.closes"]]

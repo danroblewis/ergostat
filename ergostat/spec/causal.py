@@ -220,6 +220,14 @@ def _links(spec: Spec) -> list[Link]:
         reads: list[tuple[str | None, Ref]] = list(b.inputs.items())
         if b.goal and (b.name, b.goal) not in implied:  # a machine block's goal: is its implied onoff's link
             reads.append((None, Ref("goal", b.goal, None if b.type in ("onoff", "proportional") else "off")))
+        for g in serves.get(b.name, []):
+            # a block that says it affects a goal (``affects:``, a resident woken by its items' events), reads nothing
+            # of it, and is the goal's own controller (Spec.loop: no block reading the goal commands it): it acts on the
+            # goal's error, as Spec.loop closes the loop through it. (One commanded by a controller is its actuator.)
+            of = spec.goals[g].of
+            if any(r.kind == "goal" and r.name == g for r in b.affects) and b.name in spec.loop(g).controllers and not any(
+                    (r.kind == "goal" and r.name == g) or (r.kind == of.kind and r.name == of.name) for _, r in reads):
+                reads.append((None, Ref("goal", g, "error")))
         for port, r in reads:
             sign = input_sign(spec, b, r, port, serves)
             if b.type == "proportional" and r.kind == "goal" and r.port is None:
