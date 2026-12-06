@@ -1,0 +1,35 @@
+{
+  "id": "m3.grouping",
+  "status": "proposed",
+  "module": "M3",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "Panels meant to be read together are seen together: nearer their fellows than anything else, aligned, or under one heading.",
+  "proposal": "docs/solver/proposals/m3-perception.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Kubovy, Holcombe & Wagemans 1998",
+      "Claessens & Wagemans 2005",
+      "Palmer 1992"
+    ],
+    "dataset": "published dot-lattice estimates (law's form checked across papers; no panel judgements)",
+    "shippable": true,
+    "fitted": "2026-12-06 readers/m3-perception/offline/grouping.py"
+  },
+  "gate": {
+    "passed": false,
+    "why": "the gate (ARCHITECTURE M3) fits the weights on the owner's 'which belong together' judgements of generated layouts; none exist yet",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m3-perception",
+      "on": "2026-12-06",
+      "why": "written as a proposal; its gate needs the owner's judgements"
+    }
+  ]
+}

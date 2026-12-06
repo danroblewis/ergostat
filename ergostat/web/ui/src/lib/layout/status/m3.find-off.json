@@ -1,0 +1,61 @@
+{
+  "id": "m3.find-off",
+  "status": "component-validated",
+  "module": "M3",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "The looks it takes to find what is off: a red word guides the eye only from near it, so it is found by reaching its panel.",
+  "proposal": "docs/solver/proposals/m3-perception.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Wolfe 2021, Guided Search 6.0",
+      "Duncan & Humphreys 1989",
+      "Wolfe, Palmer & Horowitz 2010, Vision Research 50:1304"
+    ],
+    "dataset": "Wolfe, Palmer & Horowitz 2010 search RTs",
+    "licence": "none stated (research use; cite)",
+    "shippable": false,
+    "fitted": "2026-12-06 readers/m3-perception/offline/search.py, gates.py (leave one observer out; t, gamma colour, gamma orientation in closed form)",
+    "heldOut": {
+      "metric": "absolute error of a held-out observer's target-absent search slope (ms/item), never fitted on absent trials",
+      "value": 14.253095249943051,
+      "baseline": 38.32641726764422,
+      "ceiling": 14.375468422634391,
+      "baselineIs": "no guidance: one serial slope for all searches, absent = 2 x present",
+      "ceilingIs": "the other observers' own mean absent slope in that search",
+      "transfer": {}
+    }
+  },
+  "gate": {
+    "metric": "absolute error of a held-out observer's target-absent search slope (ms/item), never fitted on absent trials",
+    "n": 29,
+    "model": 14.253095249943051,
+    "baseline": 38.32641726764422,
+    "ceiling": 14.375468422634391,
+    "gain": 24.073322017701162,
+    "gain_se": 3.843585947696583,
+    "normalised": 1.005109324623556,
+    "passed": true,
+    "transfer": {},
+    "unit": "observer",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m3-perception",
+      "on": "2026-12-06",
+      "why": "written as a proposal"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 24.07 > 2 SE (3.84)"
+    }
+  ]
+}

@@ -51,6 +51,9 @@ export interface PanelFacts extends AnswerFacts {
   head?: boolean;
   /** quiet and empty at load: drawn as nothing */
   silent: boolean;
+  /** its answer's state words drawn red (off, stuck) and amber (open, stale, correcting) at load (facts.ts offWords) */
+  off?: number;
+  warn?: number;
   /** the dimensions its answer varies on, each with its distinct count */
   splits: { dim: string; distinct: number }[];
   emits: Emit[];

@@ -1,0 +1,78 @@
+{
+  "id": "m3.misread",
+  "status": "component-validated",
+  "module": "M3",
+  "currency": "E",
+  "level": "row",
+  "placeholder": false,
+  "says": "A value read off a chart drawn shorter than the precision its question needs is misread: no loss above the knee, more for each halving below it.",
+  "proposal": "docs/solver/proposals/m3-perception.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Heer, Kong & Agrawala 2009, CHI",
+      "Heer & Bostock 2010, CHI"
+    ],
+    "dataset": "HKA09 follow-up (digitised Fig. 9)",
+    "licence": "published figure (facts)",
+    "shippable": true,
+    "fitted": "2026-12-06 readers/m3-perception/offline/size.py, gates.py (K = 0.6 · range / precision, 3.5/200 a halving: declared from HKA09)",
+    "heldOut": {
+      "metric": "absolute error of predicted estimation error (value units), per condition",
+      "value": 0.4218547228792758,
+      "baseline": 2.1666666666666665,
+      "ceiling": 0.30612244897959184,
+      "baselineIs": "size-blind (each form's mean)",
+      "ceilingIs": "the published 95% CI half-width / 1.96",
+      "transfer": {
+        "HB10 exp. 3 (digitised Fig. 11)": {
+          "value": 0.34438593728966255,
+          "baseline": 0.7799999999999997,
+          "ceiling": 0.5411531488672559
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "absolute error of predicted estimation error (value units), per condition",
+    "n": 6,
+    "model": 0.4218547228792758,
+    "baseline": 2.1666666666666665,
+    "ceiling": 0.30612244897959184,
+    "gain": 1.7448119437873908,
+    "gain_se": 0.4728672450606456,
+    "normalised": 0.9377965474835338,
+    "passed": true,
+    "transfer": {
+      "HB10 exp. 3 (digitised Fig. 11)": {
+        "dataset": "HB10 exp. 3 (digitised Fig. 11)",
+        "licence": "published figure (facts)",
+        "n": 6,
+        "model": 0.34438593728966255,
+        "baseline": 0.7799999999999997,
+        "ceiling": 0.5411531488672559,
+        "gain": 0.43561406271033726,
+        "gain_se": 0.18606559591341387,
+        "passed": true
+      }
+    },
+    "unit": "condition",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m3-perception",
+      "on": "2026-12-06",
+      "why": "written as a proposal"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 1.745 > 2 SE (0.473)"
+    }
+  ]
+}

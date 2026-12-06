@@ -9,6 +9,9 @@ import s_family from "./family.json";
 import s_hidden from "./hidden.json";
 import s_length from "./length.json";
 import s_load from "./load.json";
+import s_m3_find_off from "./m3.find-off.json";
+import s_m3_grouping from "./m3.grouping.json";
+import s_m3_misread from "./m3.misread.json";
 import s_m4_reading_order from "./m4.reading-order.json";
 import s_m6_forage from "./m6.forage.json";
 import s_m6_reach from "./m6.reach.json";
@@ -40,6 +43,9 @@ export const STATUS: Record<string, StatusRecord> = {
   "hidden": s_hidden as StatusRecord,
   "length": s_length as StatusRecord,
   "load": s_load as StatusRecord,
+  "m3.find-off": s_m3_find_off as StatusRecord,
+  "m3.grouping": s_m3_grouping as StatusRecord,
+  "m3.misread": s_m3_misread as StatusRecord,
   "m4.reading-order": s_m4_reading_order as StatusRecord,
   "m6.forage": s_m6_forage as StatusRecord,
   "m6.reach": s_m6_reach as StatusRecord,

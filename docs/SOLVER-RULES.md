@@ -9,6 +9,9 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 
 | id | module | currency | level | status | says |
 |---|---|---|---|---|---|
+| m3.misread | M3 perception | E | row | component-validated | A value read off a chart drawn shorter than the precision its question needs is misread: no loss above the knee, more for each halving below it. ([proposal](solver/proposals/m3-perception.md)) |
+| m3.find-off | M3 perception | F | page | component-validated | The looks it takes to find what is off: a red word guides the eye only from near it, so it is found by reaching its panel. ([proposal](solver/proposals/m3-perception.md)) |
+| m3.grouping | M3 perception | E | page | proposed | Panels meant to be read together (a filter and what it narrows, one figure in parts, a titled row) are seen together: nearer their fellows than anything else, aligned, or under one heading. ([proposal](solver/proposals/m3-perception.md)) |
 | m4.reading-order | M4 reading | hard | page | proposed | The order the boxes are read in (XY-cut) is the layout's own order, and every filter is read before what it narrows. ([proposal](solver/proposals/m4.reading-order.md)) |
 | m6.targets | M6 motor | hard | page | component-validated | Every filter's gesture target is big enough to hit: 24 px with a mouse, 44 px in the narrow band. ([proposal](solver/proposals/m6-motor.md)) |
 | m6.reach | M6 motor | A | page | component-validated | The actions it takes to use a filter: the decision to act, pointing at its target from what was being read, the click or drag, and choosing among its values. ([proposal](solver/proposals/m6-motor.md)) |

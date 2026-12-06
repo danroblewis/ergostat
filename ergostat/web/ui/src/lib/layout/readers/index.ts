@@ -6,11 +6,13 @@
 
 import type { Term } from "../registry";
 import { readingOrder } from "./m4-reading-order";
+import { M3_TERMS } from "./m3-perception";
 import { M6_TERMS } from "./m6-motor";
 import { M8_TERMS } from "./m8-contribution";
 
 export const READERS: Term[] = [
   readingOrder,
+  ...M3_TERMS,
   ...M6_TERMS,
   ...M8_TERMS,
 ];
