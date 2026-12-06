@@ -223,11 +223,38 @@ def counts(p) -> dict:
     return {"loops": len(m.controllers), "stocks": len(m.stocks), "flows": len(m.flows), "agents": len(m.agents),
             "events": p.events.count(), "measurements": p.measurements.count()}
 
+def layout_check(args) -> int:
+    """`check --layout`: the critic's findings about each page (ergostat/layout/critic.py), the ones that vote first."""
+    from ..layout import critic
+    at = dict(x.split("=", 1) for x in args.page_at if "=" in x)
+    asker = critic.Asker(args.url)
+    reports = []
+    for name, page in critic.pages([x.strip() for x in args.layout.split(",") if x.strip()]).items():
+        address = at.get(name, f"/{name}")
+        words = {"goal": address.rsplit("/", 1)[-1]} if name == "goal" else {"agent": address.rsplit("/", 1)[-1]} \
+            if name == "agent" else {}
+        reports.append(critic.critique(page, name, args.width, asker, address, words))
+    if args.json:
+        return out_json(reports) or 0
+    for r in reports:
+        votes = sum(1 for f in r["findings"] if f["weight"])
+        unanswered = [p["title"] for p in r["panels"] if p["errors"]]
+        print(f"{r['page']} at {r['width']:g} px: {votes} finding{'s' if votes != 1 else ''}"
+              + (f" (not answered: {', '.join(unanswered)})" if unanswered else ""))
+        print(f"  checked: {'; '.join(r['checked'])}")
+        for line in critic.said(r):
+            print(f"  {line}")
+        print()
+    return 0
+
+
 def cmd_check(args) -> int:
     if args.example:
         print(EXAMPLE_CRON if args.example == "cron" else EXAMPLE)
         return 0
     from .spec_cmds import check_yaml, here, migrate_queries
+    if getattr(args, "layout", None):
+        return layout_check(args)
     if getattr(args, "migrate_queries", False) or getattr(args, "shipped", False) or getattr(args, "write", False):
         return migrate_queries(args)
     path = mdl.find(here(args))

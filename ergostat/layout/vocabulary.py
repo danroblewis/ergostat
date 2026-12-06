@@ -1,0 +1,671 @@
+"""The vocabulary: each general component describes itself without drawing (the layout report's ARCHITECTURE.md §2).
+
+For the Table (C1), Stat tiles (C2), Time chart (C3) and Spans (C5), three pure functions over a panel's description
+(``cfg``: its title, note, behaviours and the options that change its geometry), what its answer looks like
+(``stats``: rows, columns, series, panes, lanes, tiles, never its values) and the box it is given:
+
+- ``ladder(kind, cfg, stats, w, h)``: its forms, whole first and the smallest last (a strip, a pick-list, a word in
+  its readers' titles), each with whether it fits this box and the reason in words ("strip below 104 px: 3 lanes
+  merge into one row of ticks"), whether it is built (drawn by the page today) or only proposed (a Bible addition to
+  draft), and the gestures it keeps;
+- ``size(kind, form, cfg, stats)``: the width and height that form needs (min, natural);
+- ``skeleton(kind, form, cfg, stats, w, h)``: the boxes of its parts (title, value, marks, axis, rows, click
+  targets), each with its font size and the token its text is drawn in, computed by arithmetic from the stylesheet's
+  numbers below. A part whose horizontal extent depends on the width of words (a table's columns) is marked ``est``:
+  its x and w are an estimate from characters, never compared to the page; everything else is held within 2 px of the
+  drawn page (tests/test_react_layout_skeleton.py).
+
+The built forms follow the page's own rules exactly (components/charts/panelSize.ts: whole from 420 px, narrow from
+260, tiny below), so the skeleton describes what is drawn, not what should be. The proposed forms are chosen by
+height as well as width and are drawn nowhere yet.
+
+Boxes are ``[x, y, w, h]`` in CSS px from the panel's top left (its article, the hairline above it included).
+Everything returned is plain JSON (dicts, lists, numbers, strings) so the page's copy (web/ui/src/lib/vocabulary)
+can be held equal to this one."""
+
+from __future__ import annotations
+
+import math
+
+# ---- the stylesheet's numbers (styles/style.css :root, panels.css, plots.css), in CSS px
+
+TEXT, TEXT_SM, TEXT_XL = 14.0, 12.0, 22.0               # --text, --text-sm, --text-xl
+CANVAS_SM, CANVAS, CANVAS_LG = 11.0, 12.0, 13.0         # --canvas-sm (ticks, span words), --canvas, --canvas-lg
+LEADING = 1.35                                          # --leading
+SP = {0: 2.0, 1: 4.0, 2: 8.0, 3: 12.0, 4: 16.0, 5: 24.0, 6: 32.0, 7: 48.0}
+HAIR = 1.0
+LINE = TEXT * LEADING                                   # 18.9: a line of body text
+LINE_SM = TEXT_SM * LEADING                             # 16.2: a line of small text
+RULE = HAIR                                             # .panel: border-top, its only edge
+HEAD = SP[1] + LINE + SP[1]                             # .panel-head: padding 4, the title's line, padding 4
+PANEL_H = SP[7] * 6                                     # .panel --panel-h (288); a fit panel is as tall as it shows
+PANEL_TALL = SP[7] * 9
+BODY_PAD = SP[1]                                        # .panel-body: padding-bottom
+GRID_GAP_ROW, GRID_GAP_COL = SP[3], SP[4]               # .panel-grid gap: 12 down, 16 across
+CHAR = 0.5                                              # an average letter of system-ui, in em (an estimate: est parts)
+
+# breakpoints of the panel's own width (components/charts/panelSize.ts, Design Bible §5.7)
+TINY, NARROW, ROOMY = 260.0, 420.0, 560.0
+
+# floors (the critic's hard rules; checked against their sources, see critic.py SOURCES)
+TARGET_FINE, TARGET_COARSE = 24.0, 44.0                 # WCAG 2.2 SC 2.5.8 (verified); coarse: platform guidance (unverified)
+HEER_KNEE = 24.0                                        # Heer, Kong & Agrawala 2009: error flat above 24 px (verified)
+
+# C1 Table (style.css .general-table: padding 6 top and bottom, 16 right; a hairline under each row)
+CELL_PAD_Y = SP[1] + SP[0]
+CELL_PAD_R = SP[4]
+ROW_H = CELL_PAD_Y + LINE + CELL_PAD_Y + HAIR           # a body row: 14 px text (31.9)
+ROW_SPARK = CELL_PAD_Y + 22.0 + CELL_PAD_Y + HAIR       # a row with a sparkline cell (general.tsx Sparkline: 22 px) (35)
+HEAD_ROW_H = CELL_PAD_Y + LINE_SM + CELL_PAD_Y + HAIR   # its heading row: th is 12 px (style.css th) (29.2)
+NARROW_NOTE = SP[0] + LINE_SM                           # "N more columns when wider" (.table-narrow, margin-top 2)
+KEY_COLUMNS = 3
+
+# C2 Stat tiles (panels.css .panel-stats: auto-fit columns of at least 124.8 px, rows of at least 67.2)
+TILE_MIN_W = SP[7] * 2.6
+TILE_MIN_H = SP[7] * 1.4
+TILE_GAP_ROW, TILE_GAP_COL = SP[2], SP[4]
+NUM_ONE = TEXT_XL * 1.9 * 1.15                          # one tile's number (data-count=1), line-height 1.15
+NUM_MANY = TEXT_XL * 1.15                               # several tiles' numbers
+SPARK_CELL_H = 22.0                                     # general.tsx Sparkline: H = 22
+
+# C3 Time chart (general.tsx TimeChartView, panels.css .tc-*)
+AXIS_LEFT, AXIS_RIGHT = 104.0, 96.0                     # general.tsx AXIS (the shared gutter and margin)
+RIGHT_PLAIN, RIGHT_END = 12.0, 128.0                    # its right margin: plain, or legend: end
+PANE_H, PANE_XMR = 120.0, 112.0                         # a pane's svg (xmr limits: 112)
+PANE_TOP, PANE_FOOT = 8.0, 4.0                          # the plot inside its svg: from 8 to H - 4
+PANE_HEAD = LINE_SM + SP[0]                             # .tc-head: small, margin-bottom 2
+PANE_GAP = SP[1]                                        # .tc-pane + .tc-pane: margin-top 4
+XAXIS_H = 1.4 * TEXT_SM + SP[1]                         # .tc-xaxis: 1.4em + 4 (border-box)
+LEGEND_TOP = SP[1]
+SPARKS = 8                                              # a narrow chart's rows at most (then "and N more")
+SPARK_ROW_H = 22.0                                      # .spark-row: its sparkline's height
+SPARK_GAP = SP[0]
+END_GAP = 12.0                                          # legend: end, a line's words apart
+
+# C5 Spans (panels.css .general-spans)
+LANE_H = 22.0                                           # --lane-h
+LANE_GAP = SP[1]                                        # .spans-lane: margin-bottom 4
+LETTER = 6.2                                            # general.tsx LETTER: a lane name's letter, for its gutter
+SPAN_AXIS = LINE_SM + SP[2]                             # .item-timeline-axis: a small line, margin 8 under it (its 2
+                                                        # above collapses into the last lane's 4)
+
+KINDS = ("table", "stat", "time-chart", "spans")
+
+
+# ---- small helpers
+
+def _r(x: float) -> float:
+    """To a hundredth of a pixel, as the page's copy rounds (Math.round: half up)."""
+    return math.floor(float(x) * 100 + 0.5) / 100
+
+
+def _n(x: float) -> str:
+    """A whole number of pixels in words, rounded as the page's copy rounds."""
+    return str(int(math.floor(float(x) + 0.5)))
+
+
+def _box(x, y, w, h) -> list:
+    return [_r(x), _r(y), _r(max(0.0, w)), _r(max(0.0, h))]
+
+
+def head_h(cfg: dict) -> float:
+    """The panel's head: its title's line, and its note's (or its `says:` sentence's lines) under it."""
+    return HEAD + LINE_SM * int(cfg.get("note_lines", 0) or 0)
+
+
+def body_top(cfg: dict) -> float:
+    return RULE + head_h(cfg)
+
+
+def fit_of(w: float, cfg: dict | None = None) -> str:
+    """The page's own fit by the panel's width (panelSize.ts fitOf): whole, narrow or tiny."""
+    if (cfg or {}).get("adapt") is False:
+        return "whole"
+    return "tiny" if w < TINY else "narrow" if w < NARROW else "whole"
+
+
+def _part(pid, role, box, font=None, fg="ink", est: bool | str = False, hue="none") -> dict:
+    """A part: its role, its box, its text's size and token; ``est``: which of x, y, w, h are estimates from the
+    width of words (True: x and w), never held to the page."""
+    p = {"id": pid, "role": role, "box": box}
+    if font is not None:
+        p["font"] = _r(font)
+        p["fg"] = fg
+    if hue != "none":
+        p["hue"] = hue
+    if est:
+        p["est"] = "xw" if est is True else est
+    return p
+
+
+def _target(gesture, what, box, count=1, pitch=None) -> dict:
+    return {"gesture": gesture, "what": what, "box": box, "count": int(count),
+            "pitch": _r(pitch if pitch is not None else box[3])}
+
+
+def _frame(cfg: dict, w: float) -> list:
+    parts = [_part("title", "title", _box(0, RULE + SP[1], w, LINE), TEXT, "ink", est=True)]
+    if cfg.get("note_lines"):
+        parts.append(_part("note", "text", _box(0, RULE + SP[1] + LINE, w, LINE_SM * cfg["note_lines"]), TEXT_SM,
+                           "ink-2" if cfg.get("says") else "muted", est=True))
+    return parts
+
+
+def _writes_click(cfg) -> bool:
+    return bool((cfg.get("writes") or {}).get("click"))
+
+
+def _writes_range(cfg) -> bool:
+    return bool((cfg.get("writes") or {}).get("drag"))
+
+
+def _form(fid, built, fits, reason, keeps, rank) -> dict:
+    return {"id": fid, "built": built, "fits": bool(fits), "reason": reason, "keeps": keeps, "rank": rank}
+
+
+# ---- C1 Table
+
+def _table_cols(cfg: dict, stats: dict) -> list:
+    cols = cfg.get("columns") or [{"name": f"c{i}", "chars": 8} for i in range(int(stats.get("columns", 1) or 1))]
+    return [{"name": str(c.get("name")), "chars": max(1, int(c.get("chars", 8) or 8)), "key": bool(c.get("key")),
+             "num": bool(c.get("num")), "format": str(c.get("format") or ""), "aside": c.get("title") == ""}
+            for c in cols]
+
+
+def _key_cols(cols: list) -> list:
+    """panels/kinds/general.tsx keyColumns: the named keys, else the first, a link and a measure, at most three."""
+    named = [c for c in cols if c["key"]]
+    if named:
+        return named
+    shown = [c for c in cols if not c["aside"] or c["format"] == "link"]
+    if not shown:
+        return []
+    first = shown[0]
+    links = [c for c in shown[1:] if c["format"] == "link"][:1]
+    measure = next((c for c in shown[1:] if c not in links and (c["num"] or c["format"] in
+                    ("number", "bar", "sparkline", "duration", "ago"))), None)
+    keep = [first, *links, *([measure] if measure else [])]
+    return [c for c in cols if any(c is k for k in keep)]
+
+
+def _row_h(cols: list) -> float:
+    return ROW_SPARK if any(c["format"] == "sparkline" for c in cols) else ROW_H
+
+
+def _col_w(c: dict, last: bool) -> float:
+    return c["chars"] * TEXT * CHAR + (0 if last else CELL_PAD_R)
+
+
+def table_size(form: str, cfg: dict, stats: dict) -> dict:
+    cols = _table_cols(cfg, stats)
+    rows = int(stats.get("rows", 0) or 0)
+    top = body_top(cfg)
+    if form in ("tiny",):
+        return {"minW": 0, "natW": TILE_MIN_W, "minH": top + TILE_MIN_H + BODY_PAD, "natH": top + TILE_MIN_H + BODY_PAD}
+    if form == "title-word":
+        return {"minW": 0, "natW": 0, "minH": 0, "natH": 0}
+    if form == "pick-list":
+        n = min(rows, 8)
+        return {"minW": 120, "natW": 200, "minH": top + TARGET_FINE + BODY_PAD, "natH": top + n * TARGET_FINE + BODY_PAD}
+    shown = cols if form == "whole" else _key_cols(cols)
+    natw = sum(_col_w(c, i == len(shown) - 1) for i, c in enumerate(shown))
+    rh = _row_h(shown)
+    minh = top + HEAD_ROW_H + rh + BODY_PAD + (NARROW_NOTE if form == "narrow" and len(cols) > len(shown) else 0)
+    nath = top + HEAD_ROW_H + rows * rh + BODY_PAD + (NARROW_NOTE if form == "narrow" and len(cols) > len(shown) else 0)
+    return {"minW": _r(min(natw, 160)), "natW": _r(natw), "minH": _r(minh), "natH": _r(nath)}
+
+
+def table_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    cols = _table_cols(cfg, stats)
+    rows = int(stats.get("rows", 0) or 0)
+    fit = fit_of(w, cfg)
+    writer = _writes_click(cfg)
+    keep_click = ["click"] if writer else []
+    whole_h = table_size("whole", cfg, stats)["minH"]
+    out = []
+    natw = table_size("whole", cfg, stats)["natW"]
+    why_whole = (f"whole from {_n(NARROW)} px" + (f"; its {len(cols)} columns want about {_n(natw)} px, the rest scrolls"
+                                                  if natw > w else ""))
+    tall = h is None or h >= whole_h
+    out.append(_form("whole", True, fit == "whole" and tall, why_whole if tall else
+                     f"below {_n(whole_h)} px tall: no room for its heading and a row", keep_click, 0))
+    k = len(_key_cols(cols))
+    out.append(_form("narrow", True, fit == "narrow" and tall,
+                     f"narrow below {_n(NARROW)} px: its {k} key columns" + (f", {len(cols) - k} more when wider"
+                                                                              if len(cols) > k else ""), keep_click, 1))
+    tiny_built = fit == "tiny" and rows > 1 and not cfg.get("repeat")
+    out.append(_form("tiny", True, tiny_built and (h is None or h >= table_size("tiny", cfg, stats)["minH"]),
+                     f"tiny below {_n(TINY)} px: its {rows} rows said as their count"
+                     + ("; it loses the row's click, so a writer needs the pick-list instead" if writer else ""), [], 2))
+    if writer:
+        pick_h = table_size("pick-list", cfg, stats)["minH"]
+        out.append(_form("pick-list", False, (fit == "tiny" or (h is not None and h < whole_h)) and (h is None or h >= pick_h),
+                         f"pick-list below {_n(TINY)} px or {_n(whole_h)} px tall: its first column's values, a "
+                         f"{_n(TARGET_FINE)} px row each, keeps the click (proposed)", ["click"], 3))
+        out.append(_form("title-word", False, h is not None and h < table_size("pick-list", cfg, stats)["minH"],
+                         f"a word in its readers' titles below {_n(table_size('pick-list', cfg, stats)['minH'])} px tall: "
+                         "the value it sets said as \"× value\" in each reader's head (proposed)", ["click"], 4))
+    return out
+
+
+def table_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    cols = _table_cols(cfg, stats)
+    rows = int(stats.get("rows", 0) or 0)
+    top = body_top(cfg)
+    parts = _frame(cfg, w)
+    targets, hidden = [], {}
+    writer = _writes_click(cfg)
+    fixed = not cfg.get("fit")
+    panel_h = (PANEL_TALL if cfg.get("tall") else PANEL_H) if fixed else None
+    if h is not None and not fixed:
+        panel_h = h
+    if form == "tiny":
+        parts.append(_part("value", "value", _box(0, top, w, NUM_ONE), TEXT_XL * 1.9, "ink"))
+        parts.append(_part("label", "label", _box(0, top + NUM_ONE, w, LINE_SM), TEXT_SM, "ink-2"))
+        hidden = {"rows": rows, "cols": len(cols)}
+        return _sk(form, w, top + TILE_MIN_H + BODY_PAD if panel_h is None else panel_h, parts, targets, hidden)
+    if form == "pick-list":
+        n = rows
+        room = int(((panel_h or 1e9) - top - BODY_PAD) // TARGET_FINE)
+        shown = max(0, min(n, room))
+        for i in range(shown):
+            parts.append(_part(f"row{i}", "row", _box(0, top + i * TARGET_FINE, w, TARGET_FINE), TEXT, "ink"))
+        if shown:
+            targets.append(_target("click", "row", _box(0, top, w, TARGET_FINE), shown, TARGET_FINE))
+        hidden = {"rows": n - shown, "cols": len(cols) - 1}
+        return _sk(form, w, panel_h or top + shown * TARGET_FINE + BODY_PAD, parts, targets, hidden)
+    if form == "title-word":
+        return _sk(form, w, 0, [], [], {"rows": rows, "cols": len(cols)})
+    if rows == 0:                                     # (no rows: its empty words, "Nothing to show.", in grey)
+        parts.append(_part("empty", "text", _box(0, top, w, LINE), TEXT, "muted", est=True))
+        return _sk(form, w, panel_h if fixed else top + LINE + BODY_PAD, parts, [], {})
+    shown_cols = cols if form == "whole" else _key_cols(cols)
+    full = cfg.get("size") in ("l", "full")
+    natw = sum(_col_w(c, i == len(shown_cols) - 1) for i, c in enumerate(shown_cols))
+    tw = w if full else min(natw, w) if natw <= w else natw
+    x = 0.0
+    scale = tw / natw if full and natw else 1.0
+    for i, c in enumerate(shown_cols):
+        cw = _col_w(c, i == len(shown_cols) - 1) * (scale if full else 1.0)
+        parts.append(_part(f"col:{c['name']}", "label", _box(x, top, cw, HEAD_ROW_H), TEXT_SM, "muted", est=True))
+        x += cw
+    parts.append(_part("header", "axis", _box(0, top, min(tw, w), HEAD_ROW_H), TEXT_SM, "muted", est=not full))
+    y = top + HEAD_ROW_H
+    rh = _row_h(shown_cols)
+    if fixed:
+        room = panel_h - y - BODY_PAD - (NARROW_NOTE if form == "narrow" and len(cols) > len(shown_cols) else 0)
+        visible = max(0, min(rows, int(room // rh)))
+    else:
+        visible = rows
+    for i in range(rows):
+        if i >= visible and fixed:
+            break
+        parts.append(_part(f"row{i}", "row", _box(0, y + i * rh, min(tw, w), rh), TEXT, "ink", est=not full))
+    if writer and visible:
+        targets.append(_target("click", "row", _box(0, y, min(tw, w), rh), visible, rh))
+    end = y + rows * rh
+    if form == "narrow" and len(cols) > len(shown_cols):
+        parts.append(_part("more", "text", _box(0, end + SP[0], w, LINE_SM), TEXT_SM, "muted", est=True))
+        end += NARROW_NOTE
+    hidden = {"rows": rows - visible if fixed else 0, "cols": len(cols) - len(shown_cols)}
+    if tw > w + 1:
+        hidden["overflowPx"] = _r(tw - w)
+    return _sk(form, w, panel_h if fixed else end + BODY_PAD, parts, targets, hidden)
+
+
+# ---- C2 Stat tiles
+
+def _stat_grid(n: int, w: float) -> tuple[int, int, float]:
+    per = max(1, int((w + TILE_GAP_COL) // (TILE_MIN_W + TILE_GAP_COL)))
+    cols = max(1, min(per, n))
+    rows = math.ceil(n / cols) if n else 0
+    cw = (w - (cols - 1) * TILE_GAP_COL) / cols
+    return cols, rows, cw
+
+
+def _tile_h(cfg: dict, n: int, form: str) -> float:
+    h = (NUM_ONE if n == 1 else NUM_MANY) + (LINE_SM if cfg.get("label", True) else 0) + (LINE_SM if cfg.get("of") else 0)
+    if cfg.get("spark") and form == "whole":
+        h += SP[1] + SPARK_CELL_H
+    return max(TILE_MIN_H, h)
+
+
+def stat_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    n = max(1, int(stats.get("tiles", 1) or 1))
+    top = body_top(cfg)
+    if form == "title-word":
+        return {"minW": 0, "natW": 0, "minH": 0, "natH": 0}
+    if form == "word":
+        return {"minW": 120, "natW": _r(n * 90), "minH": _r(top + LINE + BODY_PAD), "natH": _r(top + LINE + BODY_PAD)}
+    ww = w if w is not None else n * (TILE_MIN_W + TILE_GAP_COL)
+    cols, rows, _ = _stat_grid(n, ww)
+    th = _tile_h(cfg, n, form)
+    nat = top + rows * th + (rows - 1) * TILE_GAP_ROW + BODY_PAD
+    return {"minW": _r(TILE_MIN_W), "natW": _r(n * TILE_MIN_W + (n - 1) * TILE_GAP_COL), "minH": _r(top + th + BODY_PAD),
+            "natH": _r(nat)}
+
+
+def stat_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    n = max(1, int(stats.get("tiles", 1) or 1))
+    fit = fit_of(w, cfg)
+    need = stat_size("whole", cfg, stats, w)["natH"]
+    tall = h is None or h >= need
+    out = [_form("whole", True, fit != "tiny" and tall, f"whole from {_n(TINY)} px: {n} tile{'s' if n != 1 else ''}, "
+                 f"{_stat_grid(n, w)[0]} a row" if tall else f"below {_n(need)} px tall: its tiles' rows do not fit", [], 0)]
+    out.append(_form("tiny", True, fit == "tiny" and tall,
+                     f"tiny below {_n(TINY)} px: each tile its number and words, no sparkline" if cfg.get("spark")
+                     else f"tiny below {_n(TINY)} px: as whole (it has no sparkline to drop)", [], 1))
+    out.append(_form("word", False, h is not None and stat_size("word", cfg, stats)["minH"] <= h < need,
+                     f"one line below {_n(need)} px tall: \"{n} values: a 4, b 5 ...\" said in a line of text (proposed)",
+                     [], 2))
+    return out
+
+
+def stat_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    n = max(1, int(stats.get("tiles", 1) or 1))
+    top = body_top(cfg)
+    parts = _frame(cfg, w)
+    targets = []
+    if form == "word":
+        parts.append(_part("line", "text", _box(0, top, w, LINE), TEXT, "ink", est=True))
+        return _sk(form, w, top + LINE + BODY_PAD, parts, [], {"tiles": 0})
+    cols, rows, cw = _stat_grid(n, w)
+    th = _tile_h(cfg, n, form)
+    num = NUM_ONE if n == 1 else NUM_MANY
+    for i in range(n):
+        r, c = divmod(i, cols)
+        x, y = c * (cw + TILE_GAP_COL), top + r * (th + TILE_GAP_ROW)
+        parts.append(_part(f"tile{i}", "value", _box(x, y, cw, th)))
+        parts.append(_part(f"num{i}", "number", _box(x, y, cw, num), TEXT_XL * (1.9 if n == 1 else 1.0), "ink"))
+        yy = y + num
+        if cfg.get("label", True):
+            parts.append(_part(f"label{i}", "label", _box(x, yy, cw, LINE_SM), TEXT_SM, "ink-2"))
+            yy += LINE_SM
+        if cfg.get("of"):
+            parts.append(_part(f"of{i}", "text", _box(x, yy, cw, LINE_SM), TEXT_SM, "muted"))
+            yy += LINE_SM
+        if cfg.get("spark") and form == "whole":
+            parts.append(_part(f"spark{i}", "marks", _box(x, yy + SP[1], 120, SPARK_CELL_H)))
+    if _writes_click(cfg):
+        targets.append(_target("click", "tile", _box(0, top, cw, th), n, th))
+    end = top + rows * th + (rows - 1) * TILE_GAP_ROW + BODY_PAD
+    return _sk(form, w, end, parts, targets, {})
+
+
+# ---- C3 Time chart
+
+def _panes(cfg: dict, stats: dict) -> int:
+    if cfg.get("mode") == "response":
+        return 3
+    return max(1, int(stats.get("panes", 1) or 1))
+
+
+def _pane_heights(cfg: dict, stats: dict) -> list:
+    if cfg.get("mode") == "response":
+        return [96.0, 64.0, 52.0]
+    return [PANE_XMR if cfg.get("limits") == "xmr" else PANE_H] * _panes(cfg, stats)
+
+
+def _legend_lines(cfg: dict, stats: dict, w: float) -> int:
+    s = int(stats.get("series", 1) or 1)
+    leg = cfg.get("legend")
+    if cfg.get("mode") == "response" or leg in ("end", "none") or not (s > 1 or (leg == "below" and s == 1)):
+        return 0
+    per = 22 + 4 + 12 * TEXT_SM * CHAR + 4 * TEXT_SM * CHAR + SP[3]      # a key: its swatch, a name, a value (est)
+    room = max(1.0, w - 88)
+    return max(1, math.ceil(s * per / room))
+
+
+def tc_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top = body_top(cfg)
+    s = max(1, int(stats.get("series", 1) or 1))
+    if form == "whole":
+        hs = _pane_heights(cfg, stats)
+        heads = 0 if cfg.get("mode") == "response" else PANE_HEAD * len(hs)
+        body = sum(hs) + heads + PANE_GAP * (len(hs) - 1) + XAXIS_H
+        leg = _legend_lines(cfg, stats, w or 800) * LINE_SM + (LEGEND_TOP if _legend_lines(cfg, stats, w or 800) else 0)
+        said = int(stats.get("said", 0) or 0)
+        leg += said * LINE_SM + (LEGEND_TOP if said else 0)
+        one = (hs[0] + (0 if cfg.get("mode") == "response" else PANE_HEAD) + XAXIS_H)
+        return {"minW": _r(AXIS_LEFT + 120), "natW": 720, "minH": _r(top + one + BODY_PAD), "natH": _r(top + body + leg + BODY_PAD)}
+    if form == "sparks":
+        k = min(s, SPARKS)
+        more = LINE_SM if s > SPARKS else 0
+        return {"minW": 160, "natW": 400, "minH": _r(top + SPARK_ROW_H + BODY_PAD),
+                "natH": _r(top + k * SPARK_ROW_H + (k - 1) * SPARK_GAP + more + BODY_PAD)}
+    if form == "strip":
+        return {"minW": 160, "natW": 720, "minH": _r(top + TARGET_FINE + XAXIS_H + BODY_PAD),
+                "natH": _r(top + TARGET_FINE + XAXIS_H + BODY_PAD)}
+    if form == "word":
+        return {"minW": 100, "natW": 220, "minH": _r(top + LINE + BODY_PAD), "natH": _r(top + LINE + BODY_PAD)}
+    return {"minW": 0, "natW": 0, "minH": 0, "natH": 0}
+
+
+def tc_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    fit = fit_of(w, cfg)
+    s = max(1, int(stats.get("series", 1) or 1))
+    rng = _writes_range(cfg)
+    whole = tc_size("whole", cfg, stats, w)
+    sparks = tc_size("sparks", cfg, stats, w)
+    strip = tc_size("strip", cfg, stats, w)
+    out = []
+    tall = h is None or h >= whole["minH"]
+    out.append(_form("whole", True, fit == "whole" and tall,
+                     f"whole from {_n(NARROW)} px: {len(_pane_heights(cfg, stats))} pane(s) of "
+                     f"{_n(_pane_heights(cfg, stats)[0] - PANE_TOP - PANE_FOOT)} px plot, above Heer's {_n(HEER_KNEE)} px knee"
+                     if tall else f"below {_n(whole['minH'])} px tall: no room for one pane and its axis",
+                     ["drag"] if rng else [], 0))
+    stall = h is None or h >= sparks["minH"]
+    out.append(_form("sparks", True, fit != "whole" and stall,
+                     f"a sparkline a series below {_n(NARROW)} px: {min(s, SPARKS)} rows of {_n(SPARK_ROW_H)} px, no axes"
+                     + (f", {s - SPARKS} more when wider" if s > SPARKS else "")
+                     + (f"; {_n(SPARK_ROW_H)} px is under Heer's {_n(HEER_KNEE)} px knee, so values are read from the "
+                        "number beside it" if SPARK_ROW_H < HEER_KNEE else "")
+                     + ("; it loses the drag that sets the window" if rng else ""), [], 1))
+    if rng:
+        out.append(_form("strip", False, h is not None and h < whole["minH"] and h >= strip["minH"],
+                         f"strip below {_n(whole['minH'])} px tall: the panes merge into one {_n(TARGET_FINE)} px band "
+                         "of the window, no values, the drag kept (proposed)", ["drag"], 2))
+    out.append(_form("word", False, h is not None and tc_size("word", cfg, stats)["minH"] <= h < min(
+        sparks["minH"], strip["minH"] if rng else 1e9),
+                     f"one line below {_n(sparks['minH'])} px tall: its last value, unit and trend word (proposed)", [], 3))
+    return out
+
+
+def tc_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top = body_top(cfg)
+    parts = _frame(cfg, w)
+    targets = []
+    s = max(1, int(stats.get("series", 1) or 1))
+    if form == "sparks":
+        k = min(s, SPARKS)
+        sw = max(48.0, min(220.0, w - 170))
+        for i in range(k):
+            y = top + i * (SPARK_ROW_H + SPARK_GAP)
+            parts.append(_part(f"spark{i}", "row", _box(0, y, w, SPARK_ROW_H), TEXT_SM, "ink-2"))
+            parts.append(_part(f"sparkline{i}", "marks", _box(0, y, sw, SPARK_ROW_H), est=True))
+        end = top + k * SPARK_ROW_H + (k - 1) * SPARK_GAP
+        if s > SPARKS:
+            parts.append(_part("more", "text", _box(0, end, w, LINE_SM), TEXT_SM, "muted", est=True))
+            end += LINE_SM
+        return _sk(form, w, end + BODY_PAD, parts, [], {"series": max(0, s - SPARKS), "axes": 1})
+    if form == "strip":
+        parts.append(_part("band", "marks", _box(AXIS_LEFT, top, w - AXIS_LEFT - RIGHT_PLAIN, TARGET_FINE)))
+        parts.append(_part("xaxis", "axis", _box(AXIS_LEFT, top + TARGET_FINE, w - AXIS_LEFT - RIGHT_PLAIN, XAXIS_H),
+                           TEXT_SM, "muted"))
+        targets.append(_target("drag", "range", _box(AXIS_LEFT, top, w - AXIS_LEFT - RIGHT_PLAIN, TARGET_FINE)))
+        return _sk(form, w, top + TARGET_FINE + XAXIS_H + BODY_PAD, parts, targets, {"series": s, "values": 1})
+    if form == "word":
+        parts.append(_part("line", "text", _box(0, top, w, LINE), TEXT, "ink", est=True))
+        return _sk(form, w, top + LINE + BODY_PAD, parts, [], {"series": s - 1, "values": 1})
+    right = AXIS_RIGHT if cfg.get("shared") else RIGHT_END if cfg.get("legend") == "end" else RIGHT_PLAIN
+    plot_w = max(40.0, w - AXIS_LEFT - right)
+    y = top
+    response = cfg.get("mode") == "response"
+    for i, ph in enumerate(_pane_heights(cfg, stats)):
+        if i:
+            y += PANE_GAP
+        if not response:
+            parts.append(_part(f"pane{i}:head", "label", _box(88, y, w - 88, LINE_SM), TEXT_SM, "muted", est=True))
+            y += PANE_HEAD
+        parts.append(_part(f"pane{i}", "marks", _box(0, y, w, ph)))
+        parts.append(_part(f"pane{i}:plot", "marks", _box(AXIS_LEFT, y + PANE_TOP, plot_w, ph - PANE_TOP - PANE_FOOT)))
+        parts.append(_part(f"pane{i}:ticks", "tick", _box(0, y + PANE_TOP, AXIS_LEFT, ph - PANE_TOP - PANE_FOOT),
+                           CANVAS_SM, "muted", est=True))
+        if cfg.get("legend") == "end":
+            parts.append(_part(f"pane{i}:ends", "label", _box(AXIS_LEFT + plot_w, y + PANE_TOP, right, ph - PANE_TOP),
+                               CANVAS_SM, "ink", est=True))
+            if _writes_click(cfg):
+                targets.append(_target("click", "series", _box(AXIS_LEFT + plot_w, y + PANE_TOP, right, END_GAP),
+                                       min(s, int((ph - PANE_TOP - PANE_FOOT - 8) // END_GAP) + 1), END_GAP))
+        y += ph
+    first = top + (0 if response else PANE_HEAD)
+    if _writes_range(cfg):
+        targets.append(_target("drag", "range", _box(AXIS_LEFT, first, plot_w, y - first)))
+    parts.append(_part("xaxis", "axis", _box(AXIS_LEFT, y, plot_w, XAXIS_H), TEXT_SM, "muted"))
+    y += XAXIS_H
+    lines = _legend_lines(cfg, stats, w)
+    if lines:
+        parts.append(_part("legend", "legend", _box(88, y + LEGEND_TOP, w - 88, lines * LINE_SM), TEXT_SM, "ink",
+                           est=True))
+        if _writes_click(cfg):
+            targets.append(_target("click", "series", _box(88, y + LEGEND_TOP, 80, LINE_SM), s, LINE_SM))
+        y += LEGEND_TOP + lines * LINE_SM
+    said = int(stats.get("said", 0) or 0)            # lines said under it (a series off the scale, a pane unread)
+    if said:
+        parts.append(_part("said", "text", _box(88, y + LEGEND_TOP, w - 88, said * LINE_SM), TEXT_SM, "ink-2", est=True))
+        y += LEGEND_TOP + said * LINE_SM
+    return _sk(form, w, y + BODY_PAD, parts, targets, {})
+
+
+# ---- C5 Spans
+
+def _gutter(cfg: dict, stats: dict, w: float) -> float:
+    if cfg.get("shared"):
+        return AXIS_LEFT
+    if not cfg.get("lane"):
+        return 0.0
+    chars = int(stats.get("lane_chars", 8) or 8)
+    return float(math.floor(max(AXIS_LEFT, min(w / 3, chars * LETTER + 12)) + 0.5))    # (the page's Math.round)
+
+
+def spans_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top = body_top(cfg)
+    lanes = max(1, int(stats.get("lanes", 1) or 1)) if cfg.get("lane") else 1
+    spent = 0.0 if cfg.get("lane") else int(stats.get("labels", 0) or 0) * (LINE_SM + HAIR)
+    if form == "whole":
+        return {"minW": 280, "natW": 720, "minH": _r(top + 2 * (LANE_H + LANE_GAP) + SPAN_AXIS + BODY_PAD),
+                "natH": _r(top + lanes * (LANE_H + LANE_GAP) + SPAN_AXIS + spent + BODY_PAD)}
+    if form == "strip":
+        return {"minW": 200, "natW": 720, "minH": _r(top + LANE_H + LANE_GAP + SPAN_AXIS + BODY_PAD),
+                "natH": _r(top + LANE_H + LANE_GAP + SPAN_AXIS + BODY_PAD)}
+    return {"minW": 0, "natW": 0, "minH": 0, "natH": 0}
+
+
+def spans_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    lanes = max(1, int(stats.get("lanes", 1) or 1)) if cfg.get("lane") else 1
+    whole = spans_size("whole", cfg, stats, w)
+    strip = spans_size("strip", cfg, stats, w)
+    rng, click = _writes_range(cfg), _writes_click(cfg)
+    lane_ok = LANE_H >= TARGET_FINE
+    keeps = (["drag"] if rng else []) + (["click"] if click and lane_ok else [])
+    tall = h is None or h >= whole["natH"] or lanes == 1
+    out = [_form("whole", True, tall,
+                 f"whole: {lanes} lane{'s' if lanes != 1 else ''} of {_n(LANE_H)} px"
+                 + (f"; a lane is under the {_n(TARGET_FINE)} px target floor, so a span's click is too small"
+                    if click and not lane_ok else "")
+                 if tall else f"below {_n(whole['natH'])} px tall: its {lanes} lanes do not fit", keeps, 0)]
+    if lanes > 1:
+        out.append(_form("strip", False, not tall and (h is None or h >= strip["minH"]),
+                         f"strip below {_n(whole['natH'])} px: {lanes} lanes merge into one row of ticks"
+                         + (", the drag kept" if rng else "") + (", the lane's click lost" if click else "")
+                         + " (proposed)", ["drag"] if rng else [], 1))
+    if rng:
+        out.append(_form("title-word", False, h is not None and h < strip["minH"],
+                         f"below {_n(strip['minH'])} px tall: the window it sets said as \"from–to\" in its readers' "
+                         "titles (proposed)", ["drag"], 2))
+    return out
+
+
+def spans_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top = body_top(cfg)
+    parts = _frame(cfg, w)
+    targets = []
+    lanes = max(1, int(stats.get("lanes", 1) or 1)) if cfg.get("lane") else 1
+    fixed = not cfg.get("fit")
+    if form == "title-word":
+        return _sk(form, w, 0, [], [], {"lanes": lanes})
+    n = 1 if form == "strip" else lanes
+    g = _gutter(cfg, stats, w) if form == "whole" else (AXIS_LEFT if cfg.get("shared") else 0.0)
+    right = AXIS_RIGHT if cfg.get("shared") else 0.0
+    bw = max(40.0, w - g - right)
+    y = top
+    for i in range(n):
+        if g:
+            parts.append(_part(f"lane{i}:name", "label", _box(0, y, g, LANE_H), TEXT_SM, "ink"))
+        parts.append(_part(f"lane{i}", "row" if n > 1 else "marks", _box(g, y, bw, LANE_H), CANVAS_SM, "ink"))
+        y += LANE_H + LANE_GAP
+    if _writes_click(cfg) and form == "whole":
+        targets.append(_target("click", "span", _box(g, top + SP[0], bw, LANE_H - 2 * SP[0]), n, LANE_H + LANE_GAP))
+    if _writes_range(cfg):
+        targets.append(_target("drag", "range", _box(g, top, bw, n * (LANE_H + LANE_GAP) - LANE_GAP)))
+    # (its four times wrap when the band is narrower than their words: its height then an estimate)
+    wraps = (23 + 3 * 8) * LETTER + 3 * SP[2] > bw          # (the first a whole stamp, 2025-12-05 19:00:00 PST)
+    parts.append(_part("axis", "axis", _box(g, y, bw, LINE_SM), TEXT_SM, "muted", est="xwh" if wraps else "xw"))
+    y += SPAN_AXIS
+    labels = int(stats.get("labels", 0) or 0)
+    if not cfg.get("lane") and labels:
+        parts.append(_part("spent", "row", _box(0, y, w, labels * (LINE_SM + HAIR)), TEXT_SM, "ink",
+                           est="xywh" if wraps else "xw"))
+        y += labels * (LINE_SM + HAIR)
+    hidden = {"lanes": lanes - n} if n < lanes else {}
+    return _sk(form, w, (PANEL_H if fixed else y + BODY_PAD), parts, targets, hidden)
+
+
+# ---- the contract
+
+def _sk(form, w, h, parts, targets, hidden) -> dict:
+    hidden = {k: v for k, v in hidden.items() if v}
+    return {"form": form, "box": [0, 0, _r(w), _r(h)], "parts": parts, "targets": targets, "hidden": hidden}
+
+
+_LADDER = {"table": table_ladder, "stat": stat_ladder, "time-chart": tc_ladder, "spans": spans_ladder}
+_SKELETON = {"table": table_skeleton, "stat": stat_skeleton, "time-chart": tc_skeleton, "spans": spans_skeleton}
+
+
+def ladder(kind: str, cfg: dict, stats: dict, w: float, h: float | None = None) -> list:
+    """Every form of the component, whole first, each with whether it fits a box ``w`` wide (and ``h`` tall: none, as
+    tall as it needs), its reason, whether it is built, and the gestures it keeps."""
+    forms = _LADDER[kind](cfg, stats, float(w), None if h is None else float(h))
+    declared = declared_gestures(cfg)
+    for f in forms:                       # (a form that cannot do what the panel declares is not legal: rule 3)
+        f["legal"] = all(g in f["keeps"] for g in declared)
+    return forms
+
+
+def declared_gestures(cfg: dict) -> list:
+    """The gestures a panel's configuration declares: a click that sets a variable, a drag that sets the window."""
+    return (["click"] if _writes_click(cfg) else []) + (["drag"] if _writes_range(cfg) else [])
+
+
+def choose(kind: str, cfg: dict, stats: dict, w: float, h: float | None = None, built_only: bool = False) -> dict:
+    """The form the component takes in a box: the first that fits and keeps what the panel declares (whole is
+    cheapest), else the first that fits, else its smallest; ``built_only``: the form the page draws today."""
+    forms = [f for f in ladder(kind, cfg, stats, w, h) if f["built"] or not built_only]
+    if not built_only:
+        legal = next((f for f in forms if f["fits"] and f["legal"]), None)
+        if legal:
+            return legal
+    return next((f for f in forms if f["fits"]), forms[-1])
+
+
+def size(kind: str, form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    """The width and height a form needs (min and natural; natural: as tall as it shows all)."""
+    if kind == "table":
+        return table_size(form, cfg, stats)
+    return {"stat": stat_size, "time-chart": tc_size, "spans": spans_size}[kind](form, cfg, stats, w)
+
+
+def skeleton(kind: str, form: str, cfg: dict, stats: dict, w: float, h: float | None = None) -> dict:
+    """The boxes of a form's parts in a box ``w`` wide (``h``: the panel's height when the page sets it)."""
+    return _SKELETON[kind](form, cfg, stats, float(w), None if h is None else float(h))

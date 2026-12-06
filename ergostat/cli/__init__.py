@@ -165,6 +165,14 @@ def build() -> argparse.ArgumentParser:
                     "and templates instead of the model's")
     ch.add_argument("--write", action="store_true", help="with --migrate-queries: write the rewrites (once this "
                     "ergostat's engine speaks the new words)")
+    ch.add_argument("--layout", nargs="?", const="overview,goals,agents,inbox,diagrams", metavar="PAGES",
+                    help="the layout critic: findings in sentences about ergostat's default pages (a comma list; "
+                         "default overview, goals, agents, inbox, diagrams), ergostat/layout/critic.py")
+    ch.add_argument("--url", help="with --layout: a running ergostat to ask each panel's query of (else no answers: "
+                                  "sizes from the configuration alone)")
+    ch.add_argument("--width", type=float, default=1280, help="with --layout: the page's width in CSS px (1280)")
+    ch.add_argument("--page-at", dest="page_at", action="append", default=[], metavar="PAGE=ADDRESS",
+                    help="with --layout: the address a page is drawn at, and its words (goal=/goals/NAME)")
     cv = topic("convert", cmd_convert, "Write ergostat.toml as ergostat.yaml (the new format)", named=False)
     cv.add_argument("--stdout", action="store_true", help="print it instead of writing the file")
     cv.add_argument("--force", action="store_true", help="replace an ergostat.yaml that is already there")
