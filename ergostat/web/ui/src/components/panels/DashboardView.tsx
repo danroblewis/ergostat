@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.1";
+const LAYOUT_VERSION = "solver-v2.2";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -472,7 +472,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       // (for the experiment: what it was given, so the solver can be run again outside the page)
       given: base.panels.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: answers.get(String(d.id)) })),
       candidates: cands.map((d) => ({ def: d, answer: answers.get(String(d.id)) })) };
-    window.__ergostatLayout = info;
+    window.__ergostatLayout = { ...(window.__ergostatLayout || {}), ...info };
     // the whole search, in the worker, unless this page, band and answers' shape were searched before: its result
     // remembered for the next load, never drawn over the page being looked at
     if (!known) {
@@ -566,7 +566,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   }
   const read = [...new Set(shown.links.flatMap((l) => l.names))];
   // (for the experiment and the critic: the page exactly as drawn, so check --layout can score it)
-  if (window.__ergostatLayout) window.__ergostatLayout.drawn = ordered;
+  window.__ergostatLayout = { ...(window.__ergostatLayout || {}), drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" };
   const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
   return (
     <div ref={box}>{probing}<DashboardScope variables={vars} read={read}>
