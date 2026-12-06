@@ -15,6 +15,7 @@ import { modelOf, type Fit, type Form, type Role } from "./contract";
 import { BAND_MIN, GAPS, linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
 import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
 import { evaluateCurrency, explain, rowTermsFor, type Evaluated, type ScoringMode } from "./registry";
+import { buildTrace, type Scored0, type SolveTrace } from "./trace";
 
 export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
 export { linkKey };
@@ -29,6 +30,8 @@ export interface Layout extends LayoutDescription {
   /** every registered term on this layout (the placeholders, and the reader models' terms, proposed ones computed and
    *  explained at weight zero), which voted, and the score tuple in this scoring mode: registry.ts `explain` */
   reader?: Evaluated & { mode: ScoringMode };
+  /** why it was chosen (trace.ts): recorded only when asked (`why`), for the explain view */
+  trace?: SolveTrace;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -247,6 +250,8 @@ class Rows {
   private forms = new Map<string, Form[]>();
   /** work done: each row candidate the breaker scored (the deterministic budget counts these) */
   work = 0;
+  /** the explain view's counterfactual: one panel kept off one span (trace.ts) */
+  exclude: { id: string; span: number } | null = null;
   constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[], private k = K_BEST) {}
 
   pxOf(span: number): number {
@@ -372,6 +377,7 @@ class Rows {
           const fa = byId.get(flat[i + n - 1])!.family, fb = i + n < runEnd[i] ? byId.get(flat[i + n])!.family : undefined;
           if (fa && fa === fb && n < most) continue;
           for (const spans of combos(n, band, i + n === runEnd[i] && runs.length > 1)) {
+            if (this.exclude && ids.some((id, a) => id === this.exclude!.id && spans[a] === this.exclude!.span)) continue;
             // (one figure in parts in a row: small multiples, each part the same width)
             if (n > 1 && ids.some((id, a) => ids.some((jd, b) => b > a && byId.get(id)!.family && byId.get(id)!.family === byId.get(jd)!.family && spans[a] !== spans[b]))) continue;
             for (const v of this.variants(ids, spans, roles, ctx)) {
@@ -418,6 +424,9 @@ export interface SolveOptions {
   scoring?: ScoringMode;
   /** compute every registered term on the chosen layout (`reader`): on by default; off for the search's own tests */
   explain?: boolean;
+  /** record why (trace.ts `SolveTrace`, on `layout.trace`): the chosen layout's terms, each panel's counterfactual
+   *  value and placement, what was left off and why, the runner-ups. Only for the explain view: it costs extra scoring */
+  why?: boolean;
   trace?: boolean;
   now?: () => number;
 }
@@ -490,6 +499,17 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const anyCandidate = page.panels.some((p) => p.origin === "candidate" && !p.silent)
     && page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
   let evaluated = 0;
+  // (the explain view's runner-ups: the best few distinct layouts scored, kept only when asked)
+  let runners: Scored[] | null = opts.why ? [] : null;
+  const keepRunner = (sc: Scored) => {
+    const r = runners!;
+    const k = `${sc.tie}|${sc.desc.folded}|${sc.desc.added}|${sc.desc.links.map(linkKey)}`;
+    if (r.length >= 8 && !better(sc, r[r.length - 1])) return;
+    if (r.some((x) => `${x.tie}|${x.desc.folded}|${x.desc.added}|${x.desc.links.map(linkKey)}` === k)) return;
+    r.push(sc);
+    r.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
+    if (r.length > 8) r.pop();
+  };
   let best: { s: Scored; by: "anytime" | "exact" } | null = null;
 
   const score = (links0: Link[], units0: string[][], by: "anytime" | "exact"): Scored | null => {
@@ -509,7 +529,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     evaluated++;
     const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
     // (the K best row breaks of this order, re-ranked by every term on the whole page: ARCHITECTURE §5.2 stage 3)
-    const key = `${units.map((u) => u.join(",")).join("/")}|${links.map(linkKey).sort().join(";")}|${[...presence.folded].sort()}|${[...presence.dropped].sort()}|${[...presence.added].sort()}`;
+    const key = `${units.map((u) => u.join(",")).join("/")}|${links.map(linkKey).sort().join(";")}|${[...presence.folded].sort()}|${[...presence.dropped].sort()}|${[...presence.added].sort()}${rows.exclude ? `|x${rows.exclude.id}:${rows.exclude.span}` : ""}`;
     const memo = seen.get(key);
     if (memo !== undefined) return memo;
     let got: Scored | null = null;
@@ -530,6 +550,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         sc = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: satisfies(e.values, terms), tie };
       }
       if (better(sc, got)) got = sc;
+      if (runners) keepRunner(sc);
     }
     seen.set(key, got);
     if (got && (!best || better(got, best.s))) best = { s: got, by };
@@ -854,6 +875,32 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       const ctx: TermContext = { page: shownNow, all: page.panels, byId, writable, importance: importanceIn(page, layout.links), totalImportance };
       layout.reader = explain(layout, ctx, scoring);
     } catch (err) { log.push(`the reader terms could not be explained: ${String(err)}`); }
+  }
+  if (opts.why) {
+    // (why it was chosen: each counterfactual a nearby layout scored by the same terms, never searched again; trace.ts)
+    const t1 = now();
+    const ranUp = (runners || []).filter((r) => r !== b.s);
+    runners = null;
+    try {
+      const chosenPr: Presence = { folded: new Set(layout.folded.filter((id) => !yamlFolded.includes(id))), dropped: new Set(layout.dropped.filter((id) => !gone.has(id))), added: new Set(layout.added) };
+      const unitOf = (id: string) => byId.get(id)?.group ?? `panel:${id}`;
+      const probe = (pr: Presence, order: string[], exact: boolean, exclude?: { id: string; span: number }): Scored0 | null => {
+        const was = presence;
+        setPresence(pr);
+        rows.exclude = exclude ?? null;
+        try {
+          const ids = new Set(shown.panels.map((p) => p.id));
+          const o = [...order.filter((i) => ids.has(i)), ...shown.panels.map((p) => p.id).filter((i) => !order.includes(i))];
+          const us: string[][] = [];
+          for (const id of o) { if (us.length && unitOf(us[us.length - 1][0]) === unitOf(id)) us[us.length - 1].push(id); else us.push([id]); }
+          const a = score(layout.links, us, "anytime");
+          const c = exact ? null : score(layout.links, orderOf(layout.links), "anytime");
+          return a && (!c || !better(c, a)) ? a : c;
+        } finally { setPresence(was); rows.exclude = null; }
+      };
+      layout.trace = buildTrace({ mode: scoring, panels: page.panels, chosen: b.s, presence: chosenPr, score: probe, unitOf, gone, yamlFolded, runners: ranUp,
+        search: { ...layout.search, budget, traceMs: 0 } }, t1, now);
+    } catch (err) { log.push(`the solve trace could not be built: ${String(err)}`); }
   }
   return layout;
 }

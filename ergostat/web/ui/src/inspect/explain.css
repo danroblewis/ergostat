@@ -1,0 +1,36 @@
+/* The explain overlay (inspect/LayoutExplain.tsx): an inspection tool, drawn over the page. Grey ink, hairlines. */
+.explain-host { position: relative; }
+.explain-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+.explain-box { position: absolute; box-sizing: border-box; }
+.explain-box.is-low { outline: 1px dashed var(--muted); outline-offset: 2px; }
+.explain-note {
+  position: absolute; left: 0; right: 0; top: -15px; pointer-events: auto; cursor: default;
+  font-size: 11px; line-height: 14px; color: var(--muted); outline: none;
+}
+.explain-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.explain-note.explain-low .explain-head { font-style: italic; color: var(--ink); }
+.explain-more { display: none; }
+.explain-note:hover, .explain-note:focus { z-index: 30; }
+.explain-note:hover .explain-more, .explain-note:focus .explain-more {
+  display: block; background: var(--bg); border: 1px solid var(--line-strong); padding: 4px 8px; margin-top: 2px; color: var(--ink);
+}
+.explain-note:hover .explain-head, .explain-note:focus .explain-head { white-space: normal; background: var(--bg); }
+.explain-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; z-index: 40;
+  background: var(--bg); border-left: 1px solid var(--line-strong); padding: 12px 16px; font-size: 12px; color: var(--ink);
+}
+.explain-drawer h2 { font-size: 14px; font-weight: 600; margin: 14px 0 4px; }
+.explain-drawer h2:first-child { margin-top: 0; }
+.explain-drawer table { border-collapse: collapse; width: 100%; }
+.explain-drawer td, .explain-drawer th { text-align: left; padding: 2px 6px 2px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.explain-drawer th { font-weight: 600; color: var(--muted); }
+.explain-drawer td.num, .explain-drawer th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.explain-drawer p, .explain-drawer li { color: var(--muted); margin: 2px 0; }
+.explain-drawer ul { margin: 0; padding-left: 16px; }
+.explain-handle {
+  position: fixed; right: 12px; bottom: 12px; z-index: 40; font-size: 12px; color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 3px 8px; cursor: pointer;
+}
+.explain-drawer .explain-close { float: right; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; }
+/* (room for the notes above each panel: explain mode moves the page down a little, never its order or sizes) */
+.explain-host .panel-grid { padding-top: 14px; }

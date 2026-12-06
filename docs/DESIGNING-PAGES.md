@@ -1003,6 +1003,35 @@ $state` filters nothing (section 5).
    Run it under the watchdog: `uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m
    pytest -q tests/test_react_page_designs_v3.py`.
 
+### Why the solver laid a page out so (explain)
+
+A page the solver lays out (`layout: solve`, or the browser's `ergostat.layout` set to `solve`) can say why each panel
+is on it and where it is. Turn it on with `?explain` in the page's address (`?explain=0` turns it off), or Alt+Shift+E
+anywhere outside a text field (kept for the tab). It is an inspection tool, like the browser's devtools: drawn over
+the page, never a panel kind, never on a dashboard, never saved (`ergostat/web/ui/src/inspect/`; the trace is
+`lib/layout/trace.ts`). Explain moves the page down a little to make room for its notes, never its order or sizes.
+
+What it shows:
+
+- **Over each panel, a margin note** in grey: its headline always, the rest on hover or focus. `worth +1.5: a question
+  answered +1.0 · answers: Its work done` means the page scores 1.5 worse (in the solver's demerits, lower is better)
+  with the panel folded or taken off and the rest laid out again nearby, mostly because of the term named. Hovering
+  says what it answers, the terms it buys and what it costs (`it costs the page's length 0.5`), the terms that put it
+  at its place (what a place later or earlier would cost), and what another width would cost.
+- **`low value (+0.1): not a reason to comment on it`**, in italic with a dashed outline: the panel is there for little
+  reason (under 0.25), and the note says why it is kept anyway (the YAML gives it, a hard rule, the layout is the one
+  last searched here laid out again). Judge the page without it.
+- **In the console**, a collapsed group: the score by term (value, weight, contribution, the term's own words), a
+  group per panel with each counterfactual's terms, the panels not on the page and why, the runner-up layouts. The
+  whole trace is `window.__ergostatLayout.trace`.
+
+How to read the numbers: each is a counterfactual, the score of the best nearby layout without the panel (or with it a
+place later, or at another width) less the chosen one's, broken down by term. A search solver's path is not a reason;
+this is. "Where it was last time" (stability) is left out of every counterfactual: it says where a panel is, not why
+it is worth its place. A panel's value is mostly "what the YAML gave" (its importance) when the YAML gives it, and "a
+question answered" when the solver added it from the page's query. A wrong-looking value is traced to a fact or a rule
+(invariant 14), never fixed on the page.
+
 ## 8. When configuration cannot do it
 
 Stop. Never write a new component, a new `.tsx` under `components/`, or an endpoint a panel would call

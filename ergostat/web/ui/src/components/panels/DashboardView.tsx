@@ -15,6 +15,10 @@ import { isRow } from "./normalize";
 import { isRepeat, PanelBox, useCopies } from "./PanelBox";
 import type { PanelDef } from "./types";
 import { drawingPart, partsOf } from "../../lib/layout/split";
+import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
+// (the explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
+import { useExplain } from "../../inspect/explain";
+import { LayoutExplain } from "../../inspect/LayoutExplain";
 
 /* A dashboard's panels on the page's grid, each asking for its own answer: what any page made of panels draws.
    ``tools`` puts a page's own buttons in a panel's head (the editor's).
@@ -443,7 +447,7 @@ function worker(): Worker | null {
   catch { WORKER = null; }
   return WORKER;
 }
-function searchInWorker(page: Page, budget: number, scoring = scoringSetting()): Promise<{ layout: Layout; ms: number } | null> {
+function searchInWorker(page: Page, budget: number, scoring = scoringSetting(), why = false): Promise<{ layout: Layout; ms: number } | null> {
   const w = worker();
   if (!w) return Promise.resolve(null);
   const id = ++ASKED;
@@ -454,7 +458,7 @@ function searchInWorker(page: Page, budget: number, scoring = scoringSetting()):
       resolve(e.data.error ? null : { layout: e.data.layout, ms: e.data.ms });
     };
     w.addEventListener("message", on);
-    w.postMessage({ id, page, opts: { budget, scoring } });
+    w.postMessage({ id, page, opts: { budget, scoring, ...(why ? { why: true } : {}) } });
   });
 }
 
@@ -526,6 +530,10 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   const [answers, setAnswers] = useState<Map<string, Result> | null>(null);
   const [memory, setMemory] = useState<LayoutMemory | null | undefined>(undefined);
   const painted = useRef<Drawable | null>(null);
+  // (explain: the page the quick layout was solved from, solved again in the worker with its trace (lib/layout/trace.ts))
+  const explaining = useExplain();
+  const given = useRef<{ page: Page; scoring: ReturnType<typeof scoringSetting>; hand: Layout } | null>(null);
+  const [trace, setTrace] = useState<SolveTrace | null>(null);
   useEffect(() => { let live = true; fetchLayoutMemory(pageKey).then((m) => { if (live) setMemory(m); }); return () => { live = false; }; }, [pageKey]);
   const asks = useMemo(() => planAsks(base.planFrom, baseQuery).map((d) => (baseEntry ? { ...d, query: { ...baseEntry, ...(d.query as object) } } : d)), [base, baseQuery]); // eslint-disable-line react-hooks/exhaustive-deps
   const words = useMemo(() => {
@@ -604,6 +612,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
     const written = writtenOf(panels, window.innerWidth);
     const hand = critic({ panels: facts, width: band.width, fold }, written, undefined, scoring);
+    given.current = { page, scoring, hand };
     const info: Record<string, unknown> = { band: band.band, width: band.width, layout, quickMs, known, cacheKey, facts, hand, written,
       probe: [...A].map(([k, r]) => [k, r.error || r.shape, (r.rows || []).length]),
       // (for the experiment: what it was given, so the solver can be run again outside the page)
@@ -634,6 +643,35 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   // on this load: the search's result for these answers is remembered for the next)
   // (a band crossed: the page is laid out for its new band, from what is remembered there or by the solver)
   if (painted.current && band && painted.current.band !== band.band) painted.current = null;
+  // the explain view's trace: the layout drawn (the quick one, laid out from the one last seen here) solved again with
+  // `why`, off the main thread; logged to the console and kept on window.__ergostatLayout.trace
+  useEffect(() => {
+    if (!explaining || !solved || !given.current) { if (!explaining) setTrace(null); return; }
+    const g = given.current;
+    let live = true;
+    searchInWorker(g.page, 0, g.scoring, true).then((got) => {
+      if (!live || !got?.layout.trace) return;
+      const t: SolveTrace = { ...got.layout.trace, ...(baseQuery ? { base: { query: baseQuery, ...(purpose ? { purpose } : {}) } } : {}) };
+      const L = got.layout;
+      const as = (x: Layout) => ({ desc: x, values: x.terms, said: x.said, score: Math.round(x.total * 1000), total: x.total });
+      t.hand = { total: g.hand.total, diff: diffOf(as(L), as(g.hand), g.scoring) };
+      const d = painted.current;
+      if (d) {
+        const ds: string[] = [];
+        if (d.order.join() !== L.order.join()) ds.push("the order");
+        for (const id of L.order) if (d.placed[id] && L.placed[id] && d.placed[id].span !== L.placed[id].span) {
+          ds.push(`${id} drawn at ${d.placed[id].span}/12, explained at ${L.placed[id].span}/12`);
+          const pl = t.panels[id];
+          if (pl) pl.note = [...pl.note, `drawn at ${d.placed[id].span}/12 as remembered here; explained as laid out now, at ${pl.span}/12`];
+        }
+        t.drawn = { from: "remembered", differs: ds };
+      } else t.drawn = { from: "solved", differs: [] };
+      window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { trace: t });
+      logTrace(t, pageKey);
+      setTrace(t);
+    });
+    return () => { live = false; };
+  }, [explaining, solved]); // eslint-disable-line react-hooks/exhaustive-deps
   const rememberedHere = memory?.[band?.band ?? "wide"];
   const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
     ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
@@ -737,12 +775,12 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" });
   const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
   return (
-    <div ref={box}>{probing}<DashboardScope variables={vars} read={read}>
+    <div ref={box} className={explaining ? "explain-host" : undefined}>{probing}<DashboardScope variables={vars} read={read}>
       <div className="dash-arrange dash-solved" data-band={shown.band} data-from={painted.current ? "remembered" : "solved"} style={style as CSSProperties}>
         <DashboardView panels={ordered} every={every} refreshKey={refreshKey} tools={tools ? (def) => tools(def) : undefined}
           lead={lead} />
       </div>
-    </DashboardScope></div>
+    </DashboardScope>{explaining && trace && <LayoutExplain trace={trace} root={box} />}</div>
   );
 }
 
