@@ -1768,6 +1768,9 @@ def handler(project):
                 if u.path == "/api/message":                # the owner's words to the work in flight (SPEC §12h)
                     from .messages_api import post as message
                     code, data = message(live, q, body)
+                elif u.path == "/api/textlink/correct":    # the owner's word on a text link (action set correct)
+                    from .textlink_api import post as correct
+                    code, data = correct(live, body)
                 elif u.path.startswith("/api/control/"):   # a loop's process, tuning or step test: the owner's answer
                     from .control_api import post as control
                     code, data = control(live, u.path.removeprefix("/api/"))

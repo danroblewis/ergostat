@@ -368,10 +368,11 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "controls": ("list", "its toolbar: expand (Expand all), thinking (Show its thinking), raw (Raw JSON), follow "
                              "(the live tail's Follow)"),
         "links": ("text", "ids: ids of known kinds in the text are links to their pages; none: plain"),
-        "notes": ("text", "shown (none: shown): a margin of sidenotes beside the conversation, level with what each "
+        "notes": ("data", "shown (none: shown): a margin of sidenotes beside the conversation, level with what each "
                           "is about: the items a call acted on or names, by id, with the fields it changed (field  "
                           "before → after); each says how it was linked (by id, held, seen afterwards, refers to: the "
-                          "last two inferred, in italic); hidden"),
+                          "last two inferred, in italic); hidden; or {shown: true, correct: true}: an inferred refers "
+                          "to gains right · not this on hover, the owner's word recorded (action set correct)"),
         "who": ("data", "the words for each role ({user: you, assistant: AI}; none: user, assistant)"),
         "order": ("text", "oldest (the conversation as it was had) or newest first; with send: oldest only (a chat)"),
         "height": ("number", "with send: the chat's height in pixels, the conversation scrolling inside it and the box "
@@ -563,7 +564,9 @@ DIAGRAM_DRAW = {"layout": ("row", "system", "chain", "snake"), "values": ("live"
                 "per": ("min", "h", "day"), "spark": ("level",)}
 DRAW["diagram"].update(DRAW_DIAGRAM)          # and the Process map's (C11), each drawn when its view is
 KINDS["diagram"] = KINDS["diagram"] | {"draw"}
-ANSWERS = ("inbox", "control")               # the action sets a component's buttons answer through (the Bible: actions are not queries)
+ANSWERS = ("inbox", "control", "correct")    # the action sets a component's writes go through (the Bible: actions are not queries)
+BUTTONS = ("inbox", "control")               # those an actions cell's buttons answer through (answer:); correct: a
+#                                              transcript's notes (notes: {correct: true}, POST /api/textlink/correct)
 # What the panel editor's "How it is drawn" form offers for each draw: option beyond its type (the Bible 5.4 step 4;
 # GET /api/panel-kinds): the words one may be (a select; a list's: a box each), the options that name a column of the
 # answer (offered by name), and a diagram's options by the view its model query draws (its layout's words by view).
@@ -578,8 +581,8 @@ DRAW_OFFERS: dict[str, dict[str, tuple[str, ...]]] = {
     "transcript": {"order": ("oldest", "newest"), "links": ("ids", "none"), "notes": ("shown", "hidden"),
                    "margin": ("turn", "tokens_in", "tokens_out", "cost", "time"),
                    "controls": ("expand", "thinking", "raw", "follow")},
-    "decisions": {"answer": ANSWERS, "link": ("entry",)},
-    "table": {"answer": ANSWERS},
+    "decisions": {"answer": BUTTONS, "link": ("entry",)},
+    "table": {"answer": BUTTONS},
     "log": {"filter": LOG_FILTER, "order": ("newest", "oldest")},
 }
 DRAW_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -2109,6 +2112,20 @@ def _send_problem(v) -> str | None:
     return None
 
 
+def _notes_problem(v) -> str | None:
+    """A transcript's ``notes:``: shown, hidden, or ``{shown: true, correct: true}`` (the owner may say an inferred
+    link is right or not, the action set ``correct``: the Bible proposal textlink-correct.md). What is wrong, or None."""
+    if v in ("shown", "hidden"):
+        return None
+    if not isinstance(v, dict):
+        return "shown, hidden, or {shown: true, correct: true}"
+    if extra := sorted(set(v) - {"shown", "correct"}):
+        return f"{extra[0]!r} is not a key of notes (shown, correct)"
+    if any(k in v and not isinstance(v[k], bool) for k in ("shown", "correct")):
+        return "shown and correct: true or false"
+    return None
+
+
 def _draw(c, kind: str, v, what: str, w) -> bool:
     """A component's ``draw:``: a map of the options it takes (DRAW), its answer set one of ANSWERS."""
     if not isinstance(v, dict):
@@ -2129,6 +2146,9 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
     if kind == "transcript" and "send" in v and v.get("order") == "newest":
         c.err(f"{what}.draw.order: with send:, a chat reads oldest first, the newest at the bottom over its box (the "
               f"Bible's dialogs, 6): write order: oldest, or leave it out", w, "bad-dashboard")
+        return False
+    if kind == "transcript" and "notes" in v and (bad := _notes_problem(v["notes"])):
+        c.err(f"{what}.draw.notes: {bad}", w, "bad-dashboard")
         return False
     if kind == "transcript" and "height" in v and (isinstance(v["height"], bool) or not isinstance(v["height"], int)
                                                    or not 160 <= v["height"] <= 2000):
@@ -2151,8 +2171,8 @@ def _draw(c, kind: str, v, what: str, w) -> bool:
             return False
         return _diagram_draw(c, {k: x for k, x in v.items() if k in DRAW_DIAGRAM}, what, w) and \
             _dynamics_draw(c, v, what, w)
-    if v.get("answer") is not None and v["answer"] not in ANSWERS:
-        c.err(f"{what}.draw.answer: one of {', '.join(ANSWERS)} (the writes ergostat has)", w, "bad-dashboard")
+    if v.get("answer") is not None and v["answer"] not in BUTTONS:
+        c.err(f"{what}.draw.answer: one of {', '.join(BUTTONS)} (the writes ergostat has)", w, "bad-dashboard")
         return False
     for k, words in DRAW_WORDS.get(kind, {}).items():
         if kind == "time-chart" and k == "range" and isinstance(v.get(k), dict):

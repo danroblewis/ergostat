@@ -519,13 +519,18 @@ the bench.
   right | wrong}` (the latest for a text and an item wins). `chatlink.refers` applies it: a link said wrong is no
   longer given; one said right is given as `method: owner`, confidence 1, the only declared link. Recorded today with
   the existing CLI: `ergostat event --add ergostat.textlink.corrected --item session/... --data '{"event": "...",
-  "message": 0, "item": "issue/3", "says": "wrong"}'`. The bench reads them as source (d), scored apart; none yet.
-- **The page** (not built: it needs a write the margin would call, which the Design Bible says is a stop, section
-  4.2; the events intake does not fit; the proposal, round 9: `docs/bible/proposals/textlink-correct.md`, an option
-  on C18's notes and one action set `correct`, waiting for a reviewer and the owner): in the margin, an inferred note keeps its words and gains two
+  "message": 0, "item": "issue/3", "says": "wrong"}'`; `says: undo` takes back the latest word on that text and item
+  (`chatlink.folded`). The bench reads them as source (d), scored apart (`chatlink.judged` sets each beside the method
+  that made the link; `score.py` prints precision, of the links he judged those said right, and recall, of those said
+  right those a method gave, overall and by method; `board.py` a line; `extract.py` keeps them with a session's
+  events): none recorded in the bench's data yet.
+- **The page** (built 2026-12-06 at the owner's yes: `docs/bible/proposals/textlink-correct.md`, an option on C18's
+  notes, `notes: {shown: true, correct: true}`, and one action set `correct`, `POST /api/textlink/correct`; on an
+  agent's *Its conversation* and a session's own page): in the margin, an inferred note keeps its words and gains two
   words of its own on hover or focus, `right · not this`; a correction redraws the note at once (said right: upright,
   "refers to, you said"; said wrong: gone, with "undo" in its place for the session). To add a link the words did not
-  give: select words in the message, and the item search (the one the Query page has) names the item. Mockup, a
+  give: select words in the message, and the item search (the one the Query page has) names the item (not built:
+  a larger thing, the CLI meanwhile). Mockup, a
   message with its margin, at 1280:
 
   ```

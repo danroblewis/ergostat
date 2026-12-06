@@ -831,7 +831,11 @@ markdown, and the cost is per turn.
   where it begins, never a change (the owner: "a very good heuristic"); **seen afterwards**, inferred: a change to a
   call's item no id joins to it, recorded within two minutes after it; **refers to**, inferred: what a message's
   words refer to, from the text linker (`ergostat/chatlink`, another's work; none, nothing). The inferred in italic
-  (invariant 11)), `who`
+  (invariant 11); `notes: {shown: true, correct: true}`, the action set `correct`: an inferred **refers to** gains
+  `right · not this` on hover or focus, plain muted words; said right it is upright, `refers to, you said` (declared),
+  said wrong its line goes with `undo` in its place until the page is left; each word one `ergostat.textlink.corrected`
+  event about the session, the viewer's (`POST /api/textlink/correct`), the linker's truth (source d); built
+  2026-12-06 at the owner's yes, [textlink-correct.md](bible/proposals/textlink-correct.md)), `who`
   (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
   (`{about: agent | item | session, placeholder, when: running | always}`: a plain box under the conversation whose
   words are the owner's message about the page's thing, `POST /api/message`, delivered to its running session as its

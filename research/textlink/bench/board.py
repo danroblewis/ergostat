@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import score as S  # noqa: E402
-from score import load, score_labelled, score_natural  # noqa: E402
+from score import load, score_labelled, score_natural, score_owner  # noqa: E402
 
 SETS = [  # (name, files, held out)
     ("synthetic (mine)", ["synth-dev.json"], False),
@@ -83,6 +83,11 @@ def main() -> None:
               f"{cell(al, 'recall'):>5} | {un_n:9} {cell(un, 'precision'):>5} {cell(un, 'recall'):>5} | "
               f"{ow_n:7} {cell(ow, 'recall'):>5} | {n.get('texts', 0):5} {cell(n, 'recall'):>5} {cell(n, 'top1'):>5} | "
               f"{no['texts'] if no else 0:6} {(no['fp'] / no['texts']) if no and no['texts'] else 0:5.2f}")
+    every = [str(HERE / "data" / f) for f in dict.fromkeys(f for _, fs, _ in SETS for f in fs) if (HERE / "data" / f).exists()]
+    o = score_owner(load(every), a.least, skip=skip)["all"]                 # (d): every set's corrections, together
+    print(f"(d) the owner's corrections: P {cell(o, 'precision')} R {cell(o, 'recall')} (right {o['right']}, wrong "
+          f"{o['wrong']}, added {o['added']})" if o["right"] + o["wrong"] + o["added"] else
+          "(d) the owner's corrections: none recorded in the bench's data yet (extract.py keeps them)")
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1))
 

@@ -2166,6 +2166,10 @@
      "draw": {
       "order": "oldest",
       "height": 560,
+      "notes": {
+       "shown": true,
+       "correct": true
+      },
       "controls": [
        "expand",
        "thinking"
@@ -4702,6 +4706,10 @@
        "raw",
        "follow"
       ],
+      "notes": {
+       "shown": true,
+       "correct": true
+      },
       "send": {
        "about": "item",
        "when": "running",

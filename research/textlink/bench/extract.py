@@ -27,6 +27,7 @@ def main() -> None:
     a = ap.parse_args()
     from ergostat.chatlink import ECHO
     from ergostat.modelquery import answer
+    from ergostat.chatlink import CORRECTED
     from ergostat.session import open_project
     from ergostat.spec import items as its
     p = open_project()
@@ -45,6 +46,8 @@ def main() -> None:
         evs = acted(p, got["events"]) if acted else got["events"]
         keep = [{k: e.get(k) for k in ("id", "seq", "time", "type", "item", "data", "turn")} for e in evs
                 if str(e.get("type") or "").startswith("claude.") and e.get("type") != "claude.other"]
+        keep += [{k: e.get(k) for k in ("id", "seq", "time", "type", "item", "data")}           # (d): the owner's word
+                 for e in p.events.query(n=None, item=s, type=CORRECTED)]
         cost = round(sum(t.get("cost") or 0 for t in got["turns"]), 4)
         out.append({"name": f"{a.name}:{s}", "source": a.source, "items": items, "events": keep, "labels": {},
                     "cost": cost, "model": got["session"].get("model")})

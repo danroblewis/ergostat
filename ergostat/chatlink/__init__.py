@@ -889,22 +889,58 @@ def _owner_spans(text: str) -> list[tuple[int, int]]:
 CORRECTED = "ergostat.textlink.corrected"   # the owner's word on a link: declared, not inferred (invariant 11)
 
 
+SAYS = ("right", "wrong", "undo")
+
+
+def folded(cevs: list[dict]) -> dict:
+    """Correction events (``ergostat.textlink.corrected``, oldest first) folded: ``{(event, where, n, item): "right" |
+    "wrong"}``, the latest for each text and item; ``says: undo`` takes back the latest one there (by whoever made it,
+    so an earlier one stands again). The record stays append-only: an undo is an event too."""
+    stacks: dict = {}
+    for c in cevs:
+        d = c.get("data") if isinstance(c.get("data"), dict) else {}
+        if not (d.get("event") and d.get("item") and d.get("says") in SAYS):
+            continue
+        where, n = ("thinking", d["thinking"]) if isinstance(d.get("thinking"), int) else \
+            ("messages", d.get("message") or 0)
+        k = (str(d["event"]), where, int(n), str(d["item"]))
+        if d["says"] == "undo":
+            if stacks.get(k):
+                stacks[k].pop()
+        else:
+            stacks.setdefault(k, []).append(d["says"])
+    return {k: v[-1] for k, v in stacks.items() if v}
+
+
 def corrections(p, evs: list[dict]) -> dict:
     """The owner's corrections of the session's links, the latest for each text and item: ``{(event, where, n, item):
     "right" | "wrong"}``, ``where`` ``messages`` or ``thinking``. Recorded as events about the session (``ergostat event
     --add ergostat.textlink.corrected --item SESSION --data '{"event": ID, "message": N, "item": ITEM, "says":
-    "right"|"wrong"}'``; a thinking's ``"thinking": N`` in place of ``message``; README, source d)."""
+    "right"|"wrong"}'``; a thinking's ``"thinking": N`` in place of ``message``; README, source d); from the page, the
+    margin's ``right`` and ``not this`` (POST /api/textlink/correct, web/textlink_api.py), and ``undo``."""
     sessions = {str(e.get("item")) for e in evs if str(e.get("item") or "").startswith("session/")}
     out: dict = {}
     if p is None:
         return out
     for s in sessions:
-        for c in sorted(p.events.query(n=None, item=s, type=CORRECTED), key=lambda c: c.get("seq") or 0):
-            d = c.get("data") if isinstance(c.get("data"), dict) else {}
-            if d.get("event") and d.get("item") and d.get("says") in ("right", "wrong"):
-                where, n = ("thinking", d["thinking"]) if isinstance(d.get("thinking"), int) else \
-                    ("messages", d.get("message") or 0)
-                out[(str(d["event"]), where, int(n), str(d["item"]))] = d["says"]
+        out.update(folded(sorted(p.events.query(n=None, item=s, type=CORRECTED), key=lambda c: c.get("seq") or 0)))
+    return out
+
+
+def judged(evs: list[dict], ix: "Index", fixed: dict, least: float = SHOWN, **kw) -> list[dict]:
+    """The owner's corrections (``fixed``, as ``folded`` gives them) set beside what the linker said of the same text
+    and item before them: ``{event, where, n, item, says, method, methods, confidence}``, ``method`` the link's method,
+    ``methods`` every method that found it, ``confidence`` its confidence; ``method`` none when no method gave it at
+    ``least`` (a link the owner added: a miss). The bench's source (d), each method scored by the owner's word."""
+    if not fixed:
+        return []
+    got = {(t.event, t.where, t.n): {x["item"]: x for x in t.links} for t in link(evs, None, least, ix=ix, **kw)}
+    out = []
+    for (event, where, n, item), says in sorted(fixed.items()):
+        x = (got.get((event, where, n)) or {}).get(item)
+        out.append({"event": event, "where": where, "n": n, "item": item, "says": says,
+                    "method": x["method"] if x else None, "methods": sorted((x or {}).get("methods") or ()),
+                    "confidence": x["confidence"] if x else None})
     return out
 
 

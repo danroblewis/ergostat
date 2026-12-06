@@ -9,7 +9,10 @@ Sources (README.md, *The bench*):
   text may be about other items too).
 - (b) synthetic sessions with planted references (synth.py): every text's items.
 - (c) live sessions of the examples, labelled by hand (labels/NAME.json): every text's items, doubtful ones apart.
-- (d) the owner's corrections (recorded as events): none yet.
+- (d) the owner's corrections (recorded as events, ``ergostat.textlink.corrected``, from the transcript's margin:
+  right, not this, undo; extract.py keeps them with a session's events): each corrected link set beside the method
+  that made it (``chatlink.judged``). Precision: of the links he judged, those he said right; recall: of those he
+  said right, those a method had given (one he added by hand is a miss). Scored apart, as every source is.
 
 For (b) and (c), precision and recall are of (text, item) pairs at the shown threshold, a doubtful item neither a
 hit nor a miss; the user's prompts (each lists its items by id) are scored apart from what the assistant and the owner
@@ -29,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from ergostat.chatlink import BATCH, Index, link_texts  # noqa: E402
+from ergostat.chatlink import BATCH, CORRECTED, Index, folded, judged, link_texts  # noqa: E402
 
 METHODS = ("id", "alias", "protocol", "name", "field", "coref", "cue", "prior", "learned", "ai")
 HERE = Path(__file__).resolve().parent
@@ -197,6 +200,32 @@ def score_natural(sessions: list[dict], least: float, skip=()) -> dict:
                   "none_shown": none / n if n else None} for src, (n, hit, top, none) in sorted(by.items())}
 
 
+def score_owner(sessions: list[dict], least: float, skip=()) -> dict:
+    """(d): the owner's corrections in each session's events, each set beside what the linker said of that text (its
+    corrections left out): ``{"all": row, "by_method": {method: row}}``, a row's ``right``, ``wrong``, ``added`` (said
+    right, given by no method), ``precision`` and ``recall``."""
+    rows: dict[str, list[int]] = {}
+    for s in sessions:
+        cevs = sorted((e for e in s["events"] if e.get("type") == CORRECTED), key=lambda e: e.get("seq") or 0)
+        if not cevs:
+            continue
+        evs = [e for e in s["events"] if e.get("type") != CORRECTED]
+        for j in judged(evs, Index(s["items"]), folded(cevs), least, skip=skip, extra=extra(s)):
+            for m in ["all", *(j["methods"] or ([j["method"]] if j["method"] else []))]:
+                r = rows.setdefault(m, [0, 0, 0])
+                if j["method"] is None:
+                    r[2] += j["says"] == "right"
+                else:
+                    r[0 if j["says"] == "right" else 1] += 1
+
+    def row(right, wrong, added):
+        return {"right": right, "wrong": wrong, "added": added,
+                "precision": right / (right + wrong) if right + wrong else None,
+                "recall": right / (right + added) if right + added else None}
+    return {"all": row(*rows.get("all", [0, 0, 0])),
+            "by_method": {m: row(*r) for m, r in sorted(rows.items()) if m != "all"}}
+
+
 def fmt(x) -> str:
     return "-" if x is None else f"{x:.2f}"
 
@@ -220,6 +249,13 @@ def main() -> None:
         per[m] = {"labelled": score_labelled(sessions, a.least, skip=alone)["tallies"],
                   "natural": score_natural(sessions, a.least, skip=alone)}
     print(f"threshold {a.least}")
+    own = score_owner(sessions, a.least)
+    o = own["all"]
+    print(f"\n(d) the owner's corrections: precision / recall (right, wrong, added): {fmt(o['precision'])} / "
+          f"{fmt(o['recall'])} ({o['right']}, {o['wrong']}, {o['added']})" if o["right"] + o["wrong"] + o["added"]
+          else "\n(d) the owner's corrections: none in these sessions")
+    for m, r in own["by_method"].items():
+        print(f"  {m:9} {fmt(r['precision'])} / {fmt(r['recall'])} ({r['right']}, {r['wrong']}, {r['added']})")
     print("\n(b)/(c) labelled texts: precision / recall / f1 (texts; pairs). hard: unnamed = items not said by id or key "
           "in the text (pairs), not-acted = items no call of the turn names, several = texts of 2+ items, no-id-text = "
           "texts naming none of their items by id, about-none = texts about no item (fp = false links)")

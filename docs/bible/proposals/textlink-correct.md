@@ -1,10 +1,17 @@
 # Proposal: the owner corrects a link in the chat's margin (`correct:` on C18's notes)
 
-> **Status: PROPOSED (2026-12-05)**, for the text links (research/textlink, round 9). By the Bible's 4.2 and 4.4: it
-> needs a write a panel would call, so it stops here. What was tried, the recommendation (an option on C18 and one
-> more action set, not a new component), two uses, the cost. Waiting for a reviewer who did not write it (section 6),
-> then the owner (section 7). Nothing of the page is built; the event and how the linker reads it are
-> (`ergostat/chatlink`, `corrections`).
+> **Status: BUILT (2026-12-06)**, at the owner's word (2026-12-06: *"The correct-a-link control ... if the backend is
+> built then yes build the control"*), as sections 2 and 3 say, without a separate review (he said yes without seeing
+> it, so it follows this proposal to the letter and stays textbook-plain). Built: the action set `correct` in
+> `spec/dashboards.py` `ANSWERS` (an actions cell's `answer:` still takes only `inbox` and `control`, `BUTTONS`);
+> `POST /api/textlink/correct` (`web/textlink_api.py`, the page's gated write: its token, its origin, a public reader
+> refused) recording `ergostat.textlink.corrected` about the session, `by` the viewer; `says: undo` taking back the
+> latest word on that text and item (`chatlink.folded`: an earlier one stands again); C18's `notes: {shown: true,
+> correct: true}` (`components/Transcript.tsx` `Notes`, `Words`), on the agent page's *Its conversation* and a
+> session's own page; the bench's source (d) (`chatlink.judged`, `bench/score.py` `score_owner`, a line on
+> `board.py`, `extract.py` keeping the corrections). Tests: `tests/test_textlink_correct.py`,
+> `tests/test_react_textlink_correct.py`. Found on the way: the margin's frames lay over the notes beside them and
+> took the pointer (their item links could not be clicked): now only the frames' labels take it.
 
 The owner, 2026-12-05: *"I want the text messages to be associated somehow ... very difficult to determine if it's
 accurate or not."* The chat's margin draws what each text refers to, inferred and in italic (C18 `notes`, **refers

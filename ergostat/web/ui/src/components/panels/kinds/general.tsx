@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { apiSend } from "../../../lib/api";
 import { dur, fmt, nowS } from "../../../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, scopeHref } from "../../../lib/hrefs";
 import { useAddress } from "../../../state/dashboards";
@@ -18,7 +19,7 @@ import { useDetail } from "../../Detail";
 import { EventsTable, type RecordEvent } from "../../events";
 import { ItemHistory, type LogEntry } from "../../itemParts";
 import { useDialog } from "../../dialogContext";
-import { aboutOf, SendBox, Transcript, usePending, type TranscriptAnswer, type TranscriptOptions, type Waiting } from "../../Transcript";
+import { aboutOf, SendBox, Transcript, usePending, type Correction, type TranscriptAnswer, type TranscriptOptions, type Waiting } from "../../Transcript";
 import { ADDRESS } from "../normalize";
 import { usePanelApi } from "../usePanelApi";
 import { useSays } from "../useSays";
@@ -985,13 +986,15 @@ function TranscriptAsked({ def, every, refreshKey, tools }: FrameProps) {
     const { rows } = rowsOf(queue);
     rows.forEach((r, i) => { if (r.kind === "message" && r.text != null) waiting.push({ id: String(r.id ?? i), text: String(r.text), ahead: i }); });
   }
+  // (the action set correct, notes: {correct: true}: the owner's word on a link, recorded, then the transcript asked again)
+  const correct = async (x: Correction) => { await apiSend("textlink/correct", x); setSent((n) => n + 1); };
   // (a session ergostat only watched: no message from here reaches it, so no box)
   const box = send && !got?.session?.observed && <SendBox about={about} placeholder={send.placeholder?.replace(/\{(\w+)\}/g, (_, w) => words[w] ?? "")}
     running={now} when={send.when} post={post} reachable={reachable} />;
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => ((got as any)?.shape === "log" ? <div className={send ? "transcript-with-send" : undefined}>
-        <Transcript answer={got!} options={c.draw} live={!!def.live}
+        <Transcript answer={got!} options={c.draw} live={!!def.live} correct={correct}
           chat={send ? { height: Number(c.draw.height) || undefined, waiting, pending } : undefined} />
         {box}
       </div>

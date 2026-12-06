@@ -35,8 +35,10 @@ export interface TranscriptOptions {
   margin?: string[];
   controls?: string[];
   links?: "ids" | "none";
-  /** beside each tool call, a sidenote: the items its action changed, a link each, and the fields it changed (shown; none: shown) */
-  notes?: "shown" | "hidden";
+  /** beside each tool call, a sidenote: the items its action changed, a link each, and the fields it changed (shown; none: shown);
+   *  `{shown: true, correct: true}`: an inferred *refers to* note gains `right · not this` (the Bible proposal
+   *  textlink-correct.md, the action set `correct`) */
+  notes?: "shown" | "hidden" | { shown?: boolean; correct?: boolean };
   who?: Record<string, string>;
   order?: "oldest" | "newest";
   empty?: string;
@@ -119,9 +121,15 @@ export interface ReplyLine {
 }
 export interface Reply { prose: string; lines: ReplyLine[] }
 
+/** Which text a note is on: its session, its event, and its index in the event's messages or thinking (what a
+ *  correction names). */
+export interface At { session: string; event: string; message?: number; thinking?: number }
+/** The owner's word on one link, as the page posts it (the action set `correct`: POST /api/textlink/correct). */
+export type Correction = At & { item: string; says: "right" | "wrong" | "undo" };
+
 type Part =
-  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean; reply?: Reply; notes?: Note[] }
-  | { kind: "thinking"; key: string; text: string; notes?: Note[] }
+  | { kind: "said"; key: string; role: string; text: string; meta?: boolean; truncated?: boolean; reply?: Reply; notes?: Note[]; at?: At }
+  | { kind: "thinking"; key: string; text: string; notes?: Note[]; at?: At }
   | { kind: "call"; key: string; name: string; input: unknown; head?: string; result?: Result; notes?: Note[] }
   | { kind: "result"; key: string; result: Result };
 /** A note in the margin (chatnotes.py): an item, how it was linked (`id`: exact; `lease`: the session's hold on it,
@@ -139,12 +147,15 @@ function partsOf(evs: TranscriptEvent[], calls: Map<string, Part & { kind: "call
   const parts: Part[] = [];
   for (const e of evs) {
     const d = (e.data || {}) as Record<string, any>;
+    const session = typeof e.item === "string" && e.item.startsWith("session/") ? e.item : null;
     (d.thinking || []).forEach((t: any, i: number) => parts.push({ kind: "thinking", key: `${e.id}:t${i}`, text: String(t.text || ""),
-      ...(Array.isArray(t.notes) && t.notes.length ? { notes: t.notes as Note[] } : {}) }));
+      ...(Array.isArray(t.notes) && t.notes.length ? { notes: t.notes as Note[] } : {}),
+      ...(session ? { at: { session, event: e.id, thinking: i } } : {}) }));
     (d.messages || []).forEach((m: any, i: number) => parts.push({ kind: "said", key: `${e.id}:m${i}`, role: String(m.role || "assistant"),
       text: String(m.text || ""), meta: !!m.meta, truncated: !!m.truncated,
       ...(m.reply && Array.isArray(m.reply.lines) ? { reply: m.reply as Reply } : {}),
-      ...(Array.isArray(m.notes) && m.notes.length ? { notes: m.notes as Note[] } : {}) }));
+      ...(Array.isArray(m.notes) && m.notes.length ? { notes: m.notes as Note[] } : {}),
+      ...(session ? { at: { session, event: e.id, message: i } } : {}) }));
     (d.tool_calls || []).forEach((c: any, i: number) => {
       const p = { kind: "call" as const, key: `${e.id}:c${i}`, name: String(c.name || "tool"), input: c.input, head: c.input_head,
         ...(Array.isArray(c.notes) && c.notes.length ? { notes: c.notes as Note[] } : {}) };
@@ -185,23 +196,80 @@ export function howOf(n: Note): string {
   if (n.how === "id") return n.via ? `by id, ${n.via}` : "by id";
   if (n.how === "lease") return n.via || "held";
   if (n.how === "seen") return "seen afterwards";
-  if (n.how === "refers") return n.via ? `refers to, ${n.via}` : "refers to";
+  if (n.how === "refers") return n.via === "owner" ? "refers to, you said" : n.via ? `refers to, ${n.via}` : "refers to";
   return n.how;
 }
 const INFERRED = new Set(["seen", "refers"]);
+
+/** What the owner said of links on this page, until it is left (a text's link said wrong is no longer in the answer:
+ *  its `undo` drawn in its place from here), and how a word is posted. Given by the Transcript when its notes take
+ *  corrections (`notes: {correct: true}`) and the page may write. */
+type Word = { says: "right" | "wrong" | "undone"; note: Note };
+interface Correcting { said: Map<string, Word>; say: (at: At, note: Note, says: Correction["says"]) => void }
+const CorrectingCx = createContext<Correcting | null>(null);
+const textKey = (at: At) => `${at.event}|${at.thinking != null ? `t${at.thinking}` : `m${at.message ?? 0}`}|`;
+
+function useCorrecting(post?: (c: Correction) => Promise<void>): Correcting | null {
+  const [said, setSaid] = useState<Map<string, Word>>(() => new Map());
+  if (!post) return null;
+  const say = (at: At, note: Note, says: Correction["says"]) => {
+    const k = textKey(at) + note.item;
+    const was = said.get(k);
+    const put = (w: Word | undefined) => setSaid((m) => { const n = new Map(m); if (w) n.set(k, w); else n.delete(k); return n; });
+    put(says === "right" ? { says: "right", note } : says === "wrong" ? { says: "wrong", note }
+      : was?.says === "wrong" ? undefined : { says: "undone", note });
+    post({ ...at, item: note.item, says }).catch(() => put(was));     // (not recorded: as it was)
+  };
+  return { said, say };
+}
+
+/** The owner's two words on an inferred link (or `undo` on one he said), on the note's hover or focus: plain words in
+ *  the note's small type, muted, no button chrome (invariant 13). */
+function Words({ words }: { words: [string, () => void][] }) {
+  return (
+    <span className="transcript-note-correct" data-correct>
+      {words.map(([w, go], i) => (
+        <Fragment key={w}>{i > 0 && <span aria-hidden> · </span>}
+          <button type="button" className="transcript-note-word" data-say={w} onClick={go}>{w}</button></Fragment>
+      ))}
+    </span>
+  );
+}
 
 /** A call's (or a line's) notes, a sidenote level with it in a margin beside the conversation (owner, 2026-12-05: "as
  *  a margin to the right or left of the message, they are annotations on the message"; Tufte's sidenotes): each item a
  *  link and how it was linked, then each field it changed, `field  before → after`; plain small text in ink-2, no
  *  colour (invariant 13); an inferred one in italic. On a phone it folds back under the call. */
-export function Notes({ notes, links }: { notes: Note[]; links: boolean }) {
+export function Notes({ notes, links, at }: { notes: Note[]; links: boolean; at?: At }) {
+  const cx = useContext(CorrectingCx);
+  const c = cx && at ? cx : null;
+  const key = at ? textKey(at) : "";
+  // (a link said wrong here: gone from the answer, its undo in its place until the page is left)
+  const gone = c ? [...c.said.entries()].filter(([k, w]) => k.startsWith(key) && w.says === "wrong"
+    && !notes.some((n) => n.item === w.note.item)).map(([, w]) => w.note) : [];
+  if (!notes.length && !gone.length) return null;
   return (
     <div className="transcript-acted small" data-notes>
-      {notes.map((o) => (
-        <div key={`${o.how}:${o.item}`} className={`transcript-status${INFERRED.has(o.how) ? " transcript-inferred" : ""}`}
-          data-note-item={o.item} data-how={o.how}>
+      {[...notes, ...gone].map((o) => {
+        const w = c?.said.get(key + o.item);
+        if (c && at && w?.says === "wrong") return (
+          <div key={`${o.how}:${o.item}`} className="transcript-status" data-note-item={o.item} data-said="wrong"
+            title={`${o.item}: you said not this`}>
+            <Words words={[["undo", () => c.say(at, o, "undo")]]} />
+          </div>
+        );
+        const declared = o.how === "refers" && (w?.says === "right" || (o.via === "owner" && w?.says !== "undone"));
+        const shown = w?.says === "undone" && o.via === "owner" ? { ...o, via: undefined } : declared ? { ...o, via: "owner" } : o;
+        const words: [string, () => void][] = !c || !at || o.how !== "refers" ? []
+          : declared ? [["undo", () => c.say(at, o, "undo")]]
+          : [["right", () => c.say(at, o, "right")], ["not this", () => c.say(at, o, "wrong")]];
+        return (
+        <div key={`${o.how}:${o.item}`} className={`transcript-status${INFERRED.has(o.how) && !declared ? " transcript-inferred" : ""}${words.length ? " transcript-correctable" : ""}`}
+          data-note-item={o.item} data-how={o.how} data-said={declared ? "right" : undefined}
+          tabIndex={words.length && !links ? 0 : undefined}>
           {links ? <ItemLink id={o.item} /> : o.item}
-          {" "}<span className="transcript-note-how muted">{howOf(o)}</span>
+          {" "}<span className="transcript-note-how muted">{howOf(shown)}</span>
+          {words.length > 0 && <>{" "}<Words words={words} /></>}
           {o.outcome && !(o.changes || []).length && <>{" "}<span className="transcript-acted-change">{o.outcome}</span></>}
           {(o.changes || []).map((c) => (
             <Fragment key={c.field}>{" "}<span className="transcript-acted-change" data-field={c.field}>
@@ -209,7 +277,8 @@ export function Notes({ notes, links }: { notes: Note[]; links: boolean }) {
             </span></Fragment>
           ))}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -299,8 +368,11 @@ export interface Waiting { id: string; text: string; ahead: number }
  *  bottom, the box under it (drawn by its panel). */
 export interface ChatLayout { height?: number; waiting?: Waiting[]; pending?: Pending[] }
 
-export function Transcript({ answer, options = {}, live = false, chat }: {
+export function Transcript({ answer, options = {}, live = false, chat, correct }: {
   answer: TranscriptAnswer; options?: TranscriptOptions; live?: boolean; chat?: ChatLayout;
+  /** posts the owner's word on a link (the panel's action set `correct`); given, with `notes: {correct: true}`, the
+   *  margin's inferred links take it */
+  correct?: (c: Correction) => Promise<void>;
 }) {
   const tools = options.fold?.tools ?? "line";
   const thinking = options.fold?.thinking ?? "folded";
@@ -308,7 +380,11 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   const margin = Array.isArray(options.margin) && options.margin.length ? options.margin : MARGIN;
   const controls = (Array.isArray(options.controls) ? options.controls : CONTROLS).filter((c) => !(chat && c === "follow"));
   const links = options.links !== "none";
-  const notesShown = options.notes !== "hidden";
+  const notesOpt = options.notes;
+  const notesShown = typeof notesOpt === "object" && notesOpt ? notesOpt.shown !== false : notesOpt !== "hidden";
+  const preview = useContext(Previewing);
+  const correcting = useCorrecting(notesShown && typeof notesOpt === "object" && notesOpt?.correct && correct
+    && !preview && !isPublic() ? correct : undefined);
   const who = options.who || {};
   const running = !!answer.session?.running;
   const [expand, setExpand] = useState(false);
@@ -413,7 +489,11 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
   // (a margin for the calls' sidenotes, only when one has one)
   const noted = notesShown && turns.some((t) => t.parts.some((p) => (p.kind === "call" && tools !== "hidden" && !!p.notes)
     || (p.kind === "thinking" && thinking !== "hidden" && !!p.notes)
-    || (p.kind === "said" && (!!p.notes || !!p.reply?.lines.some((l) => l.notes && l.notes.length)))) || !!t.info?.frames?.length);
+    || (p.kind === "said" && (!!p.notes || !!p.reply?.lines.some((l) => l.notes && l.notes.length)))) || !!t.info?.frames?.length)
+    || (notesShown && !!correcting && [...correcting.said.values()].some((w) => w.says === "wrong"));
+  // (a text whose links were all said wrong here keeps its margin: their undo stands in their place)
+  const notesFor = (n: Note[] | undefined, at: At | undefined) => n?.length ? n : correcting && at
+    && [...correcting.said].some(([k, w]) => w.says === "wrong" && k.startsWith(textKey(at))) ? [] : n;
   // (in a chat, its name with its rung, invariant 4: a session's words are an AI agent's)
   const named0 = who.assistant ?? answer.session?.agent ?? null;
   const agent = chat && named0 && !who.assistant ? `${named0}, AI agent` : named0;
@@ -439,7 +519,7 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
                   const name = named ? null : agent;
                   named = true;
                   return <ReplyView key={`${p.key}:${expand}`} r={p.reply} who={name} asked={asked} messages={messages}
-                    open={expand} links={links} noted={notesShown} notes={p.notes} />;
+                    open={expand} links={links} noted={notesShown} notes={notesFor(p.notes, p.at)} at={p.at} />;
                 }
                 const label = p.meta ? "the harness, in the user's name" : who[p.role] ?? (p.role === "user" ? "user"
                   : p.role === "assistant" && chat && !named ? agent : null);
@@ -448,13 +528,13 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
                   <Fragment key={p.key}>
                     {label && <div className="transcript-who">{label}</div>}
                     {p.meta ? <HarnessNote text={p.text} links={links} />
-                      : <div className={`${p.role === "user" ? "transcript-you" : "transcript-them"}${noted && p.notes ? " transcript-call-noted" : ""}`}>
-                        {noted && p.notes && <Notes notes={p.notes} links={links} />}<Said text={p.text} links={links} /></div>}
+                      : <div className={`${p.role === "user" ? "transcript-you" : "transcript-them"}${noted && notesFor(p.notes, p.at) ? " transcript-call-noted" : ""}`}>
+                        {noted && notesFor(p.notes, p.at) && <Notes notes={notesFor(p.notes, p.at)!} links={links} at={p.at} />}<Said text={p.text} links={links} /></div>}
                   </Fragment>
                 );
               }
-              if (p.kind === "thinking") return !shownThinking ? null : noted && p.notes
-                ? <div key={`${p.key}:${showThinking || expand}`} className="transcript-call-noted"><Notes notes={p.notes} links={links} />
+              if (p.kind === "thinking") return !shownThinking ? null : noted && notesFor(p.notes, p.at)
+                ? <div key={`${p.key}:${showThinking || expand}`} className="transcript-call-noted"><Notes notes={notesFor(p.notes, p.at)!} links={links} at={p.at} />
                   <Thinking text={p.text} shown={showThinking || expand} links={links} /></div>
                 : <Thinking key={`${p.key}:${showThinking || expand}`} text={p.text} shown={showThinking || expand} links={links} />;
               if (p.kind === "call") return tools === "hidden" ? null
@@ -505,6 +585,7 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
     </>
   );
   return (
+    <CorrectingCx.Provider value={correcting}>
     <div className={`transcript${chat ? " transcript-chat" : ""}${noted ? " transcript-noted" : ""}`} data-turns={count}>
       {controls.length > 0 && (
         <div className="transcript-controls small">
@@ -522,6 +603,7 @@ export function Transcript({ answer, options = {}, live = false, chat }: {
       {chat && <p className="sr-only" aria-live="polite" data-chat-live>{newer > 0 ? `${newer} new turn${newer === 1 ? "" : "s"} below` : ""}</p>}
       {!chat && live && running && newer === 0 && <p className="muted small">Following: new turns appear here as they are recorded.</p>}
     </div>
+    </CorrectingCx.Provider>
   );
 }
 
@@ -599,9 +681,9 @@ function Verdict({ l }: { l: ReplyLine }) {
 /** A resident's reply (C18, the owner's 2026-12-04: "I don't want to read JSON"): its words as said; each answer to
  *  the owner its words, as the reply to the message it names; each status one line (the item, what it is, what it
  *  says, the claim's verdict); an ask the question it put; the lines as written a click away ("show raw"). */
-function ReplyView({ r, who, asked, messages, open, links, noted, notes }: {
+function ReplyView({ r, who, asked, messages, open, links, noted, notes, at }: {
   r: Reply; who: string | null; asked: Set<string>; messages: Map<string, string>; open: boolean; links: boolean; noted: boolean;
-  notes?: Note[];
+  notes?: Note[]; at?: At;
 }) {
   const note = (l: ReplyLine) => noted && l.notes && l.notes.length ? <Notes notes={l.notes} links={links} /> : null;
   const cls = (l: ReplyLine, base: string) => noted && l.notes && l.notes.length ? `${base} transcript-call-noted` : base;
@@ -610,7 +692,7 @@ function ReplyView({ r, who, asked, messages, open, links, noted, notes }: {
   return (
     <div className="transcript-reply transcript-them" data-reply>
       {who && <div className="transcript-who" data-who>{who}</div>}
-      {r.prose.trim() && (noted && notes ? <div className="transcript-call-noted"><Notes notes={notes} links={links} /><Said text={r.prose} links={links} /></div>
+      {r.prose.trim() && (noted && notes ? <div className="transcript-call-noted"><Notes notes={notes} links={links} at={at} /><Said text={r.prose} links={links} /></div>
         : <Said text={r.prose} links={links} />)}
       {r.lines.map((l, i) => {
         if (l.kind === "answer") {

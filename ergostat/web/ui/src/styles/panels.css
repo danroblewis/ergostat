@@ -331,13 +331,22 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
    turns' padding; where the stretch begins, the item and how it was held; the notes beside it moved past its lines */
 .transcript-turn { --turn-pad: var(--sp-3); }
 .transcript-chat .transcript-turn { --turn-pad: var(--sp-5); }
-.transcript-frames { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
+.transcript-frames { grid-column: 2; grid-row: 1; position: relative; min-width: 0; pointer-events: none; }
+.transcript-frame-labels > * { pointer-events: auto; }   /* (the frames lie over the notes beside them: only labels take the pointer) */
 .transcript-frame { position: absolute; top: 0; bottom: 0; border-left: var(--hair) solid var(--line-strong); }
 .transcript-frame-on { top: calc(-1 * var(--turn-pad)); }
 .transcript-frame-off { bottom: calc(-1 * var(--turn-pad)); }
 .transcript-frame-labels { padding-left: var(--frames-w, 0); display: flex; flex-direction: column; gap: var(--sp-1); }
 .transcript-noted .transcript-acted { padding-left: var(--frames-w, 0); box-sizing: border-box; }
 .transcript-inferred { font-style: italic; }                    /* inferred, not exact (invariant 11) */
+/* the owner's word on an inferred link (notes: {correct: true}): two plain words on the note's hover or focus, muted,
+   upright, no button chrome (invariant 13); on a screen with no hover, always there */
+.transcript-note-correct { display: none; font-style: normal; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.transcript-correctable:hover .transcript-note-correct, .transcript-correctable:focus-within .transcript-note-correct,
+.transcript-status[data-said="wrong"] .transcript-note-correct { display: inline; }
+@media (hover: none) { .transcript-correctable .transcript-note-correct { display: inline; } }
+.transcript-note-word { font: inherit; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.transcript-note-word:hover, .transcript-note-word:focus-visible { background: none; color: var(--ink); text-decoration: underline; }
 @media (max-width: 640px) {
   .transcript-noted .transcript-turn, .transcript-noted.transcript-chat .transcript-turn { grid-template-columns: minmax(0, 1fr); }
   .transcript-noted .transcript-margin { grid-column: auto; }
