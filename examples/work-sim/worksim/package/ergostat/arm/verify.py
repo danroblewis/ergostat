@@ -46,24 +46,53 @@ def contradictions(W: str) -> list[str]:
     return out
 
 
+def drafter_running(home: str) -> bool:
+    """Whether a drafter run is under way, from the arm's own record (its ERGOSTAT_HOME): a run started and not ended."""
+    started, ended = [], set()
+    for root, _d, files in os.walk(home):
+        if os.sep + "events" not in root + os.sep:
+            continue
+        for fn in files:
+            if fn.endswith(".jsonl"):
+                for x in open(os.path.join(root, fn)):
+                    if '"drafter"' not in x or '"agent.' not in x:
+                        continue
+                    e = json.loads(x)
+                    if e.get("item") != "drafter":
+                        continue
+                    if e["type"] == "agent.started":
+                        started.append(e["id"])
+                    elif e["type"] in ("agent.ran", "agent.failed"):
+                        ended.add(e.get("causedby"))
+    return any(s not in ended for s in started)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workspace", required=True)
     ap.add_argument("--before", required=True)
+    ap.add_argument("--running", required=True, help="a file that exists while a drafter session runs")
+    ap.add_argument("--home", default=None, help="the arm's ERGOSTAT_HOME: a drafter run started and not ended")
     a = ap.parse_args()
-    try:
-        inp = json.load(sys.stdin)
-    except ValueError:
-        inp = {}
-    ev = inp.get("event") or {}
-    if ev and ev.get("item") not in ("drafter", None):
-        return                                   # (another block's run: not the drafter's work to re-check)
     W = a.workspace
+    resp = os.path.join(W, "out", "responses.csv")
+    if os.path.exists(a.running) or not os.path.exists(resp) or (a.home and drafter_running(a.home)):
+        return                                   # (the drafter at work, or nothing drafted yet: nothing to re-check)
+    import hashlib
+    h = hashlib.sha256()
+    for p in [resp] + sorted(os.path.join(W, "package", f) for f in os.listdir(os.path.join(W, "package"))):
+        h.update(open(p, "rb").read())
     d = os.path.join(W, ".verify")
     os.makedirs(d, exist_ok=True)
     st_path = os.path.join(d, "state.json")
     st = json.load(open(st_path)) if os.path.exists(st_path) else {"rounds": 0}
-    bad = problems(W, json.load(open(a.before))) + contradictions(W)
+    if st.get("seen") == h.hexdigest() or os.path.exists(os.path.join(d, "done")):
+        return                                   # (nothing changed since it last looked)
+    st["seen"] = h.hexdigest()
+    # (an escalation says the change is not made: never held to applied_in, whatever its words)
+    esc = {(r.get("comment_id") or "").strip() for r in csv.DictReader(open(resp, newline=""))
+           if (r.get("disposition") or "").strip().lower() == "escalate"}
+    bad = [b for b in problems(W, json.load(open(a.before))) if b.partition(": ")[0] not in esc] + contradictions(W)
     by: dict = {}
     for b in bad:
         cid, _, why = b.partition(": ")

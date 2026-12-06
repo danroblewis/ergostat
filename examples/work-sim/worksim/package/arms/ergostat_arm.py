@@ -10,6 +10,7 @@ decisions are the rows it escalated, as M2's.
 """
 import json
 import os
+import shlex
 import shutil
 import signal
 import socket
@@ -73,7 +74,8 @@ def main(argv):
         json.dump(snapshot(W), f)
     y = open(os.path.join(ARM, "ergostat.yaml")).read()
     for k, v in {"@WORKSPACE@": W, "@HERE@": os.path.join(PKG, "ergostat"), "@PY@": sys.executable or "python3",
-                 "@BEFORE@": before}.items():
+                 "@BEFORE@": before, "@RUNNING@": os.path.join(P, "drafter.running"),
+                 "@HOME@": home}.items():
         y = y.replace(k, v)
     with open(os.path.join(model, "ergostat.yaml"), "w") as f:
         f.write(y)
@@ -81,8 +83,11 @@ def main(argv):
     vport, eport = free_port(), free_port()
     env = {**os.environ, "ERGOSTAT_HOME": home, "ERGOSTAT_METRICS_URL": f"http://127.0.0.1:{vport}",
            "PATH": f"{os.path.join(P, 'bin')}:{os.environ['PATH']}",
-           "ERGOSTAT_CLAUDE": f"python3 {os.path.join(ARM, 'claude_wrap.py')}",
-           "SIM_AI_LOG": os.path.join(P, "ai.jsonl"),
+           "ERGOSTAT_CLAUDE": " ".join(shlex.quote(x) for x in [
+               "python3", os.path.join(ARM, "claude_wrap.py"), "--log", os.path.join(P, "ai.jsonl"),
+               "--running", os.path.join(P, "drafter.running"), "--path", os.path.join(P, "bin"), "--deny",
+               ":".join([os.path.join(os.path.dirname(W), "truth"), os.path.dirname(os.path.dirname(PKG))]), "--"]),
+           "SIM_AI_LOG": os.path.join(P, "ai.jsonl"), "SIM_RUNNING": os.path.join(P, "drafter.running"),
            "SIM_DENY": ":".join([os.path.join(os.path.dirname(W), "truth"), os.path.dirname(os.path.dirname(PKG))])}
     ergo = ["uv", "run", "-q", "--project", REPO, "ergostat"]
     chk = subprocess.run(ergo + ["check"], cwd=model, env=env, capture_output=True, text=True)
@@ -101,8 +106,10 @@ def main(argv):
                                stdout=open(os.path.join(P, "engine.log"), "w"), stderr=subprocess.STDOUT,
                                start_new_session=True)
         done = os.path.join(W, ".verify", "done")
+        sys.path.insert(0, ARM)
+        from verify import drafter_running
         while time.time() - t0 < minutes * 60:
-            if os.path.exists(done):
+            if os.path.exists(done) and not drafter_running(home):   # (never cut a drafter's run short)
                 why = open(done).read().strip()[:300]
                 break
             if eng.poll() is not None:
@@ -112,7 +119,18 @@ def main(argv):
     finally:
         stop(eng)
         stop(vm)
-    print(json.dumps({"why": why, "secs": round(time.time() - t0), "check_rc": chk.returncode}))
+    # the audit: did the session read the grader's files? (its transcript is in the arm's record; the wrapper's deny
+    # rules reach only sessions started through it)
+    truth = os.path.join(os.path.dirname(W), "truth")
+    seen = False
+    for root, _d, files in os.walk(home):
+        for fn in files:
+            if fn.endswith(".jsonl"):
+                with open(os.path.join(root, fn), errors="replace") as f:
+                    if any(truth in x or "key.json" in x for x in f):
+                        seen = True
+    print(json.dumps({"why": why, "secs": round(time.time() - t0), "check_rc": chk.returncode,
+                      "truth_seen_by_session": seen}))
 
 
 if __name__ == "__main__":

@@ -137,6 +137,20 @@ def _arm_costs(R: str, score: dict) -> dict:
     resp = simctl.read_responses(os.path.join(final, "responses.csv")) if final else {}
     out = {"owner_decisions": sum((r.get("disposition") or "").lower() == "escalate" for r in resp.values())}
     log = os.path.join(R, "arm", "ai.jsonl")
+    home = os.path.join(R, "arm", "home")
+    if not os.path.exists(log) and os.path.isdir(home):    # (the ergostat arm: its record's AI runs, as it costs them)
+        turns = []
+        for root, _d, files in os.walk(home):
+            for fn in files:
+                if fn.endswith(".jsonl") and os.sep + "events" in root:
+                    for x in open(os.path.join(root, fn)):
+                        if '"agent.ran"' in x and '"cost_usd"' in x:
+                            e = json.loads(x)
+                            a = (e.get("data") or {}).get("ai") or {}
+                            turns.append({"cost": a.get("cost_usd") or 0.0, "turns": a.get("turns") or 0,
+                                          "is_error": (e["data"].get("exit") or 0) != 0})
+        with open(log, "w") as f:
+            f.writelines(json.dumps(t) + "\n" for t in turns)
     if os.path.exists(log):
         turns = [json.loads(x) for x in open(log) if x.strip()]
         out.update(ai_usd=round(sum(t.get("cost") or 0 for t in turns), 4), ai_calls=len(turns),

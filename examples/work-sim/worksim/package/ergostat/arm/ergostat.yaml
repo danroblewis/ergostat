@@ -124,7 +124,7 @@ flows:
   declining: {system: review, from: comments-untriaged, description: comments declined with the existing text or a decision cited, sensor: {projection: comment, entering: declined}}
   escalating: {system: review, from: comments-untriaged, to: waiting-on-owner, description: comments only the owner can decide, sensor: {projection: comment, entering: escalated}}
   applying: {system: review, from: answered-unapplied, description: answered comments whose cited section changed, sensor: {projection: comment, entering: applied}}
-  reopening: {system: review, to: comments-untriaged, description: claims the verifier did not find in the text, reopened, sensor: {projection: comment, entering: reopened}}
+  reopening: {system: review, from: answered-unapplied, to: comments-untriaged, description: "claims the verifier did not find in the text, reopened", sensor: {projection: comment, entering: reopened}}
 
 goals:
   none-untriaged:
@@ -161,15 +161,14 @@ blocks:
     workdir: "@WORKSPACE@"
     in: goal.none-untriaged.error
     tools: [Read, Write, Edit, Glob, Grep, "Bash(doctool:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(grep:*)", "Bash(wc:*)", "Bash(cd:*)"]
-    out: [flow.answering, flow.declining, flow.escalating]
     affects: goal.none-untriaged
     timeout: 20m
   verifier:
     type: program
     agent: rules
-    description: re-checks every claim against the documents after each drafter run; reopens what does not hold, with why (at most two rounds, then the owner)
-    run: "@PY@ -I @HERE@/arm/verify.py --workspace @WORKSPACE@ --before @BEFORE@"
-    on: {event: agent.ran, emits: [comment.reopened, verify.passed, verify.gave_up]}
+    description: re-checks every claim against the documents once the drafter has finished and the rows changed; reopens what does not hold, with why (at most two rounds, then the owner)
+    run: "@PY@ -I @HERE@/arm/verify.py --workspace @WORKSPACE@ --before @BEFORE@ --running @RUNNING@ --home @HOME@"
+    every: 15s                   # (it polls the workspace: an outside source; it acts only on what changed since)
     out: [flow.reopening]
     affects: [goal.none-untriaged, goal.nothing-promised-unapplied]
   owner-decides:
