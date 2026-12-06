@@ -1029,11 +1029,13 @@ devtools: drawn over the page, never a panel kind, never on a dashboard (`ergost
 What it shows (`ergostat.explain` = `on`):
 
 - **The overlay**: a layer over the whole page, the page washed pale beneath it (Esc hides it; its handle at the
-  window's foot brings it back). On each panel's own box, a callout: why it was chosen (the question it answers, its
+  window's foot brings it back). Above each panel's own box, a one-line tab (the panel itself stays in view), the
+  whole callout on hover or focus: why it was chosen (the question it answers, its
   worth), what it **serves** and what it **costs**, term by term in plain words with the term and model behind each
   ("covers the question ... (coverage, M8) +1.0", "scroll: the page is longer (length, M6) 0.9"), the filters it
   writes or reads, what placed it, what the eye models say of it (its share of the first 3 s, M1; when it is first
-  looked at, M2), and the reader-model terms that name it. Each box is shaded by M1's share of the first glance, and
+  looked at, M2, in words: "likely seen in the first 2 seconds (about 5 looks)", "1 in 7 readers would miss it in a
+  15-look glance", the raw numbers on hover), and the reader-model terms that name it. Each box is shaded by M1's share of the first glance, and
   M2's likeliest gaze path is drawn as numbered stops. A summary card at the top right gives the page's qualities as
   the models see them, grouped as eye tracking, psychology, behaviour and design: each term's value, unit and status
   (placeholder, proposed, component-validated, admitted), and whether it votes. Only voting terms choose the layout;

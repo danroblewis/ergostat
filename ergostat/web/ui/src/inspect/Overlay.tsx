@@ -54,7 +54,22 @@ const STATUS_WORDS: Record<string, string> = { placeholder: "a placeholder rule 
   "component-validated": "checked on data, not admitted: does not vote", admitted: "admitted: votes", retired: "retired" };
 const statusOf = (r: ModelRow) => (r.placeholder ? "placeholder" : r.status);
 
+/** Looks in plain words: one fixation ≈ 250 ms (Rayner 1998), the exchange rates' prior. */
+const looks = (f: number) => (f < 1.5 ? "at once" : `about ${Math.round(f)} looks${f * 0.25 >= 1 ? ` (~${Math.round(f * 0.25)} s)` : ""}`);
+const inN = (p: number) => (p <= 0.02 ? "almost no reader" : p >= 0.98 ? "almost every reader" : p >= 0.5 ? `${Math.round(p * 10)} in 10 readers` : `1 in ${Math.max(2, Math.round(1 / p))} readers`);
+/** What the eye models say of one panel, in words, the raw numbers on hover. */
+export function eyeWords(t: SolveTrace, id: string): { text: string; raw: string } | null {
+  const e = t.eyes;
+  if (!e || e.attention[id] == null && e.ttff[id] == null) return null;
+  const share = e.attention[id] ?? 0, f = e.ttff[id], r = e.reach[id];
+  const bits = [share >= 0.2 ? "draws much of the first glance" : share >= 0.05 ? "gets some of the first glance" : "gets little of the first glance"];
+  if (f != null) bits.push(f * 0.25 <= 2 ? `likely seen in the first 2 seconds (${looks(f)})` : `first looked at after ${looks(f)}`);
+  if (r != null && r < 0.95) bits.push(`${inN(1 - r)} would miss it in a ${e.B}-look glance`);
+  return { text: bits.join("; "), raw: `M1 (${e.status["m1.glance"] ?? "?"}): ${pct(share)} of the first 3 s' fixations. M2 (${e.status["m2.ttff"] ?? "?"}): ${f != null ? f.toFixed(2) : "?"} expected fixations before the first on it (within ${e.B}); P(looked at within ${e.B}) = ${r != null ? r.toFixed(3) : "?"}; P(first fixation) = ${(e.first[id] ?? 0).toFixed(3)}` };
+}
+
 function Callout({ l, b, t }: { l: PanelLine; b: Box; t: SolveTrace }) {
+  const ew = eyeWords(t, l.id);
   const e = t.eyes;
   const share = e?.attention[l.id];
   const models = (t.models || []).filter((m) => !m.placeholder && m.panels.includes(l.id) && m.why).slice(0, 3);
@@ -62,18 +77,21 @@ function Callout({ l, b, t }: { l: PanelLine; b: Box; t: SolveTrace }) {
   const answer = l.note[1];
   return (
     <div className={`xo-box${l.low ? " is-low" : ""}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height,
-      ...(share != null ? { ["--xo-heat" as string]: `${Math.min(22, Math.round(share * 60))}%` } : {}) }} data-explain={l.id}>
+      ...(share != null ? { ["--xo-heat" as string]: `${Math.min(12, Math.round(share * 40))}%` } : {}) }} data-explain={l.id}>
+      {/* (a one-line tab in the gap above the panel, never over what it shows; the whole callout on hover or focus) */}
       <div className="xo-card" tabIndex={0}>
-        <div className="xo-title"><b>#{l.rank} {l.title}</b> <span className="xo-worth">{head}</span></div>
+        <div className="xo-title"><b>#{l.rank} {l.title}</b> <span className="xo-worth">{head}{l.low ? ": not a reason to comment on it" : ""}</span>
+          <span className="xo-tabline">{" · "}{answer}</span></div>
+        <div className="xo-more">
         <div>{answer}{l.low ? <i>: {l.keptBy}; not a reason to comment on it</i> : null}</div>
         {l.without && serves(l, l.without).length > 0 && <div><span className="xo-k">serves</span> {serves(l, l.without).join(" · ")}</div>}
         {l.without && costs(l.without).length > 0 && <div><span className="xo-k">costs</span> {costs(l.without).join(" · ")}</div>}
         {(l.writes || l.readBy) && <div><span className="xo-k">filters</span> {[...(l.writes || []).map((w) => `writes $${w.names.join("/$")} for ${w.readers} panel${w.readers > 1 ? "s" : ""}`),
           ...(l.readBy || []).map((w) => `narrowed by ${t.panels[w]?.title ?? w}`)].join("; ")}</div>}
         <div><span className="xo-k">placed</span> {l.note[3]}; {l.note[4]}</div>
-        {e && share != null && <div><span className="xo-k">eyes</span> {pct(share)} of the first 3 s (M1, {e.status["m1.glance"] ?? "?"})
-          {e.ttff[l.id] != null ? `; first looked at after ${e.ttff[l.id].toFixed(1)} fixations, ${pct(e.reach[l.id])} within ${e.B} (M2, ${e.status["m2.ttff"] ?? "?"})` : ""}</div>}
-        {models.map((m) => <div key={m.id} className="xo-model"><span className="xo-k">{m.id}</span> {m.why} ({statusOf(m)})</div>)}
+        {ew && <div title={ew.raw}><span className="xo-k">eyes</span> {ew.text} <span className="xo-k">(M1, M2: {e?.status["m2.ttff"] ?? "?"})</span></div>}
+        {models.map((m) => <div key={m.id} className="xo-model" title={`${m.value.toFixed(3)} ${m.currency}`}><span className="xo-k">{m.id}</span> {m.why} ({statusOf(m)})</div>)}
+        </div>
       </div>
     </div>
   );
@@ -103,7 +121,7 @@ const UNIT: Record<string, string> = { F: "fixations (Σ weight × q)", A: "acti
 const unitOf = (r: ModelRow) => (r.placeholder ? "demerits" : UNIT[r.currency] ?? r.currency);
 
 function Summary({ t, close, details }: { t: SolveTrace; close: () => void; details: () => void }) {
-  const [shut, setShut] = useState(false);
+  const [shut, setShut] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
   const rows = t.models || [];
   const live = rows.filter((r) => !r.placeholder && !r.error);
   // (what it is worst at: the reader-model term costing most in fixation-equivalents, at the exchange rates' priors)
@@ -111,6 +129,9 @@ function Summary({ t, close, details }: { t: SolveTrace; close: () => void; deta
   const worst = [...live].sort((a, b) => cost(b) - cost(a))[0];
   const e = t.eyes;
   const by = (c: string) => live.filter((r) => r.currency === c).reduce((a, r) => a + r.value, 0);
+  // (the per-question terms are Σ_q w_q × x_q: divided by Σ w_q, a question's on average)
+  const W = Math.max(1e-9, t.questions.reduce((a, q) => a + q.weight, 0));
+  const one = (id: string) => { const r = live.find((x) => x.id === id); return r ? r.value : null; };
   if (shut) return <button type="button" className="xo-summary-handle" onClick={() => setShut(false)}>The page's qualities</button>;
   return (
     <aside className="xo-summary" aria-label="The page's qualities, as the models see them">
@@ -118,11 +139,17 @@ function Summary({ t, close, details }: { t: SolveTrace; close: () => void; deta
         <span><button type="button" onClick={details}>details</button> · <button type="button" onClick={() => setShut(true)}>fold</button> · <button type="button" onClick={close} title="Esc">hide</button></span></div>
       <p>Score {t.total.toFixed(2)} {t.unit} ({t.mode}), lower is better. {Object.keys(t.panels).length} panels on the page,
         {" "}{t.candidates.filter((c) => c.decision !== "shown").length} left off or folded. Each box: why it is there, what it serves and costs.</p>
-      <p><span className="xo-k">eyes</span> {e ? <>the first fixation likeliest on {t.panels[e.path[0]]?.title ?? e.path[0]} ({pct(e.first[e.path[0]] ?? 0)});
-        the likeliest path {e.path.map((id) => t.panels[id]?.rank ?? "?").join(" → ")} (by rank; numbered on the page);
-        {" "}{pct(e.background)} of the first 3 s on no panel (M1 {e.status["m1.glance"] ?? "?"}, M2 {e.status["m2.ttff"] ?? "?"})</> : "eye models not yet in"}</p>
-      <p><span className="xo-k">totals</span> the reader models (none voting unless admitted): {by("F").toFixed(1)} fixations to find the page's answers,
-        {" "}{by("A").toFixed(1)} actions, {by("E").toFixed(2)} misses, {by("C").toFixed(1)} comfort excess (each summed over the page's questions × their weights).
+      <p><span className="xo-k">eyes</span> {e ? <span title={`M1 ${e.status["m1.glance"] ?? "?"}, M2 ${e.status["m2.ttff"] ?? "?"}: P(first fixation) ${(e.first[e.path[0]] ?? 0).toFixed(3)}; background ${e.background.toFixed(3)} of the first 3 s; path ${e.path.join(" → ")}`}>
+        the first look most likely lands on {t.panels[e.path[0]]?.title ?? e.path[0]} ({inN(e.first[e.path[0]] ?? 0)}), then
+        {" "}{e.path.slice(1, 4).map((id) => t.panels[id]?.title ?? id).join(", then ")} (numbered on the page).
+        {(() => { const missed = Object.keys(t.panels).filter((id) => e.reach[id] != null && e.reach[id] < 0.5).map((id) => t.panels[id].title);
+          return missed.length ? ` Most readers would miss in a ${e.B}-look glance: ${missed.slice(0, 5).join(", ")}${missed.length > 5 ? ` and ${missed.length - 5} more` : ""}.` : ` Every panel is likely looked at within a ${e.B}-look glance.`; })()}
+        {e.background >= 0.2 ? ` About ${pct(e.background)} of the first 3 s lands on no panel.` : ""}</span> : "eye models not yet in"}</p>
+      <p title={`summed over the page's questions × their weights: ${by("F").toFixed(2)} fixations, ${by("A").toFixed(2)} actions, ${by("E").toFixed(3)} misses, ${by("C").toFixed(2)} comfort excess`}>
+        <span className="xo-k">per question</span> as the reader models estimate (none votes unless admitted), averaged over the page's {t.questions.length} questions by how much each matters:
+        {" "}{one("m2.ttff") != null ? `${looks(one("m2.ttff")! / W)} to find its answer (m2.ttff)` : "no eye-path model for looks"},
+        {" "}{by("A") / W < 0.3 ? "almost no click or scroll" : `about ${(by("A") / W).toFixed(1)} clicks or scrolls`} (the A terms),
+        {" "}{one("m2.reach") != null ? `${inN(Math.min(1, one("m2.reach")! / W))} would not look at its answer in a glance (m2.reach)` : "no glance model for misses"}{by("C") > 0.05 ? `; some discomfort on the page (${by("C").toFixed(1)}, the C terms)` : ""}.
         {worst ? <> Worst at: <b>{worst.id}</b>, {worst.why || worst.says}.</> : null}</p>
       {GROUPS.map(([name, what, mods]) => {
         const rs = rows.filter((r) => mods.includes(r.module));
