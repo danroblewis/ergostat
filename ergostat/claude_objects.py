@@ -14,7 +14,12 @@ each tool call and its result did to one of those objects, and which phase of it
   ``NotebookEdit`` with no error), ``file.failed`` (a check ran after its last edit and failed), ``file.verified``
   (a check ran after its last edit and passed), ``file.committed`` (a ``git commit`` that exited 0 after its last
   edit), ``file.pushed``, and, when the session ends with it edited and never verified, ``file.abandoned``. An edit
-  after a verify moves it back to edited.
+  after a verify moves it back to edited. A Bash command that says plainly what it does to a file (``cat``,
+  ``sed -n``, ``grep`` read it; ``sed -i``, ``> f``, a heredoc, ``cp``, ``mv`` edit it; claude_bash.py) moves it
+  the same way, with ``tool: Bash`` and ``how`` (the command form); ``rm``/``git rm`` say ``file.removed``, ``mv``
+  ``file.moved`` (the source, with ``to``), ``git checkout -- f``/``git restore f`` ``file.restored`` (its edits
+  undone). A Bash command's file outside both the session's folder and the folder it ran in (a scratch file in
+  /tmp), or its log (``.log``), is an object that owes no check (``held``).
 - ``test/{owner}/<sig>``, one test command (its signature: the command without its environment and flags):
   ``test.failed`` or ``test.passed`` each run, with the counts the runner printed and how many runs in a row failed;
   ``test.abandoned`` when the session ends with it failing.
@@ -45,6 +50,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+
+from . import claude_bash
 
 EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
 EXPLORE = {"Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "web_search", "fetch_page", "ToolSearch",
@@ -133,8 +140,9 @@ def check_of(cmd: str) -> str | None:
     return None
 
 
-def kind_of(name: str, inp: dict) -> str:
-    """A tool call's kind: explore, plan, edit, verify, commit, delegate, ask, run or other."""
+def kind_of(name: str, inp: dict, cwd: str = "", root: str | None = None) -> str:
+    """A tool call's kind: explore, plan, edit, verify, commit, delegate, ask, run or other. A Bash command that
+    plainly changes a file in the session's folder (``root``; its paths resolved against ``cwd``) is an edit."""
     if name in EDITS:
         return "edit"
     if name in EXPLORE:
@@ -147,15 +155,44 @@ def kind_of(name: str, inp: dict) -> str:
         return "ask"
     if name == "Bash":
         cmd = str(inp.get("command") or "")
-        if suite_of(cmd) or check_of(cmd):
-            return "verify"
-        if COMMIT.search(cmd) or PUSH.search(cmd) or PR.search(cmd):
-            return "commit"
-        segs = _segments(cmd)
-        if segs and all(READONLY.match(s) for s in segs):
-            return "explore"
-        return "run"
+        return _bash_kind(cmd, bash_files(cmd, cwd, cwd if root is None else root))
     return "other"
+
+
+def _bash_kind(cmd: str, ops: list) -> str:
+    if suite_of(cmd) or check_of(cmd):
+        return "verify"
+    if COMMIT.search(cmd) or PUSH.search(cmd) or PR.search(cmd):
+        return "commit"
+    if any(o[0] != "read" and not o[5] for o in ops):
+        return "edit"
+    segs = _segments(cmd)
+    if segs and all(READONLY.match(s) for s in segs):
+        return "explore"
+    return "run"
+
+
+OUTPUTS = (".log", ".out", ".err")
+WIDE = ("/", "/tmp", "/private/tmp", "/var/tmp", "/Users", "/home")        # a cwd too wide to be a work folder
+
+
+def bash_files(cmd: str, cwd: str, root: str) -> list[list]:
+    """What a Bash command plainly does to files (claude_bash.py), as ``[what, path, how, first, to, loose]``: ``what``
+    read, edit, remove or move; ``path`` (and a move's ``to``) named as ``path_of`` names it against the session's
+    folder ``root``; ``first`` when it comes before the line's first check, commit or push; ``loose`` when it is not a
+    file of the session's work, so no check is owed it: a command's output (a log), or a file outside both the
+    session's folder and the folder the command ran in (a scratch file in /tmp; a worktree the command ``cd``-ed into
+    is the work)."""
+    found = claude_bash.files(cmd, cwd or root)
+    cut = next((i for i, seg in enumerate(found.segments) if TEST.search(seg) or CHECK.search(seg)
+                or COMMIT.search(" " + seg) or PUSH.search(" " + seg)), len(found.segments))
+    out = []
+    for what, p, how, seg, to, at in found.ops[:200]:
+        rel = path_of(p, root)
+        here = at and at not in WIDE and at != os.path.expanduser("~") and p.startswith(at.rstrip("/") + "/")
+        loose = (rel.startswith(("/", "~")) and not here) or rel.lower().endswith(OUTPUTS)
+        out.append([what, rel, how, seg < cut, path_of(to, root) if to else None, loose])
+    return out
 
 
 def path_of(p: str, cwd: str) -> str:
@@ -178,11 +215,23 @@ def _emit(st: dict, event: str, item: str, data: dict) -> None:
 
 
 DOCS = (".md", ".markdown", ".txt", ".rst", ".adoc", ".org")
+BINARY = (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".zip", ".gz", ".tgz", ".tar")
 
 
 def needs_check(p: str) -> bool:
-    """A file whose edit a test or check should follow: anything but prose (a doc edited is not left unverified)."""
-    return not p.lower().endswith(DOCS)
+    """A file whose edit a test or check should follow: anything but prose and binaries (a doc or an image edited is
+    not left unverified)."""
+    return not p.lower().endswith(DOCS + BINARY)
+
+
+def held(p: str, st: dict) -> bool:
+    """A file the session holds until a check passes: one needing a check that is not loose (a Bash command's file
+    outside the session's folder, or its output log: ``bash_files``)."""
+    return needs_check(p) and p not in st.get("loose", ())
+
+
+def _ours(p: str, st: dict) -> bool:
+    return p not in st.get("loose", ())
 
 
 def _file(p: str) -> str:
@@ -193,24 +242,23 @@ def _file(p: str) -> str:
 
 def stocks(st: dict) -> dict:
     """The session's stocks now: what it holds open."""
-    f = st["files"].values()
-    f = [s for p, s in st["files"].items() if needs_check(p)] + [
-        "verified" for p, s in st["files"].items() if not needs_check(p) and s in ("edited", "failing")]
+    f = [s for p, s in st["files"].items() if held(p, st)] + [
+        "verified" for p, s in st["files"].items() if not needs_check(p) and _ours(p, st) and s in ("edited", "failing")]
     return {"files_unverified": sum(1 for s in f if s in ("edited", "failing")),
-            "files_uncommitted": sum(1 for s in f if s in ("edited", "failing", "verified")),
+            "files_uncommitted": sum(1 for s in f if s in ("edited", "failing", "verified", "removed")),
             "tests_failing": sum(1 for s in st["suites"].values() if s["state"] == "failed"),
             "todos_open": sum(1 for s in st["todos"].values() if s["state"] in ("open", "started")),
-            "files_changed": sum(1 for s in st["files"].values() if s != "read"),
+            "files_changed": sum(1 for s in st["files"].values() if s not in ("read", "restored")),
             "same_failure": max((s["in_a_row"] for s in st["suites"].values() if s["state"] == "failed"), default=0)}
 
 
 def open_now(st: dict) -> dict:
     """What it holds open, by name: the files edited and not verified, the checks failing, the todos open."""
-    return {"unverified": [p for p, s in st["files"].items() if s in ("edited", "failing") and needs_check(p)],
+    return {"unverified": [p for p, s in st["files"].items() if s in ("edited", "failing") and held(p, st)],
             "failing": [s["suite"] for s in st["suites"].values() if s["state"] == "failed"],
             "todos": [t["subject"] for t in st["todos"].values() if t["state"] in ("open", "started")],
-            "uncommitted": [p for p, s in st["files"].items()
-                            if s == "verified" or (s == "edited" and not needs_check(p))]}
+            "uncommitted": [p for p, s in st["files"].items() if _ours(p, st) and (
+                s in ("verified", "removed") or (s == "edited" and not needs_check(p)))]}
 
 
 def _move(st: dict, phase: str, why: str = "") -> None:
@@ -237,8 +285,8 @@ def _phase(kind: str, st: dict) -> str:
     """The phase a call of this kind puts the session in (the declared machine; module docstring)."""
     failing = any(s["state"] == "failed" for s in st["suites"].values()) or any(
         s == "failing" for s in st["files"].values())
-    held = any(s in ("edited", "failing") and needs_check(p) for p, s in st["files"].items())
-    if (held and st["since_progress"] >= SPIN) or stocks(st)["same_failure"] >= SAME:
+    holds = any(s in ("edited", "failing") and held(p, st) for p, s in st["files"].items())
+    if (holds and st["since_progress"] >= SPIN) or stocks(st)["same_failure"] >= SAME:
         return "spinning"
     if kind == "commit":
         return "commit"
@@ -254,7 +302,7 @@ def _phase(kind: str, st: dict) -> str:
         return "fix"
     if kind == "edit":
         return "edit"
-    if held and st["phase"] in ("edit", "fix", "spinning"):    # reading or running while it holds edits: still editing
+    if holds and st["phase"] in ("edit", "fix", "spinning"):    # reading or running while it holds edits: still editing
         return st["phase"] if st["phase"] != "spinning" else "edit"
     if kind in ("run", "other") and st["phase"] == "commit":
         return "commit"
@@ -275,6 +323,7 @@ def label(d: dict, st: dict) -> None:
     msg = d.get("message") if isinstance(d.get("message"), dict) else {}
     content = msg.get("content")
     if kind == "assistant":
+        st["at"] = str(d.get("cwd") or "") or st["cwd"]      # where its Bash commands run (paths resolve against it)
         mid = msg.get("id")
         if mid and mid != st.get("last_mid"):
             st["turns"] += 1
@@ -355,7 +404,8 @@ def reason(st: dict, want_commit: bool = False) -> str:
 
 def _asked(c: dict, st: dict) -> None:
     name, inp = str(c.get("name") or ""), c.get("input") if isinstance(c.get("input"), dict) else {}
-    k = kind_of(name, inp)
+    ops = bash_files(str(inp.get("command") or ""), st.get("at") or st["cwd"], st["cwd"]) if name == "Bash" else []
+    k = _bash_kind(str(inp.get("command") or ""), ops) if name == "Bash" else kind_of(name, inp)
     st["calls"] += 1
     st["calls_turn"] += 1
     st["since_progress"] += 1
@@ -363,6 +413,8 @@ def _asked(c: dict, st: dict) -> None:
     if name == "Bash":
         keep["command"] = str(inp.get("command") or "")[:4000]
         keep["background"] = bool(inp.get("run_in_background"))
+        if ops:
+            keep["files"] = ops
     elif name in EDITS or name == "Read":
         keep["path"] = str(inp.get("file_path") or inp.get("notebook_path") or "")
     elif name == "TaskCreate":
@@ -406,6 +458,8 @@ def _result(use: dict, r: dict, tur, st: dict) -> None:
         if not path:
             return
         p = path_of(path, st["cwd"])
+        if p in st.get("loose", ()):
+            st["loose"].remove(p)
         st["files"][p] = "edited"
         st["edited_turn"] = True
         _progress(st)
@@ -426,6 +480,10 @@ def _result(use: dict, r: dict, tur, st: dict) -> None:
             st["background"][tid] = {"item": item, "state": "running"}
             _emit(st, "background.started", item, {"command": _signature(_segments(use.get("command") or "x")[0]),
                                                     "session": "{session}"})
+        if not error:
+            for o in use.get("files") or ():
+                _bash_file(o, st)
+            _move(st, st["phase"])
         return
     # Bash: its exit is 0 unless the result is an error that says its code; an error saying none (refused, not run,
     # the owner said no) ran nothing
@@ -442,6 +500,11 @@ def _result(use: dict, r: dict, tur, st: dict) -> None:
     if isinstance(tur, dict) and isinstance(tur.get("stdout"), str):
         out = tur["stdout"] + "\n" + str(tur.get("stderr") or "")
     suite, check = suite_of(cmd), check_of(cmd)
+    ops = use.get("files") or []
+    if code == 0 or suite or check:               # failed: only what came before the check it ran (it ran, so did they)
+        for o in ops:
+            if o[3]:
+                _bash_file(o, st)
     if suite or check:
         _check(suite or check, bool(suite), code, out, st)
     if code == 0 and COMMIT.search(cmd):
@@ -461,7 +524,45 @@ def _result(use: dict, r: dict, tur, st: dict) -> None:
         if m:
             _emit(st, "pr.opened", f"pr/{m.group(1)}", {"number": int(m.group(1)), "session": "{session}"})
             _progress(st)
+    if code == 0:
+        for o in ops:
+            if not o[3]:
+                _bash_file(o, st)
     _move(st, st["phase"])
+
+
+def _bash_file(o: list, st: dict) -> None:
+    """One file a Bash command plainly read, edited, removed or moved (``bash_files``)."""
+    what, p, how, _, to, loose = o
+    if not p:
+        return
+    data = {"path": p, "tool": "Bash", "how": how, "session": "{session}"}
+    if what == "read":
+        if p not in st["files"]:
+            st["files"][p] = "read"
+            _emit(st, "file.read", _file(p), data)
+        return
+    if what == "restore":                          # its edits undone: nothing to check or commit
+        if st["files"].get(p) in ("edited", "failing", "verified", "removed"):
+            st["files"][p] = "restored"
+            _progress(st)
+        _emit(st, "file.restored", _file(p), data)
+        return
+    lo = st.setdefault("loose", [])
+    if loose and p not in lo and st["files"].get(p) in (None, "read"):
+        lo.append(p)                              # loose unless the session already holds it
+    elif not loose and p in lo:
+        lo.remove(p)
+    st["files"][p] = "edited" if what == "edit" else "removed"
+    if not loose:
+        st["edited_turn"] = True
+        _progress(st)
+    if what == "edit":
+        _emit(st, "file.edited", _file(p), data)
+    elif what == "remove":
+        _emit(st, "file.removed", _file(p), data)
+    else:
+        _emit(st, "file.moved", _file(p), {**data, "to": to})
 
 
 def _check(sig: str, is_test: bool, code: int, out: str, st: dict) -> None:
@@ -489,7 +590,7 @@ def _check(sig: str, is_test: bool, code: int, out: str, st: dict) -> None:
     if failed:
         st["failed_once"] = True
     for p, fs in st["files"].items():
-        if fs in ("edited", "failing") and needs_check(p):
+        if fs in ("edited", "failing") and held(p, st):
             new = "failing" if failed else "verified"
             if new != fs:
                 st["files"][p] = new
@@ -530,8 +631,8 @@ def _commit(out: str, st: dict) -> None:
     m = HEAD_LINE.search(out or "")
     sha = m.group(2) if m else ""
     item = f"commit/{sha[:12]}" if sha else f"commit/{{owner}}-{len(st['commits']) + 1}"
-    files = [p for p, s in st["files"].items() if s in ("edited", "failing", "verified")]
-    unverified = [p for p in files if st["files"][p] != "verified"]
+    files = [p for p, s in st["files"].items() if s in ("edited", "failing", "verified", "removed") and _ours(p, st)]
+    unverified = [p for p in files if st["files"][p] not in ("verified", "removed")]
     _emit(st, "commit.made", item, {"subject": _short(m.group(3), SUBJECT) if m else None,
                                      "branch": m.group(1) if m else None, "sha": sha or None, "files": len(files),
                                      "unverified": len(unverified), "session": "{session}"})
@@ -550,7 +651,7 @@ def ended(st: dict) -> str:
     st["closed"] = True
     o = outcome(st)
     for p, s in st["files"].items():
-        if s in ("edited", "failing") and needs_check(p):
+        if s in ("edited", "failing") and held(p, st):
             st["files"][p] = "abandoned"
             _emit(st, "file.abandoned", _file(p), {"was": s})
     for key, s in st["suites"].items():
@@ -575,7 +676,7 @@ def outcome(st: dict) -> str:
         return "failing"
     if o["unverified"]:
         return "unverified"
-    if not st["files"] or all(s == "read" for s in st["files"].values()):
+    if all(s in ("read", "restored") or not _ours(p, st) for p, s in st["files"].items()):
         return "no-edits"
     if o["uncommitted"]:
         return "verified"

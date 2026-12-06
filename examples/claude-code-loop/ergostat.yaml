@@ -72,12 +72,12 @@ projections:
       reengaged: {when: type == 'process.reengaged', reengaged: data.time, reengaged_why: data.why}
     show: [session, files_unverified, tests_failing, todos_open, calls, fixes, outcome]
   file:
-    description: "a file a session holds: read, edited, verified by a check after its last edit, committed"
+    description: "a file a session holds: read, edited (or removed, moved), verified by a check after its last edit, committed"
     query: key.startswith('file/')
-    finished: [pushed, abandoned]
+    finished: [pushed, abandoned, restored]
     lost: [abandoned]
     fields:
-      state: {values: [read, edited, failing, verified, committed, pushed, abandoned]}
+      state: {values: [read, edited, removed, restored, failing, verified, committed, pushed, abandoned]}
       path: text
       session: text
       edits: {type: integer, fold: add}
@@ -86,6 +86,9 @@ projections:
     events:
       read:      {when: type == 'file.read', '...': data, state: set('read')}
       edited:    {when: type == 'file.edited', '...': data, state: set('edited'), edits: 1}
+      removed:   {when: type == 'file.removed', '...': data, state: set('removed'), edits: 1}
+      moved:     {when: type == 'file.moved', '...': data, state: set('removed'), edits: 1}
+      restored:  {when: type == 'file.restored', state: set('restored')}
       failed:    {when: type == 'file.failed', by: data.by, state: set('failing')}
       verified:  {when: type == 'file.verified', by: data.by, state: set('verified')}
       committed: {when: type == 'file.committed', commit: data.commit, state: set('committed')}

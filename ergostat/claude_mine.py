@@ -78,7 +78,8 @@ def episodes(path: Path) -> list[dict]:
                 for c in (d.get("message") or {}).get("content") or []:
                     if isinstance(c, dict) and c.get("type") == "tool_use":
                         inp = c.get("input") if isinstance(c.get("input"), dict) else {}
-                        ep["kinds"][co.kind_of(str(c.get("name") or ""), inp)] += 1
+                        at = str(d.get("cwd") or "") or st["cwd"]
+                        ep["kinds"][co.kind_of(str(c.get("name") or ""), inp, at, st["cwd"] or at)] += 1
             co.label(d, st)
             st["news"] = []
             if st["prompts"] != prompts:                      # a new prompt: the episode before it (if any) ended

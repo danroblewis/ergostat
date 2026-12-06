@@ -17,13 +17,29 @@ through a lifecycle. Each tool call and its result is evidence about one of them
 
 | Object | Item | Its moves (events) | What says it |
 |---|---|---|---|
-| a file | `file/cc-<sid8>/<path>` | read → edited → failing / verified → committed → pushed; abandoned | `Read`; `Edit`/`Write` with no error; a test or check (a type check, a build, a lint) that ran after its last edit, failed or passed; `git commit` / `git push` that exited 0; the session ending with it edited and never verified. An edit after a verify moves it back to edited. A doc (`.md`, `.txt`...) needs no check. |
+| a file | `file/cc-<sid8>/<path>` | read → edited (removed, moved) → failing / verified → committed → pushed; abandoned; restored | `Read`; `Edit`/`Write` with no error; a Bash command that says so plainly (§1.1); a test or check (a type check, a build, a lint) that ran after its last edit, failed or passed; `git commit` / `git push` that exited 0; the session ending with it edited and never verified. An edit after a verify moves it back to edited. A doc (`.md`, `.txt`...) needs no check. |
 | a test command | `test/cc-<sid8>/<sig>` | passed ⇄ failed; abandoned | each run of a test runner (`pytest`, `npm test`, `go test`...), its exit and the counts it printed; a pass of the same runner supersedes its narrower earlier failure |
 | a commit | `commit/<sha>` | made → pushed | `[branch sha] subject` printed by `git commit` |
 | a todo | `todo/cc-<sid8>/<n>` | open → started → done; abandoned | `TaskCreate`/`TaskUpdate` (or `TodoWrite`) |
 | a background command | `background/cc-<sid8>/<id>` | running → ended | `run_in_background`; Claude Code's task notification |
 | a pull request | `pr/<n>` | opened | `gh pr create` that printed its address |
 | the session's process | `process/cc-<sid8>` | its phase (below) | every call |
+
+### 1.1 Files through Bash
+
+Claude Code reads and changes most files through Bash, not Read and Edit. `ergostat/claude_bash.py` reads each
+command line with a small shell tokenizer (quotes, pipes, `&&`, `||`, `;`, subshells, `$(...)`, redirections,
+heredocs) and says which files it plainly reads (`cat`, `head`, `tail`, `less`, `wc`, `grep`/`rg` file arguments,
+`sed -n`, `< f`), edits (`sed -i`, `perl -i`, `> f`, `>> f`, `tee f`, a heredoc into a file, `cp` and `mv` and `git mv`
+destinations, `git checkout <commit> -- f`, an inline Python program's `open('f', 'w')` or `Path('f').write_text`),
+removes (`rm`, `git rm`), moves (the `mv` source) and restores (`git checkout -- f`, `git restore f`). Relative paths
+resolve against the cwd the transcript records for the call and any literal `cd` before them. **Never a guess:** a
+path from a variable, a glob, a lost cwd (`cd $X`), a non-literal Python `open`, or a name with no suffix where a
+directory may be meant (`grep -r`, `rg`, `rm -r`, `cp`, `mv`, `git restore`) is reported unknown and makes no object.
+Each event keeps its tool call's id. In a line that runs a check, what comes before the check counts even when the
+line failed (the check ran, so they did); otherwise a failed line changed nothing. A Bash file outside both the
+session's folder and the folder the command ran in (a scratch file in /tmp), or a `.log`, is an object that owes no
+check. A Bash call that changes a file of the session's work is an `edit` call.
 
 Subagents are the watcher's own `session` items (each with its `parent`). **Declared or inferred (invariant 11):**
 every state and move above is declared, in `claude_objects.py` (the rules) and the example's projections (the
