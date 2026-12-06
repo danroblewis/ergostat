@@ -1,0 +1,76 @@
+diff --git a/ergostat/web/ui/src/components/panels/DashboardView.tsx b/ergostat/web/ui/src/components/panels/DashboardView.tsx
+index 2266162aa..c4a00d6ba 100644
+--- a/ergostat/web/ui/src/components/panels/DashboardView.tsx
++++ b/ergostat/web/ui/src/components/panels/DashboardView.tsx
+@@ -479,6 +479,8 @@ const candsIn = (l: Layout, cands: PanelDef[]) => cands.filter((d) => l.placed[S
+ 
+ /** This session's searched layouts, by page × band × the answers' buckets. */
+ const SEARCHED = new Map<string, Layout>();
++/** (the judging build only) */
++const JUDGE = !!(globalThis as unknown as { __judgeWeights?: unknown }).__judgeWeights;
+ 
+ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, lead, base: base0, purpose }: {
+   panels: PanelDef[]; variables?: Variables | null; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
+@@ -585,7 +587,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
+     const cacheKey = `${pageKey}|${band.band}|${key}`;
+     // (a layout remembered by another version of the solver is not this one's to keep near)
+     const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
+-    const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
++    const last = JUDGE ? null : (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
+     const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
+     // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
+     const yamlRead = new Set(fixed.flatMap((f) => f.readers));
+@@ -596,7 +598,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
+       given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
+       candidates: C.map((d) => ({ def: d, answer: A.get(String(d.id)) })) });
+     const t0 = performance.now();
+-    const layout = solve(page, { budget: 0 });
++    const layout = solve(page, { budget: JUDGE ? WORKER_BUDGET : 0 });
+     const quickMs = performance.now() - t0;
+     const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
+     const written = writtenOf(panels, window.innerWidth);
+@@ -610,7 +612,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
+     const seenBy = window.__ergostatLayout;     // (the worker's result is told here, on the object the page shows)
+     // the whole search, in the worker, unless this page, band and answers' shape were searched before: its result
+     // remembered for the next load, never drawn over the page being looked at
+-    if (!known) {
++    if (JUDGE) {
++      seenBy.searched = "judge";
++    } else if (!known) {
+       const t1 = performance.now();
+       searchInWorker(page, WORKER_BUDGET).then((got) => {
+         if (!got) { seenBy.searched = "no worker"; return; }
+@@ -632,7 +636,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
+   // (a band crossed: the page is laid out for its new band, from what is remembered there or by the solver)
+   if (painted.current && band && painted.current.band !== band.band) painted.current = null;
+   const rememberedHere = memory?.[band?.band ?? "wide"];
+-  const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
++  const remembered = !JUDGE && band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
+     ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
+   if (remembered && !painted.current) painted.current = remembered;
+   const shown = painted.current ?? solved;
+diff --git a/ergostat/web/ui/src/lib/layout/solve.ts b/ergostat/web/ui/src/lib/layout/solve.ts
+index a4975da56..6c5b032ae 100644
+--- a/ergostat/web/ui/src/lib/layout/solve.ts
++++ b/ergostat/web/ui/src/lib/layout/solve.ts
+@@ -422,13 +422,19 @@ interface Scored { desc: LayoutDescription; values: TermValues; said: Record<str
+ /** A total order on candidates: the integer score, then the order's text, then its rows' (ARCHITECTURE §5.4). */
+ const better = (a: Scored, b: Scored | null | undefined) => !b || a.score < b.score || (a.score === b.score && a.tie < b.tie);
+ 
++/** (the judging build only, never committed: weights from globalThis.__judgeWeights) */
++function judgeTerms(): ReaderTerm[] | null {
++  const w = (globalThis as unknown as { __judgeWeights?: Record<string, number> }).__judgeWeights;
++  return w ? TERMS.map((t) => (t.id in w ? { ...t, weight: w[t.id] } : t)) : null;
++}
++
+ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
+   // (the panels in one canonical order, the YAML's then the id, so the search never depends on the order it is given)
+   const page: Page = { ...page0, panels: [...page0.panels].sort((a, b) => a.yaml - b.yaml || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
+   const now = opts.now ?? (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
+   const t0 = now();
+   const budget = opts.budget ?? 400000;
+-  const terms = opts.terms ?? TERMS;
++  const terms = opts.terms ?? judgeTerms() ?? TERMS;
+   const band = bandOf(page.width);
+   const byId = new Map(page.panels.map((p) => [p.id, p]));
+   const heads0 = new Set(page.panels.filter((p) => p.head).map((p) => p.id));

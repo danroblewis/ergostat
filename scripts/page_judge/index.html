@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which page is better</title>
+<style>
+  :root { --ink: #1a1a1a; --muted: #6b6b6b; --rule: #d4d4d4; --paper: #fff; --hover: #f2f2f2; --accent: #2a62c9; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e6e6e6; --muted: #9a9a9a; --rule: #3a3a3a; --paper: #161616; --hover: #222; --accent: #7aa2f7; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.4 -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--paper); border-bottom: 1px solid var(--rule);
+    display: flex; gap: 16px; align-items: baseline; padding: 8px 16px; flex-wrap: wrap; }
+  header b { font-size: 15px; }
+  header .muted, .muted { color: var(--muted); }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 16px 96px; }
+  .side { min-width: 0; }
+  .side h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--muted); }
+  .side img { width: 100%; display: block; border: 1px solid var(--rule); cursor: zoom-in; background: #fff; }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 2; background: var(--paper); border-top: 1px solid var(--rule);
+    display: flex; gap: 8px; align-items: center; padding: 10px 16px; flex-wrap: wrap; }
+  button { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px;
+    padding: 6px 14px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.big { min-width: 140px; font-weight: 600; }
+  input { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px;
+    padding: 6px 8px; flex: 1; min-width: 180px; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; color: var(--muted); }
+  #zoom { position: fixed; inset: 0; z-index: 5; background: var(--paper); overflow: auto; display: none; cursor: zoom-out; }
+  #zoom img { display: block; margin: 0 auto; max-width: none; }
+  #zoom .bar { position: sticky; top: 0; background: var(--paper); border-bottom: 1px solid var(--rule); padding: 6px 16px; }
+  .said { min-height: 1.4em; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <b>Which page is better?</b>
+  <span id="title" class="muted"></span>
+  <span id="prog" class="muted"></span>
+  <span class="muted">keys: <kbd>←</kbd> left · <kbd>→</kbd> right · <kbd>s</kbd> same or can't tell · <kbd>/</kbd> why · <kbd>u</kbd> undo · click a page to see it full size</span>
+</header>
+<main>
+  <div class="side"><h2>Left</h2><img id="L" alt="the left layout"></div>
+  <div class="side"><h2>Right</h2><img id="R" alt="the right layout"></div>
+</main>
+<footer>
+  <button class="big" id="bl">← Left</button>
+  <button class="big" id="bs">Same / can't tell (s)</button>
+  <button class="big" id="br">Right →</button>
+  <input id="why" placeholder="why, in a line (optional; Enter keeps it with the next pick)" maxlength="300">
+  <button id="bu">Undo</button>
+  <span id="said" class="said muted"></span>
+</footer>
+<div id="zoom"><div class="bar muted">full size · click or Esc to go back</div><img id="Z" alt=""></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let session = "";
+  try { session = sessionStorage.getItem("judge.session") || ""; } catch (e) {}
+  if (!session) { session = new Date().toISOString().slice(0, 19) + "-" + Math.random().toString(36).slice(2, 6); try { sessionStorage.setItem("judge.session", session); } catch (e) {} }
+  let pair = null, shownAt = 0, busy = false, last = [], mine = 0;
+  const say = (t) => { $("said").textContent = t; };
+
+  async function next() {
+    busy = true;
+    const r = await fetch("api/next", { cache: "no-store" });
+    const j = await r.json();
+    pair = j.pair;
+    const p = j.progress;
+    $("prog").textContent = `${mine} this session · ${p.picked} in all · ${p.pairs} pairs`;
+    if (!pair) { $("title").textContent = p.pairs ? "every pair is picked: thank you" : "no pages ready yet: come back in a few minutes"; $("L").removeAttribute("src"); $("R").removeAttribute("src"); busy = false; return; }
+    $("title").textContent = pair.title;
+    let n = 0;
+    const done = () => { if (++n === 2) { shownAt = performance.now(); busy = false; } };
+    for (const [id, v] of [["L", pair.left], ["R", pair.right]]) {
+      const im = $(id);
+      im.onload = done; im.onerror = done;
+      im.src = `shots/${encodeURIComponent(pair.page)}/${encodeURIComponent(v)}`;
+    }
+    window.scrollTo(0, 0);
+  }
+
+  async function pick(choice) {
+    if (!pair || busy) return;
+    busy = true;
+    const body = { page: pair.page, left: pair.left, right: pair.right, choice, why: $("why").value.trim(),
+      ms: Math.round(performance.now() - shownAt), pair_id: pair.pair_id, session };
+    const r = await fetch("api/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j.ok) { last.push(j.pick); mine++; $("why").value = ""; say(`kept: ${choice === "same" ? "same / can't tell" : choice}`); }
+    else say("not kept: " + (j.error || r.status));
+    await next();
+  }
+
+  async function undo() {
+    const id = last.pop();
+    if (!id) { say("nothing to undo"); return; }
+    await fetch("api/undo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pick: id }) });
+    mine = Math.max(0, mine - 1);
+    say("the last pick is undone (its pair may come again)");
+    await next();
+  }
+
+  $("bl").onclick = () => pick("left");
+  $("br").onclick = () => pick("right");
+  $("bs").onclick = () => pick("same");
+  $("bu").onclick = undo;
+  const zoom = (src) => { $("Z").src = src; $("zoom").style.display = "block"; $("zoom").scrollTop = 0; };
+  $("L").onclick = () => zoom($("L").src);
+  $("R").onclick = () => zoom($("R").src);
+  $("zoom").onclick = () => { $("zoom").style.display = "none"; };
+  $("why").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); $("why").blur(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.target === $("why") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($("zoom").style.display === "block") { if (e.key === "Escape") $("zoom").style.display = "none"; return; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); pick("left"); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); pick("right"); }
+    else if (e.key === "s" || e.key === "=") { e.preventDefault(); pick("same"); }
+    else if (e.key === "/") { e.preventDefault(); $("why").focus(); }
+    else if (e.key === "u") { e.preventDefault(); undo(); }
+  });
+  next();
+})();
+</script>
+</body>
+</html>
