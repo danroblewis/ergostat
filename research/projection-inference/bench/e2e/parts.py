@@ -427,11 +427,13 @@ def loops_of(doc: dict, says: dict | None = None) -> dict:
                 sign = -1 if mm.group(1) == "-" else +1
         lag = re.search(r"at a lag of (\d+(?:\.\d+)?)s", str(x.get("description") or ""))
         extra = (says or {}).get(n) or {}
+        dec = re.match(r"^(\S+), observed:", str(x.get("description") or ""))   # (modelling3's words on the block)
         out[n] = {"sensor": sensor, "setpoint": setpoint, "acts_on": acts,
                   "sign": sign if sign is not None else extra.get("sign"),
                   "lag_s": extra.get("lag_s") if extra.get("lag_s") is not None else
                   (float(lag.group(1)) if lag else None),
-                  "every_s": extra.get("every_s"), "decides": extra.get("decides")}
+                  "every_s": extra.get("every_s"),
+                  "decides": extra.get("decides") or (dec.group(1) if dec else None)}
     return out
 
 
@@ -451,9 +453,25 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
                 if score:
                     pairs.append((score, n, l, s == y.get("sensor"), _jac(vs, tv)))
     else:
-        import e2escore
-        for n, l in e2escore.match_loops_by_behaviour(truth, {"loops": loops}, ts).items():
-            pairs.append((1, n, l, None, None))
+        # (aws: by behaviour, e2escore's rule: the decisions' type among those that show the controller, its period
+        #  and lag agreeing; and first a controller its decisions name: k8s.watch/deployment.replica-set is the
+        #  ReplicaSet's, never the HPA's, though k8s.watch shows both)
+        for n, x in loops.items():
+            dec = str(x.get("decides") or "")
+            typ = (dec.split("/") + [""])[1]
+            flat = re.sub(r"[^a-z0-9]", "", dec.lower())
+            for l, y in tl.items():
+                if not typ or typ not in (y.get("shows") or []):
+                    continue
+                sc = 1.0
+                if re.sub(r"[^a-z0-9]", "", l.lower()) in flat:
+                    sc += 3.0
+                if y.get("every_s") and x.get("every_s"):
+                    sc += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
+                if y.get("lag_range") and x.get("lag_s"):
+                    a, b = y["lag_range"]
+                    sc += 1.0 if a * ts / 2 <= x["lag_s"] <= b * ts * 2 else 0.0
+                pairs.append((sc, n, l, None, None))
     pairs.sort(key=lambda p: -p[0])
     match, used = {}, set()
     for sc, n, l, sok, vj in pairs:
