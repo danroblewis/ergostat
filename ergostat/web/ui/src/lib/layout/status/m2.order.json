@@ -1,0 +1,23 @@
+{
+  "id": "m2.order",
+  "status": "proposed",
+  "module": "M2",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain.",
+  "proposal": "docs/solver/proposals/m2-paths.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "the m2.ttff chain (UEyes, CC BY 4.0)",
+      "eye-scanpaths.md §6 G2"
+    ],
+    "dataset": "UEyes web+desktop",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 (the m2.ttff chain; this read-out has no gate: no public data has feed edges)"
+  },
+  "gate": null,
+  "history": []
+}

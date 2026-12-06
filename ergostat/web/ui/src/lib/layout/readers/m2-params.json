@@ -1,0 +1,47 @@
+{
+ "about": "M2 eye paths: a conditional-logit gaze-transition chain over page boxes (eye-scanpaths.md 3.3; ARCHITECTURE 4.3 M2). Fitted offline on UEyes (Jiang et al., CHI 2023; CC BY 4.0, zenodo.org/record/8010312) web and desktop screenshots, 70/30 split by image, fixations mapped to XY-cut boxes; positions in px at 1 deg = 47 px, x over the page width, y over the first screen height.",
+ "dataset": "UEyes web+desktop",
+ "licence": "CC BY 4.0",
+ "fitted": "2026-12-06",
+ "n_images_train": 531,
+ "n_transitions_train": 83762,
+ "features": [
+  "log_area",
+  "dist_deg",
+  "right",
+  "down",
+  "next_read",
+  "prev_read",
+  "aligned",
+  "self",
+  "x",
+  "y"
+ ],
+ "beta": [
+  0.6004,
+  -0.1023,
+  0.0172,
+  0.0633,
+  0.6984,
+  0.3381,
+  0.2534,
+  1.2171,
+  -0.457,
+  -1.0928
+ ],
+ "start": [
+  "log_area",
+  "x",
+  "y",
+  "first_read",
+  "centre_deg"
+ ],
+ "gamma": [
+  0.775,
+  -0.9695,
+  -1.2501,
+  -0.0073,
+  -0.1205
+ ],
+ "B": 15
+}

@@ -6,6 +6,7 @@
 
 import type { Term } from "../registry";
 import { readingOrder } from "./m4-reading-order";
+import { PATHS } from "./m2-paths";
 import { M3_TERMS } from "./m3-perception";
 import { M5_TERMS } from "./m5-memory";
 import { M6_TERMS } from "./m6-motor";
@@ -13,6 +14,7 @@ import { M8_TERMS } from "./m8-contribution";
 
 export const READERS: Term[] = [
   readingOrder,
+  ...PATHS,
   ...M3_TERMS,
   ...M5_TERMS,
   ...M6_TERMS,

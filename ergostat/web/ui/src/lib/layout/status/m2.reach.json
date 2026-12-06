@@ -1,0 +1,76 @@
+{
+  "id": "m2.reach",
+  "status": "component-validated",
+  "module": "M2",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain.",
+  "proposal": "docs/solver/proposals/m2-paths.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Stark & Ellis 1981 (scanpath theory)",
+      "McFadden 1974 (conditional logit)",
+      "Kemeny & Snell 1960 (absorbing chains)",
+      "Jiang et al. CHI 2023 (UEyes)",
+      "Chakraborty et al. 2022 (WebSaliency, transfer only)",
+      "eye-scanpaths.md §3.3",
+      "ARCHITECTURE §4.3 M2"
+    ],
+    "dataset": "UEyes web+desktop",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m2-paths/bin/fit.py (conditional logit, L-BFGS, 70/30 split by image, seed m2.paths)",
+    "heldOut": {
+      "metric": "Brier score of P(AOI reached within B=15 fixations) per viewer and AOI",
+      "value": 0.17257723844023465,
+      "baseline": 0.22002886820103978,
+      "ceiling": null,
+      "baselineIs": "reading rank alone (a logistic in rank/k and log k, fitted on the same train split)",
+      "ceilingIs": "",
+      "transfer": {
+        "WebSaliency": {
+          "value": 0.16197416205933576,
+          "baseline": 0.20954233407716685,
+          "ceiling": null
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "Brier score of P(AOI reached within B=15 fixations) per viewer and AOI",
+    "n": 238,
+    "model": 0.17257723844023465,
+    "baseline": 0.22002886820103978,
+    "ceiling": null,
+    "gain": 0.04745162976080511,
+    "gain_se": 0.0034138768561500815,
+    "normalised": null,
+    "passed": true,
+    "transfer": {
+      "WebSaliency": {
+        "dataset": "WebSaliency",
+        "licence": "research only (no redistribution)",
+        "n": 367,
+        "model": 0.16197416205933576,
+        "baseline": 0.20954233407716685,
+        "ceiling": null,
+        "gain": 0.04756817201783106,
+        "gain_se": 0.003974851734912859,
+        "passed": true
+      }
+    },
+    "unit": "image",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.04745 > 2 SE (0.00341)"
+    }
+  ]
+}

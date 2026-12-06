@@ -1,0 +1,76 @@
+{
+  "id": "m2.ttff",
+  "status": "component-validated",
+  "module": "M2",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "Expected fixations before the eye first lands on a panel that answers each question, from a gaze-transition chain over the page boxes fitted on UEyes.",
+  "proposal": "docs/solver/proposals/m2-paths.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Stark & Ellis 1981 (scanpath theory)",
+      "McFadden 1974 (conditional logit)",
+      "Kemeny & Snell 1960 (absorbing chains)",
+      "Jiang et al. CHI 2023 (UEyes)",
+      "Chakraborty et al. 2022 (WebSaliency, transfer only)",
+      "eye-scanpaths.md §3.3",
+      "ARCHITECTURE §4.3 M2"
+    ],
+    "dataset": "UEyes web+desktop",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m2-paths/bin/fit.py (conditional logit, L-BFGS, 70/30 split by image, seed m2.paths)",
+    "heldOut": {
+      "metric": "Kendall tau, predicted vs observed first-visit order of AOIs (one half of the viewers)",
+      "value": 0.5175874779236075,
+      "baseline": 0.2921992995519249,
+      "ceiling": 0.6324682368107197,
+      "baselineIs": "the reading order (XY-cut rank)",
+      "ceilingIs": "split-half human (the other half of the viewers)",
+      "transfer": {
+        "WebSaliency": {
+          "value": 0.4979740210262265,
+          "baseline": 0.36914199782070006,
+          "ceiling": 0.7439302258326159
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "Kendall tau, predicted vs observed first-visit order of AOIs (one half of the viewers)",
+    "n": 233,
+    "model": 0.5175874779236075,
+    "baseline": 0.2921992995519249,
+    "ceiling": 0.6324682368107197,
+    "gain": 0.22538817837168254,
+    "gain_se": 0.02137353472716205,
+    "normalised": 0.6623824677838912,
+    "passed": true,
+    "transfer": {
+      "WebSaliency": {
+        "dataset": "WebSaliency",
+        "licence": "research only (no redistribution)",
+        "n": 356,
+        "model": 0.4979740210262265,
+        "baseline": 0.36914199782070006,
+        "ceiling": 0.7439302258326159,
+        "gain": 0.12883202320552645,
+        "gain_se": 0.01972991685638669,
+        "passed": true
+      }
+    },
+    "unit": "image",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.2254 > 2 SE (0.0214)"
+    }
+  ]
+}
