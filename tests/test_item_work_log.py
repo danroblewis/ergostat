@@ -157,6 +157,21 @@ def test_an_item_s_sessions_runs_and_cost_counted(work):
     assert other == {"sessions n": 1, "runs n": 0, "cost": pytest.approx(1.5)}
 
 
+def test_a_session_s_turn_counted_once_not_as_the_run_and_again_as_the_session(tmp_path):
+    """Pilot B (2026-12-06): an item's one $0.27 turn showed as $0.54, the run's cost and its session's total (the sum
+    of its turns, this one) both summed. A session reached through a run that carries a cost is that run's cost."""
+    p = _build(tmp_path / "w")
+    add = p.events.add
+    add("task.created", item="task/9", source="intake", at=NOW - 600, data={"title": "A PR"})
+    add("session.started", item="session/s9", source="claude", at=NOW - 500, data={"role": "dev", "task": "task/9"})
+    add("session.ran", item="session/s9", source="claude", at=NOW - 400, data={"turns": 1, "cost_usd": 0.27})
+    run = add("agent.started", item="tester", source="ergostat", at=NOW - 510, data={"trigger": "pr", "item": "task/9"})["id"]
+    add("agent.ran", item="tester", source="ergostat", causedby=run, at=NOW - 400,
+        data={"exit": 0, "seconds": 100.0, "item": "task/9", "ai": {"cost_usd": 0.27, "items": ["session/s9"]}})
+    got = ask((p, Live(p)), T + " | show sessions n, runs n, cost | as document", {"item": "task/9"})["value"]
+    assert got == {"sessions n": 1, "runs n": 1, "cost": pytest.approx(0.27)}
+
+
 def test_a_model_with_no_relations_reads_an_item_s_work_log_as_its_own_history(tmp_path):
     (tmp_path / "ergostat.yaml").write_text("name: w\nprojections:\n  task:\n    query: key.startswith('task/')\n")
     p = Project(mdl.load(tmp_path))

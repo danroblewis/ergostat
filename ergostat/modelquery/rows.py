@@ -675,10 +675,10 @@ def _use(a: Asker, n: Node) -> dict:
 
 def _cost(a: Asker, n: Node) -> float | None:
     u, x = _use(a, n), _agent(a, n)
+    if u.get("cost_usd"):                            # (what its runs cost, a resident's turns among them: pilot B,
+        return u["cost_usd"]                         #  2026-12-06, a resident's $0.27 turn was a blank beside "$0")
     if _collects(a, n):                              # (a collector has no runs: its daemon is what it does)
         return None
-    if u.get("cost_usd"):
-        return u["cost_usd"]
     return 0.0 if x.get("runs_itself") or x.get("every") or x.get("cron") else None
 
 
@@ -3551,15 +3551,21 @@ def _item_computed(a: Asker, k: str, rows: list[dict], names: list[str]) -> None
 def _work(a: Asker, rows: list[dict]) -> None:
     """``sessions n``, ``runs n`` and ``cost`` on each item's row (its first MOST_IDS): the sessions and runs related to
     it (related.work_of: the runs that took it, its own and its runs' sessions) counted, and their ``cost_usd`` summed
-    (each by its id, ``item_fields``); none for an item with neither. Read through the links the index keeps, never the
-    record."""
-    from .related import work_of
+    (each by its id, ``item_fields``); none for an item with neither. A session reached through a run whose cost is
+    counted is not summed again: its ``cost_usd`` is the total of its turns, and each turn is a run already counted
+    (pilot B, 2026-12-06: one $0.27 turn showed as $0.54). Read through the links the index keeps, never the record."""
+    from .related import follow, work_of
     for r in rows[:MOST_IDS]:
         got = work_of(a, [str(r["id"])])
         sess = [i for i, (_, via) in got.items() if via == "sessions"]
         runs = [i for i, (_, via) in got.items() if via == "runs"]
         r["sessions n"], r["runs n"] = len(sess), len(runs)
         costs = costs_of(a, sess + runs)
+        paid = [i for i in runs if i in costs]
+        if paid and sess:
+            through, _ = follow(a, [(i, RUN) for i in paid], "sessions")
+            for _, s, _ in through:
+                costs.pop(s, None)
         r["cost"] = round(sum(costs.values()), 6) if costs else None
 
 

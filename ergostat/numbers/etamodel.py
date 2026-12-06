@@ -151,6 +151,7 @@ class KindIn:
     visits: dict[str, float] = field(default_factory=dict)   # N's row for the first state
     paused: set = field(default_factory=set)       # states an item waits in, held by hand (messages: paused): no move
     lost: set = field(default_factory=set)         # finished states the kind declares a loss (``lost:``); dead is one
+    thin: int | None = None                        # the record's ended stays, when too few for any curve (< MIN_OBS)
 
 
 @dataclass
@@ -305,6 +306,8 @@ def read(p, spec, kinds: list[str], at: float, ix=None, truth: bool = False) -> 
     for kin in out.kinds.values():
         allk, goingk = pooled[kin.name]
         km_kind = KM(allk, goingk) if len(allk) >= MIN_OBS else None
+        if km_kind is None and len(every[0]) < MIN_OBS:  # (the whole record too thin: a forecast would be made up;
+            kin.thin = len(every[0])                     #  pilot B, 2026-12-06: "done in about 1 minute" from 3 stays)
         for s in kin.states:
             if s not in kin.km:
                 kin.km[s], kin.said[s] = (km_kind, "kind") if km_kind else (km_all, "all")
@@ -352,6 +355,10 @@ def _unscheduled(out: Inputs) -> None:
             if not x.unscheduled and p:
                 x.unscheduled = said[x.id] = f"waits on {p}, which {said[p]}"
                 more = True
+    for x in out.items.values():                        # (the record too thin for any curve, said last: a more
+        k = out.kinds[x.kind]                           #  particular reason above is the truer one)
+        if not x.unscheduled and k.thin is not None:
+            x.unscheduled = f"has too few stays on the record to forecast ({k.thin} ended, {MIN_OBS} needed)"
 
 
 def gated_off(p, spec, at: float) -> dict[str, str]:

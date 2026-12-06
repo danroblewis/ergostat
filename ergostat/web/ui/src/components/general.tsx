@@ -550,6 +550,12 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   );
   const summed = group?.totals === true ? cols.filter((c) => rows.some((r) => typeof r[c.name] === "number")).map((c) => c.name)
     : Array.isArray(group?.totals) ? group!.totals : [];
+  // a group's total: its rows' numbers summed; none when no row has one (a group of blocks that cost nothing known
+  // is blank, never "$0": pilot B, 2026-12-06)
+  const total = (rs: Row[], name: string) => {
+    const ns = rs.map((r) => r[name]).filter((v) => typeof v === "number" && Number.isFinite(v)) as number[];
+    return ns.length ? ns.reduce((a, v) => a + v, 0) : null;
+  };
   const firstTotal = cols.findIndex((c) => summed.includes(c.name));
   const span = summed.length && firstTotal >= 0 ? Math.max(1, firstTotal) : cols.length;
   const groups = (rs: Row[], level: number, path: string): ReactNode[] => {
@@ -569,7 +575,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
           </th>
           {cols.slice(span).map((c) => (
             <td key={c.name} className={num(c) || summed.includes(c.name) ? "num" : undefined} data-total={summed.includes(c.name) ? c.name : undefined}>
-              {summed.includes(c.name) ? <Cell v={inside.reduce((a, r) => a + (Number(r[c.name]) || 0), 0)} c={c.format === "bar" ? { ...c, format: "number" } : c}
+              {summed.includes(c.name) ? <Cell v={total(inside, c.name)} c={c.format === "bar" ? { ...c, format: "number" } : c}
                 most={most[c.name]} row={{}} ctx={cx} /> : null}
             </td>
           ))}

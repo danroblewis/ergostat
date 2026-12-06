@@ -336,6 +336,11 @@ blocks:
 expected: the collector `find-requests` "moves flow.arriving on its own schedule; nothing commands it".
 That is right: arrivals are the outside world's doing, so the collector is an open loop on purpose.
 
+`'...': data` merges each event's data into the item, so a field one state sets stays after the item moves on. A
+field that belongs to one state (a failing check's name and log while CI is red, a reviewer's open thread) is taken
+out by the event that leaves it: `pr-green: {when: type == 'pr.checks_green', '...': data, state: set('review-wait'),
+check: unset(), log: unset()}`. Else a merged PR's page still shows the last failing check (pilot B, 2026-12-06).
+
 This draws as one chain in the Dynamics view (new → researching → awaiting → rolling-out, in from
 outside, out to done and rejected), and in the Blocks view as loops that act on that chain. A full,
 real workflow built this way is `examples/ticket-factory/` (Jira, GitHub, CI, review), with its README.

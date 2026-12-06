@@ -139,6 +139,16 @@ def taken(ctx, it, info) -> dict:
                         since=it.entered, who=b.name)
         if it.state in info["working"] and it.state not in info["queue"]:
             onward = _onward(kind, it.state)
+            by = _recorder(ctx, onward)
+            if by is not None:                   # (a block records what happens to it outside: wait for that
+                return root("work", it.id, f"in {it.state}, waiting outside ergostat: no block takes it from there"
+                            f"{_waits_none(ctx, it)}; {by} records what happens to it outside, and it moves on when "
+                            f"{by} records one of these: {', '.join(onward) or 'none declared'}",
+                            f"{by} (it records what happens outside)", "record its next event when it happens; "
+                            "nothing to do here until a goal's stall rule says it has waited too long", None,
+                            [ev(moved, item_link(it.id), at=it.entered),
+                             ev(f"{by} recorded its latest event, {it.latest or 'its move'}", _blink(by))],
+                            since=it.entered)    #  block, never record its event by hand)
             return root("work", it.id, f"in progress in {it.state}, outside ergostat: no block takes it from there"
                         f"{_waits_none(ctx, it)}, and it moves on when one of these is recorded: "
                         f"{', '.join(onward) or 'none declared'}", "whoever records "
@@ -157,6 +167,24 @@ def taken(ctx, it, info) -> dict:
                 "gate, full pool, refusal or failing run is recorded for it", "the engine",
                 "look at the engine's log if it is not taken within a minute", "ergostat lease",
                 [ev(f"{b.name}: takes it, room now", _blink(b.name)) for b in bs], since=it.entered)
+
+
+def _recorder(ctx, onward: list[str]) -> str | None:
+    """The block of the model that records the events that move an item on from where it waits (the source of the
+    newest of them on the record), when a block does: a collector sensing the world outside, whose next event is what
+    the item waits for. Pilot B (2026-12-06): a PR waiting on its reviewer was said as "Next: whoever records
+    pr.pushed", with the command to record it by hand, i.e. to fake it."""
+    if not onward:
+        return None
+    key = ("recorder", tuple(onward))
+    if ctx.memo is not None and key in ctx.memo:
+        return ctx.memo[key]
+    got = ctx.p.events.query(n=1, type=",".join(onward))
+    src = got[-1].get("source") if got else None
+    by = src if isinstance(src, str) and src in (ctx.spec.blocks or {}) else None
+    if ctx.memo is not None:
+        ctx.memo[key] = by
+    return by
 
 
 def _onward(kind, state: str) -> list[str]:

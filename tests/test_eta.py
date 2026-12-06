@@ -81,6 +81,17 @@ def inputs(n=20, pool=2, durs=(600.0,), fail=0.0, at=T0, review=None, shared=())
     return Inputs(at, {"t": k}, [b], items)
 
 
+def test_a_record_too_thin_for_any_curve_forecasts_nothing():
+    """Pilot B (2026-12-06): "expected done in about 1 minute (from 3 stays)" for a PR whose next step was a 25-hour
+    review. With fewer than MIN_OBS ended stays on the whole record, its items are not scheduled, and say why."""
+    inp = inputs(n=2)
+    inp.kinds["t"].thin = 3
+    _unscheduled(inp)
+    assert {x.unscheduled for x in inp.items.values()} == {"has too few stays on the record to forecast (3 ended, 5 needed)"}
+    g = eta.simulate(inp, runs=5)
+    assert all(g["items"][i]["unscheduled"] and g["items"][i]["p50"] is None for i in inp.items)
+
+
 def test_capacity_is_never_exceeded():
     inp = inputs(n=30, pool=3, durs=(300.0, 600.0, 900.0), fail=0.2)
     run = eta._Run(inp, eta.Flags(), random.Random(5), {}, {}, True)
