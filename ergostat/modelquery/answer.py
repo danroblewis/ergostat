@@ -3017,8 +3017,13 @@ def answer(live, p, text_: str, values: dict, since: float, until: float, points
             st.sel.focus_of = None                   # (one row: one part, as goal X | as document always said)
     if bare in (True, "plan") and st.rows is None and (last is None or last.name != "as"):
         if bare == "plan":
-            return slice_plan(text_, st, t0)
+            return slice_plan(text_, st, t0, values)
         return slice_view(live, p, text_, st, values, since, until, points, deadline, past, t0)
+    if bare == "plan" and st.rows is not None and (last is None or last.name != "as"):
+        offered = offered_questions(a, text_, values)  # (a perspective's rows: its own questions, no slice's sections)
+        if offered["kind"] in ("since", "progress", "forecast", "focus"):
+            return {"shape": "rows", "plan": True, "sections": [], "absent": [], **offered,
+                    "took_ms": round((time.monotonic() - t0) * 1000, 1)}
     bounded = bare in SECTIONS or bare == "member"
     shape, at = _shape(q, st)
     folded: list[str] = []
@@ -3313,8 +3318,19 @@ def _empty(x: dict) -> str | None:
     return None
 
 
-def slice_plan(text_: str, st: State, t0: float) -> dict:
+def offered_questions(a, text_: str, values: dict) -> dict:
+    """The questions the base query's kind offers (candidates.py), each the analyser accepts."""
+    from .candidates import candidates
+    from .complete import problem
+    model = a.model
+    return candidates(model, text_, slice_said(a.spec, "$slice", values) if "$slice" in text_ else None,
+                      ok=lambda t: problem(model, t) is None)
+
+
+def slice_plan(text_: str, st: State, t0: float, values: dict | None = None) -> dict:
     got = _plan(st, text_)
+    if values is not None:
+        got = {**got, **offered_questions(st.a, text_, values)}
     return {"shape": "slice", "plan": True, **got, "parts": len(st.sel.parts),
             "of_parts": len(start_parts(st.g, st.a.spec, st.sel.start, st.sel.top, stuck_of(st.a))),
             "took_ms": round((time.monotonic() - t0) * 1000, 1)}

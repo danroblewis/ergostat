@@ -390,7 +390,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const terms = opts.terms ?? TERMS;
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
-  const heads = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
+  const heads0 = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
   const totalImportance = page.panels.reduce((a, p) => a + (p.silent ? 0 : p.importance), 0) || 1;
   const options = optionsOf(page);
   const writable = new Set(options.keys());
@@ -403,7 +403,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // (a candidate added and folded is in "More on this page", one gesture away: not on the page's grid)
   const isShown = (p: PanelFacts, pr: Presence = presence) => (p.origin === "candidate" ? pr.added.has(p.id) && !pr.folded.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
   let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
-  const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; };
+  // (the page's head: the first of the heads on the page; a candidate head not on it yet asks nothing of the order)
+  let heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h)));
+  const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h))); };
   /** A link as this presence allows it: its writer shown, its readers those shown (none left: no link). */
   const fitLinks = (ls: Link[]): Link[] => ls.flatMap((l) => {
     if (!shown.panels.some((p) => p.id === l.writer)) return [];

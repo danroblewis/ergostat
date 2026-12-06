@@ -2,7 +2,7 @@
  "about": "Today's pages (current): ergostat's built-in default dashboards, the set every other design falls back to for a page it leaves out. Configuration only: each panel a query (a model query, SQL or a preset) or a panel kind of its own, with its options, as a dashboard under dashboards: would declare it.",
  "pages": {
   "overview": {
-   "title": "Overview", "base": "$slice",
+   "title": "Overview", "base": "$slice", "purpose": "now",
    "panels": [
     {
      "kind": "document",
@@ -549,7 +549,7 @@
    ]
   },
   "diagrams": {
-   "title": "Diagrams", "base": "$slice",
+   "title": "Diagrams", "base": "$slice", "purpose": "structure",
    "panels": [
     {
      "kind": "diagram",
