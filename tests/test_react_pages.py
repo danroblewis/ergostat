@@ -949,3 +949,24 @@ def test_each_perspective_draws_its_dashboard(browser, site, page, panel):
         assert pg.locator("select").filter(has_text="last look").count() >= 1
     assert settled(pg) == []
     pg.close()
+
+
+@pytest.mark.parametrize("path", ["/", "/query"])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_page_resized_through_widths_draws_with_no_page_error(browser, site, path, scheme):
+    """The solver lays a page out again as its width changes, with explain's margin notes on (the owner, 2026-12-06:
+    a resize read a panel's note for a panel the new layout no longer had). Through desktop, tablet and phone widths
+    and back, in light and dark, the page draws with no page error."""
+    pg = browser.new_page(viewport={"width": 1400, "height": 900})
+    pg.add_init_script("localStorage.setItem('ergostat.layout', 'solve'); localStorage.setItem('ergostat.explain', 'on')")
+    pg.errs = []
+    pg.on("pageerror", lambda e: pg.errs.append(f"page error: {e}"))
+    pg.emulate_media(color_scheme=scheme)
+    pg.goto(site + path, wait_until="load")
+    pg.locator("#main").first.wait_for(timeout=WAIT)
+    settled(pg, 1500)
+    for w in (1280, 1024, 768, 600, 390, 320, 900, 1400):
+        pg.set_viewport_size({"width": w, "height": 900})
+        pg.wait_for_timeout(300)
+    assert settled(pg) == []
+    pg.close()

@@ -17,7 +17,10 @@ type Box = { id: string; top: number; left: number; width: number; height: numbe
 const PANEL = (id: string) => `article[data-panel="${CSS.escape(id)}"]`;
 
 export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace; root: RefObject<HTMLElement | null>; find?: (id: string) => string }) {
-  const [boxes, setBoxes] = useState<Box[]>([]);
+  // (the boxes are measured for one trace: a new trace (the page solved again, say on a resize) may have other panels,
+  // so boxes measured for an older one are not drawn; the layout effect measures the new trace's before paint)
+  const [measured, setMeasured] = useState<{ trace: SolveTrace | null; boxes: Box[] }>({ trace: null, boxes: [] });
+  const boxes = measured.trace === trace ? measured.boxes : [];
   const [tick, setTick] = useState(0);
   // (`ergostat.explain` = "drawer" opens the page-level explanation at once: for screenshots)
   const [open, setOpen] = useState(() => explainMode() === "drawer");
@@ -40,7 +43,7 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
       const r = a.getBoundingClientRect();
       out.push({ id, top: r.top - at.top, left: r.left - at.left, width: r.width, height: r.height });
     }
-    setBoxes(out);
+    setMeasured({ trace, boxes: out });
   }, [trace, tick, root]); // eslint-disable-line react-hooks/exhaustive-deps
   // (drawn inside the page's own box, which holds it in place as the page scrolls; room made above each row for the notes)
   const [host, setHost] = useState<HTMLElement | null>(null);
