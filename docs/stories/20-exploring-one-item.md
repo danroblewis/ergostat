@@ -6,6 +6,12 @@ of as a parent query with its panels as dependent queries in a tree, some intera
 range, which items are included), some the panel alone or a parent panel; a design panel is working that out, and the
 brush's semantics come from it.
 
+On main since 2026-12-06 (merged with the page solver, at the owner's word "just merge it"): the design panel's
+round 3, the item page's *Explore it* row (a life strip whose drag sets `$from`/`$to`, the parts it went through, what
+changed, the record, what it touched) in place of story 5's timeline and events over time, the spans `height` option
+and the three check rules (one writer per name, readers below writers, no panel reads its own name): **a prototype
+ahead of approval; the owner decides.**
+
 Tests: tests/test_item_explore.py
 
 **Who:** the owner, at work, thinking about one item (a ticket, an instance, a run) and how it changed.

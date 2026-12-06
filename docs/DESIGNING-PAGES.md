@@ -260,7 +260,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   each series' total (events per source from `... | events | as series`).
 - **`spans`**: `lane` (a column, or `{column, link: true}`: a lane's name a link to its item), `label`, `start`,
   `end` (null: still open), `lanes` (their order, each drawn even with no span), `still_open` (outline, dashed),
-  `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`.
+  `now`, `label_at` (inside, after, auto, hover), `emphasis`, `range` (window, spans), `hover`, `empty`, `height`
+  (pixels; under 80 a strip: one row of ticks, its axis named at its ends; story 20, a prototype ahead of approval, the
+  owner decides).
 - **`graph`** (`as graph`, as `all | projection $projection | moves | as graph` answers): `layout` (right, down),
   `node` (`{label, value, finished, faded}`: each a field; `lines`: a box's lines of words under its name, each a
   template over the node's fields), `edge` (`{label}`: a field; `text`: its words, a line each, templates over its

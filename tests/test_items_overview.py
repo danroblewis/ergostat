@@ -43,15 +43,18 @@ def factory(tmp_path_factory):
     mp.undo()
 
 
-def segment_reads(monkeypatch) -> list:
-    """Each read of the event log's sealed segments, the head's events and the item-by-item reads, counted."""
+def segment_reads(monkeypatch, under=None) -> list:
+    """Each read of the event log's sealed segments, the head's events and the item-by-item reads, counted: of the
+    record under ``under`` alone, when given (a thread an earlier test on this worker left reading its own record is
+    not this record's read: seen once in a parallel run, '_scan' of another test's record)."""
     from ergostat import segments
     seen: list = []
     for name in ("_rows", "_scan", "counted", "items", "times"):
         was = getattr(segments.Segments, name)
 
         def spy(self, *a, _was=was, _name=name, **kw):
-            seen.append(_name)
+            if under is None or str(self.dir).startswith(str(under)):
+                seen.append(_name)
             return _was(self, *a, **kw)
         monkeypatch.setattr(segments.Segments, name, spy)
     return seen
@@ -64,7 +67,7 @@ def test_the_overview_answers_the_factorys_record_in_under_200ms_with_no_event_l
     p = factory
     week = 7 * 86400
     overview(p, time.time(), week)                                  # the index made (once per record), as any answer's
-    seen = segment_reads(monkeypatch)
+    seen = segment_reads(monkeypatch, p.dir)
     took = []
     for _ in range(3):
         t0 = time.perf_counter()

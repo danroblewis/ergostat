@@ -200,15 +200,16 @@ def test_a_bad_on_delay_is_refused(tmp_path):
 
 
 def test_the_item_page_is_story_5_s_mockup_as_configuration():
-    """Every design draws current's item page: its boxes in the mockup's order, each a model query."""
+    """Every design draws current's item page: its boxes in the mockup's order, each a model query. Story 20's design
+    round 3 (the Explore it row, a prototype ahead of approval) put its life strip, the parts it went through and what
+    changed after the summary, in place of story 5's timeline and events over time; the stuck goal's chart is kept."""
     page = json.loads((Path(__file__).parents[1] / "ergostat/web/ui/src/lib/designs/current.json").read_text())["pages"]["item"]
     every = [y for x in page["panels"] for y in (x["panels"] if "row" in x else [x])]   # (story 7: its parts as rows)
     ids = [x.get("id") for x in every]
-    assert ids[:12] == ["page-query", "head", "what", "stands-out", "summary", "where", "next", "why", "fields", "lineage", "writers",
-                        "stuck-goals"]
-    assert ids.index("goal") < ids.index("timeline") < ids.index("events-over-time") < ids.index("work-log")
+    assert ids[:17] == ["page-query", "head", "what", "stands-out", "summary", "life-strip", "through", "changed", "record",
+                        "touched", "where", "next", "why", "fields", "lineage", "writers", "stuck-goals"]
+    assert ids.index("goal") < ids.index("work-log")
     by = {x.get("id"): x for x in every}
-    assert by["timeline"]["draw"]["emphasis"] == "bad" and "with relations | spans" in by["timeline"]["query"]["model"]
+    assert by["life-strip"]["draw"]["range"] == "spans" and "| changes | as spans" in by["life-strip"]["query"]["model"]
     assert by["goal"]["draw"]["marks"] == {"query": ["moves", "bad"], "label": ["alarm", "state"], "emphasis": "bad"}
-    assert by["goal"]["draw"]["range"] == {"query": "life"} and by["timeline"]["draw"]["range"] == "spans"
-    assert all(x.get("axis") == "share" for x in (by["timeline"], by["goal"], by["events-over-time"]))
+    assert by["goal"]["draw"]["range"] == {"query": "life"}

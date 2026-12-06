@@ -19,6 +19,7 @@ def board(tmp_path, body: str) -> list[str]:
 GOOD = """\
     variables:
       source: {values: none, default: none}
+      lane: {values: none, default: none}
     panels:
       - panel: time-chart
         title: Levels
@@ -53,7 +54,7 @@ GOOD = """\
         draw: {lane: {column: lane, link: true}, lanes: [a, b], still_open: outline, now: true, label_at: auto,
                emphasis: this, range: window}
         axis: share
-        on: {click: {set: source, from: lane}}
+        on: {click: {set: lane, from: lane}}
 """
 
 
