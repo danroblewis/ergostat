@@ -10,7 +10,7 @@
    (m2-params.json: dataset, date, numbers). From the chain, by absorbing-chain algebra (Kemeny & Snell 1960):
    - m2.ttff (F): per question, the expected fixations before the eye first lands on one of its answering panels,
      counted within the glance budget, E[min(T, B)] (the quantity the card checked calibrated: 11.5 predicted, 11.5
-     observed on UEyes), with those panels absorbing; t = (I − Q)⁻¹·1 untruncated is `ttff` (the gate's order);
+     observed on UEyes), with those panels absorbing; the gate's order statistic was this truncated form; t = (I − Q)⁻¹·1 untruncated is `ttff`;
    - m2.reach (E): per question, 1 − P(one of them is reached within the glance budget B = 15 fixations): the start
      vector propagated B − 1 steps through Q;
    - m2.order (E): per question, the chance the eye reaches one of its answering panels before the filter that narrows
