@@ -427,3 +427,9 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 /* feedforward: the panels a gesture here will change, a hairline in the accent; the trace: the panel that chose a value */
 article.panel.panel-will-change { outline: 1px solid var(--accent); outline-offset: 2px; }
 article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 2px; }
+/* the solver's page (a prototype, lib/layout): each panel its span of the 12 columns as the solver chose, at every
+   width of its band (no media query moves it); the gaps the solver chose */
+.panel-c3 { grid-column: span 3; } .panel-c4 { grid-column: span 4; } .panel-c6 { grid-column: span 6; }
+.panel-c8 { grid-column: span 8; } .panel-c9 { grid-column: span 9; } .panel-c12 { grid-column: span 12; }
+.dash-solved .panel-grid { gap: var(--solved-row-gap) var(--solved-col-gap); }
+.dash-solved .dash-sections { gap: var(--solved-group-gap); }

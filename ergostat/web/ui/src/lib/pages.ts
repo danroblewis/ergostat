@@ -17,7 +17,7 @@ export type PageName = "overview" | "diagrams" | "goals" | "agents" | "inbox" | 
 export type Perspective = "progress" | "since" | "forecast" | "focus";
 
 /** A page's default dashboard: its title, its panels, and its variables. */
-export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables; scope?: Record<string, string> };
+export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables; scope?: Record<string, string>; layout?: string };
 
 /** The built-in projections whose list pages are the Goals and Agents pages. */
 export const GOAL = "ergostat.goal";

@@ -19,7 +19,7 @@ ROW_KEYS = {"row", "repeat", "collapsed", "panels"}   # a row of its panels: its
 #                                                  columns), drawn once, or once per row of a query or value of a
 #                                                  variable; folded until opened (collapsed); rows don't nest
 SIZES = ("s", "m", "l", "full", "s-tall", "m-tall", "l-tall", "full-tall")
-DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables"}   # system: the system it is
+DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables", "layout"}   # system: the system it is
 #                                                  the dashboard of, over its file's defaults: (named SYSTEM.NAME)
 # the server's own first parts of a path: nothing of the model's is drawn at them (every other path is the page's)
 RESERVED = ("api", "static")

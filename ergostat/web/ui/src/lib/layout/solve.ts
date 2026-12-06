@@ -1,0 +1,748 @@
+/* The page-layout solver (a prototype, the owner's correction of 2026-12-05). Given an unordered set of panels (each a
+   query and a component, with what its answer looked like at load), the page's width and the last layout this viewer
+   saw there, it searches for a layout description (description.ts): the panels' order and rows, each one's span (so
+   its form: contract.ts), the gaps, and the query hierarchy (which panel's selection narrows which panels). Nothing is
+   created: every panel can act as a filter for the page's query, and a candidate uses that or not. Hard rules are never
+   broken (one writer per name, no panel reads its own, writers before readers, every form legible at its width, the
+   textbook grid); the reader-model terms (terms.ts) score each candidate in demerits.
+
+   The search is anytime: a greedy candidate at once, then better ones, the best so far returned at the deadline or as
+   soon as one is under every term's threshold (satisficing). For a small page an exhaustive search over the order and
+   the hierarchy runs beside it, step for step (raced); if it finishes first its answer is the best of its space.
+   Deterministic while the evaluation budget, not the deadline, ends the search (ties: the YAML's order, then the id). */
+
+import { modelOf, type Fit, type Form, type Role } from "./contract";
+import { linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
+import { evaluate, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
+
+export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
+export { linkKey };
+
+export interface Layout extends LayoutDescription {
+  terms: TermValues;
+  said: Record<string, string[]>;
+  total: number;
+  satisfied: boolean;
+  search: { evaluated: number; ms: number; winner: "anytime" | "exact"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "deadline" | "budget" | "converged" };
+  log: string[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// bands and the grid
+
+/** The band a width is in, with hysteresis: within 30 px of a boundary, the band it had is kept. */
+export function bandOf(width: number, had?: Band | null): Band {
+  const H = 30;
+  const raw: Band = width >= 1170 ? "wide" : width >= 640 ? "medium" : "narrow";
+  if (!had || had === raw) return raw;
+  if (had === "wide" && width >= 1170 - H) return "wide";
+  if (had === "medium" && width < 1170 + H && width >= 640 - H) return "medium";
+  if (had === "narrow" && width < 640 + H) return "narrow";
+  return raw;
+}
+
+/** A band's narrowest width: a layout chosen for a band holds at every width in it, so it is judged there. */
+const BAND_MIN: Record<Band, number> = { wide: 1150, medium: 610, narrow: 320 };
+const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
+const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
+const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 40 }, medium: { column: 16, row: 12, group: 32 }, narrow: { column: 0, row: 12, group: 28 } };
+
+const COMBOS = new Map<string, number[][]>();
+function combos(k: number, band: Band): number[][] {
+  const memo = COMBOS.get(`${k}${band}`);
+  if (memo) return memo;
+  const out: number[][] = [];
+  COMBOS.set(`${k}${band}`, out);
+  const go = (left: number, acc: number[]) => {
+    if (acc.length === k) { if (left === 0) out.push(acc); return; }
+    for (const x of SPANS[band]) if (x <= left) go(left - x, [...acc, x]);
+  };
+  go(12, []);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the query hierarchy
+
+const NAME_OF: Record<string, string> = { time: "from,to", part: "part", field: "field", system: "insystem", goal: "goalname",
+  projection: "projectionname", block: "blockname", item: "itemid" };
+
+/** The names a dimension's selection is written to (never a word the page owns: system, goal, item ...). */
+export function namesOf(dim: string): string[] {
+  return (NAME_OF[dim] ?? `pick_${dim.replace(/@.*$/, "").replace(/[^A-Za-z0-9_]/g, "_")}`).split(",");
+}
+
+/** The step that narrows a reader by a link's names. */
+export function stepFor(a: Accept, names: string[]): string {
+  if (a.at === "time") return `between $${names[0]} and $${names[1]}`;
+  if (a.at === "parts") return `where ${a.columns[0]} = $${names[0]}`;
+  const t = a.columns.map((c) => `${/[^A-Za-z0-9_]/.test(c) ? `'${c}'` : c} = $${names[0]}`);
+  return `where ${t.length > 1 ? `(${t.join(" or ")})` : t[0]}`;
+}
+
+interface Option { dim: string; link: Link }
+
+/** Every link a candidate may use: for each dimension two or more panels split on, each panel that can write it,
+ *  reaching its row's panels or the page's, read by every panel that can be narrowed by it (never by itself; never
+ *  written by a repeated row's panel, each copy of which would write it). */
+function optionsOf(page: Page): Map<string, Option[]> {
+  const by = new Map<string, Option[]>();
+  const ps = page.panels.filter((p) => !p.silent);
+  const shared = (dim: string) => ps.filter((p) => p.splits.some((s) => s.dim === dim)).length >= 2;
+  for (const w of ps) {
+    if (w.repeated) continue;
+    for (const e of w.emits) {
+      if (!shared(e.dim)) continue;
+      const can = ps.filter((r) => r.id !== w.id && r.accepts.some((a) => a.dim === e.dim));
+      for (const reach of (w.group ? ["group", "page"] : ["page"]) as ("group" | "page")[]) {
+        const readers = can.filter((r) => reach === "page" || r.group === w.group).map((r) => r.id);
+        if (!readers.length) continue;
+        if (reach === "page" && w.group && readers.length === can.filter((r) => r.group === w.group).length) continue;
+        const names = namesOf(e.dim);
+        const steps: Link["steps"] = {};
+        for (const r of readers) {
+          const a = page.panels.find((p) => p.id === r)!.accepts.find((x) => x.dim === e.dim)!;
+          steps[r] = { at: a.at, text: stepFor(a, names) };
+        }
+        const list = by.get(e.dim) || [];
+        list.push({ dim: e.dim, link: { dim: e.dim, names, writer: w.id, gesture: e.gesture, column: e.column, readers, reach, steps } });
+        by.set(e.dim, list);
+      }
+    }
+  }
+  return by;
+}
+
+/** A hierarchy's hard rules: one writer per name (one link a dimension, by construction), a panel writes at most one
+ *  click's name, no cycle (checked by the order). */
+const hierarchyOk = (links: Link[]) => {
+  const clicks = links.filter((l) => l.gesture === "click").map((l) => l.writer);
+  return new Set(clicks).size === clicks.length;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// order
+
+interface Unit { key: string; ids: string[]; yaml: number; folded: boolean }
+
+function unitsOf(page: Page): Unit[] {
+  const out = new Map<string, Unit>();
+  for (const p of page.panels) {
+    const key = p.group ?? `panel:${p.id}`;
+    const u = out.get(key) || { key, ids: [], yaml: p.yaml, folded: p.folded };
+    u.ids.push(p.id);
+    u.yaml = Math.min(u.yaml, p.yaml);
+    out.set(key, u);
+  }
+  return [...out.values()];
+}
+
+function importanceIn(page: Page, links: Link[]): Map<string, number> {
+  const m = new Map(page.panels.map((p) => [p.id, p.silent ? 0 : p.importance]));
+  for (const l of links) m.set(l.writer, Math.max(m.get(l.writer)!, Math.max(...l.readers.map((r) => m.get(r)!)) + 0.1));
+  return m;
+}
+
+/** The greedy order: units by their panels' summed importance over the first two (a writer's unit before its readers'),
+ *  each unit's panels by importance, a writer before its readers; ties by the YAML's order. A silent panel last. */
+function firstOrder(page: Page, links: Link[]): string[][] {
+  const imp = importanceIn(page, links);
+  const top2 = (ids: string[]) => ids.map((i) => imp.get(i)!).sort((a, b) => b - a).slice(0, 2).reduce((a, b) => a + b, 0) / 2;
+  const units = unitsOf(page).map((u) => ({ ...u, importance: u.folded ? 0.1 : top2(u.ids) }));
+  const unitOf = new Map<string, string>();
+  units.forEach((u) => u.ids.forEach((i) => unitOf.set(i, u.key)));
+  const before = (a: string, b: string) => a !== b && links.some((l) => unitOf.get(l.writer) === a && l.readers.some((r) => unitOf.get(r) === b));
+  const yamlOf = new Map(page.panels.map((p) => [p.id, p.yaml]));
+  const rank = <T extends { key: string; importance: number; yaml: number }>(xs: T[], must: (a: string, b: string) => boolean): T[] => {
+    const left = [...xs];
+    const out: T[] = [];
+    while (left.length) {
+      const free = left.filter((x) => !left.some((y) => y !== x && must(y.key, x.key)));
+      const pick = (free.length ? free : left).sort((a, b) => b.importance - a.importance || a.yaml - b.yaml || (a.key < b.key ? -1 : 1))[0];
+      out.push(pick);
+      left.splice(left.indexOf(pick), 1);
+    }
+    return out;
+  };
+  const silent = new Set(page.panels.filter((p) => p.silent).map((p) => p.id));
+  const writes = (a: string, b: string) => links.some((l) => l.writer === a && l.readers.includes(b));
+  const headFirst = (a: string, b: string) => before(a, b) || (a !== b && units.find((u) => u.key === a)!.ids.some((i) => page.panels.find((p) => p.id === i)!.head));
+  return rank(units, headFirst).map((u) => rank(u.ids.map((i) => ({ key: i, importance: silent.has(i) ? -1 : imp.get(i)!, yaml: yamlOf.get(i)! })), writes).map((x) => x.key));
+}
+
+/** The greedy order with each link's readers gathered: the units holding only readers of one writer moved to just
+ *  after the writer's unit (their order kept), and inside the writer's unit its readers just after it. */
+function gathered(units: string[][], links: Link[]): string[][] {
+  let us = units.map((u) => [...u]);
+  for (const l of links) {
+    const wi = us.findIndex((u) => u.includes(l.writer));
+    const inner = us[wi];
+    const rs = inner.filter((i) => l.readers.includes(i));
+    if (rs.length) { const rest = inner.filter((i) => !rs.includes(i)); const at = rest.indexOf(l.writer) + 1; us[wi] = [...rest.slice(0, at), ...rs, ...rest.slice(at)]; }
+    const moving = us.filter((u, k) => k > wi && u.every((i) => l.readers.includes(i)));
+    if (!moving.length) continue;
+    const others = us.filter((u) => !moving.includes(u));
+    const at = others.indexOf(us[wi]) + 1;
+    us = [...others.slice(0, at), ...moving, ...others.slice(at)];
+  }
+  return us;
+}
+
+/** Writers before their readers in reading order (row, then column: earlier in the order). The hard rule. */
+function legal(order: string[], links: Link[], heads?: Set<string>): boolean {
+  if (heads && heads.size && !heads.has(order[0])) return false;
+  const at = new Map(order.map((id, i) => [id, i]));
+  return links.every((l) => l.readers.every((r) => at.get(l.writer)! < at.get(r)!));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// rows: Knuth-Plass over a fixed order, a beam of the best partial pages scored by the row-wise terms
+
+interface Partial { at: number; rows: RowPlacement[]; placed: Placed[]; y: number; cost: number }
+
+class Rows {
+  private forms = new Map<string, Form | null>();
+  constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[]) {}
+
+  /** The form a panel takes at a span with a role: the legible one hiding least, then the shortest. */
+  formOf(p: PanelFacts, span: number, role: Role): Form | null {
+    const k = `${p.id}|${span * 4 + (role.writesRange ? 2 : 0) + (role.writesClick ? 1 : 0)}`;
+    if (this.forms.has(k)) return this.forms.get(k)!;
+    const W = BAND_MIN[this.band], g = GAPS[this.band];
+    const px = Math.floor((span / 12) * (W + g.column) - g.column);
+    const fs = modelOf(p.kind).forms(px, p, role).filter((f) => px >= f.minWidth);
+    const f = fs.sort((a, b) => a.hidden - b.hidden || a.height - b.height)[0] ?? null;
+    this.forms.set(k, f);
+    return f;
+  }
+
+  private units = new Map<string, Partial>();
+
+  /** The page's rows: each unit laid out on its own (a row never crosses from one unit to the next), the units one
+   *  after another; a unit's layout kept for its panels' order, their roles, where it starts and how many came before. */
+  lay(units: string[][], links: Link[], ctx: TermContext): Partial[] {
+    const roles = new Map<string, Role>();
+    for (const l of links) { const r = roles.get(l.writer) || { writesRange: false, writesClick: false }; if (l.dim === "time") r.writesRange = true; else r.writesClick = true; roles.set(l.writer, r); }
+    const g = GAPS[this.band];
+    let s: Partial = { at: 0, rows: [], placed: [], y: 0, cost: 0 };
+    // (panels in no titled row, one after another, share a grid as the page draws them: one run for the row breaker)
+    const runs: string[][] = [];
+    let topRun = false;
+    for (const u of units) {
+      const top = this.byId.get(u[0])!.group == null;
+      if (top && topRun) runs[runs.length - 1].push(...u); else runs.push([...u]);
+      topRun = top;
+    }
+    for (const u of runs) {
+      const gapAbove = s.rows.length ? g.group : 0;
+      const y0 = s.y + gapAbove;
+      const roleKey = u.map((i) => { const r = roles.get(i); return r ? `${r.writesRange ? 1 : 0}${r.writesClick ? 1 : 0}` : "00"; }).join("");
+      const imp = u.map((i) => (ctx.importance.get(i) ?? 0).toFixed(2)).join(",");
+      const key = `${u.join(",")}|${roleKey}|${imp}|${Math.round(y0 / 40)}|${y0 >= ctx.page.fold ? 1 : 0}`;  // (the row terms read y, not the rank)
+      let got = this.units.get(key);
+      if (!got) { got = this.unit(u, roles, ctx, s.placed.length, y0, s.rows.length ? g.group : 0); this.units.set(key, got); }
+      const shift = s.rows.length;
+      s = {
+        at: s.at + u.length,
+        rows: [...s.rows, ...got.rows.map((r) => ({ ...r }))],
+        placed: [...s.placed, ...got.placed.map((p) => ({ ...p, row: p.row + shift }))],
+        y: got.y, cost: s.cost + got.cost,
+      };
+    }
+    return [s];
+  }
+
+  /** One unit's rows: Knuth-Plass over its fixed order, a beam of the best partial rows. */
+  private unit(flat: string[], roles: Map<string, Role>, ctx: TermContext, rank0: number, y0: number, firstGap: number): Partial {
+    const { band, byId } = this;
+    const g = GAPS[band];
+    const W = BAND_MIN[band];
+    const none: Role = { writesRange: false, writesClick: false };
+    const rowTerms = this.terms.filter((t) => t.row);
+    const BEAM = 5;
+    // (each partial page a node pointing at the one before it: no copying of rows while the beam grows)
+    type Node = { at: number; prev: Node | null; row: RowPlacement | null; placed: Placed[]; y: number; cost: number; rows: number; count: number };
+    let beam: Node[] = [{ at: 0, prev: null, row: null, placed: [], y: y0 - firstGap, cost: 0, rows: 0, count: 0 }];
+    let done: Node | null = null;
+    while (beam.length) {
+      const next: Node[] = [];
+      for (const s of beam) {
+        if (s.at >= flat.length) { if (!done || s.cost < done.cost - 1e-9) done = s; continue; }
+        const most = Math.min(MOST_IN_ROW[band], flat.length - s.at);
+        const gapAbove = s.rows === 0 ? firstGap : g.row;
+        const y = s.y + gapAbove;
+        for (let n = 1; n <= most; n++) {
+          const ids = flat.slice(s.at, s.at + n);
+          if (n > 1 && ids.some((i) => byId.get(i)!.silent || byId.get(i)!.head)) continue;
+          for (const spans of combos(n, band)) {
+            const fs = ids.map((id, i) => this.formOf(byId.get(id)!, spans[i], roles.get(id) || none));
+            if (fs.some((f) => !f)) continue;
+            let height = 0;
+            for (let i = 0; i < n; i++) if (!byId.get(ids[i])!.silent) height = Math.max(height, fs[i]!.height);
+            let col = 0;
+            const placed: Placed[] = ids.map((id, i) => {
+              const f = fs[i]!;
+              const px = Math.floor((spans[i] / 12) * (W + g.column) - g.column);
+              const p: Placed = { id, row: s.rows, col, span: spans[i], px, fit: f.fit, height: f.height, y, form: f, contribution: f.contribution, reason: f.said };
+              col += spans[i];
+              return p;
+            });
+            const row: RowPlacement = { ids, spans, y, height, gapAbove, section: byId.get(ids[0])!.group };
+            let cost = s.cost;
+            for (const t of rowTerms) cost += t.weight * t.row!(row, placed, { rank: rank0 + s.count }, ctx);
+            next.push({ at: s.at + n, prev: s, row, placed, y: y + height, cost, rows: s.rows + 1, count: s.count + n });
+          }
+        }
+      }
+      next.sort((a, b) => a.at - b.at || a.cost - b.cost || a.rows - b.rows);
+      const per = new Map<number, number>();
+      beam = next.filter((s) => { const c = per.get(s.at) || 0; per.set(s.at, c + 1); return c < BEAM; });
+    }
+    const rowsOut: RowPlacement[] = [], placedOut: Placed[][] = [];
+    for (let x: Node | null = done; x && x.row; x = x.prev) { rowsOut.unshift(x.row); placedOut.unshift(x.placed); }
+    return { at: flat.length, rows: rowsOut, placed: placedOut.flat(), y: done!.y, cost: done!.cost };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the search
+
+export interface SolveOptions {
+  /** the render-time budget, ms (the deadline the anytime loop returns its best so far at) */
+  deadline?: number;
+  /** most candidates evaluated (the deterministic budget) */
+  budget?: number;
+  /** a page of at most this many panels is also searched exhaustively, raced against the anytime search */
+  exactUpTo?: number;
+  terms?: ReaderTerm[];
+  trace?: boolean;
+  now?: () => number;
+}
+
+interface Scored { desc: LayoutDescription; values: TermValues; said: Record<string, string[]>; total: number; satisfied: boolean }
+
+export function solve(page: Page, opts: SolveOptions = {}): Layout {
+  const now = opts.now ?? (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
+  const t0 = now();
+  const deadline = t0 + (opts.deadline ?? 250);
+  const budget = opts.budget ?? 6000;
+  const terms = opts.terms ?? TERMS;
+  const band = bandOf(page.width);
+  const byId = new Map(page.panels.map((p) => [p.id, p]));
+  const heads = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
+  const totalImportance = page.panels.reduce((a, p) => a + (p.silent ? 0 : p.importance), 0) || 1;
+  const options = optionsOf(page);
+  const writable = new Set(options.keys());
+  const rows = new Rows(page, band, byId, terms);
+  // which panels are on the page: the YAML's (a panel in a row the YAML folds stays folded there), less those the
+  // search folds into "More on this page" or leaves out, and the candidates it adds (the page query's other views)
+  const yamlFolded = page.panels.filter((p) => p.folded && p.origin !== "candidate").map((p) => p.id);
+  type Presence = { folded: Set<string>; dropped: Set<string>; added: Set<string> };
+  let presence: Presence = { folded: new Set(), dropped: new Set(), added: new Set() };
+  const isShown = (p: PanelFacts, pr: Presence = presence) => (p.origin === "candidate" ? pr.added.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
+  let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
+  const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; };
+  /** A link as this presence allows it: its writer shown, its readers those shown (none left: no link). */
+  const fitLinks = (ls: Link[]): Link[] => ls.flatMap((l) => {
+    if (!shown.panels.some((p) => p.id === l.writer)) return [];
+    const readers = l.readers.filter((r) => shown.panels.some((p) => p.id === r));
+    return readers.length ? [{ ...l, readers, steps: Object.fromEntries(readers.map((r) => [r, l.steps[r]])) }] : [];
+  });
+  const log: string[] = [];
+  let evaluated = 0;
+  let best: { s: Scored; by: "anytime" | "exact" } | null = null;
+
+  const score = (links0: Link[], units: string[][], by: "anytime" | "exact"): Scored | null => {
+    const links = fitLinks(links0);
+    const order = units.flat();
+    if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
+    if (!hierarchyOk(links) || !legal(order, links, heads)) return null;
+    evaluated++;
+    const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
+    let got: Scored | null = null;
+    for (const part of rows.lay(units, links, ctx)) {
+      const placed: Record<string, Placed> = {};
+      for (const p of part.placed) placed[p.id] = p;
+      const folded = [...yamlFolded, ...presence.folded];
+      const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order, rows: part.rows, placed, links, gap: GAPS[band],
+        height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...presence.dropped], added: [...presence.added] };
+      const e = evaluate(desc, ctx, terms);
+      if (!got || e.total < got.total - 1e-9) got = { desc, values: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms) };
+    }
+    if (got && (!best || got.total < best.s.total - 1e-9)) best = { s: got, by };
+    return got;
+  };
+
+  // the anytime search: no filters in the greedy order; then the hierarchy, a dimension at a time (most panels split
+  // on it first), the option that lowers the whole candidate's demerits most; then the order, one unit or one panel
+  // moved to the place that lowers them most, while one does
+  const orderOf = (ls: Link[]) => {
+    const fl = fitLinks(ls);
+    const a = firstOrder(shown, fl), b = gathered(a, fl);
+    const sa = score(ls, a, "anytime"), sb = score(ls, b, "anytime");
+    return sb && (!sa || sb.total < sa.total) ? b : a;
+  };
+  const dims = [...options.keys()].sort((a, b) => count(page, b) - count(page, a) || (a < b ? -1 : 1));
+  /** The hierarchy by coordinate descent from `start`: a dimension at a time, the option (or none) that lowers the
+   *  whole candidate's demerits most, while one does; each option tried in the greedy order and with its readers
+   *  gathered under its writer. */
+  function* descend(start: Link[], fixed: string | null, out: { links: Link[]; total: number }): Generator<Scored | null, void> {
+    let links = start;
+    let cur = score(links, orderOf(links), "anytime");
+    yield cur;
+    out.links = links; out.total = cur?.total ?? Infinity;
+    for (let round = 0; round < 2; round++) {
+      let changed = false;
+      for (const dim of dims) {
+        if (dim === fixed) continue;
+        const without = links.filter((l) => l.dim !== dim);
+        let pick: { links: Link[]; total: number; said: string } | null = null;
+        const base = without.length === links.length ? cur : score(without, orderOf(without), "anytime");
+        if (without.length !== links.length) yield base;
+        if (base) pick = { links: without, total: base.total, said: "none" };
+        for (const o of options.get(dim)!) {
+          const ls = [...without, o.link];
+          const fl = fitLinks(ls);
+          const g1 = score(ls, firstOrder(shown, fl), "anytime");
+          const g2 = score(ls, gathered(firstOrder(shown, fl), fl), "anytime");
+          const got = g1 && (!g2 || g1.total <= g2.total) ? g1 : g2;
+          if (opts.trace) log.push(`  try ${dim} by ${o.link.writer} (${o.link.gesture}, ${o.link.reach}): ${got ? got.total.toFixed(2) : "illegal"}`);
+          yield got;
+          if (got && (!pick || got.total < pick.total - 1e-9)) pick = { links: ls, total: got.total, said: `${o.link.writer} (${o.link.gesture}, ${o.link.reach})` };
+        }
+        if (pick && pick.links.map(linkKey).join() !== links.map(linkKey).join()) {
+          links = pick.links;
+          cur = score(links, orderOf(links), "anytime");
+          changed = true;
+          if (!fixed) log.push(`anytime: ${dim}: ${pick.said}: ${pick.total.toFixed(2)}`);
+          yield cur;
+        }
+      }
+      if (!changed) break;
+    }
+    out.links = links; out.total = cur?.total ?? Infinity;
+  }
+
+  /** The order by local search: one unit, or one panel in its unit, moved to the place that lowers the demerits most,
+   *  while one does. */
+  let lastUnits: string[][] | null = null;
+  function* reorder(links: Link[], out: { units: string[][]; total: number }): Generator<Scored | null, void> {
+    let units = orderOf(links);
+    if (lastUnits && legal(lastUnits.flat(), links, heads)) {
+      const a = score(links, units, "anytime"), b = score(links, lastUnits, "anytime");
+      if (b && (!a || b.total <= a.total)) units = lastUnits;
+    }
+    let total = score(links, units, "anytime")?.total ?? Infinity;
+    for (let pass = 0; pass < 4; pass++) {
+      let improved = false;
+      const tryUnits = function* (u: string[][]) { const got = score(links, u, "anytime"); yield got; if (got && got.total < total - 1e-6) { units = u; total = got.total; improved = true; } };
+      for (let i = 0; i < units.length; i++) for (let j = 0; j < units.length; j++) {
+        if (i === j) continue;
+        const u = [...units];
+        const [x] = u.splice(i, 1);
+        u.splice(j, 0, x);
+        yield* tryUnits(u);
+      }
+      for (let ui = 0; ui < units.length; ui++) {
+        for (let i = 0; i < units[ui].length; i++) for (let j = 0; j < units[ui].length; j++) {
+          if (i === j) continue;
+          const m = [...units[ui]];
+          const [x] = m.splice(i, 1);
+          m.splice(j, 0, x);
+          yield* tryUnits(units.map((v, k) => (k === ui ? m : v)));
+        }
+      }
+      if (!improved) break;
+    }
+    out.units = units; out.total = total;
+  }
+
+  // the anytime search: no filters in the greedy order; the hierarchy by descent; the order by local search; then,
+  // while time is left, a kick: each dimension forced to each of its other options, the rest descended again, kept
+  // when the whole is better after its order is searched too (iterated local search)
+  function* anytime(): Generator<Scored | null, void> {
+    const first = score([], firstOrder(shown, []), "anytime");
+    log.push(`anytime: no filters, the greedy order: ${first?.total.toFixed(2)}`);
+    yield first;
+    // (warm start: the layout this viewer last saw here, its links and order, when they still hold)
+    let warm: Link[] = [];
+    if (page.last) {
+      // (the panels it showed, folded and added: kept where they still can be)
+      if (page.last.shown) {
+        const was = new Set(page.last.shown), fold = new Set(page.last.folded || []);
+        setPresence({ folded: new Set(page.panels.filter((p) => p.origin !== "candidate" && fold.has(p.id) && !p.folded).map((p) => p.id)), dropped: new Set(),
+          added: new Set(page.panels.filter((p) => p.origin === "candidate" && was.has(p.id)).map((p) => p.id)) });
+      }
+      const keys = new Set(page.last.links);
+      warm = [...options.values()].flat().map((o) => o.link).filter((l) => keys.has(linkKey(l)));
+      const unitOf = (id: string) => byId.get(id)?.group ?? `panel:${id}`;
+      const us: string[][] = [];
+      const seen = new Map<string, string[]>();
+      for (const id of page.last.order) { if (!byId.has(id) || !isShown(byId.get(id)!)) continue; const k = unitOf(id); if (!seen.has(k)) { const u: string[] = []; seen.set(k, u); us.push(u); } seen.get(k)!.push(id); }
+      for (const p of shown.panels) if (!page.last.order.includes(p.id)) { const k = unitOf(p.id); if (!seen.has(k)) { const u: string[] = []; seen.set(k, u); us.push(u); } seen.get(k)!.push(p.id); }
+      const got = score(warm, us, "anytime");
+      log.push(`anytime: the last layout seen: ${got ? got.total.toFixed(2) : "no longer legal"}`);
+      yield got;
+      if (got?.satisfied) return;
+      lastUnits = us;
+    }
+    const h = { links: warm, total: Infinity };
+    yield* descend(warm, null, h);
+    let links = h.links, total = h.total;
+    // which panels are on the page: each move tried in turn (the least important given panel folded first; an empty
+    // one, or one repeating another, left out; each candidate added, alone or as the writer of a filter), kept when
+    // the whole page is better for it, its order searched again
+    const linked = (id: string) => links.some((l) => l.writer === id || l.readers.includes(id));
+    const moves: { said: string; pr: Presence; with?: Link }[] = [];
+    // (never the page's first answers: what is most important stays on the page, a hard rule for now)
+    const givens = page.panels.filter((p) => p.origin !== "candidate" && !p.head && !p.silent && !p.folded && (p.importance < 2 || p.empty))
+      .sort((a, b) => a.importance - b.importance || a.yaml - b.yaml);
+    for (const p of givens) {
+      const dup = page.panels.some((q) => q !== p && q.sig === p.sig && q.origin !== "candidate");
+      moves.push({ said: `fold ${p.id}`, pr: { ...presence, folded: new Set([...presence.folded, p.id]) } });
+      if (p.empty || dup) moves.push({ said: `leave out ${p.id}`, pr: { ...presence, dropped: new Set([...presence.dropped, p.id]) } });
+    }
+    for (const p of page.panels.filter((x) => x.origin === "candidate")) {
+      moves.push({ said: `add ${p.id}`, pr: { ...presence, added: new Set([...presence.added, p.id]) } });
+      for (const o of [...options.values()].flat().filter((x) => x.link.writer === p.id))
+        moves.push({ said: `add ${p.id} writing $${o.link.names.join("/$")}`, pr: { ...presence, added: new Set([...presence.added, p.id]) }, with: o.link });
+    }
+    let cur: Scored | null = score(links, orderOf(links), "anytime");
+    for (let pass = 0; pass < 2; pass++) for (const m of moves) {
+      const id = m.said.split(" ").pop()!;
+      const target = m.said.startsWith("add") ? m.said.split(" ")[1] : id;
+      if (m.said.startsWith("fold") || m.said.startsWith("leave")) { if (linked(target) || presence.added.has(target)) continue; }
+      const was = presence;
+      const pr: Presence = { folded: new Set([...presence.folded, ...(m.said.startsWith("fold") ? [target] : [])]),
+        dropped: new Set([...presence.dropped, ...(m.said.startsWith("leave") ? [target] : [])]),
+        added: new Set([...presence.added, ...(m.said.startsWith("add") ? [target] : [])]) };
+      if (m.said.startsWith("add") && presence.added.has(target) && !m.with) continue;
+      if (presence.folded.has(target) || presence.dropped.has(target)) continue;
+      setPresence(pr);
+      const ls = m.with ? [...links.filter((l) => l.dim !== m.with!.dim), m.with] : links;
+      const us = orderOf(ls);
+      const got = score(ls, us, "anytime");
+      yield got;
+      if (opts.trace) log.push(`  move ${m.said}: ${got ? got.total.toFixed(2) + " " + JSON.stringify(Object.fromEntries(Object.entries(got.values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(2)]))) : "illegal"}`);
+      // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a side
+      // effect of laying the page out again)
+      const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9 : true;
+      if (got && why && got.total < total - 1e-6) {
+        cur = got;
+        log.push(`anytime: ${m.said}: ${total.toFixed(2)} → ${got.total.toFixed(2)}`);
+        total = got.total;
+        links = ls;
+      } else setPresence(was);
+    }
+
+    const o = { units: [] as string[][], total: Infinity };
+    yield* reorder(links, o);
+    log.push(`anytime: the order searched: ${o.total.toFixed(2)}`);
+    total = Math.min(total, o.total);
+    for (const dim of dims) {
+      for (const opt of [null, ...options.get(dim)!]) {
+        const mine = links.find((l) => l.dim === dim);
+        if ((opt && mine && linkKey(mine) === linkKey(opt.link)) || (!opt && !mine)) continue;
+        const start = [...links.filter((l) => l.dim !== dim), ...(opt ? [opt.link] : [])];
+        const h2 = { links: start, total: Infinity };
+        yield* descend(start, dim, h2);
+        if (h2.total > total + 3) continue;          // (not near: its order will not save it)
+        const o2 = { units: [] as string[][], total: Infinity };
+        yield* reorder(h2.links, o2);
+        if (o2.total < total - 1e-6) {
+          links = h2.links; total = o2.total;
+          log.push(`anytime: kick ${dim} to ${opt ? `${opt.link.writer} (${opt.link.gesture}, ${opt.link.reach})` : "none"}: ${total.toFixed(2)}`);
+        }
+      }
+    }
+  }
+
+  // the exhaustive search, for a small page: every hierarchy (each dimension none or one of its options) and every
+  // legal order of units and of each unit's panels; the rows by the same breaker
+  const live = page.panels.filter((p) => !p.silent).length;
+  const hierarchies = dims.reduce((a, d) => a * (options.get(d)!.length + 1), 1);
+  const exactOn = live <= (opts.exactUpTo ?? 7) && hierarchies <= 512;
+  function* exact(): Generator<Scored | null, void> {
+    const all: Link[][] = [[]];
+    for (const d of dims) {
+      const more: Link[][] = [];
+      for (const ls of all) { more.push(ls); for (const o of options.get(d)!) more.push([...ls, o.link]); }
+      all.splice(0, all.length, ...more);
+    }
+    const none: Presence = { folded: new Set(), dropped: new Set(), added: new Set() };
+    const units = unitsOf({ ...page, panels: page.panels.filter((p) => isShown(p, none)) }).map((u) => u.ids);
+    for (const links of all) {
+      if (!hierarchyOk(links)) continue;
+      for (const uo of perms(units)) {
+        for (const inner of product(uo.map((u) => perms(u)))) {
+          if (!legal(inner.flat(), links, heads)) continue;
+          // (the exhaustive search is over the page as written: no panel folded, left out or added)
+          const save = presence;
+          setPresence(none);
+          const got = score(links, inner, "exact");
+          setPresence(save);
+          yield got;
+        }
+      }
+    }
+  }
+
+  // raced: a step of each in turn, until one is good enough, both have ended, the budget or the deadline
+  const a = anytime();
+  const x = exactOn ? exact() : null;
+  let good: { s: Scored; by: "anytime" | "exact" } | null = null;
+  let aDone = false, xDone = !x, ended: Layout["search"]["ended"] = "converged";
+  while (!(aDone && xDone)) {
+    if (!aDone) { const r = a.next(); if (r.done) aDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "anytime" }; ended = "good enough"; break; } }
+    if (!xDone && x) { const r = x.next(); if (r.done) xDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "exact" }; ended = "good enough"; break; } }
+    if (evaluated >= budget) { ended = "budget"; break; }
+    if (now() > deadline) { ended = "deadline"; break; }
+  }
+  const b = (good ?? best) as unknown as { s: Scored; by: "anytime" | "exact" };
+  const layout: Layout = {
+    ...b.s.desc, terms: b.s.values, said: b.s.said, total: b.s.total, satisfied: b.s.satisfied, log,
+    search: { evaluated, ms: now() - t0, winner: b.by, exact: !exactOn ? "too big" : xDone ? "finished" : "cut", ended },
+  };
+  reasons(page, layout);
+  return layout;
+}
+
+function* perms<T>(xs: T[]): Generator<T[]> {
+  if (xs.length <= 1) { yield xs; return; }
+  for (let i = 0; i < xs.length; i++) for (const rest of perms([...xs.slice(0, i), ...xs.slice(i + 1)])) yield [xs[i], ...rest];
+}
+function* product<T>(gens: Generator<T>[]): Generator<T[]> {
+  const lists = gens.map((g) => [...g]);
+  const go = function* (i: number, acc: T[]): Generator<T[]> { if (i === lists.length) { yield acc; return; } for (const x of lists[i]) yield* go(i + 1, [...acc, x]); };
+  yield* go(0, []);
+}
+
+function count(page: Page, dim: string): number {
+  return page.panels.filter((p) => p.splits.some((s) => s.dim === dim)).length;
+}
+
+/** Each panel's reason, in one line, from the decisions that placed it. */
+function reasons(page: Page, l: Layout): void {
+  const byId = new Map(page.panels.map((p) => [p.id, p]));
+  const title = (id: string) => byId.get(id)?.title || id;
+  const imp = importanceIn(page, l.links);
+  for (const [i, id] of l.order.entries()) {
+    const p = l.placed[id];
+    if (!p) continue;
+    const f = byId.get(id)!;
+    if (f.silent) { p.reason = "quiet and empty at load: drawn as nothing, alone in its row at its unit's end"; continue; }
+    const writes = l.links.filter((k) => k.writer === id);
+    const reads = l.links.filter((k) => k.readers.includes(id));
+    const bits = [`#${i + 1}, importance ${imp.get(id)!.toFixed(1)} (${f.why}${writes.length ? "; a writer: its readers' highest and a little more" : ""})`];
+    const others = l.rows[p.row].ids.filter((x) => x !== id).map(title);
+    bits.push(p.span === 12 ? "full width" : `${p.span}/12 beside ${others.join(", ")}`);
+    bits.push(p.fit === "strip" ? `a strip: ${p.form.said}${writes.some((w) => w.dim === "time") && !f.laned ? " (free: it is the range filter)" : ""}` : p.fit === "whole" ? "whole" : `${p.fit}: ${p.form.said}`);
+    for (const w of writes) bits.push(`writes $${w.names.join(", $")} (${w.gesture}${w.column ? ` on ${w.column}` : ""}) for ${w.readers.map(title).join(", ")}`);
+    for (const r of reads) bits.push(`narrowed by ${title(r.writer)}'s $${r.names.join("/$")}`);
+    p.reason = bits.join("; ");
+  }
+}
+
+/** What to remember of a layout, to score the next one's stability against. */
+export function remember(l: LayoutDescription): Remembered {
+  const out: Remembered = { band: l.band, shown: Object.keys(l.placed), folded: l.folded, order: l.order, row: {}, span: {}, fit: {}, links: l.links.map(linkKey) };
+  for (const [id, p] of Object.entries(l.placed)) { out.row[id] = p.row; out.span[id] = p.span; out.fit[id] = p.fit; }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// a reader's query with a link's step in it
+
+/** A time step after the start's select steps; a parts test after the start; a rows test before its trailing
+ *  sort, first and as. */
+export function narrowed(text: string, step: { at: Accept["at"]; text: string }): string {
+  const segs = splitPipes(text).map((s) => s.trim());
+  let i: number;
+  if (step.at === "time" || step.at === "parts") {
+    i = 1;
+    const select = /^(item|goal|keep|projection|loop|around|connecting|path|focus|about|budget|drop|where|during|since|between|fold|open)\b/;
+    if (step.at === "time") while (i < segs.length && select.test(segs[i])) i++;
+  } else {
+    i = segs.length;
+    while (i > 1 && /^(as|first|sort|say)\b/.test(segs[i - 1])) i--;
+  }
+  segs.splice(i, 0, step.text);
+  return segs.join(" | ");
+}
+
+/** A model query's steps: its text cut at each `|` outside parentheses and quotes. */
+export function splitPipes(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, q: string | null = null, cur = "";
+  for (const ch of text) {
+    if (q) { cur += ch; if (ch === q) q = null; continue; }
+    if (ch === "'" || ch === '"') { q = ch; cur += ch; continue; }
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "|" && depth === 0) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the critic: any layout (the hand-placed one) described and scored by the same terms
+
+/** A layout as written: its order, each panel's span at this width (the CSS's), the strips its YAML draws, and the
+ *  links its YAML writes (a panel's `on: set` and the queries that read the name). */
+export interface Written { order: string[]; span: Record<string, number>; strip: string[]; links: { names: string[]; writer: string; gesture: "drag" | "click"; readers: string[] }[] }
+
+const DIM_OF_NAME: Record<string, string> = Object.fromEntries(Object.entries(NAME_OF).map(([d, n]) => [n.split(",")[0], d]));
+
+export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Layout {
+  const band = bandOf(page.width);
+  const byId = new Map(page.panels.map((p) => [p.id, p]));
+  const writable = new Set(optionsOf(page).keys());
+  const links: Link[] = w.links.map((l) => ({ dim: DIM_OF_NAME[l.names[0]] ?? l.names[0], names: l.names, writer: l.writer, gesture: l.gesture, readers: l.readers, reach: "page", steps: {} }));
+  const ctx: TermContext = { page: { ...page, panels: page.panels.filter((p) => p.origin !== "candidate" && !p.folded) }, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance: page.panels.reduce((a, p) => a + (p.silent ? 0 : p.importance), 0) || 1 };
+  const g = GAPS[band], W = BAND_MIN[band];
+  const rowsOut: RowPlacement[] = [];
+  const placed: Record<string, Placed> = {};
+  let y = 0, cur: { ids: string[]; spans: number[]; used: number; section: string } | null = null;
+  const flush = (newSection: boolean) => {
+    if (!cur || !cur.ids.length) return;
+    const gapAbove = rowsOut.length ? (newSection ? g.group : g.row) : 0;
+    y += gapAbove;
+    const height = Math.max(0, ...cur.ids.map((i) => placed[i].height));
+    rowsOut.push({ ids: cur.ids, spans: cur.spans, y, height, gapAbove, section: byId.get(cur.ids[0])!.group });
+    cur.ids.forEach((i) => { placed[i].row = rowsOut.length - 1; placed[i].y = y; });
+    y += height;
+  };
+  const rows = new Rows(page, band, byId, terms);
+  let lastSection: string | null = null;
+  const yamlFolded = w.order.filter((id) => byId.get(id)?.folded);
+  for (const id of w.order) {
+    const p = byId.get(id)!;
+    if (!p || p.folded || p.origin === "candidate") continue;      // (a row the YAML folds: one line, its heading)
+    const section = p.group ?? "top";
+    const span = w.span[id] ?? 12;
+    if (cur && (section !== cur.section || cur.used + span > 12)) { const ns = section !== cur.section; flush(ns); cur = null; }
+    if (!cur) cur = { ids: [], spans: [], used: 0, section };
+    if (p.silent) { placed[id] = mk(id, span, null); continue; }
+    const role: Role = { writesRange: links.some((l) => l.writer === id && l.dim === "time"), writesClick: links.some((l) => l.writer === id && l.dim !== "time") };
+    const all = modelOf(p.kind).forms(Math.floor((span / 12) * (W + g.column) - g.column), p, role);
+    const f = (w.strip.includes(id) ? all.find((x) => x.fit === "strip") : all.find((x) => x.fit !== "strip")) ?? rows.formOf(p, span, role);
+    placed[id] = mk(id, span, f);
+    placed[id].col = cur.used;
+    cur.ids.push(id); cur.spans.push(span); cur.used += span;
+    lastSection = section;
+  }
+  flush(false);
+  void lastSection;
+  function mk(id: string, span: number, f: Form | null): Placed {
+    const px = Math.floor((span / 12) * (W + g.column) - g.column);
+    const form: Form = f ?? { fit: "whole", height: 0, minWidth: 0, hidden: 0, said: "", gestures: [], contribution: { salience: 0, ink: 0, read: 0, chunks: 0 } };
+    return { id, row: Math.max(0, rowsOut.length - 1), col: 0, span, px, fit: form.fit, height: form.height, y, form, contribution: form.contribution, reason: "" };
+  }
+  // (a silent panel draws nothing: give it the row before it, as the grid does)
+  const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order: w.order.filter((id) => placed[id]), rows: rowsOut, placed, links: links.filter((l) => placed[l.writer]).map((l) => ({ ...l, readers: l.readers.filter((r) => placed[r]) })).filter((l) => l.readers.length), gap: g,
+    height: y + (yamlFolded.length ? g.group + 40 : 0), folded: yamlFolded, dropped: [], added: [] };
+  const e = evaluate(desc, ctx, terms);
+  return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, ms: 0, winner: "anytime", exact: "too big", ended: "converged" } };
+}

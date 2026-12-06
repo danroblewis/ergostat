@@ -35,6 +35,8 @@ export interface DashboardDef {
   variables?: Variables;
   /** its scope: named narrowing steps its panels' queries continue with `scope` (a prototype) */
   scope?: Record<string, string>;
+  /** how it is laid out: as written, or by the solver (`solve`, a prototype: lib/layout) */
+  layout?: string;
 }
 
 /** What a panel's body is drawn from: its declaration, and the page's refresh. */
