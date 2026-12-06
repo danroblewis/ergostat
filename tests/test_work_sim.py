@@ -71,9 +71,13 @@ def test_recorder_refuses_text_own_types_and_canaries(tmp_path):
 def test_the_ergostat_arm_s_verifier_reopens_a_claim_its_own_words_take_back(tmp_path, monkeypatch):
     """M3's verifier (a rule): a row that says the change was made but also that work remains is reopened; an
     escalation is never held to applied_in, whatever its words (the scorer's rule too, found by the AI arms)."""
-    for p in (SIM / "worksim" / "package", SIM / "worksim" / "package" / "ergostat" / "arm"):
+    import importlib.util
+    for p in (SIM / "worksim" / "package", SIM / "worksim" / "package" / "arms"):
         monkeypatch.syspath_prepend(str(p))
-    import verify
+    spec = importlib.util.spec_from_file_location("worksim_arm_verify",          # (by path: another `verify` may be
+                                                  SIM / "worksim" / "package" / "ergostat" / "arm" / "verify.py")
+    verify = importlib.util.module_from_spec(spec)                              #  imported in the same process)
+    spec.loader.exec_module(verify)
     w = tmp_path / "w"
     (w / "out").mkdir(parents=True)
     (w / "out" / "responses.csv").write_text(
