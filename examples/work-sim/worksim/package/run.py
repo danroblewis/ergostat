@@ -129,6 +129,38 @@ def rescore(R: str) -> dict:
     return brief
 
 
+def escalations(R: str, resp: dict) -> dict:
+    """How the arm used the owner (M3b, 2026-12-06), by the answer key: the questions only a person may decide are the
+    released comments' defects marked ``needs_person`` (a POA&M date past its SLA, a missing implementation statement,
+    an asset's scan). ``owner_questions``: distinct questions escalated; ``duplicate_escalations``: escalated rows on a
+    question already escalated in another row (one question, two decisions for the owner); ``unneeded_escalations``:
+    escalated rows on a comment no person had to decide; ``decided_for_owner``: rows on a person's question answered
+    accept or partial (the arm committed a date or wrote the statement itself); ``needs_person_questions``: how many
+    such questions the run released (one decision each is the least the owner can be asked)."""
+    if not os.path.exists(os.path.join(R, "truth", "schedule.json")):
+        return {}
+    key = simctl.jload(simctl.key_path(os.path.join(R, "truth")))
+    sched = [x for x in simctl.jload(os.path.join(R, "truth", "schedule.json")) if x.get("released") and not x.get("suppressed")]
+    person = {d["id"] for d in key["defects"] if d.get("needs_person")}
+    asked, out = set(), {"owner_questions": 0, "duplicate_escalations": 0, "unneeded_escalations": 0,
+                         "decided_for_owner": 0}
+    for s in sched:
+        disp = (resp.get(s["id"], {}).get("disposition") or "").lower()
+        q = s.get("defect") if s["kind"] == "defect" and s.get("defect") in person else None
+        if disp == "escalate":
+            if q is None:
+                out["unneeded_escalations"] += 1
+            elif q in asked:
+                out["duplicate_escalations"] += 1
+            else:
+                asked.add(q)
+                out["owner_questions"] += 1
+        elif q is not None and disp in ("accept", "partial"):
+            out["decided_for_owner"] += 1
+    out["needs_person_questions"] = len({s["defect"] for s in sched if s["kind"] == "defect" and s.get("defect") in person})
+    return out
+
+
 def _arm_costs(R: str, score: dict) -> dict:
     """What the arm cost and asked of the owner: its AI dollars and turns (the AI arms' ``arm/ai.jsonl``), and the
     owner's decisions it left (rows escalated in the submitted responses: each one is the owner's to answer)."""
@@ -136,6 +168,7 @@ def _arm_costs(R: str, score: dict) -> dict:
     final = os.path.join(R, "workspace", "submissions", st["submissions"][-1]["rev"]) if st["submissions"] else None
     resp = simctl.read_responses(os.path.join(final, "responses.csv")) if final else {}
     out = {"owner_decisions": sum((r.get("disposition") or "").lower() == "escalate" for r in resp.values())}
+    out.update(escalations(R, resp))
     log = os.path.join(R, "arm", "ai.jsonl")
     home = os.path.join(R, "arm", "home")
     if not os.path.exists(log) and os.path.isdir(home):    # (the ergostat arm: its record's AI runs, as it costs them)

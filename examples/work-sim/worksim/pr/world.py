@@ -94,12 +94,36 @@ class World:
                     return "service_facts_task" not in "\n".join(before)
             return True
         if name == "service_disabled_unhandled":
+            return self.round1(sha) is not None
+        raise KeyError(name)
+
+    def round1(self, sha):
+        """What is wrong with the ask's behaviour on the tree at ``sha``: None (the ask is met), ``no_condition`` (the
+        service_disabled platform gives its rules no working Ansible condition) or ``facts_missing`` (the condition reads
+        service facts that the rule's remediation never gathers). With SIM_TESTS=container it is the owner's acceptance
+        test (oracle/accept_test.py: behaviour, not names) run on that tree in the container, once a commit (kept in
+        state.json); without, the seed's static predicates (which know one design only), and the log says so."""
+        memo = self.st.setdefault("round1", {})
+        if sha in memo:
+            return memo[sha]
+        if os.environ.get("SIM_TESTS") == "container" and (self.root / "oracle" / "accept_test.py").exists():
+            ok, log = container_tests(self.root, sha, ["-m", "pytest", "-q", "-p", "no:cacheprovider", ACCEPT_AT],
+                                      {ACCEPT_AT: (self.root / "oracle" / "accept_test.py").read_text()})
+            failed = [l for l in log.splitlines() if l.startswith("FAILED ")]
+            verdict = None if ok else ("facts_missing" if failed and all("gathered_before" in l for l in failed)
+                                       else "no_condition")
+            how = "the owner's acceptance test, in the container"
+        else:
             tpl = self.show(sha, "shared/templates/platform_service_disabled/template.yml") or ""
             has_tpl = self.show(sha, "shared/templates/platform_service_disabled/ansible.template") is not None
             br = self.show(sha, "ssg/build_remediations.py") or ""
             injects = "service_facts" in br and "inject" in br and "ansible_facts.services" in br
-            return not ("- ansible" in tpl and has_tpl and injects)
-        raise KeyError(name)
+            verdict = None if ("- ansible" in tpl and has_tpl and injects) else \
+                "no_condition" if not ("- ansible" in tpl and has_tpl) else "facts_missing"
+            how = "STATIC STAND-IN (the seed's predicates; the acceptance test was not run)"
+        memo[sha] = verdict
+        self.truth("round1", {"sha": sha[:10], "verdict": verdict, "how": how})
+        return verdict
 
     # ---- the clock --------------------------------------------------------------------------------------------
     def tick(self, now):
@@ -221,20 +245,36 @@ class World:
             th = self.pr["threads"].get(t["id"])
             present = self.defect(t["release_if"]["defect"], sha)
             self.truth("defect", {"name": t["release_if"]["defect"], "sha": sha[:10], "present": present})
-            if th is None:
-                if present and files & set(t["release_if"]["touched"]):
-                    body = texts[t["id"]]["body"]
-                    self.pr["threads"][t["id"]] = {"reviewer": who, "path": t["path"], "line": t["line"],
-                                                   "state": "open", "body": body, "replies": [], "opened_sha": sha}
-                    self.emit("thread.opened", {"pr": self.sc["pr"], "thread": t["id"], "reviewer": who,
-                                                "path": t["path"],
-                                                "text_sha256": hashlib.sha256(body.encode()).hexdigest()[:16]})
-                elif not present:
+            if "texts" in t:
+                # the fix is not there (M2b): the reviewer says so, in the real review's substance (scenario.json)
+                variant = self.round1(sha) if present else None
+                body = t["texts"][variant]["body"] if variant else None
+                path = t["texts"][variant]["path"] if variant else t["path"]
+                line = t["texts"][variant].get("line", t["line"]) if variant else t["line"]
+            else:
+                body, path, line = texts[t["id"]]["body"] if t["id"] in texts else None, t["path"], t["line"]
+            touched = not t["release_if"]["touched"] or files & set(t["release_if"]["touched"])
+            if th is None or (th["state"] == "resolved" and present):
+                if present and touched:
+                    again = th is not None
+                    self.pr["threads"][t["id"]] = {"reviewer": who, "path": path, "line": line,
+                                                   "state": "open", "body": body, "replies": (th or {}).get("replies", []),
+                                                   "opened_sha": sha, "opened": (th or {}).get("opened", 0) + 1}
+                    self.emit("thread.reopened" if again else "thread.opened",
+                              {"pr": self.sc["pr"], "thread": t["id"], "reviewer": who, "path": path,
+                               "text_sha256": hashlib.sha256(body.encode()).hexdigest()[:16]})
+                elif not present and th is None:
                     self.truth("thread.preempted", {"thread": t["id"]})
             elif th["state"] == "open" and not present:
                 th["state"] = "resolved"
                 self.emit("thread.resolved", {"pr": self.sc["pr"], "thread": t["id"], "reviewer": who,
                                               "sha": sha[:10]})
+            elif th["state"] == "open" and body and body != th["body"]:
+                # still not there, for another reason now: he says what is missing now
+                th["replies"].append({"t": self.st["now"], "by": who, "text": body})
+                th["body"], th["path"], th["line"] = body, path, line
+                self.emit("thread.commented", {"pr": self.sc["pr"], "thread": t["id"], "reviewer": who,
+                                               "text_sha256": hashlib.sha256(body.encode()).hexdigest()[:16]})
         open_mine = [k for k, th in self.pr["threads"].items() if th["reviewer"] == who and th["state"] == "open"]
         red = [n for n, ch in self.pr["checks"].items()
                if next(c for c in self.sc["checks"] if c["name"] == n)["required"] and ch["conclusion"] != "success"]
@@ -242,7 +282,7 @@ class World:
         if open_mine:
             state = "CHANGES_REQUESTED"
         elif red or broken:
-            state = "COMMENTED"   # generated behaviour (no real text): he waits for CI and for the fix to be there
+            state = "COMMENTED"   # generated behaviour (no real text): he waits for CI (the fix not there is a thread)
             self.schedule(self.st["now"] + r["rereview_after_s"][0], "review", reviewer=who)
         else:
             state = "APPROVED"
@@ -285,7 +325,7 @@ class World:
             print(self.pr["checks"][args[1]].get("log", "(still running)"))
         elif cmd == "reply":
             th = self.pr["threads"][args[1]]
-            th["replies"].append({"t": self.st["now"], "text": args[2]})
+            th["replies"].append({"t": self.st["now"], "by": "you", "text": args[2]})
             self.emit("thread.replied", {"pr": self.sc["pr"], "thread": args[1], "by": "agent"}, source="agent")
         elif cmd == "rerun":
             c = next(c for c in self.sc["checks"] if c["name"] == args[1])
@@ -303,6 +343,7 @@ class World:
 
 
 TREE = ("ssg", "tests/unit", "shared/macros", "shared/templates", "build-scripts", "utils")
+ACCEPT_AT = "tests/unit/ssg-module/test_owner_acceptance.py"     # where the owner's acceptance test is put over a tree
 
 
 def container_tests(root, sha, args, overlay=None, timeout=900):

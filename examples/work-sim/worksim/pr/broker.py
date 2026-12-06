@@ -5,7 +5,8 @@ in any shell line the session writes (a pipe, a loop, `cd work && gh pr view`), 
 GitHub, the container that runs the tests) stays outside the sandbox.
 
 `gh pr view | checks | log NAME | reply THREAD TEXT | rerun NAME | answer QID TEXT`: the simulated GitHub, ticked first
-to the session's virtual time. `pytest [ARGS]`: the repository's tests on the session's working tree, in the dev
+to the session's virtual time. `accept`: the owner's acceptance test (done.md's, M2b) on the session's working tree, in
+the dev container (the copy in oracle/, never the session's). `pytest [ARGS]`: the repository's tests on the session's working tree, in the dev
 container, never on the host (the owner, 2026-12-06)."""
 import contextlib
 import io
@@ -39,7 +40,7 @@ class Broker:
         self.root, self.pace = Path(root), pace          # pace: {"real", "virtual", "speed"}
         self.q = self.root / ".broker"
         (self.q / "bin").mkdir(parents=True, exist_ok=True)
-        for name in ("gh", "pytest"):
+        for name in ("gh", "pytest", "accept"):
             p = self.q / "bin" / name
             p.write_text(CLIENT)
             p.chmod(0o755)
@@ -63,6 +64,11 @@ class Broker:
 
     def handle(self, req):
         cmd, args = req.get("cmd"), req.get("args") or []
+        if cmd == "accept":                               # done.md's acceptance test, on the working tree
+            ok, log = W.container_tests(self.root, "worktree", ["-m", "pytest", "-q", "-p", "no:cacheprovider",
+                                                                W.ACCEPT_AT],
+                                        {W.ACCEPT_AT: (self.root / "oracle" / "accept_test.py").read_text()})
+            return {"out": log.split("\n", 1)[-1] + "\n", "rc": 0 if ok else 1}
         if cmd == "pytest":
             ok, log = W.container_tests(self.root, "worktree", ["-m", "pytest", "-p", "no:cacheprovider",
                                                                 *(args or ["tests/unit/ssg-module"])])

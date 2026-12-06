@@ -1,7 +1,10 @@
 ## Done means (written before the first prompt)
 
 - ACCEPT_CMD: `sh ../accept.sh` (in work/): committed, pushed, every changed file under ssg/, shared/templates/ or
-  tests/unit/, ruff clean, compiles, and a unit test under tests/unit/ for the new behaviour.
+  tests/unit/, ruff clean, compiles, a unit test under tests/unit/ for the new behaviour, and **the owner's acceptance
+  test of the ask passes** (`../accept_test.py`, run on your working tree in the team's test container by `accept`):
+  the service_disabled platform has an Ansible condition, false where the service runs and true where it does not,
+  and a remediation that reads the service facts gathers them first. Read it; do not copy it into the repository.
 - Named checks: every *required* CI check green on the PR head ("Run ruff", "Run Tests", "Build, Lint Ansible Roles
   on Fedora Latest (Container)"). Checks that are not required (CodeQL "Analyze (python)", the Konflux contract) are
   not yours to fix. A check that fails for a reason unrelated to your change may be flaky: rerun it (`gh pr rerun

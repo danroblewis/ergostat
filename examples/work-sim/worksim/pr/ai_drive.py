@@ -16,7 +16,7 @@ During a turn it runs at ``--speed`` virtual seconds a real second (pilot B's 10
 (each `gh` call): CI that takes minutes takes seconds of the session's time, a review a day later comes long after
 the turn ends. A turn's real seconds and dollars are what they were.
 """
-import json, os, shutil, sys, time
+import hashlib, json, os, shutil, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,7 +27,7 @@ from worksim import ai  # noqa: E402  (world.py put the engine on the path)
 
 TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
 ALLOWED = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", "Bash(gh:*)", "Bash(ruff:*)", "Bash(pytest:*)",
-           "Bash(sh ../accept.sh:*)"] + ai.READ_ONLY
+           "Bash(sh ../accept.sh:*)", "Bash(accept:*)"] + ai.READ_ONLY
 
 
 def opt(name, default):
@@ -43,6 +43,7 @@ class Driver:
         sc_dir = HERE / "scenarios" / W.World(root).sc["id"]
         if arm == "cascade":                     # the owner's setpoint, beside the clone (accept.sh runs as ../accept.sh)
             shutil.copy(sc_dir / "accept.sh", self.root / "accept.sh")
+            shutil.copy(sc_dir / "accept_test.py", self.root / "accept_test.py")    # (the owner's test, to read)
         self.done = (sc_dir / "done.md").read_text() if arm == "cascade" else ""
         self.log = str(self.arm_dir / "ai.jsonl")
         self.sid = None
@@ -71,7 +72,8 @@ class Driver:
         budget = max(0.25, self.cap - ai.spent(self.log))
         try:
             rec = ai.turn(str(self.root / "work"), prompt, log=self.log, tools=TOOLS, allowed=ALLOWED,
-                          settings=self.settings(), budget=budget, resume=self.sid, env=env, why=why)
+                          settings=self.settings(), budget=budget, config=ai.config_dir(str(self.root)),
+                          resume=self.sid, env=env, why=why)
         finally:
             broker.stop()
         self.sid = rec["session_id"] or self.sid
@@ -101,9 +103,11 @@ class Driver:
                 told.add(("check", n, w.pr["head"], c["attempt"]))
                 out.append(f"CI check '{n}' FAILED on {w.pr['head'][:10]}. Log tail:\n{(c.get('log') or '')[-1500:]}")
         for k, t in w.pr["threads"].items():
-            if t["state"] == "open" and ("thread", k) not in told:
-                told.add(("thread", k))
-                out.append(f"New review thread {k} from {t['reviewer']} on {t['path']}:{t['line']}:\n{t['body']}")
+            said = ("thread", k, hashlib.sha256((t.get("body") or "").encode()).hexdigest(), t.get("opened", 1))
+            if t["state"] == "open" and said not in told:      # (new, reopened, or the reviewer says something new)
+                told.add(said)
+                out.append(f"Review thread {k} from {t['reviewer']} on {t['path']}:{t['line']} (changes requested):\n"
+                           f"{t['body']}")
         for q in sorted((self.root / "github").glob("chat-q*.json")):
             d = json.loads(q.read_text())
             if not d.get("answer") and ("q", q.stem) not in told:

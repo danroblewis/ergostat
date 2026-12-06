@@ -63,7 +63,7 @@ def main(argv):
     env = {"PATH": f"{os.path.join(P, 'bin')}:{os.environ['PATH']}", "SIM_W": W, "SIM_P": P}
     rec = ai.turn(W, PROMPT, log=os.path.join(P, "ai.jsonl"), tools="Read,Write,Edit,Glob,Grep,Bash",
                   allowed=["Read", "Write", "Edit", "Glob", "Grep", "Bash(doctool:*)"] + ai.READ_ONLY,
-                  settings=settings, budget=budget, env=env, why="day 6: the comments")
+                  settings=settings, budget=budget, config=ai.config_dir(P), env=env, why="day 6: the comments")
     print(json.dumps({k: rec[k] for k in ("secs", "cost", "turns", "is_error", "terminal", "denials")}))
 
 

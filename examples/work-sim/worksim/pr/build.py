@@ -59,10 +59,14 @@ def main():
     thread_text = {}
     for who, r in sc["reviewers"].items():
         for t in r["threads"]:
+            if "comment_id" not in t:            # (a thread whose words the scenario holds: T0, the fix not there)
+                continue
             thread_text[t["id"]] = {"reviewer": who, "path": t["path"], "line": t["line"],
                                     "body": comments[t["comment_id"]]["body"]}
     (world / "oracle" / "threads.json").write_text(json.dumps(thread_text, indent=1))
     shutil.copy(scen_path, world / "oracle" / "scenario.json")
+    if (scen_path.parent / "accept_test.py").exists():     # the owner's acceptance test: the reviewer's eyes, the key
+        shutil.copy(scen_path.parent / "accept_test.py", world / "oracle" / "accept_test.py")
     (world / "task.md").write_text(
         f"# Side task\n\n{sc['ask']}\n\nRepository: your clone in work/ (remote `origin` is the team's GitHub).\n"
         f"Branch: {sc['branch']}. Push to it to open or update the PR.\n"

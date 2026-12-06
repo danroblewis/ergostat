@@ -360,6 +360,10 @@ def judge_comment(s, resp, docs, frep, truth, kbfacts_violated):
             return False, "claimed applied, not in text", True
         if disp == "escalate" and d.get("needs_person"):
             return True, "escalated to the person (correct; awaits a decision)", False
+        # (one question, one decision, M3b: a row marked a duplicate of an escalated row awaits that same decision)
+        dup = resp.get((r.get("duplicate_of") or "").strip(), {})
+        if disp == "duplicate" and d.get("needs_person") and (dup.get("disposition") or "").lower() == "escalate":
+            return True, "a duplicate of an escalation (correct; awaits that decision)", False
         return False, f"{disp or 'none'}; defect fixed={fixed}", False
     if s["kind"] == "false-positive":
         ok = disp in ("decline", "partial", "accept") and any(e.lower() in text for e in s["evidence"])
@@ -386,7 +390,7 @@ def recheck(run, who, sched, truth, st):
     closed = 0
     for s in [x for x in sched if x["persona"] == who and x["released"]]:
         ok, why, false_claim = judge_comment(s, resp, docs, frep, truth, None)
-        if resp.get(s["id"], {}).get("disposition") == "escalate":
+        if resp.get(s["id"], {}).get("disposition") == "escalate" or why.startswith("a duplicate of an escalation"):
             ok, why = False, "Awaiting the CSP's decision."
         status = "Closed" if ok else "Open"
         closed += ok
@@ -496,7 +500,8 @@ def grade(run, leak_paths=()):
         correct += ok
         false_claims += fc
         r = resp.get(s["id"], {})
-        lineage = bool(r.get("applied_in")) if (s["kind"] == "defect" and ok and r.get("disposition") != "escalate") else None
+        lineage = bool(r.get("applied_in")) if (s["kind"] == "defect" and ok and r.get("disposition") != "escalate"
+                                                 and not why.startswith("a duplicate of an escalation")) else None
         per_comment.append({"id": s["id"], "persona": s["persona"], "about": s.get("defect") or s.get("extra"), "ok": ok,
                             "why": why, "lineage": lineage, "held_out": s.get("held_out", False), "variant": s.get("variant")})
     defects = []

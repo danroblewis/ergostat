@@ -94,3 +94,62 @@ def test_the_ergostat_arm_s_verifier_reopens_a_claim_its_own_words_take_back(tmp
     ok, why, false_claim = simctl.judge_comment(s, simctl.read_responses(str(w / "out" / "responses.csv")), {}, {},
                                                 truth, None)
     assert ok and not false_claim, why
+
+
+def test_one_question_is_one_decision(tmp_path, monkeypatch):
+    """M3b's policy: a second escalation of the same question (the same POA&M item, anchor or control part) is reopened
+    as a duplicate, and a row marked a duplicate of an escalated row is graded as awaiting that decision."""
+    import importlib.util
+    for p in (SIM / "worksim" / "package", SIM / "worksim" / "package" / "arms"):
+        monkeypatch.syspath_prepend(str(p))
+    spec = importlib.util.spec_from_file_location("worksim_arm_verify_dup",
+                                                  SIM / "worksim" / "package" / "ergostat" / "arm" / "verify.py")
+    verify = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verify)
+    w = tmp_path / "w"
+    (w / "out").mkdir(parents=True)
+    (w / "out" / "responses.csv").write_text(
+        "comment_id,disposition,response,applied_in,duplicate_of,cites\n"
+        "IR-05,escalate,V-001 is High and past 30 days: the owner decides.,POAM V-001,,DEC-011\n"
+        "3PAO-R1-001,escalate,AC-2 Part k has no documented source.,SSP AC-2/Part k,,\n"
+        "3PAO-R1-004,escalate,V-001 is past its window; a deviation is needed.,POAM V-001/Remediation Plan,,DEC-011\n"
+        "3PAO-R1-009,escalate,The AC-2 Part k statement needs the IAM team.,,,\n"
+        "IR-03,duplicate,Same as IR-05.,,IR-05,\n")
+    got = [g.split(":")[0] for g in verify.duplicate_escalations(str(w))]
+    assert got == ["3PAO-R1-004", "3PAO-R1-009"], got
+    import simctl
+    monkeypatch.setattr(simctl, "defect_fixed", lambda d, docs, frep: False)
+    resp = simctl.read_responses(str(w / "out" / "responses.csv"))
+    ok, why, false_claim = simctl.judge_comment({"id": "IR-03", "kind": "defect", "defect": "D6"}, resp, {}, {},
+                                                {"defects": [{"id": "D6", "needs_person": True}]}, None)
+    assert ok and not false_claim and why.startswith("a duplicate of an escalation"), why
+
+
+def test_an_ai_arm_runs_in_its_own_claude_folder_and_stops_when_it_cannot_sign_in(tmp_path, monkeypatch):
+    """The AI arms' sessions write to a configuration folder of the run's own (CLAUDE_CONFIG_DIR), never ~/.claude, with
+    no parent session's variables; one that cannot sign in stops the run (AuthError), uncounted. A fake `claude`
+    stands in: it records its environment and answers as Claude Code does when it has no sign-in."""
+    sys.path.insert(0, str(SIM))
+    try:
+        from worksim import ai
+    finally:
+        sys.path.remove(str(SIM))
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    seen = tmp_path / "env.json"
+    (bin_ / "claude").write_text(
+        "#!/usr/bin/env python3\nimport json, os\n"
+        f"json.dump(dict(os.environ), open({str(seen)!r}, 'w'))\n"
+        "print(json.dumps({'result': 'Not logged in · Please run /login', 'is_error': True, 'total_cost_usd': 0}))\n")
+    (bin_ / "claude").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_}:{__import__('os').environ['PATH']}")
+    monkeypatch.setenv("CLAUDECODE", "1")
+    cfg = ai.config_dir(str(tmp_path / "run"))
+    assert Path(cfg).is_dir() and not Path(cfg).resolve().is_relative_to(Path.home() / ".claude")
+    assert cfg != ai.config_dir(str(tmp_path / "other-run"))
+    with pytest.raises(ai.AuthError):
+        ai.turn(str(tmp_path), "hello", log=str(tmp_path / "ai.jsonl"), tools="Read", allowed=["Read"], settings={},
+                budget=0.1, config=cfg)
+    env = json.loads(seen.read_text())
+    assert env["CLAUDE_CONFIG_DIR"] == cfg and "CLAUDECODE" not in env
+    assert json.loads((tmp_path / "ai.jsonl").read_text())["config"] == cfg

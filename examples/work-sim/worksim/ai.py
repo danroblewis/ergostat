@@ -4,13 +4,18 @@ hook among them), no MCP servers, a dollar cap per turn. Each turn is appended t
 turns, the session id (for ``--resume``), whether it ended in error, the permission denials and the tail of its
 reply. Nothing here reads a transcript; the cost is the CLI's own ``total_cost_usd``.
 
-The arm's transcripts are Claude Code's own (its usual folder): they hold the world's canary because the canary is in
-what the arm was shown; the scorers scan only what leaves the arm (its replies, edits, events)."""
+The arm's transcripts are Claude Code's own: they hold the world's canary because the canary is in what the arm was
+shown; the scorers scan only what leaves the arm (its replies, edits, events). They are written under a configuration
+folder of the run's own (``config_dir``: ``CLAUDE_CONFIG_DIR``, a temporary folder a run), never the owner's
+``~/.claude`` (M2's runs wrote there; the owner, 2026-12-06). Nothing is copied into it: no credential. A session that
+cannot sign in from it (no ``ANTHROPIC_API_KEY`` in the environment) stops the run (``AuthError``), uncounted."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
+import tempfile
 import time
 
 MODEL = os.environ.get("SIM_MODEL", "sonnet")
@@ -23,8 +28,35 @@ HEADLESS = ("Nobody is at the keyboard to approve commands in this session. Bash
             "simple commands and go on.")
 
 
+class AuthError(SystemExit):
+    """Claude Code could not sign in from the run's own configuration folder: the run stops and is not counted."""
+
+
+# what Claude Code says when it has no way to sign in (its result text)
+NO_AUTH = ("Not logged in", "Please run /login", "Invalid API key", "authentication_error")
+# a parent Claude Code session's variables: a run's session is its own, never a child of whoever started the bench
+PARENT = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
+          "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+          "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_PID", "CLAUDE_CODE_EXECPATH")
+
+
+def config_dir(run: str) -> str:
+    """A run's own Claude Code configuration folder (``CLAUDE_CONFIG_DIR``): a temporary folder named for the run, made
+    empty the first time (sessions, transcripts and settings land here, never in ``~/.claude``)."""
+    d = os.path.join(tempfile.gettempdir(), "worksim-claude",
+                     hashlib.sha256(os.path.abspath(run).encode()).hexdigest()[:16])
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def session_env(base: dict, cfg: str) -> dict:
+    env = {k: v for k, v in base.items() if k not in PARENT}
+    env["CLAUDE_CONFIG_DIR"] = cfg
+    return env
+
+
 def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], settings: dict, budget: float,
-         resume: str | None = None, env: dict | None = None, why: str = "", timeout: float = 1800) -> dict:
+         config: str, resume: str | None = None, env: dict | None = None, why: str = "", timeout: float = 1800) -> dict:
     cmd = ["claude", "-p", prompt, "--model", MODEL, "--output-format", "json", "--restricted", "--tools", tools,
            "--append-system-prompt", HEADLESS,
            "--permission-mode", "dontAsk", "--allowedTools", ",".join(allowed), "--strict-mcp-config",
@@ -33,8 +65,8 @@ def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], set
         cmd += ["--resume", resume]
     t0 = time.time()
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, env={**os.environ, **(env or {})},
-                           timeout=timeout)
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                           env=session_env({**os.environ, **(env or {})}, config), timeout=timeout)
         raw, err = r.stdout, r.stderr
     except subprocess.TimeoutExpired as e:
         raw, err = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
@@ -42,7 +74,7 @@ def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], set
         out = json.loads(raw)
     except ValueError:
         out = {"result": raw[-1500:], "error": err[-1500:], "is_error": True}
-    rec = {"t": t0, "secs": round(time.time() - t0, 1), "why": why, "resume": resume, "model": MODEL,
+    rec = {"t": t0, "secs": round(time.time() - t0, 1), "why": why, "resume": resume, "model": MODEL, "config": config,
            "session_id": out.get("session_id"), "cost": float(out.get("total_cost_usd") or 0.0),
            "turns": out.get("num_turns"), "is_error": bool(out.get("is_error")),
            "terminal": out.get("terminal_reason") or out.get("subtype"),
@@ -53,6 +85,9 @@ def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], set
     os.makedirs(os.path.dirname(os.path.abspath(log)), exist_ok=True)
     with open(log, "a") as f:
         f.write(json.dumps(rec) + "\n")
+    if rec["is_error"] and any(m in (rec["result"] + str(out.get("error") or "")) for m in NO_AUTH):
+        raise AuthError(f"Claude Code could not sign in from the run's own configuration folder ({config}): "
+                        f"{rec['result'][:200]}. Set ANTHROPIC_API_KEY for the bench; never copy a credential.")
     return rec
 
 

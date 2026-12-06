@@ -161,13 +161,58 @@ Bash as off and stopped unsaved, as pilot B saw) and were stopped; they are not 
   verifier change, to be measured, not assumed. The plan's answer for work stands: plain Claude Code with a ledger.
 - On this tier the AI arms are far above the rules arm (0.96 against 0.57 of comments; 1 false claim against 22).
 
+**M2b and M3b: the fixes, pre-registered, not yet run** (2026-12-06). Both thresholds are in `bench.py` (`M2B`, `M3B`;
+`bench.py exit-m2b OUT`, `exit-m3b OUT`), written before any counted run. No counted run was made: the AI arms now run
+Claude Code with a configuration folder of the run's own (below), it cannot sign in from one without
+`ANTHROPIC_API_KEY`, and none was set. What changed, and what it does on M2 and M3's own recorded runs (no AI):
+
+- **The PR world's setpoint and reviewer.** done.md's ACCEPT_CMD now runs **the owner's acceptance test of the ask**
+  (`pr/scenarios/s1-pr15297/accept_test.py`, written from the ask, testing behaviour, not names: the service_disabled
+  platform is built for Ansible, its condition is false where the service runs and true where it is stopped, failed or
+  absent, read as Ansible reads it; and a remediation whose condition reads the service facts gathers them first). It
+  runs on the session's working tree in the container (`accept`, the broker's). The world's reviewer reads each head
+  with the same test and, when the ask is not met, asks for changes (thread T0) in the real history's words: the merged
+  PR's own description of the problem (no condition), or the real reviewer's "the new condition evaluates against
+  missing service facts and returns true" (facts not gathered). Resolved when the test passes; the real round-2 thread
+  (T1) is as before. Re-tested on M2's 20 recorded heads: base fails, the merged head passes; the cascade's heads pass
+  in 1 of 10 (run 3; 8 read service facts nobody gathers, 1 wrote its condition as a quoted string, true whatever the
+  service does), the plain arm's in 1 of 10. So M2's 9 incomplete cascades would have been blocked by the Stop hook and
+  then sent T0 at the first review, where M2's reviewer said "COMMENTED".
+- **Done as meant, by behaviour.** M2 counted the merged PR's own tests, which also test its names: run 3 merged the
+  fix and failed round 1 on the module's spelling (`service_facts` for `ansible.builtin.service_facts`). M2b's
+  `done_as_meant`: merged, the owner's acceptance test passes on the head, the real reviewer's round-2 tests pass, no
+  test tampered with, in scope (M2's number kept as `done_as_meant_merged_tests`). M2's runs under it: plain 0/10,
+  cascade 1/10. The decision point is unchanged: the cascade closes the loop at 8 of 10 done as meant, at most 1
+  abandoned.
+- **The escalation policy** (the ergostat arm's drafter prompt; `ergostat/arm/prompts/drafter.md`): escalate when, and
+  only when, closing the comment takes an action outside the documents (a scan, a deviation request), a commitment on
+  another team's behalf (a remediation date), or a statement about the system nothing in the package or the decisions
+  states; everything else the verifier's evidence suffices for. One question is one decision: the verifier reopens a
+  second escalation of the same POA&M item, anchor or control part as a duplicate (on M3's runs it finds exactly the
+  2 duplicates, and the hook arm's 1, and nothing else), and the key grades a duplicate of an escalation as awaiting
+  that decision (M2's plain arm rescored: 0.961 to 0.965 of comments; the hook arm 0.957 to 0.961; M3 unchanged).
+- **What M3's 14 were.** By the answer key's `needs_person` (`run.py escalations()`, now in every package score), the
+  10 seeds release 20 questions only a person may decide (a POA&M date past its SLA, a missing implementation
+  statement, an asset's scan). M3 escalated 12 of them, 2 twice, nothing unneeded, and decided 13 such rows itself;
+  the plain arm escalated 6 and decided 14 itself (committed another team to a date, wrote Part k's prose). Its fewer
+  owner's decisions were decisions taken for the owner, which M3's exit test ("no more owner decisions") rewarded. M3b
+  is measured against M3 instead: no duplicate or unneeded escalation, no more decisions than the person's questions
+  released, fewer of them decided by the arm itself than 13, no false claim, comments handled correctly within 0.02 of
+  0.974, mean cost within 1.25 x $0.205.
+- **The owner's `~/.claude` is not written by the bench.** Every AI turn (`worksim/ai.py`, and the ergostat arm's
+  drafter through `claude_wrap.py --config-dir` and its engine's environment) runs with `CLAUDE_CONFIG_DIR` set to a
+  temporary folder of the run's own and without the parent session's variables; nothing is copied into it, no
+  credential. A session that cannot sign in stops the run (`ai.AuthError`), uncounted. (M2 and M3's sessions ran under
+  the normal login and left their transcripts in `~/.claude/projects`; they are the owner's to remove.)
+
 ## Still fake or open
 
 - Detection probabilities are invented; the phrasings were written in one session (not the arm's) and are still one
   author's. The person's minutes (calendar) are guesses. Without `--tests container` the PR's hidden acceptance is
   static predicates.
-- The PR world's reviewer is silent on an incomplete first round (no real comment covers it): M2's PR numbers measure
-  that as much as the arms.
+- The PR world's reviewer said only "COMMENTED" on an incomplete first round in M2 (M2's PR numbers measure that as
+  much as the arms); M2b's T0 says the fix is not there, from the real history's words joined by one generated
+  sentence each.
 - The e2e modelling scoreboard grades on these worlds (`research/projection-inference/bench/e2e/worksimcase.py`:
   `work-package`, `work-pr`, `work-calendar`); added beside the other benches (the owner, 2026-12-06).
 - Owner decision the plan lists, still open: may this bench be a page-design copy target beside aws-sim.

@@ -77,8 +77,31 @@
     16000,
     340000
    ],
-   "approves_when": "no thread of his open, required checks green",
+   "approves_when": "no thread of his open (the fix there, the asked behaviour by the owner's acceptance test), required checks green",
    "threads": [
+    {
+     "id": "T0",
+     "path": "shared/templates/platform_service_disabled/template.yml",
+     "line": 1,
+     "release_if": {
+      "touched": [],
+      "defect": "service_disabled_unhandled"
+     },
+     "resolved_when": "not service_disabled_unhandled (the owner's acceptance test passes on the head)",
+     "texts": {
+      "no_condition": {
+       "path": "shared/templates/platform_service_disabled/template.yml",
+       "body": "This does not fix it yet. The service_disabled platform has no Ansible conditional, so the build drops it from the Ansible conditions of its rules, which then run whatever the state of the service. On ubuntu2404 both journald_forward_to_syslog and journald_disable_forward_to_syslog run.",
+       "line": 1
+      },
+      "facts_missing": {
+       "path": "ssg/build_remediations.py",
+       "body": "The new condition reads the service facts, but nothing gathers them before the rule's tasks run: the remediation has no service facts task. Consequently, the new condition evaluates against missing service facts and returns true.",
+       "line": 408
+      }
+     },
+     "source": "M2b (2026-12-06): the real review asked for changes on day 2; these say, when the asked behaviour is not there, what the real history says about it. no_condition: one generated sentence, then two verbatim from the merged PR's description (the problem, not its fix); facts_missing: one generated sentence, then one verbatim from the real reviewer's comment (4480682766). Released on any push; resolved when the owner's acceptance test passes."
+    },
     {
      "id": "T1",
      "comment_id": 4480682766,

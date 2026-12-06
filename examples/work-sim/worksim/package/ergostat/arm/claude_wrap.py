@@ -2,7 +2,8 @@
 """``ERGOSTAT_CLAUDE`` for the ergostat arm: Claude Code as ergostat starts it, with two things added by the bench, not
 by ergostat: the grader's files denied to the session's reading tools (SIM_DENY: folders, as for the M2 arms), and
 the session's dollars recorded (SIM_AI_LOG: one line a process, its last result's ``total_cost_usd``, as M2's
-``ai.jsonl``). Its standard input and output pass through unchanged (ergostat's live sessions speak stream-json)."""
+``ai.jsonl``), and its Claude Code configuration folder the run's own (``--config-dir``: ``CLAUDE_CONFIG_DIR``, never
+the owner's ``~/.claude``; a session that cannot sign in from it is logged ``auth_error`` and the arm stops). Its standard input and output pass through unchanged (ergostat's live sessions speak stream-json)."""
 import json
 import os
 import subprocess
@@ -15,7 +16,8 @@ if "--" in args:
     k = args.index("--")
     own, args = args[:k], args[k + 1:]
     opts = dict(zip(own[0::2], own[1::2]))
-for name, env in (("--log", "SIM_AI_LOG"), ("--running", "SIM_RUNNING"), ("--deny", "SIM_DENY")):
+for name, env in (("--log", "SIM_AI_LOG"), ("--running", "SIM_RUNNING"), ("--deny", "SIM_DENY"),
+                  ("--config-dir", "CLAUDE_CONFIG_DIR")):
     if name in opts:
         os.environ[env] = opts[name]
 if "--path" in opts:
@@ -52,6 +54,8 @@ if log:
                             "session_id": (last or {}).get("session_id"),
                             "cost": float((last or {}).get("total_cost_usd") or 0.0), "turns": (last or {}).get("num_turns"),
                             "is_error": bool((last or {}).get("is_error")) or rc != 0,
+                            "auth_error": any(m in str((last or {}).get("result") or "")
+                                              for m in ("Not logged in", "Please run /login", "Invalid API key")),
                             "denials": len((last or {}).get("permission_denials") or []),
                             "denied": [{"tool": d.get("tool_name"), "input": json.dumps(d.get("tool_input"))[:200]}
                                        for d in ((last or {}).get("permission_denials") or [])][:20]}) + "\n")

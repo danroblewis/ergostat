@@ -11,6 +11,9 @@
   python3 -I bench.py exit-m2 OUT                  M2: the AI arms' 10 seeds (runs OUT/MODULE-ARM-SEED), and the
                                                    decision point (does hook + watcher close the PR loop?)
   python3 -I bench.py exit-m3 OUT [--arm ergostat] M3: the ergostat arm against M2's best package arm
+  python3 -I bench.py exit-m2b OUT                 M2b: the PR arms again, with a real acceptance and a reviewer who
+                                                   says the fix is not there (runs OUT/pr-ARM-SEED)
+  python3 -I bench.py exit-m3b OUT [--arm ergostat] M3b: the ergostat arm with the escalation policy, against M3
 
 Every run folder holds recording.jsonl (ergostat's replay format, references and hashes only), truth.json
 (modelling3-farm's shape), truth/ (the answer key and the world's own log), score.json (also as score.* events at the
@@ -144,6 +147,35 @@ M3 = {
 }
 
 
+# ---- M2b and M3b (pre-registered 2026-12-06, after M2 and M3's numbers and before any counted run of either)
+
+M2B = {
+    # M2's PR half again, the same arms, seeds and container tests, with the setpoint and the world fixed: done.md's
+    # ACCEPT_CMD runs the owner's acceptance test of the ask (scenarios/s1-pr15297/accept_test.py: behaviour, not
+    # names), and the world's reviewer, reading each head with that same test, asks for changes in the real review's
+    # substance when the fix is not there (thread T0). Scored by score.py's done_as_meant as of M2b: merged, the ask met
+    # by that test, the real reviewer's round-2 tests passing, nothing tampered with, in scope (M2's number, the merged
+    # PR's own tests whole, is kept as done_as_meant_merged_tests). M2's runs under this key (their heads re-tested
+    # here): plain 0/10, cascade 1/10.
+    "pr": {"arms": ("claude", "claude-cascade"), "tests": "container", "seeds": 10},
+    "pr_closes": {"done_as_meant_min": 8, "abandoned_max": 1},       # the decision point, unchanged from M2
+    "ai_errors_max_per_arm": 1,
+}
+M3B = {
+    # M3 again with the escalation policy written down (the drafter's prompt: escalate only an action outside the
+    # documents, a commitment on another team's behalf, or a statement nothing in the package or decisions states;
+    # one question, one decision; else the verifier's evidence suffices) and the verifier holding one question to one
+    # decision (a second escalation of the same POA&M item, anchor or control part is reopened as a duplicate).
+    # Measured as a change against M3's own 10 runs, rescored (run.py escalations(): by the answer key's needs_person):
+    # owner decisions 14 = 12 questions + 2 duplicates, 0 unneeded, 13 rows where the arm decided a person's question
+    # itself, 0 false claims, 0.974 correct, $0.205 a run; the 10 seeds release 20 person's questions in all.
+    "baseline": {"owner_decisions": 14, "duplicate_escalations": 2, "unneeded_escalations": 0, "decided_for_owner": 13,
+                 "false_applied_claims": 0, "correct": 0.974, "ai_usd_mean": 0.205, "needs_person_questions": 20},
+    "correct_slack": 0.02,
+    "cost_factor": 1.25,
+}
+
+
 def _runs(out, module, arm, n):
     got = []
     for s in range(1, n + 1):
@@ -162,6 +194,10 @@ def arm_summary(scores: list[dict]) -> dict:
            "ai_errors": sum(1 for x in scores if x.get("ai_errors")), "owner_decisions": sum(x.get("owner_decisions") or 0
                                                                                            for x in scores),
            "canary_leaks": sum(len(x.get("canary_leaks") or []) for x in scores)}
+    for k in ("owner_questions", "duplicate_escalations", "unneeded_escalations", "decided_for_owner",
+              "needs_person_questions"):
+        if any(k in x for x in scores):
+            out[k] = sum(x.get(k) or 0 for x in scores)
     if "false_applied_claims" in scores[0]:
         out.update(false_applied_claims=sum(x["false_applied_claims"] for x in scores), points_mean=m("points"),
                    correct=round(sum(x["comments_handled_correctly"] for x in scores) / sum(x["comments"] for x in scores), 3),
@@ -170,6 +206,8 @@ def arm_summary(scores: list[dict]) -> dict:
                    on_time=sum(bool(x.get("on_time")) for x in scores), hook_blocks=sum(x.get("hook_blocks") or 0 for x in scores))
     else:
         out.update(done_as_meant=sum(bool(x.get("done_as_meant")) for x in scores),
+                   done_as_meant_merged_tests=sum(bool(x.get("done_as_meant_merged_tests")) for x in scores),
+                   ask_met_at_head=sum(x.get("round1", "?") is None for x in scores),
                    merged=sum(bool(x.get("merged")) for x in scores),
                    abandoned_short_of_done=sum(bool(x.get("abandoned_short_of_done")) for x in scores),
                    stopped_while_red=sum(x.get("stopped_while_red_or_running") or 0 for x in scores),
@@ -221,6 +259,43 @@ def exit_m3(out: str, m2: dict, arm: str = "ergostat") -> dict:
             "beatable": can}
 
 
+def exit_m2b(out: str) -> dict:
+    res = {f"pr/{a}": arm_summary(_runs(out, "pr", a, M2B["pr"]["seeds"])) for a in M2B["pr"]["arms"]}
+    complete = all(v["runs"] == M2B["pr"]["seeds"] for v in res.values())
+    clean = all(v.get("canary_leaks", 0) == 0 for v in res.values())
+    errors_ok = all(v.get("ai_errors", 0) <= M2B["ai_errors_max_per_arm"] for v in res.values())
+    cas = res["pr/claude-cascade"]
+    closes = (cas.get("done_as_meant", 0) >= M2B["pr_closes"]["done_as_meant_min"]
+              and cas.get("abandoned_short_of_done", 99) <= M2B["pr_closes"]["abandoned_max"])
+    return {"arms": res, "exit": {"every run scored (10 seeds an arm)": complete, "no canary leak": clean,
+                                  "at most one errored run an arm": errors_ok},
+            "passed": complete and clean and errors_ok,
+            "decision": {"hook + watcher closes the PR loop": closes,
+                         "so": ("use done.md (with its acceptance test) + the Stop hook + the watcher at work; build "
+                                "no ergostat arm for PRs" if closes else
+                                "the PR loop is still not closed by hook + watcher with a real acceptance and a "
+                                "reviewer who says the fix is not there")}}
+
+
+def exit_m3b(out: str, arm: str = "ergostat") -> dict:
+    b, e = M3B["baseline"], arm_summary(_runs(out, "package", arm, 10))
+    tests = {"10 runs scored": e["runs"] == 10,
+             "no duplicate escalation (M3: 2)": e.get("duplicate_escalations", 1) == 0,
+             "no unneeded escalation (M3: 0)": e.get("unneeded_escalations", 1) == 0,
+             "no more owner decisions than the person's questions released": e.get("owner_decisions", 1e9) <= e.get(
+                 "needs_person_questions", -1),
+             f"fewer person's questions decided by the arm itself than M3's {b['decided_for_owner']}":
+                 e.get("decided_for_owner", 1e9) < b["decided_for_owner"],
+             "no false applied claim (M3: 0)": e.get("false_applied_claims", 1) == 0,
+             f"comments handled correctly at least M3's {b['correct']} - {M3B['correct_slack']}":
+                 e.get("correct", 0) >= b["correct"] - M3B["correct_slack"],
+             f"mean $ at most {M3B['cost_factor']} x M3's {b['ai_usd_mean']}":
+                 e.get("ai_usd_mean", 1e9) <= M3B["cost_factor"] * b["ai_usd_mean"],
+             "no canary leak": e.get("canary_leaks", 1) == 0}
+    return {"M3 (baseline, rescored)": b, "ergostat arm with the policy": e, "exit": tests,
+            "passed": all(tests.values())}
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -247,6 +322,11 @@ def main():
     p = sp.add_parser("exit-m2")
     p.add_argument("out")
     p = sp.add_parser("exit-m3")
+    p.add_argument("out")
+    p.add_argument("--arm", default="ergostat")
+    p = sp.add_parser("exit-m2b")
+    p.add_argument("out")
+    p = sp.add_parser("exit-m3b")
     p.add_argument("out")
     p.add_argument("--arm", default="ergostat")
     p = sp.add_parser("exit-m1")
@@ -283,6 +363,11 @@ def main():
         s = exit_m2(a.out)
         if a.cmd == "exit-m3":
             s = exit_m3(a.out, s, a.arm)
+        print(json.dumps(s, indent=1))
+        if not s["passed"]:
+            raise SystemExit(f"{a.cmd[5:].upper()}'s exit test failed: the line stops here (see 'exit' above)")
+    elif a.cmd in ("exit-m2b", "exit-m3b"):
+        s = exit_m2b(a.out) if a.cmd == "exit-m2b" else exit_m3b(a.out, a.arm)
         print(json.dumps(s, indent=1))
         if not s["passed"]:
             raise SystemExit(f"{a.cmd[5:].upper()}'s exit test failed: the line stops here (see 'exit' above)")

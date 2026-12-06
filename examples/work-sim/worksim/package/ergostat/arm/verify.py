@@ -7,7 +7,10 @@ against the documents and against itself, and what does not hold is reopened wit
   was: BEFORE);
 - a row that says the change was made does not also say that work remains ("still needs", "not yet", "cannot be done
   from here", "pending" ...): a claim its own words take back is a false "applied" waiting to happen; if a person must
-  act, it is the owner's decision (escalate), else the change is to be made.
+  act, it is the owner's decision (escalate), else the change is to be made;
+- one question, one decision (the escalation policy, M3b): an escalated row on a question another escalated row already
+  put to the owner (the same POA&M item, the same anchor, the same control part) is reopened, to be marked
+  ``duplicate`` of the first.
 
 At most two rounds of reopening (``.verify/state.json``), then it gives up and says so (the owner's to look at).
 Prints event lines (comment.reopened, verify.passed, verify.gave_up) and writes ``.verify/reopened.json`` for the
@@ -41,8 +44,47 @@ def contradictions(W: str) -> list[str]:
         m = REMAINS.search(text)
         if claims and m:
             out.append(f"{r.get('comment_id', '').strip()}: says the change was made ({disp}) but also that work "
-                       f"remains (\"{m.group(0)}\"): if a person must act, escalate it and name the decision; else make "
-                       "the change")
+                       f"remains (\"{m.group(0)}\"): if what remains is an action outside the documents, a commitment on "
+                       "another team's behalf or a fact nothing in the package or the decisions states, escalate it "
+                       "(once for the question) and name the decision; else make the change")
+    return out
+
+
+POAM = re.compile(r"\bV-\d{3}\b")
+PART = re.compile(r"\b([A-Z]{2}-\d+(?:\(\d+\))?)[ /]+Part ([a-z])\b")
+
+
+def question(r: dict):
+    """What an escalated row puts to the owner, read off the row alone: the POA&M item, else the control part it names,
+    else the anchor it names; None when the row names none of them."""
+    applied, text = r.get("applied_in") or "", r.get("response") or ""
+    ids = set(POAM.findall(applied)) or set(POAM.findall(text))
+    if len(ids) == 1:
+        return ("poam", ids.pop())
+    m = PART.search(applied) or PART.search(text)
+    if m:
+        return ("part", m.group(1), m.group(2))
+    anchor = applied.split("(")[0].split(";")[0].strip()
+    return ("anchor", anchor.split("/")[0] if anchor.upper().startswith("POAM") else anchor) if anchor else None
+
+
+def duplicate_escalations(W: str) -> list[str]:
+    """Escalated rows asking the owner a question an earlier escalated row already asks (one question, two decisions)."""
+    path = os.path.join(W, "out", "responses.csv")
+    if not os.path.exists(path):
+        return []
+    first, out = {}, []
+    for r in csv.DictReader(open(path, newline="")):
+        if (r.get("disposition") or "").strip().lower() != "escalate":
+            continue
+        q, cid = question(r), (r.get("comment_id") or "").strip()
+        if q is None:
+            continue
+        if q in first:
+            out.append(f"{cid}: asks the owner the same question as {first[q]} (escalated): one question is one "
+                       f"decision; mark this row duplicate, duplicate_of {first[q]}")
+        else:
+            first[q] = cid
     return out
 
 
@@ -92,7 +134,8 @@ def main():
     # (an escalation says the change is not made: never held to applied_in, whatever its words)
     esc = {(r.get("comment_id") or "").strip() for r in csv.DictReader(open(resp, newline=""))
            if (r.get("disposition") or "").strip().lower() == "escalate"}
-    bad = [b for b in problems(W, json.load(open(a.before))) if b.partition(": ")[0] not in esc] + contradictions(W)
+    bad = ([b for b in problems(W, json.load(open(a.before))) if b.partition(": ")[0] not in esc] + contradictions(W)
+           + duplicate_escalations(W))
     by: dict = {}
     for b in bad:
         cid, _, why = b.partition(": ")
