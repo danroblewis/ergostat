@@ -5,7 +5,7 @@ import type { Panel, Result } from "../../lib/query";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { bandOf, critic, narrowed, remember, solve, splitPipes, type Written, type Band, type Layout, type Remembered } from "../../lib/layout/solve";
 import { fetchLayoutMemory, layoutSeen, type LayoutMemory } from "../../lib/layout/memory";
-import { scoringSetting } from "../../lib/layout/registry";
+import { scoringSetting, type ScoringMode } from "../../lib/layout/registry";
 import type { Page, PanelFacts } from "../../lib/layout/description";
 import { DashboardScope, RowScope, useScope, varsFor, type Variables } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
@@ -482,6 +482,10 @@ function drawable(r: Remembered | null, given: PanelDef[]): Drawable | null {
 /** The candidates a layout draws or folds: remembered with it, so it can be drawn again before the plan is asked. */
 const candsIn = (l: Layout, cands: PanelDef[]) => cands.filter((d) => l.placed[String(d.id)] || l.folded.includes(String(d.id)));
 
+/** A remembered layout's scoring mode: none written for the default, so what pages remember today stays theirs. */
+const scoringMark = (m: ScoringMode): { scoring?: ScoringMode } => (m === "weighted" ? {} : { scoring: m });
+const sameScoring = (r: unknown, m: ScoringMode) => ((r as { scoring?: string } | null | undefined)?.scoring ?? "weighted") === m;
+
 /** This session's searched layouts, by page × band × the answers' buckets. */
 const SEARCHED = new Map<string, Layout>();
 
@@ -595,7 +599,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
-    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
+    // (nor one an experiment's scoring laid out: kept apart by its mode, so a page judged under "validated" is never
+    // drawn from it in the default)
+    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION && sameScoring(r, scoring) ? r : null);
     const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
     const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
     // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
@@ -630,12 +636,12 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
         seenBy.searched = got.layout;
         seenBy.workerMs = got.ms;
         seenBy.roundTripMs = performance.now() - t1;
-        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: LAYOUT_VERSION, cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: LAYOUT_VERSION, ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
       });
     } else {
       seenBy.searched = "known";
       // (the layout drawn is the remembered one: kept as seen, written only if it changed)
-      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
     }
     return layout;
   }, [parted, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -674,6 +680,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   }, [explaining, solved]); // eslint-disable-line react-hooks/exhaustive-deps
   const rememberedHere = memory?.[band?.band ?? "wide"];
   const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
+    && sameScoring(rememberedHere, scoringSetting())
     ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
   if (remembered && !painted.current) painted.current = remembered;
   const shown = painted.current ?? solved;
