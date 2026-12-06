@@ -35,7 +35,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-keep { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: var(--sp-1) 0;
   border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); }
 .query-page .query-top { display: contents; }     /* (the keep line held over the canvas: one containing block) */
-.query-page .query-keep.is-held { position: sticky; top: calc(-1 * var(--sp-5)); z-index: 4; background: var(--bg); }
+.query-page .query-keep.is-held { position: sticky; top: calc(-1 * var(--page-top, 0px)); z-index: 4; background: var(--bg); }
 .query-page .query-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
 .query-page .query-keep-name input { width: 22rem; max-width: 60vw; }
 .query-page .query-keep-query { flex: 1 1 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -47,7 +47,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
   padding: 0 0 var(--sp-2); border-bottom: var(--hair) solid var(--line);
   /* its edit bar held too, just under the keep line (its height in --keep-h, KeepLine.tsx): the two stacked, solid,
      the canvas scrolling under both; under the keep line's z-index, so neither peeks through the other */
-  position: sticky; top: calc(var(--keep-h, 0px) - var(--sp-5)); z-index: 3; background: var(--bg); }
+  position: sticky; top: calc(var(--keep-h, 0px) - var(--page-top, 0px)); z-index: 3; background: var(--bg); }
 .query-page .query-canvas-head .dash-actions { margin-left: auto; }
 .query-page .query-canvas-choose { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .query-page .query-canvas-slice { margin: 0 0 var(--sp-2); }
@@ -56,7 +56,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
   .query-page.has-canvas .query-top { display: block; position: sticky; top: 0; max-height: calc(100vh - var(--sp-7) * 2); overflow: auto; }
   .query-page.has-canvas .query-canvas { margin: 0; padding: 0 0 0 var(--sp-6); border-top: 0; border-left: var(--hair) solid var(--line-strong); }
   .query-page.has-canvas .query-keep.is-held { position: static; }
-  .query-page.has-canvas .query-canvas-head { top: calc(-1 * var(--sp-5)); }   /* the keep line beside it, not over it */
+  .query-page.has-canvas .query-canvas-head { top: calc(-1 * var(--page-top, 0px)); }   /* the keep line beside it, not over it */
 }
 /* the slice view (pages/query/SliceView.tsx, story 11): each section headed as a dashboard's row is (17/600, a hairline
    above, no box, no fill: invariant 13); its step and its narrowing steps are query text, monospace, in the accent */

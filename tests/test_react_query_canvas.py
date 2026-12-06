@@ -174,7 +174,7 @@ def test_the_keep_line_and_the_canvas_edit_bar_stack_when_scrolled_and_neither_c
     pg.emulate_media(color_scheme=scheme)
     pg.get_by_test_id("keep-line").get_by_label("Its name").wait_for(timeout=WAIT)
     for width in (1280, 1700):                                              # stacked; above 1600, side by side
-        pg.set_viewport_size({"width": width, "height": 520})
+        pg.set_viewport_size({"width": width, "height": 420})   # (short enough that the canvas scrolls under, 63a4bb805)
         pg.wait_for_timeout(300)
         for more in (False, True):                                          # the keep line grows with More
             if more:

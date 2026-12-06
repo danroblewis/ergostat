@@ -1,5 +1,5 @@
 /* The Dashboard: a 12-column grid of panels (dashboard.js). Tokens only, light and dark. */
-.page.dash { position: relative; padding: var(--sp-2) var(--sp-3) var(--sp-5); }   /* holds .dash-live, which otherwise stretches the document */
+.page.dash { position: relative; --page-top: var(--sp-2); padding: var(--page-top) var(--sp-3) var(--sp-5); }   /* holds .dash-live, which otherwise stretches the document */
 .dash-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
 /* the title and its edit field take the same height, so Edit moves no panel */
 .page .dash-head h1 { margin: 0; font-size: var(--text-lg); line-height: var(--sp-6); min-width: 0; overflow-wrap: anywhere; }
@@ -78,7 +78,7 @@
   .dash-handle { width: var(--sp-5); height: var(--sp-5); }
 }
 @media (max-width: 699px) {
-  .page.dash { padding: var(--sp-2) var(--sp-2) var(--sp-5); }
+  .page.dash { padding: var(--page-top) var(--sp-2) var(--sp-5); }
   .dash-edge-r, .dash-handle { display: none; }
   /* the actions a row of their own that never wraps, so the buttons Edit adds move no panel */
   .dash-actions { margin-left: 0; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
