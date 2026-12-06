@@ -1,9 +1,17 @@
 # Story 21: what modelling could not settle
 
-Status: **proposed** (2026-12-06): a story and a text mockup for the owner's approval. Nothing is built, and nothing
-here should be built before he approves the mockup and answers *The owner's decisions* below.
+Status: **first part built** (2026-12-06; the owner: "modelling halfway wins - yes? i dont know, do something with
+it"), on the recommended answers to *The owner's decisions* (one row word `assumptions` and one projection
+`ergostat.assumption`; at most 3 open, by value; policy answers structure the record leans to, the owner the rest; the
+slip band's words as written). Built: the sensor question (Inbox kind `ask`, its answer kept by the next pass), and the
+lines on the projection page (*What modelling assumed*: ends, keys) and a controller's side panel (*Its loop, as
+modelling found it*: law and slip band, sensor, an assumed setpoint), from `numbers/assumptions.py`; who answers is the
+modelling3 setting `asks` (structure, owner, all). The setpoint question is `numbers/assumed.py`'s (the model-language
+forms). Not yet: steps or mentions, identity, a typed field refusing events, clocks, the loop's two tests and re-check,
+the reaction table, the item page's *What it is taken to be*, and the two options on Decisions: each needs modelling to
+emit the hypothesis with a reading an answer can change.
 
-Tests: none yet
+Tests: tests/test_assumptions.py
 
 It is written against what the modelling rebuild produces (the insight hunt's report, section 5: the object-centric
 front end, per-object loop shapes and the reaction form, hazard-and-size scoring, falsifiable loops, the missing
