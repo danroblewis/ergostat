@@ -385,7 +385,7 @@ def test_a_number_its_records_carry_that_reads_a_count_of_objects_named_alike_is
     assert loops.setpoint_paths(rec, handed) == {("k8s", "rs"): {"status.replicas"}}
 
 
-def _owned(seed: int = 7):
+def _owned(seed: int = 7, late: bool = False):
     """A ReplicaSet controller in small: each record names its app and carries the replicas it is to hold (``spec``);
     within seconds it makes the pods missing and ends the ones too many (a projection's objects, ``live`` then
     ``deleted``, each carrying its app); its records come a few a pass, fewer than the pods it moves."""
@@ -414,17 +414,22 @@ def _owned(seed: int = 7):
                 continue
             t = t0 + 60 * minute + rng.random() * 5
             want[a] = max(1, min(14, want[a] + rng.choice((-3, -2, -1, 1, 2, 3))))
-            evs.append({"id": f"rs{minute}{a}", "time": t, "source": "k8s", "type": "rs",
-                        "data": {"labels": {"app": a}, "spec": want[a]}})
+            step = 0.5
+            gone = abs(len(pods[a]) - want[a])   # (late: its record as it starts says the pods it has, the one
+            evs.append({"id": f"rs{minute}{a}", "time": t, "source": "k8s", "type": "rs",   # saying the new replicas
+                        "data": {"labels": {"app": a}, **({"status": len(pods[a])} if late else {"spec": want[a]})}})
+            if late:                             # (5 s after its last pod)
+                evs.append({"id": f"rs{minute}{a}n", "time": t + step * gone + 5, "source": "k8s", "type": "rs",
+                            "data": {"labels": {"app": a}, "spec": want[a]}})
             k = 0
             while len(pods[a]) < want[a]:
                 made += 1
                 k += 1
-                pod(t + 0.5 * k, f"{a}-{made}", a, "live", "ADDED")
+                pod(t + step * k, f"{a}-{made}", a, "live", "ADDED")
                 pods[a].append(f"{a}-{made}")
             while len(pods[a]) > want[a]:
                 k += 1
-                pod(t + 2 + 0.5 * k, pods[a].pop(), a, "deleted", "DELETED")
+                pod(t + 2 + step * k, pods[a].pop(), a, "deleted", "DELETED")
     return evs, [{"name": "pod", "members": members}]
 
 
@@ -445,6 +450,27 @@ def test_a_controller_whose_decisions_are_the_objects_it_makes_and_ends_is_fitte
     assert lp["evidence"]["r2"] >= 0.9
     rows = loops.owned_rows(m["record"], ("k8s", "rs"), lp["owned"], m["flows"], train_only=False)
     assert rows and all(abs(e - y) < 1e-9 for _t, e, y in rows), rows[:5]
+
+
+def test_an_owned_pass_reads_the_setpoint_its_record_says_after_its_last_move(monkeypatch):
+    """A ReplicaSet makes a pass's pods over seconds and its record saying the new replicas comes after the last of
+    them (aws-sim's loops-act: a new one's first record says 0, the next 9 s after its first pod): each pass's error is
+    read off the record up to a few seconds after its last move (``loops.OWNED_END``), so every pass acts on its error
+    exactly; read after its first move, the bigger passes read the setpoint before."""
+    import ergostat.numbers.dyninfer as di
+    from ergostat.numbers.dyninfer import loops
+    evs, projs = _owned(late=True)
+    m = di.infer(evs, projs, cut=evs[0]["time"] + 0.75 * (max(e["time"] for e in evs) - evs[0]["time"]))
+    rec, fam = m["record"], ("k8s", "rs")
+    owned = loops.owned_valves(rec, fam, "labels.app", m["flows"], set(), 60.0)
+    assert set(owned) == {"pod:(new)->live", "pod:live->deleted"}, owned
+    info = {"key": "labels.app", "names": owned, "signs": loops.owned_signs(m["flows"], owned, set()),
+            "early": loops.OWNED_EARLY, "gap": loops.PASS_GAP, "setpoint": "spec"}
+    rows = loops.owned_rows(rec, fam, info, m["flows"], train_only=False)
+    assert len(rows) >= 50 and all(abs(e - y) < 1e-9 for _t, e, y in rows), rows[:5]
+    monkeypatch.setattr(loops, "OWNED_END", False)
+    rows = loops.owned_rows(rec, fam, info, m["flows"], train_only=False)
+    assert sum(abs(e - y) > 1e-9 for _t, e, y in rows) >= 0.2 * len(rows)
 
 
 def test_an_owned_controllers_line_is_not_pulled_by_passes_whose_setpoint_came_late():

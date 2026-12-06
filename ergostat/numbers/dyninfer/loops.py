@@ -738,6 +738,10 @@ FOLDED = True          # the judge reads an owned valve's moves by folding its p
                        # its making was recorded after) is a valve too (off: OWNED_KIND, the judge reading its kinds)
 OWNED_EARLY = 5.0      # (s) ... a move stamped this much before the record at most (the watch stamps the ReplicaSet's
                        # status after the pods it made)
+OWNED_END = True       # a pass's setpoint is its object's record up to OWNED_EARLY after the pass's last move, not its
+                       # first: a ReplicaSet makes a pass's pods over several seconds and its record saying the new
+                       # replicas comes as they are made (a new one's first record says 0; aws-sim's loops-act: 9 s after
+                       # the first pod); off: after the first move
 
 
 def _object_of(rp: dict) -> dict:
@@ -826,12 +830,13 @@ PASS_GAP = 10.0         # (s) moves of one object's own within this of each othe
 
 
 def owned_passes(rec: Record, fam: tuple, key: str, flows: dict, owned: dict, signs: dict,
-                 train_only: bool = True) -> list[tuple[float, str, float, float]]:
+                 train_only: bool = True) -> list[tuple[float, str, float, float, float]]:
     """A controller's decisions as the moves of the objects it owns, ``[(time, object, action, level before)]``: the
     moves of its owned valves (``owned_valves``) of each object its records name (an object's pods: those carrying
     its ``app``), signed by their effect (``directions``: +1 made, -1 ended), grouped into passes (moves of one object's
     within ``PASS_GAP`` of each other), each pass one decision, its action their sum; and the level it acted on, the
-    object's own live count before the pass (its moves since the record began: what it made less what it ended)."""
+    object's own live count before the pass (its moves since the record began: what it made less what it ended); and the
+    pass's last move."""
     names = set((rec.words(fam).get(key) or {}).values())
     moves: dict = {}
     for fn, kb in owned.items():
@@ -856,18 +861,18 @@ def owned_passes(rec: Record, fam: tuple, key: str, flows: dict, owned: dict, si
                 cur[4] = t
             else:
                 if cur is not None:
-                    out.append(tuple(cur[:4]))
+                    out.append(tuple(cur))
                 cur = [t, nm, sg, lv, t]
             lv += sg
         if cur is not None:
-            out.append(tuple(cur[:4]))
+            out.append(tuple(cur))
     out.sort()
     return [d for d in out if not train_only or d[0] <= rec.cut]
 
 
 def owned_rows(rec: Record, fam: tuple, info: dict, flows: dict, train_only: bool = True) -> list[tuple]:
     """Each owned decision ``(time, error, action)``: the setpoint the object's own latest record held (up to
-    ``early`` after the pass's first move: the watch stamps the record after the pods it made) less the object's live
+    ``early`` after the pass's last move, ``OWNED_END``: the watch stamps the record after the pods it made) less the object's live
     count before the pass."""
     ma = rec.words(fam).get(info["key"]) or {}
     held: dict = {}
@@ -876,9 +881,9 @@ def owned_rows(rec: Record, fam: tuple, info: dict, flows: dict, train_only: boo
             held.setdefault(ma[e], []).append((t, v))
     hs = {k: Held(x) for k, x in held.items()}
     out = []
-    for t, nm, y, lv in owned_passes(rec, fam, info["key"], flows, info["names"], info["signs"], train_only):
+    for t, nm, y, lv, end in owned_passes(rec, fam, info["key"], flows, info["names"], info["signs"], train_only):
         h = hs.get(nm)
-        sp = h.at(t + info["early"]) if h is not None else None
+        sp = h.at((end if OWNED_END else t) + info["early"]) if h is not None else None
         if sp is not None:
             out.append((t, sp - lv, y))
     return out

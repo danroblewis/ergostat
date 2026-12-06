@@ -342,3 +342,49 @@ def test_aws_recording_from_its_streams_batch_mode(tmp_path):
     assert all(r["at"] >= awsrec.when(r["data"]) for r in recs)
     out = cases.CASES["aws"].recording(tmp_path / "r.jsonl", 20, 1, 0.0)
     assert len(out.read_text().splitlines()) == len(recs)
+
+
+def test_aws_pods_split_by_app_are_drafted_as_one_lifecycle(tmp_path):
+    """aws-sim's pod watch (the loops-act recording's first minutes): the search splits the pods' watch events by what
+    tells their shapes apart, their service account (each app's) and the watch's own verb (ADDED, MODIFIED); an app is
+    an attribute of a pod and a verb no state, so the pods are drafted as one lifecycle, made by the watch's ADDED into
+    the state their kind says (pending, running: never an app's name nor a verb) and ended by its DELETED, and the live
+    pods are counted as they come and go."""
+    import textwrap
+
+    import awsrec
+    import yaml
+
+    from ergostat import model as mdl
+    from ergostat.numbers.projinfer import draft as dr
+    from ergostat.numbers.projinfer import flat
+    from ergostat.numbers.projinfer import infer as inf
+    from ergostat.spec import workbench as wb
+    recs = awsrec.make(4)
+    evs = [{"id": f"e{i}", "time": r["at"], "type": r["event"], "source": r["source"], "data": r["data"]}
+           for i, r in enumerate(recs) if r["source"] == "k8s-feed"]
+    rows = [flat.flatten(e) for e in evs]
+    res = inf.infer([e["time"] for e in evs], rows)
+    pj = max(res["projections"], key=lambda p: sum("[kind=Pod]" in c and v["key"][0] == "data.object.metadata.name"
+                                                    for c, v in p["classes"].items()))
+    pods = [c for c in pj["classes"] if "[kind=Pod]" in c]
+    assert any("serviceAccountName=" in c for c in pods), pods       # (split by app: the case this is about)
+    d = dr.candidate(pj, rows, dr.presence(rows, inf.cls_of_row), list(res["classes"]))
+    assert d["watch"] and d["ended"]
+    body = yaml.safe_load(d["yaml"])
+    apps = {"api", "web", "checkout", "search"}
+    states = body["fields"]["state"]["values"]
+    assert not apps & set(states) and not {"added", "modified", "ADDED", "MODIFIED"} & set(states), states
+    assert states[-1] == "deleted", states
+    for k, ev in body["events"].items():
+        assert "serviceAccountName" not in ev["when"], (k, ev)
+        assert ev.get("state") != "data.type", (k, ev)
+    (tmp_path / "ergostat.yaml").write_text("name: t\nprojections:\n  pod:\n" + textwrap.indent(d["yaml"], "    "))
+    kind = mdl.load(tmp_path).spec.items["pod"]
+    watch = [e for e in evs if e["type"] == "k8s.watch" and e["data"]["object"].get("kind") == "Pod"]
+    items, *_ = wb.fold_all(kind, evs)
+    live = {e["data"]["object"]["metadata"]["name"] for e in watch} - \
+        {e["data"]["object"]["metadata"]["name"] for e in watch if e["data"]["type"] == "DELETED"}
+    names = {e["data"]["object"]["metadata"]["name"] for e in watch}
+    got = {str(k) for k, it in items.items() if it.state not in (None, "deleted") and str(k) in names}
+    assert got == live

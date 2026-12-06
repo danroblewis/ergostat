@@ -152,6 +152,19 @@ the end its own kind of event, first, and an end state; each kind holding their 
 drafted keyed by name with their end from minute 2, where before an end came only with the first DELETED at minute 43.
 It is kept over the other variants whenever it holds: no sample before the first end can show what the end is worth.
 
+**What a pod is, not what was said of it, tells its kinds apart.** The search splits a watch's events by what tells
+their shapes apart, and on a busy record that is often an attribute of the objects (each app's pods: their service
+account) or the watch's own verb (ADDED, MODIFIED). Neither is a state: an app is what a pod is for its whole life, and
+an ADDED then MODIFIED pod is one pod alive. In a watch's lifecycle the kinds are told apart by neither (classes that
+differ only so are one kind, named by what is left: `pod`, or the phase, `pending`, `running`), the watch's verb is
+never its state field, and where its kinds are several states of the objects' lives (a pod pending, then running)
+each keeps its own state after the making. Classes of one source and type split by a discriminator, keyed by the same
+field, of one shape, the fields of one within the other's, are one kind of object whatever else their groups already
+hold (`joins.SIBLINGS_ANY`): the pods not yet running, joined with the scheduler's events naming them, and the running
+ones, joined with their metrics. On aws-sim's `loops-act` recording the pods were drafted as a state per app
+(`k8s-api`), a pending projection apart from a running one, or with `ADDED` and `MODIFIED` as their states; they are
+now one lifecycle, `pod` or `pending`, `running`, `deleted`, from the first minutes.
+
 ## Cleanup: projections removed, merged or related
 
 Every minute, after healing, the drift checker also tidies the projections modelling wrote (those stamped

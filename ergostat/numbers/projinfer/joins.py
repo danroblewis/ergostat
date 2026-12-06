@@ -48,6 +48,9 @@ GAIN = 0.5                 # how far from chance to always the objects naming on
 SKETCH = 64                # values of smallest hash a side is paired by
 SHUFFLES = 8               # the chance baselines of the order test
 SPACE = "\x1d"
+SIBLINGS_ANY = True       # siblings joined whatever else their groups hold (a watch's pods not yet running, joined
+#                            with the scheduler's events naming them, and the running ones, with their metrics: one kind
+#                            of object); off: only groups of nothing but siblings
 OVERRIDE: dict = {}        # (a, b) -> kept, whatever the test says (empty in modelling2; the relaxed searches' rounded joins)
 
 
@@ -365,6 +368,8 @@ def object_types(rows, times, cls: dict, subj: dict, core: dict, U: Counter, fie
     # one source and type split by a discriminator, keyed by the same field, the fields of one within the other's (an
     # alert per alert name): one kind of object, whatever values they share
     def alone(x):                    # (its group holds only it, or siblings of it keyed by the same field)
+        if SIBLINGS_ANY:
+            return True
         r = d.find(x)
         return all(y.split("[")[0] == x.split("[")[0] and subj[y]["key"] == subj[x]["key"]
                    for y in names if d.find(y) == r)

@@ -149,8 +149,11 @@ def field_name(path: str, taken: set) -> str:
     return n
 
 
-def class_word(c: str) -> str:
+def class_word(c: str, drop: frozenset = frozenset()) -> str:
+    """The word a class's kind of event is named by: its last discriminator's value (but those of ``drop``: the
+    paths a kind of event is not told apart by), else its type's last word."""
     fam, label = inf.LABELS.get(c, (c, ()))
+    label = tuple((p_, v_) for p_, v_ in label if p_ not in drop)
     if label:
         v = str(label[-1][1])
         if tp.is_template(label[-1][0]) and v[1:].isdigit():
@@ -364,8 +367,23 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     watch = _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_fields, taken_names) \
         if variant == "full" and WATCH else None
     wclasses: set = set()
+    wdrop: frozenset = frozenset()
+    wgroups: dict = {}
     if watch is not None:
         endf = None
+        if sf is not None and sf == watch["path"]:
+            # (the watch's verbs are no state: an object ADDED, then MODIFIED, is one object alive, not two states)
+            sf, sf_expr, st = None, None, p["class_states"]
+        # (a kind of the watch is told apart by what its objects are and where they are in their lives, never by its
+        #  verbs (its making and end are kinds of their own, above) nor by an attribute of its objects (a pod's app):
+        #  classes of the watch the search split by these are one kind, named by what is left, the making split from
+        #  it once if any of them holds it)
+        wdrop = frozenset(p["attributes"]) | {watch["path"]}
+        for c in order:
+            if c in watch["classes"]:
+                cc = _conditions(c, all_classes, frozenset(p["attributes"]))
+                if cc is not None and not any(x in watch["said"] for x in cc):
+                    wgroups.setdefault(c, " and ".join(x for x in cc if not watch["verb"](x)))
         wclasses = watch["classes"]
         for kn, entry in watch["kinds"]:
             kinds.append((kn, entry))
@@ -381,6 +399,10 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             continue                                     # (one kind already: split only by an attribute)
         if watch is not None and cond is not None and c in wclasses and any(x in watch["said"] for x in cond):
             continue                                     # (a kind of the watch's making or end: taken above)
+        if c in wgroups:
+            cond = [x for x in cond if not watch["verb"](x)]
+            if " and ".join(cond) in whens:
+                continue                                 # (one kind already: split only by a verb or an attribute)
         if cond is None:
             SKIPPED.append((c, "its when: cannot be said", inf.LABELS.get(c)))
             continue
@@ -394,7 +416,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         if any(x is None for x in kexpr) or sum("each(" in x for x in kexpr) > (1 if arity == 1 else 0):
             SKIPPED.append((c, "its key cannot be said", classes[c]["key"]))
             continue
-        w = class_word(c)
+        w = class_word(c, wdrop if c in wgroups else frozenset())
         kn, i = w, 2
         while kn in taken_names:
             kn, i = f"{w}-{i}", i + 1
@@ -425,15 +447,18 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
         for path, e, fname in attrs:
             if present.get(path, 0) >= 0.5:
                 entry[fname] = e
-        if watch is not None and c in watch["makes"] and watch["make"] not in cond:
+        makes = c in watch["makes"] or any(wgroups.get(x) == wgroups[c] for x in watch["makes"] if x in wgroups) \
+            if watch is not None and c in wgroups else watch is not None and c in watch["makes"]
+        if makes and watch["make"] not in cond:
             mk, i = watch["make_word"], 2
             while mk in taken_names:
                 mk, i = f"{watch['make_word']}-{i}", i + 1
             taken_names.add(mk)
             kinds.append((mk, {**entry, "when": f"{entry['when']} and {watch['make']}"}))
             whens.add(kinds[-1][1]["when"])
-            if not sf:                                   # (the rest of the kind: changes of an object it made, in the
-                entry = {k_: v_ for k_, v_ in entry.items() if k_ != "state"}   # state its making gave it)
+            if not sf and len(set(wgroups.values())) <= 1:   # (the rest of the kind: changes of an object it made,
+                entry = {k_: v_ for k_, v_ in entry.items() if k_ != "state"}   # in the state its making gave it;
+            #  where the watch's kinds are several states of their lives (a pod pending, then running) each keeps its own)
         kinds.append((kn, entry))
         fam = inf.LABELS.get(c, (c, ()))[0]
         if fam not in used_fams:
@@ -542,7 +567,12 @@ def _watch_kinds(p, order, classes, cls_rows, all_classes, own, arity, key_field
         fam = inf.LABELS.get(c, (c, ()))[0]
         if fam not in fams:
             fams.append(fam)
+    seen = {f"{wexpr} == {lit(v)}" for v in w.get("seen") or ()} | {f"{wexpr} == {lit(w[r])}" for r in ("create", "update", "delete")}
+
+    def verb(x: str) -> bool:
+        return x in seen or x.startswith(f"{wexpr} not in ")
     return {"kinds": [(kn, entry)], "classes": set(mine), "said": {end_c}, "end": end, "families": fams,
+            "path": w["path"], "verb": verb,
             "make": f"{wexpr} == {lit(w['create'])}", "make_word": slug(w["create"]) or "made",
             "makes": set(w.get("makes") or ()) & set(mine)}
 

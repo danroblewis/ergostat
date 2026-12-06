@@ -148,8 +148,10 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
     ReplicaSet's pods), held out object by object: the moves of its valves (``owned.valves``: the kinds of event, their
     sign, the word naming the object each moves) of each object its records name (``owned.key``), grouped into passes
     (``owned.gap`` apart at most), each pass since one decision, its action their sum, against ``a + b·error``: the
-    setpoint the object's own latest record held (``owned.setpoint``, up to ``early`` after the pass) less the object's
+    setpoint the object's own latest record held (``owned.setpoint``, up to ``early`` after the pass's last move,
+    as dyninfer reads it: ``loops.OWNED_END``) less the object's
     live count before the pass (its moves since the record began)."""
+    from .dyninfer.loops import OWNED_END
     ow = loop["owned"]
     a, b = fit[0], fit[1]
     early, gap = float(ow.get("early") or 0.0), float(ow.get("gap") or 10.0)
@@ -164,14 +166,14 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
     done: set = set()
     for f, sign, kb, *rest in ow.get("valves") or []:
         flow = rest[0] if rest and isinstance(rest[0], dict) else None
-        got = _folded_moves(p, spec, flow, until) if flow else None
+        got = _folded_moves(p, spec, flow, until, str(kb)) if flow else None
         if got is not None:                          # (its moves as its projection folds them: each object's own)
             k_ = (str(flow), str(kb))
             if k_ in done:
                 continue                             # (one flow of several kinds of event: read once)
             done.add(k_)
             for t, data in got:
-                nm = _text(data, str(kb))
+                nm = data["_named"] if "_named" in data else _text(data, str(kb))
                 if nm in held:
                     moves.setdefault(nm, []).append((t, float(sign)))
             continue
@@ -197,10 +199,10 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
             lv += sg
         if cur is not None:
             passes.append(cur)
-        for t, y, lv0, _end in passes:
+        for t, y, lv0, end in passes:
             if t < since:
                 continue
-            j = bisect_right(ht, t + early)
+            j = bisect_right(ht, (end if OWNED_END else t) + early)
             if not j:
                 continue
             xs.append(hs[j - 1][1] - lv0)
@@ -219,12 +221,14 @@ def _held_out_owned(p, spec, loop: dict, fam: list, since: float, until: float, 
             "fitted_slope": round(b, 4), "capped": 0, "why": None, "on": "error, object by object"}
 
 
-def _folded_moves(p, spec, flow: dict, until: float) -> list[tuple[float, dict]] | None:
+def _folded_moves(p, spec, flow: dict, until: float, word: str | None = None) -> list[tuple[float, dict]] | None:
     """An owned valve's moves read by folding its projection over its families' events up to ``until``: ``[(time,
     the data of the event that moved the object)]``, the moves out of ``from`` (None: an object made) into ``to``
     (None: an end, ``sink`` when said); None when the projection is not in the model (its kinds of event are read
     instead). A move is its object's own, whatever kind of event made it: a pod made by the change that overtook its
-    ADDED in the record is still one pod made."""
+    ADDED in the record is still one pod made. ``word``: the path naming the object's owner (its ``app``); a move made
+    by an event that does not say it (a pod first seen in a kubelet Event about it, before its own ADDED) is named by
+    what the object's other events say, as dyninfer names an object by all its events (``loops.lives``)."""
     from ..spec import workbench as wb
     kind = (spec.items or {}).get(str(flow.get("projection")))
     if kind is None:
@@ -238,16 +242,31 @@ def _folded_moves(p, spec, flow: dict, until: float) -> list[tuple[float, dict]]
     except Exception:                                # noqa: BLE001  (a projection that cannot fold: its kinds read)
         return None
     data = {e["id"]: e.get("data") for e in evs}
+    named: dict = {}                                 # (each object's word, from any of its events that says it)
+    if word:
+        for e in evs:
+            w = _text(e.get("data"), word)
+            if w is None:
+                continue
+            try:
+                k = kind.key_of(e)
+            except Exception:                        # noqa: BLE001  (an event its fold cannot key: none)
+                k = None
+            if k is not None:
+                named.setdefault(str(k), w)
     a, b, sink = flow.get("from"), flow.get("to"), flow.get("sink")
     out = []
-    for it in items.values():
+    for key, it in items.items():
         for m in it.moves:
             fr, to = m.get("from"), m.get("to")
             if fr != a or fr == to:
                 continue
             if (b is not None and to != b) or (b is None and (to is None or (sink and to != sink))):
                 continue
-            out.append((float(m.get("time") or 0.0), data.get(m.get("event")) or {}))
+            d = data.get(m.get("event")) or {}
+            if word and _text(d, word) is None and str(key) in named:
+                d = {"_named": named[str(key)]}
+            out.append((float(m.get("time") or 0.0), d))
     return out
 
 

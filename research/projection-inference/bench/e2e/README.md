@@ -1307,3 +1307,69 @@ to have left their first state, though the watch's end is drafted from minute 2 
 the proposal to about 48 and the write to about 64); the first listing is still also drafted keyed by IP (`pod-ip`,
 joined with the load balancer's targets) because a name seen once at 0.2 minutes reads as a record; and the replay on
 `aws` (loops-act).
+
+## Round 12A: the pods' lifecycle across the app split, and the ReplicaSet loop on `loops-act` (2026-12-05, the host, replays)
+
+Before is github main at d3f77def7 (rounds 11A and 11D). The hypothesis (11A's finding): on `loops-act` the search
+splits the pods' watch events by their service account (each app's) and by the watch's own verb, so the pods are
+drafted as a state per app (`k8s-api`, `pod-ip-api`) or with `ADDED` and `MODIFIED` as their states, and no
+projection holds their making and end. An app is an attribute of a pod and a verb no state. AI off; each run its own
+home and VictoriaMetrics on a free port; one replay at a time, other agents' work beside them; 120 minutes of `aws`
+(the `loops-act` recording, seed 10), 60 of the farm's, 1,200 of the workqueue's.
+
+- `v1`: modelling2 tells a watch's kinds apart by neither its verb nor an attribute of its objects
+  (`draft.candidate`: classes that differ only so are one kind, named by what is left, `pod` or the phase `pending`,
+  `running`; the verb is never the state field; where the kinds are several states of the objects' lives each keeps
+  its own state after the making). Siblings of one source and type (keyed by the same field, one shape, one's fields
+  within the other's) are one kind of object whatever else their groups hold (`joins.SIBLINGS_ANY`: the pending pods,
+  joined with the scheduler's events naming them, and the running ones, joined with their metrics).
+- `v2`: `v1`, and an owned pass's setpoint is its object's record up to 5 s after the pass's **last** move, not its
+  first (`loops.OWNED_END`, in dyninfer and the judge alike): on `loops-act` a ReplicaSet makes a pass's pods over
+  several seconds, and a new one's first record says 0, the next 9 s after its first pod.
+- `v3`, what is pushed: `v2`, and the judge names an owned valve's moves by what the object's events say
+  (`loopjudge._folded_moves`), as dyninfer does (`loops.lives`): 115 of 281 pods made by minute 54 entered the
+  projection on a kubelet Event about them (it arrives before their ADDED), which says no `pod-template-hash`; the judge
+  dropped their making and kept their end, so it read web's live pods as 9 where 22 were alive.
+
+| run | code | loops R | RS loop found / proposed / judged / written | judge's verdict | wall | cpu s/sim h | pass |
+|---|---|---:|---|---|---:|---:|---|
+| aws-v6 (11A, loaded) | 11A | 0/9 | 7 (unexpressed: its valves' objects in no projection) | - | 11221 s | 5661 | fail |
+| aws-base1 | main | 0/9 | 7 (unexpressed: its valves' objects in no projection) | - | 6438 s | 3265 | fail |
+| aws-v1a | v1 | 0/9 | 7 / 49 / 65.8 / - | failed: skill -7.15 on 49 passes (slope 0.10 held out, 0.75 fitted) | 5815 s | 2945 | fail |
+| aws-v2a (stopped at 80) | v2 | 0/9 | 7 / 49 / 65.8 / - | failed: skill -6.64 on 49 | - | - | fail |
+| aws-v3a | v3 | **1/9** (sign right; lag 1 s, the truth's 30) | 7 / 49 / **54.6 / 59.7** | passed: skill 0.69 on 14 passes (slope 0.82 held out, 0.75 fitted) | 5771 s | 2918 | fail (hpa; the lag) |
+| farm-v1, farm-v3 | v1, v3 | 1/1 | 10 / 17 / 39.1 / 39.1 | | 90 s, 86 s | 94.5, 90.2 | PASS |
+| wq-v1 | v1 | 1/1 (lag x1.61) | 751 / 751 / 931 / 931 | | 1165 s | 57.7 | PASS |
+
+One run each of `v1` and `v3` (`v2`'s stopped once its verdict was in): a second could not be fitted in the evening,
+one replay at a time. The regress checks are 11A's to the digit with `v1` and `v3`: modelling2 on tuning (key 0.82, ev
+F1 0.95, states 0.65, finish 0.53), the search on dyn-tuning (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50,
+cascades 3/6, bits 7783), dynbench line for line. `aws-two-spike` was not replayed this round.
+
+What it shows, and why:
+
+- **The pods are one lifecycle from the first minutes.** On main the `k8s` and `pod-ip` projections hold `api` (the
+  first app's class) and `pod` holds `ADDED`, `MODIFIED`; with `v1` they hold `pod` and `deleted` (and a `running`
+  pod projection beside them), and the stock of live pods (`k8s-pod`) is written by minute 49. The ReplicaSet loop is
+  found on it with owned decisions (each pod-template-hash's passes, R² 0.57 at 60 minutes, 127 decisions) and proposed
+  at 49, where the oracle (10B) put the earliest its own records allow at 25.
+- **The judge failed it for two reasons of its own reading, not the loop's.** Read after a pass's first move, the
+  setpoint of a pass made over several seconds is the record before it (a new ReplicaSet's 0); `v2` reads it after the
+  last move, and offline the held-out passes then follow the error with skill 0.50 (against -0.03). The judge still
+  failed it (-6.64), because it named each pod's making by the event that made it, and a third of the pods were made
+  by a kubelet Event about them; named by what their events say (`v3`), the same record gives 0.47, and the run
+  passed it at 54.6 and wrote it at 59.7.
+- **Its lag is written as 1 s** (the truth's 30): the loop's period is read off its records, which come in bursts a
+  second apart on this recording (1.19 s), and its lag is half of it. The bench wants the lag within x2.
+- **Cost**: main on `loops-act` with 11D's cheaper replay, 3265 CPU s a simulated hour and 6438 s wall
+  (11D's own measurement: 2611 and 5164); `v1` and `v3` 2945 and 2918, `v3`'s with the unit suite beside it for
+  15 of its minutes.
+
+What's next:
+
+1. The owned loop's period and lag: a controller whose decisions are passes decides once a pass (its passes' spacing,
+   minutes here), not once a record; its lag the time from a record to its pass's moves.
+2. The HPA over the ReplicaSet (the cascade; the oracle says knowable at 23): its sensor is a reading (CPU), which
+   modelling3 cannot say as a loop's sensor yet (round 10C), and its decision sets the ReplicaSets' setpoint.
+3. The duplicate pod projections (`k8s`, `pod-ip` keyed by address, `pod-2` of the running pods alone) and the
+   ReplicaSets and nodes the kubelet's Events name, which enter `k8s`'s first state as pods do (`k8s-pod` counts them).

@@ -112,7 +112,9 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   objects, their moves within a pass of a record naming the same, and every event of their kind such a move) decides by
   those moves: a pass of one object's moves (within 10 s) is one decision, fitted, drafted and judged on its error
   object by object, the level its own records hold for that object (its `spec.replicas`, held object by object, no
-  Deployment needed) less that object's live count. Its sensor is the stock its objects are made into; it acts
+  Deployment needed) less that object's live count. The level is the one its record holds up to 5 s after the pass's last move (a ReplicaSet makes a pass's
+  pods over seconds, and its record saying the new replicas comes as they are made), and the judge names each move by
+  what its object's events say (a pod first seen in a kubelet Event about it is still its ReplicaSet's). Its sensor is the stock its objects are made into; it acts
   through the flows that make and end them, the end too before any has ended. Until that fit holds out of sample, the
   controller is read as before. A state left anywhere in the record read is a stock, one entered only after the fit's
   cut an end (a pod's `live` is a stock from the first scale-down read, not the first fitted). A controller whose records carry the level it wants (a staffing
