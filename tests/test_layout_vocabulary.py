@@ -120,7 +120,7 @@ def test_the_proposed_forms_are_chosen_by_height():
     cfg, st = PANELS["spans"]
     assert v.choose("spans", cfg, st, 900)["id"] == "whole" or not v.ladder("spans", cfg, st, 900)[0]["legal"]
     strip = v.choose("spans", cfg, st, 900, 90)
-    assert strip["id"] == "strip" and not strip["built"] and "4 lanes merge into one row of ticks" in strip["reason"]
+    assert strip["id"] == "strip" and strip["built"] and "4 lanes merge into one row of ticks" in strip["reason"]
     assert v.choose("spans", cfg, st, 900, 40)["id"] == "title-word"
     cfg, st = PANELS["time-chart"]
     assert v.choose("time-chart", cfg, st, 900, 90)["id"] == "strip"

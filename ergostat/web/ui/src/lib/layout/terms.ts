@@ -171,7 +171,7 @@ export const omitted: ReaderTerm = {
   whole(d, ctx) {
     let v = 0;
     const said: string[] = [];
-    for (const id of d.folded) { const f = ctx.byId.get(id)!; const x = f.importance * (f.empty ? 0.05 : 0.5); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
+    for (const id of d.folded) { const f = ctx.byId.get(id)!; if (f.origin === "candidate") continue; const x = f.importance * (f.empty ? 0.05 : 0.5); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
     for (const id of d.dropped) { const f = ctx.byId.get(id)!; const x = f.importance * (f.empty ? 0.1 : 1); v += x; said.push(`${id} left out (${x.toFixed(2)})`); }
     return { value: v, said };
   },

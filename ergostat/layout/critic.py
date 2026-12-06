@@ -105,14 +105,25 @@ def kind_of(p: dict) -> str:
 
 
 def flat(page: dict) -> list:
-    """The page's panels in order, each with the row (a dashboard row's heading) it is under."""
+    """The page's panels in order, each with the row (a dashboard row's heading) it is under, and whether that row is
+    folded (``_collapsed``: not drawn until opened). A page as the solver drew it (``drawn``: the page's own list, a
+    row a mark ``{panel: row}`` and each of its panels after it with ``inRow``) is read alike."""
     out = []
+    if "drawn" in page:
+        rows = {}
+        for p in page["drawn"]:
+            if p.get("panel") == "row":
+                rows[p.get("id")] = bool(p.get("collapsed"))
+                continue
+            r = p.get("inRow")
+            out.append({**p, "_row": r, "_collapsed": rows.get(r, False) if r else False})
+        return out
     for p in page.get("panels", []):
         if "panels" in p:
             for q in p["panels"]:
-                out.append({**q, "_row": p.get("row") or p.get("id")})
+                out.append({**q, "_row": p.get("row") or p.get("id"), "_collapsed": bool(p.get("collapsed"))})
         else:
-            out.append({**p, "_row": None})
+            out.append({**p, "_row": None, "_collapsed": False})
     return out
 
 
@@ -215,6 +226,8 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
 # ---- the page laid out
 
 def spans_at(size: str, vw: float) -> int:
+    if isinstance(size, str) and re.fullmatch(r"c\d+", size):     # (the solver's span, in twelfths, at its band)
+        return int(size[1:])
     if vw <= 640:
         return 12
     if vw <= 900:
@@ -222,25 +235,28 @@ def spans_at(size: str, vw: float) -> int:
     return {"s": 4, "m": 6, "l": 8, "full": 12}.get(size or "m", 6)
 
 
-def laid_out(panels: list, vw: float) -> list:
+def laid_out(panels: list, vw: float, gap: dict | None = None) -> list:
     """Each panel's box on the page: CSS grid auto-placement (no dense), a row as tall as its tallest panel, each
-    dashboard row its own grid under its heading."""
+    dashboard row its own grid under its heading; ``gap`` the solver's gaps (column, row, group) when it chose them."""
+    gc = (gap or {}).get("column", v.GRID_GAP_COL)
+    gr = (gap or {}).get("row", v.GRID_GAP_ROW)
+    gg = (gap or {}).get("group", v.SP[5])
     width = vw - 2 * PAGE_PAD
-    col = (width - 11 * v.GRID_GAP_COL) / 12
+    col = (width - 11 * gc) / 12
     y, out, row_y, row_h, at, section = 0.0, [], 0.0, 0.0, 0, object()
     for p in panels:
         if p["_row"] != section:
             if out:
-                y = row_y + row_h + (v.SP[5] if p["_row"] else v.GRID_GAP_ROW)
+                y = row_y + row_h + (gg if p["_row"] else gr)
             if p["_row"]:
                 y += ROW_HEAD
             section, row_y, row_h, at = p["_row"], y, 0.0, 0
         n = spans_at(p.get("size"), vw)
         if at + n > 12:
-            row_y, at = row_y + row_h + v.GRID_GAP_ROW, 0
+            row_y, at = row_y + row_h + gr, 0
             row_h = 0.0
-        x = PAGE_PAD + at * (col + v.GRID_GAP_COL)
-        w = n * col + (n - 1) * v.GRID_GAP_COL
+        x = PAGE_PAD + at * (col + gc)
+        w = n * col + (n - 1) * gc
         out.append({**p, "_box": [x, row_y, w, p["_h"]], "_span": n})
         row_h = max(row_h, p["_h"])
         at += n
@@ -263,7 +279,8 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
     """The findings about one page at one width: ``{page, width, findings, panels}``."""
     asker = asker or Asker(None)
     address = address or f"/{name}"
-    panels, info = flat(page), []
+    panels, info = [p for p in flat(page) if not p.get("_collapsed")], []   # (a folded row: its heading alone)
+    gap = page.get("gap")
     for p in panels:
         k = kind_of(p)
         res = asker.ask(p, address, words)
@@ -273,11 +290,12 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         if p.get("quiet") and answered and not any(r.get("rows") or r.get("series") for r in res if not r.get("error")):
             continue                                  # (quiet: nothing to say, not drawn)
         info.append(p)
+    gc = (gap or {}).get("column", v.GRID_GAP_COL)
     width = vw - 2 * PAGE_PAD
-    col = (width - 11 * v.GRID_GAP_COL) / 12
+    col = (width - 11 * gc) / 12
     for p in info:                                    # each panel's width, its form there, and its height
         n = spans_at(p.get("size"), vw)
-        w = n * col + (n - 1) * v.GRID_GAP_COL
+        w = n * col + (n - 1) * gc
         p["_w"] = w
         if p["_kind"] in v.KINDS:
             f = v.choose(p["_kind"], p["_cfg"], p["_stats"], w, built_only=True)
@@ -287,7 +305,7 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         else:
             p["_form"], p["_sk"] = None, None
             p["_h"] = HEIGHT.get(p["_kind"], v.PANEL_H) if not p.get("fit") or p["_kind"] not in HEIGHT else HEIGHT[p["_kind"]]
-    placed = laid_out(info, vw)
+    placed = laid_out(info, vw, gap)
     out: list = []
     out += _legibility(placed)
     out += _targets(placed)
@@ -550,3 +568,23 @@ def said(report: dict) -> list[str]:
         tag = "" if f["weight"] == 1 else f" [{f['status']}, weight {f['weight']:g}]"
         lines.append(f"{f['rule']}{tag}: {f['says']} Do: {f['do']}")
     return lines
+
+
+# ---- one number to compare two layouts of a page by (hand and solved)
+
+PAGE_CONSTANT = ("machado", "apca")             # the colour tokens' findings: the same for every layout of a page
+
+
+def votes(report: dict) -> dict:
+    """The findings that vote, summed by rule (their weights), the colour tokens' set apart (they wait for the owner and
+    are the same however the page is laid out): ``{total, by_rule, constant}``."""
+    by: dict = {}
+    const = 0.0
+    for f in report["findings"]:
+        if not f["weight"]:
+            continue
+        if f["rule"] in PAGE_CONSTANT:
+            const += f["weight"]
+            continue
+        by[f["rule"]] = by.get(f["rule"], 0) + f["weight"]
+    return {"total": round(sum(by.values()), 2), "by_rule": dict(sorted(by.items())), "constant": const}

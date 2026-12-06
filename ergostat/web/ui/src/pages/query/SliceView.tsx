@@ -360,7 +360,16 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       </div>
       </DashboardScope>
       </div>
-      {solvedHidden.length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (their questions are answered above, or they are empty): {solvedHidden.map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
+      {solved && solved.folded.length > 0 && (
+        <details className="slice-more" data-testid="slice-more">
+          <summary>More in this slice: {solved.folded.map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}</summary>
+          <div className="panel-grid slice-grid">
+            {solved.folded.map((k) => { const i = byKey.get(k)!; const s0 = plan.sections[i];
+              return <SectionFrame key={`more:${k}:${s0.query}`} k={k} s={s0} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
+                span={12} tools={null} onAnswer={() => undefined} />; })}
+          </div>
+        </details>)}
+      {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (empty, or what they answer is above): {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
     </div>
   );
 }

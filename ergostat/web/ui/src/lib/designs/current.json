@@ -2,7 +2,7 @@
  "about": "Today's pages (current): ergostat's built-in default dashboards, the set every other design falls back to for a page it leaves out. Configuration only: each panel a query (a model query, SQL or a preset) or a panel kind of its own, with its options, as a dashboard under dashboards: would declare it.",
  "pages": {
   "overview": {
-   "title": "Overview",
+   "title": "Overview", "base": "$slice",
    "panels": [
     {
      "kind": "document",
@@ -549,7 +549,7 @@
    ]
   },
   "diagrams": {
-   "title": "Diagrams",
+   "title": "Diagrams", "base": "$slice",
    "panels": [
     {
      "kind": "diagram",
@@ -785,7 +785,7 @@
    ]
   },
   "goals": {
-   "title": "Goals",
+   "title": "Goals", "base": "($slice; all | projection ergostat.goal)",
    "panels": [
     {
      "kind": "document",
@@ -1226,7 +1226,7 @@
    ]
   },
   "agents": {
-   "title": "Agents",
+   "title": "Agents", "base": "($slice; all | projection ergostat.agent)",
    "panels": [
     {
      "kind": "document",
@@ -1819,7 +1819,7 @@
    ]
   },
   "inbox": {
-   "title": "Inbox",
+   "title": "Inbox", "base": "($slice; all | projection ergostat.inbox)",
    "panels": [
     {
      "kind": "document",
@@ -1942,7 +1942,7 @@
    ]
   },
   "agent": {
-   "title": "An agent",
+   "title": "An agent", "base": "all | where kind = block and name = $agent",
    "panels": [
     {
      "id": "agent",
@@ -2950,7 +2950,7 @@
    }
   },
   "goal": {
-   "title": "A goal",
+   "title": "A goal", "base": "$slice",
    "panels": [
     {
      "kind": "document",
@@ -3674,7 +3674,7 @@
    }
   },
   "item": {
-   "title": "An item",
+   "title": "An item", "base": "$slice",
    "panels": [
     {
      "kind": "document",
@@ -4457,7 +4457,7 @@
    }
   },
   "session": {
-   "title": "An AI session",
+   "title": "An AI session", "base": "$slice",
    "panels": [
     {
      "id": "summary",
@@ -4684,7 +4684,7 @@
    ]
   },
   "projection": {
-   "title": "A projection",
+   "title": "A projection", "base": "$slice",
    "panels": [
     {
      "kind": "document",
@@ -5117,7 +5117,7 @@
    }
   },
   "since": {
-   "title": "Since last look",
+   "title": "Since last look", "base": "$slice | since $looked | happened",
    "variables": {
     "looked": {
      "values": [
@@ -5230,7 +5230,7 @@
    ]
   },
   "progress": {
-   "title": "Progress",
+   "title": "Progress", "base": "$slice | progress",
    "panels": [
     {
      "id": "goals",
@@ -5337,7 +5337,7 @@
    ]
   },
   "forecast": {
-   "title": "Forecast",
+   "title": "Forecast", "base": "$slice | forecast",
    "panels": [
     {
      "id": "stocks",
@@ -5420,7 +5420,7 @@
    ]
   },
   "focus": {
-   "title": "What matters now",
+   "title": "What matters now", "base": "$slice | focus on ($slice | goals stuck, correcting)",
    "panels": [
     {
      "id": "loops",

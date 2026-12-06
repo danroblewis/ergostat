@@ -374,7 +374,8 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
   const yamlFolded = page.panels.filter((p) => p.folded && p.origin !== "candidate").map((p) => p.id);
   type Presence = { folded: Set<string>; dropped: Set<string>; added: Set<string> };
   let presence: Presence = { folded: new Set(), dropped: new Set(), added: new Set() };
-  const isShown = (p: PanelFacts, pr: Presence = presence) => (p.origin === "candidate" ? pr.added.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
+  // (a candidate added and folded is in "More on this page", one gesture away: not on the page's grid)
+  const isShown = (p: PanelFacts, pr: Presence = presence) => (p.origin === "candidate" ? pr.added.has(p.id) && !pr.folded.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
   let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
   const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; };
   /** A link as this presence allows it: its writer shown, its readers those shown (none left: no link). */
@@ -385,12 +386,16 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
   });
   const log: string[] = [];
   const seen = new Map<string, Scored | null>();
+  const anyCandidate = page.panels.some((p) => p.origin === "candidate" && !p.empty && !p.silent)
+    && page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
   let evaluated = 0;
   let best: { s: Scored; by: "anytime" | "exact" } | null = null;
 
   const score = (links0: Link[], units: string[][], by: "anytime" | "exact"): Scored | null => {
     const links = fitLinks(links0);
     const order = units.flat();
+    // (a page never says nothing when its query has something to say: the hard rule behind the first pass's adds)
+    if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;
     if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
     if (!hierarchyOk(links) || !legal(order, links, heads)) return null;
     evaluated++;
@@ -531,16 +536,35 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     }
     // (a page of its base query alone, nothing given: its candidates first, each kept when it answers a question no
     // panel answers yet, so even the quick layout says what the query is)
+    // Each candidate, most important first: on the page, or folded into "More on this page", or left out, whichever
+    // scores best; and a page never says nothing: its most important candidate is on it (a hard rule).
     if (page.panels.every((p) => p.origin === "candidate" || p.head || p.silent)) {
       let cur = score(warm, orderOf(warm), "anytime");
-      for (const p of page.panels.filter((x) => x.origin === "candidate" && !x.empty)) {
+      const cands = page.panels.filter((x) => x.origin === "candidate" && !x.empty && !x.silent)
+        .sort((a, b) => b.importance - a.importance || a.yaml - b.yaml);
+      for (const [k, p] of cands.entries()) {
         if (presence.added.has(p.id)) continue;
         const was = presence;
-        setPresence({ ...presence, added: new Set([...presence.added, p.id]) });
-        const got = score(warm, orderOf(warm), "anytime");
-        yield got;
-        if (got && cur && (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9) { cur = got; log.push(`anytime: first, add ${p.id}: ${got.total.toFixed(2)}`); }
-        else setPresence(was);
+        const tries: [string, Presence][] = [["add", { ...was, added: new Set([...was.added, p.id]) }],
+          ["add folded", { ...was, added: new Set([...was.added, p.id]), folded: new Set([...was.folded, p.id]) }]];
+        let pick: { said: string; pr: Presence; got: Scored } | null = null;
+        for (const [said, pr] of tries) {
+          setPresence(pr);
+          const got = score(warm, orderOf(warm), "anytime");
+          yield got;
+          if (got && (!pick || better(got, pick.got))) pick = { said, pr, got };
+        }
+        const none = !shown.panels.some((x) => x.origin === "candidate" && x.id !== p.id) && k === 0;
+        // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
+        // side effect of laying the page out again, as in the later moves)
+        const answers = !!pick && !!cur && ((pick.got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9
+          || (pick.got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9);
+        if (pick && (none || !cur || (answers && better(pick.got, cur)))) {
+          const pr = none ? tries[0][1] : pick.pr;
+          setPresence(pr);
+          cur = none ? score(warm, orderOf(warm), "anytime") : pick.got;
+          log.push(`anytime: first, ${none ? "add (a page says something)" : pick.said} ${p.id}: ${cur?.total.toFixed(2)}`);
+        } else setPresence(was);
       }
     }
     const h = { links: warm, total: Infinity };

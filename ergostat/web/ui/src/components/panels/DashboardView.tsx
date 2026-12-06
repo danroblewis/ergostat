@@ -526,6 +526,8 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       ...mine.map((id) => ({ ...byId.get(id)!, size: "c12" as PanelDef["size"], inRow: "solver-more" })));
   }
   const read = [...new Set(solved.links.flatMap((l) => l.names))];
+  // (for the experiment and the critic: the page exactly as drawn, so check --layout can score it)
+  if (window.__ergostatLayout) window.__ergostatLayout.drawn = ordered;
   const style = { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px`, ["--solved-group-gap" as string]: `${solved.gap.group}px` };
   return (
     <div ref={box}><DashboardScope variables={vars} read={read}>
