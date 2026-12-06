@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from ergostat.layout import perception as py
-from tests.test_layout_solver import page
+from tests.test_layout_solver import page, table
 
 UI = Path(__file__).resolve().parent.parent / "ergostat" / "web" / "ui"
 STATUS = UI / "src" / "lib" / "layout" / "status"
@@ -30,7 +30,7 @@ HEIGHTS = [2, 4, 6, 8, 12, 16, 20, 23, 24, 25, 30, 48, 60, 80, 120]
 
 RUNNER = """
 import { solve } from "./src/lib/layout/solve.ts";
-import { factsOf } from "./src/lib/layout/facts.ts";
+import { factsOf, offWords } from "./src/lib/layout/facts.ts";
 import { inputOf, statusOf } from "./src/lib/layout/registry.ts";
 import { misread, readError, knee, selections, selectionsToFixations, bindLogOdds, phi } from "./src/lib/layout/perception.ts";
 import { misreadTerm, findOffTerm, groupingTerm, plotHeights, intendedGroups } from "./src/lib/layout/readers/m3-perception.ts";
@@ -43,6 +43,7 @@ const out = {
     phi: [-3, -1, -0.2, 0, 0.5, 2].map(phi), knee: [knee(), knee(1 / 100)],
     sel: input.sel.map((d) => selections(d.map(([count, differs]) => ({ count, differs })))),
     bind: input.bind.map((a) => bindLogOdds(...a)),
+    offWords: input.offw.map(([rows, cols]) => offWords(rows, cols)),
   },
   status: [misreadTerm, findOffTerm, groupingTerm].map((t) => [t.id, statusOf(t)]),
   cases: [],
@@ -73,11 +74,24 @@ process.stdout.write(JSON.stringify(out));
 """
 
 SEL = [[[3, "hue"]], [[18, "hue"]], [[3, "none"]], [[18, "none"]], [[9, "hue"], [9, "shape"]], [[40, "hue"], [4, "shape"], [2, "none"]]]
+# (rows, the panel's draw.columns) -> what the page draws red: only a column's `off:` field, never a bare word
+OFFW = [
+    [[{"state": "off"}, {"state": "stuck"}], None],
+    [[{"state": "off"}, {"state": "stuck"}], ["state"]],
+    [[{"state": "off", "stops": True}, {"state": "met", "stops": False}, {"state": "stuck", "stops": True}], [{"name": "state", "off": "stops"}]],
+    [[{"r": "x", "failed": True}, {"r": "y", "failed": True}], [{"name": "r", "off": "failed"}, {"name": "s", "off": "failed"}]],
+]
 BIND = [[16, 16], [16, 24], [24, 16], [12, 30, True, False], [20, 20, False, True], [16, 16, False, False, True, False], [0.2, 0.5]]
 
 
 def off_page(width: int) -> dict:
     p = page(width)
+    # (the goals drawn as a page draws them: a state column said in red where its row stops; every other one off)
+    for x in p["panels"]:
+        if x["def"]["id"] == "goals":
+            x["def"]["draw"] = {"columns": ["name", "system", {"name": "state", "off": "stops"}]}
+            x["answer"] = table(9, ["name", "system", "state", "stops"], lambda i: [f"g{i}", ["alpha", "beta", "gamma"][i % 3],
+                                                                                    ["met", "off"][i % 2], i % 2 == 1])
     # (a titled row: two time charts of one family-free row, so a YAML row is an intended group)
     for x in p["panels"]:
         if x["def"]["id"] == "levels":                # (readings that move, so the chart is drawn)
@@ -103,7 +117,7 @@ def got(tmp_path_factory):
     finally:
         entry.unlink()
     cases = [off_page(w) for w in (1280, 900, 480)]
-    out = subprocess.run(["node", str(bundle)], input=json.dumps({"heights": HEIGHTS, "sel": SEL, "bind": BIND, "cases": cases}),
+    out = subprocess.run(["node", str(bundle)], input=json.dumps({"heights": HEIGHTS, "sel": SEL, "bind": BIND, "offw": OFFW, "cases": cases}),
                          capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 
@@ -188,6 +202,11 @@ def test_the_terms_have_their_status_files_and_never_vote(got):
         assert set(rows) == {"m3.misread", "m3.find-off", "m3.grouping"}
         for r in rows.values():
             assert r["votes"] is False and r["error"] is None and math.isfinite(r["value"]), r
+
+
+def test_off_counts_the_cells_the_page_draws_red(got):
+    # a bare "off" or "stuck" is drawn in ink (Cell gives it no state class); a column's `off:` field draws it red
+    assert got["golden"]["offWords"] == [{}, {}, {"off": 2}, {"off": 4}]
 
 
 def test_the_off_goals_are_found_and_counted(got):

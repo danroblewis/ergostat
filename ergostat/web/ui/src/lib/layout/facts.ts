@@ -174,7 +174,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     ...((def as { solverLead?: unknown }).solverLead ? { lead: true } : {}), splits, emits, accepts, importance, why, sig: (text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`) + (typeof draw.part === "number" ? ` #part ${draw.part}` : ""),
     ...queriesOf(def.query), ...elementsOf(kind, result),
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
-    ...offWords(rows),
+    ...offWords(rows, draw.columns),
     // (one figure in parts: the panels of a titled row whose queries differ only in what they show)
     ...(group.id && text && /\|\s*show\s/.test(text) ? { family: `${group.id}|${splitPipes(text).map((x) => x.trim()).filter((x) => !/^show\b/.test(x)).join(" | ")}` } : {}),
     ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
@@ -200,19 +200,18 @@ function elementsOf(kind: string, result: unknown): { elements?: string[] } {
   return out.length ? { elements: out } : {};
 }
 
-/** The state words its answer holds that the page draws in red (off, stuck: styles/style.css `.s-off`) or amber (open,
- *  stale, correcting), counted over its rows' cells: what a reader looks for at a glance (M3 find-off). A fact of the
- *  answer at load, bucketed like the rest by nothing finer than a count. */
-const RED_WORDS = new Set(["off", "stuck"]), AMBER_WORDS = new Set(["open", "stale", "correcting"]);
-export function offWords(rows: Record<string, unknown>[]): { off?: number; warn?: number } {
-  let off = 0, warn = 0;
-  for (const r of rows) for (const v of Object.values(r)) {
-    if (typeof v !== "string") continue;
-    const w = v.trim().toLowerCase();
-    if (RED_WORDS.has(w)) off++;
-    else if (AMBER_WORDS.has(w)) warn++;
-  }
-  return { ...(off ? { off } : {}), ...(warn ? { warn } : {}) };
+/** The cells its answer's rows have the page draw in red: a column drawn with `off: <field>` says its cell in red where
+ *  the row's field is true (components/general.tsx `Cell`, `.cell-off`; invariant 13), counted over its rows. What a
+ *  reader looks for at a glance (M3 find-off). A word alone ("off", "stuck") in a cell is drawn in ink like any other
+ *  (`Cell` gives it no state class), so it is not counted; nothing in a table is drawn amber, so `warn` stays unset
+ *  here. A fact of the answer at load, bucketed like the rest by nothing finer than a count. */
+export function offWords(rows: Record<string, unknown>[], columns?: unknown): { off?: number; warn?: number } {
+  const flags = (Array.isArray(columns) ? columns : [])
+    .map((c) => (c && typeof c === "object" ? (c as { off?: unknown }).off : undefined))
+    .filter((f): f is string => typeof f === "string" && f !== "");
+  let off = 0;
+  for (const r of rows) for (const f of flags) if (r[f]) off++;
+  return off ? { off } : {};
 }
 
 /** How many a field of an answer holds: a list its length, a table of columns (a graph's nodes, column by column) its
