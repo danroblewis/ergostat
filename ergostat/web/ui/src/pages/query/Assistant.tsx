@@ -29,14 +29,22 @@ function keep(system: string, conv: string) {
   try { sessionStorage.setItem(`${KEY}:${system}`, conv); } catch { /* this browser keeps none */ }
 }
 
+/** A change proposed here, as the Inbox's entry for it: C12 Decisions, quiet until the judge has passed it. */
+const decisionOf = (change: string) => ({
+  panel: "decisions", id: `assistant-decide-${change}`, title: "", quiet: true, size: "full", fit: true,
+  query: { model: `all | inbox | where id = "ergostat.inbox/change/${change}" | where state = waiting | as decisions` },
+} as unknown as PanelDef);
+
 /** A section of the page as the assistant is told it. */
 export type PageSection = { section?: string; heading?: string; query: string; size?: string; source?: string };
 
 type State = { on: boolean; why?: string; ai?: boolean; forms?: string; rungs?: { block: string; rung: string }[];
-  asks?: { id: string; state: string; words: string }[] };
+  asks?: { id: string; state: string; words: string; change?: string | null; title?: string | null }[] };
 
-export function Assistant({ system, source, query, sections }: { system: string; source: string; query: string;
-  sections: PageSection[] }) {
+export function Assistant({ system, source, query, sections, trace }: { system: string; source: string; query: string;
+  sections: PageSection[];
+  /** why each section is where it is, in words (the arrangement's own account), when the page has one */
+  trace?: string }) {
   const { since } = useTime();
   const [conv, setConv] = useState(() => conversationOf(system));
   useEffect(() => keep(system, conv), [system, conv]);
@@ -64,7 +72,7 @@ export function Assistant({ system, source, query, sections }: { system: string;
     setBusy(true);
     try {
       await apiSend("assistant/ask", { text, conversation: conv,
-        context: { source, query, system, sections: sections.slice(0, 40) } }, { since });
+        context: { source, query, system, sections: sections.slice(0, 40), ...(trace ? { trace } : {}) } }, { since });
     } catch (e) {
       setError(String((e as Error).message || e));
       setBusy(false);
@@ -82,6 +90,12 @@ export function Assistant({ system, source, query, sections }: { system: string;
       </p>
       <PanelBox def={def} every={busy || open ? 1500 : 30000} refreshKey={`${conv}|${sent}|${(s.asks || []).map((a) => a.state).join(",")}`} />
       {(busy || open) && <p className="muted small" role="status" data-testid="assistant-working">Working it out…</p>}
+      {(s.asks || []).filter((a) => a.state === "previewed" && a.change).map((a) => (
+        <div key={a.id} className="query-assistant-change" data-testid="assistant-change">
+          <p className="muted small">{a.title || a.change}: proposed. Once the judge has passed it, it waits for you here and in the
+            Inbox (or the accept policy writes it).</p>
+          <PanelBox def={decisionOf(a.change!)} every={busy || open ? 1500 : 10000} />
+        </div>))}
       {error && <p className="note small" role="alert">{error}</p>}
       <SendBox about={`session/page-assistant-${conv}`} placeholder="Ask about this page, or for a change to the model"
         running when="always" post={(t) => post(t)} />

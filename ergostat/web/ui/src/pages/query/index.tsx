@@ -484,7 +484,9 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
         {said && <span className="muted small" role="status">{said}</span>}
       </div>
       {adding && <AddToDashboard panel={panel} system={system} onDone={(w) => { setAdding(false); if (w) setSaid(""); }} />}
-      <Assistant system={system} source={source} query={text} sections={pageSections} />
+      <Assistant system={system} source={source} query={text} sections={pageSections}
+        trace={slice ? `The slice view's arrangement, in reading order (its first arrangement, or the one moved by hand in this browser): ${
+          arranged.map(({ s, cell }, i) => `${i + 1}. ${s.section}${s.projection ? ` of ${s.projection}` : ""}, ${cell.size}${cell.tall ? ", taller" : ""}`).join("; ")}` : undefined} />
       </div>
       {choice && <Canvas system={system} choice={choice} onChoice={openCanvas} api={canvasApi} queued={queued} onQueued={() => setQueued([])}
         onIntoBox={intoBox} hint={hint} onClose={closeCanvas}

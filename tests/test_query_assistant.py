@@ -150,9 +150,12 @@ def test_the_ai_rung_answers_what_the_program_does_not_read_and_says_a_change_in
     assert "few-in-review holds stock.in-review <= 2" in said[0] and "how many are waiting?" in said[0]
     y = ask(p, "make fewer wait")
     assert y["state"] == "previewed" and y["rung"] == "ai" and y["preview"][0]["how"] == "exact"
-    assert "fewer waiting, as you asked" in y["answer"]
+    assert y["block"] == qa.RULE                         # (carried out by the program, in a run of its own)
+    lines = [str(m) for e in p.events.query(n=None, item=qa.session_of("conv01")) for m in e["data"].get("messages") or []]
+    assert any("fewer waiting, as you asked" in x for x in lines)
     assert "Earlier in this conversation" in prompts(f)[1]
-    assert pr.stored(p)[y["change"]]["made_by"] == qa.AI
+    assert pr.stored(p)[y["change"]]["made_by"] == qa.RULE
+    assert len(p.events.query(n=None, item=qa.AI, type="agent.ran")) == 2
 
 
 def test_an_asks_change_dismissed_is_denied_and_the_page_reads_it(tmp_path):

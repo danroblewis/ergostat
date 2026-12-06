@@ -359,10 +359,15 @@ def work(a: Ask) -> None:
             if got is None:
                 text = said
                 state, data = "answered", {"rung": "ai", "block": AI, "how": "answered"}
-            else:
+            else:                                    # a change it asked for, in the program's words: carried out by
+                _ended(p, AI, run, True, began, None, usd)   # the program, in a run of its own (one block a flow)
+                chat.line("assistant", (said + "\n\n" if said else "") + "I asked the program for it: it works out what it "
+                          "would do, then proposes it." + _signed(AI))
+                block, began, usd = RULE, time.monotonic(), 0.0
+                run = _started(p, RULE, a.words)
+                a.block = RULE
                 text, state, data = _carry(a, got, page, run)
-                text = (said + "\n\n" + text) if said else text
-                data.update(rung="ai", block=AI)
+                data.update(rung="ai", block=RULE)
         elif got is None:
             text = ("I read only these asks without AI, and AI is off here (ai: true turns the AI rung on): " + FORMS +
                     ". Name a part as the model names it.")
@@ -607,7 +612,7 @@ def get(p, q: dict) -> dict:
     if CONV.match(conv):
         sync(p, spec, conv)
         out.update(conversation=conv, session=session_of(conv),
-                   asks=[{k: x.get(k) for k in ("id", "state", "words", "change", "how", "rung", "time")}
+                   asks=[{k: x.get(k) for k in ("id", "state", "words", "change", "how", "rung", "time", "title")}
                          for x in asks_of(p, spec, conv)])
     return out
 

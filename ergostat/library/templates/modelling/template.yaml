@@ -1055,7 +1055,7 @@ blocks:
     description: 'the program rung of "answer on the Query page": reads the asks it can with no AI (a goal''s setpoint, a parameter, a declared law''s parameter, a field''s type, the answer as another shape, what the page shows), works out each change''s preview (exact from the record, or simulated from the model) and proposes it as a model change; asked only, never on its own'
     agent: page-reader
     run: ${lib} modelling assistant   # (no schedule: asked on the Query page)
-    out: flow.asks-answered
+    out: [flow.asks-answered, flow.changes-asked, flow.asks-failed]
   page-assistant:
     if: ${ai}
     unless: ${assistant} == off
@@ -1065,5 +1065,5 @@ blocks:
     prompt: ${folder}/page-assistant.md
     run: ${lib} modelling assistant   # (no schedule: asked on the Query page)
     model: ${ai-model}
-    out: flow.asks-answered-by-ai
+    out: flow.asks-answered-by-ai     # (a change it asks for is carried out by page-answers, in a run of its own)
 
