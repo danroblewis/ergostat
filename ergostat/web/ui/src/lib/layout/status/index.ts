@@ -15,7 +15,10 @@ import s_m2_ttff from "./m2.ttff.json";
 import s_m3_find_off from "./m3.find-off.json";
 import s_m3_grouping from "./m3.grouping.json";
 import s_m3_misread from "./m3.misread.json";
+import s_m4_legibility from "./m4.legibility.json";
+import s_m4_measure from "./m4.measure.json";
 import s_m4_reading_order from "./m4.reading-order.json";
+import s_m4_text from "./m4.text.json";
 import s_m5_chunks from "./m5.chunks.json";
 import s_m5_relearn from "./m5.relearn.json";
 import s_m5_split from "./m5.split.json";
@@ -55,7 +58,10 @@ export const STATUS: Record<string, StatusRecord> = {
   "m3.find-off": s_m3_find_off as StatusRecord,
   "m3.grouping": s_m3_grouping as StatusRecord,
   "m3.misread": s_m3_misread as StatusRecord,
+  "m4.legibility": s_m4_legibility as StatusRecord,
+  "m4.measure": s_m4_measure as StatusRecord,
   "m4.reading-order": s_m4_reading_order as StatusRecord,
+  "m4.text": s_m4_text as StatusRecord,
   "m5.chunks": s_m5_chunks as StatusRecord,
   "m5.relearn": s_m5_relearn as StatusRecord,
   "m5.split": s_m5_split as StatusRecord,

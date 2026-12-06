@@ -1,0 +1,28 @@
+{
+  "id": "m4.measure",
+  "status": "proposed",
+  "module": "M4",
+  "currency": "C",
+  "level": "cell",
+  "placeholder": false,
+  "says": "Prose wraps at a comfortable 45-75 characters a line.",
+  "proposal": "docs/solver/proposals/m4-reading.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Bringhurst 1992 (45-75, 66 ideal)",
+      "Dyson 2004 (preference 45-72; speed best near 95-100)",
+      "reading.md §1.2 L1"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m4-reading",
+      "on": "2026-12-06",
+      "why": "declared comfort rule; no data ties line length to understanding (published speed effects range 0-28%)"
+    }
+  ]
+}

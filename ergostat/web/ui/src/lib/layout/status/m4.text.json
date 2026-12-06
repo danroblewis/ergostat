@@ -1,0 +1,73 @@
+{
+  "id": "m4.text",
+  "status": "component-validated",
+  "module": "M4",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "The fixations it takes to read the words of the panel answering each question: its title in passing, its prose to understand it.",
+  "proposal": "docs/solver/proposals/m4-reading.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Luke & Christianson 2018, the Provo Corpus (CC BY 4.0)",
+      "Cop, Dirix, Drieghe & Duyck 2017, GECO",
+      "Rayner 1998 (word length, skipping, refixation)",
+      "reading.md §1-2, ARCHITECTURE §4.3 M4 H2"
+    ],
+    "dataset": "Provo Corpus (Luke & Christianson 2018)",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m4-reading/py/gate_m4.py (Provo 70/30 by text, seed m4.text)",
+    "heldOut": {
+      "metric": "word fixation count, mean squared error per held-out text (fixations²)",
+      "value": 0.054533539031015855,
+      "baseline": 0.073941127166434,
+      "ceiling": 0.006122333995300743,
+      "baselineIs": "a fitted constant per letter (the strongest simple rule; one fixation per word, the architecture's H2 rule, scores 0.2001)",
+      "ceilingIs": "reader noise (split-half over 84 readers)",
+      "transfer": {
+        "GECO English monolingual (Cop et al. 2017)": {
+          "value": 0.09475921090431907,
+          "baseline": 0.11622944016416743,
+          "ceiling": null
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "word fixation count, mean squared error per held-out text (fixations²)",
+    "n": 15,
+    "model": 0.054533539031015855,
+    "baseline": 0.073941127166434,
+    "ceiling": 0.006122333995300743,
+    "gain": 0.01940758813541815,
+    "gain_se": 0.002416236161759284,
+    "normalised": 0.2861682909403184,
+    "passed": true,
+    "transfer": {
+      "GECO English monolingual (Cop et al. 2017)": {
+        "dataset": "GECO English monolingual (Cop et al. 2017)",
+        "licence": "none stated",
+        "n": 588,
+        "model": 0.09475921090431907,
+        "baseline": 0.11622944016416743,
+        "ceiling": null,
+        "gain": 0.021470229259848355,
+        "gain_se": 0.0008818910006420399,
+        "passed": true
+      }
+    },
+    "unit": "text",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.01941 > 2 SE (0.00242)"
+    }
+  ]
+}

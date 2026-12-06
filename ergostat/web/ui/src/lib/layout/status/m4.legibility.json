@@ -1,0 +1,54 @@
+{
+  "id": "m4.legibility",
+  "status": "component-validated",
+  "module": "M4",
+  "currency": "hard",
+  "level": "cell",
+  "placeholder": false,
+  "says": "Every run of text is big enough to read: prose and titles at 0.8 of full reading speed or better, labels at half, and prose wraps to 25-100 characters a line.",
+  "proposal": "docs/solver/proposals/m4-reading.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Legge & Bigelow 2011 (critical print size)",
+      "mnreadR (Calabrèse et al.), data_normal_vision",
+      "reading.md §1.2 L1"
+    ],
+    "dataset": "MNREAD normal vision (mnreadR data_normal_vision, 18 young adults × 2 polarities)",
+    "licence": "GPL-2",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m4-reading/py/fit_mnread.py (leave one reader out)",
+    "heldOut": {
+      "metric": "RMSE of log10 reading speed at small print (≤ 0.3 logMAR), held-out reader",
+      "value": 0.23304509842736656,
+      "baseline": 0.47116324238225205,
+      "ceiling": 0.16532284362075148,
+      "baselineIs": "no size effect (the solver today: every font read at full speed)",
+      "ceilingIs": "test-retest noise (same reader, other polarity)",
+      "transfer": {}
+    }
+  },
+  "gate": {
+    "metric": "RMSE of log10 reading speed at small print (≤ 0.3 logMAR), held-out reader",
+    "n": 36,
+    "model": 0.23304509842736656,
+    "baseline": 0.47116324238225205,
+    "ceiling": 0.16532284362075148,
+    "gain": 0.2381181439548854,
+    "gain_se": 0.01820966297599857,
+    "normalised": 0.7785699499449513,
+    "passed": true,
+    "transfer": {},
+    "unit": "reader",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.2381 > 2 SE (0.0182)"
+    }
+  ]
+}
