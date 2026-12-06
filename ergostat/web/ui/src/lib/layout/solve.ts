@@ -424,7 +424,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     const readers = l.readers.filter((r) => shown.panels.some((p) => p.id === r));
     return readers.length ? [{ ...l, readers }] : [];
   })];
-  const anyCandidate = page.panels.some((p) => p.origin === "candidate" && !p.empty && !p.silent)
+  // (a page of its query alone says something: its most important question, even when every one is empty now)
+  const anyCandidate = page.panels.some((p) => p.origin === "candidate" && !p.silent)
     && page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
   let evaluated = 0;
   let best: { s: Scored; by: "anytime" | "exact" } | null = null;
@@ -584,8 +585,12 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     // scores best; and a page never says nothing: its most important candidate is on it (a hard rule).
     if (page.panels.every((p) => p.origin === "candidate" || p.head || p.silent)) {
       let cur = score(warm, orderOf(warm), "anytime");
-      const cands = page.panels.filter((x) => x.origin === "candidate" && !x.empty && !x.silent)
+      let cands = page.panels.filter((x) => x.origin === "candidate" && !x.empty && !x.silent)
         .sort((a, b) => b.importance - a.importance || a.yaml - b.yaml);
+      // (every question its query asks has nothing to show now: its most important one is drawn, its empty words
+      // saying why, as "every goal here is met: nothing to focus on")
+      if (!cands.length) cands = page.panels.filter((x) => x.origin === "candidate" && !x.silent)
+        .sort((a, b) => b.importance - a.importance || a.yaml - b.yaml).slice(0, 1);
       for (const [k, p] of cands.entries()) {
         if (presence.added.has(p.id)) continue;
         // (a lesser panel never stands in for a better one of the same question already on the page or folded)
@@ -722,7 +727,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // (budget 0, the quick layout: the greedy candidate and the last layout seen here laid out again, the better)
   if (budget <= 0) {
     const bare = page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
-    const steps = (page.last ? 2 : 1) + (bare ? page.panels.filter((p) => p.origin === "candidate" && !p.empty).length : 0);
+    const steps = (page.last ? 2 : 1) + (bare ? Math.max(1, page.panels.filter((p) => p.origin === "candidate" && !p.empty).length) : 0);
     for (let i = 0; i < steps; i++) if (a.next().done) break;
     aDone = xDone = true;
     ended = "quick";

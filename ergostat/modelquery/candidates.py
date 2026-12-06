@@ -29,6 +29,7 @@ from .parse import parse
 
 # (each question: id, its line, the steps after the text it is asked of, the component, its options, the purposes it
 #  serves, and: of="base" (after the base query, default), "before" (after what comes before a perspective's step),
+#  "upto" (after the perspective's step itself, what follows it left out), "slice" (after the base's first step),
 #  head=True (the page's head), on/sets (a gesture and the names it sets), reads (names it reads))
 NOW, STRUCTURE = "now", "structure"
 BOTH = (NOW, STRUCTURE)
@@ -266,7 +267,7 @@ RULES: dict[str, list[dict]] = {
           {"style": "bars", "empty": "Nothing happened here in this time."}),
         Q("what", "What happened, part by part?", "as table", "table", {}),
         Q("goals-then", "Where were the goals then, and where are they now?",
-          "progress | show goal, state, setpoint, toward | as table", "table", {}, of="before"),
+          "progress | show goal, state, setpoint, toward | as table", "table", {}, of="upto"),
     ],
     "progress": [
         Q("each", "How far has each goal come, and how fast?", "as table", "table", {}),
@@ -349,6 +350,7 @@ def candidates(model, text: str, slice_text: str | None, ok=None) -> dict:
     kind, persp = kind_of(text, slice_text)
     base = text.strip()
     before = base[:q.steps[persp].at[0]].rstrip().rstrip("|").rstrip() if persp is not None else base
+    upto = base[:q.steps[persp].at[1]].rstrip() if persp is not None else base
     slice_ = base[:q.steps[0].at[0]].rstrip().rstrip("|").rstrip() if q.steps else base
     rules = [*RULES.get(kind, [])[:MOST]]
     last = q.steps[-1] if q.steps else None
@@ -362,7 +364,7 @@ def candidates(model, text: str, slice_text: str | None, ok=None) -> dict:
     out = []
     for r in rules:
         of = r.get("of", "base")
-        head = {"base": base, "before": before, "slice": slice_, "none": "", "slice-itself": "$slice"}[of]
+        head = {"base": base, "before": before, "slice": slice_, "none": "", "slice-itself": "$slice", "upto": upto}[of]
         query = f"{head} | {r['steps']}" if head else r["steps"]
         if ok is not None and not ok(query):
             continue
