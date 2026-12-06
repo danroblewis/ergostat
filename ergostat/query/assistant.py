@@ -337,7 +337,7 @@ def step(p, aid: str, state: str, data: dict, causedby: str | None = None) -> di
 
 
 def _signed(block: str) -> str:
-    return f"\n\n<sub>{block}, {qd.RUNGS[RUNG_OF[block]]}</sub>"
+    return f"\n\n({block}, {qd.RUNGS[RUNG_OF[block]]})"
 
 
 def work(a: Ask) -> None:

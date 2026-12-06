@@ -7,7 +7,35 @@ agent: C18 with `send:`), docs/bible/proposals/ladder-moves.md (shadow runs and 
 its fit; closedloop.py: the closed-loop projection and its Monte Carlo risk; replay.py: a recording run on a virtual
 clock; sandbox/: the collectors' sandbox).
 
-Tests: none yet
+**Built in part (2026-12-06), on modelling's `assistant: ask`** (off by default; ergostat/query/assistant.py,
+previews.py; pages/query/Assistant.tsx). What is built, and where it differs from the mockup:
+
+- *Ask about this page* is under the answer (a link in the page's head scrolls to it): the conversation is a session
+  (`session/page-assistant-CONV`) drawn by C18 as a configured transcript panel, and C18's own box (SendBox) posts to
+  `POST /api/assistant/ask` with the page: its source and query, each section the slice view arranged (its query and
+  size) and the arrangement in words as the trace. No new component.
+- **The role "answer on the Query page", down the ladder** (not one AI block): the program `page-answers` (rung 4, agent
+  `page-reader`) reads a goal's setpoint, a parameter, a declared law's parameter, a field's type, "show it as SHAPE"
+  and "what is on this page" with no AI; with `ai: true` the AI agent `page-assistant` answers the rest, and a change it
+  asks for is said in the program's words and carried out by the program in a run of its own. Not resident yet.
+- **Its items**: `ergostat.query-ask` (not `ergostat.ask`, which is record-use's): asked, then answered, or previewed
+  then applied or denied as its `ergostat.model-change` goes, or failed (with why). Stocks `asks-open` and
+  `changes-asked-waiting`, their flows each declared on the block that moves them; goal `asks-answered-all`.
+- **Previews, said in words in the conversation** (the `tentative` step and its C3/C1 panels are not built): a goal's
+  setpoint exactly on its own readings (how often and how long it would have been off, the engine's hysteresis); a
+  field's type by folding its objects again into a scratch copy (events refused, objects that differ, values that do
+  not fit); a setpoint, parameter or law simulated with the loops running (closedloop.risk), before and after from one
+  start with one seed, in four scenarios (as things are, arrivals x3, an outage of the blocks that take items, a cost
+  spike x3; one the model cannot say says why it is left out), a goals table each, the model's honesty (its replay of
+  the last week, scaled error) beside it. A shape change is the query run, with *Draw it here*.
+- **Approve and deny**: a change is proposed through `improve.submit`, the owner's words (an `ergostat.message`) its
+  evidence; the judge, then the Inbox or the accept policy, write it. Once the judge passed it, its Inbox entry (C12)
+  is drawn on the page under the conversation.
+- Not built: rows 5 to 8 (a new controller or loop, a rung's shadow, a collector in a sandbox, world actions held),
+  the page drawn tentative and solved twice, the `tentative` / `runs before after` / `scenarios` model query steps,
+  a claim's query with *Into the box*, the owner's decisions 1 to 7.
+
+Tests: tests/test_query_assistant.py, tests/test_react_query_assistant.py
 
 **Who:** the owner, on the Query page, looking at a query and the panels the page solver drew for it.
 **When:** what they see raises a question ("why is this stuck?") or a wish ("type `priority`", "add a loop that holds
