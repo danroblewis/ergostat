@@ -30,7 +30,15 @@ def _diagram(pg):
     svg = pg.locator("svg.canvas").first
     svg.wait_for(timeout=WAIT)
     pg.locator("svg.canvas .viewport g.node, svg.canvas .viewport .node").first.wait_for(timeout=WAIT)
-    pg.wait_for_timeout(600)                         # (fitted once laid out)
+    # (the page laid out again once the solver's search in its worker is done: wait until its drawings stand still)
+    last, still = None, 0
+    for _ in range(40):
+        pg.wait_for_timeout(250)
+        now = pg.evaluate("[...document.querySelectorAll('svg.canvas .viewport')].map((v) => v.getAttribute('transform')).join('|')")
+        still = still + 1 if now == last and now else 0
+        last = now
+        if still >= 4:
+            break
     svg.scroll_into_view_if_needed()
     return svg
 
