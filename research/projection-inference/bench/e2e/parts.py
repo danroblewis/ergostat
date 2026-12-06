@@ -46,6 +46,7 @@ import truth as tr
 SRC = re.compile(r"source\s*==\s*'([^']*)'")
 TYP = re.compile(r"type\s*==\s*'([^']*)'")
 SETS = re.compile(r"^\s*set\(\s*'([^']*)'\s*\)\s*$")
+ITEM = "@item"              # a family whose objects are the event's own ``item`` (no data field holds the key)
 PARTS = ("proj.found", "proj.key", "proj.states", "proj.ends", "proj.types", "proj.relations", "proj.clean",
          "stocks.P", "stocks.R", "flows.P", "flows.R", "loops.found", "loops.P", "loops.sensor", "loops.valves", "loops.sign",
          "loops.lag", "loops.setpoint")
@@ -141,6 +142,8 @@ def true_kinds(truth: dict, events: list[dict], objs: list[list[tuple]]) -> dict
             for k, v in data.items():
                 if not isinstance(v, dict | list) and str(v) == str(key):
                     fam_obj[kind][fam][k] += 1
+            if e.get("item") is not None and str(e["item"]) == str(key):
+                fam_obj[kind][fam][ITEM] += 1               # (keyed by the event's own item: work-sim's records)
     for e, ob in zip(events, objs):
         data = e.get("data") or {}
         for kind, key, _st in ob:
@@ -197,8 +200,10 @@ def handlers(doc: dict) -> dict:
             if isinstance(sv, str):
                 m = SETS.match(sv)
                 st = m.group(1) if m else (sv if not sv.startswith("data.") else None)
+            # (a data path, or ``key``: the event's own item, as an item-keyed record says its objects: work-sim)
             paths = {k: re.sub(r"^str\((.*)\)$", r"\1", v) for k, v in h.items() if isinstance(v, str)
-                     and re.sub(r"^str\((.*)\)$", r"\1", v).startswith("data.")}
+                     and (re.sub(r"^str\((.*)\)$", r"\1", v).startswith("data.")
+                          or re.sub(r"^str\((.*)\)$", r"\1", v) == "key")}
             for t in typs:
                 on.append(((srcs[0] if srcs else None), t, paths, st))
         out[name] = {"key": key, "on": on, "fields": p.get("fields") or {}, "finished": _list(p.get("finished")),
@@ -242,7 +247,8 @@ def grade_projections(doc: dict, events: list[dict], truth: dict, objs=None, kin
               for f, idx in by_fam.items():
                   if f[1] == typ and (src is None or f[0] == src):
                       for i in idx:
-                          k = _path(events[i].get("data") or {}, path) if path else None
+                          k = (events[i].get("item") if path == "key" else _path(events[i].get("data") or {}, path)) \
+                              if path else None
                           taken.append((i, None if k is None else str(k), st))
           votes = Counter()
           for i, k, _ in taken:
@@ -271,7 +277,8 @@ def grade_projections(doc: dict, events: list[dict], truth: dict, objs=None, kin
           hfields = {}                                   # drafted field -> data paths
           for src, typ, paths, st in h["on"]:
               for f, p in paths.items():
-                  hfields.setdefault(p[5:].split(".")[0], f)
+                  if p.startswith("data."):
+                      hfields.setdefault(p[5:].split(".")[0], f)
           types, rels = [], []
           for f, t in tk["fields"].items():
               dname = hfields.get(f, f)

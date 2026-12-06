@@ -497,3 +497,26 @@ def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
     import parts
     objs = parts.true_objects(t, ev)
     assert sum(1 for o in objs if o) > 0.3 * len(ev)
+
+
+def test_a_work_sim_world_is_a_case_graded_part_by_part(tmp_path):
+    """The work simulator's package world (examples/work-sim, the rules arm, about a second) recorded as a case
+    (worksim.py): its events keyed by their own item, its truth.json in the common form, and the true projections
+    and stocks (fast.py's oracle stages) graded whole: the adapter and the grader agree on what the world is."""
+    import fast
+    import parts
+    import worksim
+    got = fast.ensure("work-package", tmp_path)
+    assert got and got["events"] > 400
+    events, t = fast.case_inputs("work-package", tmp_path)
+    assert any(e["item"] and e["item"].startswith("comment/") for e in events)
+    assert {"comment", "section"} <= set(t["projections"]) and t["stocks"]["untriaged"]["of"] == \
+        {"type": "comment", "state": "received"}
+    assert t["loops"]["responder"]["decides"] == "workspace/comment.answered"
+    objs = parts.true_objects(t, events)
+    kinds = parts.true_kinds(t, events, objs)
+    assert kinds["comment"]["families"][("workspace", "comment.received")]["key"] == parts.ITEM
+    doc = {"projections": fast.oracle_projections(events, t), **fast.oracle_dynamics(events, t)}
+    g = parts.grade(doc, [e for e in events if e["source"] != "score"], t)["parts"]
+    assert g["proj.key"] >= 0.66 and g["proj.clean"] >= 0.66 and g["stocks.R"] == 1.0, g
+    assert worksim.is_worksim("work-pr@3") and not worksim.is_worksim("farm")

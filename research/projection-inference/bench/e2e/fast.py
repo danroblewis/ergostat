@@ -100,7 +100,7 @@ def load_events(path: Path) -> list[dict]:
     for i, line in enumerate(open(path)):
         r = json.loads(line)
         out.append({"id": f"e{i + 1}", "seq": i + 1, "time": float(r["at"]), "type": r["event"],
-                    "source": r.get("source"), "item": None, "causedby": None, "data": r.get("data") or {}})
+                    "source": r.get("source"), "item": r.get("item"), "causedby": None, "data": r.get("data") or {}})
     out.sort(key=lambda e: e["time"])
     for i, e in enumerate(out):
         e["seq"] = i + 1
@@ -125,19 +125,24 @@ def ensure(spec: str, streams: Path = STREAMS, src: Path | None = None) -> dict 
     """The spec's stream and truth recorded into ``streams`` unless they are there (seed 1 with no decoy is the case's
     own name, as ``record`` writes it); None when they were."""
     import heldout as ho
+    import worksim as ws
     f, t = streams / f"{spec}.jsonl", streams / f"{spec}.truth.json"
     if f.exists() and t.exists():
         return None
     base, seed, decoy = parse(spec)
     streams.mkdir(parents=True, exist_ok=True)
     tm = time.perf_counter()
+    if ws.is_worksim(base):                         # (the work simulator's worlds: worksim.py)
+        if decoy:
+            raise SystemExit(f"{spec}: no decoys on a work-sim case (its world has its own)")
+        return {**ws.record(spec, seed, f, src), "s": round(time.perf_counter() - tm, 2)}
     if ho.is_heldout(base):
         if decoy:
             raise SystemExit(f"{spec}: no decoys on a held-out case")
         out = ho.record(spec, seed, f, src)
         return {**out, "s": round(time.perf_counter() - tm, 2)}
     if base not in cs.CASES:
-        raise SystemExit(f"{spec}: no such case ({', '.join(cs.CASES)}, {', '.join(ho.CASES)})")
+        raise SystemExit(f"{spec}: no such case ({', '.join(cs.CASES)}, {', '.join(ho.CASES)}, {', '.join(ws.CASES)})")
     case = cs.CASES[base]
     if decoy:
         import decoys as dc
@@ -167,7 +172,7 @@ def ensure(spec: str, streams: Path = STREAMS, src: Path | None = None) -> dict 
 def case_inputs(case: str, streams: Path = STREAMS) -> tuple[list[dict], dict]:
     f, t = streams / f"{case}.jsonl", streams / f"{case}.truth.json"
     if not f.exists() or not t.exists():
-        if parse(case)[0].startswith(("held-ocel", "held-github")):
+        if parse(case)[0].startswith(("held-ocel", "held-github", "work-calendar")):
             raise SystemExit(f"{f} not recorded: `fast.py record {case} --from PATH` first (heldout.py)")
         ensure(case, streams)
     return load_events(f), load_truth(t)
@@ -259,7 +264,8 @@ def oracle_projections(events: list[dict], truth: dict) -> dict:
         for (src, typ), fx in sorted(k["families"].items(), key=lambda x: str(x[0])):
             if fx["key"] is None:
                 continue
-            h = {"when": f"source == '{src}' and type == '{typ}'", pn: f"data.{fx['key']}",
+            h = {"when": f"source == '{src}' and type == '{typ}'",
+                 pn: "key" if fx["key"] == pg.ITEM else f"data.{fx['key']}",
                  "state": f"set('{fx['state']}')"}
             for e in events:
                 if e["source"] == src and e["type"] == typ:
@@ -587,7 +593,8 @@ def expand(names: list[str], seeds: list[int], decoys: list[str | None], heldout
         if "@" in n or "+" in n:
             out.append(n)
             continue
-        flat = ho.is_heldout(n) or cs.CASES[n].kind == "aws"
+        import worksim as ws
+        flat = ho.is_heldout(n) or ws.is_worksim(n) or cs.CASES[n].kind == "aws"
         for sd in seeds:
             for dc in decoys:
                 if dc and flat:
@@ -656,7 +663,7 @@ def main(argv=None) -> int:
         return 0
     names = expand(a.cases, seeds, decoys, a.heldout)
     for c in names:                                         # (recorded once, here, before the runs share them)
-        if not parse(c)[0].startswith(("held-ocel", "held-github")):
+        if not parse(c)[0].startswith(("held-ocel", "held-github", "work-calendar")):
             ensure(c, a.streams)
     jobs = []
     for c in names:

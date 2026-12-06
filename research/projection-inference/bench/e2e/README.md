@@ -90,6 +90,18 @@ on their E2O links: `fast.py record held-ocel-cl --from ContainerLogistics.json`
 slice, a pull request or issue (repo, number): `--from` the converted `events.jsonl`). **Never tune on them**: a change
 is designed and accepted on the tuning cases; the held-out table is read once, after.
 
+**The work simulator's worlds** (`worksim.py`; added beside the others, replacing none: the owner, 2026-12-06):
+`work-package` (a FedRAMP review round, `examples/work-sim`'s package world, honest tier, the rules arm; about a
+second to record), `work-pr` (one PR on the PR world, the scripted cascade arm; minutes; `WORKSIM_DATA` names the
+fetched `cac-content`) and `work-calendar` (only `--from RUN`), each `@SEED`. Any of them is recorded from a finished
+run folder with `--from RUN` (an AI arm's, say): its `recording.jsonl` is the stream, its `truth.json` the truth.
+Human-paced, multi-round work whose objects are keyed by the event's own `item` (the grader reads a projection keyed
+`key` as that; `parts.ITEM`). Not in the default table: name them (`fast.py table work-package work-pr --seeds 1,2,3`).
+First reading (2026-12-06, seed 1): the oracle stages grade `pj key cln` 0.67 (comment and section 1.0; the one
+submission event drafts nothing) and `stR flR` 1.0; modelling's own projections find the comment kind only (`pj`
+0.33) and none of the stocks: the world says its lifecycles in item-keyed events, which the dyngen and farm cases
+never do.
+
 ## Reading the table
 
 One row a run; times are minutes of the record from the run's first world event (at `--speed 10` a record minute is
