@@ -1006,7 +1006,8 @@ $state` filters nothing (section 5).
 ### Why the solver laid a page out so (explain)
 
 A page the solver lays out (`layout: solve`, or the browser's `ergostat.layout` set to `solve`) can say why each panel
-is on it and where it is. Turn it on with `?explain` in the page's address (`?explain=0` turns it off), or Alt+Shift+E
+is on it and where it is: a dashboard, and the Query page's slice view (`/query?explain`: its sections are the
+candidates the solver took from the query, and the drawer lists the ones it folded or left out, and why). Turn it on with `?explain` in the page's address (`?explain=0` turns it off), or Alt+Shift+E
 anywhere outside a text field (kept for the tab). It is an inspection tool, like the browser's devtools: drawn over
 the page, never a panel kind, never on a dashboard, never saved (`ergostat/web/ui/src/inspect/`; the trace is
 `lib/layout/trace.ts`). Explain moves the page down a little to make room for its notes, never its order or sizes.

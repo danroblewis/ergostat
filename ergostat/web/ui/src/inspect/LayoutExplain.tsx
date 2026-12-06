@@ -10,7 +10,10 @@ import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
 
-export function LayoutExplain({ trace, root }: { trace: SolveTrace; root: RefObject<HTMLElement | null> }) {
+/** A panel's box on the page: a dashboard's `article[data-panel]`; the Query page's slice sections pass their own. */
+const PANEL = (id: string) => `article[data-panel="${CSS.escape(id)}"]`;
+
+export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace; root: RefObject<HTMLElement | null>; find?: (id: string) => string }) {
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [tick, setTick] = useState(0);
   // (`?explain=drawer` opens the page-level explanation at once: for screenshots)
@@ -21,22 +24,22 @@ export function LayoutExplain({ trace, root }: { trace: SolveTrace; root: RefObj
     const at = el.getBoundingClientRect();
     const out: Box[] = [];
     for (const id of Object.keys(trace.panels)) {
-      const a = el.querySelector<HTMLElement>(`article[data-panel="${CSS.escape(id)}"]`);
+      const a = el.querySelector<HTMLElement>(find(id));
       if (!a) continue;
       const r = a.getBoundingClientRect();
       out.push({ id, top: r.top - at.top, left: r.left - at.left, width: r.width, height: r.height });
     }
     setBoxes(out);
-  }, [trace, tick, root]);
+  }, [trace, tick, root]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = root.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     // (the panels grow as their answers come: measured again whenever the page's size changes)
     const ro = new ResizeObserver(() => setTick((t) => t + 1));
     ro.observe(el);
-    el.querySelectorAll("article[data-panel]").forEach((a) => ro.observe(a));
+    for (const id of Object.keys(trace.panels)) { const a = el.querySelector(find(id)); if (a) ro.observe(a); }
     return () => ro.disconnect();
-  }, [root, trace]);
+  }, [root, trace]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="explain-layer" aria-label="Why this layout (explain)">
       {boxes.map((b) => {

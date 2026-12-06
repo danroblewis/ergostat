@@ -11,7 +11,12 @@ let on: boolean | null = null;
 function initial(): boolean {
   try {
     const u = new URLSearchParams(location.search).get("explain");
-    if (u != null) return u !== "0" && u !== "off" && u !== "false";
+    if (u != null) {
+      // (kept for the tab: a page that rewrites its own address (the Query page's query text) keeps explain on)
+      const v = u !== "0" && u !== "off" && u !== "false";
+      try { sessionStorage.setItem(KEY, v ? "1" : "0"); } catch { /* a convenience only */ }
+      return v;
+    }
     return sessionStorage.getItem(KEY) === "1";
   } catch { return false; }
 }

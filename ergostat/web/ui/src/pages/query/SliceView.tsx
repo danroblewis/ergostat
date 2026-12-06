@@ -13,6 +13,10 @@ import { layoutMode } from "../../components/panels/DashboardView";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
+import { logTrace } from "../../lib/layout/trace";
+// (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
+import { useExplain } from "../../inspect/explain";
+import { LayoutExplain } from "../../inspect/LayoutExplain";
 import { DashboardScope, type Variables } from "../../state/variables";
 
 /** The Query page's search budget (row candidates scored): a slice's sections are few, so the whole search runs at
@@ -145,6 +149,8 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   // laid out by the solver (`layout: solve`, or this browser's override): the plan's sections are the candidates, the
   // solver chooses which to draw, their order, spans, forms, heights and the filters between them, as on every page
   const solving = layoutMode() === "solve";
+  const explaining = useExplain();
+  const host = useRef<HTMLDivElement>(null);
   const [answers, setAnswers] = useState<Record<string, Result>>({});
   const outer = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
@@ -272,11 +278,16 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
     });
     const t = performance.now();
-    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET, scoring: scoringSetting() });
+    // (with explain on, the same solve records why: lib/layout/trace.ts; the layout is the same either way)
+    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET, scoring: scoringSetting(), ...(explaining ? { why: true } : {}) });
     const out = { ...l, ms: performance.now() - t };
-    (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text };
+    if (out.trace) {
+      out.trace = { ...out.trace, base: { query: text } };
+      logTrace(out.trace, "/query");
+    }
+    (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;
-  }, [solving, band?.band, all, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [solving, band?.band, all, key, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -302,7 +313,8 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   const drawnOrder = solved ? solved.order : order;
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
-    <div className="slice-view" data-testid="slice-view">
+    <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
+      {explaining && !solving && <p className="muted small" data-testid="slice-explain-off">Explain: this query is laid out as arranged, not by the solver: nothing to explain.</p>}
       <p className="slice-line small" data-testid="slice-line">
         {fork ? <>A fork: {plan.sections.length} renderings, in the order written, each cut short as the whole slice's.</>
           : <>The whole slice: {parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
@@ -370,6 +382,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
                 span={12} tools={null} onAnswer={() => undefined} />; })}
           </div>
         </details>)}
+      {explaining && solved?.trace && <LayoutExplain trace={solved.trace} root={host} find={(id) => `section[data-key="${CSS.escape(id)}"]`} />}
       {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (empty, or what they answer is above): {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
     </div>
   );
