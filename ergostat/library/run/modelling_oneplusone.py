@@ -94,7 +94,7 @@ def keys(argv: list[str]) -> int:
     from ...numbers.projinfer import store as st
     from ...numbers.projinfer_oneplusone import evolve as ev
     p = project()
-    got = m2.search(p)
+    got = m2.search(p, front="infer")
     with st.opened(p) as c:
         theirs = st.meta(c, "drafts", {})
         st.set_meta(c, THEIRS, theirs)

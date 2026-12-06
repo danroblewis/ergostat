@@ -256,8 +256,19 @@ def onward(p, fitness: float, path=None, validate=None) -> dict:
     return said
 
 
-def search(p, path=None, infer_=None) -> dict:
-    """The key search over the sample; ``infer_``: the inference in place of ``infer.infer`` (a template's own search)."""
+LABEL_EVENTS = 3            # a kind with no lifecycle, each object in this many events of one family or more: a label
+                            # its records carry (a host, an image), its families the key search's
+FRONT = "objects"           # the front end drafting from the sample: "objects" (projinfer/objects.py: kinds of object
+                            # extracted from identifier values, in one batch) or "infer" (infer.infer's key search, the
+                            # research templates' base)
+
+
+def search(p, path=None, infer_=None, front: str | None = None, only: set | None = None) -> dict:
+    """The key search over the sample; ``infer_``: the inference in place of ``infer.infer`` (a template's own search);
+    ``front``: ``objects`` or ``infer`` (``FRONT`` when neither is given); ``only``: these families' events alone
+    searched (``(source, type)``), its drafts returned (``found``) and kept nowhere (the object front end's fallback)."""
+    if infer_ is None and only is None and (front or FRONT) == "objects":
+        return search_objects(p, path)
     from ...numbers.projinfer import draft as dr
     from ...numbers.projinfer import flat
     from ...numbers.projinfer import infer as inf
@@ -272,6 +283,8 @@ def search(p, path=None, infer_=None) -> dict:
         window = st.span(c)
         msgs = st.miner(c).messages()
     evs = [e for e in evs if not str(e.get("type") or "").startswith("ergostat.")]
+    if only is not None:
+        evs = [e for e in evs if (e.get("source"), e.get("type")) in only]
     evs = inherit(evs)
     from ...numbers.projinfer import templates as tp
     tp.ACTIVE.clear()
@@ -334,6 +347,8 @@ def search(p, path=None, infer_=None) -> dict:
     for d in drafts.values():
         for k in ("_of", "_paths", "_own", "_via"):
             d.pop(k, None)
+    if only is not None:
+        return {"found": drafts, "keys_found": now_keys, "keys": wrote, "seconds": time.perf_counter() - t0}
     with st.opened(p, path) as c:
         st.set_meta(c, "keys", now_keys)
         st.set_meta(c, "drafts", drafts)
@@ -344,6 +359,81 @@ def search(p, path=None, infer_=None) -> dict:
             "seconds": time.perf_counter() - t0, "result": res,
             # (what the search drafted from, for another way of choosing among the drafts: modelling_genetic's)
             "context": {"evs": evs, "rows": rows, "pres": pres, "allc": allc, "vc": vc, "parts": parts}}
+
+
+def search_objects(p, path=None) -> dict:
+    """The object-centric front end over the sample (``projinfer/objects.py``): the kinds of object its identifier
+    values show, each drafted as a projection with its key, states, end states, typed fields and relations, and the
+    families no kind owns said as records or readings; each kind's key per family written as an item of
+    ergostat.key; the drafts kept for the candidate finder (the same form as ``search``'s)."""
+    from ...numbers.projinfer import objects as ob
+    st = _store()
+    t0 = time.perf_counter()
+    from ...numbers.projinfer import flat
+    from ...numbers.projinfer import templates as tp
+    with st.opened(p, path) as c:
+        due = st.families_due(c)
+        evs = st.sample_events(c)
+        kept = st.meta(c, "keys", {})
+        msgs = st.miner(c).messages()
+    evs = inherit([e for e in evs if not str(e.get("type") or "").startswith("ergostat.")])
+    tp.ACTIVE.clear()
+    tp.ACTIVE.update(msgs)                          # (a message's template and the ids inside it: derived fields)
+    extra = {}
+    if msgs:
+        for e in evs:
+            d = {k: v for k, v in tp.derive(flat.flatten(e), msgs).items() if "~tpl" in k}
+            if d:
+                extra[e.get("id")] = d
+    oc = ob.extract(evs, extra)
+    drafts = ob.drafts(evs, oc)
+    # what no identifier names (records), and kinds that are only a label their events carry (a host, a few of them,
+    # each in many events, no lifecycle): the key search's, which finds keys of several fields (a job named by its
+    # region, cluster and sequence together); its drafts in place of these
+    weak = {i for i, d in drafts.items() if not d["_lifecycle"] and (
+        "records, not objects" in str(d["why"] or "") or
+        (d["why"] is None and d["events"] >= LABEL_EVENTS * max(1, d["items"]) * max(1, len(d["families"]))))}
+    fams = {(f[0], f[1]) for i in weak for f in drafts[i]["families"]}
+    if fams:
+        got = search(p, path, front="infer", only=fams)
+        better = {i: d for i, d in got["found"].items() if d["why"] is None and len(d.get("key") or []) >= 1
+                  and {tuple(f) for f in d["families"]} <= fams}
+        if better:
+            taken = {tuple(f) for d in better.values() for f in d["families"]}
+            for i in list(drafts):                    # (and any kind with no lifecycle whose families it takes)
+                fs = {tuple(f) for f in drafts[i]["families"]}
+                if i in weak and fs & taken or not drafts[i]["_lifecycle"] and fs and fs <= taken:
+                    drafts.pop(i)
+            drafts.update({i: {**d, "_lifecycle": True, "_keypaths": {}} for i, d in better.items()})
+    wrote = 0
+    now_keys = {}
+    for d in drafts.values():
+        if not d["key"]:
+            continue
+        for fam, chosen in (d.get("_keypaths") or {}).items():
+            k = hid(fam, chosen, d["name"])
+            data = {"name": f"{chosen} in {fam}", "key": chosen, "fields": d["key"], "class": fam, "family": fam,
+                    "groups": d["items"], "types": [fam], "rung": "program", "by": "key-finder",
+                    "why": f"objects of {d['name']}: identifiers born in their own records, named by the others"}
+            now_keys[k] = ("keyed", d["items"])
+            old = kept.get(k)
+            if old is None or old[0] != "keyed" or d["items"] >= GROW * max(1, old[1]):
+                if old is None:
+                    put(p, KEY, k, "proposed", {"name": data["name"], "class": fam, "family": fam})
+                put(p, KEY, k, "keyed", data)
+                wrote += 1
+    out = {}
+    for ident, d in drafts.items():
+        out[ident] = {k: v for k, v in d.items() if not k.startswith("_")}
+    with st.opened(p, path) as c:
+        st.set_meta(c, "keys", now_keys)
+        st.set_meta(c, "drafts", out)
+        st.set_meta(c, "objects", ob.report(oc))
+        for f in due:
+            c.execute("update fam set searched = n where fam = ?", (f,))
+        c.execute("update fam set searched = n where searched = 0 and n >= ?", (st.FAMILY_MIN,))
+    return {"classes": len(oc["types"]) + len(oc["entities"]), "keys": wrote, "drafts": len(out),
+            "seconds": time.perf_counter() - t0, "result": None, "context": None}
 
 
 def draft_of(pj: dict, n: int, evs: list[dict], rows: list[dict], pres: dict, allc: list, vc) -> tuple[str, dict]:
@@ -742,6 +832,7 @@ def draft_candidates(p, path=None) -> dict:
         info = {"name": name, "key": d["key"], "event_types": [f"{s} {t}" for s, t in d["families"]],
                 "states": d["states"], "fields": d["fields"], "items": d["items"], "events": d["events"],
                 "kinds": d["kinds"], "drafted_by": "candidate-finder", "rung": "program", "why": why,
+                **({"finished": d["finished"]} if d.get("finished") else {}),
                 "links": [{k: x.get(k) for k in ("field", "to", "relation", "why", "from")} for x in links]}
         iid = old["item"] if old and old.get("item") else f"{name}-{ident[:6]}"
         if not old:

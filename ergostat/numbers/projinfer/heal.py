@@ -384,6 +384,34 @@ def readings_of(evs: list[dict], src, typ, path: str, memo: dict | None = None) 
     return bool(per) and inf.is_reading(rows, times, per)
 
 
+def owned_by(evs: list[dict], src, typ, known: set, memo: dict | None = None) -> bool:
+    """Whether the window's objects (``objects.extract``: identifiers by where they are born and who names them) make
+    the family ``src``/``typ`` a kind of event of the projection's own objects (``known``: their keys): the kind
+    holding most of those keys owns it. A family that only names them (a k8s Event naming a Pod, an alert naming a
+    service) is a relation to them, never membership. Unknown (no kind holds the keys): True, as before."""
+    from . import objects as ob
+    memo = {} if memo is None else memo
+    oc = memo.get("_objects")
+    if oc is None:
+        oc = memo["_objects"] = ob.extract(evs)
+    best, hit = None, 0
+    ks = {str(k) for k in known}
+    for t, x in {**oc["types"], **oc["entities"]}.items():
+        vs = {v for fm in x["owned"] for v in oc["vals"].get((fm, oc["path_of"].get((t, fm))), {})}
+        n = len(vs & ks)
+        if n > hit:
+            best, hit = t, n
+    if best is None:
+        return True
+    fam = f"{src}/{typ}"
+    owners = {o for f, o in oc["owner"].items() if f == fam or f.startswith(fam + "{")}
+    if owners:
+        return best in owners
+    refers = any(r["at"] == fam or str(r["at"]).startswith(fam + "{") for r in oc["relations"]) or \
+        any(k[0] == fam or k[0].startswith(fam + "{") for k in oc["poly"])
+    return not refers
+
+
 def new_kind(body: dict, h: dict, known: set, kin: dict | None = None, evs: list[dict] | None = None,
              memo: dict | None = None) -> dict | None:
     """A family the projection does not read whose events name its objects under one field: added (with its state as
@@ -413,6 +441,8 @@ def new_kind(body: dict, h: dict, known: set, kin: dict | None = None, evs: list
     if best is None:
         return None
     src, typ, e, n, p = best
+    if evs is not None and not owned_by(evs, src, typ, known, memo):
+        return None                                   # (it names them, as a relation does: never their lifecycle)
     f = ((kin or {}).get("fams") or {}).get(f"{src}\x1f{typ}")
     got = _with_kind(body, src, typ, e, kin_state(body, f) if f else None)
     if got is None:

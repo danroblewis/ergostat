@@ -313,7 +313,7 @@ def _mine(a) -> int:
         return 0
     m2.drain()
     if a.command == "keys":
-        got = m2.search(p)
+        got = m2.search(p, front="infer")
         note(f"keys: {got['classes']} classes, {got['keys']} keys written, {got['drafts']} drafts in "
              f"{got['seconds']:.1f}s")
         onward(p, a)

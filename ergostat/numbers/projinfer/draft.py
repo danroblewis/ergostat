@@ -301,6 +301,44 @@ def _order(st: dict) -> list[str]:
     return [x for x in out if x not in fin] + fin
 
 
+# (insight wave2-1: fields typed from their values, finished states written, every plain field drafted)
+TYPES = True                # a drafted field typed from its values (``field_type``)
+ENDS = False                # its finished states written (``finished:``). Off: declared, check's wait-unexplained
+#                             fails the draft at the judge (its first state unexplained); said on the candidate
+VALUES_MOST = 20            # a closed list of values: this many or fewer
+SATURATED = True            # a closed list only when it has stopped growing and holds no ids
+ALL_FIELDS = True           # every plain data field most events of one of its kinds carry
+
+
+def field_type(rows: list[dict], classes: set, path: str, most: int = 3000, closed: bool = True):
+    """A drafted field's type read off its values in the rows of the projection's classes (``fields.narrowest``):
+    ``{"type": T}``, or ``{"values": [...]}`` for text with few values each seen often (20 or fewer, each 5 times on
+    average); None when there are none or they mix kinds."""
+    from ...spec import fields as fl
+    cls = inf.cls_of_row
+    vs: list = []
+    for i, r in enumerate(rows):
+        if i < len(cls) and cls[i] in classes and path in r:
+            vs.extend(flat.values(r[path]))
+            if len(vs) >= most:
+                break
+    vs = [(v == "true") if v in ("true", "false") else v for v in vs]
+    t = fl.narrowest(vs)
+    if t is None:
+        return None
+    if t == "text":
+        d = set(vs)
+        # (a closed list only when it has stopped growing: the later half of its values brings none the earlier half
+        #  did not; else a value never seen yet, a new customer or person, would be refused and its event lost)
+        h = len(vs) // 2
+        closed = closed and (not SATURATED or not (set(vs[h:]) - set(vs[:h])))
+        # (nor ids: values with digits in them, long, an object's uid or name-number, are some other object's keys)
+        closed = closed and not (SATURATED and any(len(v) >= 8 and any(ch.isdigit() for ch in v) for v in d))
+        if len(d) <= VALUES_MOST and len(vs) >= 5 * len(d) and closed:
+            return {"values": sorted(d)}
+    return {"type": t}
+
+
 def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str], variant: str = "full") -> dict | None:
     """The drafted projection of one inferred projection ``p`` (``variant``: ``full``, ``kinds`` (its states its kinds
     of event, not its state field), ``nostate`` (no state), or ``main`` (its largest class alone)): ``{name, yaml, body,
@@ -333,6 +371,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     if sf and (sf_expr is None or "each(" in sf_expr):
         sf, st = None, p["class_states"]
     attrs = []
+    changing = set(p.get("changing") or ())     # (fields that change within an object: never a closed list of values)
     keypaths = {k for c in order for k in classes[c]["key"]}
     for path in [*p["attributes"], *p["changing"]]:
         if path in keypaths or path == sf or flat.split(path)[0] not in ("data",) or "[" in flat.plain(path) \
@@ -343,6 +382,21 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             attrs.append((path, e, field_name(path, taken)))
         if len(attrs) >= FIELDS_MOST:
             break
+    if ALL_FIELDS:
+        # (insight wave2-1: every plain data field most events of one of its own kinds carry, not only the attributes
+        #  and the changing ones: a value said once in its life, a job's exit code, an item's wait)
+        have = {a[0] for a in attrs}
+        for c in order:
+            for path, share in sorted((cls_rows.get(c) or {}).items()):
+                if len(attrs) >= FIELDS_MOST:
+                    break
+                if share < 0.5 or path in have or path in keypaths or path == sf or path.count(".") != 1 \
+                        or not path.startswith("data.") or "[" in path or "~" in path:
+                    continue
+                e = expr_of(path)
+                if e:
+                    have.add(path)
+                    attrs.append((path, e, field_name(path, taken)))
     states_used: dict[str, str] = {}
     whens: set = set()
     # (the objects' own kinds of event set their state; another kind keyed by a field naming them (the kubelet's Events
@@ -466,7 +520,7 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
     if not kinds:
         return None
     fields: dict = {f: None for f in key_fields}          # (any type: an id may be a number or a text)
-    values = None
+    values, finished = None, []
     if st is not None:
         if sf:
             values = _order(st) + [w for w in end_words if w not in _order(st)]
@@ -483,13 +537,18 @@ def candidate(p: dict, rows: list[dict], cls_rows: dict, all_classes: list[str],
             fields["state"] = {"values": values}
     for path, e, fname in attrs:
         if any(fname in k for _, k in kinds):
-            fields[fname] = None
+            fields[fname] = field_type(rows, set(order), path, closed=not (SATURATED and path in changing)) \
+                if TYPES else None
     query = " or ".join(f"({' and '.join(_conditions_fam(f))})" for f in used_fams)
     name = name_of(p, keyp[0], order)
     body = {"description": f"inferred from the record by modelling2's programs (no AI): objects keyed by "
                            f"{' + '.join(keyp[:arity])}", "query": query,
             "key": key_fields if arity > 1 else key_fields[0], "fields": fields,
             "events": {k: v for k, v in kinds}}
+    if ENDS and values and finished:
+        body["finished"] = [w for w in finished if w in values]
+        if not body["finished"]:
+            body.pop("finished")
     # (its finished states are left to the record, which shows them: declared, the model would have to say why its
     # items wait in its first state, check's wait-unexplained; they are said on the candidate, ``finished``)
     text = yaml.safe_dump(body, sort_keys=False, width=200, allow_unicode=True)
@@ -605,6 +664,8 @@ def related(text: str, links: list[dict]) -> str:
                 rel[name] = {"projection": x["to"], "role": "named with", "from": x["from"], "inferred": PENDING}
             continue
         if x["field"] in fields and x["field"] not in rel:
+            if TYPES:                                           # (a relation's field holds its links: no type of its own)
+                fields[x["field"]] = None
             for ev in (body.get("events") or {}).values():       # (its links text: an id may be a number)
                 if isinstance(ev, dict) and isinstance(ev.get(x["field"]), str):
                     ev[x["field"]] = texted(ev[x["field"]])

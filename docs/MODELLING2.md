@@ -81,6 +81,40 @@ projection NAME, as one"), so a projection is not rewritten again and again.
 A new kind of object appears as a candidate after a few dozen of its events (the next key search: its family new
 with 30 events, or grown by a quarter), and as written once the judge passes it.
 
+## The object-centric front end
+
+The key finder (`modelling2 keys`) drafts from the sample in one batch with `numbers/projinfer/objects.py` (the
+insight hunt's wave2-2, `modelling2.FRONT = "objects"`; the research templates keep the key search, `front="infer"`).
+Nothing is searched: where each identifier value is born and which events name it says what the objects are.
+
+- **Each source's clock.** A family is read on the time its own records carry (the time-like value in 90% of them,
+  never in the future, with the steadiest delay), unless that value recurs across records far apart (an object's
+  creation time) or its delays mix two times (p90 over 20x p50): arrival order inverts many pairs where sources batch.
+- **Identifiers.** Short tokens (never a title or a time) in 80% of a family's records, recurring; every list element;
+  integers of id size (1000 or more, seen under another family or path too); and a number counted in each container
+  (a repository's pull request numbers) read with its container, a key of two fields, when the container sits at the
+  same place in every family it joins and the number recurs across containers. Two paths of a family that pair 1:1 are
+  aliases of one object: the composite kept, else the more id-like (long, unshared prefixes: a uid, not a name shared
+  by a Deployment and its autoscaler).
+- **Kinds.** Each family's own key (its home: in all its records, the most values, the fewest events a value); homes
+  whose values are mostly another's are one kind (a third of the fewer's values is enough when the lifecycle outlasts
+  the window, unless both families carry a lifecycle of their own: a CI run and its rollout). A home split over two
+  kinds or more, not born in it, is a **polymorphic reference** (a k8s Event naming Pods and Nodes): a relation to each,
+  never membership.
+- **Ownership and lifecycle.** A family belongs to the kind where it has the fewest events an object; elsewhere it is
+  a relation. Per kind: discriminators that order its lives, end states (always last; never followed), states merged by
+  what follows them, fields typed from their values (a closed list of values only once it has stopped growing, holds no
+  ids and does not change within an object), relations (a field holding another kind's keys).
+- **What it drafts.** A projection per kind with a lifecycle, a stateless one per kind without (an entity), and
+  rejected drafts saying why: readings (a steady interval, or measurements) and records (no identifier names them).
+  Kinds that are only a label their records carry (a host, an image: no lifecycle, three events or more of one family
+  an object) hand their families to the key search, which finds keys of several fields.
+- **End states** are said on the candidate (`finished`), never declared: declared, check's `wait-unexplained` asks the
+  model why items wait in the first state, and the judge fails the draft. How an inferred projection may declare them
+  is the owner's to decide.
+- **Self-healing** adds a new kind of event to a written projection only when the objects of the window make it one
+  of the projection's own (`heal.owned_by`); a family that only names its objects is a relation.
+
 ## Its control, in the model
 
 Each decision about *when* to act is a goal or a setting you can see, written with ergostat's feedback primitives

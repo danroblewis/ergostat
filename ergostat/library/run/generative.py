@@ -86,7 +86,7 @@ def keys(p, s, fitness: float, path=None) -> dict | None:
             ln.searched(c, spare, spared=True)
     if not spend:
         return None
-    got = m2.search(p, path)
+    got = m2.search(p, path, front="infer")
     with st.opened(p, path) as c:
         ln.searched(c, spend, spared=False)
     note(f"keys: {len(spend)} families the model is unsure of searched ({len(spare)} spared): {got['classes']} "

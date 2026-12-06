@@ -1242,6 +1242,7 @@ def own_kinds(rows, times, item_rows, life, subj, field) -> tuple[list[str], dic
 
 
 cls_of_row: list = []
+ABSORBING = True            # a state no object ever left, the last of each object seen in it: an end (insight wave2-1)
 
 
 def state_stats(rows, times, item_rows, life_set, span_end, field):
@@ -1295,6 +1296,15 @@ def state_stats(rows, times, item_rows, life_set, span_end, field):
         out = sum(k for (a, b), k in dfg.items() if a == v)
         if c >= 3 and out <= 0.05 * occ[v] and c >= 0.8 * occ_r[v]:
             finished.append(v)
+    if ABSORBING:
+        # (or absorbing: a state no object ever left, the last of every object seen in it, three or more of them,
+        #  censored or not: an end however late in the record it comes; insight wave2-1)
+        lastall = Counter(([v for k, v in enumerate(seq) if k == 0 or seq[k - 1] != v] or [None])[-1]
+                          for seq, _, _ in seqs)
+        for v, c in lastall.items():
+            if v is not None and v not in finished and c >= 3 and c == occ[v] and \
+                    not any(k for (a, b), k in dfg.items() if a == v) and any(b == v for (_, b) in dfg):
+                finished.append(v)
     return {"start": sorted(start), "finished": sorted(finished), "first": dict(first), "last": dict(last),
             "dfg": {f"{a} -> {b}": k for (a, b), k in dfg.most_common(40)}, "n": n, "seen": dict(occ),
             "moved": moved / len(seqs) if seqs else 0.0,

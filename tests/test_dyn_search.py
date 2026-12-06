@@ -73,11 +73,12 @@ def test_gate_chosen_only_where_the_events_take_the_stock(data):
 
 @pytest.mark.slow
 def test_search_re_roots_accounts(data):
-    """accounts-202: modelling2 keys the requests (stage 1 finds nothing on them); the search keys the same events by
-    the customer, its state set by the routes that come once a customer, and the onboarding loop is found on it."""
+    """accounts-202: modelling2's key search keys the requests (stage 1 finds nothing on them); the search keys the
+    same events by the customer, its state set by the routes that come once a customer, and the onboarding loop is found
+    on it. (The object-centric front end drafts the customer itself: the key search's drafts are what is re-rooted.)"""
     _, events, cut_i = _case(data, "accounts", 202)
     train = events[:cut_i + 1]
-    projs = methods.modelling2(train, events)
+    projs = methods.modelling2(train, events, front="infer")
     m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=60)
     got = m["search"]
     kinds = [c["kind"] for c in got["changes"]]

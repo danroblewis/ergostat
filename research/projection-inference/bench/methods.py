@@ -40,7 +40,7 @@ def blob(events: list[dict], apply_to: list[dict] | None = None) -> list[dict]:
 
 
 def modelling2(events: list[dict], apply_to: list[dict] | None = None, chunk: int = 5000, fitness: float = 0.95,
-               log=None) -> list[dict]:
+               log=None, front: str | None = None) -> list[dict]:
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
     from ergostat import model as mdl
@@ -66,7 +66,7 @@ def modelling2(events: list[dict], apply_to: list[dict] | None = None, chunk: in
             with st.opened(p, db) as c:
                 due = st.families_due(c)
             if due:
-                m2.search(None, db)
+                m2.search(None, db, front=front)
                 m2.draft_candidates(p, db)
                 m2.validate_all(p, fitness, most=1000, path=db)
                 searches += 1

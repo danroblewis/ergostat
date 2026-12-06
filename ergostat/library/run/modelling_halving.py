@@ -164,7 +164,7 @@ def bracket(p, a, path=None, deadline: float | None = None, curve=None, log=note
         f"(lead {crowned['lead']:+.3f} bits an event on {crowned['slice']} events; {crowned['evaluations']} trials); "
         f"next bracket {state['challengers']} challengers; setting {ph.diff(state.get('incumbent') or {}) or 'modelling2s'}")
     with ph.applied(state.get("incumbent")):
-        got = m2.search(p, path)
+        got = m2.search(p, path, front="infer")
     return {"crowned": crowned, "search": got}
 
 

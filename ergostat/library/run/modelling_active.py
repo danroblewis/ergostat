@@ -137,7 +137,7 @@ def search(p, threshold: float, path=None) -> dict | None:
         fams = act.uncertain_families(act.load(c), threshold)
     if not fams:
         return None
-    got = m2.search(p, path)
+    got = m2.search(p, path, front="infer")
     with act.opened(p, path) as c:
         act.searched(c, got["result"], st.meta(c, "drafts", {}))
         act.set_meta(c, "searches", int(act.meta(c, "searches", 0)) + 1)

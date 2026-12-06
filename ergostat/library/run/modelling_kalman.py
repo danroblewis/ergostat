@@ -103,7 +103,7 @@ def keys(argv: list[str]) -> int:
     a = _args("keys", argv)
     m2.drain()
     p = project()
-    got = m2.search(p, db(p))
+    got = m2.search(p, db(p), front="infer")
     note(f"keys: {got['classes']} classes, {got['keys']} keys written, {got['drafts']} drafts in {got['seconds']:.1f}s")
     onward(p, cfg_of(a), db(p))
     return 0

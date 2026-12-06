@@ -278,7 +278,7 @@ def search_all(p, path=None, quiet: bool = False) -> dict:
     not recorded, as a measurement outside a project runs it)."""
     from ...numbers.projinfer_genetic import options as op
     st = m2._store()
-    got = m2.search(None if quiet else p, path)
+    got = m2.search(None if quiet else p, path, front="infer")
     with st.opened(p, path) as c:
         drafts = st.meta(c, "drafts", {})
         more = op.augment(got, drafts)

@@ -149,7 +149,7 @@ def search(p, name: str, path=None, cfg: dict | None = None) -> dict:
     old = inf.classes
     inf.classes = pr.classer(lr, float(cfg.get("agree", pr.AGREE)), said)
     try:
-        got = m2.search(p, path)
+        got = m2.search(p, path, front="infer")
     finally:
         inf.classes = old
     with st.opened(p, path) as c:

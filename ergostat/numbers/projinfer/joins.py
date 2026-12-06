@@ -52,6 +52,9 @@ SIBLINGS_ANY = True       # siblings joined whatever else their groups hold (a w
 #                            with the scheduler's events naming them, and the running ones, with their metrics: one kind
 #                            of object); off: only groups of nothing but siblings
 OVERRIDE: dict = {}        # (a, b) -> kept, whatever the test says (empty in modelling2; the relaxed searches' rounded joins)
+ENVELOPE_OTHERS = True     # the envelope (a field naming everything) counted among the others' kinds only: its own kinds
+#                            naming their own objects are no envelope (insight wave2-1)
+MEMBER_LINKS = True        # a member's field naming another kind's objects is a relation too (insight wave2-1)
 
 
 def _lc(a: int, b: int) -> float:
@@ -494,9 +497,12 @@ def references(rows, times, cls: dict, subj: dict, groups: dict, items: dict, li
     # an environment): the record's envelope, never what its events are about
     reach = defaultdict(set)
     for a, b, e in kept:
-        reach[b[1]].add(a[1])
+        if not (ENVELOPE_OTHERS and gof.get(a[1]) == b[1]):   # (its own kinds naming their own objects: no envelope)
+            reach[b[1]].add(a[1])
     srcs = {c: str(rows[ix[0]].get("source")) for c, ix in cls.items() if ix}
-    everywhere = {h for h, cs in reach.items() if len(cs) >= 0.5 * len(cls) and len({srcs.get(c) for c in cs}) >= 2}
+    others = {h: len(cls) - (len(groups.get(h) or ()) if ENVELOPE_OTHERS else 0) for h in reach}
+    everywhere = {h for h, cs in reach.items() if len(cs) >= 0.5 * max(1, others[h])
+                  and len({srcs.get(c) for c in cs}) >= 2}
     for a, b, e in kept:
         c, g, p, in_key = meta[a]
         h = b[1]
@@ -558,6 +564,9 @@ def references(rows, times, cls: dict, subj: dict, groups: dict, items: dict, li
         if k in ok and multi and gain >= GAIN:
             members[h][rec["class"]].append(rec["field"])
             ev.append({**rec, "member": True, "why": "each takes part in one of its objects at a time, several in turn"})
+            if MEMBER_LINKS and g is not None and g != h:
+                # (its field names the other's objects all the same: a relation too, whatever else its events are)
+                links[g].append({**rec, "relation": "reference", "why": "names the other's objects, one at a time"})
         else:
             why = ("one of its objects each (1:1)" if not multi else
                    "several of its objects at once" if gain < GAIN or rec["follow"] <= rec["chance"] else

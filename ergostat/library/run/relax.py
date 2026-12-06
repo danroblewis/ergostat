@@ -63,7 +63,7 @@ def search(p, method, key: str, cfg: dict, fresh: bool, path=None, curve=None, e
         return out["res"]
 
     with infer_as(infer):
-        got = m2.search(p, path)
+        got = m2.search(p, path, front="infer")
     _finish(p, key, state, said, path)
     got["relax"] = {k: v for k, v in said.items() if k not in ("res", "state", "structure", "plan")}
     return got
@@ -103,7 +103,7 @@ def improve(p, method, key: str, cfg: dict, path=None, curve=None, emit=None, lo
         return rs.apply((times, rows, vc, profiles, window), plan, values)
 
     with infer_as(infer):
-        m2.search(p, path)
+        m2.search(p, path, front="infer")
     _finish(p, key, state, out, path)
     return {**{k: v for k, v in out.items() if k not in ("res", "state", "structure", "plan")}, "rewritten": True}
 

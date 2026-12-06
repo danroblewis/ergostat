@@ -157,7 +157,7 @@ def keys(argv: list[str], kind: str) -> int:
     a = ap.parse_args(argv)
     m2.drain()
     p = project()
-    got = m2.search(p)
+    got = m2.search(p, front="infer")
     note(f"keys: {got['classes']} classes, {got['keys']} keys written, {got['drafts']} drafts in {got['seconds']:.1f}s")
     m2.onward(p, a.fitness, validate=_validator(a, kind))
     return 0

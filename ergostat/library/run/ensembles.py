@@ -81,7 +81,7 @@ def search(p, method: str, margin: float, teach: int, seed: int = 0, path=None) 
         seen = int(st.meta(c, "ens.searches", 0) or 0) + 1
     v = en.Voter(model.score, examples, decisions, margin, teach, seen)
     with voting(v):
-        got = m2.search(p, path)
+        got = m2.search(p, path, front="infer")
     with st.opened(p, path) as c:
         examples_now, _, model_now = load(c, method, seed)        # (a fit that ran meanwhile kept)
         for k, x in examples_now.items():
