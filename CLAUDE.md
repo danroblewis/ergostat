@@ -58,6 +58,16 @@ commit.
     off, amber for a warning, nothing for fine, the blue accent for interaction only, never data.
     Chart lines are ink. No chips, pills, badges, status dots, cards, shadows or coloured stripes.
     Read §8.1 before any UI or mockup work, not only the colour tokens.
+14. **Solved, not composed.** Where ergostat uses a solver (today: what a page shows and where, by
+    the page solver), we never aim it at a particular result. We give it the right information: facts
+    about each candidate (its data and how full it is, the forms and sizes it can take, its scope in
+    the model, what a reader can do with it), hard constraints, and objectives (preferences with
+    weights). The method that solves them (exact search, local search, gradients, SAT, an anytime
+    approximation) is abstracted and replaceable. When an outcome is wrong, fix what the solver was
+    given (a missing or wrong fact, constraint or objective), or the model the facts come from;
+    never a special case, a pinned position or a hand-built page that forces the answer. Everything
+    in a page's YAML is a preference the solver may weigh. This is to pages what the Design Bible is
+    to components.
 
 ## Words
 

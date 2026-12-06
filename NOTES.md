@@ -22,6 +22,24 @@ and never reached CLAUDE.md, so later work brought colour back; the owner made i
   pillboxes if they are grayscale"). Checked: every diagram says a rung in grey words (`--muted`, `--ink` in both
   themes); the unused `.badge` rules, a letter in the paper's colour on a filled badge, are gone.
 
+## Invariant 14: solved, not composed (owner, 2026-12-06)
+
+Where ergostat uses a solver (today the page solver: which panels a page shows, their forms, sizes, places and the
+filter links between them), we give it the right information and never aim it at a particular result: facts about each
+candidate, hard constraints, and objectives with weights; the solving method is abstracted and replaceable. A wrong
+outcome is fixed in what the solver was given, or in the model the facts come from, never by a special case or a
+hand-built page. The owner: "When building with a constraint system, you don't focus on getting the end result, you
+focus on giving the solver the right kind of information to solve with... Like how we stopped writing arbitrary React
+components in favor of our Design Bible components, we need to shift away from trying to get to a particular end
+result and into providing the right kind of data to a constraint solver to get a sensible outcome."
+- **The page is only as good as the model** (2026-12-06, the owner): "When the layout doesn't make sense, it should be
+  because the model needs to be better... Improvements in the model should correlate with improvements in the
+  layout." The solver is never tuned to hide a model defect; a page that does not make sense is evidence for
+  modelling (docs/proposals/model-shaped-pages.md).
+- **The model's shape is information, not structure** (2026-12-06): the separable parts of each view and how they
+  overlap (a graph of scopes, not a tree) are facts the solver knows; sections, grids or one grid emerge from the
+  solve, never imposed.
+
 ## Work
 
 - **Ergostat is about work, not tasks.** Work is change in the world over time. It can happen with
