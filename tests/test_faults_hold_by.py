@@ -465,3 +465,20 @@ def test_check_reads_hold_by(tmp_path, raw, ok):
         return
     assert not errors, [x.message for x in errors]
     assert s.blocks["worker"].takes.hold_by == ok and s.blocks["worker"].takes.healthy is None
+
+
+def test_a_hold_begins_no_earlier_than_the_failures_it_rests_on(tmp_path):
+    """The dispatcher reads its clock before it takes the groups' lock; a failure that ends between the two is part of
+    the evidence, and the hold it opens begins after it, never before (a race once seen under load: began < since)."""
+    p = project(tmp_path)
+    e = Engine(p, say=lambda s: None)
+    g, b = e.dispatch.groups, p.model.spec.blocks["worker"]
+    look = time.time()
+    g.fails[("worker", "vpn", "prod")] = [(look + 0.5, "ticket/prod-0"), (look + 0.6, "ticket/prod-1"),
+                                           (look + 0.7, "ticket/prod-2")]    # (ended after the look read its clock)
+    try:
+        g.only(b, [], [], look)
+        d = events(p, groups.HELD)[0]["data"]
+        assert d["began"] >= d["since"] and d["began"] >= look + 0.7 and d["probe_at"] == d["began"] + groups.BACKOFF
+    finally:
+        e.close()

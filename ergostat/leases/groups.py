@@ -113,6 +113,7 @@ class Groups:
     def _hold(self, b, k: tuple, f: list, every: list, now: float) -> None:
         waiting = sum(1 for i in every if i.state in b.takes.at and not leased(i.fields) and k in self.keys(b, i.fields))
         since = f[0][0]
+        now = max(now, f[-1][0])   # (the look's clock was read before its lock: a failure ended since is not after the hold)
         why = (f"{waiting} item{'' if waiting == 1 else 's'} held: {k[1]}={k[2]}, {len(f)} of {len(f)} failed since "
                f"{time.strftime('%H:%M', time.localtime(since))}")
         ev = self.e.p.events.add(HELD, item=b.name, source=SOURCE, data={
