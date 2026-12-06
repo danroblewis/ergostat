@@ -23,7 +23,8 @@ from .select import GOAL_STATES, PROPS
 
 MOST_PARTS = 400               # a kind's parts offered, at most (a model of thousands still completes the first)
 RUNGS = ("person", "ai", "narrow-ai", "decision", "program", "rule")
-NAMED = {"goal": "goal", "projection": "projection", "budget": "budget", "loop": None, "item": None, "about": None}
+NAMED = {"goal": "goal", "projection": "projection", "budget": "budget", "loop": None, "item": None, "about": None,
+         "scope": None}
 
 
 def _detail(n) -> str:
@@ -75,7 +76,7 @@ _ITEMS = frozenset({"items"})
 EXPANDS: dict[str, tuple[frozenset, str]] = {
     **{s: (_PARTS, s) for s in ("states", "moves", "items", "kinds", "counted", "funnel", "parts", "decisions",
                                 "crossings", "alarms", "proposals", "costs", "loops", "runs", "episodes", "made", "compared", "definition", "attention",
-                                "inbox", "queue", "turns",
+                                "inbox", "queue", "turns", "scopes",
                                 "assist", "questions", "happened", "forecast", "progress", "assumptions")},   # (assist, questions: an Inbox entry's, item $item)
     "fields": (frozenset({None, "items"}), "fields"), "steps": (frozenset({None, "items"}), "steps"),
     "sessions": (frozenset({None, "items"}), "sessions"),
@@ -453,6 +454,12 @@ def suggest(model, before: str, values: dict | None = None) -> dict:
         parts = slice_parts(model, pipe_text, values) if pipe_text and not member else None
         if first == "system":
             names = [x for x in _names(model, "system", parts)] or [_opt(s, "a system") for s in systems_of(model)]
+        elif first == "scope":
+            from . import graph as G_
+            from .scopes import scopes_of
+            g_ = G_.graph_of(model)
+            sg = scopes_of(g_, model, set(parts) if parts is not None else set(g_.nodes))
+            names = [_opt(x.id, f"{x.view}: {len(x.elements)} parts", "parts") for x in sg.scopes]
         else:
             names = _names(model, "block" if first == "block" else "goal" if first == "loop" else first, parts)
         return {"from": at, "options": names + variables + ([_opt("in", "in (a sub-query)")] if len(seg) == 1 else []),

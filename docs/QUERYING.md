@@ -198,6 +198,7 @@ Each takes the parts the steps before left, and leaves fewer. A part is written 
 | `around A within N` | the parts at most N stocks away from A (1 unless said), along every edge kind unless said | `chirp \| around stock.tasks-running within 1 \| as dynamics` |
 | `goal NAME` | the goal's control loop and nothing else (as one row, `as document`: the goal itself): its stock, sensors, controller, valves, the stock's flows, the goal, and the blocks filling those roles; `as control` draws it as its row unless the panel says `layout: system` | `chirp \| goal tasks-running-held \| as control` |
 | `loop NAME` | a feedback loop's parts, by its name or its label (R1, B2) | `chirp \| loop B1 \| as dynamics` |
+| `scope NAME` | one part of one view, as the scope graph of the query's start cuts it (*Scopes: the model's parts, per view*): its id (`dynamics:NAME`, `control:NAME`, `process:NAME`, `model:NAME`, `loop:NAME`, `lifecycle:NAME`), or its name alone when one scope has it | `chirp \| scope loop:tasks-running-held \| as control` |
 | `item ID` | what one item passed through (`as process`: its projection's map, its answer's `path` the item's own states, moves and where it is now, drawn in ink) | `all \| item $item \| as process` |
 | `projection NAME` | what a projection counts | `chirp \| projection task \| as process` |
 | `budget NAME` | that budget | `modelling \| budget ai-daily \| show spent, cap \| as table` |
@@ -217,6 +218,41 @@ flow, information | as dynamics`.
 for, `as document`, it is the goal's own row: `chirp | goal tasks-running-held | as document`.
 
 A cut is marked, never silent: a drawing shows a stub where a kept part lost a neighbour.
+
+### Scopes: the model's parts, per view
+
+The model falls into parts that are not linked, found by graph analysis and never declared (invariant 8), and each
+view cuts it on its own links: the dynamics on `flow` and `information`, the control on `signal` (each goal's loop,
+and the plant it measures and sets), the process on the relations between projections. So the dynamics may be one
+part where the control is three, and the process many. Each part is a **scope**, `VIEW:NAME`, named from its goal,
+else its main stock, else its projection:
+
+| view | its parts | joined by |
+|---|---|---|
+| `dynamics` | stocks, flows, auxiliaries, parameters | `flow`, `information` |
+| `control` | goals, controllers, valves, the sensors a controller reads, what they measure and set | `signal`, and the plant's `flow` |
+| `loop` | one goal's loop (inside a control part; loops may share a valve or a stock) | |
+| `process` | projections, and what each counts | the relations between projections |
+| `lifecycle` | one projection and what it counts | |
+| `model` | everything: two `model` parts have no relationship in the model at all (*truly separable*) | every link kind but `fills` |
+
+What touches everything is the **context**, in no part: budgets, daemons, a system's own node, a block that fills
+roles in two parts or in none (a collector), ergostat's own upkeep (modelling) beside a slice with parts of its own.
+A node wired to nothing in a view is loose there, not a part. The scopes of a slice are computed once, from the model
+alone; they overlap where they share parts, and those overlaps are the **scope graph**.
+
+```query
+chirp | scopes | as table
+```
+
+`scopes` lists the scopes holding something the steps selected (a row each: `scope`, `view`, `name`, `elements`,
+`stocks`, `flows`, `goals`, `projections`, `blocks`, `parts` (the truly separable parts it falls in), `rest`,
+`overlaps` (each scope it shares parts with, and the Jaccard index)); `scopes | as graph` draws the scope graph.
+`scope NAME` keeps one, and any query can be scoped by it: `chirp | scope loop:tasks-running-held | stocks | as
+series`. A drawing (`as dynamics`, `as control`, `as process`) also says its **segments**: the parts it draws apart,
+each its drawn nodes, the model parts it draws, the scope of that view it is (`scope`) and every one it draws
+something of (`scopes`: more than one where the drawing joins what the model's links keep apart), with the scope
+graph of the query's start (`scope_graph`).
 
 ### Narrowing and widening
 
@@ -492,6 +528,7 @@ correcting).
 
 | step | a row for each | columns | example |
 |---|---|---|---|
+| `scopes` | scope of the query's start holding one of them (*Scopes: the model's parts, per view*) | `scope`, `view`, `name`, `elements`, `stocks`, `flows`, `goals`, `projections`, `blocks`, `parts`, `rest`, `overlaps` | `chirp \| scopes \| where view = control` |
 | `loops` | feedback loop through them (before a drawing or a select step it widens the parts instead: *Narrowing and widening*) | `loop`, `name`, `polarity`, `closes`, `drawn`, `parts`, `goals`, `systems`, `link` | `chirp \| loops` |
 | `definition` | (one) the part as written in the model, as YAML; after `projection NAME` or `goal NAME`, that one's own | `text` | `chirp \| projection task \| definition` |
 | `assumptions` | choice modelling made about a projection or a block where the record could have read another way (docs/stories/21) | `about`, `of`, `part`, `says`, `reading`, `sure`, `by`, `state`, `value`, `link` | `chirp \| projection task \| assumptions` |
@@ -1413,6 +1450,12 @@ an item with no sessions has none.
 **"No kind of panel draws this answer"** under the answer line: end the query with `| as` and a shape.
 
 ## 6. Language changelog
+
+### Scopes (docs/proposals/model-shaped-pages.md; 2026-12-06)
+
+`scopes` and `scope NAME`: the parts of each view (dynamics, control, process), each goal's loop, each projection's
+lifecycle and the truly separable parts, found by graph analysis and overlapping as the scope graph; a drawing's
+answer says its `segments` and carries the `scope_graph`. A prototype ahead of the owner's approval of its words.
 
 ### One item explored (docs/stories/20; 2026-12-05)
 

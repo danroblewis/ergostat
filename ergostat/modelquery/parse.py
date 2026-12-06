@@ -10,7 +10,7 @@ which grew today's (docs/bible/proposals/model-query.md 5.3) in place. A query i
     steps      = step { "|" step } ;                            (* a member may start with qualities alone *)
     nouns      = NOUN { "," NOUN } { quality } ;                (* goals stuck, correcting; blocks ai in $system *)
     quality    = [ "not" ] word { "," word } | "in" system ;
-    singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" ) ( names | "in" sub ) ;
+    singular   = ( "goal" | "projection" | "block" | "item" | "loop" | "budget" | "system" | "scope" ) ( names | "in" sub ) ;
     select     = "focus" "on" ( sub | parts )                 (* the set, its loops, what feeds and drains it, their goals *)
                | "keep" parts | "connecting" parts [ along ] | "path" part "to" part [ along ]
                | "around" part [ "within" int ] [ along ] | "about" name | "loops" "through" ( parts | sub ) ;
@@ -60,12 +60,12 @@ from .graph import EDGE_KINDS, NODE_KINDS
 ALGEBRA = 4
 
 SELECT = ("connecting", "path", "around", "goal", "loop", "item", "about", "projection", "budget", "keep", "drop", "fold",
-          "open", "block", "system", "focus")
+          "open", "block", "system", "focus", "scope")
 EXPAND = ("states", "stays", "fields", "items", "moves", "kinds", "runs", "episodes", "sessions", "events", "definition", "inbox",
           "steps", "funnel", "loops", "follow", "field", "attention", "refused", "spans", "relations", "parts", "decisions", "crossings", "alarms",
           "compare", "placed", "proposals", "numbers", "buckets", "counted", "costs", "with", "assist", "questions", "made", "compared",
           "next", "lineage", "writers", "readers", "causes", "caused", "neighbours", "associations", "feedback", "overlap",
-          "queue", "moved", "turns",
+          "queue", "moved", "turns", "scopes",
           "changes", "through",                    # (one item explored: docs/stories/20)
           "happened", "forecast", "progress",      # (the perspectives: docs/stories/16 to 19, owner 2026-12-05)
           "assumptions")                           # (what modelling could not settle: docs/stories/21)
@@ -77,7 +77,7 @@ NOUN_KIND = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "fl
              "valves": "valve", "controllers": "controller", "auxiliaries": "auxiliary", "parameters": "parameter",
              "projections": "projection", "systems": "system", "budgets": "budget", "daemons": "daemon"}
 NOUNS = tuple(NOUN_KIND)
-SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system")   # a name, or in (Q): a submodel (7.2)
+SINGULAR = ("goal", "projection", "block", "item", "loop", "budget", "system", "scope")   # a name, or in (Q): a submodel (7.2)
 TIME = ("during", "since", "between")                  # and "as of": the slice's window (section 11)
 DATA = ("unexplained", "shared")                       # narrow the data only (section 10)
 COMPARE = ("against",)                                 # a slice with itself at another time (9.9, D11)
@@ -97,7 +97,7 @@ SLICE_STEPS = (*SELECT, "nouns", "quals", "loops through", "in", "group", *TIME,
 WIDENING = ("with", "group at the start", "group after a pipe with a widening member")
 # FIXED: an intersection with a set the model fixes, whatever else is left: they commute (L3), distribute over a group
 # (L7) and into one (L9)
-FIXED = ("nouns", "quality", "goal", "projection", "block", "item", "loop", "budget", "system", "keep", "where", "drop",
+FIXED = ("nouns", "quality", "goal", "projection", "block", "item", "loop", "budget", "system", "scope", "keep", "where", "drop",
          "loops through", "about", "in", "group after a pipe of fixed members")
 # WALKING: their answer depends on what is left (a walk of it, or its order): never grow (L1), idempotent (L2) only
 WALKING = ("around", "connecting", "path", "first", "has", "lacks")

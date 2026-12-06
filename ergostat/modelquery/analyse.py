@@ -111,7 +111,7 @@ class _Typer:
             if v.kind == "word" and v.text not in nodes:
                 self.say(ERROR, f"{v.text} is not a part of the model", v.at, "name")
         kind = s.name if s.name in SINGULAR and s.name != "item" else "goal" if s.name == "loop" else None
-        if s.name == "loop":
+        if s.name in ("loop", "scope"):          # (a scope is named in its start's scope graph: checked when answered)
             kind = None
         for v in s.args.get("names") or ([s.args["name"]] if "name" in s.args and s.name in SINGULAR else []):
             if v.kind == "word" and kind and f"{kind}.{v.text}" not in nodes and not (kind == "system" and v.text in

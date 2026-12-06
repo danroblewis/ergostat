@@ -135,6 +135,19 @@ def _select(st: State, s: Step) -> None:
         at = s.args["name"].at if "name" in s.args else s.at
         sel.parts &= set().union(*(A.system_parts(st, n, at) for n in names)) if names else set()
         sel.narrowed = True
+    elif s.name == "scope":                          # one part of a view, as the scope graph of the start cuts it
+        sg = scope_graph(st)
+        got = set()
+        for v in s.args.get("names") or [s.args["name"]]:
+            one = find_scope(sg, b.text(v))
+            if one is None:
+                known = [x.id for x in sg.scopes]
+                raise QueryError(f"{b.text(v)} is not a scope of this slice (its scopes: "
+                                 f"{', '.join(known[:12]) or 'none'}{', …' if len(known) > 12 else ''}; "
+                                 f"see | scopes)", v.at)
+            got |= one.elements
+        sel.parts &= got
+        sel.narrowed = sel.cut = True
     elif s.name == "loop":
         name = b.text(s.args["name"])
         got = feedback_loop(g, a.model, name)
@@ -982,6 +995,10 @@ def _expand(st: State, s: Step, steps: list[Step], i: int) -> int:
         if prev is not None:
             raise QueryError(f"overlap follows a group of slices, not rows of {prev.kind}", s.at)
         st.rows = A.overlap(st, s)
+    elif s.name == "scopes":                         # the scope graph's parts that hold something selected
+        if prev is not None:
+            raise QueryError(f"scopes follows parts (the parts of each view they fall in), not rows of {prev.kind}", s.at)
+        st.rows = R.scopes(a, g, scope_graph(st), sel.parts)
     elif s.name in ("loops", "feedback"):
         if prev is not None:
             raise QueryError(f"{s.name} follows parts (the feedback loops through them), not rows of {prev.kind}", s.at)
@@ -2279,6 +2296,8 @@ def as_graph(st: State, at) -> dict:
     if st.rows is not None and st.rows.kind == "through":       # (the parts one item passed through: story 20)
         ids = sorted({str(r["id"]) for r in st.rows.rows if str(r["id"]) in st.g.nodes})
         return _parts_graph(st, set(ids))
+    if st.rows is not None and st.rows.kind == "scopes":          # (the scope graph: a node a scope, an edge an overlap)
+        return _scopes_graph(st.rows)
     if st.rows is not None and st.rows.kind == "associations" and not st.rows.projection:   # (story 9: the ER diagram)
         from . import associations as AS
         return AS.graph(st.a, st.g, st.rows, (st.rows.doc or {}).get("start"))
@@ -2304,6 +2323,29 @@ def _parts_graph(st: State, parts: set[str]) -> dict:
             "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     from ..datasources._frames import _graph
     from ..query.graphs import panel
+    return panel(_graph(full), {})
+
+
+def _scopes_graph(rows: R.Rows) -> dict:
+    """The scope graph (S5, kind model): a node a scope the rows kept, its view its group and its size a field; an edge
+    an overlap between two of them, its shared parts ``n`` and its Jaccard index a field; ``contains`` its relation
+    when one holds the other."""
+    from ..datasources._frames import _graph
+    from ..query.graphs import panel
+    ids = [r["scope"] for r in rows.rows]
+    kept = set(ids)
+    es = [e for e in (rows.doc or {}).get("edges") or [] if e["a"] in kept and e["b"] in kept]
+    full = {"kind": "model",
+            "nodes": {"id": ids, "label": [r["name"] for r in rows.rows], "type": [r["view"] for r in rows.rows],
+                      "group": [r["view"] for r in rows.rows],
+                      "fields": [{"name": "elements", "values": [r["elements"] for r in rows.rows]}]},
+            "edges": {"id": [f"overlap:{e['a']}->{e['b']}" for e in es], "source": [e["a"] for e in es],
+                      "target": [e["b"] for e in es], "relation": [e.get("contains") and "contains" or "overlaps"
+                                                                   for e in es],
+                      "evidence": ["inferred"] * len(es), "confidence": [1.0] * len(es), "n": [e["shared"] for e in es],
+                      "fields": [{"name": "jaccard", "values": [e["jaccard"] for e in es]}]},
+            "semantics": {"paths_real": False}, "time": {"mode": "snapshot"},
+            "omitted": {"nodes": 0, "edges": 0, "weight_share": 0, "how": ""}}
     return panel(_graph(full), {})
 
 
@@ -2379,8 +2421,8 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
         if sel.internal and spec is not None:     # (drop where internal: ergostat's own projections left out)
             got = _internal_dropped(got, spec)
         path = _item_path(a, sel.item, at) if sel.item is not None else None
-        return {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process",
-                **({"path": path} if path else {}), **({"of_projections": of_ks} if of_ks > len(ks) else {})}
+        return _segmented(st, {**_corresponded(got, a.model), **_process_readings(a, g, got, values), "shape": "process",
+                **({"path": path} if path else {}), **({"of_projections": of_ks} if of_ks > len(ks) else {})})
     hide = (internal_below(spec, system) or None) if sel.internal and spec is not None else None
     want = None
     if sel.open_all:
@@ -2434,7 +2476,37 @@ def as_drawing(st: State, shape: str, at, values: dict) -> dict:
                                          "(Diagrams draws it, as a box of its own)"}}
     if sel.narrowed and not got.get("nodes") and not got.get("subset"):   # (never "the model is empty": what it chose has none)
         got = {**got, "subset": {"says": f"None of the parts this query selects is drawn in the {view} view"}}
-    return {**_corresponded(got, a.model), "shape": shape, "stubs": cut}
+    return _segmented(st, {**_corresponded(got, a.model), "shape": shape, "stubs": cut})
+
+
+def scope_graph(st: State):
+    """The scope graph of the query's start (what it selects, less what drop where removed): the slice a ``scope``
+    step names its scopes in and a drawing's segments are said in (scopes.py), the same whatever narrows it after."""
+    from .scopes import scopes_of
+    g, a, sel = st.g, st.a, st.sel
+    return scopes_of(g, a.model, start_parts(g, a.spec, sel.start, sel.top, stuck_of(a)) - sel.removed, sel.start)
+
+
+def find_scope(sg, name: str):
+    """A scope by its id (``control:latency``), or by its name alone when one scope has it (the truly separable part
+    first, then dynamics, control, process, a loop, a lifecycle)."""
+    hit = sg.by_id(name)
+    if hit is not None:
+        return hit
+    for view in ("model", "dynamics", "control", "process", "loop", "lifecycle"):
+        xs = [x for x in sg.scopes if x.view == view and x.name == name]
+        if len(xs) == 1:
+            return xs[0]
+    return None
+
+
+def _segmented(st: State, got: dict) -> dict:
+    """A drawing with its segments (the parts it draws apart, each said in the model's scopes) and the scope graph of
+    the query's start (scopes.py): docs/bible/proposals/diagram-segments.md, a prototype ahead of approval."""
+    from .scopes import drawing_items
+    sg = scope_graph(st)
+    cut = drawing_items(got, st.g, sg, got.get("shape") or "")
+    return {**got, "segments": cut["items"], "segments_loose": cut["loose"], "scope_graph": sg.said(st.g)}
 
 
 def _item_path(a: Asker, item: str, at) -> dict | None:

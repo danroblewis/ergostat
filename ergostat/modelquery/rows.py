@@ -4563,3 +4563,23 @@ def schema(a: Asker, k: str) -> dict:
     return {"projection": k, "id": proj[1], "system": proj[2], "description": proj[3],
             "key": json.loads(proj[4]) if proj[4] else [], "items": n if counted is not None else None,
             "states": states, "fields": sorted(fields.values(), key=lambda d: (not d["declared"], d["name"]))}
+
+
+def scopes(a: Asker, g: ModelGraph, sg, parts: set[str]) -> Rows:
+    """The scopes of the query's start (modelquery/scopes.py: each view's separable parts, the truly separable parts,
+    each goal's loop and each projection's lifecycle) that hold something the steps selected, a row each: its id, its
+    view, its name, how many parts it holds and of which (stocks, flows, goals, projections, blocks), the truly separable
+    parts it falls in, the scopes it overlaps (a scope's id and the Jaccard index), and whether it gathers content wired
+    to nothing (``rest``). From the model alone, computed once a slice. ``as graph`` draws the scope graph."""
+    near: dict[str, list[str]] = {}
+    for e in sg.edges:
+        near.setdefault(e["a"], []).append(f"{e['b']} {e['jaccard']:g}")
+        near.setdefault(e["b"], []).append(f"{e['a']} {e['jaccard']:g}")
+    rows = [{**s.row(g), "overlaps": near.get(s.id, [])} for s in sg.scopes
+            if s.elements & parts]
+    cols = [col("scope", role="dim", cls=COMPUTED), col("view", role="dim", cls=COMPUTED), col("name", cls=COMPUTED),
+            col("elements", "number", "measure", cls=COMPUTED), col("stocks", "list", cls=COMPUTED),
+            col("flows", "list", cls=COMPUTED), col("goals", "list", cls=COMPUTED),
+            col("projections", "list", cls=COMPUTED), col("blocks", "list", cls=COMPUTED),
+            col("parts", "list", cls=COMPUTED), col("rest", cls=COMPUTED), col("overlaps", "list", cls=COMPUTED)]
+    return Rows("scopes", cols, rows, doc={"context": sorted(sg.context), "edges": sg.edges})
