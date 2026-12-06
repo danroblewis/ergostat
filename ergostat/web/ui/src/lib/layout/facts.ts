@@ -4,6 +4,7 @@
 
 import type { Result } from "../query";
 import { splitPipes } from "./solve";
+import { layeredOf } from "./split";
 import type { Accept, Emit, PanelFacts } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
@@ -112,7 +113,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   }
   const timed = cols.some((c) => dimOf(c, rows.map((r) => r[c]), entity) === "time") || series > 0 || kind === "spans";
   // what it splits on: a table, bars or spans its filterable columns; a time chart or spans its time too
-  const silent = !!def.quiet && !rows.length && !series && !(result && (result as { nodes?: unknown[] }).nodes?.length);
+  const silent = !!def.quiet && !rows.length && !series && !(result && countOf((result as { nodes?: unknown }).nodes));
   const splits: PanelFacts["splits"] = [];
   if (["table", "bars", "spans", "stat"].includes(kind)) for (const x of dims.values()) if (x.distinct >= 2) splits.push({ dim: x.dim, distinct: x.distinct });
   if ((kind === "spans" || kind === "time-chart") && (rows.length > 1 || series > 0)) splits.push({ dim: "time", distinct: 30 });
@@ -144,20 +145,112 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     for (const x of dims.values()) accepts.push({ dim: x.dim, at: "rows", columns: x.cols });
     if (partsLevel(text, kind) && !dims.has("system")) accepts.push({ dim: "system", at: "parts", columns: ["system"] });
   }
+  const told = informationOf(def, kind, result, rows, cols);
   const textLen = kind === "document" ? rows.slice(0, 3).reduce((a, r) => a + Object.values(r).reduce<number>((b, v) => b + String(v ?? "").length, 0), 0) : 0;
-  const { importance, why } = importanceOf(def, kind, cols, rows.length, entity, group.folded);
+  const ns0 = (result as { nodes?: unknown } | undefined)?.nodes;
+  const loop = kind === "diagram" && Array.isArray(ns0) && (ns0 as { role?: string; kind?: string }[]).some((n) => n.role === "comparator" || n.kind === "sum");
+  const { importance: imp0, why: why0 } = importanceOf(def, kind, cols, rows.length, entity, group.folded, loop);
+  // (what it says scales what it is worth: a flat line, a table of blanks, a drawing of parts wired to nothing say less;
+  // prose with no figure goes unread: the owner, 2026-12-06)
+  const proseCut = told.prose && !(kind === "document" && (!!draw.crumbs || draw.heading === 1)) ? 0.4 : 1;
+  const importance = imp0 * (0.35 + 0.65 * told.info) * proseCut;
+  const why = [why0, told.said, proseCut < 1 ? "prose with no figure: words alone go unread" : ""].filter(Boolean).join("; ");
   return {
     id: String(def.id), title: String(def.title || def.id), kind, group: group.id, repeated: group.repeated, folded: group.folded, yaml,
-    nodes: Array.isArray((result as { nodes?: unknown[] } | undefined)?.nodes) ? ((result as unknown as { nodes: unknown[] }).nodes.length) : 0,
+    nodes: countOf((result as { nodes?: unknown } | undefined)?.nodes),
     rows: rows.length, columns: cols.length, lanes, series, text: textLen, tiles: kind === "stat" ? Math.max(rows.length, series) : 0, silent,
     origin, view: typeof (def as { solverView?: unknown }).solverView === "string" ? String((def as { solverView?: unknown }).solverView) : viewOf(text, kind, entity),
     // (a panel of several queries is probed by its first alone: never judged empty from it)
-    empty: !Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !(result as { nodes?: unknown[] }).nodes?.length && !(result as { events?: unknown[] }).events?.length && kind !== "document",
+    empty: (!Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events) && kind !== "document")
+      || (!silent && told.info === 0),
+    info: told.info, ...(told.said ? { infoSaid: told.said } : {}), ...(told.prose ? { prose: true } : {}),
     // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
-    head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
+    head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind),
+    ...((def as { solverLead?: unknown }).solverLead ? { lead: true } : {}), splits, emits, accepts, importance, why, sig: (text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`) + (typeof draw.part === "number" ? ` #part ${draw.part}` : ""),
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
+    // (one figure in parts: the panels of a titled row whose queries differ only in what they show)
+    ...(group.id && text && /\|\s*show\s/.test(text) ? { family: `${group.id}|${splitPipes(text).map((x) => x.trim()).filter((x) => !/^show\b/.test(x)).join(" | ")}` } : {}),
     ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
   };
+}
+
+/** How many a field of an answer holds: a list its length, a table of columns (a graph's nodes, column by column) its
+ *  longest column (a number is a count of something else, never the field's own: a process map's events read). */
+export const countOf = (x: unknown): number => (Array.isArray(x) ? x.length
+  : x && typeof x === "object" ? (Array.isArray((x as { id?: unknown }).id) ? ((x as { id: unknown[] }).id.length)
+    : Math.max(0, ...Object.entries(x as Record<string, unknown>).filter(([k]) => k !== "fields").map(([, v]) => (Array.isArray(v) ? v.length : 0)))) : 0);
+
+const blank = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
+/** A series' numbers (its values, or its points' second element), the nulls left out. */
+const numbersOf = (s: Record<string, unknown>): number[] => {
+  const vs = (Array.isArray(s.values) ? s.values : Array.isArray(s.points) ? (s.points as unknown[]).map((p) => (Array.isArray(p) ? p[1] : p)) : []) as unknown[];
+  return vs.filter((v) => v != null && v !== "" && Number.isFinite(Number(v))).map(Number);
+};
+
+/** How much a panel's answer says, 0 to 1, and what lowered it (the owner, 2026-12-06: an empty state is "the opposite of
+ *  information"; a sparkline that may be flat only because it is cut off is not trusted; parts wired to nothing are
+ *  not information). 0: nothing to draw (the panel is left off the page). Measured on the answer at load, never on its
+ *  title or kind:
+ *  - a table: the share of its shown cells that hold something (every shown cell blank: nothing; a quiet table's "–");
+ *  - a time chart: its series with a reading (none: nothing), a flat series (one value all the window) a third;
+ *  - a stat that hides its zeros: every value zero or none is nothing;
+ *  - a drawing: its parts that are wired to something (a cloud, a collector, a box alone say nothing of how it works);
+ *  - a document: prose (sentences, no number, no fields) is said as such: words alone, read only with a reason. */
+export function informationOf(def: Def, kind: string, result: Result | undefined, rows: Record<string, unknown>[], cols: string[]): { info: number; said: string; prose: boolean } {
+  const none = { info: 1, said: "", prose: false };
+  if (!result || result.error || Array.isArray(def.query)) return none;     // (asked several, or not answered: not judged)
+  const draw = (def.draw || {}) as Record<string, any>;
+  if (kind === "table" || kind === "bars") {
+    if (!rows.length) return none;
+    const named = (Array.isArray(draw.columns) ? draw.columns : []).map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c)))
+      .filter((c: string) => c && c !== "...");
+    const shown = (named.length ? named : cols.filter((c) => c !== "id"));
+    if (!shown.length) return none;
+    let filled = 0;
+    for (const r of rows) for (const c of shown) if (!blank(r[c])) filled++;
+    if (!filled) return { info: 0, said: "every cell it shows is blank", prose: false };
+    const share = filled / (rows.length * shown.length);
+    return share >= 0.5 ? none : { info: 0.4 + share, said: `${Math.round(100 * (1 - share))}% of its cells blank`, prose: false };
+  }
+  if (kind === "time-chart") {
+    const ss = (Array.isArray(result.series) ? result.series : []) as unknown as Record<string, unknown>[];
+    if (!ss.length) return none;
+    const nums = ss.map(numbersOf);
+    const read = nums.filter((n) => n.length);
+    if (!read.length) return { info: 0, said: "no reading in the window", prose: false };
+    const moving = read.filter((n) => Math.max(...n) - Math.min(...n) > 1e-12).length;
+    if (moving) return none;
+    return { info: 0.35, said: read.length > 1 ? `its ${read.length} series flat all the window` : "a flat line all the window", prose: false };
+  }
+  if (kind === "stat" && draw.hide_zero) {
+    if (!rows.length) return none;
+    const v = String(draw.value || "");
+    const vals = rows.map((r) => (v ? r[v] : Object.values(r).find((x) => typeof x === "number")));
+    if (vals.every((x) => blank(x) || Number(x) === 0)) return { info: 0, said: "every number zero, and it hides its zeros", prose: false };
+    return none;
+  }
+  if (kind === "diagram" || kind === "graph") {
+    const n0 = (result as { nodes?: unknown }).nodes, e0 = (result as { edges?: unknown }).edges;
+    const ns = (Array.isArray(n0) ? n0 : []) as Record<string, unknown>[];
+    const es = (Array.isArray(e0) ? e0 : []) as Record<string, unknown>[];
+    if (!ns.length) return none;
+    const wired = new Set<string>();
+    for (const e of es) { wired.add(String(e.source ?? e.from)); wired.add(String(e.target ?? e.to)); }
+    const alone = ns.filter((n) => !wired.has(String(n.id)));
+    if (!alone.length) return none;
+    const share = alone.length / ns.length;
+    if (share >= 1) return { info: 0.15, said: "none of its parts is wired to another", prose: false };
+    return { info: Math.max(0.3, 1 - 0.8 * share), said: `${alone.length} of its ${ns.length} parts wired to nothing`, prose: false };
+  }
+  if (kind === "document") {
+    const f = String(draw.format || "markdown");
+    if (f !== "markdown" && f !== "text") return none;
+    const text = rows.map((r) => String(r[String(draw.column || cols[0] || "")] ?? "")).join(" ");
+    const sentences = (text.match(/[.!?](\s|$)/g) || []).length;
+    const numbers = (text.match(/\d/g) || []).length;
+    return sentences >= 1 && numbers < 3 && text.length > 80 ? { info: 1, said: "", prose: true } : none;
+  }
+  return none;
 }
 
 /** The vocabulary's description of a panel and its answer's shape: the page's copy of ergostat/layout/critic.py
@@ -197,8 +290,9 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   }
   if (kind === "document") return { cfg: { ...cfg, ...documentCfg(d) }, stats: documentStats(d, cols, rows) };
   if (kind === "diagram") {
-    const nodes = ok.reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
-    return { cfg, stats: { nodes } };
+    const nodes = ok.slice(0, 1).reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
+    const lay = ok.length ? layeredOf(ok[0]) : null;
+    return { cfg, stats: { nodes, ...(lay || {}) } };
   }
   if (kind === "log") {
     const evs = ok.reduce((a, r) => a + (Array.isArray((r as { events?: unknown[] }).events) ? (r as unknown as { events: unknown[] }).events.length : 0), 0);
@@ -242,14 +336,19 @@ export function documentStats(d: Record<string, any>, cols: string[], rows: Reco
 }
 
 /** A panel's importance (no page here says its questions: these are the guide's rules of thumb, by what it is). */
-function importanceOf(def: Def, kind: string, cols: string[], rows: number, entity: string, folded: boolean): { importance: number; why: string } {
+function importanceOf(def: Def, kind: string, cols: string[], rows: number, entity: string, folded: boolean, loop = false): { importance: number; why: string } {
   const draw = def.draw || {};
   let x: [number, string];
-  if (kind === "document" && (draw.crumbs || draw.heading === 1)) x = [3, "the page's head"];
+  const said = (def as { solverImportance?: unknown }).solverImportance;
+  if (typeof said === "number") x = [said, "as its question says (what the page is for)"];
+  else if (kind === "document" && (draw.crumbs || draw.heading === 1)) x = [3, "the page's head"];
   else if (kind === "decisions") x = [3, "decisions"];
   else if (kind === "document" && def.quiet && /\|\s*say\s/.test(modelText(def.query) || "")) x = [2.6, "says something is off, when it speaks"];
   else if (kind === "stat") x = [2.2, "numbers at a glance"];
   else if (kind === "table" && entity === "goals" && cols.includes("state")) x = [2.0, "goals and their states"];
+  // (a feedback loop drawn whole, its comparator and its return path: the control system's own figure; the owner,
+  // 2026-12-06: "a very simple and readable diagram, it's good")
+  else if (kind === "diagram" && loop) x = [2.0, "a feedback loop, drawn"];
   else if (kind === "diagram") x = [1.6, "a figure of the model"];
   else if (kind === "spans") x = [1.5, "a life over time"];
   else if (kind === "time-chart") x = [1.3, "readings over time"];

@@ -52,6 +52,26 @@ def Q(id_, says, steps, panel, draw=None, purpose=BOTH, **more):
     return {"id": id_, "says": says, "steps": steps, "panel": panel, "draw": draw or {}, "purpose": list(purpose), **more}
 
 
+# A system's purpose (the owner, 2026-12-06: "I don't really know what the purpose of this system is ... If a system is
+# meant to produce some outcome, a primary projection (or several) reaches its end state: I might want to see how many
+# reach their end state in the time period and the rates they do that"). Its work: the projections in it (or in the
+# systems inside it) whose items reach a finished state, read from the model (``purpose_projections``), never named
+# here; ``{work}`` is their names. Asked of ``within``: the slice with what is inside it (at the top level, all).
+PURPOSE = [
+    Q("purpose", "Its work done",
+      "projections | where name in ({work}) | show name, title, finished, finished an hour, not finished, "
+      "finished states | sort -finished | as table", "stat",
+      {"value": "finished", "label": ["title", "name"], "href": "name", "to": "projection",
+       "of": ["reached {finished states} in the window, {finished an hour} an hour; {not finished} still open",
+              "reached {finished states} in the window"],
+       "empty": "None of its work reached its end in the window."}, (NOW,), of="within", importance=3.2, lead=True),
+    Q("purpose-rate", "Its work done, over the window",
+      "projections | where name in ({work}) | moved | where finished = 1 | count by time, projection | as time-chart",
+      "time-chart", {"style": "bars", "legend": "below", "coarsen": 30,
+                     "empty": "None of its work reached its end in the window."},
+      (NOW,), of="within", importance=2.0),
+]
+
 RULES: dict[str, list[dict]] = {
     # ---- a system, or all of the model: how it is doing (now) and how it is built (structure)
     "system": [
@@ -85,7 +105,7 @@ RULES: dict[str, list[dict]] = {
           {"empty": "No flow of its own here, or none known in the window."}, (NOW,)),
         Q("runs-by-outcome", "How did its blocks' runs end, over time?",
           "blocks | runs | count by time, outcome | as time-chart", "time-chart",
-          {"style": "bars", "empty": "No block has run in the window."}, (NOW,)),
+          {"style": "bars", "legend": "below", "empty": "No block has run in the window."}, (NOW,)),
         Q("blocks-ran", "Which blocks ran most, and how long did they take?",
           "blocks ran | show name, runs in window, failed in window, took p50, took p90, cost in window "
           "| sort -runs in window | first 8 | as table", "table",
@@ -102,7 +122,7 @@ RULES: dict[str, list[dict]] = {
         Q("associations", "Which projection links to which?", "projections | drop internal | associations | as table",
           "table", {}, (STRUCTURE,), quiet=True),
         Q("quiet", "Which projections saw nothing in the window?",
-          "projections | drop internal | show title, quiet | where quiet | as table", "table",
+          "projections | drop internal | show name, title, quiet | where quiet | as table", "table",
           {"columns": PROJ_COLS}, (NOW,), quiet=True),
     ],
     # ---- a list of goals ($system | goals)
@@ -342,10 +362,30 @@ def kind_of(text: str, slice_text: str | None) -> tuple[str, int | None]:
     return _kind_of_steps([*steps, *q.steps]), persp
 
 
-def candidates(model, text: str, slice_text: str | None, ok=None) -> dict:
+def purpose_projections(spec, system: str | None, finished_of) -> list[str]:
+    """The projections a system's work is: those defined in it or in a system inside it (process.kinds_of), the model's
+    own (answer.own_projection: not ergostat's, not a template's), whose items reach a finished state (``finished_of(name)``: declared, or what the
+    record shows they never leave), in their declared order; at most three."""
+    from ..process import kinds_of
+    from .answer import own_projection
+    out = []
+    for k in kinds_of(spec, system or None):
+        if not own_projection(spec, k):            # (ergostat's own, the built-in session, a template's: not its work)
+            continue
+        try:
+            if finished_of(k):
+                out.append(k)
+        except Exception:                           # (a projection the index cannot read now: not its work)
+            continue
+    return out[:3]
+
+
+def candidates(model, text: str, slice_text: str | None, ok=None, within: str | None = None,
+               work: list[str] | None = None) -> dict:
     """The questions a base query offers (its kind's), each a model query, its component and options, the line it
     answers, the purposes it serves; those the model cannot answer (``ok(query)`` false: the analyser refuses it) left
-    out. ``kind``: the base's kind."""
+    out. ``kind``: the base's kind. ``within``: the slice with what is inside it (``all`` at the top level); ``work``:
+    its purpose projections (``purpose_projections``): a system's purpose questions are asked of them."""
     q = parse(text)
     kind, persp = kind_of(text, slice_text)
     base = text.strip()
@@ -353,6 +393,8 @@ def candidates(model, text: str, slice_text: str | None, ok=None) -> dict:
     upto = base[:q.steps[persp].at[1]].rstrip() if persp is not None else base
     slice_ = base[:q.steps[0].at[0]].rstrip().rstrip("|").rstrip() if q.steps else base
     rules = [*RULES.get(kind, [])[:MOST]]
+    if kind == "system" and work and persp is None:
+        rules = [{**r, "steps": r["steps"].replace("{work}", ", ".join(work))} for r in PURPOSE] + rules
     last = q.steps[-1] if q.steps else None
     if kind == "projection" and last is not None and last.name == "projection":
         rules += OWN.get(getattr(last.args.get("name"), "text", ""), [])
@@ -364,7 +406,8 @@ def candidates(model, text: str, slice_text: str | None, ok=None) -> dict:
     out = []
     for r in rules:
         of = r.get("of", "base")
-        head = {"base": base, "before": before, "slice": slice_, "none": "", "slice-itself": "$slice", "upto": upto}[of]
+        head = {"base": base, "before": before, "slice": slice_, "none": "", "slice-itself": "$slice", "upto": upto,
+                "within": within or base}[of]
         query = f"{head} | {r['steps']}" if head else r["steps"]
         if ok is not None and not ok(query):
             continue

@@ -50,7 +50,9 @@ export const adequacy: ReaderTerm = {
   id: "adequacy", standsFor: "ARCHITECTURE M8 (contribution and coverage) and M6 (foraging): is there a way to narrow what the page varies on", placeholder: true,
   weight: 1, threshold: 0.75,
   whole(d, ctx) {
-    const ps = ctx.page.panels.filter((p) => !p.silent);
+    // (over what the page would show: its given panels with something to say, and what it added; folding a panel
+    // never makes a page better narrowed)
+    const ps = ctx.all.filter((p) => !p.silent && !p.empty && (p.origin !== "candidate" || ctx.page.panels.includes(p)));
     // (over the page as given, a fixed number: adding a panel must not thin out what is already uncovered)
     const N = Math.max(1, ctx.all.filter((p) => !p.silent && (p.origin !== "candidate" || ctx.all.every((q) => q.origin === "candidate" || q.head))).length);
     let v = 0;
@@ -82,6 +84,9 @@ export const placement: ReaderTerm = {
     const said: string[] = [];
     for (const l of d.links) {
       const w = d.placed[l.writer];
+      // (a filter is one more thing to learn and it pulls its writer above all it narrows: it must earn its place, never
+      // be taken for a hair's gain; the Overview's Inside table, a filter of two systems, headed the page for 0.02)
+      v += 0.3;
       const last = Math.max(...l.readers.map((r) => d.order.indexOf(r)));
       const between = d.order.slice(d.order.indexOf(l.writer) + 1, last).filter((i) => !l.readers.includes(i) && !ctx.byId.get(i)!.silent);
       if (between.length) { v += 0.5 * between.length; said.push(`${between.length} panels that do not read ${l.names.join("/")} between ${l.writer} and its readers`); }
@@ -106,12 +111,13 @@ export const placement: ReaderTerm = {
  *  left edge); summed importance × (1 − value), over the page's importance. */
 export const position: ReaderTerm = {
   id: "position", standsFor: "ARCHITECTURE M1 (attention density) and M2 (paths): where the glance lands, and in what order", placeholder: true,
-  weight: 2, threshold: 0.2,
+  weight: 6, threshold: 0.2,
   row(row, placed, _before, ctx) {
     const total = ctx.totalImportance;
     let v = 0;
     for (const p of placed) {
-      const value = Math.max(0.05, Math.exp(-row.y / (1.5 * ctx.page.fold))) * (p.col > 0 ? 0.92 : 1);
+      // (the F-pattern's left edge: a row read from its left, each column further right a little later)
+      const value = Math.max(0.05, Math.exp(-row.y / (1.5 * ctx.page.fold))) * (1 - 0.15 * (p.col / 12));
       v += (ctx.importance.get(p.id) ?? 0) * (1 - value);
     }
     return v / total;
@@ -138,10 +144,49 @@ export const waste: ReaderTerm = {
     for (const p of placed) {
       if (ctx.byId.get(p.id)!.silent) continue;
       area += (row.height - p.height) * p.px;
-      const nat = p.form.natWidth;
-      if (nat != null && p.px > nat) area += (p.px - nat) * p.height;
     }
     return (2 * area) / screen;
+  },
+};
+
+/** Width-only white space: a panel stretched past what its content needs (a table's columns, a drawing, tiles, a
+ *  paragraph) to the window's width, its inside left empty. The owner, 2026-12-06, of three panels across the page:
+ *  "the absence of ink does not imply anything is missing; it's just wide because my window is wide." Its area as a
+ *  share of a screen. A time chart or spans draw across any width (more width, more resolution): never stretched. */
+export const stretch: ReaderTerm = {
+  id: "stretch", standsFor: "the owner's read of 2026-12-06 (width-only white space is not meaningful ink); M7 comfort", placeholder: true,
+  weight: 3, threshold: 0.4,
+  row(_row, placed, _b, ctx) {
+    const screen = Math.max(1, ctx.page.width * ctx.page.fold);
+    let area = 0;
+    for (const p of placed) {
+      const f = ctx.byId.get(p.id)!;
+      if (f.silent || f.head || f.kind === "time-chart" || f.kind === "spans" || f.kind === "page-query") continue;
+      const nat = p.form.natWidth;
+      if (nat != null && p.px > nat * 1.15) area += (p.px - nat) * p.height;
+    }
+    return (2 * area) / screen;
+  },
+};
+
+/** One figure in parts (siblings: a titled row's panels whose queries differ only in what they show, the costs' AI
+ *  spend, CPU and memory) split across rows: read side by side, compared at a glance (the owner loves the three). */
+export const family: ReaderTerm = {
+  id: "family", standsFor: "the owner's read of 2026-12-06 (the tripartite cost panel); Gestalt proximity, small multiples", placeholder: true,
+  weight: 1.5, threshold: 0,
+  whole(d, ctx) {
+    const rowsOf = new Map<string, Set<number>>();
+    for (const p of Object.values(d.placed)) {
+      const f = ctx.byId.get(p.id)?.family;
+      if (!f) continue;
+      const s = rowsOf.get(f) || new Set<number>();
+      s.add(p.row);
+      rowsOf.set(f, s);
+    }
+    let v = 0;
+    const said: string[] = [];
+    for (const [f, rs] of rowsOf) if (rs.size > 1) { v += rs.size - 1; said.push(`${f.split("|")[0]}'s parts over ${rs.size} rows`); }
+    return { value: v, said };
   },
 };
 
@@ -149,7 +194,7 @@ export const waste: ReaderTerm = {
  *  share of the page's importance that is not on the first screen (what a glance misses without scrolling). */
 export const length: ReaderTerm = {
   id: "length", standsFor: "ARCHITECTURE M1/M2 reach within the glance, and M6 (scrolls are actions)", placeholder: true,
-  weight: 2, threshold: 1,
+  weight: 1.2, threshold: 1,
   whole(d, ctx) {
     const screens = d.height / Math.max(400, d.fold);
     // (the share is of what the YAML gave: a panel the solver adds is judged by the questions it answers, never by
@@ -158,7 +203,10 @@ export const length: ReaderTerm = {
     const counted = base.filter((p) => !p.silent && !p.empty && !p.folded);
     const all = counted.reduce((a, p) => a + p.importance, 0) || 1;
     const first = counted.filter((p) => d.placed[p.id] && d.placed[p.id].y + Math.min(d.placed[p.id].height, 160) <= d.fold).reduce((a, p) => a + p.importance, 0);
-    const v = Math.max(0, screens - 1) + 2 * (1 - first / all);
+    // (a page may run to about a screen and a half before its length costs: what is below the fold and worth a look is
+    // read (the owner, 2026-12-06, read the solved Overview to its end and kept its lower charts); beyond that, each
+    // screen costs as before)
+    const v = Math.max(0, screens - 1.5) + 2 * (1 - first / all);
     return { value: v, said: [`${screens.toFixed(1)} screens tall; ${Math.round((100 * first) / all)}% of its importance on the first screen`] };
   },
 };
@@ -171,7 +219,9 @@ export const omitted: ReaderTerm = {
   whole(d, ctx) {
     let v = 0;
     const said: string[] = [];
-    for (const id of d.folded) { const f = ctx.byId.get(id)!; if (f.origin === "candidate") continue; const x = f.importance * (f.empty ? 0.05 : 0.5); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
+    // (folded is one gesture away, and a folded row is rarely opened: most of what it would have said is lost; prose
+    // with no figure, little)
+    for (const id of d.folded) { const f = ctx.byId.get(id)!; if (f.origin === "candidate") continue; const x = f.importance * (f.empty ? 0.05 : f.prose ? 0.15 : 0.7); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
     for (const id of d.dropped) { const f = ctx.byId.get(id)!; const x = f.importance * (f.empty ? 0.1 : 1); v += x; said.push(`${id} left out (${x.toFixed(2)})`); }
     return { value: v, said };
   },
@@ -265,7 +315,8 @@ export const stability: ReaderTerm = {
 export const author: ReaderTerm = {
   id: "author", standsFor: "the author's preferences (not a reader model)", placeholder: false,
   weight: 0.1, threshold: Infinity,
-  row(_r, placed, _b, ctx) { return placed.reduce((a, p) => { const w = ctx.byId.get(p.id)!.prefer; return a + (w && w !== p.span ? 1 : 0); }, 0); },
+  // (a share of the page's panels, never a count: folding a panel must not buy fewer mismatches)
+  row(_r, placed, _b, ctx) { return (3 * placed.reduce((a, p) => { const w = ctx.byId.get(p.id)!.prefer; return a + (w && w !== p.span ? 1 : 0); }, 0)) / Math.max(1, ctx.all.length); },
 };
 
 /** The same answer drawn twice: two panels of one query, narrowed by the same names, drawn in the same form. (Overview
@@ -289,7 +340,7 @@ export const redundancy: ReaderTerm = {
   },
 };
 
-export const TERMS: ReaderTerm[] = [adequacy, placement, position, hidden, waste, length, load, motor, stability, author, redundancy, omitted, coverage];
+export const TERMS: ReaderTerm[] = [adequacy, placement, position, hidden, waste, stretch, family, length, load, motor, stability, author, redundancy, omitted, coverage];
 
 export type TermValues = Record<string, number>;
 

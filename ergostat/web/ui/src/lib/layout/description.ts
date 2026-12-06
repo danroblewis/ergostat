@@ -30,8 +30,23 @@ export interface PanelFacts extends AnswerFacts {
   /** the question it answers, as the bare plan names its sections (dynamics, control, process, parts, items,
    *  readings, events, runs), when it answers one of them */
   view?: string;
-  /** its answer at load had nothing to draw (not quiet: it would say "nothing") */
+  /** its answer at load had nothing to draw (not quiet: it would say "nothing"): never on the page's grid (the owner,
+   *  2026-12-06: "nothing to draw", "not measurable yet", "has no states" are "the opposite of information") */
   empty: boolean;
+  /** how much its answer says, 0 to 1 (facts.ts `informationOf`): 1 every cell filled, every series moving, every
+   *  part of a drawing wired; a flat line, a table of blanks, parts wired to nothing say less. Scales its importance. */
+  info?: number;
+  /** what lowered its information, in words (none: nothing) */
+  infoSaid?: string;
+  /** a document of prose (sentences, no numbers or fields): words without a figure go unread (the owner, 2026-12-06,
+   *  of the Modelling note: "a lack of context to make me read that part") */
+  prose?: boolean;
+  /** its siblings: the panels of its titled row whose queries differ only in what they show (the costs' spend, cpu
+   *  and memory): one figure in parts, shown or folded together (the owner loves the three side by side) */
+  family?: string;
+  /** what the page is for (a system's work done, its purpose question): the first thing read, top left, after the
+   *  head (a hard rule; the owner, 2026-12-06: "by the end I didn't know what the point of it was") */
+  lead?: boolean;
   /** the page's head (a Document with crumbs): first, alone, the full width (a hard rule) */
   head?: boolean;
   /** quiet and empty at load: drawn as nothing */

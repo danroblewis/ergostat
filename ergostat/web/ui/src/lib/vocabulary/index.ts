@@ -36,7 +36,9 @@ export interface PanelCfg {
 /** What its answer looks like (bucketed sizes, never its values). */
 export interface Stats { rows?: number; columns?: number; tiles?: number; series?: number; panes?: number; lanes?: number;
   lane_chars?: number; labels?: number; said?: number; fields?: number; chars?: number; label_chars?: number; lines?: number;
-  nodes?: number; entries?: number }
+  nodes?: number; entries?: number;
+  /** a drawing's layers (its longest path, the feedback edges cut) and the most parts in one layer (layeredOf) */
+  layers?: number; breadth?: number }
 
 export interface Part { id: string; role: string; box: Box; font?: number; fg?: string; hue?: string; est?: string }
 export interface Target { gesture: "click" | "drag"; what: string; box: Box; count: number; pitch: number }
@@ -479,6 +481,10 @@ function docSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleto
 export function drawingSizeOf(stats: Stats): [number, number] {
   const n = Math.max(0, int(stats.nodes, 0));
   if (!n) return [0, 0];
+  // (a drawing laid out in layers, left to right: as wide as its layers and as tall as its broadest one; an ESTIMATE
+  // fitted by eye to the Overview's loop and stocks drawn alone (2026-12-06), until the diagrams describe themselves)
+  const layers = int(stats.layers, 0), breadth = int(stats.breadth, 0);
+  if (layers > 0 && breadth > 0) return [Math.min(DRAW_MAX_W, 100 + 100 * layers), Math.min(DRAW_MAX_H, 60 + 70 * breadth)];
   const cols = Math.ceil(Math.sqrt(n));
   return [Math.min(DRAW_MAX_W, 260 + 180 * cols), Math.min(DRAW_MAX_H, 30 + 150 * Math.ceil(n / cols))];
 }

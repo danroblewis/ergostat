@@ -102,7 +102,10 @@ function hiddenOf(kind: string, form: string, hd: Record<string, number>, st: St
   let v = 0;
   if (kind === "table") {
     if (form === "tiny") return 1.5;
-    v += share(hd.cols, st.columns) + 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 0.25 : 0);
+    // (data that needs a scroll to be seen is not trusted (the owner, 2026-12-06: "I wonder if the sparkline is flat
+    // because it's actually flat or because I haven't scrolled there yet"): sideways, as much as a fit step and more;
+    // rows scrolled inside the box, by their share)
+    v += share(hd.cols, st.columns) + share(hd.rows, st.rows) + (hd.overflowPx ? 2 : 0);
   } else if (kind === "time-chart") {
     if (form === "sparks") v += 1 + share(hd.series, st.series);
   } else if (kind === "stat") {
@@ -111,9 +114,9 @@ function hiddenOf(kind: string, form: string, hd: Record<string, number>, st: St
     v += role.writesRange && !role.writesClick ? 0.25 : 1 + Math.min(2, (st.lanes ?? 1) / 6);
   } else if (kind === "diagram") {
     // (a drawing cut by its box, by its share; its words under the label floor; drawn reduced; panned for its height)
-    v += 2 * ((hd.cut ?? 0) / 100) + (form === "small" ? 0.75 : 0) + (hd.wires ? 0.5 : 0) + (hd.pans ? 0.25 : 0);
+    v += 4 * ((hd.cut ?? 0) / 100) + (form === "small" ? 0.75 : 0) + (hd.wires ? 0.5 : 0) + (hd.pans ? 1 : 0);
   } else if (kind === "log") {
-    v += 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 0.25 : 0);
+    v += 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 2 : 0);
   } else if (kind === "bars") {
     v += share(hd.cols, (hd.cols ?? 0) + 1);
   } else if (kind === "document" && form === "lead") v += 1;

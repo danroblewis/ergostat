@@ -369,6 +369,7 @@
      },
      "draw": {
       "style": "bars",
+      "legend": "below",
       "empty": "No block has run in the window."
      }
     },
@@ -528,7 +529,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | drop internal | show title, quiet | where quiet | as table"
+      "model": "$slice | projections | drop internal | show name, title, quiet | where quiet | as table"
      },
      "draw": {
       "columns": [

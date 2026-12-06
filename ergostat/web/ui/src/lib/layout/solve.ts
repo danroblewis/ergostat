@@ -153,7 +153,8 @@ function importanceIn(page: Page, links: Link[]): Map<string, number> {
  *  each unit's panels by importance, a writer before its readers; ties by the YAML's order. A silent panel last. */
 function firstOrder(page: Page, links: Link[]): string[][] {
   const imp = importanceIn(page, links);
-  const top2 = (ids: string[]) => ids.map((i) => imp.get(i)!).sort((a, b) => b - a).slice(0, 2).reduce((a, b) => a + b, 0) / 2;
+  // (a unit's importance: its best two panels' mean; one panel alone its own, never halved)
+  const top2 = (ids: string[]) => { const xs = ids.map((i) => imp.get(i)!).sort((a, b) => b - a).slice(0, 2); return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length); };
   const units = unitsOf(page).map((u) => ({ ...u, importance: u.folded ? 0.1 : top2(u.ids) }));
   const unitOf = new Map<string, string>();
   units.forEach((u) => u.ids.forEach((i) => unitOf.set(i, u.key)));
@@ -172,8 +173,12 @@ function firstOrder(page: Page, links: Link[]): string[][] {
   };
   const silent = new Set(page.panels.filter((p) => p.silent).map((p) => p.id));
   const writes = (a: string, b: string) => links.some((l) => l.writer === a && l.readers.includes(b));
-  const headFirst = (a: string, b: string) => before(a, b) || (a !== b && units.find((u) => u.key === a)!.ids.some((i) => page.panels.find((p) => p.id === i)!.head));
-  return rank(units, headFirst).map((u) => rank(u.ids.map((i) => ({ key: i, importance: silent.has(i) ? -1 : imp.get(i)!, yaml: yamlOf.get(i)! })), writes).map((x) => x.key));
+  const isUnit = (k: string, f: (p: PanelFacts) => boolean | undefined) => units.find((u) => u.key === k)!.ids.some((i) => !!f(page.panels.find((p) => p.id === i)!));
+  const headFirst = (a: string, b: string) => before(a, b) || (a !== b && (isUnit(a, (p) => p.head) || (isUnit(a, (p) => p.lead) && !isUnit(b, (p) => p.head))));
+  // (one figure in parts ranks as one: its parts' importance summed, each part at it, so they stand together)
+  const famOf = new Map(page.panels.map((p) => [p.id, p.family]));
+  const famImp = (i: string) => { const f = famOf.get(i); return f ? page.panels.filter((p) => p.family === f).reduce((a, p) => a + (imp.get(p.id) ?? 0), 0) : imp.get(i)!; };
+  return rank(units, headFirst).map((u) => rank(u.ids.map((i) => ({ key: i, importance: silent.has(i) ? -1 : famImp(i), yaml: yamlOf.get(i)! })), writes).map((x) => x.key));
 }
 
 /** The greedy order with each link's readers gathered: the units holding only readers of one writer moved to just
@@ -194,9 +199,28 @@ function gathered(units: string[][], links: Link[]): string[][] {
   return us;
 }
 
+/** One figure in parts kept together: in each unit, a family's members moved to just after its first (their order
+ *  kept), so the row breaker can keep them in one row. */
+export function knit(units: string[][], byId: Map<string, PanelFacts>): string[][] {
+  return units.map((u) => {
+    if (u.length < 2 || !u.some((id) => byId.get(id)?.family)) return u;
+    const out: string[] = [];
+    const done = new Set<string>();
+    for (const id of u) {
+      if (done.has(id)) continue;
+      const f = byId.get(id)?.family;
+      const ms = f ? u.filter((x) => byId.get(x)?.family === f) : [id];
+      for (const m of ms) { out.push(m); done.add(m); }
+    }
+    return out;
+  });
+}
+
 /** Writers before their readers in reading order (row, then column: earlier in the order). The hard rule. */
-function legal(order: string[], links: Link[], heads?: Set<string>): boolean {
+function legal(order: string[], links: Link[], heads?: Set<string>, leads?: Set<string>): boolean {
   if (heads && heads.size && !heads.has(order[0])) return false;
+  // (what the page is for is read first: right after the head, else first)
+  if (leads && leads.size) { const at = heads && heads.size ? 1 : 0; if (!leads.has(order[at])) return false; }
   const at = new Map(order.map((id, i) => [id, i]));
   return links.every((l) => l.readers.every((r) => at.get(l.writer)! < at.get(r)!));
 }
@@ -235,6 +259,13 @@ class Rows {
     let fs: Form[];
     if (p.silent) fs = [ZERO_FORM];
     else fs = modelOf(p.kind, !!p.cfg).forms(px, p, role).filter((f) => f.vocab || px >= f.minWidth)
+      // (one figure in parts drawn as sparklines side by side is small multiples: their shared frame is the row, and
+      // little is lost without each one's axes (the owner loves the costs drawn so)
+      .map((f) => (p.family && f.fit === "sparks" ? { ...f, hidden: f.hidden * 0.25, said: `${f.said}; small multiples with its siblings` } : f))
+      // (a table drawn whole in less than its columns' width scrolls sideways on the page: what is past its edge, a
+      // sparkline's end, is not trusted (the owner, 2026-12-06); as costly as two fit steps)
+      .map((f) => ((p.kind === "table" || p.kind === "log") && f.fit === "whole" && f.natWidth && px < 0.92 * f.natWidth
+        ? { ...f, hidden: f.hidden + 2, said: `${f.said}; its columns want ${Math.round(f.natWidth)} px: the rest scrolls sideways` } : f))
       .sort((a, b) => a.hidden - b.hidden || a.height - b.height || (a.fit < b.fit ? -1 : a.fit > b.fit ? 1 : 0));
     this.forms.set(k, fs);
     return fs;
@@ -332,6 +363,9 @@ class Rows {
         for (let n = 1; n <= most; n++) {
           const ids = flat.slice(i, i + n);
           if (n > 1 && ids.some((id) => byId.get(id)!.silent || byId.get(id)!.head)) continue;
+          // (a row never ends inside one figure in parts, unless the figure is wider than a row can hold)
+          const fa = byId.get(flat[i + n - 1])!.family, fb = i + n < runEnd[i] ? byId.get(flat[i + n])!.family : undefined;
+          if (fa && fa === fb && n < most) continue;
           for (const spans of combos(n, band)) {
             for (const v of this.variants(ids, spans, roles, ctx)) {
               this.work++;
@@ -401,10 +435,22 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   type Presence = { folded: Set<string>; dropped: Set<string>; added: Set<string> };
   let presence: Presence = { folded: new Set(), dropped: new Set(), added: new Set() };
   // (a candidate added and folded is in "More on this page", one gesture away: not on the page's grid)
-  const isShown = (p: PanelFacts, pr: Presence = presence) => (p.origin === "candidate" ? pr.added.has(p.id) && !pr.folded.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
+  // (a panel with nothing to draw is never on the page: "nothing to draw", "not measurable yet", "has no states" are the
+  // opposite of information (the owner, 2026-12-06), and its space goes to what has something to say. A hard rule; the
+  // one exception, a page whose every question is empty now: its most important one says why)
+  const live0 = page.panels.filter((p) => !p.head && !p.silent);
+  const allEmpty = live0.length > 0 && live0.every((p) => p.empty);
+  const keepOne = allEmpty ? [...live0].sort((a, b) => b.importance - a.importance || a.yaml - b.yaml)[0].id : null;
+  const gone = new Set(live0.filter((p) => p.empty && p.id !== keepOne).map((p) => p.id));
+  // (one figure in parts: siblings shown or folded together)
+  const familyOf = new Map<string, string[]>();
+  for (const p of page.panels) if (p.family && !gone.has(p.id)) familyOf.set(p.family, [...(familyOf.get(p.family) || []), p.id]);
+  const siblings = (id: string): string[] => { const f = byId.get(id)?.family; const m = f ? familyOf.get(f) : undefined; return m && m.length > 1 ? m : [id]; };
+  const isShown = (p: PanelFacts, pr: Presence = presence) => !gone.has(p.id) && (p.origin === "candidate" ? pr.added.has(p.id) && !pr.folded.has(p.id) : !p.folded && !pr.folded.has(p.id) && !pr.dropped.has(p.id));
   let shown: Page = { ...page, panels: page.panels.filter((p) => isShown(p)) };
   // (the page's head: the first of the heads on the page; a candidate head not on it yet asks nothing of the order)
   let heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h)));
+  const leadsShown = () => new Set(shown.panels.filter((p) => p.lead).map((p) => p.id).slice(0, 1));
   const setPresence = (pr: Presence) => { presence = pr; shown = { ...page, panels: page.panels.filter((p) => isShown(p, pr)) }; heads = new Set([...heads0].filter((h) => shown.panels.some((p) => p.id === h))); };
   /** A link as this presence allows it: its writer shown, its readers those shown (none left: no link). */
   const fitLinks = (ls: Link[]): Link[] => ls.flatMap((l) => {
@@ -430,8 +476,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   let evaluated = 0;
   let best: { s: Scored; by: "anytime" | "exact" } | null = null;
 
-  const score = (links0: Link[], units: string[][], by: "anytime" | "exact"): Scored | null => {
+  const score = (links0: Link[], units0: string[][], by: "anytime" | "exact"): Scored | null => {
     const links = fitLinks(links0);
+    const units = knit(units0, byId);
     const order = units.flat();
     // (a page never says nothing when its query has something to say: the hard rule behind the first pass's adds)
     if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;
@@ -442,7 +489,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       if (!w && !byId.get(f.writer)?.folded && f.readers.some((r) => shown.panels.some((p) => p.id === r))) return null;
     }
     if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
-    if (!hierarchyOk(links) || !legal(order, withFixed(links), heads)) return null;
+    if (!hierarchyOk(links) || !legal(order, withFixed(links), heads, leadsShown())) return null;
     evaluated++;
     const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
     // (the K best row breaks of this order, re-ranked by every term on the whole page: ARCHITECTURE §5.2 stage 3)
@@ -455,7 +502,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       for (const p of part.placed) placed[p.id] = p;
       const folded = [...yamlFolded, ...presence.folded];
       const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order, rows: part.rows, placed, links, gap: GAPS[band],
-        height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...presence.dropped], added: [...presence.added] };
+        height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...new Set([...presence.dropped, ...gone])].filter((id) => byId.get(id)?.origin !== "candidate"), added: [...presence.added] };
       const e = evaluate(desc, ctx, terms);
       const tie = `${order.join(",")}|${part.rows.map((r) => r.spans.join(".") + ":" + r.height).join("/")}`;
       const sc: Scored = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: satisfies(e.values, terms), tie };
@@ -521,7 +568,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   let lastUnits: string[][] | null = null;
   function* reorder(links: Link[], out: { units: string[][]; total: number }): Generator<Scored | null, void> {
     let units = orderOf(links);
-    if (lastUnits && legal(lastUnits.flat(), withFixed(links), heads)) {
+    if (lastUnits && legal(lastUnits.flat(), withFixed(links), heads, leadsShown())) {
       const a = score(links, units, "anytime"), b = score(links, lastUnits, "anytime");
       if (b && (!a || b.score <= a.score)) units = lastUnits;
     }
@@ -554,6 +601,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // while time is left, a kick: each dimension forced to each of its other options, the rest descended again, kept
   // when the whole is better after its order is searched too (iterated local search)
   function* anytime(): Generator<Scored | null, void> {
+    if (gone.size) log.push(`left off: nothing to draw now: ${[...gone].sort().join(", ")}`);
     const first = score([], firstOrder(shown, withFixed([])), "anytime");
     log.push(`anytime: no filters, the greedy order: ${first?.total.toFixed(2)}`);
     yield first;
@@ -648,31 +696,43 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         moves.push({ said: `add ${p.id} writing $${o.link.names.join("/$")}`, pr: { ...presence, added: new Set([...presence.added, p.id]) }, with: o.link });
     }
     let cur: Scored | null = score(links, orderOf(links), "anytime");
-    for (let pass = 0; pass < 2; pass++) for (const m of moves) {
-      const id = m.said.split(" ").pop()!;
-      const target = m.said.startsWith("add") ? m.said.split(" ")[1] : id;
-      if (m.said.startsWith("fold") || m.said.startsWith("leave")) { if (linked(target) || presence.added.has(target)) continue; }
-      const was = presence;
-      const pr: Presence = { folded: new Set([...presence.folded, ...(m.said.startsWith("fold") ? [target] : [])]),
+    // best improvement: every move tried from where the page is, the one that lowers the demerits most taken, again
+    // until none does (first improvement took the least important first: a figure the owner values was folded to
+    // shorten a page whose length was a drawing's below it); a fold may be undone too
+    const presenceOf = (m: { said: string }, target: string): Presence | null => {
+      if (m.said.startsWith("unfold")) return presence.folded.has(target) ? { ...presence, folded: new Set([...presence.folded].filter((x) => !siblings(target).includes(x))) } : null;
+      if (m.said.startsWith("fold") || m.said.startsWith("leave")) { if (siblings(target).some((x) => linked(x)) || presence.added.has(target) || gone.has(target)) return null; }
+      if (m.said.startsWith("add") && presence.added.has(target) && !(m as { with?: Link }).with) return null;
+      if (!m.said.startsWith("unfold") && (presence.folded.has(target) || presence.dropped.has(target))) return null;
+      return { folded: new Set([...presence.folded, ...(m.said.startsWith("fold") ? siblings(target) : [])]),
         dropped: new Set([...presence.dropped, ...(m.said.startsWith("leave") ? [target] : [])]),
         added: new Set([...presence.added, ...(m.said.startsWith("add") ? [target] : [])]) };
-      if (m.said.startsWith("add") && presence.added.has(target) && !m.with) continue;
-      if (presence.folded.has(target) || presence.dropped.has(target)) continue;
-      setPresence(pr);
-      const ls = m.with ? [...links.filter((l) => l.dim !== m.with!.dim), m.with] : links;
-      const us = orderOf(ls);
-      const got = score(ls, us, "anytime");
-      yield got;
-      if (opts.trace) log.push(`  move ${m.said}: ${got ? got.total.toFixed(2) + " " + JSON.stringify(Object.fromEntries(Object.entries(got.values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(2)]))) : "illegal"}`);
-      // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a side
-      // effect of laying the page out again)
-      const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9 : true;
-      if (got && why && got.score < total) {
-        cur = got;
-        log.push(`anytime: ${m.said}: ${(total / 1000).toFixed(2)} → ${got.total.toFixed(2)}`);
-        total = got.score;
-        links = ls;
-      } else setPresence(was);
+    };
+    for (const p of givens) moves.push({ said: `unfold ${p.id}`, pr: presence });
+    for (let round = 0; round < 40; round++) {
+      let pick: { m: typeof moves[number]; pr: Presence; got: Scored; ls: Link[] } | null = null;
+      for (const m of moves) {
+        const target = m.said.startsWith("add") ? m.said.split(" ")[1] : m.said.split(" ").pop()!;
+        const pr = presenceOf(m, target);
+        if (!pr) continue;
+        const was = presence;
+        setPresence(pr);
+        const ls = m.with ? [...links.filter((l) => l.dim !== m.with!.dim), m.with] : links;
+        const got = score(ls, orderOf(ls), "anytime");
+        setPresence(was);
+        yield got;
+        if (opts.trace) log.push(`  move ${m.said}: ${got ? got.total.toFixed(2) + " " + JSON.stringify(Object.fromEntries(Object.entries(got.values).filter(([, v]) => v).map(([k, v]) => [k, +v.toFixed(2)]))) : "illegal"}`);
+        // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
+        // side effect of laying the page out again)
+        const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9 : true;
+        if (got && why && got.score < total && (!pick || better(got, pick.got))) pick = { m, pr, got, ls };
+      }
+      if (!pick) break;
+      setPresence(pick.pr);
+      cur = pick.got;
+      log.push(`anytime: ${pick.m.said}: ${(total / 1000).toFixed(2)} → ${pick.got.total.toFixed(2)}`);
+      total = pick.got.score;
+      links = pick.ls;
     }
 
     const o = { units: [] as string[][], total: Infinity };
@@ -715,7 +775,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       if (!hierarchyOk(links)) continue;
       for (const uo of perms(units)) {
         for (const inner of product(uo.map((u) => perms(u)))) {
-          if (!legal(inner.flat(), withFixed(links), heads)) continue;
+          if (!legal(inner.flat(), withFixed(links), heads, leadsShown())) continue;
           // (the exhaustive search is over the page as written: no panel folded, left out or added)
           const save = presence;
           setPresence(none);

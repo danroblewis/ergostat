@@ -58,6 +58,17 @@ SOURCES = {
     "fixations-per-panel": ("about 2 fixations a panel passed (its title and one look at its body)", "eye-scanpaths.md "
                             "(a placeholder)", "unverified"),
     "deg-per-px": ("0.0213° a CSS px", "CSS Values 4 reference pixel", "verified"),
+    # (the owner's first read of a solved page, 2026-12-06: scratchpad p-solver4/owner-review-1.md; ground truth)
+    "empty": ("a panel with nothing to draw", "the owner, 2026-12-06: \"nothing to draw\", \"not measurable yet\", \"has no "
+              "states\" are \"the opposite of information\"", "owner's read"),
+    "scroll": ("data that needs a scroll to be seen", "the owner, 2026-12-06: \"I wonder if the sparkline is flat because "
+               "it's actually flat or because I haven't scrolled there yet\"", "owner's read"),
+    "stretch": ("width beyond what its content needs, white inside", "the owner, 2026-12-06: \"the absence of ink does not "
+                "imply anything is missing; it's just wide because my window is wide\"", "owner's read"),
+    "prose": ("words with no figure", "the owner, 2026-12-06, of a text panel: \"a lack of context to make me read that "
+              "part\"", "owner's read"),
+    "parts": ("a drawing of parts not connected, or of parts wired to nothing", "the owner, 2026-12-06: \"why aren't they "
+              "rendered as separate panels?\"; invariant 8 (found by graph analysis)", "owner's read"),
 }
 
 LABEL_FLOOR = 10.0
@@ -227,7 +238,8 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
         cfg.update(document_cfg(d))
         return cfg, document_stats(d, cols, first), bool(ok)
     if kind in ("diagram", "graph"):
-        return cfg, {"nodes": sum(len(r.get("nodes") or []) for r in ok[:1])}, bool(ok)
+        return cfg, {"nodes": sum(len(r.get("nodes") or []) for r in ok[:1]),
+                     **(layered_of(ok[0]) if ok and ok[0].get("edges") else {})}, bool(ok)
     if kind == "log":
         cfg.update({"compact": bool(d.get("compact")), "changes": bool(d.get("changes")),
                     **({"page": d["page"]} if isinstance(d.get("page"), int) else {})})
@@ -245,6 +257,66 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
         return cfg, {"entries": rows, "chars": chars}, bool(ok)
     nodes = sum(len(r.get("nodes") or []) for r in ok[:1])
     return cfg, {"rows": rows, "series": series, "nodes": nodes}, bool(ok)
+
+
+def layered_of(answer: dict) -> dict:
+    """A drawing's layers (its longest path, the feedback edges cut by a depth-first walk in its nodes' order) and the
+    most parts in one layer: lib/layout/split.ts ``layeredOf``, the same."""
+    ids = [str(n.get("id")) for n in answer.get("nodes") or []]
+    known = set(ids)
+    out = {i: [] for i in ids}
+    for e in answer.get("edges") or []:
+        s_, t = str(e.get("source", e.get("from"))), str(e.get("target", e.get("to")))
+        if s_ in known and t in known and s_ != t:
+            out[s_].append(t)
+    state: dict = {}
+    dag = {i: [] for i in ids}
+    for root in ids:
+        if root in state:
+            continue
+        stack = [(root, iter(out[root]))]
+        state[root] = 1
+        while stack:
+            u, it = stack[-1]
+            v = next(it, None)
+            if v is None:
+                state[u] = 2
+                stack.pop()
+                continue
+            if state.get(v) == 1:
+                continue
+            dag[u].append(v)
+            if v not in state:
+                state[v] = 1
+                stack.append((v, iter(out[v])))
+    depth: dict = {}
+    for i in reversed(_topo(ids, dag)):
+        depth[i] = 1 + max([depth[v] for v in dag[i]] or [0])
+    if not depth:
+        return {}
+    per: dict = {}
+    for d_ in depth.values():
+        per[d_] = per.get(d_, 0) + 1
+    return {"layers": max(depth.values()), "breadth": max(per.values())}
+
+
+def _topo(ids: list, dag: dict) -> list:
+    seen, order = set(), []
+    for root in ids:
+        if root in seen:
+            continue
+        stack = [(root, iter(dag[root]))]
+        seen.add(root)
+        while stack:
+            u, it = stack[-1]
+            v = next(it, None)
+            if v is None:
+                order.append(u)
+                stack.pop()
+            elif v not in seen:
+                seen.add(v)
+                stack.append((v, iter(dag[v])))
+    return order[::-1]
 
 
 def document_cfg(d: dict) -> dict:
@@ -331,6 +403,9 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         cfg, st, answered = stats_of(k, p, res)
         p["_kind"], p["_cfg"], p["_stats"], p["_answered"] = k, cfg, st, answered
         p["_errors"] = [r.get("error") for r in res if r.get("error")]
+        p["_info"] = information_of(p, res)
+        p["_empty"] = answered and not isinstance(p.get("query"), list) and k not in ("document",) and not any(
+            r.get("rows") or r.get("series") or r.get("nodes") or r.get("events") for r in res if not r.get("error"))
         if p.get("quiet") and answered and not any(r.get("rows") or r.get("series") for r in res if not r.get("error")):
             continue                                  # (quiet: nothing to say, not drawn)
         info.append(p)
@@ -358,6 +433,7 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
     out += _groups(placed, page)
     out += _colour(placed)
     out += _unvalidated(placed, page)
+    out += _owner_read(placed, vw)
     fonts = [x["font"] for p in placed for x in (p["_sk"] or {}).get("parts", []) if x.get("font")]
     targets = [min(t["box"][2], t["box"][3]) for p in placed for t in (p["_sk"] or {}).get("targets", [])]
     writers = [p for p in placed if written(p)]
@@ -413,6 +489,81 @@ def _targets(placed: list) -> list:
                                    "lanes give 24)" if t["what"] == "span" else
                                    "Make each target at least 24 px tall (its row's line height, or a list form with 24 px rows).",
                                    weight=1 if not spaced else 0.5))
+    return out
+
+
+def information_of(p: dict, results: list) -> tuple[float, str, bool]:
+    """How much a panel's answer says, 0 to 1, what lowered it, and whether it is prose: lib/layout/facts.ts
+    ``informationOf``, the same rules (a table's shown cells all blank, a chart with no reading: nothing; a flat chart a
+    third; a drawing's parts wired to nothing; a document of sentences with no number)."""
+    ok = [r for r in results if not r.get("error")]
+    if not ok or isinstance(p.get("query"), list):
+        return 1.0, "", False
+    r, k, d = ok[0], p.get("_kind"), p.get("draw") or {}
+    cols = [c["name"] if isinstance(c, dict) else str(c) for c in r.get("columns") or []]
+    rows = [dict(zip(cols, x)) if isinstance(x, list) else dict(x) for x in r.get("rows") or []]
+    blank = lambda x: x is None or x == "" or x == []          # noqa: E731
+    if k in ("table", "bars") and rows:
+        named = [c.get("name") if isinstance(c, dict) else str(c) for c in d.get("columns") or []]
+        shown = [c for c in named if c and c != "..."] or [c for c in cols if c != "id"]
+        filled = sum(1 for x in rows for c in shown if not blank(x.get(c)))
+        if shown and not filled:
+            return 0.0, "every cell it shows is blank", False
+        share = filled / (len(rows) * len(shown)) if shown else 1
+        return (1.0, "", False) if share >= 0.5 else (0.4 + share, f"{round(100 * (1 - share))}% of its cells blank", False)
+    if k == "time-chart" and r.get("series"):
+        nums = [[float(x) for x in (sr.get("values") or []) if x is not None and x != ""] for sr in r["series"]]
+        read = [n for n in nums if n]
+        if not read:
+            return 0.0, "no reading in the window", False
+        if not any(max(n) - min(n) > 1e-12 for n in read):
+            return 0.35, "a flat line all the window" if len(read) == 1 else f"its {len(read)} series flat all the window", False
+        return 1.0, "", False
+    if k in ("diagram", "graph") and r.get("nodes"):
+        wired = {str(e.get("source", e.get("from"))) for e in r.get("edges") or []} | \
+                {str(e.get("target", e.get("to"))) for e in r.get("edges") or []}
+        alone = [n for n in r["nodes"] if str(n.get("id")) not in wired]
+        if alone:
+            share = len(alone) / len(r["nodes"])
+            return (0.15 if share >= 1 else max(0.3, 1 - 0.8 * share)), \
+                f"{len(alone)} of its {len(r['nodes'])} parts wired to nothing", False
+        return 1.0, "", False
+    if k == "document" and str(d.get("format") or "markdown") in ("markdown", "text") and rows:
+        text = " ".join(str(x.get(str(d.get("column") or (cols[0] if cols else "")), "") or "") for x in rows)
+        if len(re.findall(r"[.!?](\s|$)", text)) >= 1 and len(re.findall(r"\d", text)) < 3 and len(text) > 80:
+            return 1.0, "", True
+    return 1.0, "", False
+
+
+def _owner_read(placed: list, vw: float) -> list:
+    """The owner's first read of a solved page (2026-12-06) as checks: a panel with nothing to draw; data behind a scroll;
+    width with nothing in it; prose with no figure; a drawing of parts not connected, or wired to nothing."""
+    out = []
+    for p in placed:
+        info, why, prose = p.get("_info", (1.0, "", False))
+        if p.get("_answered") and (info == 0 or p.get("_empty")):
+            out.append(finding("empty", [title(p)], f"{title(p)} has nothing to draw now ({why or 'its answer is empty'}): "
+                               "an empty state on the page is the opposite of information.",
+                               "Leave it off the page while it is empty (quiet: true), and give its place to something "
+                               "with something to say.", weight=2))
+        sk = p.get("_sk") or {}
+        if (sk.get("hidden") or {}).get("overflowPx"):
+            out.append(finding("scroll", [title(p)], f"At {vw:g} px {title(p)} needs a sideways scroll to show "
+                               f"{sk['hidden']['overflowPx']:.0f} px of its columns: what is past the edge is not trusted.",
+                               "Give it the width its columns need, or show fewer columns.", weight=2))
+        f = p.get("_form")
+        if f and p["_kind"] not in ("time-chart", "spans"):
+            nat = v.size(p["_kind"] if p["_kind"] != "graph" else "diagram", f["id"], p["_cfg"], p["_stats"], p["_w"]).get("natW") or 0
+            if nat and p["_w"] > 1.3 * nat and (p["_w"] - nat) * p["_h"] > 0.04 * vw * 780:
+                out.append(finding("stretch", [title(p)], f"{title(p)} is {round(p['_w'])} px wide but its content needs "
+                                   f"about {nat:.0f}: {round(p['_w'] - nat)} px of white across it say nothing.",
+                                   "Size it to its content (a smaller size) and put something beside it."))
+        if prose and not (p.get("draw") or {}).get("crumbs") and (p.get("draw") or {}).get("heading") != 1:
+            out.append(finding("prose", [title(p)], f"{title(p)} is words alone, with no figure or number: it goes unread.",
+                               "Say it beside the figure it is about, as a grey caption, or fold it.", weight=0.5))
+        if p["_kind"] in ("diagram",) and why.endswith("wired to nothing"):
+            out.append(finding("parts", [title(p)], f"{title(p)} draws {why}.", "Draw each connected part as a panel of its "
+                               "own, and leave out what is wired to nothing (the solver does both).", weight=1))
     return out
 
 

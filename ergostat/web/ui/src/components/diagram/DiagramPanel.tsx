@@ -1,3 +1,4 @@
+import { drawingPart, looseLine, partsOf } from "../../lib/layout/split";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
@@ -75,6 +76,11 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   useEffect(() => { setRowChosen(keptGet<boolean>(rowKey)); }, [rowKey]);
   const rowValues = rowChosen ?? draw.values === "live";
   const rowToggle = () => { setRowChosen(!rowValues); keptSet(rowKey, !rowValues); };
+  // (one part of a drawing that is not connected (draw.part: its index, lib/layout/split.ts), or the whole with what is
+  // wired to nothing left out (draw.loose: drop), named in a line under it)
+  const cut = draw.part != null || draw.loose === "drop";
+  const data = useMemo(() => (cut && got.data ? drawingPart(got.data, typeof draw.part === "number" ? draw.part : undefined) : got.data), [got.data, cut, draw.part]); // eslint-disable-line react-hooks/exhaustive-deps
+  const looseSaid = useMemo(() => (cut && got.data && draw.loose !== "quiet" ? looseLine(partsOf(got.data).loose) : null), [got.data, cut, draw.loose]);
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const lit = useHighlight(draw.highlight, got.data);
@@ -92,9 +98,10 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
             <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
           </>
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
-        : <div ref={lit} className="diagram-lit-box"><Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
+        : <div ref={lit} className="diagram-lit-box"><Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact || !roomy} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
             onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}</Roomy></div>}
+      {looseSaid && !def.controls && !wrong && !row && <p className="muted small diagram-loose">{looseSaid}</p>}
       {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
         // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
         //  note does)

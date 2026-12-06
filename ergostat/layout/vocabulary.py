@@ -737,6 +737,11 @@ def drawing_size_of(stats: dict) -> tuple[float, float]:
     n = max(0, int(stats.get("nodes", 0) or 0))
     if not n:
         return 0.0, 0.0
+    # (a drawing laid out in layers, left to right: as wide as its layers and as tall as its broadest one; an ESTIMATE
+    # fitted by eye to the Overview's loop and stocks drawn alone (2026-12-06), until the diagrams describe themselves)
+    layers, breadth = int(stats.get("layers", 0) or 0), int(stats.get("breadth", 0) or 0)
+    if layers > 0 and breadth > 0:
+        return min(DRAW_MAX_W, 100.0 + 100.0 * layers), min(DRAW_MAX_H, 60.0 + 70.0 * breadth)
     cols = math.ceil(math.sqrt(n))
     return min(DRAW_MAX_W, 260.0 + 180.0 * cols), min(DRAW_MAX_H, 30.0 + 150.0 * math.ceil(n / cols))
 
