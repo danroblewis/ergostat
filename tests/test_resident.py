@@ -213,6 +213,24 @@ def test_translate_reads_status_lines_into_claims_decisions_and_asks():
     assert statuses["change/3"] == {"is": "waiting", "on": "owner", "says": "Merge change/3 over change/4?"}
 
 
+def test_waiting_on_the_owner_with_a_reason_is_an_ask_in_the_inbox():
+    """A session often writes its reason into ``on`` ("owner: Bash permission is denied, ..."): it waits on the owner
+    as much as a bare "owner" does, so it is an implied ask (an Inbox entry), its reason the question when it said no
+    "says". Someone else, or a word that only starts like it, is not the owner (pilot B: the Inbox said "nothing waits
+    on you" while the change was stuck)."""
+    def st(item, on, **more):
+        return json.dumps({"status": {"item": item, "is": "waiting", "on": on, **more}})
+    text = "\n".join([st("pr/1", "owner: Bash permission is denied, git push refused"),
+                      st("pr/2", "The owner (merge needs a human)", says="May I merge pr/2?"),
+                      st("pr/3", "owner's approval"), st("pr/4", "you"), st("pr/5", "CI"),
+                      st("pr/6", "ownership team"), st("pr/7", "your reviewer")])
+    _, statuses, asks = translate(text, set(), "session/x", None)
+    assert [(a["item"], a["question"]) for a in asks] == [
+        ("pr/1", "pr/1: Bash permission is denied, git push refused"), ("pr/2", "May I merge pr/2?"),
+        ("pr/3", "pr/3: approval"), ("pr/4", "pr/4: what should I do?")]
+    assert all(a.get("implied") for a in asks) and statuses["pr/5"]["on"] == "CI"
+
+
 def test_a_reply_is_read_for_the_page_by_the_wrappers_own_reader():
     """The page draws a reply as the wrapper reads it (resident/protocol.py): its words kept, each protocol line what it
     says; a line that does not read as one stays in the words, as written."""

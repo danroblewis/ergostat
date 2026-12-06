@@ -26,6 +26,7 @@ import collections
 import json
 import os
 import queue
+import re
 import shlex
 import signal
 import subprocess
@@ -175,6 +176,20 @@ class Claude:
                 pass
 
 
+_ON_OWNER = re.compile(r"^\s*(?:the\s+)?(?:owner|you)\b(?:'s\b)?[\s:;,.\-\u2013\u2014()]*(.*)$", re.I | re.S)
+
+
+def on_owner(on) -> str | None:
+    """Whether a waiting status's ``on`` names the owner: None when it does not, else the reason it gave after the
+    name ("" when none). A session often writes its reason into ``on`` ("owner: Bash permission is denied, ..."): that
+    waits on the owner as much as a bare "owner" does, and its words are the question."""
+    m = _ON_OWNER.match(str(on or ""))
+    if m is None:
+        return None
+    why = m.group(1).strip()
+    return why[:-1].rstrip() if why.endswith(")") and "(" not in why else why
+
+
 def translate(text: str, items: set[str], session: str | None, model: str | None,
               said_in: str | None = None) -> tuple[list[str], dict, list]:
     """A turn's result text read: the lines the run gives the engine (its status lines as claims or decisions, its
@@ -206,8 +221,9 @@ def translate(text: str, items: set[str], session: str | None, model: str | None
                                                    **({"model": model} if model else {})}}))
             else:
                 lines.append(json.dumps({"decision": words, "why": rec.get("says") or how}))
-            if how == "waiting" and str(rec.get("on") or "").lower() in ("owner", "the owner", "you"):
-                asks.append({"item": it, "question": rec.get("says") or f"{it}: what should I do?", "implied": True})
+            if how == "waiting" and (why := on_owner(rec.get("on"))) is not None:
+                asks.append({"item": it, "question": rec.get("says") or (f"{it}: {why}" if why else f"{it}: what should I do?"),
+                             "implied": True})
             continue
         if isinstance(obj.get("ask"), dict):
             a = obj["ask"]
