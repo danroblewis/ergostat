@@ -1,0 +1,170 @@
+{
+ "about": "The viewport and scrolling (readers/viewport.ts): what is on the first screen is seen first; anything below it only once the reader chooses to scroll, to an uncertain depth. D(t), the deepest scroll by t seconds after the page shows, in viewport heights: a reader who scrolls at all (1 - q0) starts at S ~ Exp(mean tau) and goes down at a rate r ~ Exp(mean rho) viewport heights a second, so P(D(t) >= d) = (1 - q0) * integral_0^t exp(-s/tau)/tau * exp(-d / (rho (t - s))) ds. A panel can be looked at once at least minVisiblePx of it (or all of it, if shorter) is in the viewport.",
+ "tau": 11.12,
+ "rho": 0.1245,
+ "q0": 0.1,
+ "q0Is": "declared, not fitted: the share of readers who never scroll, 10% across Chartbeat's sites (Josh Schwartz, Chartbeat, in F. Manjoo, 'You Won't Finish This Article', Slate, 2013-06-06; news articles, a whole visit, not a glance). GazeMining's participants were told to explore every page, so none of them stayed put (q0 = 0 in the fit).",
+ "minVisiblePx": 48,
+ "fitted": "2026-12-06 scripts/eyes/fit_depth.py on scripts/eyes/gm_depth.py's rows (tau, rho: Brier of P(D(t) >= d), d in 0.01, 0.25, 0.5, 1, 2 viewport heights, t in 2, 4, 5.6, 7, 10, 15 s; leave one participant out)",
+ "dataset": "GazeMining (R. Menges, Zenodo 5031618, 2021, v1.0.2): 4 participants x 12 websites, Tobii 4C at 90 Hz, viewport 1024x768, recorded 2019-03-12; each session's first page until its first navigation (48 sessions)",
+ "licence": "public domain (Zenodo licence 'other-pd'; the consent form: 'We will publish the collected data under the public domain license')",
+ "shippable": true,
+ "heldOut": {
+  "metric": "Brier score of P(D(t) >= d), leave one participant out",
+  "value": 0.14185,
+  "baseline": 0.20279,
+  "baselineIs": "the one-screen assumption the eye models made before (no reader ever scrolls in the glance)",
+  "byParticipant": [
+   {
+    "held_out": "p1",
+    "tau": 13.455,
+    "rho": 0.1082,
+    "brier": 0.19424,
+    "baseline": 0.31944,
+    "n": 360
+   },
+   {
+    "held_out": "p2",
+    "tau": 12.232,
+    "rho": 0.1245,
+    "brier": 0.13655,
+    "baseline": 0.23944,
+    "n": 355
+   },
+   {
+    "held_out": "p3",
+    "tau": 7.595,
+    "rho": 0.1245,
+    "brier": 0.10218,
+    "baseline": 0.05278,
+    "n": 360
+   },
+   {
+    "held_out": "p4",
+    "tau": 11.12,
+    "rho": 0.1245,
+    "brier": 0.13437,
+    "baseline": 0.2,
+    "n": 360
+   }
+  ],
+  "gain": 0.06093,
+  "gainSeByParticipant": 0.0375,
+  "passed": false,
+  "why": "four participants: the gain per held-out participant is 0.125, 0.103, -0.049, 0.066 (mean 0.061, SE 0.038), under 2 SE; and the participants were told to explore each page, which is not an owner glancing at a dashboard"
+ },
+ "table": {
+  "ds": [
+   0.01,
+   0.25,
+   0.5,
+   1,
+   2
+  ],
+  "byT": {
+   "2": {
+    "observed": [
+     0.25,
+     0.167,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "fitted": [
+     0.141,
+     0.025,
+     0.006,
+     0.001,
+     0.0
+    ]
+   },
+   "4": {
+    "observed": [
+     0.354,
+     0.292,
+     0.062,
+     0.0,
+     0.0
+    ],
+    "fitted": [
+     0.278,
+     0.105,
+     0.048,
+     0.012,
+     0.001
+    ]
+   },
+   "5.6": {
+    "observed": [
+     0.396,
+     0.333,
+     0.208,
+     0.021,
+     0.0
+    ],
+    "fitted": [
+     0.373,
+     0.179,
+     0.1,
+     0.036,
+     0.006
+    ]
+   },
+   "7": {
+    "observed": [
+     0.438,
+     0.333,
+     0.208,
+     0.021,
+     0.0
+    ],
+    "fitted": [
+     0.445,
+     0.243,
+     0.151,
+     0.065,
+     0.014
+    ]
+   },
+   "10": {
+    "observed": [
+     0.521,
+     0.396,
+     0.25,
+     0.083,
+     0.0
+    ],
+    "fitted": [
+     0.574,
+     0.373,
+     0.262,
+     0.142,
+     0.047
+    ]
+   },
+   "15": {
+    "observed": [
+     0.66,
+     0.511,
+     0.383,
+     0.17,
+     0.043
+    ],
+    "fitted": [
+     0.726,
+     0.546,
+     0.43,
+     0.281,
+     0.132
+    ]
+   }
+  }
+ },
+ "published": {
+  "nngroup2018": "T. Fessenden, 'Scrolling and Attention', Nielsen Norman Group, 2018-04-15: 120 participants, over 130,000 fixations, 1920x1080, many sites and tasks: 57% of page-viewing time above the fold, 74% in the first two screenfuls, 81% in the first three (17% the second, 7% the third). Whole visits, not glances; numbers quoted, not redistributed.",
+  "nngroup2010": "J. Nielsen, 'Scrolling and Attention', 2010 (as quoted by Fessenden 2018): 80% of viewing time above the fold at 1024x768.",
+  "chartbeat2013": "J. Schwartz (Chartbeat) in F. Manjoo, Slate 2013-06-06: across sites 10% of readers never scroll (Slate 5%); on Slate most readers scroll to about the 1,000th pixel of a ~2,000 px article; only 25% past the 1,600th; about two-thirds of time on a page is below the fold across sites. Whole visits to news articles.",
+  "google2014": "Google, 'The Importance of Being Seen' (2014, via secondary coverage): median viewability 68% above the fold, 40% below (display ads, whole visits).",
+  "glance": "Checked against GazeMining's first seconds (this fit's table): within 5.6 s, 40% of readers had scrolled at all, 21% half a screen, 2% a whole screen; gaze in the first 5.6 s was 89.5% on the first screenful of the page, 8.5% on the second (15 s: 82%, 15%, 3%, close to NN/g 2010's 80% above the fold)."
+ }
+}

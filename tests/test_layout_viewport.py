@@ -5,11 +5,16 @@ first, that would require a scroll"), run in node:
 - a box is wholly on the first screen, partly (crossing the fold: only its visible part), or below it;
 - the gaze path the overlay numbers is over the first screen only: a panel below the fold, or with only a sliver above
   it, is never a stop, however likely the whole-page chain makes it; a stop is drawn on its panel's visible part;
-- with no chain in the trace, the path is the trace's path with what is off the first screen taken out."""
+- with no chain in the trace, the path is the trace's path with what is off the first screen taken out;
+- the scroll-depth model (viewport-params.json, fitted on GazeMining) equals its Python specification, reproduces its
+  fit's table, and is a probability that falls with depth and grows with time;
+- the eye models read the viewport: a panel on the first screen is in view, one below only after scrolling, never
+  looked at more often than it is in view, and an answer moved below the fold is likelier missed."""
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -22,6 +27,8 @@ UI = Path(__file__).resolve().parent.parent / "ergostat" / "web" / "ui"
 RUNNER = """
 import { onScreen, lookable, firstScreenPath, foldIn } from "./src/lib/layout/readers/viewport.ts";
 import { firstPath, onFirstScreen, eyeWords } from "./src/inspect/Overlay.tsx";
+import { pDepth, needOf, pInView, timeInView } from "./src/lib/layout/readers/viewport.ts";
+import { viewportOf, missedOf, GLANCE_S, GLANCE_B } from "./src/lib/layout/readers/m2-paths.ts";
 const out = {};
 out.on = [[0, 0, 100, 300], [0, 600, 100, 300], [0, 700, 100, 100], [0, 800, 100, 100], [0, 790, 100, 40]].map((b) => onScreen(b, 780));
 out.look = out.on.map((s, i) => lookable(s, [300, 300, 100, 100, 40][i]));
@@ -42,6 +49,19 @@ out.noChain = firstPath({ ...t, eyes: { ...t.eyes, chain: undefined } }, boxes, 
 out.wordsBelow = eyeWords(t, "c", onScreen([0, 760, 500, 600], 780), 600).text;
 out.wordsPart = eyeWords(t, "b", onScreen([0, 600, 500, 300], 780), 300).text;
 out.fold = [foldIn(64, 900), foldIn(1000, 900)];
+out.depth = [[2, 0.01], [5.6, 0.25], [5.6, 0.5], [7, 1], [15, 2], [5.6, 0], [0, 1]].map(([t, d]) => [t, d, pDepth(t, d)]);
+out.table = {};
+for (const t of [2, 4, 5.6, 7, 10, 15]) out.table[t] = [0.01, 0.25, 0.5, 1, 2].map((d) => pDepth(t, d));
+out.need = [needOf([0, 0, 10, 100], 780), needOf([0, 760, 10, 100], 780), needOf([0, 1560, 10, 100], 780)];
+out.glance = [GLANCE_S, GLANCE_B, timeInView(GLANCE_S, 0), timeInView(GLANCE_S, 0.5)];
+// (a page of three rows a screen and a half tall, and the same with the answer (a) moved two screens down)
+const geo = (boxes, fold = 780) => ({ width: 1150, fold, panels: boxes.map((b, i) => ({ id: "p" + i, box: b, c: [b[0] + b[2] / 2, b[1] + b[3] / 2] })) });
+const page = [[0, 0, 560, 300], [590, 0, 560, 300], [0, 320, 1150, 300], [0, 760, 560, 300], [590, 1100, 560, 300], [0, 2400, 1150, 300]];
+const v = viewportOf(geo(page));
+out.view = Object.fromEntries([...v.panels].map(([k, x]) => [k, x]));
+out.B0 = v.B0; out.firstIds = v.first.ids;
+const movedPage = page.map((b, i) => (i === 0 ? [0, 1700, 560, 300] : b));
+out.missed = [missedOf(v, ["p0"]), missedOf(viewportOf(geo(movedPage)), ["p0"]), missedOf(v, ["p5"]), missedOf(v, ["p0", "p5"])];
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -87,9 +107,73 @@ def test_nothing_below_the_fold_is_ever_a_numbered_stop(got):
 
 def test_the_words_say_below_the_first_screen_and_partly_on_it(got):
     assert got["wordsBelow"].startswith("below the first screen")
-    assert "only if the reader scrolls" in got["wordsBelow"]
+    assert "seen only after scrolling (probability ?" in got["wordsBelow"]
     assert got["wordsPart"].startswith("partly on the first screen (60% of it")
 
 
 def test_the_fold_is_the_viewport_less_where_the_page_starts(got):
     assert got["fold"] == [836, 0]
+
+
+VP = json.loads((UI / "src" / "lib" / "layout" / "readers" / "viewport-params.json").read_text())
+
+
+def p_depth(t, d):
+    if d <= 0:
+        return 1.0
+    if t <= 0:
+        return 0.0
+    n, h, s = 96, t / 96, 0.0
+    for i in range(n):
+        u = (i + 0.5) * h
+        s += math.exp(-u / VP["tau"]) / VP["tau"] * math.exp(-d / (VP["rho"] * (t - u))) * h
+    return (1 - VP["q0"]) * s
+
+
+def test_the_scroll_depth_model_equals_its_specification_and_its_fit(got):
+    for t, d, v in got["depth"]:
+        assert v == pytest.approx(p_depth(t, d), abs=1e-9)
+    # (the fit's own table is at q0 = 0, the explorers; shipped with the declared q0 of readers who never scroll)
+    for t, row in got["table"].items():
+        fitted = VP["table"]["byT"][str(t) if str(t) in VP["table"]["byT"] else str(float(t))]["fitted"]
+        for a, b in zip(row, fitted):
+            assert a / (1 - VP["q0"]) == pytest.approx(b, abs=1.5e-3)
+
+
+def test_the_scroll_depth_is_a_probability_falling_with_depth_and_growing_with_time(got):
+    T = got["table"]
+    for t, row in T.items():
+        assert all(0 <= x <= 1 - VP["q0"] + 1e-12 for x in row)
+        assert all(a >= b for a, b in zip(row, row[1:]))
+    ts = sorted(T, key=float)
+    for a, b in zip(ts, ts[1:]):
+        assert all(x <= y + 1e-12 for x, y in zip(T[a], T[b]))
+    assert got["depth"][5][2] == 1 and got["depth"][6][2] == 0
+
+
+def test_the_glance_is_the_budget_at_ueyes_rate(got):
+    S, B, whole, half = got["glance"]
+    assert B == 15 and 5 < S < 6.5
+    assert whole == pytest.approx(S) and 0 < half < S * 0.25
+    assert got["need"][0] == 0 and 0 < got["need"][1] < 0.05 and 1 < got["need"][2] < 1.1
+
+
+def test_the_eye_models_read_the_viewport(got):
+    view = got["view"]
+    # (on the first screen: in view; p3 crosses the fold with 20 px showing: not lookable before scrolling, barely after)
+    for k in ("p0", "p1", "p2"):
+        assert view[k]["need"] == 0 and view[k]["pInView"] == 1 and view[k]["on"] == "full"
+    assert view["p3"]["on"] == "part" and view["p3"]["need"] > 0 and "p3" not in got["firstIds"]
+    assert view["p4"]["on"] == "below" and view["p4"]["pInView"] < view["p3"]["pInView"] < 1
+    assert view["p5"]["pInView"] < 0.02
+    for k, x in view.items():
+        assert 0 <= x["pLooked"] <= x["pInView"] + 1e-12, k
+    assert view["p3"]["pLooked"] < view["p0"]["pLooked"]
+    assert 1 <= got["B0"] <= 15
+
+
+def test_an_answer_moved_below_the_fold_is_likelier_missed(got):
+    near, far, deep, both = got["missed"]
+    assert near < far
+    assert deep > 0.95
+    assert both <= near + 1e-12

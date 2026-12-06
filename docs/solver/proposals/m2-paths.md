@@ -1,7 +1,12 @@
 # Proposal: M2 eye paths (m2.ttff, m2.reach, m2.order)
 
-Status: **m2.ttff component-validated, m2.reach component-validated, m2.order proposed**. All three are computed and
-explained on every solved page, and none votes until the owner admits it. Status files:
+Status: **all three proposed**. m2.ttff and m2.reach passed their held-out gate on UEyes. UEyes' stimuli are single
+screenshots, each seen whole on one screen, so the gate covers one screen only. They were moved back from
+`component-validated` to `proposed` on 2026-12-06. The owner caught the explain overlay numbering a gaze stop 1 on a
+panel that crossed below the fold, which no reader could look at first without scrolling. Their status files now say
+`scope: {screens: "one"}`, and the gate (`ergostat/layout/gate.py`) does not promote such a term again unless a gate
+on multi-screen data writes its own scope. All three are computed and explained on every solved page, and none votes
+until the owner admits it. Status files:
 `ergostat/web/ui/src/lib/layout/status/m2.{ttff,reach,order}.json`. Code: `lib/layout/readers/m2-paths.ts`. Fitted
 numbers: `lib/layout/readers/m2-params.json`. Tests: `tests/test_layout_m2_paths.py`.
 
@@ -80,9 +85,9 @@ Two variants were fitted and did not earn their cost, so they were left out:
 m2.order has no gate: no public scanpath data has filters and readers. It is the same validated chain, read differently.
 
 **What it would make worse.**
-- It was fitted on one screen of free viewing by strangers, at 60 Hz. Below the fold, the chain extrapolates the
-  fitted fall-off with `y / fold`. It models no scroll, which is M6's action, so a below-the-fold panel's TTFF is large
-  and is meant only as a ranking.
+- It was fitted on one screen of free viewing by strangers, at 60 Hz. Since 2026-12-06 it is applied only within one
+  screen (*The viewport*, below). Before that, a panel below the fold was reached by extrapolating the fitted fall-off
+  with `y / fold`, as if the whole page were on one screen. No reader sees a page that way.
 - It rewards size, since bigger panels are found sooner. Once admitted it would pull important answers toward big,
   top-left boxes. M7 (comfort) and M3 (misread at size) are the counterweights.
 - It is blind to the question and to familiarity. A returning owner's first look goes where memory says (M5 S-1), not
@@ -99,3 +104,122 @@ m2.order has no gate: no public scanpath data has filters and readers. It is the
   The page-level budget is 200 µs (ARCHITECTURE §4.6). The terms run once per solve on the chosen layout, not in the
   search. They have not been measured on an idle machine. A re-rank of K candidates needs one TTFF solve
   per question: O(k³).
+
+## The viewport (2026-12-06)
+
+**Why.** No reader sees a page taller than the window the way UEyes' participants saw its screenshots, whole, on one
+screen. The page opens at its top, and the reader can look only at what is in the window. What lies below the fold is
+seen only if the reader chooses to scroll, and how far they scroll is uncertain. Before this change the chain ran over
+the whole page as one screen, so a panel below the fold could be the likeliest first fixation. The explain overlay
+then drew it as gaze stop 1.
+
+**What changed.**
+
+- `readers/viewport.ts`: the geometry of the first screen. A box is wholly on it, partly on it (it crosses the fold,
+  and only its visible part can be looked at), or below it. A panel can be looked at once 48 px of it is in view (or
+  all of it, if it is shorter). The first screen is the window's real height, less where the page starts. Both the
+  page solver (`DashboardView`, `SliceView`: `firstScreenOf`, no longer `min(innerHeight, 900) − 120`) and the explain
+  overlay (measured at the opening scroll) use it.
+- The scroll-depth model, also in `viewport.ts`, with its parameters in `viewport-params.json`. D(t) is the deepest
+  scroll by t seconds after the page shows, in viewport heights. A reader who scrolls at all (1 − q0) starts at
+  S ~ Exp(mean τ) and then goes down at a rate r ~ Exp(mean ρ) screens a second:
+
+  ```
+  P(D(t) ≥ d) = (1 − q0) ∫₀ᵗ e^(−s/τ)/τ · e^(−d / (ρ (t − s))) ds        τ = 11.1 s, ρ = 0.125 screens/s, q0 = 0.10
+  ```
+
+- `m2-paths.ts` `viewportOf(g)`: the chain is run only within one screen, the setting it was fitted in. The first
+  screen's chain is built over the first screen's panels, each clipped to its visible part. That screen gets
+  `B0 = UEyes' 2.66 fixations a second × (the glance less the time the reader has scrolled half a screen or more)`
+  fixations, capped at B = 15. A panel below the fold is looked at with probability `P(in view within the glance) ×
+  reach(chain over the screen it is seen on, the fixations it is in view for)`. The glance is B = 15 fixations at
+  UEyes' rate, 5.6 s.
+  - **m2.ttff** is the chain over the first screen. A question with no answer on the first screen spends the whole
+    budget, B.
+  - **m2.reach** is `(1 − reach over the first screen's answers) × Π over answers below the fold of (1 − P(looked at))`.
+  - **m2.order**: on the first screen, the chain decides. If one panel is on it and the other below, the one on it is
+    seen first. If both are below, it is not modelled and counts as even.
+- `m1-attention.ts`: a part below the fold is weighted by the chance it is in view within d seconds. This replaced the
+  declared fold factor of 0.3.
+- The explain overlay draws the fold and numbers only what is on the first screen. A panel below the fold says
+  "seen only after scrolling" with its chance of coming into view within the glance. The overlay also says the models'
+  status and their one-screen limit.
+
+**Data and sources.**
+
+| source | what it gives | licence | used for |
+|---|---|---|---|
+| GazeMining (R. Menges, Zenodo 5031618, v1.0.2, 2021): 4 participants × 12 websites, Tobii 4C at 90 Hz, viewport 1024×768 | scroll events and gaze, per session | public domain (Zenodo `other-pd`; the consent form says the data are published "under the public domain license") | the fit (τ, ρ) and its check |
+| T. Fessenden, "Scrolling and Attention", Nielsen Norman Group, 2018-04-15: 120 participants, over 130,000 fixations, 1920×1080 | 57% of viewing time above the fold, 74% in the first two screenfuls, 81% in the first three | copyrighted article; numbers quoted, nothing redistributed | a check of the shape (a whole visit) |
+| J. Nielsen, "Scrolling and Attention", NN/g, 2010 (as quoted in the 2018 article), 1024×768 | 80% of viewing time above the fold | as above | the same |
+| J. Schwartz (Chartbeat) in F. Manjoo, "You Won't Finish This Article", Slate, 2013-06-06 | across sites 10% of readers never scroll (Slate 5%); most reach about pixel 1,000 of a ~2,000 px article; 25% pass pixel 1,600 | article; numbers quoted | q0 = 0.10, declared |
+| Google, "The Importance of Being Seen", 2014 (from secondary coverage: WARC, The Drum) | median viewability 68% above the fold, 40% below (display ads) | report; numbers quoted | context only |
+
+Every published source is about whole visits to articles, shops and search results. None is about a glance at a
+dashboard. GazeMining is the only public data found with both gaze and scrolling. Its participants were told to
+"explore each visited page thoroughly", so the data are an upper bound on how much an owner would scroll in a glance.
+
+Scripts: `scripts/eyes/rzip.py` reads only the files needed from the 4.7 GB archive, using HTTP range requests.
+`scripts/eyes/gm_depth.py` extracts each session's deepest scroll over time, on its first page until the first
+navigation, from the first gaze sample. `scripts/eyes/fit_depth.py` does the fit and its leave-one-participant-out
+check.
+
+**Validation: proposed, not validated.** The fit is scored by the Brier score of P(D(t) ≥ d), for d ∈ {0.01, 0.25,
+0.5, 1, 2} viewport heights and t ∈ {2, 4, 5.6, 7, 10, 15} s, leaving one participant out at a time. The baseline is
+the one-screen assumption the eye models made before: no one scrolls.
+
+| held out | model | baseline (no scroll) |
+|---|---|---|
+| p1 | 0.194 | 0.319 |
+| p2 | 0.137 | 0.239 |
+| p3 | 0.102 | 0.053 |
+| p4 | 0.134 | 0.200 |
+| all (1,435 items, 48 sessions) | **0.142** | 0.203 |
+
+The gain is 0.061, but the four held-out participants give gains of 0.125, 0.103, −0.049 and 0.066. That is a mean of
+0.061 with an SE of 0.038, under 2 SE, so it does not pass. Participant p3 hardly scrolled, and for p3 the model is
+worse than assuming no scroll. Four people, told to explore web pages, are not enough to validate this, and not the
+right population. The scroll terms stay **proposed**.
+
+Fitted against observed P(D(t) ≥ d), all 48 sessions (q0 = 0 in the fit; the shipped model multiplies by 1 − q0 = 0.9):
+
+| t | d = any | ¼ screen | ½ | 1 | 2 |
+|---|---|---|---|---|---|
+| 2 s | 0.14 / 0.25 | 0.03 / 0.17 | 0.01 / 0 | 0 / 0 | 0 / 0 |
+| 5.6 s | 0.37 / 0.40 | 0.18 / 0.33 | 0.10 / 0.21 | 0.04 / 0.02 | 0.01 / 0 |
+| 15 s | 0.73 / 0.66 | 0.55 / 0.51 | 0.43 / 0.38 | 0.28 / 0.17 | 0.13 / 0.04 |
+
+Early on, the model under-predicts short scrolls. By 15 s it over-predicts deep ones. In GazeMining's first 5.6 s,
+89.5% of gaze samples fell on the page's first screenful and 8.5% on the second. Over the first 15 s it was 82%, 15%
+and 3%, close to NN/g 2010's 80% above the fold. Over the whole first page (a median of 69 s) it was 44%, 23%, 13% and
+9%, flatter than NN/g 2018's 57%, 17% and 7%, as an explore instruction would make it.
+
+The within-screen parts (the chain, the prior) keep their one-screen gates. They are valid where they are now
+applied, within a screen. The composition (first screen, scroll, then the chain on a later screen) has no data to
+check it against. Its terms are proposed.
+
+**Facts for the constraint solver.** The reader models become facts that feed constraints, such as "the purpose
+question's answer is on the first screen". The facts below are per panel per placement, from `viewportOf(geometry)`
+(`m2-paths.ts`, type `PanelView`). The geometry is the candidate placement at the page's width and its first-screen
+height (`page.fold` = `firstScreenOf`: the real window, less where the page starts).
+
+| fact | type | meaning | kind | status |
+|---|---|---|---|---|
+| `on` | `"full" \| "part" \| "below"` | wholly on the first screen; crossing the fold (only its visible part can be looked at); or below it | geometry, exact | defined |
+| `frac` | 0..1 | its share on the first screen | geometry, exact | defined |
+| `need` | ≥ 0 viewport heights | the scroll before 48 px of it (or all of it) is in view; 0 means it can be looked at before any scroll | geometry, exact | defined |
+| `pInView` | 0..1 | P(in view within the glance, 5.6 s) = `P(D(5.6) ≥ need)`; 1 when `need = 0` | the scroll model | proposed (GazeMining, check not passed) |
+| `pLooked` | 0..1 | P(looked at within the glance) = `pInView × reach(the chain on its screen, the fixations it gets)` | chain (one-screen gate) × scroll model | proposed |
+| `fixations` | 1..15 | the fixations the screen it is seen on gets in the glance | derived | proposed |
+
+How a constraint should read them:
+
+- Make hard or exact constraints only from the geometry facts (`on`, `frac`, `need`). They are not models. For example,
+  "the purpose question's answer is on the first screen" is `on = "full"` (or `on ≠ "below"` and `frac ≥ x`) for one of
+  its answering panels. "Nothing important is cut by the fold" is `on ≠ "part"`, or `frac ≥ 0.5`.
+- Use the probabilities (`pInView`, `pLooked`) only as soft preferences or explanation while they are proposed. For
+  example, "P(the purpose answer is looked at within the glance) ≥ 0.9" needs the answer on the first screen anyway:
+  below it, `pInView` is under 0.4 at any depth.
+- Each fact is per placement. Moving a panel changes its own `on`, `need` and `pInView` and nothing else's, so they can
+  be precomputed per (panel, y, height) without the rest of the page. `pLooked` depends on its screen's other panels,
+  through the chain.

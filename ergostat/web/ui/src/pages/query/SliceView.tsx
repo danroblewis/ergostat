@@ -15,6 +15,7 @@ import { logTrace } from "../../lib/layout/trace";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
+import { firstScreenOf } from "../../lib/layout/readers/viewport";
 import { DashboardScope, type Variables } from "../../state/variables";
 
 /** The Query page's search budget (row candidates scored): a slice's sections are few, so the whole search runs at
@@ -166,7 +167,7 @@ export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: 
     });
     const t = performance.now();
     // (with explain on, the same solve records why: lib/layout/trace.ts; the layout is the same either way)
-    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET, scoring: scoringSetting(), ...(explaining ? { why: true } : {}) });
+    const l = solve({ panels: facts, width: band.width, fold: firstScreenOf(host.current) }, { budget: QUERY_BUDGET, scoring: scoringSetting(), ...(explaining ? { why: true } : {}) });
     const out = { ...l, ms: performance.now() - t };
     if (out.trace) {
       out.trace = { ...out.trace, base: { query: text } };

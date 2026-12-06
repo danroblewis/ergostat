@@ -20,7 +20,7 @@ import { byTuple, decode, rateOf, statusOf, termById, voting, type ScoringMode }
 import { questionsOf } from "./questions";
 import { geometryOf } from "./geometry";
 import { attention } from "./readers/m1-attention";
-import { chainOf, ttffWithin, reach as reachOf, GLANCE_B } from "./readers/m2-paths";
+import { chainOf, ttffWithin, viewportOf, GLANCE_B, type PanelView } from "./readers/m2-paths";
 
 /** Below this (in score units) a panel is there for little reason: the overlay says so, so it is not commented on. */
 export const LOW_VALUE = 0.25;
@@ -121,14 +121,19 @@ export interface ModelRow { id: string; module: string; currency: string; status
 export interface Eyes {
   /** M1: each panel's share of the fixations in the first 3 s (and the background's) */
   attention: Record<string, number>; background: number;
-  /** M2: where the first fixation lands, the expected fixations before each panel is first looked at (within the
-   *  glance budget B), the chance it is looked at within B, and the likeliest path over the first fixations */
+  /** M2, over the FIRST SCREEN only (the solver's fold): where the first fixation lands, the expected fixations before
+   *  each panel there is first looked at (within the glance budget B), the chance each panel is looked at within the
+   *  glance (below the fold: only after scrolling to it), and the likeliest path over the first screen */
   first: Record<string, number>; ttff: Record<string, number>; reach: Record<string, number>; path: string[]; B: number;
   status: Record<string, string>;
   /** the gaze chain itself (its panels, start and k × k transitions, row-major), so the overlay can draw the path over
    *  only what is on the reader's real first screen (readers/viewport.ts), and the fold the solver assumed */
   chain?: { ids: string[]; p0: number[]; P: number[] };
   fold?: number;
+  /** per panel, the viewport facts (readers/m2-paths.ts `viewportOf`): on the first screen fully, partly or not, the
+   *  scroll it needs, P(in view within the glance), P(looked at within it); and the glance in seconds */
+  view?: Record<string, PanelView>;
+  glance?: number;
 }
 
 /** The eye models' reading of a layout (M1 attention, M2 gaze chain), or null when they are not in or fail. */
@@ -136,9 +141,12 @@ export function eyesOf(d: LayoutDescription, byId: Map<string, PanelFacts>): Eye
   try {
     const g = geometryOf(d, byId);
     const a = attention(g, "3");
-    const c = chainOf(g);
-    const first: Record<string, number> = {}, ttff: Record<string, number> = {}, reach: Record<string, number> = {};
-    c.ids.forEach((id, i) => { first[id] = c.p0[i]; ttff[id] = ttffWithin(c, new Set([i])); reach[id] = reachOf(c, new Set([i])); });
+    // (the whole-page chain only for the overlay, which conditions it on the reader's real first screen; every number
+    // here is the viewport's: the chain within the first screen, scrolling for what is below it)
+    const whole = chainOf(g), v = viewportOf(g), c = v.first;
+    const first: Record<string, number> = {}, ttff: Record<string, number> = {}, reach: Record<string, number> = {}, view: Record<string, PanelView> = {};
+    c.ids.forEach((id, i) => { first[id] = c.p0[i]; ttff[id] = ttffWithin(c, new Set([i])); });
+    for (const [id, pv] of v.panels) { reach[id] = pv.pLooked; view[id] = pv; }
     // (the likeliest path: from the likeliest first landing, each step to the likeliest panel not yet looked at)
     const path: number[] = [];
     if (c.k) {
@@ -155,7 +163,7 @@ export function eyesOf(d: LayoutDescription, byId: Map<string, PanelFacts>): Eye
     const status: Record<string, string> = {};
     for (const id of ["m1.glance", "m1.prior", "m2.ttff", "m2.reach", "m2.order"]) { const t = termById(id); if (t) status[id] = statusOf(t); }
     return { attention: Object.fromEntries(a.panels), background: a.background, first, ttff, reach, path: path.map((i) => c.ids[i]), B: GLANCE_B, status,
-      chain: { ids: c.ids, p0: Array.from(c.p0), P: Array.from(c.P) }, fold: d.fold };
+      chain: { ids: whole.ids, p0: Array.from(whole.p0), P: Array.from(whole.P) }, fold: d.fold, view, glance: v.glance };
   } catch { return null; }
 }
 

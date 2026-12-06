@@ -142,8 +142,6 @@
   "3": 8.8,
   "7": 18.64
  },
- "fold": 0.3,
- "foldIs": "declared, unverified: (0.74 - 0.57) / 0.57 from NN/g's scroll shares (Fessenden 2018, from memory); no eye data covers scrolling",
  "ink": {
   "text": 0.806,
   "number": 0.8,
@@ -230,5 +228,6 @@
     "sauc_model": 0.61643
    }
   }
- }
+ },
+ "foldReplaced": "2026-12-06: the declared fold factor (0.3 a screen, 'from memory', unverified) is gone; below the first screen the prior is weighted by the scroll-depth model (readers/viewport-params.json, GazeMining, proposed)"
 }

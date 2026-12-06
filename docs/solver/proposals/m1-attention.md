@@ -1,7 +1,10 @@
 # Proposal: M1, the eye's attention density (two terms)
 
-Status: **proposed**. Both terms passed their component gate (`component-validated`, see the status files
-`ergostat/web/ui/src/lib/layout/status/m1.prior.json` and `m1.glance.json`). Neither votes until the owner admits it
+Status: **proposed**. Both terms passed their component gate on UEyes, but UEyes' stimuli are single screenshots each
+seen whole on one screen, so that gate says nothing of a page taller than a screen. They were moved back from
+`component-validated` to `proposed` on 2026-12-06 (the owner caught a gaze stop numbered 1 on a panel crossing the
+fold), and their status files say `scope: {screens: "one"}`, which keeps the gate from promoting them again
+(`ergostat/web/ui/src/lib/layout/status/m1.prior.json` and `m1.glance.json`). Neither votes until the owner admits it
 (invariant 14). Code: `ergostat/web/ui/src/lib/layout/readers/m1-attention.ts`. Fitted parameters:
 `readers/m1-params.json` (UEyes, CC BY 4.0, shippable). Tests: `tests/test_layout_m1_attention.py`. Design:
 ARCHITECTURE §4.3 M1, eye-saliency.md §2, §7 and §8 (the research phase's reports).
@@ -45,9 +48,13 @@ The prior Π_d: a mixture of 3 anisotropic Gaussians (ρ = 0). It uses Clarke & 
 at the viewport's centre and both axes are divided by half the width. There is one mixture per duration d ∈ {1, 3,
 7 s}, truncated to the screen. K = 3 was chosen by held-out likelihood on a validation fold, against K = 1, 2 and 4.
 A box's mass is Σ_k w_k · ½[erf]_x · ½[erf]_y. At run time this is read from per-pixel cumulative tables (the summed-area table of
-eye-saliency §7.2), so it costs lookups, never an erf. The first screen sums to one. Each later screenful is the first
-screen's mass times `fold` = 0.3 per screen. That factor is a declared constant and is **unverified**: (0.74 − 0.57) /
-0.57 from NN/g's scroll shares, cited from memory, and no eye data covers scrolling.
+eye-saliency §7.2), so it costs lookups, never an erf. The first screen sums to one. A part on a later screenful has
+its mass at its place in that screenful, times the chance it is in view within d seconds at all: `P(D(d) ≥ need)`,
+the scroll-depth model of `readers/viewport.ts` (see m2-paths.md, *The viewport*), where `need` is the scroll that
+brings 48 px of it into view. That model is fitted on GazeMining and is proposed: its held-out check did not pass.
+(Until 2026-12-06 this was a declared fold factor of 0.3 a screen, from memory and unverified. NN/g's published
+shares give 0.17 / 0.57 = 0.30 for a whole visit, but a glance of 1 to 7 s scrolls far less: on GazeMining, 2% of
+readers had scrolled a whole screen by 5.6 s.)
 
 The content model, a conditional logit over the page's skeleton parts:
 
@@ -136,8 +143,9 @@ and the owner decides whether parameters from it may ship (ARCHITECTURE §10 ite
 - **Warnings.** κ is fitted on colour in general, not on a red word. A hued part gets a modest lift (κ·0.37 ≈ 0.05 at
   7 s), so the solver is barely credited for where a warning sits, as eye-saliency §8 asks. The gap report on
   peripheral vision warns that red in thin strokes is not seen beyond 2 to 3°. That is not modelled here.
-- **The fold.** The fold factor 0.3 makes each screen restart with the prior's top bias, a discontinuity at the
-  fold. It is unverified and should be fitted to the owner's scroll records.
+- **The fold.** Each later screen restarts with the prior's top bias, weighted by the chance it is in view. That is a
+  discontinuity at the fold, and the scroll model under it was fitted on four people told to explore web pages, not
+  on an owner glancing at a dashboard. It should be fitted to the owner's own scroll records.
 - **Independence.** (1 − A)^k counts fixations as independent. The answer parts of a near-zero-share panel are
   reported as almost surely missed, and a panel that is not drawn (a 0×0 drawing) gets nothing.
 - **Part kinds are coarse.** The kinds are text, number and graphic only. Titles are text of their size. Nothing

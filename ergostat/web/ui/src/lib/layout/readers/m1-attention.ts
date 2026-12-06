@@ -7,8 +7,10 @@
    - The position prior Π_d: where eyes land on a screen regardless of what is on it, a mixture of anisotropic
      Gaussians in Clarke & Tatler's coordinates (origin at the viewport's centre, both axes divided by half its
      width), one per viewing duration d ∈ {1, 3, 7 s}. A box's mass is a product of two erf differences per component.
-     Below the first screen each screenful's mass is the first screen's times a fold factor per screen (a declared
-     constant, unverified: no eye data covers scrolling).
+     The prior is fitted on single screenshots seen whole (UEyes), so it holds within one screen only. Below the first
+     screen a part's mass is the prior's at its place in the viewport once scrolled to, times the chance it is in view
+     within d seconds at all (readers/viewport.ts: a scroll-depth model fitted on GazeMining, proposed; it replaced a
+     declared fold factor of 0.3 a screen, 2026-12-06).
    - The content model: a conditional logit over the page's parts (eye-saliency §7.2). A part's utility is
        u_e = log Π_d(box_e) + θ_kind + β·log(area_e / W²) + δ·log(lineHeight_e / W) + γ·ink_e + κ·chroma_e
      and its share of the fixations is exp(u_e) over the sum, the background (gutters, margins, what no part covers)
@@ -31,6 +33,7 @@ import type { Term, TermInput } from "../registry";
 import type { TermContext } from "../terms";
 import { BAND_MIN, GAPS, type Band, type Placed, type RowPlacement } from "../description";
 import P from "./m1-params.json";
+import { MIN_VISIBLE_PX, pDepth } from "./viewport";
 
 export type Dur = "1" | "3" | "7";
 interface Comp { w: number; mx: number; my: number; sx: number; sy: number }
@@ -40,8 +43,6 @@ interface Params {
   logit: Record<Dur, Logit>;
   /** fixations in d seconds (the fitting data's mean per viewer and image) */
   fixations: Record<Dur, number>;
-  /** each screenful below the first: its prior mass is the first's times this (declared, unverified) */
-  fold: number;
   ink: Record<"text" | "number" | "graphic", number>;
   hueChroma: number;
 }
@@ -87,8 +88,9 @@ function screenMass(t: Table, x0: number, x1: number, y0: number, y1: number): n
 }
 
 /** The prior mass of a box on a page of width W, screen height V (the fold): the first screen's mass is a probability
- *  (the viewport sums to one), each later screenful's is the fold factor to the power of its distance. Boxes are read
- *  to the nearest pixel. */
+ *  (the viewport sums to one); a part on a later screenful has its mass at its place in that screenful times the chance
+ *  it is in view within d seconds (the scroll it needs: its top, plus what must show to be looked at, past the fold).
+ *  Boxes are read to the nearest pixel. */
 export function priorMass(d: Dur, W: number, V: number, box: readonly [number, number, number, number]): number {
   const [x, y, w, hgt] = box;
   if (w <= 0 || hgt <= 0 || V <= 0 || W <= 0) return 0;
@@ -96,12 +98,13 @@ export function priorMass(d: Dur, W: number, V: number, box: readonly [number, n
   const x0 = Math.max(0, Math.min(nx, Math.round(x))), x1 = Math.max(0, Math.min(nx, Math.round(x + w)));
   if (x1 <= x0) return 0;
   const top = Math.round(y), bot = Math.round(y + hgt);
-  let m = 0, f = 1;
+  let m = 0;
   const s0 = Math.max(0, Math.floor(top / ny));
-  for (let s = 0; s < s0; s++) f *= PARAMS.fold;
-  for (let s = s0; s * ny < bot; s++, f *= PARAMS.fold) {
+  for (let s = s0; s * ny < bot; s++) {
     const a = Math.max(top, s * ny) - s * ny, b = Math.min(bot, (s + 1) * ny) - s * ny;
-    if (b > a) m += screenMass(t, x0, x1, a, b) * f;
+    if (b <= a) continue;
+    const need = s === 0 ? 0 : Math.max(0, (s * ny + a + Math.min(MIN_VISIBLE_PX, b - a) - ny) / ny);
+    m += screenMass(t, x0, x1, a, b) * pDepth(Number(d), need);
   }
   return m / t.z;
 }

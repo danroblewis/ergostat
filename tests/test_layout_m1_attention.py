@@ -110,8 +110,23 @@ def got(tmp_path_factory):
     return json.loads(run.stdout)
 
 
+VP = json.loads((UI / "src" / "lib" / "layout" / "readers" / "viewport-params.json").read_text())
+
+
+def p_depth(t: float, d: float) -> float:
+    """The Python mirror of viewport.ts pDepth: P(scrolled at least d viewport heights by t seconds)."""
+    if d <= 0:
+        return 1.0
+    n, h, s = 96, t / 96, 0.0
+    for i in range(n):
+        u = (i + 0.5) * h
+        s += math.exp(-u / VP["tau"]) / VP["tau"] * math.exp(-d / (VP["rho"] * (t - u))) * h
+    return (1 - VP["q0"]) * s
+
+
 def _mass(d: str, W: float, V: float, box) -> float:
-    """The Python mirror: a box's prior mass, the first screen normalised to one, later screens × fold per screen."""
+    """The Python mirror: a box's prior mass, the first screen normalised to one; a part on a later screen at its place
+    there, times the chance it is in view within d seconds (the scroll it needs)."""
     comps = PARAMS["prior"][d]
 
     def screen(x0, x1, y0, y1):
@@ -128,7 +143,8 @@ def _mass(d: str, W: float, V: float, box) -> float:
     while s * V < y + hh:
         a, b = max(y, s * V) - s * V, min(y + hh, (s + 1) * V) - s * V
         if b > a:
-            m += screen(x, x + w, a, b) * PARAMS["fold"] ** s
+            need = 0 if s == 0 else max(0.0, (s * V + a + min(VP["minVisiblePx"], b - a) - V) / V)
+            m += screen(x, x + w, a, b) * p_depth(float(d), need)
         s += 1
     return m / screen(0, W, 0, V)
 
@@ -138,7 +154,9 @@ def test_erf_and_the_box_mass_match_the_python_mirror(got):
         assert v == pytest.approx(math.erf(x), abs=2e-7)
     M = got["mass"]
     assert M["viewport"] == pytest.approx(1, abs=1e-6)
-    assert M["second"] == pytest.approx(PARAMS["fold"], abs=1e-6)
+    # (the whole second screen: its mass is the chance the reader has scrolled to see 48 px of it within 7 s)
+    assert M["second"] == pytest.approx(p_depth(7.0, 48 / 780), abs=1e-6)
+    assert 0 < M["second"] < 0.5
     assert M["box"] == pytest.approx(_mass("3", 1150, 780, (100, 200, 300, 150)), abs=1e-6)
     assert M["tl7"] == pytest.approx(_mass("7", 1150, 780, (0, 0, 575, 390)), abs=1e-6)
 

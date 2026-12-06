@@ -16,17 +16,30 @@
    - m2.order (E): per question, the chance the eye reaches one of its answering panels before the filter that narrows
      it (a reader read as if unnarrowed), both absorbing, noisy-OR over its filters.
    One chain per candidate, memoised on its geometry, so the three cost one build. General reader psychology fitted
-   on strangers' free viewing (the transfer risk, ARCHITECTURE §9): never a rule for a page. Proposed; m2.ttff and
-   m2.reach passed their held-out gate (status files), m2.order has no public data to test it (no feed edges). */
+   on strangers' free viewing (the transfer risk, ARCHITECTURE §9): never a rule for a page.
+
+   THE VIEWPORT (the owner, 2026-12-06: a gaze stop numbered 1 on a panel below the fold). UEyes' stimuli are single
+   screenshots, each seen whole on one screen: the chain is fitted, and its gate passed, only within one screen. So it is
+   applied only within one: the first screen (the page from its top to the fold) is where the glance starts, and a panel
+   below it is looked at only once the reader has scrolled to it (readers/viewport.ts: a scroll-depth model fitted on
+   GazeMining, proposed). `viewportOf` gives, per panel: on the first screen fully, partly or not; the scroll it needs;
+   P(in view within the glance); P(looked at within the glance) = P(in view) × the chain over the screen it is seen on,
+   run for the fixations that screen gets. The terms read those, never the whole-page chain extrapolated past the fold.
+   All three are proposed: their one-screen gates do not cover pages taller than a screen (status files). */
 
 import type { GeoPanel, PageGeometry } from "../geometry";
 import type { Term, TermInput } from "../registry";
 import params from "./m2-params.json";
+import m1 from "./m1-params.json";
+import { lookable, needOf, onScreen, pDepth, timeInView, MIN_VISIBLE_PX } from "./viewport";
 
 const BETA = params.beta, GAMMA = params.gamma;
 /** the glance budget the reach is counted in (fixations): the owner's 15–30, the low end, where UEyes checks it */
 export const GLANCE_B = params.B;
 const DEG = 0.0213;
+/** fixations a second (UEyes: the mean count in 7 s, m1-params.json) and the glance in seconds: the budget B's length */
+export const FIX_PER_S = (m1 as { fixations: Record<string, number> }).fixations["7"] / 7;
+export const GLANCE_S = GLANCE_B / FIX_PER_S;
 
 export interface Chain {
   ids: string[];
@@ -204,20 +217,111 @@ const PROV = {
   dataset: "UEyes web+desktop", licence: "CC BY 4.0", shippable: true, fitted: `${params.fitted} (readers/m2-params.json)`,
 };
 
+/** A page's band [top, top + V) as a one-screen geometry: each panel with enough of it in the band, clipped to it and
+ *  moved to the band's own coordinates (its reading order kept). This is the setting the chain was fitted in. */
+function bandOf(g: PageGeometry, top: number, V: number): PageGeometry {
+  const panels: GeoPanel[] = [];
+  for (const p of g.panels) {
+    const [x, y, w, h] = p.box;
+    if (w <= 0 || h <= 0) continue;
+    const a = Math.max(y, top), b = Math.min(y + h, top + V);
+    if (b - a < Math.min(MIN_VISIBLE_PX, h)) continue;
+    const box: [number, number, number, number] = [x, a - top, w, b - a];
+    panels.push({ ...p, box, c: [x + w / 2, a - top + (b - a) / 2] });
+  }
+  return { ...g, fold: V, panels };
+}
+
+export interface PanelView {
+  /** on the first screen wholly, partly (crossing the fold: only its visible part), or below it */
+  on: "full" | "part" | "below";
+  /** its share on the first screen */
+  frac: number;
+  /** the scroll it needs before it can be looked at (viewport heights; 0: on the first screen) */
+  need: number;
+  /** P(in view within the glance), P(looked at within the glance) */
+  pInView: number;
+  pLooked: number;
+  /** the fixations the screen it is seen on gets in the glance */
+  fixations: number;
+}
+export interface Viewport {
+  fold: number;
+  /** the glance, seconds (B fixations at UEyes' rate) */
+  glance: number;
+  /** the chain over the first screen only, and the fixations the first screen gets before the reader scrolls on */
+  first: Chain;
+  B0: number;
+  panels: Map<string, PanelView>;
+}
+
+const VIEWS = new WeakMap<PageGeometry, Viewport>();
+const clampB = (f: number) => Math.max(1, Math.min(GLANCE_B, Math.round(f)));
+/** The viewport-aware reading of a page (memoised per geometry). */
+export function viewportOf(g: PageGeometry): Viewport {
+  const hit = VIEWS.get(g);
+  if (hit) return hit;
+  const V = g.fold || 780, T = GLANCE_S;
+  const first = chainOf(bandOf(g, 0, V));
+  // (the first screen's fixations: the glance less the time the reader has scrolled half a screen or more)
+  const B0 = clampB(FIX_PER_S * (T - timeInView(T, 0.5)));
+  const panels = new Map<string, PanelView>();
+  const bands = new Map<number, Chain>();
+  for (const p of g.panels) {
+    const [, y, w, h] = p.box;
+    if (w <= 0 || h <= 0) continue;
+    const s = onScreen(p.box, V), need = needOf(p.box, V);
+    if (lookable(s, h)) {
+      const i = first.ids.indexOf(p.id);
+      panels.set(p.id, { on: s.where, frac: s.frac, need: 0, pInView: 1, fixations: B0, pLooked: i < 0 ? 0 : reach(first, new Set([i]), B0) });
+      continue;
+    }
+    const pv = pDepth(T, need);
+    let pLooked = 0, fx = 0;
+    if (pv > 1e-4) {
+      // (seen on the screen half a screen past where it first shows, or with its top at the viewport's top if sooner)
+      const top = Math.max(0, Math.round(Math.min(y, need * V + V / 2) / 24) * 24);
+      let c = bands.get(top);
+      if (!c) { c = chainOf(bandOf(g, top, V)); bands.set(top, c); }
+      const i = c.ids.indexOf(p.id);
+      fx = clampB(FIX_PER_S * timeInView(T, need) / pv);
+      if (i >= 0) pLooked = pv * reach(c, new Set([i]), fx);
+    }
+    panels.set(p.id, { on: s.where, frac: s.frac, need, pInView: pv, fixations: fx, pLooked });
+  }
+  const v: Viewport = { fold: V, glance: T, first, B0, panels };
+  VIEWS.set(g, v);
+  return v;
+}
+
+/** P(none of `ids` is looked at within the glance): the first screen's ones through its chain together, each below
+ *  the fold by its own scroll and screen (independent). */
+export function missedOf(v: Viewport, ids: string[]): number {
+  const on = new Set<number>();
+  let below = 1;
+  for (const id of ids) {
+    const pv = v.panels.get(id);
+    if (!pv) continue;
+    if (pv.need === 0) { const i = v.first.ids.indexOf(id); if (i >= 0) on.add(i); }
+    else below *= 1 - pv.pLooked;
+  }
+  return (on.size ? 1 - reach(v.first, on, v.B0) : 1) * below;
+}
+
 const at = (c: Chain, ids: string[]) => new Set(ids.map((id) => c.ids.indexOf(id)).filter((i) => i >= 0));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export const ttffTerm: Term = {
   id: "m2.ttff", module: "M2", currency: "F", level: "page", status: "proposed",
-  says: "Expected fixations before the eye first lands on a panel that answers each question, counted within the glance budget (E[min(T, 15)]), from a gaze-transition chain over the page boxes fitted on UEyes.",
+  says: "Expected fixations before the eye first lands on a panel that answers each question, counted within the glance budget (E[min(T, 15)]), from a gaze-transition chain over the first screen's boxes fitted on UEyes (one-screen screenshots); an answer only below the fold counts the whole budget.",
   provenance: PROV,
   eval(x: TermInput) {
-    const g = x.geometry(), c = chainOf(g), byQuestion: Record<string, number> = {}, why: string[] = [], qs: string[] = [];
+    const g = x.geometry(), c = viewportOf(g).first, byQuestion: Record<string, number> = {}, why: string[] = [], qs: string[] = [];
     for (const q of x.questions()) {
       if (q.weight <= 0) continue;
       const t = at(c, q.answering);
-      // (no answering panel on the grid: the whole glance spent, not found; the action to unfold it is M6's, the miss
-      // m2.reach's)
+      // (no answering panel on the first screen: the whole glance spent before scrolling, not found there; the chance
+      // it is found after scrolling is m2.reach's, the action M6's)
       const f = t.size ? ttffWithin(c, t) : GLANCE_B;
       byQuestion[q.id] = r2(f);
       qs.push(q.id);
@@ -230,14 +334,13 @@ export const ttffTerm: Term = {
 
 export const reachTerm: Term = {
   id: "m2.reach", module: "M2", currency: "E", level: "page", status: "proposed", failure: "unseen",
-  says: "The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain.",
+  says: "The chance no panel answering a question is looked at within the glance (15 fixations): on the first screen by the same chain, below the fold only after scrolling to it (a scroll-depth model, proposed).",
   provenance: PROV,
   eval(x: TermInput) {
-    const g = x.geometry(), c = chainOf(g), byQuestion: Record<string, number> = {}, qs: string[] = [], missed: string[] = [];
+    const g = x.geometry(), v = viewportOf(g), byQuestion: Record<string, number> = {}, qs: string[] = [], missed: string[] = [];
     for (const q of x.questions()) {
       if (q.weight <= 0) continue;
-      const t = at(c, q.answering);
-      const p = t.size ? 1 - reach(c, t) : 1;
+      const p = missedOf(v, q.answering);
       byQuestion[q.id] = Math.round(p * 1000) / 1000;
       qs.push(q.id);
       if (p > 0.1) missed.push(`${q.id} ${Math.round(p * 100)}%`);
@@ -249,20 +352,22 @@ export const reachTerm: Term = {
 
 export const orderTerm: Term = {
   id: "m2.order", module: "M2", currency: "E", level: "page", status: "proposed",
-  says: "The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain.",
+  says: "The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain over the first screen; what is only below the fold comes after what is on it.",
   provenance: { ...PROV, sources: [...PROV.sources, "eye-scanpaths.md §6 G2"] },
   replaces: ["placement"],
   eval(x: TermInput) {
-    const g = x.geometry(), c = chainOf(g), byQuestion: Record<string, number> = {}, panels = new Set<string>(), why: string[] = [];
+    const g = x.geometry(), v = viewportOf(g), c = v.first, byQuestion: Record<string, number> = {}, panels = new Set<string>(), why: string[] = [];
     const qOf = new Map<string, string[]>();
     for (const q of x.questions()) for (const id of q.answering) qOf.set(id, [...(qOf.get(id) || []), q.id]);
+    // (on the first screen, the chain says which is seen first; one on it and one below: the one on it; both below:
+    // not modelled, an even chance)
     for (const l of x.d.links) {
       const w = at(c, [l.writer]);
-      if (!w.size) continue;
+      if (!v.panels.has(l.writer)) continue;
       for (const r of l.readers) {
         const rr = at(c, [r]);
-        if (!rr.size) continue;
-        const p = before(c, rr, w);
+        if (!v.panels.has(r)) continue;
+        const p = w.size && rr.size ? before(c, rr, w) : rr.size ? 1 : w.size ? 0 : 0.5;
         for (const q of qOf.get(r) || []) byQuestion[q] = 1 - (1 - (byQuestion[q] ?? 0)) * (1 - p);
         if (p > 0.5) { panels.add(r); if (why.length < 3) why.push(`${r} before its filter ${l.writer} ${Math.round(p * 100)}%`); }
       }

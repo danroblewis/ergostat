@@ -15,13 +15,17 @@
 
 import { useState } from "react";
 import type { Conflict, Diff, ModelRow, PanelLine, SolveTrace } from "../lib/layout/trace";
-import { firstScreenPath, lookable, onScreen, type OnScreen } from "../lib/layout/readers/viewport";
+import { firstScreenPath, lookable, onScreen, pInView, type OnScreen } from "../lib/layout/readers/viewport";
+import { GLANCE_S } from "../lib/layout/readers/m2-paths";
 
 export type Box = { id: string; top: number; left: number; width: number; height: number };
 const screenOf = (b: Box, fold: number) => onScreen([b.left, b.top, b.width, b.height], fold);
 
 /** The eye models' limits, said plainly wherever their numbers are shown (the owner, 2026-12-06). */
-export const EYE_LIMITS = "The eye models (M1 attention, M2 gaze paths) are proposed, fitted on UEyes: single screenshots each seen whole on one screen, no scrolling. They say nothing reliable about a page taller than a screen, so only what is on the first screen is modelled here; below the line a reader must first choose to scroll, and how far is uncertain.";
+export const EYE_LIMITS = "The eye models (M1 attention, M2 gaze paths) are proposed, not validated for this page: they are fitted on UEyes, single screenshots each seen whole on one screen, so they are applied only within a screen. Below the line a reader must first choose to scroll, and how far is uncertain: the chance of scrolling to a panel comes from a scroll-depth model fitted on GazeMining (4 people told to explore web pages, not dashboards; proposed, its check did not pass).";
+/** P(a box comes into view within the glance), by the scroll-depth model, on the reader's real first screen. */
+const viewP = (b: Box, fold: number) => pInView([b.left, b.top, b.width, b.height], fold, GLANCE_S);
+const secs = `${GLANCE_S.toFixed(1)} s`;
 
 const n2 = (x: number) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(Math.abs(x) < 0.1 ? 2 : 1);
 const pct = (x: number) => `${Math.round(100 * x)}%`;
@@ -63,13 +67,13 @@ const statusOf = (r: ModelRow) => (r.placeholder ? "placeholder" : r.status);
 const looks = (f: number) => (f < 1.5 ? "at once" : `about ${Math.round(f)} looks${f * 0.25 >= 1 ? ` (~${Math.round(f * 0.25)} s)` : ""}`);
 const inN = (p: number) => (p <= 0.02 ? "almost no reader" : p >= 0.98 ? "almost every reader" : p >= 0.5 ? `${Math.round(p * 10)} in 10 readers` : `1 in ${Math.max(2, Math.round(1 / p))} readers`);
 /** What the eye models say of one panel, in words, the raw numbers on hover. */
-export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0): { text: string; raw: string } | null {
+export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0, pView?: number): { text: string; raw: string } | null {
   const e = t.eyes;
   if (!e || e.attention[id] == null && e.ttff[id] == null) return null;
   // (below the first screen, or only a sliver of it on it: nothing to say about where the eye goes first; it is seen
   // only after the reader chooses to scroll, which these models do not model)
-  if (on && !lookable(on, h)) return { text: "below the first screen: looked at only if the reader scrolls this far; the eye models (one-screen) say nothing about it",
-    raw: `${Math.round(on.visible)} px of it on the first screen; the models' numbers for it are extrapolated past the fold and not shown` };
+  if (on && !lookable(on, h)) return { text: `below the first screen: seen only after scrolling (probability ${pView != null ? pct(pView) : "?"} within a ${secs} glance, scroll model, proposed)`,
+    raw: `${Math.round(on.visible)} px of it on the first screen; P(in view within ${secs}) ${pView != null ? pView.toFixed(3) : "?"}; P(looked at within the glance, the solver's fold) ${e.reach[id] != null ? e.reach[id].toFixed(3) : "?"}` };
   const share = e.attention[id] ?? 0, f = e.ttff[id], r = e.reach[id];
   const bits = [share >= 0.2 ? "draws much of the first glance" : share >= 0.05 ? "gets some of the first glance" : "gets little of the first glance"];
   if (f != null) bits.push(f * 0.25 <= 2 ? `likely seen in the first 2 seconds (${looks(f)})` : `first looked at after ${looks(f)}`);
@@ -78,8 +82,8 @@ export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0): { tex
   return { text: bits.join("; "), raw: `M1 (${e.status["m1.glance"] ?? "?"}): ${pct(share)} of the first 3 s' fixations. M2 (${e.status["m2.ttff"] ?? "?"}): ${f != null ? f.toFixed(2) : "?"} expected fixations before the first on it (within ${e.B}); P(looked at within ${e.B}) = ${r != null ? r.toFixed(3) : "?"}; P(first fixation) = ${(e.first[id] ?? 0).toFixed(3)}` };
 }
 
-function Callout({ l, b, t, on }: { l: PanelLine; b: Box; t: SolveTrace; on: OnScreen }) {
-  const ew = eyeWords(t, l.id, on, b.height);
+function Callout({ l, b, t, on, fold }: { l: PanelLine; b: Box; t: SolveTrace; on: OnScreen; fold: number }) {
+  const ew = eyeWords(t, l.id, on, b.height, viewP(b, fold));
   const e = t.eyes;
   // (the heat of the first glance only where a glance can land: never on what is below the first screen)
   const share = lookable(on, b.height) ? e?.attention[l.id] : undefined;
@@ -152,7 +156,7 @@ function Summary({ t, close, details, boxes, fold }: { t: SolveTrace; close: () 
   const worst = [...live].sort((a, b) => cost(b) - cost(a))[0];
   const e = t.eyes;
   const path = firstPath(t, boxes, fold), on = onFirstScreen(boxes, fold);
-  const below = boxes.filter((b) => !on.has(b.id)).map((b) => t.panels[b.id]?.title ?? b.id);
+  const below = boxes.filter((b) => !on.has(b.id)).map((b) => `${t.panels[b.id]?.title ?? b.id} (${pct(viewP(b, fold))})`);
   const by = (c: string) => live.filter((r) => r.currency === c).reduce((a, r) => a + r.value, 0);
   // (the per-question terms are Σ_q w_q × x_q: divided by Σ w_q, a question's on average)
   const W = Math.max(1e-9, t.questions.reduce((a, q) => a + q.weight, 0));
@@ -167,7 +171,7 @@ function Summary({ t, close, details, boxes, fold }: { t: SolveTrace; close: () 
       <p><span className="xo-k">eyes, first screen only</span> {e ? <span title={`M1 ${e.status["m1.glance"] ?? "?"}, M2 ${e.status["m2.ttff"] ?? "?"}; the first screen here is ${Math.round(fold)} px of the page; the chain over all panels: ${e.path.join(" → ")}`}>
         {path.length ? <>before any scroll, the first look most likely lands on {t.panels[path[0]]?.title ?? path[0]}{path.length > 1 ? <>, then {path.slice(1, 4).map((id) => t.panels[id]?.title ?? id).join(", then ")}</> : null} (numbered on the page).</>
           : "nothing is on the first screen."}
-        {below.length ? ` Below the first screen, seen only if the reader scrolls (not modelled): ${below.slice(0, 5).join(", ")}${below.length > 5 ? ` and ${below.length - 5} more` : ""}.` : " Every panel is on the first screen."}
+        {below.length ? ` Below the first screen, seen only after scrolling (the chance it comes into view within a ${secs} glance): ${below.slice(0, 5).join(", ")}${below.length > 5 ? ` and ${below.length - 5} more` : ""}.` : " Every panel is on the first screen."}
         {(() => { const missed = [...on].filter((id) => e.reach[id] != null && e.reach[id] < 0.5).map((id) => t.panels[id]?.title ?? id);
           return missed.length ? ` On the first screen, most readers would still miss in a ${e.B}-look glance: ${missed.slice(0, 5).join(", ")}.` : ""; })()}</span> : "eye models not yet in"}</p>
       <p className="xo-k">{EYE_LIMITS}</p>
@@ -214,10 +218,10 @@ function WhyNot({ t }: { t: SolveTrace }) {
 export function Overlay({ t, boxes, fold, close, details }: { t: SolveTrace; boxes: Box[]; fold: number; close: () => void; details: () => void }) {
   return (
     <div className="xo-layer" aria-label="Explain: why each panel is here">
-      {boxes.map((b) => t.panels[b.id] && <Callout key={b.id} l={t.panels[b.id]} b={b} t={t} on={screenOf(b, fold)} />)}
+      {boxes.map((b) => t.panels[b.id] && <Callout key={b.id} l={t.panels[b.id]} b={b} t={t} on={screenOf(b, fold)} fold={fold} />)}
       {/* (the fold: the first screen's bottom at the page's opening scroll; below it, only after the reader scrolls) */}
       <div className="xo-below" style={{ top: fold }} data-fold={Math.round(fold)}>
-        <span>end of the first screen ({Math.round(fold)} px of the page here): below this line, seen only if the reader scrolls; the eye models do not model it</span></div>
+        <span>end of the first screen ({Math.round(fold)} px of the page here): below this line, seen only after the reader chooses to scroll (how far is uncertain)</span></div>
       <Path t={t} boxes={boxes} fold={fold} />
       <Summary t={t} close={close} details={details} boxes={boxes} fold={fold} />
     </div>

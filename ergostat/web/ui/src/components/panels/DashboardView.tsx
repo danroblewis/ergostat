@@ -20,6 +20,7 @@ import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { env } from "../../lib/env";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
+import { firstScreenOf } from "../../lib/layout/readers/viewport";
 
 /* A dashboard's panels on the page's grid, each asking for its own answer: what any page made of panels draws.
    ``tools`` puts a page's own buttons in a panel's head (the editor's).
@@ -595,7 +596,9 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
     const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top)),
       ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate", top))];
-    const fold = Math.min(window.innerHeight, 900) - 120;
+    // (the first screen: the window's real height less where the page starts, the page opened at its top; no cap: a
+    // tall screen shows more before any scroll; readers/viewport.ts)
+    const fold = firstScreenOf(box.current);
     // (the scoring mode, registry.ts: "weighted" by default; "currency" and "validated" for experiments, kept apart in the cache)
     const scoring = scoringSetting();
     const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}`);

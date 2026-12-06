@@ -52,7 +52,9 @@ for (const c of input.cases) {
   if (w.links.length) {
     const l = w.links[0], r = l.readers[0];
     plainOrder = ev(orderTerm, w);
-    const moved = { ...w, placed: { ...w.placed, [r]: { ...w.placed[r], y: -400 } } };
+    // (the reader moved to the page's top, its filter just under it: both on the first screen)
+    const wr = w.placed[l.writer], rd = w.placed[r];
+    const moved = { ...w, placed: { ...w.placed, [r]: { ...rd, y: 0 }, [l.writer]: { ...wr, y: Math.max(wr.y, rd.height + 16) } } };
     swapped = ev(orderTerm, moved);
   }
   out.cases.push({ width: c.width, ttff: ev(ttffTerm, w), reach: ev(reachTerm, w), order: plainOrder, swapped,

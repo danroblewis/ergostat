@@ -1017,5 +1017,10 @@ def test_the_explain_overlay_numbers_only_what_is_on_the_first_screen(browser, s
     assert abs(got["fold"] - got["expect"]) <= 1
     assert all(cy < got["fold"] for cy in got["stops"]), got
     assert "one screen" in pg.locator(".xo-summary").inner_text() or pg.locator(".xo-summary-handle").count()
+    # (a panel wholly below the fold says it is seen only after scrolling, with its chance of coming into view)
+    below = pg.evaluate("""(fold) => [...document.querySelectorAll('.xo-box')].filter((b) => b.offsetTop >= fold).map((b) => b.textContent)""", got["fold"])
+    assert all("seen only after scrolling (probability" in t for t in below), below
+    if height == 520:
+        assert below
     assert settled(pg) == []
     pg.close()
