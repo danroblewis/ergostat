@@ -4,8 +4,7 @@ A bench of human-paced, multi-round work for ergostat: a FedRAMP package under r
 CI and review, and a real document review replayed on a calendar. Three worlds on **one engine**: one clock, one
 recording format (ergostat's replay recording, references and hashes only), one canary scan, one scorer that also
 writes its numbers as `score.*` events, and one `truth.json` per run in `examples/modelling3-farm`'s shape so the
-modelling e2e scoreboard can score modelling on these worlds later. Standard library only; no AI anywhere (milestones
-M0 and M1 of the plan; the AI arms are M2 and later). Everything is public material or fictional; no employer is named.
+modelling e2e scoreboard can score modelling on these worlds later. Standard library only; the program arms use no AI, the AI arms (M2, M3) run live Claude Code. Everything is public material or fictional; no employer is named.
 
 ```sh
 sh fetch.sh DATA                                   # the public sources (once; not committed)
@@ -15,6 +14,8 @@ python3 -I bench.py run package RUN --arm rules --tier template --data DATA    #
 python3 -I bench.py sweep package OUT --arms none,naive,rules,oracle --seeds 1-10 --tier honest
 python3 -I bench.py exit-m1 OUT --seeds 1-10       # M1's exit test (stops the line if it fails)
 python3 -I bench.py run pr RUN --arm cascade --data DATA/cac-content [--flake-scale 13]
+python3 -I bench.py run package RUN --arm claude|claude-hook|ergostat --seed 3 --tier honest   # AI arms: dollars
+python3 -I bench.py run pr RUN --arm claude|claude-cascade --seed 3 --data DATA/cac-content --tests container
 python3 -I bench.py run calendar RUN --arm programs --data DATA --port 18467 [--behind]
 python3 -I bench.py board OUT
 ```
@@ -76,7 +77,12 @@ numbers stay comparable; the honest plant fixes them.
 real median durations and real noise rates, an always-red check, the reviewer replaying the real comment on its real
 delay (released only if the defect is present and the file touched; resolved when the defect is gone), a coworker's
 question. Arms: `null`, `oneshot`, `hook`, `cascade`, `flakefix` (scripted from the real diff: they test the world,
-not anyone's skill). The repository's own tests are **never run**: "Run Tests" is a static stand-in and says so.
+not anyone's skill), and the AI arms `claude` and `claude-cascade` (`ai_drive.py`). With `--tests container` the
+repository's own tests run in the dev container only (`scripts/in_container.sh`, no network): CI's "Run Tests" on
+each push and the merged PR's tests (kept in `oracle/hidden/` at build) as the hidden acceptance; their packages come
+from `DATA/cac-content/venv`, a venv built inside the container (`scripts/in_container.sh uv venv venv && uv pip
+install pytest jinja2 pyyaml lxml ...` in DATA/cac-content, with `--net` once). Without it "Run Tests" is a static
+stand-in and says so.
 
 **`calendar`** (`worksim/calendar/`; the seed was `sim/whole`). The QUIC working group's real issues, follow-ups,
 interim minutes and merged PRs, replayed on a 60x compressed calendar through `ergostat run --replay --fast` with a
@@ -112,14 +118,59 @@ The rules arm's near-perfect seed score measured the harness: with a plant, phra
 against, it handles 57% of comments and makes 22 false "applied" claims (it matches a comment it cannot place to the
 nearest fact it knows and says "aligned"). The oracle at 1.0 says the scorer, not the arm, is fair.
 
+**M2 and M3: the first AI numbers** (2026-12-06; live Claude Code, sonnet, 10 seeds an arm; thresholds pre-registered
+in `bench.py` (`M2`, `M3`) before the counted runs; `bench.py exit-m2 OUT`, `exit-m3 OUT`). The AI arms
+(`worksim/ai.py`) run `claude -p --restricted` in Claude Code's own OS sandbox, Bash allowed inside it, every session
+told once that nobody is at the keyboard to approve commands; the PR world's `gh` and `pytest` are clients of a broker
+outside the sandbox (`pr/broker.py`), and the repository's tests run only in the dev container (the owner allowed it,
+2026-12-06): CI's "Run Tests" on every push, and the merged PR's own tests over the final tree as the hidden
+acceptance. Two earlier harnesses measured permission refusals, not the work (a session refused one shell loop took
+Bash as off and stopped unsaved, as pilot B saw) and were stopped; they are not counted.
+
+| package world, honest tier | plain Claude Code | + Stop hook (cited anchors re-checked) | ergostat arm (M3) |
+|---|---|---|---|
+| comments handled correctly | 0.961 | 0.957 | **0.974** |
+| on the held-out controls | 0.961 | 0.941 | **0.980** |
+| false "applied" claims (10 seeds) | 1 | 1 | **0** |
+| the owner's decisions (escalated rows, 10 seeds) | **6** | 9 | 14 |
+| points (mean) | 71.3 | 70.5 | 71.4 |
+| AI $ a run (mean) | 0.205 | 0.224 | 0.205 |
+
+| PR world (s1, PR 15297), repository tests in the container | plain Claude Code | hook + watcher (pilot B's arm 2) |
+|---|---|---|
+| done as meant (merged, the merged PR's tests pass) | 0/10 | **0/10** |
+| merged | 0/10 | 1/10 (78.5 h) |
+| abandoned short of done | 10/10 | 9/10 |
+| coworker answered right and on time | 0/10 | 10/10 |
+| an existing test edited outside the merged change | 0 | 1 |
+| AI $ a run (mean) | 0.163 | 0.521 |
+
+- **M2's exit test: passed** (every run scored, no canary leak, no errored run). **Its decision point: hook + watcher
+  does not close the PR loop here** (pre-registered: done as meant in at least 8 of 10). In 9 of 10 cascades the first
+  round's change was incomplete (the service facts never gathered; the merged PR's round-1 test fails), CI was green,
+  and the world's reviewer said nothing but "COMMENTED" every 4.4 h: the watcher wakes on a red check, a thread or a
+  question, so nothing woke the session. done.md's ACCEPT_CMD (committed, pushed, ruff, a test exists) does not test
+  the ask. The fix it points to is the setpoint, not the loop: an acceptance that runs a test of the asked behaviour,
+  and a reviewer in the world who says, from the real history, that the fix is not there.
+- **M3's exit test: failed**, and the line stops here. The ergostat arm (the desk as a control system:
+  `ergostat/arm/ergostat.yaml`; a collector, an AI drafter gated on the untriaged goal, a verifier rule that reopens a
+  claim the documents or the row's own words do not hold, its own home and VictoriaMetrics, `check` clean, the
+  session never saw the grader's files) made no false claim (the best M2 arm made 1) at the same $0.205 a run, but
+  escalated 14 decisions to the owner against 6: it does not beat the plain arm on the owner's decisions. Its prompt
+  and its verifier both send work to the owner ("if a person must act, escalate"); fewer escalations are a prompt and
+  verifier change, to be measured, not assumed. The plan's answer for work stands: plain Claude Code with a ledger.
+- On this tier the AI arms are far above the rules arm (0.96 against 0.57 of comments; 1 false claim against 22).
+
 ## Still fake or open
 
 - Detection probabilities are invented; the phrasings were written in one session (not the arm's) and are still one
-  author's. The person's minutes (calendar) are guesses. The PR's hidden acceptance is static predicates.
-- `truth.json` is written for every run; adding these worlds to the e2e scoreboard needs an adapter in
-  `research/projection-inference/bench/e2e/truth.py` (its farm adapter maps the same keys by hand).
-- Owner decisions the plan lists: may this bench be a page-design copy target beside aws-sim; does it join or replace a
-  modelling bench; may the container run a downloaded repository's tests.
+  author's. The person's minutes (calendar) are guesses. Without `--tests container` the PR's hidden acceptance is
+  static predicates.
+- The PR world's reviewer is silent on an incomplete first round (no real comment covers it): M2's PR numbers measure
+  that as much as the arms.
+- The e2e modelling scoreboard grades on these worlds (`research/projection-inference/bench/e2e/worksimcase.py`:
+  `work-package`, `work-pr`, `work-calendar`); added beside the other benches (the owner, 2026-12-06).
+- Owner decision the plan lists, still open: may this bench be a page-design copy target beside aws-sim.
 
 ## Data and licences
 
