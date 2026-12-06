@@ -83,8 +83,8 @@ DECISION = 0.2         # a number a controller's records carry is one of its dec
                        # much (|r| on the training record): the joint score codes it by the loop
 HAZARD = True          # a sensor scored as when the controller acts plus how much (``hazard``), in bits held out, not by
                        # the R² of its level (False: the R² fit, ``_fit_one``)
-HZ_SHIFTS = 9          # ... the circular shifts of the sensor its best law must beat
-HZ_P_SHIFTS = 39       # ... the best sensor's: enough for its p to stand beside the model's others (``claims.Q``)
+HZ_SHIFTS = 39         # ... the circular shifts of the sensor its best law must beat (0: none)
+HZ_P_SHIFTS = 39       # ... as many: enough for its p to stand beside the model's others (``claims.Q``)
 HZ_TOP = 2             # ... put to them: each decision series' best sensors
 HZ_RELATION = 0.6      # ... a law slipped from more than this share of the time is a relation (``claims.RELATION``)
 HZ_NET = 1.25          # ... the net of its valves ranked as if its bits were this many times fewer
@@ -544,7 +544,7 @@ def _fit_hazard(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
         shift = None
         pval = None
         if s in top and HZ_SHIFTS:
-            n = HZ_P_SHIFTS if s == top[0] else HZ_SHIFTS
+            n = HZ_P_SHIFTS
             key = None
             if shared is not None:
                 fs, fo = fingerprint(rec, sensors[s], memo), fingerprint(rec, own.get(s), memo)

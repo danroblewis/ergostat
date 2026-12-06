@@ -497,7 +497,8 @@ def says(c: dict) -> str:
     words = [f"closure: {c['closure']}"]
     if c.get("p") is not None:
         words.append("stronger than its decisions shifted in time" if c.get("kept") else
-                    f"timing p {c['p']:.3g} over {c['shifts']} shifts")
+                    f"timing p {c['p']:.3g}" + (f" over {c['shifts']} shifts" if c.get("shifts") else
+                                                f" ({c.get('null') or 'its finder'})"))
     if c.get("band"):
         words.append(c["band"] if c.get("kept") else f"slips {c['slips']}: {c['band']}")
     return "; ".join(words) + (f". Not a loop: {c['why']}" if not c.get("kept") else "")
