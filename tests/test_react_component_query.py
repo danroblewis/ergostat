@@ -324,6 +324,7 @@ def test_a_stat_draws_its_spark_and_a_sortable_table_of_sql_sorts_by_a_heading(b
 #      the query said and never waited on, a new dashboard at its own address and its name's Save said
 
 SERIES = "chirp | projection task | states | show items | as series"
+INBOX = "all | inbox | where state = waiting | sort asked | as decisions"     # presets.yaml's inbox-decisions
 
 
 def test_a_preset_is_offered_as_a_start_and_written_out_as_its_query(browser, site):
@@ -336,11 +337,11 @@ def test_a_preset_is_offered_as_a_start_and_written_out_as_its_query(browser, si
     pg.wait_for_function("() => document.querySelector(\"[aria-label='Edit panel'] [aria-label='Kind of panel']\")"
                          "?.value === 'decisions'", timeout=WAIT)
     assert editor.get_by_label("Title").input_value() == "Waiting for you"
-    assert editor.get_by_label("Query source").input_value() == "sql"
-    assert "ergostat.inbox" in editor.locator("[data-testid=pe-query]").inner_text()
+    assert editor.get_by_label("Query source").input_value() == "model"         # a model query since 700634c11
+    assert INBOX in editor.locator("[data-testid=pe-query]").inner_text()
     editor.get_by_role("button", name="Save panel").click()
     got = saved(pg, p)["Waiting for you"]
-    assert got["panel"] == "decisions" and "preset" not in got["query"] and "ergostat.inbox" in got["query"]["sql"]
+    assert got["panel"] == "decisions" and got["query"] == {"model": INBOX}
     assert got["draw"]["answer"] == "inbox"
     pg.close()
 
