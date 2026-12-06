@@ -71,6 +71,12 @@ commit.
     rules (flexible, general rules of good design and good experience). **What we want** is an
     outcome that looks good, and that is all we can verify: we look at what it solved, and when it
     doesn't look good we trace it back to a fact, a rule or the model, and fix that.
+    **The rules are mostly fixed.** A solver's rule set (the page solver's terms and hard
+    constraints, `docs/SOLVER-RULES.md`) is few, general and reusable: what we expect of any good
+    page, never if/then behaviour for the case in front of you. Like the Design Bible, a new or
+    changed rule is a written proposal, reviewed by someone else and decided by the owner; until
+    then it ships off by default, marked proposed. Facts (inputs) are added freely; rules are not.
+    The solver does the work, not us.
 
 ## Words
 

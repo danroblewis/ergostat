@@ -44,6 +44,16 @@ result and into providing the right kind of data to a constraint solver to get a
   only able to verify that the outcomes are something that look good to us." So work on the solver is judged in two
   places: its inputs and rules are reviewed for being right and general, and its outcomes are looked at (the owner is
   the judge of good); a bad outcome sends us back to an input or a rule, never to the outcome itself.
+- **The rules are mostly fixed** (2026-12-06, the owner): "we need to make sure that the agents don't try to solve with
+  overly explicit rules. it's tempting to pretend the rules of a solver are if/then statements and cram the expected
+  behavior into the constraint model with a ton of overly specific rules catered to the situation they are working
+  on. Similarly to how adding things to our Design Bible has a process with a proposal and a review before
+  acceptance, our solver's rules should be considered mostly fixed (maybe re-usable). We don't want the constraint
+  solver's rule set to become a huge brick of explicit behavior, it's meant to get the solver engine to work
+  properly, the solver should do the work, not us. We specify what invariants and expectations we have, the solver
+  uses algorithms to find suitable answers." The accepted rules are listed in `docs/SOLVER-RULES.md`; a new or changed
+  one is a proposal (`docs/solver/proposals/`), reviewed by someone else, decided by the owner, and ships off by
+  default until then. Facts are added freely; rules are not.
 
 ## Work
 
