@@ -412,6 +412,15 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   });
   const log: string[] = [];
   const seen = new Map<string, Scored | null>();
+  // (the YAML's own gestures that set a name other panels read, which the solver does not choose: fixed, so each
+  // writer stays before its readers, read in order)
+  const fixedAll: Link[] = (page.fixed || []).map((f) => ({ dim: `yaml:${f.names.join(",")}`, names: f.names, writer: f.writer, gesture: "click",
+    readers: f.readers, reach: "page", steps: {} }));
+  const withFixed = (ls: Link[]): Link[] => [...ls, ...fixedAll.flatMap((l) => {
+    if (!shown.panels.some((p) => p.id === l.writer)) return [];
+    const readers = l.readers.filter((r) => shown.panels.some((p) => p.id === r));
+    return readers.length ? [{ ...l, readers }] : [];
+  })];
   const anyCandidate = page.panels.some((p) => p.origin === "candidate" && !p.empty && !p.silent)
     && page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
   let evaluated = 0;
@@ -423,7 +432,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     // (a page never says nothing when its query has something to say: the hard rule behind the first pass's adds)
     if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;
     if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
-    if (!hierarchyOk(links) || !legal(order, links, heads)) return null;
+    if (!hierarchyOk(links) || !legal(order, withFixed(links), heads)) return null;
     evaluated++;
     const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
     // (the K best row breaks of this order, re-ranked by every term on the whole page: ARCHITECTURE §5.2 stage 3)
@@ -452,7 +461,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // moved to the place that lowers them most, while one does
   const orderOf = (ls: Link[]) => {
     const fl = fitLinks(ls);
-    const a = firstOrder(shown, fl), b = gathered(a, fl);
+    const a = firstOrder(shown, withFixed(fl)), b = gathered(a, fl);
     const sa = score(ls, a, "anytime"), sb = score(ls, b, "anytime");
     return sb && (!sa || sb.score < sa.score) ? b : a;
   };
@@ -477,8 +486,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         for (const o of options.get(dim)!) {
           const ls = [...without, o.link];
           const fl = fitLinks(ls);
-          const g1 = score(ls, firstOrder(shown, fl), "anytime");
-          const g2 = score(ls, gathered(firstOrder(shown, fl), fl), "anytime");
+          const g1 = score(ls, firstOrder(shown, withFixed(fl)), "anytime");
+          const g2 = score(ls, gathered(firstOrder(shown, withFixed(fl)), fl), "anytime");
           const got = g1 && (!g2 || g1.score <= g2.score) ? g1 : g2;
           if (opts.trace) log.push(`  try ${dim} by ${o.link.writer} (${o.link.gesture}, ${o.link.reach}): ${got ? got.total.toFixed(2) : "illegal"}`);
           yield got;
@@ -502,7 +511,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   let lastUnits: string[][] | null = null;
   function* reorder(links: Link[], out: { units: string[][]; total: number }): Generator<Scored | null, void> {
     let units = orderOf(links);
-    if (lastUnits && legal(lastUnits.flat(), links, heads)) {
+    if (lastUnits && legal(lastUnits.flat(), withFixed(links), heads)) {
       const a = score(links, units, "anytime"), b = score(links, lastUnits, "anytime");
       if (b && (!a || b.score <= a.score)) units = lastUnits;
     }
@@ -535,7 +544,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // while time is left, a kick: each dimension forced to each of its other options, the rest descended again, kept
   // when the whole is better after its order is searched too (iterated local search)
   function* anytime(): Generator<Scored | null, void> {
-    const first = score([], firstOrder(shown, []), "anytime");
+    const first = score([], firstOrder(shown, withFixed([])), "anytime");
     log.push(`anytime: no filters, the greedy order: ${first?.total.toFixed(2)}`);
     yield first;
     // (warm start: the layout this viewer last saw here, its links and order, when they still hold)
@@ -684,7 +693,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       if (!hierarchyOk(links)) continue;
       for (const uo of perms(units)) {
         for (const inner of product(uo.map((u) => perms(u)))) {
-          if (!legal(inner.flat(), links, heads)) continue;
+          if (!legal(inner.flat(), withFixed(links), heads)) continue;
           // (the exhaustive search is over the page as written: no panel folded, left out or added)
           const save = presence;
           setPresence(none);

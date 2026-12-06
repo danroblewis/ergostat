@@ -105,6 +105,8 @@ export interface Page {
   width: number;
   fold: number;
   last?: Remembered | null;
+  /** the YAML's own gestures that set a name other panels read (not the solver's to choose): writers before readers */
+  fixed?: { writer: string; names: string[]; readers: string[] }[];
 }
 
 export const linkKey = (l: Link) => `${l.dim}:${l.writer}>${[...l.readers].sort().join(",")}`;

@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.9";
+const LAYOUT_VERSION = "solver-v2.10";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -462,7 +462,8 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     // (a layout remembered by another version of the solver is not this one's to keep near)
     const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
     const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
-    const page: Page = { panels: facts, width: band.width, fold, last };
+    const fixed = writtenOf(base.panels, 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
+    const page: Page = { panels: facts, width: band.width, fold, last, fixed };
     const t0 = performance.now();
     const layout = solve(page, { budget: 0 });
     const quickMs = performance.now() - t0;
