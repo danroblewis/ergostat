@@ -13,9 +13,14 @@ alike, ``counted``: a ReplicaSet's readyReplicas and the pods of its app) nor a 
 loop's) nor a value another controller handed it (its setpoint, set from outside: the cascade's link; nor a number of
 its own records equal to it, ``setpoint_paths``).
 
-**A loop** is a controller whose decisions follow a stock's level at a lag (``LAGS``), out of sample: fitted on one
-half of the training time and judged on the other, both ways round (``oos2``), the slope's sign the same in both
-halves. The decisions are fitted as they are, where they were not capped by what the valve's source held (an action
+**A loop** is a controller whose decisions follow a stock's level at a lag (``LAGS``), out of sample. With ``HAZARD``
+(the default) each sensor is scored as *when the controller acts* (a hazard on its error past a deadband) plus *how
+much* (a size law fitted on its uncensored decisions, slips coded as a mixture), in bits on the later half of the
+record, against persistence, every copy of a number its record carries and a circular shift of the sensor
+(``hazard``, ``_fit_hazard``); only controllers with valves, or that hand one a value, are scored. Its law's setpoint
+and slip rate (``evidence["slips"]``, which ``claims`` reads: a relation above its ``RELATION``) go in the loop's
+evidence. Without it: fitted on one half of the training time and judged on the other, both ways round
+(``oos2``), the slope's sign the same in both halves. The decisions are fitted as they are, where they were not capped by what the valve's source held (an action
 is often as much as there is), and where the controller acted at all (past a deadband); beside the setpoint it is
 handed, when it is handed one. Its sensor is the stock that predicts the decisions best, any stock (a quantity read off
 a gauge, a stock its reading tracks: owner's decision 7, or a gauge of a sum of stocks, read as the stock of its own
@@ -76,6 +81,14 @@ INTEGRAL = 0.6         # an integral law taken over a level's when it explains t
 PHASE = 0.9            # a controller's records (or moves) this concentrated in phase keep to its period
 DECISION = 0.2         # a number a controller's records carry is one of its decisions when it follows the error this
                        # much (|r| on the training record): the joint score codes it by the loop
+HAZARD = True          # a sensor scored as when the controller acts plus how much (``hazard``), in bits held out, not by
+                       # the R² of its level (False: the R² fit, ``_fit_one``)
+HZ_SHIFTS = 9          # ... the circular shifts of the sensor its best law must beat
+HZ_P_SHIFTS = 39       # ... the best sensor's: enough for its p to stand beside the model's others (``claims.Q``)
+HZ_TOP = 2             # ... put to them: each decision series' best sensors
+HZ_RELATION = 0.6      # ... a law slipped from more than this share of the time is a relation (``claims.RELATION``)
+HZ_NET = 1.25          # ... the net of its valves ranked as if its bits were this many times fewer
+HZ_LAGS = 3            # ... each sensor scored at the lags a cheap screen likes best (and those not after its record)
 
 
 def window(rec: Record, fam: tuple | None = None) -> float:
@@ -273,6 +286,10 @@ def _actions(rec: Record, fam: tuple, valves: list[str], flows: dict, reads: dic
         net = _net(counts, flows, firsts)
         if net:
             out.append({"what": "net", "at": at, "y": net[0], "orient": net[1]})
+            d, _ = directions(counts, flows, firsts)
+            for a in out:
+                if a.get("flow") in d:
+                    a["dir"] = d[a["flow"]]     # (a valve against the net: its count falls as the net action rises)
     for path in rec.paths(fam):
         name = f"{fam_name(fam)}:{path}"
         r = reads.get(name)
@@ -350,6 +367,12 @@ def _fit_sensor(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: d
     on each subset of the decisions (``_subsets``), beside the setpoint handed to the controller when it is handed one.
     A stock the controller's own valves move that the decisions predict better after them than it predicts them before
     *follows* the decisions (the agents a staffing level calls in): it is what is acted on, never the sensor."""
+    if HAZARD and len(act["y"]) >= 2 * LEAST:
+        got = _fit_hazard(rec, act, sensors, lags, ctx)
+        if any(f["ok"] for f in got) or len(act["y"]) >= 3 * LEAST:
+            return got
+    # (too few decisions to hold half out for the hazard (an outer controller's dozen targets), or a short series it
+    #  finds no law in: fitted as before)
     out = []
     src, sp, own = ctx.get("src"), ctx.get("sp"), ctx.get("own", {})
     ends, P = ctx.get("ends", set()), ctx.get("period", 60.0)
@@ -440,6 +463,173 @@ def _fit_one(rec: Record, act: dict, s: str, se, lags: list[float], ctx: dict, s
         out.append({"sensor": s, "lag": L, "r2": f["r2"], "gain": gain, "slope": f["w"][1], "signs": f["signs"],
                     "rows": name, "follows": follows, "ok": ok and gain >= GAIN and not follows, "n": len(idx)})
     return out
+
+
+def _hz_fields(rec: Record, act: dict, ctx: dict, src_col) -> dict:
+    """The other numbers each decision met (``hazard``'s copies to beat and caps to censor by): for a number its records
+    carry, the record's other numbers; for its valves' counts each period, what the main valve's source held."""
+    fam = ctx.get("fam")
+    if act["what"].startswith("field:") and fam is not None:
+        pts = rec.field(fam, act["path"], train_only=True, eids=True)
+        out = {}
+        for path in rec.paths(fam):
+            if path == act["path"]:
+                continue
+            col = [rec.nums.get(e, {}).get(path) for _, _, e in pts]
+            if sum(1 for v in col if v is not None) >= len(pts) // 2:
+                out[f"rec:{path}"] = col
+        return out
+    return {"src": src_col} if src_col is not None else {}
+
+
+def _fit_hazard(rec: Record, act: dict, sensors: dict, lags: list[float], ctx: dict) -> list[dict]:
+    """``_fit_sensor`` by ``hazard.evaluate``: each sensor at each lag scored held out, in bits, as when the controller
+    acts (a hazard on its error past a deadband) plus how much (a size law fitted on its uncensored decisions: an output
+    at its clamp, or an amount as much as its source held, is censored), against persistence and every copy of a number
+    its record carries; each sensor at its best lag (the shortest within a bit). The best ``HZ_TOP`` of a series are then
+    put to ``HZ_SHIFTS`` circular shifts of the sensor (its timing broken, its trend kept): a law no better on the real
+    timing than on a shifted one is no loop. The fit's ``r2`` is a monotone stand-in for its bits (``0.2 + 0.79 (1 -
+    2^-bits/20)``) so the rest of the layer ranks by them; ``hazard`` carries the law (its form, setpoint, deadband and
+    slip rate)."""
+    from . import hazard as hz
+    if act.get("integral"):
+        return []                                     # (the velocity forms are among the laws: no change series)
+    own, sp = ctx.get("own", {}), ctx.get("sp")
+    ys, at = act["y"], act["at"]
+    cut = rec.cut
+    kind = "level" if act.get("level") else "amount"
+    src = ctx.get("src")
+    src_col = _samples(sensors[src], own.get(src), at, 0.0) if src in sensors else None
+    fields = _hz_fields(rec, act, ctx, src_col)
+    sp_col = [sp.at(t) for t in at] if sp is not None else None
+    memo = getattr(rec, "memo", None)
+    shared = None
+    if memo is not None:
+        shared = ("hz", act["what"], tuple(ys), tuple(at), kind, tuple(lags), cut,
+                  tuple(src_col) if src_col is not None else None, tuple(sp_col) if sp_col is not None else None,
+                  tuple(sorted(fields)))
+        shared = memo.setdefault("fit-keys", {}).setdefault(shared, len(memo["fit-keys"]) + 1)
+    per: dict = {}
+    dormant = ctx.get("dormant", set())
+    out: list = []
+    for s, se in sensors.items():
+        key = None
+        if shared is not None:
+            fs, fo = fingerprint(rec, se, memo), fingerprint(rec, own.get(s), memo)
+            if fs is not None and fo is not None:
+                key = ("hzfit", shared, s, fs, fo)
+        got = memo.get(key) if key is not None else None
+        if got is None:
+            got = _hz_one(rec, act, se, own.get(s), lags, kind, fields, sp_col)
+            if key is not None:
+                memo[key] = got
+        if got:
+            per[s] = got
+        elif s in dormant:
+            # (a dormant stock, moved in one half of the record only, has no held-out half to judge it on: fitted in
+            #  sample, as before, and said so)
+            out += [dict(f) for f in _fit_one(rec, act, s, se, lags, ctx, src_col,
+                                               [v or 0.0 for v in sp_col] if sp_col else None,
+                                               [("all", list(range(len(ys))))], {"all": 0.0}) if f.get("in_sample")]
+    def follows_(s_, ev_):
+        sg = ev_["law"]["sign"] or 1
+        return act["what"].startswith(("flow:", "field:")) and (
+            (s_ in ctx.get("fills", ()) and sg > 0) or (s_ in ctx.get("drains", ()) and sg < 0))
+    # (put to the null: the best that do not merely follow its decisions)
+    top = sorted((k for k in per if not follows_(k, per[k][3])), key=lambda k: -per[k][0])[:HZ_TOP]
+    # (the decisions it was fitted on, by ``_subsets``' name: its uncensored ones, those its source did not cap)
+    rows = "uncapped" if kind == "amount" and src_col is not None else "all"
+    for s, (g, L, r, ev) in per.items():
+        ok = True
+        shift = None
+        pval = None
+        if s in top and HZ_SHIFTS:
+            n = HZ_P_SHIFTS if s == top[0] else HZ_SHIFTS
+            key = None
+            if shared is not None:
+                fs, fo = fingerprint(rec, sensors[s], memo), fingerprint(rec, own.get(s), memo)
+                if fs is not None and fo is not None:
+                    key = ("hzshift", shared, s, fs, fo, L, n)
+            got = memo.get(key) if key is not None else None
+            if got is None:
+                full = hz.evaluate(r, shifts=n)
+                got = (bool(full.get("ok")), full.get("shift_max"), full.get("p"))
+                if key is not None:
+                    memo[key] = got
+            ok, shift, pval = got
+        elif s not in top:
+            ok = False                                # (not put to the null: never a loop's sensor on its own)
+        law = ev["law"]
+        sign = law["sign"] or 1
+        follows = follows_(s, ev)
+        # (its valves' net mixes valves that may be two loops' (a dispatch beside its retry): taken over one valve's
+        #  own series only when clearly better)
+        r2 = 0.2 + 0.79 * (1 - 2 ** (-(g / HZ_NET if act["what"] == "net" else g) / 20.0))
+        if law["eps"] > HZ_RELATION:
+            r2 = 0.2 + 0.1 * (r2 - 0.2)   # (a law it slips from more often than not ranks below any it keeps to)
+        out.append({"sensor": s, "lag": L, "r2": r2, "r2_best": r2, "gain": r2, "slope": float(sign),
+                    "signs": [sign, sign], "rows": rows, "follows": follows,
+                    "ok": bool(ok) and not follows, "n": len(r["u"]),
+                    "hazard": {"bits": round(g, 1), "form": law["form"],
+                               "sp": None if law.get("sp") is None else round(float(law["sp"]), 4),
+                               "eps": round(law["eps"], 3),
+                               "deadband": round(law.get("deadband") or 0.0, 4), "exact": law.get("exact_test"),
+                               "moves": law.get("moves_test"),
+                               "shift_max": None if shift is None else round(shift, 1),
+                               "p": None if pval is None else round(pval, 4)}})
+    return out
+
+
+def _hz_one(rec: Record, act: dict, se, own, lags: list[float], kind: str, fields: dict, sp_col) -> tuple | None:
+    """One sensor's best lag by ``hazard.evaluate`` (no shifts): ``(bits over persistence, lag, rows, evaluation)``,
+    None when no law of it beats persistence and every copy."""
+    from . import hazard as hz
+    ys, at = act["y"], act["at"]
+    best = None
+    cands = []
+    for L in lags:
+        x = _samples(se, own, at, L)
+        x = [None if v is None or at[i] - min(0.0, L) > rec.cut else v for i, v in enumerate(x)]
+        if sp_col is not None:                        # (a handed setpoint: what it acts on is the error)
+            x = [None if v is None or sp_col[i] is None else v - sp_col[i] for i, v in enumerate(x)]
+        if len({v for v in x if v is not None}) < 2:
+            continue
+        r = hz.rows_of(["o"] * len(at), at, ys, x, kind, fields=fields)
+        if len(r["u"]) < 2 * LEAST:
+            continue
+        same = sum(1 for a, b in zip(r["x"], r["u"]) if abs(a - b) < 1e-9)
+        if same >= hz.COPY * len(r["u"]):
+            continue                                  # (the decision is this stock's reading, not a law of it)
+        cands.append((L, r, _hz_screen(r)))
+    # (the full score at the lags a cheap screen likes best, and at the shortest: a lag is chosen by the score, never
+    #  by the screen, but the screen spares the score the lags no law reads)
+    keep = {c[0] for c in sorted(cands, key=lambda c: -c[2])[:HZ_LAGS]}
+    keep |= {c[0] for c in cands if c[0] <= 0}   # (and every lag at or before its record: a reading its own record
+    #                                              logs is read just after it, the one before it a pass stale)
+    for L, r, _ in cands:
+        if L not in keep:
+            continue
+        ev = hz.evaluate(r, shifts=0)
+        if not ev.get("law") or ev["gain"] <= 0 or not ev["beats"]["copies"] or ev["copy_of"]:
+            continue
+        if ev["law"]["form"] in ("pi", "pia") and ev["law"].get("sp") is None:
+            continue                                  # (a velocity law with no integral part holds nothing: no loop)
+        if best is None or ev["gain"] > best[0] + 1.0 or (abs(ev["gain"] - best[0]) <= 1.0 and abs(L) < abs(best[1])):
+            best = (ev["gain"], L, r, ev)
+    return best
+
+
+def _hz_screen(r: dict) -> float:
+    """A cheap screen of one sensor's lag for ``_hz_one``: how strongly the decisions (a level's, and its moves) go with
+    the reading, ``|r|``."""
+    x, u = r["x"], r["u"]
+    out = abs(stats.corr(x, u)) if len(set(u)) > 1 else 0.0
+    if r["kind"] == "level":
+        ii = [i for i in range(len(u)) if r["up"][i] is not None]
+        dv = [u[i] - r["up"][i] for i in ii]
+        if len(set(dv)) > 1:
+            out = max(out, abs(stats.corr([x[i] for i in ii], dv)))
+    return out if out == out else 0.0
 
 
 def _shortest(fits: list[dict], tol: float = 0.1) -> list[dict]:
@@ -1086,6 +1276,7 @@ def infer(rec: Record, model: dict) -> dict:
             vs = {v for _, v in rec.field(fam, path, True)}
             if len(vs) == 1:
                 common[(path, next(iter(vs)))] = common.get((path, next(iter(vs))), 0) + 1
+    outer = {fo for _, (fo, _) in handed.items()}        # (an outer controller: it hands its inner loop a value)
     for fam in rec.other_fams:
         ts = [rec.when[e] for e in rec.by_fam[fam] if rec.when[e] <= rec.cut]
         if len(ts) < LEAST:
@@ -1107,11 +1298,14 @@ def infer(rec: Record, model: dict) -> dict:
             vs = {v for _, v in rec.field(fam, path, True)}
             if len(vs) == 1 and common.get((path, next(iter(vs))), 0) < len(rec.other_fams) / 2:
                 consts[path] = next(iter(vs))
-        cx = {**_context(rec, fam, mine, flows, handed), "period": P,
+        cx = {**_context(rec, fam, mine, flows, handed), "period": P, "fam": fam,
               "dormant": {n for n, x in stocks.items() if x.get("dormant")}}
         own = _own_record(flows, mine, ts[0], rec.cut)
         mine_s = {n: se for n, se in sensors.items() if n not in own}
-        fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
+        if HAZARD and not mine and fam not in outer:
+            fits = {}       # (a family with no valve, that hands none a value, closes no loop: never scored)
+        else:
+            fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
         prep[fam_name(fam)] = {"acts": acts, "sensors": mine_s, "lags": lags, "cx": cx, "fits": fits}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
@@ -1158,8 +1352,30 @@ def infer(rec: Record, model: dict) -> dict:
                        "valves": [], "sign": 1 if f["slope"] > 0 else -1, "inferred": True,
                        "lag_s": c["period"] / 2 + f["lag"] + max(lp["lag_s"] for lp in inner),
                        "period_s": c["period"], "evidence": {"action": a["what"], "r2": round(_r2(f), 4),
-                                                             "slope": f["slope"], "halves": f["signs"]}}
+                                                             "slope": f["slope"], "halves": f["signs"],
+                                                             **({"hazard": f["hazard"], "slips": f["hazard"]["eps"],
+                                                                 **({"p": f["hazard"]["p"]}
+                                                                    if f["hazard"].get("p") is not None else {})}
+                                                                if f.get("hazard") else {})}}
     model["loops"] = loops
+    # (a controller with valves the hazard found no loop for is said, never silently lost (invariant 7): its best
+    #  sensor and why it is not one, for ``claims`` to keep beside the loops' own verdicts)
+    model["unlooped"] = {}
+    if HAZARD:
+        for fam, c in ctrl.items():
+            name = f"loop:{fam_name(fam)}"
+            if not c["valves"] or any(lp["decides"] == fam_name(fam) for lp in loops.values()) or c.get("owned"):
+                continue
+            fs = [f for fl in c["fits"].values() for f in fl if f.get("hazard")]
+            best = max(fs, key=lambda f: f["hazard"]["bits"], default=None)
+            if best is None:
+                why = "no law of any sensor beats persistence and every copy of what its records carry"
+            elif best.get("follows"):
+                why = f"its best law reads {best['sensor']}, which its own valves fill: it follows its decisions"
+            else:
+                why = (f"its best law, on {best['sensor']} ({best['hazard']['form']}, {best['hazard']['bits']} bits), "
+                       f"is no better than that sensor shifted in time (best shift {best['hazard']['shift_max']} bits)")
+            model["unlooped"][name] = {"decides": fam_name(fam), "sensor": best and best["sensor"], "why": why}
     model["searched"] = prep
     model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
                                           "records": c["records"], "lags": sensor_lags(c, model, res)}
@@ -1361,13 +1577,17 @@ def _loops_of(fam: tuple, c: dict, flows: dict) -> list[dict]:
             vs = list(dict.fromkeys(vs + [v for v in c["valves"] if v not in others]))
         if not vs:
             continue
-        sign = 1 if best_f["slope"] > 0 else -1
+        # (the loop's sign is the controller's net action's: a valve against it, chosen alone, says it reversed)
+        sign = (1 if best_f["slope"] > 0 else -1) * (best_a.get("dir") or 1)
         name = f"loop:{fam_name(fam)}" + ("" if s == main[1]["sensor"] else f":{s}")
         out.append({"name": name, "decides": fam_name(fam), "sensor": s, "sensor_lag": best_f["lag"],
                     "setpoint": _setpoint(c), "acts_on": [f"flow:{v}" for v in vs], "valves": vs, "sign": sign,
                     "period_s": c["period"], "inferred": True,
                     "evidence": {"action": best_a["what"], "r2": round(_r2(best_f), 4), "slope": best_f["slope"],
-                                 "halves": best_f["signs"], "decisions": len(best_a["y"])}})
+                                 "halves": best_f["signs"], "decisions": len(best_a["y"]),
+                                 **({"hazard": best_f["hazard"], "slips": best_f["hazard"]["eps"],
+                                     **({"p": best_f["hazard"]["p"]} if best_f["hazard"].get("p") is not None else {})}
+                                    if best_f.get("hazard") else {})}})
     return out
 
 

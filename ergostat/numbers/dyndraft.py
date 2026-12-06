@@ -912,15 +912,24 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
         if vals:
             return float(statistics.median(vals)), (f"handed by {src.rsplit(':', 1)[0]} object by object (each "
                                                     f"{key}'s {src.rsplit(':', 1)[1]}: their sum's median)")
+    hz_ = ((lp.get("evidence") or {}).get("hazard") or {})
+    law = None
+    if hz_.get("sp") is not None:
+        law = (round(float(hz_["sp"]), 3), f"implied by its law ({hz_['form']}: acts past a deadband, moves by the "
+                                           f"error; {hz_['bits']} bits over persistence, slips {hz_['eps']})")
     pts = decisions(m, lp, free=True)
+    if law is not None and pts:
+        lo, hi = min(p[1] for p in pts), max(p[1] for p in pts)
+        if not lo <= law[0] <= hi + (hi - lo):
+            law = None                      # (its law's setpoint outside the levels it kept: no more said than the line)
     got = fit_line(pts)
     if got is None or abs(got[1]) < 1e-9:
-        return None, "none the record shows"
+        return law or (None, "none the record shows")
     a, b = got
     sp = -a / b
     lo, hi = min(p[1] for p in pts), max(p[1] for p in pts)
     if not lo <= sp <= hi + (hi - lo):
-        return None, f"none within the levels seen (its action crosses 0 at {sp:.3g})"
+        return law or (None, f"none within the levels seen (its action crosses 0 at {sp:.3g})")
     return round(sp, 3), f"implied by its decisions (its action crosses 0 at {sp:.3g}: {a:.3g} {b:+.3g}·level)"
 
 
@@ -1030,8 +1039,11 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
         key = key_of("loop", decides, sensor or lp["sensor"]) if second else key_of("loop", decides)
         ev = lp.get("evidence") or {}
+        hz_ = ev.get("hazard") or {}
+        fit_says = (f"its law {hz_['form']}, {hz_['bits']} bits over persistence held out, slips {hz_['eps']}"
+                    if hz_ else f"out of sample R² {ev.get('r2')}, the same sign in both halves")
         says = (f"{decides} acts as a controller: its decisions follow {sensor or lp['sensor']} "
-                f"(sign {lp['sign']:+d}, out of sample R² {ev.get('r2')}, the same sign in both halves), lag "
+                f"(sign {lp['sign']:+d}, {fit_says}), lag "
                 f"{lp.get('lag_s', 0):.0f}s, every {period:.0f}s; setpoint {how}; a {rung} by how regularly it decides")
         cl = (m.get("claims") or {}).get(ln)
         if cl is not None:                          # (its tests, said: closure, the timing null, its slips)
@@ -1152,6 +1164,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                            if m["flows"].get(v, {}).get("from") in names
                                            and m["flows"][v]["from"] != lp["sensor"]}),   # (a decision they capped: not judged)
                         "fit": list(fit) if fit else None, "setpoint": sp, "outer": bool(inner),
+                        **({"law": hz_} if hz_ else {}),        # (when it acts and how much; its slips' band)
                         **({"owned": {"key": owned["key"], "setpoint": owned["setpoint"], "early": owned["early"], "on": "error",
                                       "gap": owned.get("gap"),
                                       "most": owned["most"],

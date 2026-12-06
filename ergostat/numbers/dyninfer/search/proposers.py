@@ -259,10 +259,17 @@ def loops(m: dict, ctx) -> list:
         valves = [v for v in c.get("valves") or [] if v in m["flows"]]
         if not valves:
             continue
-        for sensor, lag, sign, r in screen(m, ctx, valves, lags):
+        said = sorted(((s_, x) for s_, x in (c.get("lags") or {}).items() if s_ in m["stocks"]),
+                      key=lambda p: -float(p[1].get("r2") or 0.0))[:TOP_SENSORS]
+        # (the rest of a loop's lag beyond its sensor's: half its period and its valves' actuation, as the loop layer
+        #  said it for that sensor, else for any it fitted; half the period only when it fitted none)
+        rests = {s_: float(x["lag_s"]) - float(x.get("lag") or 0.0) for s_, x in (c.get("lags") or {}).items()
+                 if x.get("lag_s") is not None}
+        anyrest = sorted(rests.values())[len(rests) // 2] if rests else float(c.get("period") or 0.0) / 2
+        for sensor, lag, sign, r in screen(m, ctx, valves, lags, said=[(s_, float(x["lag"])) for s_, x in said]):
             lp = {"name": f"loop:{fam}", "decides": fam, "sensor": sensor, "sensor_lag": float(lag), "sign": sign,
                   "setpoint": None, "valves": valves, "period_s": c.get("period"), "inferred": True,
-                  "lag_s": float(c.get("period") or 0.0) / 2 + float(lag),
+                  "lag_s": rests.get(sensor, anyrest) + float(lag),
                   "evidence": {"surrogate_r": round(r, 3)}}
             mine = [n for n in by_ctrl.get(fam, [])]
             if not mine:
@@ -290,10 +297,13 @@ def loops(m: dict, ctx) -> list:
     return out
 
 
-def screen(m: dict, ctx, valves: list[str], lags: list[float]) -> list[tuple]:
+def screen(m: dict, ctx, valves: list[str], lags: list[float], said: list[tuple] = ()) -> list[tuple]:
     """The surrogate's best sensors for a controller: its valves' net counts each bin (``loops.directions``) against
     each stock's level at each lag before, on the training bins: ``[(stock, lag, sign, r)]``, the strongest
-    ``TOP_SENSORS`` (each stock at its best lag)."""
+    ``TOP_SENSORS`` (each stock at its best lag). ``said``: the sensors (and lags) the loop layer fitted the
+    controller's decisions on best (``loops.sensor_lags``: when it acts and how much, ``loops.HAZARD``), proposed first
+    at their own lag, the surrogate giving only their sign: a correlation of counts is no judge of which sensor a
+    controller reads (wave2-3-3: on the farm it took the backlog)."""
     sc = ctx.scorer
     n = sc.ntrain
     flows = m["flows"]
@@ -321,7 +331,22 @@ def screen(m: dict, ctx, valves: list[str], lags: list[float]) -> list[tuple]:
             if abs(r) > abs(best.get(s, (0, 0, 0.0))[2]):
                 best[s] = (L, 1 if r > 0 else -1, r)
     got = sorted(((s, L, sg, r) for s, (L, sg, r) in best.items()), key=lambda t: -abs(t[3]))
-    return got[:TOP_SENSORS]
+    first = []
+    for s, L in said:
+        x = m["stocks"].get(s)
+        if x is None or x.get("dormant") or s in fills:
+            continue
+        lv, _ = sc._levels(x["series"])
+        k = int(round(max(0.0, L) / sc.step)) + 1
+        ys = [act[j] for j in range(max(sc.lo, k), n)]
+        xs = [lv[j - k] for j in range(max(sc.lo, k), n)]
+        if len(ys) < 12:
+            continue
+        r = stats.corr(xs, ys)
+        if r == r and r:
+            first.append((s, max(0.0, L), 1 if r > 0 else -1, r))
+    keep = {(s, L) for s, L, _, _ in first}
+    return (first + [g for g in got if (g[0], g[1]) not in keep])[:TOP_SENSORS]
 
 
 def screen_series(m: dict, ctx, held, lags: list[float], avoid: set) -> list[tuple]:

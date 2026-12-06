@@ -331,15 +331,50 @@ def feedforward(m: dict, lp: dict, prep: dict) -> dict | None:
         D.append([sp.at(t) or 0.0 for t in at])
     src = cx.get("src")
     src_col = L._samples(prep["sensors"][src], cx.get("own", {}).get(src), at, 0.0) if src in prep["sensors"] else None
+    hz_ = _feedforward_hazard(rec, act, col, D, src_col, cx, f) if f.get("hazard") else None
     rows = dict(L._subsets(act, src_col)).get(f.get("rows")) or list(range(len(ys)))   # (the decisions it was fitted on)
+    if act.get("level") and (f.get("hazard") or {}).get("form") in ("pi", "pia"):
+        # (a level its law moves by the error, a velocity form: what it decides each time is the move)
+        ys = [0.0] + [ys[i] - ys[i - 1] for i in range(1, len(ys))]
+        rows = [i for i in rows if i > 0]
+    elif not act.get("level") and (f.get("hazard") or {}).get("deadband"):
+        # (an amount past a deadband: when it acts is its hazard's; how much is read on the decisions it acted on)
+        moved = [i for i in rows if ys[i] != 0]
+        rows = moved if len(moved) >= L.LEAST else rows
     ii = [i for i in rows if col[i] is not None and at[i] - min(0.0, lag) <= rec.cut]
     if len(ii) < L.LEAST:
-        return None
+        return hz_
     ig = operator.itemgetter(*ii)
     Z, y, x = [list(ig(d)) for d in D], list(ig(ys)), list(ig(col))
     b0 = oos2(Z, y)[0]
     r2 = max(oos2([x] + Z, y)[0], oos2([x] + Z[2:], y)[0])    # (with what came in, or beside the setpoint alone)
-    return {"gain": round(r2 - max(0.0, b0), 4), "base": round(b0, 4)}
+    got = {"gain": round(r2 - max(0.0, b0), 4), "base": round(b0, 4)}
+    # (a loop the hazard found: feedforward only when neither its law nor the line says the sensor adds anything: a
+    #  sensor beside what came in (one variable at a time, the hazard; jointly, the line) each sees what the other
+    #  cannot)
+    return max(got, hz_, key=lambda g: g["gain"]) if hz_ is not None else got
+
+
+def _feedforward_hazard(rec, act: dict, col: list, D: list, src_col, cx: dict, f: dict) -> dict:
+    """``feedforward`` for a loop the hazard found (``loops.HAZARD``), on the hazard's own score: its law on the
+    sensor against the best law on what came in (the inputs' count over one, and four, of its periods), each in bits
+    over persistence held out. A controller that only reads what comes in does as well on it as on its sensor:
+    ``{"gain": the sensor's edge as a share of its bits, "base": the inputs' bits}``."""
+    from . import hazard as hz
+    at, ys = act["at"], act["y"]
+    kind = "level" if act.get("level") else "amount"
+    fields = L._hz_fields(rec, act, cx, src_col)
+
+    def bits(x):
+        x = [v if v is not None and at[i] <= rec.cut else None for i, v in enumerate(x)]
+        r = hz.rows_of(["o"] * len(at), at, ys, x, kind, fields=fields)
+        if len(r["u"]) < 2 * L.LEAST:
+            return 0.0
+        ev = hz.evaluate(r, shifts=0)
+        return max(0.0, ev.get("gain") or 0.0) if ev.get("law") else 0.0
+    g_s = bits(col)
+    g_d = max((bits(d) for d in D[:2]), default=0.0)
+    return {"gain": round((g_s - g_d) / max(1.0, g_s), 4), "base": round(g_d, 1)}
 
 
 # ---- the verdicts
@@ -390,6 +425,10 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
             c["null"] = "untested: open"
         elif isinstance(own_p, int | float):            # (a finder that tests its own claim against its own null:
             c["p"], c["null"] = float(own_p), "its finder's own null"   # its p in the model's false discovery rate)
+            if ev.get("hazard") and pr is not None and rec is not None:
+                ff = feedforward(m, lp, pr)             # (and, found by the hazard, beside what came in)
+                if ff is not None:
+                    c["beside_inputs"] = ff
         elif lp.get("owned") or lp.get("reading"):
             c["null"] = "untested here: found object by object, tested where it is found"
         elif pr is None or rec is None or lp.get("dormant") or not n:
@@ -406,7 +445,11 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
     #  stop ends a hopeless one sooner)
     n_eff = max(n, math.ceil(len(testable) / q)) if n else 0
     for name, lp, pr in testable:
-        out[name].update(null_p(rec, pr, n_eff, f"{seed}/{name}", (lp.get("evidence") or {}).get("action"), FLOOR))
+        ev = lp.get("evidence") or {}
+        # (a loop the hazard chose (``loops.HAZARD``) was chosen among all its controller's decision series: its null
+        #  redoes that whole selection, never the one series alone)
+        out[name].update(null_p(rec, pr, n_eff, f"{seed}/{name}", None if ev.get("hazard") else ev.get("action"),
+                                FLOOR))
     drop: dict = {}
     for name, c in out.items():
         if c["closure"] == "open":
@@ -415,7 +458,7 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
             drop[name] = (f"its sensors add {c['persist']} to what its own last {AR} decisions explain: they echo "
                           f"its decisions")
         elif (c.get("beside_inputs") or {}).get("gain", 1.0) < FLOOR:
-            drop[name] = (f"what came in from outside explains its decisions as well without its sensor (R² "
+            drop[name] = (f"what came in from outside explains its decisions as well without its sensor (alone: "
                           f"{c['beside_inputs']['base']}; the sensor adds {c['beside_inputs']['gain']}): feedforward")
     tested = sorted((c["p"], name) for name, c in out.items() if c.get("p") is not None and name not in drop)
     k_ok = max((i for i, (p, _) in enumerate(tested, 1) if p <= q * i / len(tested)), default=0)
@@ -442,6 +485,9 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
             c["why"] = drop[name]
         elif c.get("slips") is not None and c["slips"] > RELATION:
             c["why"] = c["band"]
+    for name, u in (m.get("unlooped") or {}).items():   # (no loop of it was found: said why, as a claim not kept)
+        out.setdefault(name, {"decides": u["decides"], "sensor": u.get("sensor"), "inferred": True,
+                              "closure": "untested: no loop", "kept": False, "why": u["why"]})
     m["claims"] = out
     return out
 
