@@ -215,6 +215,25 @@ def infer_projections(events: list[dict], chunk: int = 5000, fitness: float = 0.
     return [{"name": x["name"], "yaml": x["yaml"]} for x in ok.values()]
 
 
+def prune_relations(doc: dict) -> list[str]:
+    """A relation naming a projection the model does not have (left out, or superseded) taken out, so one missing
+    projection never breaks the model; what was taken out, in words."""
+    pj = doc.get("projections") or {}
+    gone = []
+    for n, x in pj.items():
+        rel = (x or {}).get("relations") if isinstance(x, dict) else None
+        if not isinstance(rel, dict):
+            continue
+        for f, v in list(rel.items()):
+            to = v.get("projection") if isinstance(v, dict) else v
+            if isinstance(to, str) and to not in pj:
+                rel.pop(f)
+                gone.append(f"{n}.{f} -> {to}")
+        if not rel:
+            x.pop("relations", None)
+    return gone
+
+
 def pname(kind: str) -> str:
     """A true kind's name as a projection's (dyngen's ``workqueue:item`` is ``item``)."""
     return re.sub(r"[^a-z0-9-]+", "-", kind.split(":")[-1].lower()).strip("-") or "kind"
@@ -373,6 +392,7 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
             if x.get("supersedes"):
                 pj.pop(x["supersedes"], None)
             pj[x["name"]] = yaml.safe_load(x["yaml"])
+            prune_relations(doc)
             (mdir / "ergostat.yaml").write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
             info["written"].append(f"projection {x['name']}")
             wrote += 1
@@ -459,6 +479,7 @@ def run(case: str, projections: str = "infer", dynamics: str = "infer", work: fl
         for x in cands:
             pj[x["name"]] = yaml.safe_load(x["yaml"])
         doc["projections"] = pj
+    prune_relations(doc)
     timing["projections_s"] = round(time.perf_counter() - t, 2)
     if dynamics == "oracle":
         doc.update(oracle_dynamics(events, truth))
@@ -474,6 +495,7 @@ def run(case: str, projections: str = "infer", dynamics: str = "infer", work: fl
             say(f"the model does not compile: {[str(e) for e in errs[:3]]}")
             break
         doc["projections"].pop(bad)
+        prune_relations(doc)
         say(f"projection {bad} left out: it breaks the model")
         (out / "ergostat.yaml").write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
     info: dict = {}
