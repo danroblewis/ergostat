@@ -15,7 +15,7 @@ import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layou
 import { scoringSetting } from "../../lib/layout/registry";
 import { logTrace } from "../../lib/layout/trace";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
-import { useExplain } from "../../inspect/explain";
+import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
 import { DashboardScope, type Variables } from "../../state/variables";
 
@@ -284,6 +284,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
     if (out.trace) {
       out.trace = { ...out.trace, base: { query: text } };
       logTrace(out.trace, "/query");
+      explainingNow(`the page solver's layout of this query's ${keys.length} sections: ${Object.keys(out.trace.panels).length} drawn (score ${out.trace.total.toFixed(2)} ${out.trace.unit}); hover a note, or "Why this layout"`);
     }
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;
@@ -314,7 +315,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
     <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
-      {explaining && !solving && <p className="muted small" data-testid="slice-explain-off">Explain: this query is laid out as arranged, not by the solver: nothing to explain.</p>}
+      {explaining && !solving && <ExplainArranged />}
       <p className="slice-line small" data-testid="slice-line">
         {fork ? <>A fork: {plan.sections.length} renderings, in the order written, each cut short as the whole slice's.</>
           : <>The whole slice: {parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
@@ -386,6 +387,12 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       {solvedHidden.filter((k) => !solved?.folded.includes(k)).length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (empty, or what they answer is above): {solvedHidden.filter((k) => !solved?.folded.includes(k)).map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
     </div>
   );
+}
+
+/** Explain on a slice laid out as arranged (not by the solver): said, never silent. */
+function ExplainArranged() {
+  useEffect(() => { explainingNow(`this query's sections are laid out as arranged (by what each draws, or by you), not by the page solver: set ergostat.layout to "solve" to have the solver lay them out and explain why`); }, []);
+  return null;
 }
 
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written

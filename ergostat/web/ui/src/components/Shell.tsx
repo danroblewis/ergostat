@@ -15,6 +15,8 @@ import { useAddress, useDashboards, type DashboardListed } from "../state/dashbo
 import { goalsOff, useStatus, waitsOnYou, type SensorFailing } from "../state/status";
 import { isWindow, WINDOW_WORDS, WINDOWS, type WindowKey, useTime } from "../state/time";
 import { Menu, useMenuClose } from "./Menu";
+// (the solver's explain view's status line: an inspection tool, never page content: src/inspect)
+import { ExplainStatus } from "../inspect/ExplainStatus";
 
 /* The app's frame: the header (brand, the System tree, run state, what waits for the owner, the chosen system's nav
    bar, the window) and the page beneath it. The system is the address's (useAddress: the scope it is read in), never
@@ -83,6 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <span id="when"><Remark /><WindowMenu /><ThemeChoice /></span>
       </header>
       <main id="main">{children}</main>
+      <ExplainStatus />
     </>
   );
 }

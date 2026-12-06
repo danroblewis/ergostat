@@ -17,7 +17,7 @@ import type { PanelDef } from "./types";
 import { drawingPart, partsOf } from "../../lib/layout/split";
 import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
 // (the explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
-import { useExplain } from "../../inspect/explain";
+import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { env } from "../../lib/env";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
 
@@ -674,6 +674,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       } else t.drawn = { from: "solved", differs: [] };
       window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { trace: t });
       logTrace(t, pageKey);
+      explainingNow(`the page solver's layout of ${Object.keys(t.panels).length} panels (score ${t.total.toFixed(2)} ${t.unit}); hover a note, or "Why this layout"`);
       setTrace(t);
     });
     return () => { live = false; };

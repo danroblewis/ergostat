@@ -51,3 +51,25 @@ export function useExplain(): boolean {
   listen();
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, explainOn, () => false);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// never silent: what explain is explaining on this page, or why it cannot (the owner, 2026-12-06: /diagrams with
+// explain on showed nothing at all). Each explainer says what it explains (`explaining`); the status line
+// (ExplainStatus, in the Shell) shows it, and says why there is nothing when no one does.
+
+export interface Said { path: string; text: string }
+let said: Said[] = [];
+const saidSubs = new Set<() => void>();
+
+/** An explainer on this page says what it explains (logged once to the console, shown in the status line). */
+export function explaining(text: string): void {
+  const path = typeof location !== "undefined" ? location.pathname : "";
+  if (said.some((s) => s.path === path && s.text === text)) return;
+  said = [...said.filter((s) => s.path === path), { path, text }];
+  try { console.info(`ergostat explain: ${text}`); } catch { /* no console */ }
+  saidSubs.forEach((f) => f());
+}
+
+export function useSaid(): Said[] {
+  return useSyncExternalStore((f) => { saidSubs.add(f); return () => { saidSubs.delete(f); }; }, () => said, () => said);
+}

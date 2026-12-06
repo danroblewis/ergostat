@@ -5,6 +5,7 @@
    chips, no colour. */
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import type { Diff, SolveTrace } from "../lib/layout/trace";
 import { explainMode } from "./explain";
 import "./explain.css";
@@ -32,6 +33,15 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
     }
     setBoxes(out);
   }, [trace, tick, root]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (drawn inside the page's own box, which holds it in place as the page scrolls; room made above each row for the notes)
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    el.classList.add("explain-host");
+    setHost(el);
+    return () => el.classList.remove("explain-host");
+  }, [root]);
   useEffect(() => {
     const el = root.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -41,7 +51,8 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
     for (const id of Object.keys(trace.panels)) { const a = el.querySelector(find(id)); if (a) ro.observe(a); }
     return () => ro.disconnect();
   }, [root, trace]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
+  if (!host) return null;
+  return createPortal(
     <div className="explain-layer" aria-label="Why this layout (explain)">
       {boxes.map((b) => {
         const l = trace.panels[b.id];
@@ -57,8 +68,7 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
       })}
       {open ? <Drawer trace={trace} close={() => setOpen(false)} />
         : <button type="button" className="explain-handle" onClick={() => setOpen(true)}>Why this layout</button>}
-    </div>
-  );
+    </div>, host);
 }
 
 const n = (x: number) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(2);
