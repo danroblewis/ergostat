@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useScheme } from "../theme";
 import * as F from "./frame";
+import { recording } from "../../../lib/layout/elements/canvas";
 import type { Build, Built, Mark, Merged, Opts } from "./frame";
 
 /* A drawn chart family on the page (ported from the 2026-11-22 page: plots-frame.js `create`, `view` and `legend`):
@@ -65,7 +66,8 @@ export function FormView({ form, label, build, result, opts }: { form: string; l
     if (!c || !o || !w || !h) return;
     const d = devicePixelRatio || 1;
     for (const x of [c, o]) { x.width = Math.round(w * d); x.height = Math.round(h * d); x.getContext("2d")!.setTransform(d, 0, 0, d, 0, 0); }
-    built.paint(c.getContext("2d")!, w, h);
+    // (painted through a recorder: each mark's box reported for the eye models, lib/layout/elements)
+    built.paint(recording(c.getContext("2d")!, c, d), w, h);
     setPaints((n) => n + 1);
     try { setModel(JSON.stringify(built.model ?? {})); } catch { setModel("{}"); }
   };

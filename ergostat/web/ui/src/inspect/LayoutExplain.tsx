@@ -69,7 +69,8 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
     for (const id of Object.keys(trace.panels)) { const a = el.querySelector(find(id)); if (a) ro.observe(a); }
     return () => { ro.disconnect(); window.removeEventListener("resize", bump); };
   }, [root, trace]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!host) return null;
+  // ("elements": the elements overlay alone, inspect/ElementsOverlay.tsx; the panels' notes would cover it)
+  if (!host || explainMode() === "elements") return null;
   return createPortal(
     <div className="explain-layer" aria-label="Why this layout (explain)">
       {over && <Overlay t={trace} boxes={boxes} fold={measured.fold} close={() => setOver(false)} details={() => setOpen(true)} />}

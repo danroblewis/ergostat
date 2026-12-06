@@ -82,3 +82,9 @@
 .xo-below { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px dashed var(--ink); pointer-events: none;
   background: color-mix(in srgb, var(--bg) 45%, transparent); }
 .xo-below > span { position: absolute; right: 0; top: 2px; font-size: 11px; line-height: 14px; color: var(--ink); background: var(--bg); padding: 0 4px; }
+/* the elements overlay (inspect/ElementsOverlay.tsx): each panel's visual elements, boxed in grey */
+.elements-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 25; }
+.elements-box { position: absolute; box-sizing: border-box; border: 1px solid var(--muted); opacity: 0.8; }
+.elements-box.is-container { border: 1px dashed var(--line-strong); opacity: 0.6; }
+.elements-box.is-answer { border: 2px solid var(--ink); opacity: 1; }
+.elements-box.is-hued { outline: 1px solid var(--ink); outline-offset: 1px; }
