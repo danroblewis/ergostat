@@ -188,7 +188,7 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
             ctx, pg, _ = open_page(browser, url, init_js("solve", vecs[rep], explain=True))
             try:
                 settle(pg, True)
-                pg.wait_for_selector(".explain-note", timeout=120000)
+                pg.wait_for_selector(".xo-box, .explain-note", timeout=120000)
                 shoot(pg, d / "shots" / f"{vid}.explain.png")
             except Exception as e:   # noqa: BLE001
                 print(f"  {pid} {vid} explained: {e}", file=sys.stderr)

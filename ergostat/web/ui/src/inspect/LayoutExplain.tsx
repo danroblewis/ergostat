@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Diff, SolveTrace } from "../lib/layout/trace";
 import { explainMode } from "./explain";
+import { Overlay } from "./Overlay";
 import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
@@ -20,6 +21,14 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
   const [tick, setTick] = useState(0);
   // (`ergostat.explain` = "drawer" opens the page-level explanation at once: for screenshots)
   const [open, setOpen] = useState(() => explainMode() === "drawer");
+  // ("on": the overlay over the whole page; "notes": only the margin notes; Esc hides the overlay, its handle brings it back)
+  const notesOnly = explainMode() === "notes";
+  const [over, setOver] = useState(!notesOnly);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setOver(false); setOpen(false); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -54,7 +63,8 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
   if (!host) return null;
   return createPortal(
     <div className="explain-layer" aria-label="Why this layout (explain)">
-      {boxes.map((b) => {
+      {over && <Overlay t={trace} boxes={boxes} close={() => setOver(false)} details={() => setOpen(true)} />}
+      {!over && boxes.map((b) => {
         const l = trace.panels[b.id];
         return (
           <div key={b.id} className={`explain-box${l.low ? " is-low" : ""}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }}>
@@ -67,7 +77,8 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
         );
       })}
       {open ? <Drawer trace={trace} close={() => setOpen(false)} />
-        : <button type="button" className="explain-handle" onClick={() => setOpen(true)}>Why this layout</button>}
+        : over ? null : <span className="explain-handle">{!notesOnly && <><button type="button" onClick={() => setOver(true)}>Overlay</button>{" · "}</>}
+          <button type="button" onClick={() => setOpen(true)}>Why this layout</button></span>}
     </div>, host);
 }
 

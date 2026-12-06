@@ -18,6 +18,9 @@
 import type { LayoutDescription, PanelFacts } from "./description";
 import { byTuple, decode, rateOf, statusOf, termById, voting, type ScoringMode } from "./registry";
 import { questionsOf } from "./questions";
+import { geometryOf } from "./geometry";
+import { attention } from "./readers/m1-attention";
+import { chainOf, ttffWithin, reach as reachOf, GLANCE_B } from "./readers/m2-paths";
 
 /** Below this (in score units) a panel is there for little reason: the overlay says so, so it is not commented on. */
 export const LOW_VALUE = 0.25;
@@ -65,6 +68,9 @@ export interface PanelLine {
   /** what keeps it on the page when its value is low or negative */
   keptBy?: string;
   later: Diff | null; earlier: Diff | null; resized: Diff | null;
+  /** the filters it writes (the names, how many panels they narrow) and the writer whose filter narrows it */
+  writes?: { names: string[]; readers: number }[];
+  readBy?: string[];
   /** the terms that put it where it is (what a move would cost), in words */
   placedBy: string[];
   note: string[];
@@ -89,6 +95,49 @@ export interface SolveTrace {
   base?: { query?: string; purpose?: string };
   hand?: { total: number; diff: Diff };
   drawn?: { from: string; differs: string[] };
+  /** every registered term on this layout, the reader models' and the placeholders' (registry.ts `explain`): its
+   *  module, currency, status, value, whether it votes, its words; filled by the search from `layout.reader` */
+  models?: ModelRow[];
+  /** what the eye models say of this layout (M1 attention, M2 gaze chain), when they are in */
+  eyes?: Eyes | null;
+}
+
+export interface ModelRow { id: string; module: string; currency: string; status: string; placeholder: boolean; votes: boolean; value: number; inJ: number; panels: string[]; why: string; says: string; error?: string }
+
+export interface Eyes {
+  /** M1: each panel's share of the fixations in the first 3 s (and the background's) */
+  attention: Record<string, number>; background: number;
+  /** M2: where the first fixation lands, the expected fixations before each panel is first looked at (within the
+   *  glance budget B), the chance it is looked at within B, and the likeliest path over the first fixations */
+  first: Record<string, number>; ttff: Record<string, number>; reach: Record<string, number>; path: string[]; B: number;
+  status: Record<string, string>;
+}
+
+/** The eye models' reading of a layout (M1 attention, M2 gaze chain), or null when they are not in or fail. */
+export function eyesOf(d: LayoutDescription, byId: Map<string, PanelFacts>): Eyes | null {
+  try {
+    const g = geometryOf(d, byId);
+    const a = attention(g, "3");
+    const c = chainOf(g);
+    const first: Record<string, number> = {}, ttff: Record<string, number> = {}, reach: Record<string, number> = {};
+    c.ids.forEach((id, i) => { first[id] = c.p0[i]; ttff[id] = ttffWithin(c, new Set([i])); reach[id] = reachOf(c, new Set([i])); });
+    // (the likeliest path: from the likeliest first landing, each step to the likeliest panel not yet looked at)
+    const path: number[] = [];
+    if (c.k) {
+      let at = 0;
+      for (let i = 1; i < c.k; i++) if (c.p0[i] > c.p0[at]) at = i;
+      path.push(at);
+      while (path.length < Math.min(c.k, 8)) {
+        let nx = -1;
+        for (let j = 0; j < c.k; j++) if (!path.includes(j) && (nx < 0 || c.P[at * c.k + j] > c.P[at * c.k + nx])) nx = j;
+        if (nx < 0) break;
+        path.push(nx); at = nx;
+      }
+    }
+    const status: Record<string, string> = {};
+    for (const id of ["m1.glance", "m1.prior", "m2.ttff", "m2.reach", "m2.order"]) { const t = termById(id); if (t) status[id] = statusOf(t); }
+    return { attention: Object.fromEntries(a.panels), background: a.background, first, ttff, reach, path: path.map((i) => c.ids[i]), B: GLANCE_B, status };
+  } catch { return null; }
 }
 
 /** What the search gives the trace: a scored layout and a way to score another. */
@@ -241,7 +290,9 @@ export function buildTrace(p: TraceProbe, t0: number, now: () => number): SolveT
       : f.origin === "given" ? "the page's YAML gives it, and the search did not fold it from where it stopped (a local optimum)"
       : "it was added for a question it answers, and the search does not take candidates off again";
     const q = questionOf(f);
-    const line: PanelLine = { id, title: title(id), question: q, covers: [q, scopeOf(f)].filter((x): x is string => !!x), rank: rank + 1, row: pl.row, col: pl.col,
+    const writes = d.links.filter((l) => l.writer === id).map((l) => ({ names: l.names, readers: l.readers.length }));
+    const readBy = d.links.filter((l) => l.readers.includes(id)).map((l) => l.writer);
+    const line: PanelLine = { ...(writes.length ? { writes } : {}), ...(readBy.length ? { readBy } : {}), id, title: title(id), question: q, covers: [q, scopeOf(f)].filter((x): x is string => !!x), rank: rank + 1, row: pl.row, col: pl.col,
       span: pl.span, fit: pl.fit, without: w, value, low, ...(keptBy ? { keptBy } : {}), later: L, earlier: E, resized: R, placedBy, note: [] };
     line.note = noteOf(line, f);
     panels[id] = line;

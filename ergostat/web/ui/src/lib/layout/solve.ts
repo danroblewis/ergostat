@@ -14,8 +14,8 @@
 import { modelOf, type Fit, type Form, type Role } from "./contract";
 import { BAND_MIN, GAPS, linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
 import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
-import { byTuple, evaluateCurrency, explain, rowTermsFor, type Evaluated, type ScoringMode } from "./registry";
-import { buildTrace, type Scored0, type SolveTrace } from "./trace";
+import { byTuple, evaluateCurrency, explain, rowTermsFor, termById, type Evaluated, type ScoringMode } from "./registry";
+import { buildTrace, eyesOf, type Scored0, type SolveTrace } from "./trace";
 
 export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
 export { linkKey };
@@ -901,6 +901,10 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       };
       layout.trace = buildTrace({ mode: scoring, panels: page.panels, chosen: b.s, presence: chosenPr, score: probe, unitOf, gone, yamlFolded, runners: ranUp,
         search: { ...layout.search, budget, traceMs: 0 } }, t1, now);
+      // (what the reader models and the eye models say of it, for the explain overlay's summary)
+      layout.trace.models = (layout.reader?.rows || []).map((r) => ({ id: r.id, module: r.module, currency: r.currency, status: r.status,
+        placeholder: r.placeholder, votes: r.votes, value: r.value, inJ: r.inJ, panels: r.panels, why: r.why, says: termById(r.id)?.says ?? "", ...(r.error ? { error: r.error } : {}) }));
+      layout.trace.eyes = eyesOf(layout, byId);
     } catch (err) { log.push(`the solve trace could not be built: ${String(err)}`); }
   }
   return layout;

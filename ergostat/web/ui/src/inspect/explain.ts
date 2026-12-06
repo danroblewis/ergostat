@@ -1,16 +1,17 @@
 /* Explain on or off: an INSPECTION TOOL for the page solver, like the browser's devtools (lib/layout/trace.ts). Not page
    content, not a panel kind, never on a dashboard. Switched by the page's environment variable `ergostat.explain`
-   (lib/env.ts): "on" (margin notes over each panel), "drawer" (and the page-level explanation open), unset: off. It
+   (lib/env.ts): "on" (the overlay over the whole page), "drawer" (and the detailed tables open), "notes" (only thin
+   margin notes over each panel), unset: off. It
    applies to every page the solver lays out. Alt+Shift+E toggles it (writes the same key). `?explain` in an address
    is only a one-time setter: it writes the key (`?explain=drawer`, `?explain=0` to unset) and is then ignored. */
 
 import { useSyncExternalStore } from "react";
 import { env, setEnv } from "../lib/env";
 
-export type ExplainMode = "on" | "drawer" | null;
+export type ExplainMode = "on" | "drawer" | "notes" | null;
 const subs = new Set<() => void>();
 
-const read = (): ExplainMode => { const v = env("explain"); return v === "on" || v === "drawer" ? v : null; };
+const read = (): ExplainMode => { const v = env("explain"); return v === "on" || v === "drawer" || v === "notes" ? v : null; };
 
 let once = false;
 function fromAddress(): void {
@@ -19,7 +20,7 @@ function fromAddress(): void {
   try {
     const u = new URLSearchParams(location.search).get("explain");
     if (u == null) return;
-    setEnv("explain", u === "0" || u === "off" || u === "false" ? null : u === "drawer" ? "drawer" : "on");
+    setEnv("explain", u === "0" || u === "off" || u === "false" ? null : u === "drawer" || u === "notes" ? u : "on");
   } catch { /* no address */ }
 }
 

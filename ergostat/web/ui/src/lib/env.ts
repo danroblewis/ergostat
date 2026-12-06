@@ -8,8 +8,8 @@ export const ENV = {
   /** how a page with panels is laid out: "solve" (by the page solver) or "hand" (as its YAML writes it); unset: the
    *  page's own `layout:` */
   layout: "ergostat.layout",
-  /** the solver's explain view (src/inspect): "on" (margin notes over each panel), "drawer" (and the page-level
-   *  explanation open); unset: off */
+  /** the solver's explain view (src/inspect): "on" (the overlay over the whole page), "drawer" (and the detailed
+   *  tables open), "notes" (only thin margin notes); unset: off */
   explain: "ergostat.explain",
   /** the experiment's base query alone: "1" draws no panel the YAML gives, only what the solver takes from the query */
   layoutBare: "ergostat.layout-bare",

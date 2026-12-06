@@ -1012,7 +1012,7 @@ the browser's console, e.g. `localStorage["ergostat.explain"] = "on"`, and reloa
 | variable | values | what it does |
 |---|---|---|
 | `ergostat.layout` | `solve`, `hand` | how a page with panels is laid out: by the page solver, or as its YAML writes it (unset: the page's own `layout:`) |
-| `ergostat.explain` | `on`, `drawer` | the solver's explain view on every page it lays out (unset: off); below |
+| `ergostat.explain` | `on`, `drawer`, `notes` | the solver's explain view on every page it lays out: the overlay, the overlay with the detailed tables open, or only margin notes (unset: off); below |
 | `ergostat.layout-bare` | `1` | the experiment's base query alone: no panel the YAML gives, only what the solver takes from the query |
 | `ergostat.solver.scoring` | `currency`, `validated` | the solver's scoring mode, for experiments and the judging page (unset: weighted) |
 
@@ -1026,7 +1026,20 @@ address (`?explain=drawer`, `?explain=0`) only sets the variable once. It is an 
 devtools: drawn over the page, never a panel kind, never on a dashboard (`ergostat/web/ui/src/inspect/`; the trace is
 `lib/layout/trace.ts`). Explain moves the page down a little to make room for its notes, never its order or sizes.
 
-What it shows:
+What it shows (`ergostat.explain` = `on`):
+
+- **The overlay**: a layer over the whole page, the page washed pale beneath it (Esc hides it; its handle at the
+  window's foot brings it back). On each panel's own box, a callout: why it was chosen (the question it answers, its
+  worth), what it **serves** and what it **costs**, term by term in plain words with the term and model behind each
+  ("covers the question ... (coverage, M8) +1.0", "scroll: the page is longer (length, M6) 0.9"), the filters it
+  writes or reads, what placed it, what the eye models say of it (its share of the first 3 s, M1; when it is first
+  looked at, M2), and the reader-model terms that name it. Each box is shaded by M1's share of the first glance, and
+  M2's likeliest gaze path is drawn as numbered stops. A summary card at the top right gives the page's qualities as
+  the models see them, grouped as eye tracking, psychology, behaviour and design: each term's value, unit and status
+  (placeholder, proposed, component-validated, admitted), and whether it votes. Only voting terms choose the layout;
+  the rest are shown so nothing looks more scientific than it is. "Eye models not yet in" when they are absent.
+- `ergostat.explain` = `notes` draws only the thin margin notes below, without the overlay.
+
 
 - **Over each panel, a margin note** in grey: its headline always, the rest on hover or focus. `worth +1.5: a question
   answered +1.0 · answers: Its work done` means the page scores 1.5 worse (in the solver's demerits, lower is better)

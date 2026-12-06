@@ -45,7 +45,7 @@ def main() -> None:
             pg.goto(url, wait_until="networkidle")
             pg.wait_for_selector(".dash-solved", timeout=60000)
             if not a.plain:
-                pg.wait_for_selector(".explain-note", timeout=60000)
+                pg.wait_for_selector(".xo-box, .explain-note", timeout=60000)
             pg.wait_for_timeout(1500)
             pg.set_viewport_size({"width": a.width, "height": min(int(pg.evaluate(TALL)) + 40, 8000)})
             pg.wait_for_timeout(1000)
