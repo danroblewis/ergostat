@@ -215,9 +215,24 @@ function bareMode(): boolean {
 const setNamesOf = (variables?: Variables | null): string[] =>
   Object.entries(variables || {}).filter(([, v]) => !v || (v as { values?: unknown }).values === "none" || (v as { values?: unknown }).values == null).map(([n]) => n);
 
-/** The panels as an unordered set of queries and components: each query without the steps that read a name a panel
- *  sets, no gesture that sets one, no height written for a spans panel (a size, which the solver chooses). */
+/** The panels as an unordered set of queries and components, their YAML's narrowings kept: a name a panel's gesture
+ *  sets and other panels read is the author's, a preference the solver keeps (its writer before its readers, `fixed`)
+ *  and adds its own filters beside, never over. (The prototype took those steps out for the solver to choose again;
+ *  where it chose none, the panel asked another question: the goal page's "Its events" listed every event, "Its log"
+ *  failed.) No height written for a spans panel: a size, which the solver chooses. */
 function baseOf(panels: PanelDef[], variables?: Variables | null): { panels: PanelDef[]; variables: Variables } {
+  return {
+    panels: panels.map((d) => {
+      if (isRow(d) || d.panel !== "spans" || !d.draw || !("height" in d.draw)) return d;
+      const { height: _h, ...rest } = d.draw as Record<string, unknown>;
+      return { ...d, draw: rest };
+    }),
+    variables: { ...(variables || {}) },
+  };
+}
+
+/** The prototype's way (kept for comparison, unused): each query without the steps that read a name a panel sets. */
+export function strippedOf(panels: PanelDef[], variables?: Variables | null): { panels: PanelDef[]; variables: Variables } {
   const names = setNamesOf(variables);
   const reads = (t: string) => names.some((n) => new RegExp(`\\$${n}\\b`).test(t));
   const out = panels.map((d) => {
@@ -351,7 +366,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.10";
+const LAYOUT_VERSION = "solver-v2.11";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -463,6 +478,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
     const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
     const fixed = writtenOf(base.panels, 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
+    // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
+    const yamlRead = new Set(fixed.flatMap((f) => f.readers));
+    for (const f of facts) if (yamlRead.has(f.id)) f.accepts = [];
     const page: Page = { panels: facts, width: band.width, fold, last, fixed };
     const t0 = performance.now();
     const layout = solve(page, { budget: 0 });
