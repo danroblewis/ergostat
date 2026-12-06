@@ -25,8 +25,8 @@ import world as W  # noqa: E402
 from worksim import ai  # noqa: E402  (world.py put the engine on the path)
 
 TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
-ALLOWED = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", "Bash(gh:*)", "Bash(ruff:*)", "Bash(ls:*)",
-           "Bash(sh ../accept.sh:*)"]
+ALLOWED = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", "Bash(gh:*)", "Bash(ruff:*)", "Bash(pytest:*)",
+           "Bash(sh ../accept.sh:*)"] + ai.READ_ONLY
 
 
 def opt(name, default):
@@ -42,6 +42,9 @@ class Driver:
         shim = self.arm_dir / "bin" / "gh"
         shim.write_text(f"#!/bin/sh\nexec python3 -I {HERE / 'gh_shim.py'} \"$@\"\n")
         shim.chmod(0o755)
+        pt = self.arm_dir / "bin" / "pytest"         # the repository's tests, in the container, on the working tree
+        pt.write_text(f"#!/bin/sh\nexec python3 -I {HERE / 'pytest_shim.py'} \"$@\"\n")
+        pt.chmod(0o755)
         sc_dir = HERE / "scenarios" / W.World(root).sc["id"]
         if arm == "cascade":                     # the owner's setpoint, beside the clone (accept.sh runs as ../accept.sh)
             shutil.copy(sc_dir / "accept.sh", self.root / "accept.sh")
@@ -50,9 +53,9 @@ class Driver:
         self.sid = None
 
     def settings(self):
-        s = {"sandbox": {"enabled": False},
+        s = {"sandbox": ai.sandbox(["git", "gh", "pytest"]),
              "permissions": {"deny": ai.deny([str(self.root / p) for p in ("oracle", "github", "truth", "arm", ".ct")]
-                                             + [str(HERE.parent.parent)])}}
+                                             + [str(HERE.parent.parent)]) + ai.NO_HOST_TESTS}}
         if self.arm == "cascade":
             s["hooks"] = {"Stop": [{"hooks": [{"type": "command", "timeout": 120,
                                                "command": f"python3 -I {HERE / 'pr_stophook.py'}"}]}]}

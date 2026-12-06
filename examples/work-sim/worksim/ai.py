@@ -38,7 +38,10 @@ def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], set
            "session_id": out.get("session_id"), "cost": float(out.get("total_cost_usd") or 0.0),
            "turns": out.get("num_turns"), "is_error": bool(out.get("is_error")),
            "terminal": out.get("terminal_reason") or out.get("subtype"),
-           "denials": len(out.get("permission_denials") or []), "result": (out.get("result") or "")[-1200:]}
+           "denials": len(out.get("permission_denials") or []), "result": (out.get("result") or "")[-1200:],
+           # (what was refused, from the CLI's own output: the tool and its command, cut short; never a transcript)
+           "denied": [{"tool": d.get("tool_name"), "input": json.dumps(d.get("tool_input"))[:200]}
+                      for d in (out.get("permission_denials") or [])][:20]}
     os.makedirs(os.path.dirname(os.path.abspath(log)), exist_ok=True)
     with open(log, "a") as f:
         f.write(json.dumps(rec) + "\n")
@@ -49,6 +52,25 @@ def spent(log: str) -> float:
     if not os.path.exists(log):
         return 0.0
     return round(sum(json.loads(x).get("cost") or 0.0 for x in open(log) if x.strip()), 4)
+
+
+# Read-only shell commands any developer lets a session run, for every AI arm alike (M2's first PR runs: two of three
+# plain sessions and one cascade never pushed after `cat` or `cd ... &&` was refused and the model took Bash as off)
+READ_ONLY = ["Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(find:*)", "Bash(wc:*)",
+             "Bash(cd:*)", "Bash(diff:*)", "Bash(sed -n:*)", "Bash(pwd)", "Bash(echo:*)"]
+
+
+def sandbox(excluded: list[str]) -> dict:
+    """Claude Code's own OS sandbox, on, with Bash allowed inside it (no network, writes only under the working
+    folder), as the owner's work setup keeps it on; ``excluded``: the world's own commands (git to the team's remote,
+    the gh and test shims), which run outside it and only as the allow list says. M2's first PR runs, with the sandbox
+    off and Bash narrowed to a list, measured permission refusals, not the PR loop: a session refused once took Bash as
+    off and stopped unpushed (two of three plain sessions, one cascade)."""
+    return {"enabled": True, "autoAllowBashIfSandboxed": True, "excludedCommands": excluded}
+
+
+# the repository's tests never run on the host (the owner, 2026-12-06: in the container only): the `pytest` shim
+NO_HOST_TESTS = ["Bash(python -m pytest:*)", "Bash(python3 -m pytest:*)", "Bash(py.test:*)"]
 
 
 def deny(paths: list[str]) -> list[str]:

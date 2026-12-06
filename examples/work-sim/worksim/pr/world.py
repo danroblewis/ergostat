@@ -320,10 +320,17 @@ def container_tests(root, sha, args, overlay=None, timeout=900):
     t = Path(tempfile.mkdtemp(prefix=f"{sha[:8]}-", dir=root / ".ct"))
     try:
         (t / "tree").mkdir()
-        arch = subprocess.run(["git", "--git-dir", str(root / "origin.git"), "archive", sha, *TREE], capture_output=True)
-        if arch.returncode:
-            return False, "could not export the tree: " + arch.stderr.decode()[-500:]
-        subprocess.run(["tar", "-x", "-C", str(t / "tree")], input=arch.stdout, check=True)
+        if sha == "worktree":                    # the session's own working tree, as it is (its `pytest`)
+            for d in TREE:
+                if (root / "work" / d).exists():
+                    shutil.copytree(root / "work" / d, t / "tree" / d, symlinks=True,
+                                    ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        else:
+            arch = subprocess.run(["git", "--git-dir", str(root / "origin.git"), "archive", sha, *TREE],
+                                  capture_output=True)
+            if arch.returncode:
+                return False, "could not export the tree: " + arch.stderr.decode()[-500:]
+            subprocess.run(["tar", "-x", "-C", str(t / "tree")], input=arch.stdout, check=True)
         subprocess.run(["cp", "-al", venv, str(t / "venv")], check=True)
         for path, text in (overlay or {}).items():
             (t / "tree" / path).parent.mkdir(parents=True, exist_ok=True)

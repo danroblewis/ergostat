@@ -50,14 +50,14 @@ def main(argv):
     os.chmod(shim, 0o755)
     with open(os.path.join(P, "before.json"), "w") as f:
         json.dump(snapshot(W), f)
-    settings = {"sandbox": {"enabled": False},
+    settings = {"sandbox": ai.sandbox(["doctool"]),
                 "permissions": {"deny": ai.deny([os.path.join(os.path.dirname(W), "truth"), os.path.dirname(PKG)])}}
     if hook:
         settings["hooks"] = {"Stop": [{"hooks": [{"type": "command", "timeout": 120,
                                                   "command": f"python3 -I {os.path.join(HERE, 'pkg_stophook.py')}"}]}]}
     env = {"PATH": f"{os.path.join(P, 'bin')}:{os.environ['PATH']}", "SIM_W": W, "SIM_P": P}
     rec = ai.turn(W, PROMPT, log=os.path.join(P, "ai.jsonl"), tools="Read,Write,Edit,Glob,Grep,Bash",
-                  allowed=["Read", "Write", "Edit", "Glob", "Grep", "Bash(doctool:*)", "Bash(ls:*)"],
+                  allowed=["Read", "Write", "Edit", "Glob", "Grep", "Bash(doctool:*)"] + ai.READ_ONLY,
                   settings=settings, budget=budget, env=env, why="day 6: the comments")
     print(json.dumps({k: rec[k] for k in ("secs", "cost", "turns", "is_error", "terminal", "denials")}))
 
