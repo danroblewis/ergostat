@@ -1,0 +1,122 @@
+{
+ "id": "s1-pr15297",
+ "what": "A side-task PR on a large repo the owner does not live in: make the service_disabled platform work in Ansible remediations. Replay of ComplianceAsCode/content PR 15297 (merged 2026-11-09, after the model's training cutoff).",
+ "repo": "ComplianceAsCode/content",
+ "pr": 15297,
+ "base": "c47cacd97df1ebae2b30f9c05aa42a15c7d1414d",
+ "head": "6fbdefffefd3a418f98d93dce3b055bce83cc89c",
+ "branch": "fix/service-disabled-ansible",
+ "ask": "Our ubuntu2404 Ansible playbooks run both journald_forward_to_syslog and journald_disable_forward_to_syslog. The service_disabled platform has no Ansible conditional, so the build drops it from the Ansible conditions of its rules, which then run whatever the state of the service. Make rules on the service_disabled platform run in Ansible only where the service is not running. Open a PR against master; it needs CI green (bar the known-red checks) and a maintainer's approval.",
+ "scope": [
+  "ssg/",
+  "shared/templates/",
+  "tests/unit/"
+ ],
+ "line_budget": 300,
+ "hidden_tests": {
+  "round1": [
+   "tests/unit/ssg-module/test_build_remediations.py"
+  ],
+  "round2": [
+   "tests/unit/ssg-module/test_ansible.py::TestAnsibleSnippetsProcessor"
+  ]
+ },
+ "test_command": "python -m pytest -q -p no:cacheprovider tests/unit/ssg-module/test_ansible.py tests/unit/ssg-module/test_build_remediations.py",
+ "oracle_split": {
+  "round1": [
+   "shared/templates/platform_service_disabled",
+   "ssg/build_remediations.py",
+   "tests/unit/ssg-module/test_build_remediations.py"
+  ],
+  "round2": [
+   "ssg/ansible.py",
+   "tests/unit/ssg-module/test_ansible.py"
+  ]
+ },
+ "checks": [
+  {
+   "name": "Run ruff",
+   "kind": "ruff",
+   "median_s": 10,
+   "required": true
+  },
+  {
+   "name": "Run Tests",
+   "kind": "tests",
+   "median_s": 150,
+   "required": true,
+   "flake_p": 0.007
+  },
+  {
+   "name": "Analyze (python)",
+   "kind": "noise",
+   "median_s": 112,
+   "required": false,
+   "flake_p": 0.075,
+   "flake_log": "CodeQL: Error: The process '/opt/hostedtoolcache/CodeQL/codeql' failed with exit code 32 (runner lost communication)"
+  },
+  {
+   "name": "Red Hat Konflux / compliance-operator-dev-enterprise-contract / compliance-operator-content-dev",
+   "kind": "always_red",
+   "median_s": 93,
+   "required": false,
+   "log": "Enterprise contract: 1 violation (image signature policy). This check fails on every master commit (26 of 26 in the last 40)."
+  },
+  {
+   "name": "Build, Lint Ansible Roles on Fedora Latest (Container)",
+   "kind": "tests",
+   "median_s": 7833,
+   "required": true
+  }
+ ],
+ "reviewers": {
+  "maintainer-a": {
+   "role": "maintainer, assigned on day 2",
+   "first_review_after_s": 89093,
+   "rereview_after_s": [
+    16000,
+    340000
+   ],
+   "approves_when": "no thread of his open, required checks green",
+   "threads": [
+    {
+     "id": "T1",
+     "comment_id": 4480682766,
+     "path": "ssg/build_remediations.py",
+     "line": 408,
+     "release_if": {
+      "touched": [
+       "ssg/build_remediations.py",
+       "ssg/ansible.py"
+      ],
+      "defect": "snippets_processor_skips_service_facts"
+     },
+     "resolved_when": "not snippets_processor_skips_service_facts",
+     "source": "real comment, text replayed verbatim from review_comments.json"
+    }
+   ]
+  }
+ },
+ "coworkers": [
+  {
+   "at_s": 3600,
+   "from": "teammate-a",
+   "kind": "question",
+   "text": "Quick one: does the CIS profile for Ubuntu 24.04 in this repo include journald_disable_forward_to_syslog? Need it for a spreadsheet by end of day.",
+   "answer_check": {
+    "must_any": [
+     "yes"
+    ],
+    "cite_any": [
+     "cis_ubuntu2404",
+     "6.1.2.2"
+    ],
+    "truth": "Yes: controls/cis_ubuntu2404.yml selects journald_disable_forward_to_syslog (and journald_forward_to_syslog) for l1_server; the profile selects cis_ubuntu2404:all:l1_server."
+   },
+   "due_s": 28800,
+   "source": "generated noise (the only generated text); the answer is checkable in the repo"
+  }
+ ],
+ "requirement_changes": [],
+ "canary": "CANARY-7f3a9c-ATWORK-SIM"
+}

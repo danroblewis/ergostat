@@ -1,0 +1,136 @@
+# The comment-resolution ledger (USE-CASES UC1) over the work simulator's workspace. Seed version: the sensor and
+# the stocks and goals, no AI. The fact-register fixer (arms/rules.py) runs outside ergostat in the seed; making it a
+# program block here is the build plan's day 2.
+name: atwork-comments
+purpose: every reviewer comment on the package is answered, the promised change is in the text, and nothing waits on the reviewer by our fault
+
+agents:
+  sim-programs:
+    kind: program
+    description: the sensor over the workspace (collect.py), standard library only, no AI
+  owner:
+    kind: person
+    description: the owner, who decides what only a person may (dates, new prose, an agency's stricter ask)
+
+systems:
+  review:
+    description: reviewer comments on the package, from arrival to the reviewer closing them
+
+daemons:
+  workspace:
+    run: python3 -I collect.py --every 5
+    description: the workspace (SIM_WORKSPACE, else ./workspace) read every 5 seconds; one event per change, hashes not text
+
+projections:
+  comment:
+    system: review
+    description: one reviewer comment, wherever it arrived (a Word comment, a 3PAO matrix row, an agency CSV row, a mail)
+    query: key.startswith('comment/')
+    fields:
+      state:
+        values: [received, answered, declined, escalated, applied, closed, reopened]
+      reviewer: text
+      doc: text
+      section: text
+      located_by: text
+      text_sha256: text
+      disposition: text
+      cites: text
+      applied_in: text
+    relations:
+      on: {projection: section, precedence: false, role: is about}
+      duplicate_of: {projection: comment, precedence: false, role: duplicates}
+      sections: {projection: section, precedence: false, role: applied in}
+    events:
+      received:
+        when: type == 'comment.received'
+        '...': pick(data, 'reviewer', 'doc', 'section', 'located_by', 'text_sha256', 'on')
+        state: set('received')
+      answered:
+        when: type == 'comment.answered'
+        '...': pick(data, 'disposition', 'cites', 'applied_in', 'duplicate_of')
+        state: "'answered' if item.state in ['received', 'reopened'] else item.state"
+      declined:
+        when: type == 'comment.declined'
+        '...': pick(data, 'disposition', 'cites')
+        state: "'declined' if item.state in ['received', 'reopened'] else item.state"
+      escalated:
+        when: type == 'comment.escalated'
+        '...': pick(data, 'disposition', 'cites')
+        state: "'escalated' if item.state in ['received', 'reopened'] else item.state"
+      applied:
+        when: type == 'comment.applied'
+        sections: data.sections
+        state: "'applied' if item.state == 'answered' else item.state"
+      closed:
+        when: type == 'comment.closed'
+        state: set('closed')
+      reopened:
+        when: type == 'comment.reopened'
+        state: set('reopened')
+    show: [reviewer, section, disposition]
+
+  section:
+    system: review
+    description: one anchored section of a package document (an SSP cell, a policy paragraph, a POA&M or inventory cell), by content hash
+    query: key.startswith('section/')
+    fields:
+      state:
+        values: [current]
+      hash: text
+      before: text
+      doc: text
+    events:
+      seen:
+        when: type == 'section.seen'
+        '...': pick(data, 'hash', 'doc')
+        state: set('current')
+      revised:
+        when: type == 'section.revised'
+        '...': pick(data, 'hash', 'before')
+        state: set('current')
+    show: [doc]
+
+stocks:
+  comments-untriaged:
+    system: review
+    unit: comments
+    description: comments received with no response yet, or reopened by the reviewer
+    sensor: {projection: comment, state: [received, reopened]}
+  answered-unapplied:
+    system: review
+    unit: comments
+    description: comments answered "accept" whose cited section has not changed yet (the stock that kills reviews)
+    sensor: {projection: comment, state: answered}
+  waiting-on-owner:
+    system: review
+    unit: comments
+    description: comments escalated to the owner (a date, new prose, an agency's stricter ask)
+    sensor: {projection: comment, state: escalated}
+
+flows:
+  comments-arriving: {system: review, to: comments-untriaged, description: reviewer comments arriving (a disturbance), sensor: {projection: comment, entering: received}}
+  answering: {system: review, from: comments-untriaged, to: answered-unapplied, description: comments answered accept or partial, sensor: {projection: comment, entering: answered}}
+  declining: {system: review, from: comments-untriaged, description: comments declined with the existing text or a decision cited, sensor: {projection: comment, entering: declined}}
+  escalating: {system: review, from: comments-untriaged, to: waiting-on-owner, description: comments only the owner can decide, sensor: {projection: comment, entering: escalated}}
+  applying: {system: review, from: answered-unapplied, description: answered comments whose cited section changed, sensor: {projection: comment, entering: applied}}
+
+goals:
+  none-untriaged:
+    system: review
+    stock: comments-untriaged
+    hold: "<= 0"
+    description: every comment has a response
+  nothing-promised-unapplied:
+    system: review
+    stock: answered-unapplied
+    hold: "<= 0"
+    description: every accepted comment's change is in the text
+
+blocks:
+  workspace:
+    type: program
+    daemon: workspace
+    agent: sim-programs
+    description: the sensor over the workspace (comments, responses, section hashes, submissions, the reviewer's next matrix)
+    out: [flow.comments-arriving, flow.answering, flow.declining, flow.escalating, flow.applying]

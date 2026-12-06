@@ -1,0 +1,284 @@
+{
+ "what": "structure of the public FedRAMP Rev5 templates (Appendix A Moderate, POA&M, Appendix M IIW) for the simulator's controls: labels, titles and FedRAMP Assignment values only",
+ "appa": {
+  "AC-2": {
+   "title": "AC-2 Account Management (L)(M)(H)",
+   "statement": [
+    "(The AC-2 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "twenty-four (24) hours",
+    "eight (8) hours",
+    "eight (8) hours",
+    "quarterly for privileged access, annually for non-privileged access"
+   ],
+   "params": [
+    "Parameter AC-2(c)",
+    "Parameter AC-2(d)(3)",
+    "Parameter AC-2(e)",
+    "Parameter AC-2(f)",
+    "Parameter AC-2(h)",
+    "Parameter AC-2(h)(1)",
+    "Parameter AC-2(h)(2)",
+    "Parameter AC-2(h)(3)",
+    "Parameter AC-2(i)(3)",
+    "Parameter AC-2(j)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c",
+    "Part d",
+    "Part e",
+    "Part f",
+    "Part g",
+    "Part h",
+    "Part i",
+    "Part j",
+    "Part k",
+    "Part l"
+   ]
+  },
+  "AC-2(3)": {
+   "title": "AC-2(3) Disable Accounts (M)(H)",
+   "statement": [
+    "(The AC-2(3) control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "twenty-four (24) hours for user accounts",
+    "ninety (90) days (See additional requirements and guidance.)"
+   ],
+   "params": [
+    "Parameter AC-2(3)",
+    "Parameter AC-2(3)(d)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c",
+    "Part d"
+   ]
+  },
+  "AC-7": {
+   "title": "AC-7 Unsuccessful Logon Attempts (L)(M)(H)",
+   "statement": [
+    "(The AC-7 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [],
+   "params": [
+    "Parameter AC-7(a)-1",
+    "Parameter AC-7(a)-2",
+    "Parameter AC-7(b)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b"
+   ]
+  },
+  "AC-11": {
+   "title": "AC-11 Device Lock (M)(H)",
+   "statement": [
+    "(The AC-11 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "fifteen (15) minutes of inactivity; requiring the user to initiate a device lock before leaving the system unattended"
+   ],
+   "params": [
+    "Parameter AC-11(a)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b"
+   ]
+  },
+  "AU-6": {
+   "title": "AU-6 Audit Record Review, Analysis, and Reporting (L)(M)(H)",
+   "statement": [
+    "(The AU-6 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "at least weekly"
+   ],
+   "params": [
+    "Parameter AU-6(a)-1",
+    "Parameter AU-6(a)-2",
+    "Parameter AU-6(b)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c"
+   ]
+  },
+  "AU-11": {
+   "title": "AU-11 Audit Record Retention (L)(M)(H)",
+   "statement": [
+    "(The AU-11 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "a time period in compliance with M-21-31"
+   ],
+   "params": [
+    "Parameter AU-11"
+   ],
+   "parts": [
+    "Part"
+   ]
+  },
+  "RA-5": {
+   "title": "RA-5 Vulnerability Monitoring and Scanning (L)(M)(H)",
+   "statement": [
+    "(The RA-5 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "monthly operating system/infrastructure; monthly web applications (including APIs) and databases",
+    "high-risk vulnerabilities mitigated within thirty (30) days from date of discovery; moderate-risk vulnerabilities mitigated within ninety (90) days from date of discovery; low risk vulnerabilities mitigated within one hundred and eighty (180) days from date of discovery"
+   ],
+   "params": [
+    "Parameter RA-5(a)",
+    "Parameter RA-5(d)",
+    "Parameter RA-5(e)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c",
+    "Part d",
+    "Part e",
+    "Part f"
+   ]
+  },
+  "SI-2": {
+   "title": "SI-2 Flaw Remediation (L)(M)(H)",
+   "statement": [
+    "(The SI-2 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "within thirty (30) days of release of updates"
+   ],
+   "params": [
+    "Parameter SI-2(c)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c",
+    "Part d"
+   ]
+  },
+  "SC-10": {
+   "title": "SC-10 Network Disconnect (M)(H)",
+   "statement": [
+    "(The SC-10 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "no longer than ten (10) minutes for privileged sessions and no longer than fifteen (15) minutes for user sessions"
+   ],
+   "params": [
+    "Parameter SC-10"
+   ],
+   "parts": [
+    "Part"
+   ]
+  },
+  "PS-4": {
+   "title": "PS-4 Personnel Termination (L)(M)(H)",
+   "statement": [
+    "(The PS-4 control statement is read from the public template, fetched by fetch_sources.sh; not committed.)"
+   ],
+   "assignments": [
+    "four (4) hours"
+   ],
+   "params": [
+    "Parameter PS-4(a)",
+    "Parameter PS-4(c)"
+   ],
+   "parts": [
+    "Part a",
+    "Part b",
+    "Part c",
+    "Part d",
+    "Part e"
+   ]
+  }
+ },
+ "poam_cols": [
+  "",
+  "POAM ID",
+  "Controls",
+  "Weakness Name",
+  "Weakness Description",
+  "Weakness Detector Source",
+  "Weakness Source Identifier",
+  "Asset Identifier",
+  "Point of Contact",
+  "Resources Required",
+  "Remediation Plan",
+  "Original Detection Date",
+  "Scheduled Completion Date",
+  "Status Date",
+  "Vendor Dependency",
+  "Last Vendor Check-in Date",
+  "Vendor Dependent Product Name",
+  "Original Risk Rating",
+  "Adjusted Risk Rating",
+  "Risk Adjustment",
+  "False Positive",
+  "Operational Requirement",
+  "Deviation Rationale",
+  "Supporting Documents",
+  "Comments",
+  "Binding Operational Directive 22-01 tracking",
+  "Binding Operational Directive 22-01 Due Date",
+  "CVE",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  ""
+ ],
+ "iiw_cols": [
+  "",
+  "UNIQUE ASSET IDENTIFIER",
+  "IPv4 or IPv6 Address",
+  "Virtual",
+  "Public",
+  "DNS Name or URL",
+  "NetBIOS Name",
+  "MAC Address",
+  "Authenticated Scan",
+  "Baseline Configuration Name",
+  "OS Name and Version",
+  "Location",
+  "Asset Type",
+  "Hardware Make/Model",
+  "In Latest Scan",
+  "Software/ Database Vendor",
+  "Software/ Database Name & Version",
+  "Patch Level",
+  "Diagram Label",
+  "Comments",
+  "Serial #/Asset Tag#",
+  "VLAN/ Network ID",
+  "System Administrator/ Owner",
+  "Application Administrator/ Owner",
+  "Function",
+  "End-of-Life",
+  ""
+ ]
+}

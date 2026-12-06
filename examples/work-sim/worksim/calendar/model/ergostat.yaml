@@ -1,0 +1,121 @@
+# The whole-job simulator, scenario W1 ("the review week"): the person + ergostat arm, AI off.
+# The world (reviewers' comments, coworkers' requests, a meeting's minutes, the round's due date) arrives as a replayed
+# recording (`ergostat run --replay world/recording.jsonl`); the record holds references and hashes, never the texts,
+# which stay in world/inbox. Programs triage comments and read the meeting; `person` stands in for the owner, a
+# capacity model (FAKE: minutes per thing are knobs). The calendar is compressed 60x: a working hour is a simulated
+# minute, so the person's `every: 1m` is an hour of his day. score.py grades the record against world/oracle afterwards.
+name: atwork-w1
+
+agents:
+  world:
+    kind: program
+    description: "the reviewers, the coworkers and the calendar, replayed (public history; scripted coworkers)"
+  bm25:
+    kind: program
+    description: "BM25 over the document set's sections, and a reader of minutes: no AI"
+  owner-standin:
+    kind: program
+    description: "a capacity model standing in for the person: so many minutes an hour, a cost per thing (fake)"
+
+projections:
+  comment:
+    description: a reviewer's comment on the document set (a reference to its text and its hash)
+    query: key.startswith('comment/')
+    finished: [dispositioned]
+    fields:
+      state: {values: [received, triaged, decided, dispositioned]}
+      ref: text
+      sha256: text
+      reviewer: text
+      sections: list of text
+      outcome: {values: [changed, no-change]}
+      section: text
+      received_at: number
+    events:
+      received:      {when: type == 'comment.received', '...': data, received_at: time, state: set('received')}
+      replied:       {when: type == 'comment.replied'}
+      triaged:       {when: type == 'comment.triaged', '...': data, state: set('triaged')}
+      decided:       {when: type == 'comment.decided', '...': data, state: set('decided')}
+      dispositioned: {when: type == 'comment.dispositioned', '...': data, state: set('dispositioned')}
+  request:
+    description: a coworker's ad-hoc request (a reference to its text)
+    query: key.startswith('request/')
+    finished: [answered]
+    fields:
+      state: {values: [received, answered]}
+      ref: text
+      kind: {values: [status, where, review]}
+      from: text
+      received_at: number
+    events:
+      received: {when: type == 'request.received', '...': data, received_at: time, state: set('received')}
+      answered: {when: type == 'request.answered', '...': data, state: set('answered')}
+  meeting:
+    description: a meeting held; its minutes are a reference
+    query: key.startswith('meeting/')
+    fields:
+      state: {values: [held]}
+      ref: text
+      title: text
+    events:
+      held: {when: type == 'meeting.held', '...': data, state: set('held')}
+
+stocks:
+  comments-open:
+    unit: comments
+    description: comments received and not yet dispositioned
+    sensor: {projection: comment, state: [received, triaged, decided], every: 1m}
+  requests-open:
+    unit: requests
+    description: coworkers' requests not yet answered
+    sensor: {projection: request, state: [received], every: 1m}
+
+flows:
+  comments-received:
+    to: comments-open
+    description: "a disturbance: reviewers' comments, which no valve of ours controls"
+    sensor: {projection: comment, entering: received}
+  dispositions:
+    from: comments-open
+    description: the person's dispositions
+    sensor: {projection: comment, entering: dispositioned}
+  requests-received:
+    to: requests-open
+    description: "a disturbance: coworkers' requests"
+    sensor: {projection: request, entering: received}
+  answers:
+    from: requests-open
+    description: the person's answers
+    sensor: {projection: request, entering: answered}
+
+goals:
+  comments-kept-down:
+    stock: comments-open
+    hold: "<= 10"
+    description: at most ten comments open (a step setpoint; the design wants a ramp to the due date)
+  requests-answered:
+    stock: requests-open
+    hold: "<= 2"
+    description: coworkers are not kept waiting
+
+blocks:
+  triage:
+    type: program
+    agent: bm25
+    description: links each arriving comment to its likely sections (references only)
+    run: python3 arm/triage.py
+    on: {event: comment.received, emits: [comment.triaged], max-age: 1000d}
+  minutes:
+    type: program
+    agent: bm25
+    description: reads the meeting's conclusion on each comment it discussed
+    run: python3 arm/minutes.py
+    on: {event: meeting.held, emits: [comment.decided], max-age: 1000d}
+  person:
+    type: program
+    agent: owner-standin
+    description: "the person, a capacity model (fake): answers requests, dispositions comments"
+    run: python3 arm/person.py
+    every: 1m
+    out: [flow.dispositions, flow.answers]
+    affects: goal.comments-kept-down
