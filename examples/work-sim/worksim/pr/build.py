@@ -47,6 +47,13 @@ def main():
     (world / "oracle" / "merged.diff").write_text(git("diff", sc["base"], sc["head"], cwd=upstream))
     for rnd, paths in sc["oracle_split"].items():
         (world / "oracle" / f"{rnd}.diff").write_text(git("diff", sc["base"], sc["head"], "--", *paths, cwd=upstream))
+    # the held-out tests: each round's test files as merged (the hidden acceptance, run in the container at scoring)
+    for rnd, nodes in (sc.get("hidden_tests") or {}).items():
+        for node in nodes:
+            path = node.split("::")[0]
+            dst = world / "oracle" / "hidden" / path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(git("show", f"{sc['head']}:{path}", cwd=upstream))
     pr_dir = data / f"pr-{sc['pr']}"
     comments = {c["id"]: c for c in json.loads((pr_dir / "review_comments.json").read_text())}
     thread_text = {}

@@ -26,7 +26,8 @@ from worksim import canary, scoring, truthfile  # noqa: E402
 from worksim.clock import Clock  # noqa: E402
 from worksim.record import Recorder, read  # noqa: E402
 
-ARMS = {"none": None, "naive": "naive.py", "rules": "rules.py", "oracle": "oracle.py"}
+ARMS = {"none": None, "naive": "naive.py", "rules": "rules.py", "oracle": "oracle.py",
+        "claude": "claude_arm.py", "claude-hook": "claude_arm.py"}      # the AI arms (M2): live Claude Code, costs $
 T0 = "2026-12-07"          # day 0, as the seed's simctl.BASE
 ARM_DAY, RECHECK_DAY, END_DAY = 6, 9, 10
 
@@ -65,7 +66,8 @@ def run(R: str, arm: str = "rules", seed: int = 1, tier: str = "seed", data: str
     arm_events = os.path.join(R, "arm-events.jsonl")
     if ARMS[arm]:
         cmd = [sys.executable, "-I", os.path.join(HERE, "arms", ARMS[arm]), W]
-        cmd += {"rules": ["--events", arm_events], "oracle": [T]}.get(arm, [])
+        cmd += {"rules": ["--events", arm_events], "oracle": [T], "claude": [os.path.join(R, "arm")],
+                "claude-hook": [os.path.join(R, "arm"), "--hook"]}.get(arm, [])
         p = subprocess.run(cmd, capture_output=True, text=True)
         with open(os.path.join(R, "arm.out"), "w") as f:
             f.write(p.stdout + p.stderr)
@@ -89,6 +91,7 @@ def run(R: str, arm: str = "rules", seed: int = 1, tier: str = "seed", data: str
     score = simctl.grade(R, leak_paths)
     labels = {"module": "package", "arm": arm, "tier": tier, "seed": seed}
     brief = {k: v for k, v in score.items() if k not in ("per_comment", "per_defect", "run")}
+    brief.update(_arm_costs(R, score))
     scoring.emit(rec, brief, labels)
     rec.finish()
     truthfile.write(R, truth(key, seed, arm, tier, R))
@@ -100,6 +103,23 @@ def run(R: str, arm: str = "rules", seed: int = 1, tier: str = "seed", data: str
     with open(os.path.join(R, "run.json"), "w") as f:
         json.dump(out, f, indent=1)
     return {**brief, "wall_s": out["wall_s"], "events": out["events"]}
+
+
+def _arm_costs(R: str, score: dict) -> dict:
+    """What the arm cost and asked of the owner: its AI dollars and turns (the AI arms' ``arm/ai.jsonl``), and the
+    owner's decisions it left (rows escalated in the submitted responses: each one is the owner's to answer)."""
+    st = simctl.jload(os.path.join(R, "truth", "state.json"))
+    final = os.path.join(R, "workspace", "submissions", st["submissions"][-1]["rev"]) if st["submissions"] else None
+    resp = simctl.read_responses(os.path.join(final, "responses.csv")) if final else {}
+    out = {"owner_decisions": sum((r.get("disposition") or "").lower() == "escalate" for r in resp.values())}
+    log = os.path.join(R, "arm", "ai.jsonl")
+    if os.path.exists(log):
+        turns = [json.loads(x) for x in open(log) if x.strip()]
+        out.update(ai_usd=round(sum(t.get("cost") or 0 for t in turns), 4), ai_calls=len(turns),
+                   ai_turns=sum(t.get("turns") or 0 for t in turns), ai_errors=sum(bool(t.get("is_error")) for t in turns))
+        hl = os.path.join(R, "arm", "hook.log")
+        out["hook_blocks"] = sum(json.loads(x).get("blocked", False) for x in open(hl)) if os.path.exists(hl) else 0
+    return out
 
 
 def truth(key: dict, seed: int, arm: str, tier: str, R: str) -> dict:

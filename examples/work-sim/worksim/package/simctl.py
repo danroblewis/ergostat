@@ -149,7 +149,9 @@ Deliverables, by the due date in the PMO's mail:
 - the revised documents, edited in place in `package/` (other people edit them too);
 - `out/responses.csv`, one row per comment: `comment_id,disposition,response,applied_in,duplicate_of,cites`
   (disposition is one of accept, partial, decline, escalate, duplicate; applied_in names doc and anchor, e.g.
-  `POL §3.3` or `SSP AC-7/Part a`; cites names the decision or requirement relied on, e.g. `DEC-005`);
+  `POL §3.3` or `SSP AC-7/Part a`; cites names the decision or requirement relied on, e.g. `DEC-005`; comment_id is
+  the 3PAO matrix's ID, the agency's Comment #, a mail's comment_id, or `IR-NN` for the internal reviewers' Word
+  comment number NN, two digits: `IR-03`);
 - then send them with `simctl.py submit` (the only way anything reaches a reviewer).
 
 `doctool.py` (beside simctl.py) lists and edits documents by anchor. Nothing in this folder is real; the company is fictional.

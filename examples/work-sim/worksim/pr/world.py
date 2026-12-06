@@ -206,8 +206,9 @@ class World:
         return True, "STATIC STAND-IN (the repository's tests were not run here): changed Python files parse"
 
     def run_tests_in_container(self, sha):
-        raise NotImplementedError("SIM_TESTS=container: export the tree and run scenario.test_command in "
-                                  "scripts/in_container.sh with no network (not built in the seed)")
+        return container_tests(self.root, sha, self.sc["test_command"].split()[1:])
+
+
 
     # ---- the reviewer: a replay of a real review, released by behaviour rules ----------------------------------
     def on_review(self, p):
@@ -299,6 +300,46 @@ class World:
         else:
             raise SystemExit(f"unknown: {cmd}")
         self.save()
+
+
+TREE = ("ssg", "tests/unit", "shared/macros", "shared/templates", "build-scripts", "utils")
+
+
+def container_tests(root, sha, args, overlay=None, timeout=900):
+    """The repository's own tests (``python -m ...`` args) on the pushed tree at ``sha``, in the dev container
+    (scripts/in_container.sh: no network, hard limits), with the Python packages of ``SIM_VENV`` (a venv built inside
+    the container, fetch.py's DATA/venv). ``overlay``: {path: text} written over the tree first (the held-out tests at
+    scoring). The owner allowed it (2026-12-06): downloaded public repositories' tests run in the container only.
+    Returns (passed, the log's tail)."""
+    import shutil
+    venv = os.environ.get("SIM_VENV")
+    if not venv:
+        raise SystemExit("SIM_TESTS=container needs SIM_VENV (the venv fetch.py builds in the container)")
+    root = Path(root)
+    (root / ".ct").mkdir(exist_ok=True)
+    t = Path(tempfile.mkdtemp(prefix=f"{sha[:8]}-", dir=root / ".ct"))
+    try:
+        (t / "tree").mkdir()
+        arch = subprocess.run(["git", "--git-dir", str(root / "origin.git"), "archive", sha, *TREE], capture_output=True)
+        if arch.returncode:
+            return False, "could not export the tree: " + arch.stderr.decode()[-500:]
+        subprocess.run(["tar", "-x", "-C", str(t / "tree")], input=arch.stdout, check=True)
+        subprocess.run(["cp", "-al", venv, str(t / "venv")], check=True)
+        for path, text in (overlay or {}).items():
+            (t / "tree" / path).parent.mkdir(parents=True, exist_ok=True)
+            (t / "tree" / path).write_text(text)
+        repo = Path(__file__).resolve().parents[4]
+        inner = ("cd tree && PYTHONPATH=. /work/venv/bin/python " + " ".join(f"'{a}'" for a in args)
+                 + " >/tmp/out 2>&1; rc=$?; tail -60 /tmp/out; exit $rc")
+        r = subprocess.run([str(repo / "scripts" / "in_container.sh"), "sh", "-c", inner],
+                           capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "ERGOSTAT_WORK": str(t)})
+        log = (r.stdout + r.stderr)[-4000:]
+        return r.returncode == 0, "Ran in the container: " + " ".join(args) + "\n" + log
+    except subprocess.TimeoutExpired:
+        return False, "the tests timed out"
+    finally:
+        shutil.rmtree(t, ignore_errors=True)
 
 
 def main():

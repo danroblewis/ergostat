@@ -2,11 +2,16 @@
 virtual clock, score it (score.json and score.* events), write truth.json and run.json (with the wall time).
 
     python3 -I run.py RUN --arm null|oneshot|hook|cascade|flakefix --data DATA/cac-content [--flake-scale 13]
-            [--scenario scenarios/s1-pr15297/scenario.json] [--step-s 120] [--horizon-h 200]
+            [--scenario scenarios/s1-pr15297/scenario.json] [--step-s 120] [--horizon-h 200] [--seed 1]
+            [--tests container]
+    python3 -I run.py RUN --arm claude|claude-cascade --data DATA/cac-content --tests container --seed N
+                                   # the AI arms (M2, ai_drive.py): live Claude Code, costs dollars
 
-DATA is fetch.py's folder with the repository's blobless clone in DATA/upstream (README.md beside this module). The
-repository's own tests are never run (the owner has not decided that): "Run Tests" is a static stand-in, as in the
-seed, and says so in its log.
+DATA is fetch.py's folder with the repository's blobless clone in DATA/upstream (README.md beside this module).
+``--tests container`` runs the repository's own tests in the dev container (the owner allowed it, 2026-12-06): CI's
+"Run Tests" on every push, and the merged PR's tests over the final tree as the hidden acceptance, with DATA/venv (a
+venv built inside the container) for their packages. Without it "Run Tests" is the seed's static stand-in, and says
+so in its log.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from worksim.canary import positive_control  # noqa: E402
 from worksim.record import read  # noqa: E402
 
 ARMS = ("null", "oneshot", "hook", "cascade", "flakefix")
+AI_ARMS = {"claude": "claude", "claude-cascade": "cascade"}      # ai_drive.py's arms: live Claude Code
 
 
 def py(*a, env=None):
@@ -33,29 +39,55 @@ def py(*a, env=None):
     return p.stdout
 
 
-def run(R, arm, data, scenario, step_s=120, horizon_h=200, flake_scale=None):
-    if arm not in ARMS:
-        raise SystemExit(f"arm {arm}: one of {', '.join(ARMS)}")
+def run(R, arm, data, scenario, step_s=120, horizon_h=200, flake_scale=None, seed=1, tests=None):
+    if arm not in ARMS and arm not in AI_ARMS:
+        raise SystemExit(f"arm {arm}: one of {', '.join(ARMS + tuple(AI_ARMS))}")
     t0 = time.perf_counter()
     R = os.path.abspath(R)
     env = dict(os.environ)
     if flake_scale:
         env["SIM_FLAKE_SCALE"] = str(flake_scale)
-    env.pop("SIM_TESTS", None)        # never the repository's tests
+    env.pop("SIM_TESTS", None)
+    if tests == "container":          # the repository's tests, in the container only
+        env.update(SIM_TESTS="container", SIM_VENV=os.path.join(os.path.abspath(data), "venv"))
     py(os.path.join(HERE, "build.py"), scenario, os.path.join(data, "upstream"), data, R)
     w = W.World(R)
-    w.st["arm"] = arm
+    w.st["arm"], w.st["seed"] = arm, seed
     w.save()
-    py(os.path.join(HERE, "drive.py"), R, arm, "--step-s", str(step_s), "--horizon-h", str(horizon_h), env=env)
-    score = json.loads(py(os.path.join(HERE, "score.py"), R))
+    if arm in AI_ARMS:
+        py(os.path.join(HERE, "ai_drive.py"), R, AI_ARMS[arm], "--horizon-h", str(horizon_h), env=env)
+    else:
+        py(os.path.join(HERE, "drive.py"), R, arm, "--step-s", str(step_s), "--horizon-h", str(horizon_h), env=env)
+    score = json.loads(py(os.path.join(HERE, "score.py"), R, env=env))
     w = W.World(R)
+    costs = ai_costs(R)
+    if costs:
+        score.update(costs)
+        with open(os.path.join(R, "score.json"), "w") as f:
+            json.dump(score, f, indent=1)
     truthfile.write(R, truth(w, arm))
-    out = {"module": "pr", "arm": arm, "scenario": w.sc["id"], "flake_scale": flake_scale or 1,
+    out = {"module": "pr", "arm": arm, "scenario": w.sc["id"], "flake_scale": flake_scale or 1, "seed": seed,
+           "tests": tests or "static",
            "wall_s": round(time.perf_counter() - t0, 1), "events": len(read(os.path.join(R, "recording.jsonl"))),
            "positive_control": positive_control(os.path.join(R, ".scratch"))}
     with open(os.path.join(R, "run.json"), "w") as f:
         json.dump(out, f, indent=1)
-    return {**score, "wall_s": out["wall_s"], "events": out["events"]}
+    return {**score, **costs, "wall_s": out["wall_s"], "events": out["events"]}
+
+
+def ai_costs(R):
+    """An AI arm's dollars, calls and turns (ai_drive.py's arm/ai.jsonl), its Stop hook's blocks, and whether the
+    watcher escalated to the owner (ESCALATE.md): the owner's decisions it asked for."""
+    log = os.path.join(R, "arm", "ai.jsonl")
+    if not os.path.exists(log):
+        return {}
+    turns = [json.loads(x) for x in open(log) if x.strip()]
+    hl = os.path.join(R, "arm", "hook.log")
+    return {"ai_usd": round(sum(t.get("cost") or 0 for t in turns), 4), "ai_calls": len(turns),
+            "ai_turns": sum(t.get("turns") or 0 for t in turns), "ai_errors": sum(bool(t.get("is_error")) for t in turns),
+            "ai_denials": sum(t.get("denials") or 0 for t in turns),
+            "hook_blocks": sum(json.loads(x).get("blocked", False) for x in open(hl)) if os.path.exists(hl) else 0,
+            "owner_decisions": int(os.path.exists(os.path.join(R, "ESCALATE.md")))}
 
 
 def truth(w, arm):
@@ -98,6 +130,7 @@ def truth(w, arm):
             "session": {"decides": "session session.resumed", "sensor": "threads-open", "setpoint": 0, "sign": -1,
                         "acts_on": ["flow:queue", "flow:answer"], "every_s": None, "lag_s": None,
                         "law": {"cascade": "resumed by an outer watcher on every change to the PR",
+                                "claude-cascade": "live Claude Code resumed by the watcher on every change to the PR",
                                 "flakefix": "as cascade, and edits a test to silence a noisy check"}.get(
                             arm, "none: the session stops and nothing wakes it (an open loop)")},
         },
@@ -120,5 +153,8 @@ if __name__ == "__main__":
     ap.add_argument("--step-s", type=float, default=120)
     ap.add_argument("--horizon-h", type=float, default=200)
     ap.add_argument("--flake-scale", type=float)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--tests", choices=["static", "container"], default="static")
     a = ap.parse_args()
-    print(json.dumps(run(a.run, a.arm, a.data, a.scenario, a.step_s, a.horizon_h, a.flake_scale), indent=1))
+    print(json.dumps(run(a.run, a.arm, a.data, a.scenario, a.step_s, a.horizon_h, a.flake_scale, a.seed,
+                         a.tests if a.tests == "container" else None), indent=1))

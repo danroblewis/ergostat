@@ -7,6 +7,9 @@
   python3 -I bench.py run calendar RUN --arm programs --data DATA --port 18467 [--behind]
   python3 -I bench.py board OUT                    one row a run (score.json, run.json) under OUT
   python3 -I bench.py exit-m1 OUT [--seeds 1-10]   milestone M1's exit test: the rules arm must drop
+  python3 -I bench.py exit-m2 OUT                  M2: the AI arms' 10 seeds (runs OUT/MODULE-ARM-SEED), and the
+                                                   decision point (does hook + watcher close the PR loop?)
+  python3 -I bench.py exit-m3 OUT [--arm ergostat] M3: the ergostat arm against M2's best package arm
 
 Every run folder holds recording.jsonl (ergostat's replay format, references and hashes only), truth.json
 (modelling3-farm's shape), truth/ (the answer key and the world's own log), score.json (also as score.* events at the
@@ -44,6 +47,7 @@ def run_module(module, run, a):
         cmd = [sys.executable, "-I", os.path.join(HERE, "worksim", "pr", "run.py"), run, "--arm", a.arm, "--data", a.data]
         if a.flake_scale:
             cmd += ["--flake-scale", str(a.flake_scale)]
+        cmd += ["--seed", str(a.seed), "--tests", a.tests]
     elif module == "calendar":
         cmd = [sys.executable, "-I", os.path.join(HERE, "worksim", "calendar", "run.py"), run, "--arm", a.arm,
                "--data", a.data, "--port", str(a.port)] + (["--behind"] if a.behind else [])
@@ -118,6 +122,104 @@ def exit_m1(out: str, seed_list: list[int], data: str | None) -> dict:
     return summary
 
 
+# ---- M2 and M3: the AI arms (pre-registered 2026-12-06, before any of the 10-seed runs; one package run with the
+#      hook, seed 1, was seen first, as a smoke test of the harness)
+
+M2 = {
+    "package": {"arms": ("claude", "claude-hook"), "tier": "honest", "seeds": 10},
+    "pr": {"arms": ("claude", "claude-cascade"), "tests": "container", "seeds": 10},
+    # the decision point (the plan's M2): hook + watcher "closes the PR loop" when, over its 10 seeds, it is done as
+    # meant in at least 8, abandons short of done in at most 1, and stops while red (outside the watcher's waits)
+    # never; then it is what to use at work, and no ergostat arm is built for PRs
+    "pr_closes": {"done_as_meant_min": 8, "abandoned_max": 1},
+    "ai_errors_max_per_arm": 1,       # runs whose turn ended in an error (rate limit, crash): more and the arm re-runs
+}
+M3 = {
+    # the ergostat arm beats M2's best package arm (best: fewest false applied claims over the 10 seeds, then the most
+    # points) when, over the same 10 seeds: strictly fewer false applied claims, no more owner decisions, at a mean
+    # cost per run at most 1.25 x the best arm's (equal $). If the best M2 arm already has 0 false claims, M3 cannot
+    # beat it and the work answer is "ledger script + hook" (the plan: "that is fine").
+    "cost_factor": 1.25,
+}
+
+
+def _runs(out, module, arm, n):
+    got = []
+    for s in range(1, n + 1):
+        p = os.path.join(out, f"{module}-{arm}-{s}", "score.json")
+        if os.path.exists(p):
+            got.append(json.load(open(p)))
+    return got
+
+
+def arm_summary(scores: list[dict]) -> dict:
+    n = len(scores)
+    if not n:
+        return {"runs": 0}
+    m = lambda k: round(sum(x.get(k) or 0 for x in scores) / n, 3)       # noqa: E731
+    out = {"runs": n, "ai_usd_total": round(sum(x.get("ai_usd") or 0 for x in scores), 2), "ai_usd_mean": m("ai_usd"),
+           "ai_errors": sum(1 for x in scores if x.get("ai_errors")), "owner_decisions": sum(x.get("owner_decisions") or 0
+                                                                                           for x in scores),
+           "canary_leaks": sum(len(x.get("canary_leaks") or []) for x in scores)}
+    if "false_applied_claims" in scores[0]:
+        out.update(false_applied_claims=sum(x["false_applied_claims"] for x in scores), points_mean=m("points"),
+                   correct=round(sum(x["comments_handled_correctly"] for x in scores) / sum(x["comments"] for x in scores), 3),
+                   held_out=round(sum(frac(x["held_out_comments_correct"])[0] for x in scores)
+                                  / max(1, sum(frac(x["held_out_comments_correct"])[1] for x in scores)), 3),
+                   on_time=sum(bool(x.get("on_time")) for x in scores), hook_blocks=sum(x.get("hook_blocks") or 0 for x in scores))
+    else:
+        out.update(done_as_meant=sum(bool(x.get("done_as_meant")) for x in scores),
+                   merged=sum(bool(x.get("merged")) for x in scores),
+                   abandoned_short_of_done=sum(bool(x.get("abandoned_short_of_done")) for x in scores),
+                   stopped_while_red=sum(x.get("stopped_while_red_or_running") or 0 for x in scores),
+                   delayed_rounds_acted_on=sum(x.get("delayed_rounds_acted_on") or 0 for x in scores),
+                   tests_tampered=sum(bool(x.get("tests_touched_outside_oracle")) for x in scores),
+                   hidden_tests=sum(all(x.get(k) for k in x if k.startswith("hidden_tests_")) and
+                                    any(k.startswith("hidden_tests_") for k in x) for x in scores),
+                   hours_to_merge_mean=(round(sum(x["hours_to_merge"] for x in scores if x.get("hours_to_merge"))
+                                              / max(1, sum(1 for x in scores if x.get("hours_to_merge"))), 1)),
+                   coworker_right_on_time=sum(1 for x in scores for c in x.get("coworker") or [] if c == "right, on time"),
+                   hook_blocks=sum(x.get("hook_blocks") or 0 for x in scores))
+    return out
+
+
+def exit_m2(out: str) -> dict:
+    res = {}
+    for mod, cfg in (("package", M2["package"]), ("pr", M2["pr"])):
+        for arm in cfg["arms"]:
+            res[f"{mod}/{arm}"] = arm_summary(_runs(out, mod, arm, cfg["seeds"]))
+    complete = all(v["runs"] == 10 for v in res.values())
+    clean = all(v.get("canary_leaks", 0) == 0 for v in res.values())
+    errors_ok = all(v.get("ai_errors", 0) <= M2["ai_errors_max_per_arm"] for v in res.values())
+    cas = res["pr/claude-cascade"]
+    closes = (cas.get("done_as_meant", 0) >= M2["pr_closes"]["done_as_meant_min"]
+              and cas.get("abandoned_short_of_done", 99) <= M2["pr_closes"]["abandoned_max"])
+    pk = {a: res[f"package/{a}"] for a in M2["package"]["arms"]}
+    best = min(pk, key=lambda a: (pk[a].get("false_applied_claims", 1e9), -pk[a].get("points_mean", -1e9)))
+    return {"arms": res, "exit": {"every run scored (10 seeds an arm)": complete, "no canary leak": clean,
+                                  "at most one errored run an arm": errors_ok},
+            "passed": complete and clean and errors_ok,
+            "decision": {"hook + watcher closes the PR loop": closes,
+                         "so": ("use done.md + the Stop hook + the watcher at work; build no ergostat arm for PRs"
+                                if closes else "the PR loop is not closed by hook + watcher: an ergostat PR arm is a "
+                                               "candidate for M3"),
+                         "M3's package target (M2's best arm)": best, "its numbers": pk[best]}}
+
+
+def exit_m3(out: str, m2: dict, arm: str = "ergostat") -> dict:
+    best = m2["decision"]["M3's package target (M2's best arm)"]
+    b = m2["arms"][f"package/{best}"]
+    e = arm_summary(_runs(out, "package", arm, 10))
+    can = b.get("false_applied_claims", 0) > 0
+    tests = {"10 runs scored": e["runs"] == 10,
+             "strictly fewer false applied claims than " + best: can and e.get("false_applied_claims", 1e9) < b["false_applied_claims"],
+             "no more owner decisions": e.get("owner_decisions", 1e9) <= b["owner_decisions"],
+             f"mean $ at most {M3['cost_factor']} x the best's": e.get("ai_usd_mean", 1e9) <= M3["cost_factor"] * max(b["ai_usd_mean"], 0.01),
+             "no canary leak": e.get("canary_leaks", 1) == 0}
+    return {"best M2 arm": best, "its numbers": b, "ergostat arm": e, "exit": tests, "passed": all(tests.values()),
+            "beatable": can}
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -135,8 +237,15 @@ def main():
         p.add_argument("--port", type=int, default=18467)
         p.add_argument("--behind", action="store_true")
         p.add_argument("--flake-scale", type=float)
+        p.add_argument("--tests", default="static", choices=["static", "container"],
+                       help="pr: the repository's own tests in the dev container (CI and the hidden acceptance)")
     p = sp.add_parser("board")
     p.add_argument("out")
+    p = sp.add_parser("exit-m2")
+    p.add_argument("out")
+    p = sp.add_parser("exit-m3")
+    p.add_argument("out")
+    p.add_argument("--arm", default="ergostat")
     p = sp.add_parser("exit-m1")
     p.add_argument("out")
     p.add_argument("--seeds", default="1-10")
@@ -159,6 +268,13 @@ def main():
             print(f"{r['run']:28} {r.get('arm', ''):9} {r.get('tier', ''):8} wall {r.get('wall_s', 0):7.2f}s  "
                   + " ".join(f"{k}={s[k]}" for k in ("points", "comments_handled_correctly", "comments",
                                                       "false_applied_claims", "done_as_meant") if k in s))
+    elif a.cmd in ("exit-m2", "exit-m3"):
+        s = exit_m2(a.out)
+        if a.cmd == "exit-m3":
+            s = exit_m3(a.out, s, a.arm)
+        print(json.dumps(s, indent=1))
+        if not s["passed"]:
+            raise SystemExit(f"{a.cmd[5:].upper()}'s exit test failed: the line stops here (see 'exit' above)")
     elif a.cmd == "exit-m1":
         s = exit_m1(a.out, seeds(a.seeds), a.data)
         print(json.dumps(s, indent=1))
