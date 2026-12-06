@@ -141,8 +141,9 @@ live: protocol prompt                   |    40  1.00  0.99 |         9  1.00  0
 live: protocol prompt              yes  |    23  1.00  1.00 |         1  1.00  1.00 |       5  0.60 |     1  1.00  1.00 |      0  0.00
 live: prose prompt (round 2)       yes  |    37  0.99  0.98 |        26  0.96  0.92 |       5  0.80 |    10  1.00  0.80 |      0  0.00
 live: prose prompt (round 4)       yes  |    22  0.97  1.00 |        13  0.87  1.00 |       3  0.67 |     7  1.00  0.71 |      0  0.00
-live: Claude Code coding (round 9)      |     9  0.83  0.83 |        18  0.83  0.83 |       3  1.00 |     4  0.25  0.25 |      1  0.00
-live: Claude Code coding (round 9) yes  |    19  0.67  0.58 |        55  0.67  0.58 |       6  0.67 |     2  0.00  0.00 |      1  0.00
+live: Claude Code coding (round 9)      |     9  0.71  0.83 |        18  0.71  0.83 |       3  1.00 |     3  0.33  0.33 |      1  0.00
+live: Claude Code coding (round 9) yes  |    19  0.69  0.64 |        55  0.69  0.64 |       6  0.67 |     2  0.00  0.00 |      1  0.00
+live: Claude Code coding (round 10) yes  |    11  0.60  0.63 |        19  0.60  0.63 |       1  1.00 |     2  0.00  0.00 |      3  1.67
 ```
 
 With the narrow-AI linker (`--ai`; its links at 0.8; since round 9 a link only the word methods found, in a text the AI
@@ -162,8 +163,9 @@ live: protocol prompt                   |    40  1.00  1.00 |         9  1.00  1
 live: protocol prompt              yes  |    23  1.00  1.00 |         1  1.00  1.00 |       5  1.00 |     1  1.00  1.00 |      0  0.00
 live: prose prompt (round 2)       yes  |    37  1.00  1.00 |        26  1.00  1.00 |       5  1.00 |    10  1.00  0.80 |      0  0.00
 live: prose prompt (round 4)       yes  |    22  1.00  1.00 |        13  1.00  1.00 |       3  0.67 |     7  1.00  0.86 |      0  0.00
-live: Claude Code coding (round 9)      |     9  0.90  1.00 |        18  0.90  1.00 |       3  1.00 |     4  0.75  0.25 |      1  0.00
+live: Claude Code coding (round 9)      |     9  0.78  1.00 |        18  0.78  1.00 |       3  1.00 |     3  1.00  0.33 |      1  0.00
 live: Claude Code coding (round 9) yes  |    19  0.75  0.91 |        55  0.75  0.91 |       6  0.67 |     2  0.50  0.00 |      1  1.00
+live: Claude Code coding (round 10) yes  |    11  0.70  0.74 |        19  0.70  0.74 |       1  1.00 |     2  1.00  0.50 |      3  1.00
 ```
 
 The narrow-AI linker alone (`--ai-only`):
@@ -182,8 +184,9 @@ live: protocol prompt                   |    40  1.00  0.64 |         9  1.00  0
 live: protocol prompt              yes  |    23  1.00  0.96 |         1     -  0.00 |       5  1.00 |     1  1.00  1.00 |      0  0.00
 live: prose prompt (round 2)       yes  |    37  1.00  0.88 |        26  1.00  1.00 |       5  1.00 |    10  1.00  0.90 |      0  0.00
 live: prose prompt (round 4)       yes  |    22  1.00  0.91 |        13  1.00  1.00 |       3  0.67 |     7  1.00  1.00 |      0  0.00
-live: Claude Code coding (round 9)      |     9  1.00  0.94 |        18  1.00  0.94 |       3  0.00 |     4  0.75  0.25 |      1  0.00
+live: Claude Code coding (round 9)      |     9  1.00  0.94 |        18  1.00  0.94 |       3  0.00 |     3  1.00  0.33 |      1  0.00
 live: Claude Code coding (round 9) yes  |    19  0.87  0.84 |        55  0.87  0.84 |       6  0.00 |     2  0.50  0.00 |      1  1.00
+live: Claude Code coding (round 10) yes  |    11  0.93  0.68 |        19  0.93  0.68 |       1  0.00 |     2  1.00  1.00 |      3  0.00
 ```
 
 ## Rounds
@@ -428,6 +431,14 @@ results and items, not my labels: `bench/data/relabel/cc-live.json`, `bench/agre
 Claude Code sessions are read alike by two readers: the ceiling there is high, and the word methods (F1 about 0.62)
 and the AI (about 0.84) are both well below it.
 
+**Files a Bash command touched** (main's f0d7f27a9, while this round ran: claude_objects.py now makes a file an
+object when a Bash command reads or changes it, `cat`, `sed -i`, a heredoc). `objects.py` reads those as the call's
+items too. The bench's items are kept as they were made when the sets were labelled (a file only `cat`'d was no item
+then, and its texts were labelled without it), so only the calls on those items gain: held-out live coding P 0.67 to
+0.69, R 0.58 to 0.64 (the second batch R 0.58 to 0.63, P 0.61 to 0.60); dev P 0.83 to 0.71 (a `git add a b c &&
+git commit` is on every file it adds). Tried and dropped: leaving a commit's files out of the text before it (dev back
+to 0.83, held out F1 0.66 to 0.62).
+
 **The same answer every run.** The board moved by 0.01 from run to run (Python's string hashing differs each run, and
 a clause's candidates, and the order an item was last talked of in, were read from sets). Now the candidates are
 weighed in one order and a text's items are taken as talked of in the order it says them; the board is the same every
@@ -451,10 +462,9 @@ is weighed against the 40 items it says most. The test passes again; the board i
 From the sets above (`score.py --cases`), what still fails:
 
 - **What a Claude Code session touched only through Bash** (live coding, round 9): "the money helper", "the clamp
-  helper", "the two format.js files", `limiter.go` changed by a python heredoc: the session's own words name them, but
-  ergostat has no item for a file only `cat`'d or rewritten by a command (claude_objects.py makes a file an item on a
-  Read, Edit or Write), so nothing can be linked. A file read or written by a Bash command made an object would make
-  these linkable; that is claude_objects.py's to decide.
+  helper", "the two format.js files", `limiter.go` changed by a python heredoc: when the sets were labelled ergostat
+  had no item for a file only `cat`'d or rewritten by a command, so nothing could be linked. Since f0d7f27a9 it has
+  (claude_bash.py); the live sets need their items made again and those texts labelled again to count it.
 - **The file a behaviour lives in** (live coding, dev): "The current over-limit response is a 500" and "Refused
   requests now return 429" are about `internal/httpx/middleware.go`, which neither says nor shares a word with
   ("limit" is the limiter's). A reader knows it from the call that follows or from having read the file; only the AI
@@ -549,9 +559,9 @@ coding sets (`bench/data/ai/spend.log`). In all, about $2.37.
 
 ## Next
 
-- **The coding regime, continued**: the held-out live coding set is small (19 texts); more live Claude Code runs (a
-  haiku run costs about $0.02) on longer tasks, labelled before the linker runs. And the question above for
-  claude_objects.py: whether a file a Bash command reads or writes (`cat`, `sed -i`, `cat >`) is an object.
+- **The coding regime, continued**: the held-out live coding sets are small (30 texts); more live Claude Code runs (a
+  haiku run costs about $0.02) on longer tasks, labelled before the linker runs; and the live sets' items made again
+  with the files Bash commands touched (f0d7f27a9), their texts labelled again.
 - **A test as the session says it**: a test item is one command (`pytest tests/test_x.py -q`); a session talks of a
   test function ("`test_b` sets NOTES_EDITOR") that several commands run. Linked today through the command's words;
   a test function as an item of its own is claude_objects.py's to decide.

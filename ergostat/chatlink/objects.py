@@ -1,5 +1,6 @@
 """What a Claude Code session's tool calls are on, as ergostat names it (claude_objects.py): a Read, Edit or Write
-call's file (``file/{owner}/<path>``), a Bash call's test command (``test/{owner}/<key>``), the todos a TodoWrite moved,
+call's file (``file/{owner}/<path>``), the files a Bash command read or changed (``cat``, ``sed -i``, a heredoc:
+claude_bash.py), a Bash call's test command (``test/{owner}/<key>``), the todos a TodoWrite moved,
 the commit a ``git commit`` made, the pull request ``gh pr create`` opened. The text linker reads these as a call's
 items (``cue``, what a text before or after a call is about), as it reads an argument that is an id; the chat's margin
 draws the same objects by id (chatnotes.py ``touched``). Read again from the session's own events each time, never
@@ -81,9 +82,9 @@ def _calls_on(evs: list[dict], owner: str) -> dict[str, list[str]]:
             co.label({"type": "user", "message": {"content": [
                 {"type": "tool_result", "tool_use_id": r.get("tool_use_id"), "is_error": bool(r.get("error")),
                  "content": str(r.get("text") or "")} for r in d.get("tool_results") or () if isinstance(r, dict)]}}, st)
-    for cid, news in st["by_use"].items():               # (todos moved, a commit made, a pull request opened)
-        for event, item, _ in news:
-            if event.split(".", 1)[0] in ("todo", "commit", "pr"):
+    for cid, news in st["by_use"].items():               # (todos moved, a commit made, a pull request opened; a file
+        for event, item, _ in news:                      #  a Bash command read or changed: claude_bash.py)
+            if event.split(".", 1)[0] in ("todo", "commit", "pr", "file"):
                 iid = item.replace("{owner}", owner)
                 if iid not in out.setdefault(str(cid), []):
                     out[str(cid)].append(iid)

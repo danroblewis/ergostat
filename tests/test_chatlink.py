@@ -255,3 +255,12 @@ def test_a_commits_short_sha_said_is_that_commit():
     got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
            for t in link_texts(evs, Index(items))}
     assert got["e1"] == {"commit/53c768a91f02"}
+
+
+def test_a_file_a_bash_command_read_is_the_calls_object():
+    from ergostat.chatlink.objects import calls_on
+    evs = claude_code(("say", "Let me read the orders helper."), ("Bash", "cat src/orders/utils.py", "def total(): ..."))
+    assert "file/cc-1/src/orders/utils.py" in calls_on(evs)["t2"]
+    got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
+           for t in link_texts(evs, Index(CC_ITEMS))}
+    assert "file/cc-1/src/orders/utils.py" in got["e1"]
