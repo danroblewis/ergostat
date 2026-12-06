@@ -1,0 +1,79 @@
+{
+  "id": "m5.chunks",
+  "status": "component-validated",
+  "module": "M5",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "What a question asks the reader to hold at once (each filter in force set away from its panel, its legend's series and scales) beyond about four chunks is a chance the answer is read wrong.",
+  "proposal": "docs/solver/proposals/m5-memory.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Cowan 2001",
+      "Luck & Vogel 1997",
+      "Brady & Alvarez 2011"
+    ],
+    "dataset": "Xu, Adam, Fang & Vogel 2018 E1 (OSF g7txf)",
+    "licence": "none stated (research only)",
+    "shippable": false,
+    "fitted": "2026-12-06 m5-memory/fit/items.py (K declared 4; nothing fitted ships)",
+    "heldOut": {
+      "metric": "per-subject |error| of change-detection accuracy at a held-out set size (8, from K at 4 and 6)",
+      "value": 0.030221193415637858,
+      "baseline": 0.08123456790123457,
+      "ceiling": null,
+      "baselineIs": "linear in set size (2 parameters)",
+      "ceilingIs": "",
+      "transfer": {
+        "Xu et al. 2018 E2 (other sessions)": {
+          "value": 0.016625986210651315,
+          "baseline": 0.06490555610312443,
+          "ceiling": null
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "per-subject |error| of change-detection accuracy at a held-out set size (8, from K at 4 and 6)",
+    "n": 135,
+    "model": 0.030221193415637858,
+    "baseline": 0.08123456790123457,
+    "ceiling": null,
+    "gain": 0.0510133744855967,
+    "gain_se": 0.005928873818410303,
+    "normalised": null,
+    "passed": true,
+    "transfer": {
+      "Xu et al. 2018 E2 (other sessions)": {
+        "dataset": "Xu et al. 2018 E2 (other sessions)",
+        "licence": "none stated (research only)",
+        "n": 79,
+        "model": 0.016625986210651315,
+        "baseline": 0.06490555610312443,
+        "ceiling": null,
+        "gain": 0.048279569892473104,
+        "gain_se": 0.004570642771938277,
+        "passed": true
+      }
+    },
+    "unit": "subject",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "proposed",
+      "by": "m5-memory",
+      "on": "2026-12-06",
+      "why": "written as a proposal (invariant 14)"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.05101 > 2 SE (0.00593)"
+    }
+  ]
+}

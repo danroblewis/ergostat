@@ -1,0 +1,34 @@
+{
+  "about": "M5 memory's parameters (docs/solver/proposals/m5-memory.md). Declared ones carry their citation; the trace's tau was fitted on CC BY 4.0 data and may ship; nothing fitted on research-only data is here.",
+  "wm": {
+    "K": 4,
+    "K_source": "declared: Cowan 2001 (focus of attention 3-5 chunks, mean about 4). The slot form p = min(1, K/D) was checked on Xu, Adam, Fang & Vogel 2018 (research only: K is not fitted from it; colour squares give K about 2.1, a lower bound for meaningful chunks)",
+    "groupDiscount": 0.25,
+    "groupDiscount_source": "PLACEHOLDER (memory.md 1.2 step 2): a legend's m entries beside its marks hold as 1 + 0.25 (m - 1); to be fitted on the owner's look-backs",
+    "colocatedDeg": 2,
+    "legendNearDeg": 5
+  },
+  "split": {
+    "foveaDeg": 2,
+    "fullDeg": 10,
+    "fold": 1,
+    "crossing": 0.5,
+    "fixPerLookback": 2,
+    "source": "declared: memory.md 1.4 (Sweller; Mayer spatial contiguity, Schroeder & Cenkci 2018 g = 0.63; Wickens & Carswell 1995): 0 within the fovea (2 deg), rising linearly to one look-back by 10 deg, +1 across the fold, +0.5 crossing an unrelated panel; a look-back is two fixations (there and back). Not fitted: no public data on dashboards"
+  },
+  "trace": {
+    "d": 0.5,
+    "tau": 1.885,
+    "s": 0.5,
+    "source": "ACT-R base level B = ln sum lag^-d (d = 0.5 declared, Anderson & Schooler 1991), P_loc = logistic((B - tau) / s), lag in visits. tau fitted (with the search share g = 0.086) on 'Speed of contextual cuing' Exp 1b (OSF h38a9, CC BY 4.0, 19 subjects, 12 blocks); s = 0.5 chosen on that set's subject halves; fitted 2026-12-06 (scratchpad m5-memory/fit/fit_ship_s.py)",
+    "dataset": "Speed of contextual cuing (OSF h38a9)",
+    "licence": "CC BY 4.0"
+  },
+  "relearn": {
+    "H": 10,
+    "formChange": 0.1,
+    "neighbours": 0.5,
+    "m": 0,
+    "m_source": "the old place's pull after a move (a share of a search wasted there first): fitted 0.06-0.20 on Conci & Zhao 2025 (research only, licence unstated); 0 here until the owner decides (ARCHITECTURE §9). H, formChange and neighbours are declared (memory.md 4.3: scaling costs about 0, a form change at the same place a small fraction of a move)"
+  }
+}

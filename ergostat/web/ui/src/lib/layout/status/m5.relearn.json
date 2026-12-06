@@ -1,0 +1,137 @@
+{
+  "id": "m5.relearn",
+  "status": "proposed",
+  "module": "M5",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "Moving a panel the reader has learnt the place of costs the looks to find it again over the next visits, in proportion to how well it was learnt; rescaling it costs almost nothing.",
+  "proposal": "docs/solver/proposals/m5-memory.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Anderson & Schooler 1991",
+      "Chun & Jiang 1998",
+      "Scarr et al. 2013",
+      "Cockburn et al. 2007"
+    ],
+    "dataset": "Speed of contextual cuing Exp 1b (OSF h38a9)",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 m5-memory/fit/items.py (tau 1.885, s 0.5, d 0.5; leave-one-subject-out)",
+    "heldOut": {
+      "metric": "per-subject MSE of the cueing-effect curve (log RT new - old, by visit)",
+      "value": 0.008080895638300277,
+      "baseline": 0.008258916501760416,
+      "ceiling": 0.00840188159785455,
+      "baselineIs": "exposure-blind constant (the flat stability rule)",
+      "ceilingIs": "the other subjects' block means (saturated)",
+      "transfer": {
+        "multiverse": {
+          "value": 0.0380047975611782,
+          "baseline": 0.039283494710259076,
+          "ceiling": null
+        },
+        "conci-e1-letters": {
+          "value": 0.039236550872082714,
+          "baseline": 0.04097857920367162,
+          "ceiling": null
+        },
+        "conci-e1-scenes": {
+          "value": 0.039652171881062306,
+          "baseline": 0.0402879574754478,
+          "ceiling": null
+        },
+        "conci-e2-letters": {
+          "value": 0.044465155903469236,
+          "baseline": 0.04429685449325447,
+          "ceiling": null
+        },
+        "conci-e2-scenes": {
+          "value": 0.04937684487523539,
+          "baseline": 0.050719478527265986,
+          "ceiling": null
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "per-subject MSE of the cueing-effect curve (log RT new - old, by visit)",
+    "n": 19,
+    "model": 0.008080895638300277,
+    "baseline": 0.008258916501760416,
+    "ceiling": 0.00840188159785455,
+    "gain": 0.00017802086346014015,
+    "gain_se": 0.0001585131744064789,
+    "normalised": -1.245205076789671,
+    "passed": false,
+    "transfer": {
+      "multiverse": {
+        "dataset": "multiverse",
+        "licence": "none stated (research only)",
+        "n": 200,
+        "model": 0.0380047975611782,
+        "baseline": 0.039283494710259076,
+        "ceiling": null,
+        "gain": 0.0012786971490808777,
+        "gain_se": 0.0002263106724727313,
+        "passed": true
+      },
+      "conci-e1-letters": {
+        "dataset": "conci-e1-letters",
+        "licence": "none stated (research only)",
+        "n": 24,
+        "model": 0.039236550872082714,
+        "baseline": 0.04097857920367162,
+        "ceiling": null,
+        "gain": 0.0017420283315889094,
+        "gain_se": 0.0007480208304049266,
+        "passed": true
+      },
+      "conci-e1-scenes": {
+        "dataset": "conci-e1-scenes",
+        "licence": "none stated (research only)",
+        "n": 24,
+        "model": 0.039652171881062306,
+        "baseline": 0.0402879574754478,
+        "ceiling": null,
+        "gain": 0.0006357855943854866,
+        "gain_se": 0.0014273619165730525,
+        "passed": true
+      },
+      "conci-e2-letters": {
+        "dataset": "conci-e2-letters",
+        "licence": "none stated (research only)",
+        "n": 29,
+        "model": 0.044465155903469236,
+        "baseline": 0.04429685449325447,
+        "ceiling": null,
+        "gain": -0.00016830141021476937,
+        "gain_se": 0.0004173103773969265,
+        "passed": false
+      },
+      "conci-e2-scenes": {
+        "dataset": "conci-e2-scenes",
+        "licence": "none stated (research only)",
+        "n": 29,
+        "model": 0.04937684487523539,
+        "baseline": 0.050719478527265986,
+        "ceiling": null,
+        "gain": 0.001342633652030596,
+        "gain_se": 0.0005041373037936001,
+        "passed": true
+      }
+    },
+    "unit": "subject",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": "proposed",
+      "to": "proposed",
+      "by": "m5-memory",
+      "on": "2026-12-06",
+      "why": "written as a proposal (invariant 14)"
+    }
+  ]
+}

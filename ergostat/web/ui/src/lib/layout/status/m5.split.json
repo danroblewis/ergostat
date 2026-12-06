@@ -1,0 +1,21 @@
+{
+  "id": "m5.split",
+  "status": "proposed",
+  "module": "M5",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "What must be read together (a filter and what it narrows, a legend and its marks) costs a look back when it is apart: none within the fovea, one by 10°, one more across the fold.",
+  "proposal": "docs/solver/proposals/m5-memory.md",
+  "provenance": {},
+  "gate": null,
+  "history": [
+    {
+      "from": "proposed",
+      "to": "proposed",
+      "by": "m5-memory",
+      "on": "2026-12-06",
+      "why": "written as a proposal (invariant 14)"
+    }
+  ]
+}

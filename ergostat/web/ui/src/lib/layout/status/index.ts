@@ -13,6 +13,9 @@ import s_m3_find_off from "./m3.find-off.json";
 import s_m3_grouping from "./m3.grouping.json";
 import s_m3_misread from "./m3.misread.json";
 import s_m4_reading_order from "./m4.reading-order.json";
+import s_m5_chunks from "./m5.chunks.json";
+import s_m5_relearn from "./m5.relearn.json";
+import s_m5_split from "./m5.split.json";
 import s_m6_forage from "./m6.forage.json";
 import s_m6_reach from "./m6.reach.json";
 import s_m6_scroll from "./m6.scroll.json";
@@ -47,6 +50,9 @@ export const STATUS: Record<string, StatusRecord> = {
   "m3.grouping": s_m3_grouping as StatusRecord,
   "m3.misread": s_m3_misread as StatusRecord,
   "m4.reading-order": s_m4_reading_order as StatusRecord,
+  "m5.chunks": s_m5_chunks as StatusRecord,
+  "m5.relearn": s_m5_relearn as StatusRecord,
+  "m5.split": s_m5_split as StatusRecord,
   "m6.forage": s_m6_forage as StatusRecord,
   "m6.reach": s_m6_reach as StatusRecord,
   "m6.scroll": s_m6_scroll as StatusRecord,

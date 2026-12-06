@@ -133,6 +133,10 @@ export interface Page {
   width: number;
   fold: number;
   last?: Remembered | null;
+  /** each panel's sightings by this viewer, in visits ago (1: the last visit): the location trace (ARCHITECTURE §4.1
+   *  item 4, memory.md S-1), a projection folded from panel.seen / panel.used events once they exist; none: only the
+   *  remembered layout is known */
+  trace?: Record<string, number[]>;
   /** the YAML's own gestures that set a name other panels read (not the solver's to choose): writers before readers */
   fixed?: { writer: string; names: string[]; readers: string[] }[];
 }
