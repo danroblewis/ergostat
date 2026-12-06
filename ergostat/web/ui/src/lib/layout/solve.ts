@@ -735,8 +735,9 @@ function reasons(page: Page, l: Layout): void {
 
 /** What to remember of a layout, to score the next one's stability against. */
 export function remember(l: LayoutDescription): Remembered {
-  const out: Remembered = { band: l.band, shown: Object.keys(l.placed), folded: l.folded, order: l.order, row: {}, span: {}, fit: {}, links: l.links.map(linkKey) };
-  for (const [id, p] of Object.entries(l.placed)) { out.row[id] = p.row; out.span[id] = p.span; out.fit[id] = p.fit; }
+  const out: Remembered = { band: l.band, shown: Object.keys(l.placed), folded: l.folded, order: l.order, row: {}, span: {}, fit: {}, links: l.links.map(linkKey),
+    height: {}, full: l.links, gap: l.gap };
+  for (const [id, p] of Object.entries(l.placed)) { out.row[id] = p.row; out.span[id] = p.span; out.fit[id] = p.fit; if (p.form?.heightClass) out.height![id] = p.form.heightClass; }
   return out;
 }
 

@@ -47,7 +47,7 @@ def test_nothing_is_written_when_the_placement_is_unchanged(tmp_path):
 def test_a_placement_too_large_or_malformed_is_refused(tmp_path):
     p = project(tmp_path)
     many = [f"p{i}" for i in range(lm.PANELS + 1)]
-    for bad in ({**WIDE, "order": many}, {**WIDE, "span": {x: 1 for x in many}}, {**WIDE, "links": ["x" * 20000]},
+    for bad in ({**WIDE, "order": many}, {**WIDE, "span": {x: 1 for x in many}}, {**WIDE, "links": ["x" * (lm.BYTES + 100)]},
                 [1, 2], {**WIDE, "order": "a"}):
         code, got = lm.post(_live(p), json.dumps({"page": "/", "band": "wide", "placement": bad}).encode())
         assert code == 400 and "placement" in got["error"], (bad, got)

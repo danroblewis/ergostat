@@ -93,7 +93,10 @@ export interface LayoutDescription {
   added: string[];
 }
 
-export interface Remembered { band?: Band; shown?: string[]; folded?: string[]; order: string[]; row: Record<string, number>; span: Record<string, number>; fit: Record<string, Fit>; links: string[] }
+export interface Remembered { band?: Band; shown?: string[]; folded?: string[]; order: string[]; row: Record<string, number>; span: Record<string, number>; fit: Record<string, Fit>; links: string[];
+  /** enough to draw it again before the answers come (the first paint of a page seen before): each panel's height,
+   *  the links whole (their narrowing steps), the gaps, the candidates' panels, and the answers' bucketed shape */
+  height?: Record<string, string>; full?: Link[]; gap?: Gap; cands?: unknown[]; key?: string }
 
 export interface Page {
   panels: PanelFacts[];

@@ -21,7 +21,7 @@ SEEN = f"{LAYOUT}.seen"
 BANDS = ("wide", "medium", "narrow")
 PAGE = 300            # characters of a page's key, at most
 PANELS = 200          # panels a placement names, at most (in any one of its lists or maps)
-BYTES = 16 * 1024     # a placement's canonical JSON, at most
+BYTES = 64 * 1024     # a placement's canonical JSON, at most (with what draws it again: its links whole, its candidates)
 LISTS = ("shown", "folded", "order", "links")
 MAPS = ("row", "span", "fit")
 
