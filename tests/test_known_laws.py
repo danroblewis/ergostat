@@ -169,6 +169,8 @@ def said_row(n: dict) -> bool:
 
 def test_a_declared_law_is_drawn_as_its_blocks_function_and_a_block_without_one_as_before(tmp_path):
     plain = blocks(tmp_path)
+    for n in plain["nodes"]:                       # (what a click opens: the part's page, tests/test_part_pages.py)
+        n.pop("opens", None)
     assert hashlib.sha256(json.dumps(plain, sort_keys=True, default=str).encode()).hexdigest() == GOLDEN
     assert "declared" not in hpa_node(plain) and hpa_node(plain)["fn"].get("law") is None
     n = hpa_node(blocks(tmp_path, HPA))
