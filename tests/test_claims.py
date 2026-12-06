@@ -335,3 +335,50 @@ def test_claims_left_unchecked_are_checked_again(tmp_path):
     p.events.add("job.finished", item="job/1", source="w")
     [done] = checks.check_all(p, p.model.spec, checks.pending(p, p.model.spec))
     assert done["state"] == "verified" and not checks.pending(p, p.model.spec)
+
+
+def test_a_true_claim_is_not_contradicted_before_a_polled_collector_records_it(tmp_path):
+    """The race pilot B hit: a desk answers a request through a valve and claims "answered" at once; the collector
+    that turns the world into events polls every 5 s, so at claim time the record still says open. The claim waits
+    for the record (twice the poll, and a run's time), is verified when the collector's event lands, and is never
+    marked contradicted; one whose window passes with nothing recorded is."""
+    cmd = write_block(tmp_path, "w.sh", textwrap.dedent("""\
+        echo '{"event": "job.started", "item": "job/1"}'
+        echo '{"claim": {"says": "finished job/1", "about": "job/1", "check": {"state": "done"}}}'
+        echo 1
+        """))
+    p = project(tmp_path, f"w:\n  type: program\n  run: {cmd}\n  out: flow.done\n"
+                          "collector:\n  type: program\n  run: echo\n  every: 5s\n", ITEMS)
+    spec = p.model.spec
+    eng = Engine(p, say=lambda s: None)
+    eng.run_block(spec.blocks["w"], "schedule")
+    [c] = record.of_run(p, p.events.query(n=1, type="agent.ran", item="w")[-1]["causedby"])
+    assert c["state"] == "made"                                  # not contradicted: the collector has not polled yet
+    assert not p.events.query(n=None, type="ergostat.claim.contradicted")
+    assert checks.settle_of(spec, c) == 2 * 5 + checks.SETTLE_SLACK
+    assert list(eng.settling) == [c["id"]] and eng.claims_settle() == []        # still nothing recorded: it waits
+    p.events.add("job.finished", item="job/1", source="collector")             # the collector's next poll
+    [done] = eng.claims_settle()
+    assert done["state"] == "verified" and not eng.settling
+    assert record.stored(p)[c["id"]]["state"] == "verified"
+    assert not p.events.query(n=None, type="ergostat.claim.contradicted")
+
+    # a false claim: contradicted once the window has passed with nothing recorded, not before
+    bad = record.made(p, spec, "w", {"says": "finished job/2", "about": "job/2", "check": {"state": "done"}})
+    assert checks.check(p, spec, bad)["state"] == "made"
+    late = checks.check(p, spec, bad, now=bad["made"] + checks.settle_of(spec, bad) + 1)
+    assert late["state"] == "contradicted" and record.stored(p)[bad["id"]]["state"] == "contradicted"
+
+    # waiting survives a restart: a new engine takes up the claims left made
+    left = record.made(p, spec, "w", {"says": "finished job/3", "about": "job/3", "check": {"state": "done"}})
+    again = Engine(p, say=lambda s: None)
+    again.claims_resume()
+    assert left["id"] in again.settling and bad["id"] not in again.settling
+
+
+def test_with_nothing_polled_a_record_check_decides_at_once(tmp_path):
+    """No collector on a clock and no timed sensor: the record is as current as it gets, so no wait (as before)."""
+    p = project(tmp_path, "w:\n  type: program\n  run: echo 1\n  out: flow.done\n", ITEMS)
+    c = record.made(p, p.model.spec, "w", {"says": "finished job/1", "about": "job/1", "check": {"state": "done"}})
+    assert checks.settle_of(p.model.spec, c) == 0
+    assert checks.check(p, p.model.spec, c)["state"] == "contradicted"

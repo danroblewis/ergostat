@@ -10822,6 +10822,14 @@ A claim no check knows, a check that cannot run (no test command, no reading, a 
 command that does not finish within its timeout) or one that breaks is **unchecked**, with why: recorded, and never
 trusted. Checking takes as long as its commands: the block is not run again until its claims are checked.
 
+A check that reads what other blocks record (`state`, `level`, `tests` from the record) races what records the
+world: a collector polling every 5 s writes the `request.answered` a desk's true "answered" claim is checked against
+up to a poll and a run after the claim. Such a claim is not contradicted while the record can still catch up: twice
+the longest poll that could write it (the program blocks on a clock, not the claimant; for `level`, its part's timed
+sensors) and 10 s, at most 10 minutes, none when nothing is polled. Meanwhile it stays made, checked again every 2 s
+(and again after ergostat restarts): verified once the evidence is recorded, contradicted only once the window has
+passed without it. A verification, and a check that reads no record, is final at once.
+
 **The pattern this exists for**, tested (`tests/test_claims.py`): a block runs `pytest | tail -n 3`, which exits
 0 whatever pytest did, and claims the tests pass. Its run's exit code is 0, so `exit` is fooled; `tests` runs the
 declared command itself, which exits 1, and the claim is contradicted with pytest's own output as the evidence.

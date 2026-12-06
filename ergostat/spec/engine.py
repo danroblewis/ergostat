@@ -64,6 +64,7 @@ SLEPT = 30.0                # the wall clock ran this much further than the mono
 JUDGE_EVERY = 30.0          # a judge with no every: passes this often
 POOL_FULL_AFTER = 10.0      # seconds an item whose run found its workspace pool full is put off (SPEC §12k)
 SWEEP = 5.0                 # how often the owner's messages are swept: left received, or about work since finished
+CLAIMS_EVERY = 2.0          # how often claims waiting for the record to catch up are checked again (claims/checks.py)
 OUTCOMES_EVERY = 30.0       # how often the outcomes of the recipes' uses are found again (SPEC §12j)
 SOURCE = "ergostat"
 STOPPED_BY_OWNER = "stopped as the owner asked"   # ergostat block NAME --stop: not the block's failure
@@ -146,6 +147,8 @@ class Engine:
         self.commands: dict[str, dict] = {}            # machine block → its last command's detail
         self.running: set[str] = set()
         self.untrusted_runs: set[str] = set()          # those of them an untrusted library's block began (library/bounds.py)
+        self.settling: dict[str, dict] = {}            # claims contradicted by a record that may still catch up, by id
+        self.settling_lock = threading.Lock()
         self.judge_next: dict[str, float] = {}         # judge block → when its next pass is due (monotonic): it backs off idle
         self.judge_idle: dict[str, int] = {}           # judge block → its passes in a row that moved nothing
         self.finished: dict[str, float] = {}
@@ -1846,6 +1849,9 @@ class Engine:
                 for c in checks.check_all(self.p, spec, said.claims):
                     if c["state"] == "contradicted":
                         self.say(f"{b.name}: claim contradicted: {c['says']!r}: {c['why']}")
+                    elif c.get("settling"):                      # (the record may not have caught up: checked again)
+                        with self.settling_lock:
+                            self.settling[c["id"]] = c
                 self.faults.ok(f"block/{b.name}/claims")
             except Exception as e:
                 self.faults.failed(f"block/{b.name}/claims", e, f"{b.name}'s claims check", {"about": f"ergostat.agent/{b.name}"})
@@ -1853,6 +1859,37 @@ class Engine:
             self.outcomes()
         if not failed and b.params.get("review"):                # who reviews its work, and how deeply, by its trust
             self.review(b, begun["id"], given)
+
+    def claims_settle(self, now: float | None = None) -> list[dict]:
+        """The claims a run made that the record contradicted while it could still catch up (a polled collector's
+        events, a sensor's reading, written after the claim), checked again: verified once what they say is recorded,
+        contradicted once their window has passed without it, else left to wait. Returns those decided."""
+        from ..claims import checks
+        with self.settling_lock:
+            waiting = list(self.settling.values())
+        if not waiting:
+            return []
+        out = []
+        for c in waiting:
+            got = checks.check(self.p, self.spec, c, now)
+            if got.get("settling"):
+                continue
+            with self.settling_lock:
+                self.settling.pop(c["id"], None)
+            out.append(got)
+            if got["state"] == "contradicted":
+                self.say(f"{c.get('block')}: claim contradicted: {c['says']!r}: {got['why']}")
+        return out
+
+    def claims_resume(self) -> None:
+        """The claims made within the last window (``SETTLE_MOST``) and never decided, whose check reads the record:
+        waiting again, as when ergostat stopped (the rest are ``ergostat claims --check``'s)."""
+        from ..claims import checks, record
+        got = record.stored(self.p, since=time.time() - checks.SETTLE_MOST)
+        with self.settling_lock:
+            for c in got.values():
+                if c["state"] == "made" and checks.reads_record(self.spec, c):
+                    self.settling.setdefault(c["id"], c)
 
     def place(self, b: Block, ctx: dict, run: str, env: dict, given: dict | None, spec: Spec | None = None):
         """An ``ai`` block's folder and what its session may use (SPEC §12k): a workspace from its pool for the item it
@@ -2325,6 +2362,11 @@ class Engine:
         heap = [(0.0, i) for i in range(len(timed))]             # every sensor reads at once (by its place: two of a
                                                                  # series, the first in the model's order reads)
         last_eval = last_sweep = 0.0
+        if gen == 0:
+            try:                                                 # claims left waiting when ergostat stopped
+                self.claims_resume()
+            except Exception as e:
+                self.faults.failed("claims", e, "the claims waiting for the record")
         while not self.stop.is_set() and gen == self.loop_gen:   # (a loop the watchdog replaced stops)
             self.loop_beat = time.monotonic()
             self.wake.clear()
@@ -2366,6 +2408,13 @@ class Engine:
                             continue
                         bounds.hold(self, b.name, b)
                     threading.Thread(target=self.judge, args=(b,), daemon=True).start()
+            if self.settling and mono >= due.get("claims", 0):    # claims waiting for the record to catch up
+                due["claims"] = mono + CLAIMS_EVERY
+                try:
+                    self.claims_settle()
+                    self.faults.ok("claims")
+                except Exception as e:
+                    self.faults.failed("claims", e, "the claims waiting for the record")
             if self.spec.contexts and mono >= due.get("contexts", 0):   # outcomes found later (an item kept, reopened)
                 due["contexts"] = mono + OUTCOMES_EVERY
                 threading.Thread(target=self.outcomes, daemon=True).start()

@@ -29,7 +29,9 @@ def cmd_claims(args) -> int:
         if args.json:
             return out_json(done)
         print(f"checked {len(done)} claim{'s' if len(done) != 1 else ''}" +
-              "".join(f"\n  {x['id']}: {x['state']}: {x['why']}" for x in done))
+              "".join(f"\n  {x['id']}: {x['state']}: {x['why']}" + (" (the record may not have caught up: checked "
+                                                                   "again by ergostat run)" if x.get("settling") else "")
+                      for x in done))
         return 0
     since = time.time() - parse_duration(args.since, "--since") if args.since else None
     if args.name:

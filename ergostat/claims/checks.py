@@ -13,7 +13,14 @@ the claimant's own. Each gives a verdict, verified or contradicted with its evid
 - a check the project declares under ``claims:``: its command's exit code.
 
 A claim no check knows is unchecked: recorded, and not trusted. A command a claim names for its own check is never
-run: what checks a claim is the model's, not the claimant's."""
+run: what checks a claim is the model's, not the claimant's.
+
+A check that reads the record (state, level, tests from the record) races what records the world: a collector that
+polls every 5 s writes the ``request.answered`` a desk's true "answered" claim is checked against up to 5 s, and a
+run, after the claim. So such a check is not contradicted while the record can still catch up (``settle_of``: twice
+the longest poll that could write it, and the time a run of it may take): the claim stays made (``settling``) and is
+checked again (``Engine.claims_settle``); evidence that arrives verifies it, and only once the window has passed does
+what is missing contradict it. A verdict that verifies, and a check that does not read the record, stand at once."""
 
 from __future__ import annotations
 
@@ -37,6 +44,8 @@ CHANGED = re.compile(r"^\s*(changed|edited|modified|wrote|written|updated|added|
                      r"created|renamed)\b", re.I)
 EXITED = re.compile(r"\b(succeeded|exit(ed)?( with)?( code)? 0|ran (cleanly|without errors?))\b", re.I)
 TAIL = 1500
+SETTLE_MOST = 600.0         # the longest a claim waits for the record to catch up before what is missing contradicts it
+SETTLE_SLACK = 10.0         # and, past two polls, for a poll's run to write what it found
 TEST_EVENTS = "tests.ran,tests.passed,tests.failed"
 
 
@@ -322,11 +331,35 @@ def declared(p, spec: Spec, c: dict, params: dict) -> tuple[str, dict, str]:
     return ("verified" if ok == wants else "contradicted"), ev, f"{d.run} exited {ev['exit']}"
 
 
+def reads_record(spec: Spec, c: dict) -> bool:
+    """Whether its check reads what other blocks record (an item's state, a reading, a test run in the record), which a
+    polled collector or sensor may write only after the claim; not a command ergostat runs, git, or the run's own."""
+    kind = c.get("kind")
+    return kind in ("state", "level") or (kind == "tests" and "tests" not in spec.claims)
+
+
+def settle_of(spec: Spec, c: dict) -> float:
+    """How long the record may lag the world for this claim: twice the longest poll that could write what its check
+    reads, and a run's time (``SETTLE_SLACK``); 0 with none (nothing polled: the record is as current as it gets).
+    The polls: the program blocks run on a clock (a collector; not the claimant, whose own records came with its
+    run), and for a level its part's timed sensors. At most ``SETTLE_MOST``."""
+    if not reads_record(spec, c):
+        return 0.0
+    polls = [b.every for b in spec.blocks.values() if b.type == "program" and b.every and not b.cron
+             and b.name != c.get("block") and not spec.commanders_of(b.name)]
+    part = Ref.parse((c.get("about") or {}).get("part") or "") if c.get("kind") == "level" else None
+    if part is not None and part.kind in ("stock", "flow", "auxiliary"):
+        x = spec.measured(part.kind).get(part.name)
+        polls += [s.every for s in (x.sensors.values() if x else ()) if s.measured and s.every and not s.cron]
+    return min(SETTLE_MOST, 2 * max(polls) + SETTLE_SLACK) if polls else 0.0
+
+
 CHECKS = {"tests": tests, "changed": changed, "state": state, "exit": exit_, "level": level}
 
 
-def check(p, spec: Spec, c: dict) -> dict:
-    """One claim checked, its verdict recorded. Returns the claim with its verdict."""
+def check(p, spec: Spec, c: dict, now: float | None = None) -> dict:
+    """One claim checked, its verdict recorded. Returns the claim with its verdict; or, contradicted by a record that
+    can still catch up (``settle_of``), with none recorded: ``state`` made, and ``settling`` the time it is decided by."""
     started = time.time()
     kind = c.get("kind")
     try:
@@ -342,14 +375,19 @@ def check(p, spec: Spec, c: dict) -> dict:
         st, ev, why = "unchecked", {}, str(e)
     except Exception as e:                               # a check that broke judges nothing: it says so
         st, ev, why = "unchecked", {}, f"the check failed: {type(e).__name__}: {e}"
+    if st == "contradicted" and (wait := settle_of(spec, c)):
+        until = float(c.get("made") or c.get("time") or started) + wait
+        if (now if now is not None else started) < until:          # the record may not have caught up yet
+            return {**c, "state": "made", "settling": until, "evidence": ev, "why": why}
     if isinstance(c.get("check"), dict) and c["check"].get("run"):
         ev = {**ev, "not_run": "the claim's own command: a claim is checked by the model's checks, not its own"}
     record.verdict(p, c, st, ev, why, time.time() - started)
+    c = {k: v for k, v in c.items() if k != "settling"}
     return {**c, "state": st, "verdict": st, "evidence": ev, "why": why}
 
 
-def check_all(p, spec: Spec, claims: list[dict]) -> list[dict]:
-    return [check(p, spec, c) for c in claims]
+def check_all(p, spec: Spec, claims: list[dict], now: float | None = None) -> list[dict]:
+    return [check(p, spec, c, now) for c in claims]
 
 
 def pending(p, spec: Spec) -> list[dict]:
