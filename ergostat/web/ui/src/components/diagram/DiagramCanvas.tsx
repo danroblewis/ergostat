@@ -88,7 +88,8 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   // (spark: level: each stock's level under the drawing, its room laid under the layout so Fit takes it in)
   const lay = useMemo(() => (sparks && laid.lay ? withSparks(laid.lay, g) : laid.lay), [laid.lay, sparks]); // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null);
-  const pz = usePanZoom(svgRef);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const pz = usePanZoom(svgRef, wrapRef);
   const fittedFor = useRef("");
   const [tall, setTall] = useState<number | null>(null);
   /** the canvas's height for the drawing ``b`` when it is sized (grow): the drawing at the scale its width allows */
@@ -98,7 +99,6 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
     const k = Math.max(FLOOR, Math.min(1, W / Math.max(b.width, 1)));
     return Math.round(Math.min(grow, Math.max(fitTop + FOOT + 48, b.height * k + fitTop + FOOT)));
   };
-  const wrapRef = useRef<HTMLDivElement>(null);
   /** the room at the top the fit leaves: fitTop, or more when what is drawn over the canvas (a toolbar that wrapped to
    *  two lines, say) reaches lower, so the drawing's top-left is never under it */
   const topRoom = (): number => {
@@ -139,9 +139,10 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const empty = emptyText(g, view);
 
   return (
-    <div ref={wrapRef} className={`canvas-wrap${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
+    <div ref={wrapRef} className={`canvas-wrap${pz.active ? " pz-on" : ""}${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
-      <svg ref={svgRef} tabIndex={-1} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
+      <svg ref={svgRef} tabIndex={0} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
+        aria-description={pz.active ? "Panning and zooming: the wheel zooms, a drag or the arrows pan, Esc lets go" : "Click, or press Enter, to pan and zoom the diagram"}
         data-zoom={view === "blocks" ? zoomClass(pz.view.k) : undefined}
         onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
@@ -153,9 +154,10 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
       </svg>
       {children}
       <div className="zoom">
-        <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => pz.zoomBy(1 / 1.2)}>−</button>
+        <span className="panhint" aria-hidden="true">{pz.active ? "scroll zooms, drag pans · Esc" : "click to pan and zoom"}</span>
+        <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => { pz.setActive(true); pz.zoomBy(1 / 1.2); }}>−</button>
         <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
-        <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => pz.zoomBy(1.2)}>+</button>
+        <button type="button" className="z" title="Zoom in" aria-label="Zoom in" onClick={() => { pz.setActive(true); pz.zoomBy(1.2); }}>+</button>
         {!plain && (
           <>
             <span className="sep" />
