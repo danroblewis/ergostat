@@ -29,7 +29,7 @@
 import type { GeoPanel, GeoPart, PageGeometry } from "../geometry";
 import type { Term, TermInput } from "../registry";
 import type { TermContext } from "../terms";
-import type { Placed, RowPlacement } from "../description";
+import { BAND_MIN, GAPS, type Band, type Placed, type RowPlacement } from "../description";
 import P from "./m1-params.json";
 
 export type Dur = "1" | "3" | "7";
@@ -232,11 +232,21 @@ const PROVENANCE = {
   fitted: "2026-12-06 m1-attention/fit.py (parameters in readers/m1-params.json; the gate's numbers in status/m1.*.json)",
 };
 
-/** A panel's box from a row placement (page px at the page's width, the geometry's column unit). */
-function rowBox(p: Placed, row: RowPlacement, ctx: TermContext): [number, number, number, number] {
-  const W = ctx.page.width;
-  const unit = (W + 24) / 12;
-  return [Math.floor(p.col * unit), row.y, p.px, p.height];
+/** The band's grid a placement was made at: the band whose span width gives its px (the solver places a row at its
+ *  band's judging width, BAND_MIN, never at the window's: geometry.ts reads the same). */
+function gridOf(p: Placed, ctx: TermContext): { W: number; unit: number } {
+  for (const b of Object.keys(BAND_MIN) as Band[]) {
+    const W = BAND_MIN[b], g = GAPS[b].column;
+    if (Math.floor((p.span / 12) * (W + g) - g) === p.px) return { W, unit: (W + g) / 12 };
+  }
+  return { W: ctx.page.width, unit: (ctx.page.width + 24) / 12 };
+}
+
+/** A panel's box from a row placement, and the page width it is judged at: the same box and width the page geometry
+ *  gives it, so the row breaker's value and the page term's agree. */
+function rowBox(p: Placed, row: RowPlacement, ctx: TermContext): { W: number; box: [number, number, number, number] } {
+  const { W, unit } = gridOf(p, ctx);
+  return { W, box: [Math.floor(p.col * unit), row.y, p.px, p.height] };
 }
 
 export const prior: Term = {
@@ -251,7 +261,8 @@ export const prior: Term = {
     for (const p of placed) {
       const imp = ctx.importance.get(p.id) ?? ctx.byId.get(p.id)?.importance ?? 0;
       if (!imp || ctx.byId.get(p.id)?.silent) continue;
-      v += imp * pMissed(priorMass(GLANCE, ctx.page.width, ctx.page.fold, rowBox(p, row, ctx)), k);
+      const { W, box } = rowBox(p, row, ctx);
+      v += imp * pMissed(priorMass(GLANCE, W, ctx.page.fold, box), k);
     }
     return v;
   },

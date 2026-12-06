@@ -68,6 +68,14 @@ for (const c of cases) {
   // (the row breaker's value of the solved layout's rows, and of the same rows a screen lower)
   const rowsOf = (d) => d.rows.map((row) => prior.row(row, row.ids.map((i) => d.placed[i]), { rank: 0 }, ctx));
   r.rowValues = rowsOf(w);
+  // (each panel's row value against the page term's mass for the same panel: the row breaker and the page agree on
+  // where a panel is at every window width, both at the band's judging width)
+  const g7 = x.geometry(), k7 = PARAMS.fixations["7"];
+  r.rowVsPage = w.rows.flatMap((row) => row.ids.filter((i) => g7.byId.get(i)).map((i) => {
+    const one = new Map([[i, 1]]);
+    const v = prior.row({ ...row, ids: [i] }, [w.placed[i]], { rank: 0 }, { ...ctx, importance: one });
+    return [i, v, pMissed(priorMass("7", g7.width, g7.fold, g7.byId.get(i).box), k7)];
+  }));
   r.rowValuesLow = w.rows.map((row) => prior.row({ ...row, y: row.y + 780 }, row.ids.map((i) => ({ ...w.placed[i], y: w.placed[i].y + 780 })), { rank: 0 }, ctx));
   const ex = explain(w, ctx, "currency");
   r.explain = ex.rows.filter((q) => q.id.startsWith("m1.")).map((q) => ({ id: q.id, votes: q.votes, status: q.status, error: q.error || null }));
@@ -164,6 +172,15 @@ def test_shares_are_a_density_and_moving_a_panel_down_loses_the_glance(got):
             assert all(0 <= p <= 1 for p in c[t]["byQuestion"].values())
         assert all(lo >= hi for lo, hi in zip(c["rowValuesLow"], c["rowValues"]))
         assert "first second" in c["glance"]["why"]
+
+
+def test_the_row_value_and_the_page_value_agree_at_every_width(got):
+    # (the row breaker placed rows at the band's judging width; the row term once read them at the window's width,
+    # so at 1280 or 900 it judged a different box on a different screen than the page term did)
+    for c in got["cases"]:
+        assert c["rowVsPage"], c["width"]
+        for pid, row, pg in c["rowVsPage"]:
+            assert row == pytest.approx(pg, abs=1e-9), (c["width"], pid)
 
 
 def test_the_terms_are_computed_and_never_vote(got):
