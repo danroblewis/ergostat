@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import type { Diff, SolveTrace } from "../lib/layout/trace";
 import { explainMode } from "./explain";
 import { Overlay } from "./Overlay";
+import { foldIn } from "../lib/layout/readers/viewport";
 import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
@@ -19,7 +20,7 @@ const PANEL = (id: string) => `article[data-panel="${CSS.escape(id)}"]`;
 export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace; root: RefObject<HTMLElement | null>; find?: (id: string) => string }) {
   // (the boxes are measured for one trace: a new trace (the page solved again, say on a resize) may have other panels,
   // so boxes measured for an older one are not drawn; the layout effect measures the new trace's before paint)
-  const [measured, setMeasured] = useState<{ trace: SolveTrace | null; boxes: Box[] }>({ trace: null, boxes: [] });
+  const [measured, setMeasured] = useState<{ trace: SolveTrace | null; boxes: Box[]; fold: number }>({ trace: null, boxes: [], fold: 0 });
   const boxes = measured.trace === trace ? measured.boxes : [];
   const [tick, setTick] = useState(0);
   // (`ergostat.explain` = "drawer" opens the page-level explanation at once: for screenshots)
@@ -43,7 +44,9 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
       const r = a.getBoundingClientRect();
       out.push({ id, top: r.top - at.top, left: r.left - at.left, width: r.width, height: r.height });
     }
-    setMeasured({ trace, boxes: out });
+    // (the first screen in the page's own coordinates: the viewport's real height at the opening scroll, the top, less
+    // where the page starts; what lies below it is seen only after the reader chooses to scroll)
+    setMeasured({ trace, boxes: out, fold: foldIn(at.top + window.scrollY, window.innerHeight) });
   }, [trace, tick, root]); // eslint-disable-line react-hooks/exhaustive-deps
   // (drawn inside the page's own box, which holds it in place as the page scrolls; room made above each row for the notes)
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -58,15 +61,18 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
     const el = root.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     // (the panels grow as their answers come: measured again whenever the page's size changes)
-    const ro = new ResizeObserver(() => setTick((t) => t + 1));
+    const bump = () => setTick((t) => t + 1);
+    const ro = new ResizeObserver(bump);
+    // (a taller or shorter window moves the fold without resizing the page)
+    window.addEventListener("resize", bump);
     ro.observe(el);
     for (const id of Object.keys(trace.panels)) { const a = el.querySelector(find(id)); if (a) ro.observe(a); }
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); window.removeEventListener("resize", bump); };
   }, [root, trace]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!host) return null;
   return createPortal(
     <div className="explain-layer" aria-label="Why this layout (explain)">
-      {over && <Overlay t={trace} boxes={boxes} close={() => setOver(false)} details={() => setOpen(true)} />}
+      {over && <Overlay t={trace} boxes={boxes} fold={measured.fold} close={() => setOver(false)} details={() => setOpen(true)} />}
       {!over && boxes.map((b) => {
         const l = trace.panels[b.id];
         return (

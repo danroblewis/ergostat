@@ -993,3 +993,29 @@ def test_every_page_is_laid_out_by_the_solver(browser, site, path):
     assert pg.locator(".dash-arrange:not(.dash-solved):not([data-solving])").count() == 0
     assert settled(pg) == []
     pg.close()
+
+
+@pytest.mark.parametrize("height", [520, 900])
+def test_the_explain_overlay_numbers_only_what_is_on_the_first_screen(browser, site, height):
+    """The explain overlay's gaze path (the owner, 2026-12-06: "the panel for 1 crosses below the fold so it's
+    impossible for the user to look at that first"): the fold is drawn where the window's first screen ends, and every
+    numbered stop is above it, on a short window and a tall one."""
+    pg = browser.new_page(viewport={"width": 1280, "height": height})
+    pg.add_init_script("localStorage.setItem('ergostat.explain', 'on')")
+    pg.errs = []
+    pg.on("pageerror", lambda e: pg.errs.append(f"page error: {e}"))
+    pg.goto(site + "/", wait_until="load")
+    pg.locator(".xo-below").first.wait_for(state="attached", timeout=WAIT)
+    settled(pg, 1500)
+    got = pg.evaluate("""() => {
+      const below = document.querySelector('.xo-below'), layer = below.parentElement.getBoundingClientRect();
+      const fold = +below.dataset.fold;
+      const host = below.closest('.explain-host').getBoundingClientRect();
+      return { fold, expect: Math.max(0, innerHeight - (host.top + scrollY)),
+        stops: [...document.querySelectorAll('.xo-path circle')].map((c) => +c.getAttribute('cy')), layerTop: layer.top - host.top };
+    }""")
+    assert abs(got["fold"] - got["expect"]) <= 1
+    assert all(cy < got["fold"] for cy in got["stops"]), got
+    assert "one screen" in pg.locator(".xo-summary").inner_text() or pg.locator(".xo-summary-handle").count()
+    assert settled(pg) == []
+    pg.close()

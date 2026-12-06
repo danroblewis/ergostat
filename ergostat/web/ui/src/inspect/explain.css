@@ -77,3 +77,8 @@
 .xo-summary-head { display: flex; justify-content: space-between; }
 .xo-summary button, .xo-summary-handle, .explain-handle button { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; }
 .xo-summary-handle { pointer-events: auto; position: fixed; top: 64px; right: 12px; z-index: 41; background: var(--bg); border: 1px solid var(--line-strong); padding: 3px 8px; }
+/* the fold (inspect/Overlay.tsx): a dashed rule where the first screen ends; below it washed paler still, since a
+   reader sees it only after choosing to scroll */
+.xo-below { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px dashed var(--ink); pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 45%, transparent); }
+.xo-below > span { position: absolute; right: 0; top: 2px; font-size: 11px; line-height: 14px; color: var(--ink); background: var(--bg); padding: 0 4px; }

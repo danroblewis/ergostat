@@ -125,6 +125,10 @@ export interface Eyes {
    *  glance budget B), the chance it is looked at within B, and the likeliest path over the first fixations */
   first: Record<string, number>; ttff: Record<string, number>; reach: Record<string, number>; path: string[]; B: number;
   status: Record<string, string>;
+  /** the gaze chain itself (its panels, start and k × k transitions, row-major), so the overlay can draw the path over
+   *  only what is on the reader's real first screen (readers/viewport.ts), and the fold the solver assumed */
+  chain?: { ids: string[]; p0: number[]; P: number[] };
+  fold?: number;
 }
 
 /** The eye models' reading of a layout (M1 attention, M2 gaze chain), or null when they are not in or fail. */
@@ -150,7 +154,8 @@ export function eyesOf(d: LayoutDescription, byId: Map<string, PanelFacts>): Eye
     }
     const status: Record<string, string> = {};
     for (const id of ["m1.glance", "m1.prior", "m2.ttff", "m2.reach", "m2.order"]) { const t = termById(id); if (t) status[id] = statusOf(t); }
-    return { attention: Object.fromEntries(a.panels), background: a.background, first, ttff, reach, path: path.map((i) => c.ids[i]), B: GLANCE_B, status };
+    return { attention: Object.fromEntries(a.panels), background: a.background, first, ttff, reach, path: path.map((i) => c.ids[i]), B: GLANCE_B, status,
+      chain: { ids: c.ids, p0: Array.from(c.p0), P: Array.from(c.P) }, fold: d.fold };
   } catch { return null; }
 }
 
