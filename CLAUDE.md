@@ -67,7 +67,10 @@ commit.
     given (a missing or wrong fact, constraint or objective), or the model the facts come from;
     never a special case, a pinned position or a hand-built page that forces the answer. Everything
     in a page's YAML is a preference the solver may weigh. This is to pages what the Design Bible is
-    to components.
+    to components. **Our work** is the inputs (the right facts, the solver's variables) and the
+    rules (flexible, general rules of good design and good experience). **What we want** is an
+    outcome that looks good, and that is all we can verify: we look at what it solved, and when it
+    doesn't look good we trace it back to a fact, a rule or the model, and fix that.
 
 ## Words
 

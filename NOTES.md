@@ -39,6 +39,11 @@ result and into providing the right kind of data to a constraint solver to get a
 - **The model's shape is information, not structure** (2026-12-06): the separable parts of each view and how they
   overlap (a graph of scopes, not a tree) are facts the solver knows; sections, grids or one grid emerge from the
   solve, never imposed.
+- **Our work versus what we want** (2026-12-06, the owner): "Our work is to provide the right information (constraint
+  variables, inputs) and the right rules (flexible general rules about good design and good experience), and we are
+  only able to verify that the outcomes are something that look good to us." So work on the solver is judged in two
+  places: its inputs and rules are reviewed for being right and general, and its outcomes are looked at (the owner is
+  the judge of good); a bad outcome sends us back to an input or a rule, never to the outcome itself.
 
 ## Work
 
