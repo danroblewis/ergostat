@@ -506,6 +506,10 @@ VALUE_STREAM = ("steps", "suppliers", "owner", "queues", "bottleneck", "ladder",
 NODE_SAYS = ("wip", "median", "tokens")
 TIMES = ("none", "median", "p90")
 KINDS.update({k: {"query", "draw"} for k in COMPONENTS})
+# the page's query (web/ui panels/kinds/pageQuery.tsx; the owner's, 2026-12-05, a prototype ahead of approval): what
+# the page is about, its $slice written out as a model query, in the query editor at the top of the page. It takes no
+# parameter: its text is the page's address, and it draws no data shape (the Design Bible, *Not a component*)
+KINDS["page-query"] = set()
 # the Blocks diagram's options (the Bible's C10; the component sheet K-Blocks, v2's Proposal 1), on the diagram panel
 # that draws a model query's `as control`: how each loop is laid out, what it says on it
 DRAW["diagram"] = {
@@ -934,6 +938,8 @@ ABOUT = {
                "its scale in a margin.",
     "candlestick": "Each bucket's open, high, low and close as a candle, a rise or a fall told by its fill, a count "
                    "pane under it.",
+    "page-query": "The page's query: what the page is about, as a model query, in a one-line box at its top that grows "
+             "with its lines; edited and said, it opens that page, else the Query page with it.",
     "decisions": "What waits on the owner, a decision a row of its query: what it would change (with its diff), the "
                  "evidence, who asks, how long it waited and buttons that say exactly what they do.",
 }
@@ -1291,7 +1297,9 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
         c.err(f"{what}.panels: a list of panels, each {{panel: KIND, ...}}, or rows of them ({{row: TITLE, panels: "
               "[...]}})", m.at("panels") or w, "bad-dashboard")
         panels = []
-    count = sum(len(x["panels"]) if _is_row(x) and isinstance(x.get("panels"), list) else 1 for x in panels)
+    # (the page's query asks nothing: its text is the page's address, so it is not one of the queries the cap bounds)
+    count = sum(len(x["panels"]) if _is_row(x) and isinstance(x.get("panels"), list)
+                else 0 if isinstance(x, dict) and (x.get("kind") or x.get("panel")) == "page-query" else 1 for x in panels)
     if count > MOST:
         c.err(f"{what}.panels: {count} panels; at most {MOST}", m.at("panels"), "bad-dashboard")
         panels = []

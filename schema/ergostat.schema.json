@@ -742,7 +742,8 @@
             "frequency",
             "distribution",
             "heatmap",
-            "candlestick"
+            "candlestick",
+            "page-query"
           ]
         },
         "title": {"type": "string"},
@@ -842,7 +843,8 @@
             "frequency",
             "distribution",
             "heatmap",
-            "candlestick"
+            "candlestick",
+            "page-query"
           ]
         }
       },
@@ -1351,6 +1353,35 @@
                 "note",
                 "on",
                 "query",
+                "quiet",
+                "repeat",
+                "says",
+                "size",
+                "title",
+                "views",
+                "why"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {"required": ["panel"], "properties": {"panel": {"const": "page-query"}}},
+              {"required": ["kind"], "properties": {"kind": {"const": "page-query"}}}
+            ]
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "panel",
+                "axis",
+                "fit",
+                "kind",
+                "live",
+                "name",
+                "note",
+                "on",
                 "quiet",
                 "repeat",
                 "says",

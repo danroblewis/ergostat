@@ -174,7 +174,7 @@ def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, s
     pg.get_by_role("button", name="Add panel").wait_for(timeout=WAIT)
     removes = pg.locator(".panel-grid button[aria-label^='Remove ']")
     assert removes.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == [
-        "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections", "Remove How they relate",
+        "Remove page-query", "Remove diagram", "Remove Feedback loops", "Remove Control loops", "Remove Projections", "Remove How they relate",
         "Remove table"]
     pg.get_by_role("button", name="Cancel", exact=True).click()
     pg.wait_for_function("() => !document.querySelector(\"[data-panel='feedback-loops']\")", timeout=WAIT)

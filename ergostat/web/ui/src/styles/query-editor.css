@@ -85,3 +85,17 @@
 .qe .qe-box .cm-lintRange-warning { background-image: none; text-decoration: underline wavy var(--warn); }
 .qe .qe-box .cm-diagnostic-info { border-left-color: var(--line-strong); }
 .qe .qe-box .cm-lintRange-info { background-image: none; text-decoration: underline dotted var(--ink-2); }
+
+/* the page's query (panels/kinds/pageQuery.tsx): one line across the top of the page, growing with its lines and
+   shrinking back; no heading, no frame of its own, the box's hairline alone */
+.page-query { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: var(--sp-1); min-width: 0; }
+.page-query > .qe { flex: 1; }
+.page-query .qe .qe-box .cm-scroller { min-height: 0; line-height: var(--leading); }
+.page-query .qe .qe-box .cm-content { padding: var(--sp-0) 0; }
+.page-query .qe .qe-box .cm-line { padding: 0 var(--sp-1); }
+.page-query .qe-fallback { resize: none; field-sizing: content; padding: var(--sp-0) var(--sp-1); }
+.page-query .qe-msg { margin: var(--sp-0) 0 0; }
+.page-query-tools { display: flex; align-items: center; }
+/* Edit, laid in the page's head row (dashboard.css), is laid under the page's query, which is above the head */
+.page:has(.panel-full .page-head:not([data-heading])):has(.page-query) > .page-edit:not(:has(.dash-edit-bar)) {
+  top: calc(var(--sp-5) + var(--page-query-h, 0px) + var(--sp-3)); }

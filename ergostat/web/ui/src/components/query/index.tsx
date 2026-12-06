@@ -130,7 +130,7 @@ export function QueryEditor(props: QueryEditorProps) {
   return (
     <div className="qe" onKeyDownCapture={draft ? keys : undefined}>
       <Suspense fallback={
-        <textarea className="qe-fallback" value={props.value} spellCheck={false} rows={4} aria-label={props.label || `${props.source} query`}
+        <textarea className="qe-fallback" value={props.value} spellCheck={false} rows={props.onSubmit ? 1 : 4} aria-label={props.label || `${props.source} query`}
           placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
       }>
         <CodeEditor key={props.source} {...props} draft={undefined} draftButton={undefined} problems={problems} views={views} shape={shape.data?.paths} vocabulary={vocabulary}

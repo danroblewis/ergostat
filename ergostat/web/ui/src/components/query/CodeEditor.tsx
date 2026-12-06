@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, placeholder as placeholderText } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion, type CompletionContext,
   type CompletionResult } from "@codemirror/autocomplete";
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
@@ -96,7 +96,8 @@ export default function CodeEditor({ source, value, onChange, views, label, plac
           autocompletion({ activateOnTyping: true, icons: false }),
           keymap.of([{ key: "Tab", run: acceptCompletion }, ...closeBracketsKeymap, ...completionKeymap,
             // a one-line box: Enter (a completion's popup closed: completionKeymap takes it first) says it is done
-            { key: "Enter", run: (v) => { const s = submitted.current; if (!s) return false; s(v.state.doc.toString()); return true; } },
+            { key: "Enter", run: (v) => { const s = submitted.current; if (!s) return false; s(v.state.doc.toString()); return true; },
+              shift: (v) => (submitted.current ? insertNewlineAndIndent(v) : false) },   // Shift-Enter: a new line
             ...historyKeymap, ...defaultKeymap]),
           syntaxHighlighting(functions), syntaxHighlighting(classHighlighter),
           lang.current.of(language(source, views, { shape: () => known.current, vocabulary: () => words.current, variables: () => vars.current,

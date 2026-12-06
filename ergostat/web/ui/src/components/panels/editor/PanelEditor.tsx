@@ -83,7 +83,7 @@ export const KIND_GROUPS: [string, string[]][] = [
   ["General", ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]],
   ["Diagrams", ["diagram"]],
   ["Charts", ["xy", "frequency", "distribution", "heatmap", "candlestick"]],
-  ["Others", ["decisions", "transcript"]],
+  ["Others", ["decisions", "transcript", "page-query"]],
 ];
 export const OLD_KINDS = "Old kinds, being replaced";
 

@@ -39,6 +39,8 @@ export function sections(panels: PanelDef[]): Section[] {
   return out;
 }
 
+/** The page's query (panels/kinds/pageQuery.tsx), every default dashboard's first panel. */
+const isQuery = (d: PanelDef | undefined): boolean => !!d && (d.panel ?? d.kind) === "page-query";
 /** A page's head: a Document drawn with `crumbs:` (its name, its breadcrumbs). */
 const isHead = (d: PanelDef | undefined): boolean =>
   !!d && (d.panel ?? d.kind) === "document" && !!(d.draw as Record<string, unknown> | undefined)?.crumbs;
@@ -54,12 +56,17 @@ export function DashboardView({ panels, every, refreshKey, tools, row, lead }: {
   const box = (def: PanelDef) => <PanelBox key={def.id || panels.indexOf(def)} def={def} every={every} refreshKey={refreshKey}
     tools={tools?.(def, panels.indexOf(def))} />;
   const leadCell = lead ? <div key="dash-lead" className="dash-lead">{lead}</div> : null;
+  // (the variables go under the page's query and its head: the panels the page begins with, before the first row)
+  const first = isQuery(panels[0]) ? 1 : 0;
+  const before = first + (isHead(panels[first]) ? 1 : 0);
+  const top = sections(panels)[0];
+  const leadIn = !!leadCell && before > 0 && !!top && !top.mark && before <= top.panels.length;
   const grid = (ps: PanelDef[]) => (
     <div className="panel-grid">
-      {leadCell && ps[0] === panels[0] && isHead(ps[0]) ? [box(ps[0]), leadCell, ...ps.slice(1).map(box)] : ps.map(box)}
+      {leadIn && ps[0] === panels[0] ? [...ps.slice(0, before).map(box), leadCell, ...ps.slice(before).map(box)] : ps.map(box)}
     </div>
   );
-  const above = leadCell && !isHead(panels[0]) ? leadCell : null;
+  const above = leadCell && !leadIn ? leadCell : null;
   const parts = sections(panels);
   if (parts.length === 1 && !parts[0].mark) return <>{above}{grid(parts[0].panels)}</>;
   return (

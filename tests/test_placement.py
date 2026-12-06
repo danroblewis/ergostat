@@ -131,5 +131,6 @@ def test_the_agents_page_has_the_roster_grouped_by_agent_and_the_agent_page_its_
     roster = next(x for x in pages["agents"]["panels"] if x["id"] == "roster")
     assert roster["draw"]["group"] == ["agent"] and "{agent says}" in roster["draw"]["group_head"]
     assert "agent says" in roster["query"]["model"] and "busy" in roster["query"]["model"]
-    first = pages["agent"]["panels"][0]
+    first = pages["agent"]["panels"][1]                  # (after the page's query, every page's first)
+    assert pages["agent"]["panels"][0]["kind"] == "page-query"
     assert "agent says" in first["query"]["model"] and "shares its agent with" in first["query"]["model"]

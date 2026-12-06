@@ -228,7 +228,7 @@ def test_the_kind_select_says_each_kind_by_its_label_under_its_heading_and_no_ol
     assert of("General") == ["table", "stat", "bars", "time-chart", "spans", "graph", "log", "document"]
     assert of("Diagrams") == ["diagram"]
     assert of("Charts") == ["xy", "frequency", "distribution", "heatmap", "candlestick"]
-    assert of("Others") == ["decisions", "transcript"]
+    assert of("Others") == ["decisions", "transcript", "page-query"]      # (the page's query: a prototype, 2026-12-05)
     assert of("Old kinds, being replaced") == []
     said = dict(kinds.locator("option").evaluate_all("os => os.map(o => [o.value, o.textContent])"))
     assert said["bars"] == "Bars" and said["table"] == "Table"

@@ -204,7 +204,7 @@ def test_the_item_page_is_story_5_s_mockup_as_configuration():
     page = json.loads((Path(__file__).parents[1] / "ergostat/web/ui/src/lib/designs/current.json").read_text())["pages"]["item"]
     every = [y for x in page["panels"] for y in (x["panels"] if "row" in x else [x])]   # (story 7: its parts as rows)
     ids = [x.get("id") for x in every]
-    assert ids[:11] == ["head", "what", "stands-out", "summary", "where", "next", "why", "fields", "lineage", "writers",
+    assert ids[:12] == ["page-query", "head", "what", "stands-out", "summary", "where", "next", "why", "fields", "lineage", "writers",
                         "stuck-goals"]
     assert ids.index("goal") < ids.index("timeline") < ids.index("events-over-time") < ids.index("work-log")
     by = {x.get("id"): x for x in every}

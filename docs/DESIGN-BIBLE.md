@@ -879,6 +879,23 @@ Accept, Dismiss) and, in the shell, the nav bar's five queries, **proposed ▾**
 These are hand-built rather than panels: the nav bar and the header are the shell's, not a page's. Whether the head
 should be a panel kind (a Document with `crumbs:` and actions) is the owner's to decide.
 
+### Not a component: the page's query (prototype ahead of approval (owner, 2026-12-05); owner decides)
+
+The owner: *"it's worth just putting the query editor text box at the top, it can be very small and short with minimal
+padding and margins, it should always be shown, and it should auto-resize when the content of the text box is
+multi-line, it should also have syntax highlighting and autocomplete suggestions."* Every default dashboard's first
+panel is `{kind: page-query, id: page-query, size: full, fit: true}` (current.json): what the page is about, its
+`$slice` (12.6 of the model algebra) written out as a model query (`lib/pageQuery.ts`, as `modelquery/slices.py`
+writes it: `$system`, `$system | goals`, `all | goal X`, `all | block X`, `all | projection P`, `all | item ID`), in
+the query editor the Query page uses (components/query: its highlighting and its completion, GET
+/api/query/complete). One line, no heading, the box's hairline alone; it grows with its lines and shrinks back. Enter
+says it, Shift-Enter starts a new line: unchanged, nothing; another value of the page's own scope (another item, goal,
+agent, projection or system) goes to that page; anything else opens the Query page with it (until the layout solver
+makes the page follow its query). It asks nothing and draws no data shape, so it is a kind of panel
+(`panels/kinds/pageQuery.tsx`, spec/dashboards.py `KINDS["page-query"]`, not counted in a dashboard's 24) and not a
+component; the variables are drawn under it and the page's head. An owner's own dashboard shows it only if it places
+it. Whether it stays a panel kind or becomes the shell's (as the nav bar is) is the owner's to decide.
+
 ### Not a component: actions are not queries
 
 A button that answers something (approve, deny, done, accept a change, overrule a verdict) writes; a query never
