@@ -424,7 +424,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v4.3";
+const LAYOUT_VERSION = "solver-v4.4";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
