@@ -56,6 +56,7 @@
   /* space, radius, hairline */
   --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
   --radius: 4px; --radius-menu: 6px;
+  --page-top: var(--sp-3);  /* a page's top padding, which a line held at its scroller's top offsets (app.css) */
   --hair: 1px;
   --side-w: 320px; --detail-w: 420px;
   --axis-gutter: 88px; --axis-end: 96px; --lane-h: 22px;   /* a shared time axis's gutter and margin (C3, C5: components/general.tsx AXIS), a lane's height */
@@ -125,6 +126,7 @@
     --accent-2: #4f77a8;      /* 3.8:1 */
     color-scheme: dark;
 }
+@media (width < 760px) { :root { --page-top: var(--sp-4); } }   /* (a phone's page: its padding all round) */
 /* end of tokens */
 
 * { box-sizing: border-box; }
@@ -217,8 +219,7 @@ a.runstate:hover { text-decoration: underline; }
 main { grid-column: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
 /* the pages besides the diagram */
-/* --page-top: the page's top padding, which a sticky line held at the scroller's top offsets (app.css) */
-.page { --page-top: var(--sp-3); padding: var(--page-top) var(--sp-4) var(--sp-6); overflow: auto; width: 100%; flex: 1; }
+.page { padding: var(--page-top) var(--sp-4) var(--sp-6); overflow: auto; width: 100%; flex: 1; }
 .page h1 { font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 var(--sp-4); }
 .page h2 { font-size: var(--text-lg); font-weight: 600; margin: var(--sp-6) 0 var(--sp-2); }
 .page h2 .muted { font-weight: 400; }
@@ -1106,7 +1107,7 @@ code.hljs { padding: var(--sp-0) var(--sp-1); }
   .toolbar .sep { display: none; }
   .zoom { order: 3; align-self: flex-end; margin-bottom: var(--sp-2); }
   svg.canvas { height: 420px; flex: none; }
-  .page { --page-top: var(--sp-4); padding: var(--page-top); }
+  .page { padding: var(--page-top); }
   .page h1 { font-size: var(--text-lg); }
   .detail dl { grid-template-columns: 7em minmax(0, 1fr); }
   .cfd { grid-template-columns: minmax(0, 1fr); }
