@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.2";
+const LAYOUT_VERSION = "solver-v2.4";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -459,7 +459,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const fold = Math.min(window.innerHeight, 900) - 120;
     const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
-    const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? memory?.[band.band] ?? null;
+    // (a layout remembered by another version of the solver is not this one's to keep near)
+    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
+    const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
     const page: Page = { panels: facts, width: band.width, fold, last };
     const t0 = performance.now();
     const layout = solve(page, { budget: 0 });
@@ -472,29 +474,32 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       // (for the experiment: what it was given, so the solver can be run again outside the page)
       given: base.panels.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: answers.get(String(d.id)) })),
       candidates: cands.map((d) => ({ def: d, answer: answers.get(String(d.id)) })) };
-    window.__ergostatLayout = { ...(window.__ergostatLayout || {}), ...info };
+    window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, info);
+    const seenBy = window.__ergostatLayout;     // (the worker's result is told here, on the object the page shows)
     // the whole search, in the worker, unless this page, band and answers' shape were searched before: its result
     // remembered for the next load, never drawn over the page being looked at
     if (!known) {
       const t1 = performance.now();
       searchInWorker(page, WORKER_BUDGET).then((got) => {
-        if (!got) { info.searched = "no worker"; return; }
+        if (!got) { seenBy.searched = "no worker"; return; }
         SEARCHED.set(cacheKey, got.layout);
-        info.searched = got.layout;
-        info.workerMs = got.ms;
-        info.roundTripMs = performance.now() - t1;
-        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, cands: candsIn(got.layout, cands) } as Remembered);
+        seenBy.searched = got.layout;
+        seenBy.workerMs = got.ms;
+        seenBy.roundTripMs = performance.now() - t1;
+        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: LAYOUT_VERSION, cands: candsIn(got.layout, cands) } as Remembered);
       });
     } else {
-      info.searched = "known";
+      seenBy.searched = "known";
       // (the layout drawn is the remembered one: kept as seen, written only if it changed)
-      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, cands: candsIn(layout, cands) } as Remembered);
+      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, cands: candsIn(layout, cands) } as Remembered);
     }
     return layout;
   }, [answers, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // the first paint of a page seen before: its remembered layout at once, while the answers are asked (never moved
   // on this load: the search's result for these answers is remembered for the next)
-  const remembered = band && memory && !painted.current ? drawable(memory[band.band] ?? null, base.panels) : null;
+  const rememberedHere = memory?.[band?.band ?? "wide"];
+  const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
+    ? drawable(rememberedHere ?? null, base.panels) : null;
   if (remembered && !painted.current) painted.current = remembered;
   const shown = painted.current ?? solved;
   if (!shown) {
