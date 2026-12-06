@@ -273,6 +273,9 @@ def null_p(rec, prep: dict, n: int = SHIFTS, seed=0, only: str | None = None, fl
     s = Search(rec, prep, only)
     t0 = s.stat()
     out = {"stat": round(t0, 4), "persist": round(s.stat(persist=True), 4), "size": [len(a["y"]) for a in s.acts]}
+    if t0 <= -9.0:                       # (the search that found it cannot be redone here: its decisions or sensors
+        return {**out, "p": None, "shifts": 0,   #  are not those it was chosen on: untested, never refused for that)
+                "null": "untested: its search could not be redone on what the model keeps"}
     if floor is not None and -9.0 < out["persist"] < floor:
         return {**out, "p": None, "shifts": 0}
     ge = k = 0
@@ -282,7 +285,7 @@ def null_p(rec, prep: dict, n: int = SHIFTS, seed=0, only: str | None = None, fl
             if ge >= STOP:
                 break
     p = ge / k if ge >= STOP else (ge + 1) / (k + 1)
-    return {**out, "p": round(p, 4), "shifts": k}
+    return {**out, "p": p, "shifts": k}
 
 
 # ---- feedforward: the sensor beside what came in
@@ -398,9 +401,10 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
             if (ff or {}).get("gain", 1.0) >= FLOOR:
                 testable.append((name, lp, pr))
         out[name] = c
-    # (as many shifts as can show each tested loop beyond chance at the rate asked: none as strong in m/q of them
-    #  puts it under q*i/m whatever its rank i; Besag and Clifford's stop ends a hopeless one sooner)
-    n_eff = min(n, max(STOP - 1, math.ceil(len(testable) / q) - 1))
+    # (``n`` shifts, and more where the model has many loops to test: none as strong in m/q of them puts a loop under
+    #  q*i/m whatever its rank i; fewer would leave a true loop's p to the chance of one shift. Besag and Clifford's
+    #  stop ends a hopeless one sooner)
+    n_eff = max(n, math.ceil(len(testable) / q)) if n else 0
     for name, lp, pr in testable:
         out[name].update(null_p(rec, pr, n_eff, f"{seed}/{name}", (lp.get("evidence") or {}).get("action"), FLOOR))
     drop: dict = {}
@@ -417,8 +421,8 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
     k_ok = max((i for i, (p, _) in enumerate(tested, 1) if p <= q * i / len(tested)), default=0)
     for i, (p, name) in enumerate(tested, 1):
         if i > k_ok:
-            drop[name] = (f"no stronger than its finder's null (p {p})" if out[name].get("null") else
-                          f"no stronger than its decisions shifted in time (p {p})")
+            drop[name] = (f"no stronger than its finder's null (p {p:.3g})" if out[name].get("null") else
+                          f"no stronger than its decisions shifted in time (p {p:.3g})")
     for name, lp in loops.items():
         inner = [x for x in loops.values() if isinstance(x.get("setpoint"), dict) and x["setpoint"].get("loop") == name]
         if name not in drop and not lp.get("valves") and inner and all(x["name"] in drop for x in inner):
@@ -447,7 +451,7 @@ def says(c: dict) -> str:
     words = [f"closure: {c['closure']}"]
     if c.get("p") is not None:
         words.append("stronger than its decisions shifted in time" if c.get("kept") else
-                    f"timing p {c['p']} over {c['shifts']} shifts")
+                    f"timing p {c['p']:.3g} over {c['shifts']} shifts")
     if c.get("band"):
         words.append(c["band"] if c.get("kept") else f"slips {c['slips']}: {c['band']}")
     return "; ".join(words) + (f". Not a loop: {c['why']}" if not c.get("kept") else "")
