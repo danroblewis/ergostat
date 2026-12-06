@@ -291,7 +291,7 @@ export const TERMS: ReaderTerm[] = [adequacy, placement, position, hidden, waste
 export type TermValues = Record<string, number>;
 
 /** Every term's value on a whole description (its rows' values summed and its whole value), and what each counted. */
-export function evaluate(d: LayoutDescription, ctx: TermContext, terms: ReaderTerm[] = TERMS): { values: TermValues; said: Record<string, string[]>; total: number } {
+export function evaluate(d: LayoutDescription, ctx: TermContext, terms: ReaderTerm[] = TERMS): { values: TermValues; said: Record<string, string[]>; total: number; score: number } {
   const values: TermValues = {};
   const said: Record<string, string[]> = {};
   for (const t of terms) {
@@ -308,8 +308,14 @@ export function evaluate(d: LayoutDescription, ctx: TermContext, terms: ReaderTe
     values[t.id] = v + w.value;
     said[t.id] = w.said;
   }
-  return { values, said, total: terms.reduce((a, t) => a + t.weight * values[t.id], 0) };
+  const score = terms.reduce((a, t) => a + fixed(t.weight, values[t.id]), 0);
+  return { values, said, total: score / FIXED, score };
 }
+
+/** Scores are integers (fixed point, ×1000, each weighted term rounded on its own) so that every comparison the search
+ *  makes is exact and the same in any engine: ARCHITECTURE §5.4. */
+export const FIXED = 1000;
+export const fixed = (weight: number, value: number) => Math.round(weight * value * FIXED);
 
 export const satisfies = (values: TermValues, terms: ReaderTerm[] = TERMS) => terms.every((t) => values[t.id] <= t.threshold + 1e-9);
 

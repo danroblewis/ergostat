@@ -47,6 +47,9 @@ export interface PanelFacts extends AnswerFacts {
   sig: string;
   /** what the YAML wrote for its size, read as a preference (12ths) */
   prefer?: number;
+  /** the vocabulary's description of it and its answer's shape (table, stat, time chart, spans: lib/vocabulary) */
+  cfg?: import("../vocabulary").PanelCfg;
+  stats?: import("../vocabulary").Stats;
 }
 
 /** One edge of the query hierarchy: a writer's gesture writes names its readers' queries read. */

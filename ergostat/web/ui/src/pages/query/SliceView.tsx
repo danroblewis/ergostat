@@ -9,6 +9,14 @@ import { filled } from "../../components/panels/normalize";
 import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
 import { arranged, readArrangement, shapeOf, writeArrangement, type Arrangement, type Cell, type Measure } from "./sliceLayout";
+import { layoutMode } from "../../components/panels/DashboardView";
+import { factsOf, modelText } from "../../lib/layout/facts";
+import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
+import { DashboardScope, type Variables } from "../../state/variables";
+
+/** The Query page's search budget (row candidates scored): a slice's sections are few, so the whole search runs at
+ *  once on the main thread (measured in the report), deterministic as everywhere. */
+const QUERY_BUDGET = 20000;
 
 /* The slice view of the Query page (docs/stories/11-the-whole-slice-on-the-query-page.md; the model algebra's 12):
    a query that ends in a slice and says no `as`, or ends in a fork `as (…)`, drawn whole. The engine answers its plan
@@ -133,6 +141,22 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   /** the arrangement drawn, its sections with something to draw in order, each time it changes */
   onArranged?: (a: ArrangedSection[]) => void }) {
   const fork = plan.shape === "fork";
+  // laid out by the solver (`layout: solve`, or this browser's override): the plan's sections are the candidates, the
+  // solver chooses which to draw, their order, spans, forms, heights and the filters between them, as on every page
+  const solving = layoutMode() === "solve";
+  const [answers, setAnswers] = useState<Record<string, Result>>({});
+  const outer = useRef<HTMLDivElement>(null);
+  const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
+  useEffect(() => {
+    const el = outer.current;
+    if (!solving || !el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((es) => {
+      const w = Math.round(es[0]?.contentRect.width ?? 0);
+      if (w > 0) setBand((had) => { const b = bandOf(w, had?.band); return had && had.band === b ? had : { band: b, width: w }; });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [solving]);
   // when each section's answer came, from the plan's arrival: "first drawn 140 ms · all 690 ms"
   const t0 = useRef(performance.now());
   const [came, setCame] = useState<Record<number, number>>({});
@@ -141,7 +165,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   const arrived = (i: number) => setCame((c) => (i in c ? c : { ...c, [i]: Math.round(performance.now() - t0.current) }));
   const [empty, setEmpty] = useState<Record<number, string>>({});
   const [measures, setMeasures] = useState<Record<string, Measure>>({});
-  useEffect(() => { setEmpty({}); setMeasures({}); }, [key]);
+  useEffect(() => { setEmpty({}); setMeasures({}); setAnswers({}); }, [key]);
   const times = Object.values(came);
   const items = plan.sections.filter((s) => s.section === "items");
   const shownIndex = plan.sections.flatMap((s, i) => (s.section === "items" && s !== items[0] ? [] : [[s, i] as const]));
@@ -238,6 +262,44 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   };
 
   const hiddenKeys = keys.filter((_, i) => empty[i]);
+  const all = keys.every((k) => k in answers);
+  const solved: (Layout & { ms: number }) | null = useMemo(() => {
+    if (!solving || !band || !all) return null;
+    const facts = keys.map((k, i) => {
+      const s0 = plan.sections[i];
+      const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section };
+      return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
+    });
+    const t = performance.now();
+    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET });
+    const out = { ...l, ms: performance.now() - t };
+    (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text };
+    return out;
+  }, [solving, band?.band, all, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const solvedVars = useMemo<Variables>(() => {
+    const v: Variables = {};
+    for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
+    return v;
+  }, [solved]);
+  /** A section as the solver draws it: its span, form and height, a writer's gesture, a reader's narrowing step. */
+  const solvedDef = (k: string, def: PanelDef): PanelDef => {
+    if (!solved) return def;
+    const p = solved.placed[k];
+    let x: PanelDef = { ...def };
+    for (const l of solved.links) {
+      if (l.writer === k) x.on = { ...(x.on || {}), ...(l.gesture === "drag" ? { drag: { set: l.names } } : { click: { set: l.names[0], from: l.column } }) } as PanelDef["on"];
+      const st = l.steps[k];
+      const t = modelText(x.query);
+      if (st && t) x.query = { ...(x.query as object), model: narrowed(t, st) };
+    }
+    const hc = p?.form.heightClass;
+    const { fit: _f, tall: _t, ...rest } = x;
+    x = { ...rest, ...(hc === "fit" ? { fit: true } : hc === "tall" ? { tall: true } : {}) } as PanelDef;
+    if (p?.fit === "strip") x = { ...x, draw: { ...(x.draw || {}), height: 56 } };
+    return x;
+  };
+  const drawnOrder = solved ? solved.order : order;
+  const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
     <div className="slice-view" data-testid="slice-view">
       <p className="slice-line small" data-testid="slice-line">
@@ -259,21 +321,29 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       <p className="muted small slice-times" data-testid="slice-times">
         {times.length ? `first drawn ${Math.min(...times)} ms` : "asking each section…"}
         {times.length === plan.sections.length && times.length ? ` · all ${Math.max(...times)} ms` : ""}
-        {arrange && (own
+        {arrange && !solving && (own
           ? <>{" · "}arranged by you, remembered in this browser for queries of this shape{" "}
             <Button variant="ghost" className="slice-reset" onClick={() => { reset(); setSaid("The first arrangement again"); }}
               title="Forget your arrangement: the sections are laid out by what each draws again">Reset layout</Button></>
           : <>{" · "}laid out by what each draws: drag ⠿ to move a section, its right or bottom edge to resize it</>)}
         {said && <span className="sr-only" role="status">{said}</span>}
       </p>
-      <div ref={grid} className="panel-grid slice-grid" data-testid="slice-grid">
-        {[...order, ...hiddenKeys].map((k) => {
+      {solving && !solved && <p className="muted small" data-solving>Laying out…</p>}
+      {solved && <p className="muted small slice-times" data-testid="slice-solved">laid out by the solver: {solved.order.length} of {keys.length} sections
+        {solved.links.length ? `, ${solved.links.length} filter${solved.links.length > 1 ? "s" : ""}` : ""} ({solved.ms.toFixed(0)} ms, {solved.search.work.toLocaleString()} rows scored, {solved.search.ended})</p>}
+      <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band}
+        style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
+      <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
+      <div ref={grid} className="panel-grid slice-grid" data-testid="slice-grid" hidden={solving && !solved}>
+        {(solving ? [...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k))] : [...order, ...hiddenKeys]).map((k) => {
           const i = byKey.get(k)!;
           const s = plan.sections[i];
           const c = cells[k];
+          const p = solved?.placed[k];
           return (
             <SectionFrame key={`${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun} cell={c}
-              tools={arrange && c ? <>
+              span={solving ? (p ? p.span : 0) : undefined} shape={(def) => solvedDef(k, def)}
+              tools={!solving && arrange && c ? <>
                 <button type="button" className="dash-grab" data-testid="section-handle" aria-label={`Arrange ${nameOf(s, fork)}`}
                   aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Enter"
                   title={`Drag to move it${out?.open ? "; let go over the dashboard to put it there" : ""}. Arrow keys: earlier or later; shift and arrow keys: narrower, wider, shorter, taller${out ? "; Enter: put it on a dashboard below" : ""}`}
@@ -283,11 +353,14 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
                 {FORMS[defOf(s, i, fork, bind).panel] !== "diagram" &&
                   <span className="dash-edge dash-edge-y" aria-hidden="true" title="Drag to make it shorter or taller" onPointerDown={stretch(k, "y")} />}
               </> : null}
-              onAnswer={(why, m) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
+              onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setAnswers((x) => ({ ...x, [k]: r })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
         {drop && <div className="dash-drop" style={drop} aria-hidden="true" />}
       </div>
+      </DashboardScope>
+      </div>
+      {solvedHidden.length > 0 && <p className="muted small" data-testid="slice-left-out">Left out by the layout (their questions are answered above, or they are empty): {solvedHidden.map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}.</p>}
     </div>
   );
 }
@@ -295,29 +368,34 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
  *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
  *  answer (asked as its panel asks it: the server answers the two once). */
-function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, cell }: { k: string; s: Section; i: number; fork: boolean;
-  text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure) => void;
-  tools: ReactNode; cell?: Cell }) {
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, cell, span, shape }: { k: string; s: Section; i: number; fork: boolean;
+  text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure, r: Result) => void;
+  tools: ReactNode; cell?: Cell;
+  /** the solver's span in twelfths (0: left out, not drawn); none: laid out by sliceLayout */
+  span?: number;
+  /** the solver's changes to its panel (span aside: its height, gesture, narrowing) */
+  shape?: (def: PanelDef) => PanelDef }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
   const { results } = useComponentAnswers(def);
   const r = results?.[0] as (Result & { cut_line?: string; shape?: string }) | undefined;
   const why = r ? (r.error ? null : emptyOf(r)) : undefined;
   const told = useRef(false);
   useEffect(() => {
-    if (r && !told.current) { told.current = true; onAnswer(why ?? null, measureOf(def, r)); }
+    if (r && !told.current) { told.current = true; onAnswer(why ?? null, measureOf(def, r), r); }
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
   // drawn at its place: as tall as it draws, or the taller height (its query and its answer the same)
   const drawn = useMemo(() => {
+    if (span !== undefined) return shape ? shape(def) : def;
     if (!cell) return def;
     const { fit: _f, tall: _t, ...rest } = def;
     return { ...rest, ...(cell.fit ? { fit: true } : {}), ...(cell.tall ? { tall: true } : {}) } as PanelDef;
-  }, [def, cell?.fit, cell?.tall]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [def, cell?.fit, cell?.tall, span, shape && shape(def)?.query, shape && JSON.stringify(shape(def))]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = fork ? null : s.heading;
   return (
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
-    <section className={`slice-section panel-${cell?.size || "full"}`} id={anchor(i)} data-section={s.section} data-key={k}
-      data-size={cell?.size} data-tall={cell?.tall ? "" : undefined} data-fit={cell?.fit ? "" : undefined}
-      aria-label={nameOf(s, fork)} hidden={!!why}>
+    <section className={`slice-section ${span !== undefined ? `panel-c${span || 12}` : `panel-${cell?.size || "full"}`}`} id={anchor(i)} data-section={s.section} data-key={k}
+      data-size={span !== undefined ? `c${span}` : cell?.size} data-tall={cell?.tall ? "" : undefined} data-fit={cell?.fit ? "" : undefined}
+      aria-label={nameOf(s, fork)} hidden={!!why || span === 0}>
       <div className="slice-head">
         {tools}
         <h2 className="slice-title">

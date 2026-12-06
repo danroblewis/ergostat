@@ -117,6 +117,8 @@ export type Editing = {
   scope?: ScopeSteps;
   /** how it is laid out: as written (none, `hand`) or by the solver (`solve`, a prototype: lib/layout) */
   layout?: string;
+  /** what the page is: its base query (the solver takes its candidates from it) */
+  baseQuery?: Record<string, unknown>;
   /** while editing, the Draft with AI box (a question answered with a page: lib/draftPage.ts) */
   drafting: ReactNode;
   /** where the panels are drawn while they are arranged (the drop line is drawn in it), and that line */
@@ -762,6 +764,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     variables: base?.variables,
     scope: base?.scope,
     layout: (base as { layout?: string } | null | undefined)?.layout,
+    baseQuery: (base as { base?: Record<string, unknown> } | null | undefined)?.base,
     drafting,
     area,
     arranging: editing && <>
@@ -885,7 +888,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
     .map((d) => (decorate ? decorate(d) : d));
   // (a prototype: `layout: solve` on the page, or this browser's override for the experiment, lays it out by the solver)
   if (!ed.editing && layoutMode(ed.layout) === "solve") {
-    return <SolvedDashboard panels={panels} variables={ed.variables} every={every} refreshKey={refreshKey}
+    return <SolvedDashboard panels={panels} variables={ed.variables} base={ed.baseQuery} every={every} refreshKey={refreshKey}
       tools={tools ? (def) => <>{tools(def)}{ed.tools(def)}</> : undefined}
       lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined} />;
   }

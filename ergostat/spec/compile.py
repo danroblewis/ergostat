@@ -1890,6 +1890,8 @@ class Compiler:
         from ..savedqueries import QUERY as SAVED_QUERY, REMARK, query_kind, remark_kind
         spec.items[SAVED_QUERY] = query_kind()               # built in: each query the owner looked at, named or kept
         spec.items[REMARK] = remark_kind()                   # built in: what the owner said on the page to no agent
+        from ..layoutmemory import LAYOUT, layout_kind
+        spec.items[LAYOUT] = layout_kind()                   # built in: the last layout each page was seen in
         from .ir import LADDER, ladder_kind
         spec.items[LADDER] = ladder_kind()                   # built in: each role's moves down the ladder
         from .ir import STEPTEST, steptest_kind

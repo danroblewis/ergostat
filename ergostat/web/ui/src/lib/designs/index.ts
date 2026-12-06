@@ -143,5 +143,5 @@ export function pageDashboard(page: PageName, design: Design = "current", bind: 
 
 /** A page's default as a dashboard: its title, panels and variables, `$WORD`s filled in from `bind` when given. */
 export function dashboardOf(p: PageDef, bind: Record<string, string> = {}): DashboardDef {
-  return { title: p.title, variables: p.variables, ...(p.scope ? { scope: p.scope } : {}), ...(p.layout ? { layout: p.layout } : {}), panels: flatten(p.panels).map((x) => filled(x, bind)) };
+  return { title: p.title, variables: p.variables, ...(p.scope ? { scope: p.scope } : {}), ...(p.layout ? { layout: p.layout } : {}), ...(p.base ? { base: (filled({ panel: "table", query: { model: p.base } } as PanelDef, bind).query as Record<string, unknown>) } : {}), panels: flatten(p.panels).map((x) => filled(x, bind)) };
 }

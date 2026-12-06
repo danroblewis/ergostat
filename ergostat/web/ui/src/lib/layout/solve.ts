@@ -13,7 +13,7 @@
 
 import { modelOf, type Fit, type Form, type Role } from "./contract";
 import { linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
-import { evaluate, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
+import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
 
 export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
 export { linkKey };
@@ -23,7 +23,7 @@ export interface Layout extends LayoutDescription {
   said: Record<string, string[]>;
   total: number;
   satisfied: boolean;
-  search: { evaluated: number; ms: number; winner: "anytime" | "exact"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "deadline" | "budget" | "converged" };
+  search: { evaluated: number; work: number; ms: number; winner: "anytime" | "exact"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "budget" | "converged" | "quick" };
   log: string[];
 }
 
@@ -196,111 +196,144 @@ function legal(order: string[], links: Link[], heads?: Set<string>): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// rows: Knuth-Plass over a fixed order, a beam of the best partial pages scored by the row-wise terms
+// rows: an exact fixed-order row breaker (Knuth-Plass), keeping the K best partial pages at each break
+
+/** How many partial pages the row breaker keeps at each break point (Eppstein-style K best: ARCHITECTURE §5.2). */
+export const K_BEST = 12;
+/** A titled row's heading and the space above it (critic.py ROW_HEAD, measured on the page). */
+const ROW_HEAD = 41;
 
 interface Partial { at: number; rows: RowPlacement[]; placed: Placed[]; y: number; cost: number }
+type Node = { at: number; prev: Node | null; row: RowPlacement | null; placed: Placed[]; y: number; cost: number; rows: number; sig: string };
+
+const ZERO_FORM: Form = { fit: "whole", height: 0, minWidth: 0, hidden: 0, said: "", gestures: [], contribution: { salience: 0, ink: 0, read: 0, chunks: 0 } };
 
 class Rows {
-  private forms = new Map<string, Form | null>();
+  private forms = new Map<string, Form[]>();
+  /** work done: each row candidate the breaker scored (the deterministic budget counts these) */
+  work = 0;
   constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[]) {}
+
+  pxOf(span: number): number {
+    const W = BAND_MIN[this.band], g = GAPS[this.band];
+    return Math.floor((span / 12) * (W + g.column) - g.column);
+  }
+
+  /** Every legal form a panel can take at a span with a role, at each height it can be drawn (the vocabulary's for its
+   *  four kinds; estimates for the rest), the one hiding least first. */
+  formsAt(p: PanelFacts, span: number, role: Role): Form[] {
+    const k = `${p.id}|${span * 4 + (role.writesRange ? 2 : 0) + (role.writesClick ? 1 : 0)}`;
+    const memo = this.forms.get(k);
+    if (memo) return memo;
+    const px = this.pxOf(span);
+    let fs: Form[];
+    if (p.silent) fs = [ZERO_FORM];
+    else fs = modelOf(p.kind, !!p.cfg).forms(px, p, role).filter((f) => f.vocab || px >= f.minWidth)
+      .sort((a, b) => a.hidden - b.hidden || a.height - b.height || (a.fit < b.fit ? -1 : a.fit > b.fit ? 1 : 0));
+    this.forms.set(k, fs);
+    return fs;
+  }
 
   /** The form a panel takes at a span with a role: the legible one hiding least, then the shortest. */
   formOf(p: PanelFacts, span: number, role: Role): Form | null {
-    const k = `${p.id}|${span * 4 + (role.writesRange ? 2 : 0) + (role.writesClick ? 1 : 0)}`;
-    if (this.forms.has(k)) return this.forms.get(k)!;
-    const W = BAND_MIN[this.band], g = GAPS[this.band];
-    const px = Math.floor((span / 12) * (W + g.column) - g.column);
-    const fs = modelOf(p.kind).forms(px, p, role).filter((f) => px >= f.minWidth);
-    const f = fs.sort((a, b) => a.hidden - b.hidden || a.height - b.height)[0] ?? null;
-    this.forms.set(k, f);
-    return f;
+    return this.formsAt(p, span, role)[0] ?? null;
   }
 
-  private units = new Map<string, Partial>();
+  /** A row's variants: for each height the row can be (one of its panels' heights), each panel the form at that
+   *  height or under it that leaves out least for its importance, then wastes least (ARCHITECTURE §5.2's "for a fixed
+   *  height each panel independently takes its best form"). */
+  private variants(ids: string[], spans: number[], roles: Map<string, Role>, ctx: TermContext): { forms: Form[]; height: number }[] {
+    const none: Role = { writesRange: false, writesClick: false };
+    const opts = ids.map((id, i) => this.formsAt(this.byId.get(id)!, spans[i], roles.get(id) || none));
+    if (opts.some((o) => !o.length)) return [];
+    const floor = Math.max(...opts.map((o) => Math.min(...o.map((f) => f.height))));
+    const hs = [...new Set(opts.flat().map((f) => f.height))].filter((h) => h >= floor).sort((a, b) => a - b);
+    const out: { forms: Form[]; height: number }[] = [];
+    const seen = new Set<string>();
+    for (const H of hs) {
+      const forms = opts.map((o, i) => {
+        const imp = Math.max(0.5, ctx.importance.get(ids[i]) ?? 0);
+        let best: Form | null = null, bv = Infinity;
+        for (const f of o) {
+          if (f.height > H) continue;
+          const v = fixed(1, f.hidden * imp) * 10 + (H - f.height);
+          if (v < bv) { bv = v; best = f; }
+        }
+        return best!;
+      });
+      const height = Math.max(0, ...forms.map((f, i) => (this.byId.get(ids[i])!.silent ? 0 : f.height)));
+      const key = forms.map((f) => `${f.fit}:${f.height}`).join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ forms, height });
+    }
+    return out;
+  }
 
-  /** The page's rows: each unit laid out on its own (a row never crosses from one unit to the next), the units one
-   *  after another; a unit's layout kept for its panels' order, their roles, where it starts and how many came before. */
+  /** The page's rows over a fixed order: the K best partial pages at each break point, rows never crossing from one
+   *  run (the top-level panels, or one titled row) to the next; the K complete pages, the best first by the row-wise
+   *  terms (integers). The whole-page terms re-rank them (solve's `score`). */
   lay(units: string[][], links: Link[], ctx: TermContext): Partial[] {
     const roles = new Map<string, Role>();
     for (const l of links) { const r = roles.get(l.writer) || { writesRange: false, writesClick: false }; if (l.dim === "time") r.writesRange = true; else r.writesClick = true; roles.set(l.writer, r); }
-    const g = GAPS[this.band];
-    let s: Partial = { at: 0, rows: [], placed: [], y: 0, cost: 0 };
+    const { band, byId } = this;
+    const g = GAPS[band];
     // (panels in no titled row, one after another, share a grid as the page draws them: one run for the row breaker)
     const runs: string[][] = [];
     let topRun = false;
     for (const u of units) {
-      const top = this.byId.get(u[0])!.group == null;
+      const top = byId.get(u[0])!.group == null;
       if (top && topRun) runs[runs.length - 1].push(...u); else runs.push([...u]);
       topRun = top;
     }
-    for (const u of runs) {
-      const gapAbove = s.rows.length ? g.group : 0;
-      const y0 = s.y + gapAbove;
-      const roleKey = u.map((i) => { const r = roles.get(i); return r ? `${r.writesRange ? 1 : 0}${r.writesClick ? 1 : 0}` : "00"; }).join("");
-      const imp = u.map((i) => (ctx.importance.get(i) ?? 0).toFixed(2)).join(",");
-      const key = `${u.join(",")}|${roleKey}|${imp}|${Math.round(y0 / 40)}|${y0 >= ctx.page.fold ? 1 : 0}`;  // (the row terms read y, not the rank)
-      let got = this.units.get(key);
-      if (!got) { got = this.unit(u, roles, ctx, s.placed.length, y0, s.rows.length ? g.group : 0); this.units.set(key, got); }
-      const shift = s.rows.length;
-      s = {
-        at: s.at + u.length,
-        rows: [...s.rows, ...got.rows.map((r) => ({ ...r }))],
-        placed: [...s.placed, ...got.placed.map((p) => ({ ...p, row: p.row + shift }))],
-        y: got.y, cost: s.cost + got.cost,
-      };
-    }
-    return [s];
-  }
-
-  /** One unit's rows: Knuth-Plass over its fixed order, a beam of the best partial rows. */
-  private unit(flat: string[], roles: Map<string, Role>, ctx: TermContext, rank0: number, y0: number, firstGap: number): Partial {
-    const { band, byId } = this;
-    const g = GAPS[band];
-    const W = BAND_MIN[band];
-    const none: Role = { writesRange: false, writesClick: false };
+    const flat = runs.flat();
+    const N = flat.length;
+    const runEnd: number[] = [];
+    const runStart = new Set<number>();
+    let at = 0;
+    for (const r of runs) { runStart.add(at); for (let i = 0; i < r.length; i++) runEnd[at + i] = at + r.length; at += r.length; }
     const rowTerms = this.terms.filter((t) => t.row);
-    const BEAM = 5;
-    // (each partial page a node pointing at the one before it: no copying of rows while the beam grows)
-    type Node = { at: number; prev: Node | null; row: RowPlacement | null; placed: Placed[]; y: number; cost: number; rows: number; count: number };
-    let beam: Node[] = [{ at: 0, prev: null, row: null, placed: [], y: y0 - firstGap, cost: 0, rows: 0, count: 0 }];
-    let done: Node | null = null;
-    while (beam.length) {
-      const next: Node[] = [];
+    const beams: Node[][] = Array.from({ length: N + 1 }, () => []);
+    beams[0].push({ at: 0, prev: null, row: null, placed: [], y: 0, cost: 0, rows: 0, sig: "" });
+    const order = (a: Node, b: Node) => a.cost - b.cost || a.rows - b.rows || (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0);
+    for (let i = 0; i < N; i++) {
+      const beam = beams[i].sort(order).slice(0, K_BEST);
+      beams[i] = beam;
       for (const s of beam) {
-        if (s.at >= flat.length) { if (!done || s.cost < done.cost - 1e-9) done = s; continue; }
-        const most = Math.min(MOST_IN_ROW[band], flat.length - s.at);
-        const gapAbove = s.rows === 0 ? firstGap : g.row;
-        const y = s.y + gapAbove;
+        const starts = runStart.has(i);
+        const section = byId.get(flat[i])!.group;
+        const gapAbove = s.rows === 0 ? 0 : starts ? g.group : g.row;
+        const y = s.y + gapAbove + (starts && section ? ROW_HEAD : 0);
+        const most = Math.min(MOST_IN_ROW[band], runEnd[i] - i);
         for (let n = 1; n <= most; n++) {
-          const ids = flat.slice(s.at, s.at + n);
-          if (n > 1 && ids.some((i) => byId.get(i)!.silent || byId.get(i)!.head)) continue;
+          const ids = flat.slice(i, i + n);
+          if (n > 1 && ids.some((id) => byId.get(id)!.silent || byId.get(id)!.head)) continue;
           for (const spans of combos(n, band)) {
-            const fs = ids.map((id, i) => this.formOf(byId.get(id)!, spans[i], roles.get(id) || none));
-            if (fs.some((f) => !f)) continue;
-            let height = 0;
-            for (let i = 0; i < n; i++) if (!byId.get(ids[i])!.silent) height = Math.max(height, fs[i]!.height);
-            let col = 0;
-            const placed: Placed[] = ids.map((id, i) => {
-              const f = fs[i]!;
-              const px = Math.floor((spans[i] / 12) * (W + g.column) - g.column);
-              const p: Placed = { id, row: s.rows, col, span: spans[i], px, fit: f.fit, height: f.height, y, form: f, contribution: f.contribution, reason: f.said };
-              col += spans[i];
-              return p;
-            });
-            const row: RowPlacement = { ids, spans, y, height, gapAbove, section: byId.get(ids[0])!.group };
-            let cost = s.cost;
-            for (const t of rowTerms) cost += t.weight * t.row!(row, placed, { rank: rank0 + s.count }, ctx);
-            next.push({ at: s.at + n, prev: s, row, placed, y: y + height, cost, rows: s.rows + 1, count: s.count + n });
+            for (const v of this.variants(ids, spans, roles, ctx)) {
+              this.work++;
+              let col = 0;
+              const placed: Placed[] = ids.map((id, k) => {
+                const f = v.forms[k];
+                const p: Placed = { id, row: s.rows, col, span: spans[k], px: this.pxOf(spans[k]), fit: f.fit, height: f.height, y, form: f, contribution: f.contribution, reason: f.said };
+                col += spans[k];
+                return p;
+              });
+              const row: RowPlacement = { ids, spans, y, height: v.height, gapAbove, section };
+              let cost = s.cost;
+              for (const t of rowTerms) cost += fixed(t.weight, t.row!(row, placed, { rank: i }, ctx));
+              beams[i + n].push({ at: i + n, prev: s, row, placed, y: y + v.height, cost, rows: s.rows + 1,
+                sig: `${s.sig}|${spans.join(".")}:${v.height}` });
+            }
           }
         }
       }
-      next.sort((a, b) => a.at - b.at || a.cost - b.cost || a.rows - b.rows);
-      const per = new Map<number, number>();
-      beam = next.filter((s) => { const c = per.get(s.at) || 0; per.set(s.at, c + 1); return c < BEAM; });
     }
-    const rowsOut: RowPlacement[] = [], placedOut: Placed[][] = [];
-    for (let x: Node | null = done; x && x.row; x = x.prev) { rowsOut.unshift(x.row); placedOut.unshift(x.placed); }
-    return { at: flat.length, rows: rowsOut, placed: placedOut.flat(), y: done!.y, cost: done!.cost };
+    const done = beams[N].sort(order).slice(0, K_BEST);
+    return done.map((d) => {
+      const rowsOut: RowPlacement[] = [], placedOut: Placed[][] = [];
+      for (let x: Node | null = d; x && x.row; x = x.prev) { rowsOut.unshift(x.row); placedOut.unshift(x.placed); }
+      return { at: N, rows: rowsOut, placed: placedOut.flat(), y: d.y, cost: d.cost };
+    });
   }
 }
 
@@ -308,9 +341,9 @@ class Rows {
 // the search
 
 export interface SolveOptions {
-  /** the render-time budget, ms (the deadline the anytime loop returns its best so far at) */
-  deadline?: number;
-  /** most candidates evaluated (the deterministic budget) */
+  /** the work budget: row candidates the breaker scores, summed over the search (no wall clock: the same page, width
+   *  and answers give the same layout every time, ARCHITECTURE §5.4). 0: the first candidate alone (greedy order, no
+   *  filters, presence as given), the main thread's quick layout. */
   budget?: number;
   /** a page of at most this many panels is also searched exhaustively, raced against the anytime search */
   exactUpTo?: number;
@@ -319,13 +352,15 @@ export interface SolveOptions {
   now?: () => number;
 }
 
-interface Scored { desc: LayoutDescription; values: TermValues; said: Record<string, string[]>; total: number; satisfied: boolean }
+interface Scored { desc: LayoutDescription; values: TermValues; said: Record<string, string[]>; total: number; score: number; satisfied: boolean; tie: string }
+
+/** A total order on candidates: the integer score, then the order's text, then its rows' (ARCHITECTURE §5.4). */
+const better = (a: Scored, b: Scored | null | undefined) => !b || a.score < b.score || (a.score === b.score && a.tie < b.tie);
 
 export function solve(page: Page, opts: SolveOptions = {}): Layout {
   const now = opts.now ?? (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
   const t0 = now();
-  const deadline = t0 + (opts.deadline ?? 250);
-  const budget = opts.budget ?? 6000;
+  const budget = opts.budget ?? 400000;
   const terms = opts.terms ?? TERMS;
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
@@ -349,6 +384,7 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     return readers.length ? [{ ...l, readers, steps: Object.fromEntries(readers.map((r) => [r, l.steps[r]])) }] : [];
   });
   const log: string[] = [];
+  const seen = new Map<string, Scored | null>();
   let evaluated = 0;
   let best: { s: Scored; by: "anytime" | "exact" } | null = null;
 
@@ -359,6 +395,10 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     if (!hierarchyOk(links) || !legal(order, links, heads)) return null;
     evaluated++;
     const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
+    // (the K best row breaks of this order, re-ranked by every term on the whole page: ARCHITECTURE §5.2 stage 3)
+    const key = `${units.map((u) => u.join(",")).join("/")}|${links.map(linkKey).sort().join(";")}|${[...presence.folded].sort()}|${[...presence.dropped].sort()}|${[...presence.added].sort()}`;
+    const memo = seen.get(key);
+    if (memo !== undefined) return memo;
     let got: Scored | null = null;
     for (const part of rows.lay(units, links, ctx)) {
       const placed: Record<string, Placed> = {};
@@ -367,9 +407,12 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
       const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order, rows: part.rows, placed, links, gap: GAPS[band],
         height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...presence.dropped], added: [...presence.added] };
       const e = evaluate(desc, ctx, terms);
-      if (!got || e.total < got.total - 1e-9) got = { desc, values: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms) };
+      const tie = `${order.join(",")}|${part.rows.map((r) => r.spans.join(".") + ":" + r.height).join("/")}`;
+      const sc: Scored = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: satisfies(e.values, terms), tie };
+      if (better(sc, got)) got = sc;
     }
-    if (got && (!best || got.total < best.s.total - 1e-9)) best = { s: got, by };
+    seen.set(key, got);
+    if (got && (!best || better(got, best.s))) best = { s: got, by };
     return got;
   };
 
@@ -380,7 +423,7 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     const fl = fitLinks(ls);
     const a = firstOrder(shown, fl), b = gathered(a, fl);
     const sa = score(ls, a, "anytime"), sb = score(ls, b, "anytime");
-    return sb && (!sa || sb.total < sa.total) ? b : a;
+    return sb && (!sa || sb.score < sa.score) ? b : a;
   };
   const dims = [...options.keys()].sort((a, b) => count(page, b) - count(page, a) || (a < b ? -1 : 1));
   /** The hierarchy by coordinate descent from `start`: a dimension at a time, the option (or none) that lowers the
@@ -390,25 +433,25 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     let links = start;
     let cur = score(links, orderOf(links), "anytime");
     yield cur;
-    out.links = links; out.total = cur?.total ?? Infinity;
+    out.links = links; out.total = cur?.score ?? Infinity;
     for (let round = 0; round < 2; round++) {
       let changed = false;
       for (const dim of dims) {
         if (dim === fixed) continue;
         const without = links.filter((l) => l.dim !== dim);
-        let pick: { links: Link[]; total: number; said: string } | null = null;
+        let pick: { links: Link[]; total: number; score: number; said: string } | null = null;
         const base = without.length === links.length ? cur : score(without, orderOf(without), "anytime");
         if (without.length !== links.length) yield base;
-        if (base) pick = { links: without, total: base.total, said: "none" };
+        if (base) pick = { links: without, total: base.total, score: base.score, said: "none" };
         for (const o of options.get(dim)!) {
           const ls = [...without, o.link];
           const fl = fitLinks(ls);
           const g1 = score(ls, firstOrder(shown, fl), "anytime");
           const g2 = score(ls, gathered(firstOrder(shown, fl), fl), "anytime");
-          const got = g1 && (!g2 || g1.total <= g2.total) ? g1 : g2;
+          const got = g1 && (!g2 || g1.score <= g2.score) ? g1 : g2;
           if (opts.trace) log.push(`  try ${dim} by ${o.link.writer} (${o.link.gesture}, ${o.link.reach}): ${got ? got.total.toFixed(2) : "illegal"}`);
           yield got;
-          if (got && (!pick || got.total < pick.total - 1e-9)) pick = { links: ls, total: got.total, said: `${o.link.writer} (${o.link.gesture}, ${o.link.reach})` };
+          if (got && (!pick || got.score < pick.score)) pick = { links: ls, total: got.total, score: got.score, said: `${o.link.writer} (${o.link.gesture}, ${o.link.reach})` };
         }
         if (pick && pick.links.map(linkKey).join() !== links.map(linkKey).join()) {
           links = pick.links;
@@ -420,7 +463,7 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
       }
       if (!changed) break;
     }
-    out.links = links; out.total = cur?.total ?? Infinity;
+    out.links = links; out.total = cur?.score ?? Infinity;
   }
 
   /** The order by local search: one unit, or one panel in its unit, moved to the place that lowers the demerits most,
@@ -430,12 +473,12 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
     let units = orderOf(links);
     if (lastUnits && legal(lastUnits.flat(), links, heads)) {
       const a = score(links, units, "anytime"), b = score(links, lastUnits, "anytime");
-      if (b && (!a || b.total <= a.total)) units = lastUnits;
+      if (b && (!a || b.score <= a.score)) units = lastUnits;
     }
-    let total = score(links, units, "anytime")?.total ?? Infinity;
+    let total = score(links, units, "anytime")?.score ?? Infinity;
     for (let pass = 0; pass < 4; pass++) {
       let improved = false;
-      const tryUnits = function* (u: string[][]) { const got = score(links, u, "anytime"); yield got; if (got && got.total < total - 1e-6) { units = u; total = got.total; improved = true; } };
+      const tryUnits = function* (u: string[][]) { const got = score(links, u, "anytime"); yield got; if (got && got.score < total) { units = u; total = got.score; improved = true; } };
       for (let i = 0; i < units.length; i++) for (let j = 0; j < units.length; j++) {
         if (i === j) continue;
         const u = [...units];
@@ -486,6 +529,20 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
       if (got?.satisfied) return;
       lastUnits = us;
     }
+    // (a page of its base query alone, nothing given: its candidates first, each kept when it answers a question no
+    // panel answers yet, so even the quick layout says what the query is)
+    if (page.panels.every((p) => p.origin === "candidate" || p.head || p.silent)) {
+      let cur = score(warm, orderOf(warm), "anytime");
+      for (const p of page.panels.filter((x) => x.origin === "candidate" && !x.empty)) {
+        if (presence.added.has(p.id)) continue;
+        const was = presence;
+        setPresence({ ...presence, added: new Set([...presence.added, p.id]) });
+        const got = score(warm, orderOf(warm), "anytime");
+        yield got;
+        if (got && cur && (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9) { cur = got; log.push(`anytime: first, add ${p.id}: ${got.total.toFixed(2)}`); }
+        else setPresence(was);
+      }
+    }
     const h = { links: warm, total: Infinity };
     yield* descend(warm, null, h);
     let links = h.links, total = h.total;
@@ -527,17 +584,17 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
       // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a side
       // effect of laying the page out again)
       const why = m.said.startsWith("add") && cur && got ? (got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9 || (got.values.adequacy ?? 0) < (cur.values.adequacy ?? 0) - 1e-9 : true;
-      if (got && why && got.total < total - 1e-6) {
+      if (got && why && got.score < total) {
         cur = got;
-        log.push(`anytime: ${m.said}: ${total.toFixed(2)} → ${got.total.toFixed(2)}`);
-        total = got.total;
+        log.push(`anytime: ${m.said}: ${(total / 1000).toFixed(2)} → ${got.total.toFixed(2)}`);
+        total = got.score;
         links = ls;
       } else setPresence(was);
     }
 
     const o = { units: [] as string[][], total: Infinity };
     yield* reorder(links, o);
-    log.push(`anytime: the order searched: ${o.total.toFixed(2)}`);
+    log.push(`anytime: the order searched: ${(o.total / 1000).toFixed(2)}`);
     total = Math.min(total, o.total);
     for (const dim of dims) {
       for (const opt of [null, ...options.get(dim)!]) {
@@ -546,12 +603,12 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
         const start = [...links.filter((l) => l.dim !== dim), ...(opt ? [opt.link] : [])];
         const h2 = { links: start, total: Infinity };
         yield* descend(start, dim, h2);
-        if (h2.total > total + 3) continue;          // (not near: its order will not save it)
+        if (h2.total > total + 3000) continue;          // (not near: its order will not save it)
         const o2 = { units: [] as string[][], total: Infinity };
         yield* reorder(h2.links, o2);
-        if (o2.total < total - 1e-6) {
+        if (o2.total < total) {
           links = h2.links; total = o2.total;
-          log.push(`anytime: kick ${dim} to ${opt ? `${opt.link.writer} (${opt.link.gesture}, ${opt.link.reach})` : "none"}: ${total.toFixed(2)}`);
+          log.push(`anytime: kick ${dim} to ${opt ? `${opt.link.writer} (${opt.link.gesture}, ${opt.link.reach})` : "none"}: ${(total / 1000).toFixed(2)}`);
         }
       }
     }
@@ -589,19 +646,26 @@ export function solve(page: Page, opts: SolveOptions = {}): Layout {
 
   // raced: a step of each in turn, until one is good enough, both have ended, the budget or the deadline
   const a = anytime();
-  const x = exactOn ? exact() : null;
+  const x = exactOn && budget > 0 ? exact() : null;
   let good: { s: Scored; by: "anytime" | "exact" } | null = null;
   let aDone = false, xDone = !x, ended: Layout["search"]["ended"] = "converged";
+  // (budget 0, the quick layout: the greedy candidate and the last layout seen here laid out again, the better)
+  if (budget <= 0) {
+    const bare = page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
+    const steps = (page.last ? 2 : 1) + (bare ? page.panels.filter((p) => p.origin === "candidate" && !p.empty).length : 0);
+    for (let i = 0; i < steps; i++) if (a.next().done) break;
+    aDone = xDone = true;
+    ended = "quick";
+  }
   while (!(aDone && xDone)) {
     if (!aDone) { const r = a.next(); if (r.done) aDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "anytime" }; ended = "good enough"; break; } }
     if (!xDone && x) { const r = x.next(); if (r.done) xDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "exact" }; ended = "good enough"; break; } }
-    if (evaluated >= budget) { ended = "budget"; break; }
-    if (now() > deadline) { ended = "deadline"; break; }
+    if (rows.work >= budget) { ended = "budget"; break; }
   }
   const b = (good ?? best) as unknown as { s: Scored; by: "anytime" | "exact" };
   const layout: Layout = {
     ...b.s.desc, terms: b.s.values, said: b.s.said, total: b.s.total, satisfied: b.s.satisfied, log,
-    search: { evaluated, ms: now() - t0, winner: b.by, exact: !exactOn ? "too big" : xDone ? "finished" : "cut", ended },
+    search: { evaluated, work: rows.work, ms: now() - t0, winner: b.by, exact: !exactOn ? "too big" : xDone ? "finished" : "cut", ended },
   };
   reasons(page, layout);
   return layout;
@@ -726,8 +790,11 @@ export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Lay
     if (!cur) cur = { ids: [], spans: [], used: 0, section };
     if (p.silent) { placed[id] = mk(id, span, null); continue; }
     const role: Role = { writesRange: links.some((l) => l.writer === id && l.dim === "time"), writesClick: links.some((l) => l.writer === id && l.dim !== "time") };
-    const all = modelOf(p.kind).forms(Math.floor((span / 12) * (W + g.column) - g.column), p, role);
-    const f = (w.strip.includes(id) ? all.find((x) => x.fit === "strip") : all.find((x) => x.fit !== "strip")) ?? rows.formOf(p, span, role);
+    // (as the page draws it: the vocabulary's form at its width, at the height its YAML says: fit, else the box)
+    const all = modelOf(p.kind, !!p.cfg).forms(Math.floor((span / 12) * (W + g.column) - g.column), p, role);
+    const hc = p.cfg?.fit ? "fit" : p.cfg?.tall ? "tall" : "box";
+    const pool = w.strip.includes(id) ? all.filter((x) => x.fit === "strip") : all.filter((x) => x.fit !== "strip");
+    const f = pool.find((x) => !x.heightClass || x.heightClass === hc) ?? pool[0] ?? rows.formOf(p, span, role);
     placed[id] = mk(id, span, f);
     placed[id].col = cur.used;
     cur.ids.push(id); cur.spans.push(span); cur.used += span;
@@ -744,5 +811,5 @@ export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Lay
   const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order: w.order.filter((id) => placed[id]), rows: rowsOut, placed, links: links.filter((l) => placed[l.writer]).map((l) => ({ ...l, readers: l.readers.filter((r) => placed[r]) })).filter((l) => l.readers.length), gap: g,
     height: y + (yamlFolded.length ? g.group + 40 : 0), folded: yamlFolded, dropped: [], added: [] };
   const e = evaluate(desc, ctx, terms);
-  return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, ms: 0, winner: "anytime", exact: "too big", ended: "converged" } };
+  return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, work: 0, ms: 0, winner: "anytime", exact: "too big", ended: "converged" } };
 }

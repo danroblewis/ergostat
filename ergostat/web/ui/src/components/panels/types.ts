@@ -37,6 +37,8 @@ export interface DashboardDef {
   scope?: Record<string, string>;
   /** how it is laid out: as written, or by the solver (`solve`, a prototype: lib/layout) */
   layout?: string;
+  /** what the page is: its base query (the solver takes its candidates from it) */
+  base?: Record<string, unknown>;
 }
 
 /** What a panel's body is drawn from: its declaration, and the page's refresh. */

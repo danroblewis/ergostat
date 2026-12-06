@@ -1,12 +1,22 @@
+import { ladder, size as vSize, skeleton, type Kind, type PanelCfg, type Stats } from "../vocabulary";
 /* The component contract the solver lays out by (a prototype). Every component renders at any size, its form changing
    to fit: given a size and what its answer looks like, it says which forms it can take there, each with its height,
    what it hides, and the gestures it keeps; and two kinds of property function: psychological (what the form asks of
    a reader's eyes, memory and reading) and behavioural (what the reader can do with it, and how big the targets are).
    The solver never draws: it chooses among the forms each component offers, and the reader-model terms (terms.ts)
-   read the contributions. The numbers here are first estimates from the components' CSS and §5.7's breakpoints, not
-   measurements: the forms' heights and the contributions are PLACEHOLDERS for the models the research phase brings. */
+   read the contributions. For the four kinds the vocabulary describes (table, stat tiles, time chart, spans: lib/vocabulary, held to the
+   drawn page within 2 px) the forms, their sizes and their targets are the vocabulary's ladder, sizes and skeletons,
+   and only legal forms are offered (built, fitting the width, keeping every gesture the panel's role needs). The other
+   kinds (diagram, document, log, bars, ...) are still first ESTIMATES from the CSS, said as such (`vocab: false`).
+   What a form leaves out in demerits, and the contributions, are PLACEHOLDERS for the reader models. */
 
-export type Fit = "whole" | "narrow" | "tiny" | "strip";
+/** A form's id: the vocabulary's (whole, narrow, tiny, sparks, strip ...) for the four kinds it describes; whole,
+ *  narrow or tiny by width for the rest (estimates). */
+export type Fit = string;
+
+/** How tall a panel is drawn: as tall as it shows (`fit`), the page's box (288 px, its rows scrolling inside) or the
+ *  tall box (432 px). The solver chooses it; the drawn panel says it as `fit:` or `tall:`. */
+export type HeightClass = "fit" | "box" | "tall";
 
 /** What a panel's answer looked like at load, bucketed by what the forms need (never its values). */
 export interface AnswerFacts {
@@ -20,6 +30,9 @@ export interface AnswerFacts {
   text: number;
   /** stat tiles */
   tiles: number;
+  /** the vocabulary's description and shape (the four kinds it knows) */
+  cfg?: PanelCfg;
+  stats?: Stats;
 }
 
 /** The role a candidate gives the panel in the page's query hierarchy: whether its drag writes a range others read, its
@@ -44,6 +57,10 @@ export interface Contribution {
 export interface Form {
   fit: Fit;
   height: number;
+  /** how its height is drawn (none: the frame's own, an estimate) */
+  heightClass?: HeightClass;
+  /** sized by the vocabulary's arithmetic (true), or a first estimate from the CSS (false: a PLACEHOLDER) */
+  vocab?: boolean;
   /** under this width the form cannot be drawn legibly (nothing cut off) */
   minWidth: number;
   /** beyond this width more width adds nothing (CSS's max-content): the rest is white (none: it fills any width) */
@@ -69,9 +86,67 @@ const stepOf = (f: Fit) => (f === "whole" ? 0 : f === "narrow" ? 1 : 2);
 const ink = (marks: number, px: number, h: number) => (marks * 10000) / Math.max(1, px * Math.max(20, h - HEAD));
 const c = (salience: number, inkV: number, read: number, chunks: number): Contribution => ({ salience, ink: inkV, read, chunks });
 
-/** The general components (Bible C1 to C8, the diagrams), each by its fits (§5.7) and the strip (round 3). */
+const PANEL_BOX = 288, PANEL_TALL = 432;
+
+/** What a vocabulary form leaves out, in demerits (one: about a fit step down): a PLACEHOLDER rule on the skeleton's
+ *  hidden counts (columns and series by their share; rows scrolled by half their share; a count for a whole table; the
+ *  axes; lanes merged, free for a range filter with no lane to click). */
+function hiddenOf(kind: string, form: string, hd: Record<string, number>, st: Stats, role: Role): number {
+  const share = (n: number | undefined, of: number | undefined) => (n && of ? Math.min(1, n / of) : 0);
+  let v = 0;
+  if (kind === "table") {
+    if (form === "tiny") return 1.5;
+    v += share(hd.cols, st.columns) + 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 0.25 : 0);
+  } else if (kind === "time-chart") {
+    if (form === "sparks") v += 1 + share(hd.series, st.series);
+  } else if (kind === "stat") {
+    if (form === "tiny") v += 0.25;
+  } else if (kind === "spans" && form === "strip") {
+    v += role.writesRange && !role.writesClick ? 0.25 : 1 + Math.min(2, (st.lanes ?? 1) / 6);
+  }
+  return v;
+}
+
+/** The vocabulary's legal forms at a width, each at the heights the page can draw it (fit, the box, the tall box). */
+function vocabForms(kind: Kind, px: number, a: AnswerFacts, role: Role): Form[] {
+  const cfg0: PanelCfg = { ...(a.cfg || {}), writes: { click: role.writesClick ? "picked" : null, drag: role.writesRange } };
+  const st = a.stats || {};
+  const out: Form[] = [];
+  for (const f of ladder(kind, cfg0, st, px, null)) {
+    if (!f.built || !f.fits || !f.legal) continue;
+    const classes: HeightClass[] = ["fit"];
+    const fitted = skeleton(kind, f.id, { ...cfg0, fit: true, tall: false }, st, px);
+    if (kind === "table" && f.id !== "tiny") {
+      if (fitted.box[3] > PANEL_BOX + 1) classes.push("box");
+      if (fitted.box[3] > PANEL_TALL + 1) classes.push("tall");
+    }
+    const sz = vSize(kind, f.id, cfg0, st, px);
+    for (const hc of classes) {
+      const sk = hc === "fit" ? fitted : skeleton(kind, f.id, { ...cfg0, fit: false, tall: hc === "tall" }, st, px);
+      const h = sk.box[3];
+      const marks = sk.parts.filter((x) => x.role === "marks" || x.role === "row" || x.role === "value" || x.role === "number").length;
+      const chunks = (kind === "time-chart" ? (st.panes ?? 1) + (sk.parts.some((x) => x.role === "legend") ? Math.min(6, st.series ?? 1) : 0) : 1);
+      out.push({
+        fit: f.id, height: h, heightClass: hc, vocab: true, minWidth: sz.minW, natWidth: sz.natW || undefined,
+        hidden: hiddenOf(kind, f.id, sk.hidden, st, role),
+        said: f.reason + (hc === "box" ? `; ${PANEL_BOX} px box, ${sk.hidden.rows ?? 0} rows scroll` : hc === "tall" ? `; ${PANEL_TALL} px box, ${sk.hidden.rows ?? 0} rows scroll` : ""),
+        gestures: sk.targets.map((t) => ({ kind: t.gesture, what: t.what as Gesture["what"], target: { w: t.box[2], h: t.box[3] } })),
+        contribution: c(kind === "stat" ? 0.4 : 0, ink(marks, px, h), Math.round(sk.parts.length * 8), chunks),
+      });
+    }
+  }
+  return out;
+}
+
+const vocabModel = (kind: Kind): ComponentModel => ({ kind, forms: (px, a, role) => vocabForms(kind, px, a, role) });
+
+/** The general components: the four the vocabulary describes, and the rest as first estimates (each form `vocab: false`). */
 export const MODELS: Record<string, ComponentModel> = {
-  table: {
+  table: vocabModel("table"),
+  stat: vocabModel("stat"),
+  "time-chart": vocabModel("time-chart"),
+  spans: vocabModel("spans"),
+  "table-estimate": {
     kind: "table",
     forms(px, a, role) {
       const f = fitAt(px);
@@ -91,7 +166,7 @@ export const MODELS: Record<string, ComponentModel> = {
       }];
     },
   },
-  stat: {
+  "stat-estimate": {
     kind: "stat",
     forms(px, a) {
       const per = Math.max(1, Math.floor(px / 150));
@@ -101,7 +176,7 @@ export const MODELS: Record<string, ComponentModel> = {
         gestures: [], contribution: c(0.4, ink(n * 3, px, h), n * 16, n) }];
     },
   },
-  "time-chart": {
+  "time-chart-estimate": {
     kind: "time-chart",
     forms(px, a, role) {
       const f = fitAt(px);
@@ -122,7 +197,7 @@ export const MODELS: Record<string, ComponentModel> = {
         gestures: role.writesClick ? [{ kind: "click", what: "bar", target: { w: px, h: 22 } }] : [], contribution: c(0, ink(n * 2, px, h), n * 12, 1) }];
     },
   },
-  spans: {
+  "spans-estimate": {
     kind: "spans",
     forms(px, a, role) {
       const lanes = Math.max(1, a.lanes);
@@ -165,7 +240,11 @@ export const MODELS: Record<string, ComponentModel> = {
   },
 };
 
-/** Any other kind: one form at any width over its floor. */
-export function modelOf(kind: string): ComponentModel {
-  return MODELS[kind] ?? { kind, forms: (px) => [{ fit: fitAt(px), height: 300, minWidth: 240, hidden: stepOf(fitAt(px)), said: "", gestures: [], contribution: c(0, 2, 100, 2) }] };
+/** A kind's model: the vocabulary's for its four kinds (when the panel's answer was described: else the estimate), the
+ *  estimates for the rest (each form marked `vocab: false`), and any other kind one form at any width over its floor. */
+export function modelOf(kind: string, described = true): ComponentModel {
+  const m = MODELS[described ? kind : `${kind}-estimate`] ?? MODELS[kind];
+  if (m && (kind in { table: 1, stat: 1, "time-chart": 1, spans: 1 }) && described) return m;
+  if (m) return { kind, forms: (px, a, role) => m.forms(px, a, role).map((f) => ({ ...f, vocab: false })) };
+  return { kind, forms: (px) => [{ fit: fitAt(px), height: 300, minWidth: 240, hidden: stepOf(fitAt(px)), said: "", gestures: [], contribution: c(0, 2, 100, 2) }] };
 }

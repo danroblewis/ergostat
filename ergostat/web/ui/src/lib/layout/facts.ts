@@ -5,8 +5,13 @@
 import type { Result } from "../query";
 import { splitPipes } from "./solve";
 import type { Accept, Emit, PanelFacts } from "./description";
+import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
-type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?: boolean; size?: string; query?: unknown;
+/** The kinds the vocabulary describes (forms, sizes and skeletons by arithmetic): the rest are estimates. */
+export const VOCAB_KINDS = new Set<string>(["table", "stat", "time-chart", "spans"]);
+
+type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?: boolean; size?: string; query?: unknown; fit?: boolean;
+  tall?: boolean; note?: unknown; says?: unknown; axis?: string;
   draw?: Record<string, unknown>; on?: Record<string, unknown>; [k: string]: unknown };
 
 const PART = /^(stock|flow|sensor|controller|valve|block|goal|projection|auxiliary|parameter)\.[^\s]+$/;
@@ -144,12 +149,54 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   return {
     id: String(def.id), title: String(def.title || def.id), kind, group: group.id, repeated: group.repeated, folded: group.folded, yaml,
     rows: rows.length, columns: cols.length, lanes, series, text: textLen, tiles: kind === "stat" ? Math.max(rows.length, series) : 0, silent,
-    origin, view: viewOf(text, kind, entity),
+    origin, view: typeof (def as { solverView?: unknown }).solverView === "string" ? String((def as { solverView?: unknown }).solverView) : viewOf(text, kind, entity),
     // (a panel of several queries is probed by its first alone: never judged empty from it)
     empty: !Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !(result as { nodes?: unknown[] }).nodes?.length && !(result as { events?: unknown[] }).events?.length && kind !== "document",
-    head: kind === "document" && !!draw.crumbs, splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
+    // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
+    head: (kind === "document" && !!draw.crumbs) || ["query-bar", "base-query", "qbar"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
+    ...(VOCAB_KINDS.has(kind) ? vocabOf(kind as Kind, def, result) : {}),
   };
+}
+
+/** The vocabulary's description of a panel and its answer's shape: the page's copy of ergostat/layout/critic.py
+ *  `stats_of`, so the solver and `check --layout` size a panel alike. (No gesture here: the solver gives each panel its
+ *  writes when it chooses the query hierarchy.) */
+export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg: PanelCfg; stats: Stats } {
+  const d = (def.draw || {}) as Record<string, any>;
+  const ok = result && !result.error ? [result] : [];
+  const series = ok.reduce((a, r) => a + (Array.isArray(r.series) ? r.series.length : 0), 0);
+  const cfg: PanelCfg = { title: String(def.title || def.id || ""), size: typeof def.size === "string" ? def.size : "m",
+    fit: !!def.fit || kind === "stat" || kind === "time-chart", tall: !!def.tall, note_lines: def.note || def.says ? 1 : 0,
+    says: !!def.says, legend: d.legend, mode: d.mode, limits: d.limits, shared: def.axis === "share",
+    lane: d.lane != null, spark: !!d.spark, of: !!d.of,
+    label: d.label != null || (kind === "stat" && series > 0) };
+  const { cols, rows } = rowsOfResult(result);
+  if (kind === "table") {
+    let named: { name: string; format?: string; title?: string }[] = (Array.isArray(d.columns) ? d.columns : [])
+      .map((c: unknown) => (c && typeof c === "object" ? c as { name: string } : { name: String(c) })).filter((c: { name: string }) => c.name !== "...");
+    if (!named.length) named = cols.filter((c) => c !== "id").map((c) => ({ name: c }));
+    const width = (c: { name: string; title?: string }) => {
+      const vals = rows.slice(0, 200).map((r) => String(r[c.name] ?? "").length).sort((a, b) => a - b);
+      const p90 = vals.length ? vals[Math.floor(0.9 * (vals.length - 1))] : 6;
+      return Math.max(String(c.title ?? c.name).length, cols.includes(c.name) ? p90 : 6);
+    };
+    cfg.columns = named.map((c): Column => ({ name: c.name, chars: Math.min(40, width(c)), format: c.format, title: c.title }));
+    return { cfg, stats: { rows: rows.length || series, columns: named.length } };
+  }
+  if (kind === "stat") {
+    const tiles = series || rows.length;
+    cfg.label = cfg.label || series > 0 || !!d.count;
+    return { cfg, stats: { tiles: Math.max(1, d.count ? 1 : tiles) } };
+  }
+  if (kind === "time-chart") {
+    const ss = ok.flatMap((r) => (Array.isArray(r.series) ? r.series : [])) as { kind?: string; unit?: string }[];
+    const key = (s: { kind?: string; unit?: string }, i: number) => (d.split === "series" ? String(i) : d.split === "unit" ? `${s.kind}|${s.unit}` : String(s.kind));
+    return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
+  }
+  const laneCol = typeof d.lane === "string" ? d.lane : d.lane && typeof d.lane === "object" ? String(d.lane.column ?? "") : "";
+  const distinctLanes = new Set(rows.map((r) => r[laneCol]).filter((x) => laneCol && x != null));
+  return { cfg, stats: { lanes: Math.max(1, distinctLanes.size), lane_chars: distinctLanes.size ? Math.max(...[...distinctLanes].map((x) => String(x).length)) : 8, labels: 0 } };
 }
 
 /** A panel's importance (no page here says its questions: these are the guide's rules of thumb, by what it is). */

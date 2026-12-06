@@ -378,9 +378,10 @@ function spansLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): 
   const out = [form("whole", true, tall, tall ? `whole: ${lanes} lane${lanes !== 1 ? "s" : ""} of ${n0(LANE_H)} px`
     + (click && !laneOk ? `; a lane is under the ${n0(TARGET_FINE)} px target floor, so a span's click is too small` : "")
     : `below ${n0(whole.natH)} px tall: its ${lanes} lanes do not fit`, keeps, 0)];
-  if (lanes > 1) out.push(form("strip", false, !tall && (h == null || h >= strip.minH),
+  // (built: the spans component draws its strip when its panel is given a short height, design round 3)
+  if (lanes > 1) out.push(form("strip", true, !tall && (h == null || h >= strip.minH),
     `strip below ${n0(whole.natH)} px: ${lanes} lanes merge into one row of ticks` + (rng ? ", the drag kept" : "")
-    + (click ? ", the lane's click lost" : "") + " (proposed)", rng ? ["drag"] : [], 1));
+    + (click ? ", the lane's click lost" : ""), rng ? ["drag"] : [], 1));
   if (rng) out.push(form("title-word", false, h != null && h < strip.minH,
     `below ${n0(strip.minH)} px tall: the window it sets said as "from–to" in its readers' titles (proposed)`, ["drag"], 2));
   return out;

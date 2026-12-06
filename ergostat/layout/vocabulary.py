@@ -576,10 +576,11 @@ def spans_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
                     if click and not lane_ok else "")
                  if tall else f"below {_n(whole['natH'])} px tall: its {lanes} lanes do not fit", keeps, 0)]
     if lanes > 1:
-        out.append(_form("strip", False, not tall and (h is None or h >= strip["minH"]),
+        # (built: the spans component draws its strip when its panel is given a short height, design round 3)
+        out.append(_form("strip", True, not tall and (h is None or h >= strip["minH"]),
                          f"strip below {_n(whole['natH'])} px: {lanes} lanes merge into one row of ticks"
-                         + (", the drag kept" if rng else "") + (", the lane's click lost" if click else "")
-                         + " (proposed)", ["drag"] if rng else [], 1))
+                         + (", the drag kept" if rng else "") + (", the lane's click lost" if click else ""),
+                         ["drag"] if rng else [], 1))
     if rng:
         out.append(_form("title-word", False, h is not None and h < strip["minH"],
                          f"below {_n(strip['minH'])} px tall: the window it sets said as \"from–to\" in its readers' "

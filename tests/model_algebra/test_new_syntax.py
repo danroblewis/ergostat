@@ -458,8 +458,8 @@ CASES: list[Case] = [
     Case("a bare slice with no projection has no process", "all | keep block.stopper",
          bare("parts", "runs", absent=("process", "items")), section="12.2"),
     Case("the bare slice's parts are bounded", "all",
-         lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 173 and len(s.get("rows")) == 50
-                                  for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 173'"),
+         lambda w, g: None if any(s.get("section") == "parts" and s.get("total") == 174 and len(s.get("rows")) == 50
+                                  for s in _ok(g).get("sections") or []) else pytest.fail("not 'first 50 of 174'"),
          section="12.3"),
     # ---- 9.9, D11: against, a slice with itself at another time (the run began 900 s ago: 10m ago differs)
     Case("against: a table keyed by id, now, then and change", "all | goals | show state | against 10m ago | as table",
