@@ -5,6 +5,7 @@
    explained, and votes only when the owner has admitted it (invariant 14). */
 
 import type { Term } from "../registry";
+import { M1_TERMS } from "./m1-attention";
 import { readingOrder } from "./m4-reading-order";
 import { PATHS } from "./m2-paths";
 import { M4_TERMS } from "./m4-reading";
@@ -15,6 +16,7 @@ import { M7_TERMS } from "./m7-comfort";
 import { M8_TERMS } from "./m8-contribution";
 
 export const READERS: Term[] = [
+  ...M1_TERMS,
   readingOrder,
   ...PATHS,
   ...M4_TERMS,

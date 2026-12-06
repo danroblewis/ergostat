@@ -9,6 +9,8 @@ import s_family from "./family.json";
 import s_hidden from "./hidden.json";
 import s_length from "./length.json";
 import s_load from "./load.json";
+import s_m1_glance from "./m1.glance.json";
+import s_m1_prior from "./m1.prior.json";
 import s_m2_order from "./m2.order.json";
 import s_m2_reach from "./m2.reach.json";
 import s_m2_ttff from "./m2.ttff.json";
@@ -53,6 +55,8 @@ export const STATUS: Record<string, StatusRecord> = {
   "hidden": s_hidden as StatusRecord,
   "length": s_length as StatusRecord,
   "load": s_load as StatusRecord,
+  "m1.glance": s_m1_glance as StatusRecord,
+  "m1.prior": s_m1_prior as StatusRecord,
   "m2.order": s_m2_order as StatusRecord,
   "m2.reach": s_m2_reach as StatusRecord,
   "m2.ttff": s_m2_ttff as StatusRecord,

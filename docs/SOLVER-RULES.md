@@ -9,6 +9,8 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 
 | id | module | currency | level | status | says |
 |---|---|---|---|---|---|
+| m1.prior | M1 eye attention | E | row | component-validated | Each answer is placed where eyes land on a screen regardless of its content (UEyes' fitted top-left prior): the chance a glance never reaches its panel. ([proposal](solver/proposals/m1-attention.md)) |
+| m1.glance | M1 eye attention | E | page | component-validated | Each answer gets a share of the glance (position, and what its parts are: words, numbers, marks, their size): the chance a glance of the owner's length never lands on it. ([proposal](solver/proposals/m1-attention.md)) |
 | m2.ttff | M2 eye paths | F | page | component-validated | Expected fixations before the eye first lands on a panel that answers each question, from a gaze-transition chain over the page boxes fitted on UEyes. ([proposal](solver/proposals/m2-paths.md)) |
 | m2.reach | M2 eye paths | E | page | component-validated | The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |
 | m2.order | M2 eye paths | E | page | proposed | The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |

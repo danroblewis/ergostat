@@ -1,0 +1,81 @@
+{
+  "id": "m1.glance",
+  "status": "component-validated",
+  "module": "M1",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "Each answer gets a share of the glance (position, and what its parts are: words, numbers, marks, their size): the chance a glance of the owner's length never lands on it.",
+  "proposal": "docs/solver/proposals/m1-attention.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Jiang et al., UEyes, CHI 2023",
+      "Clarke & Tatler, Vision Research 2014",
+      "Kümmerer, Wallis & Bethge, PNAS 2015",
+      "Shen & Zhao, ECCV 2014 (FiWI, transfer only)",
+      "eye-saliency.md §2.4, §7.2, §8"
+    ],
+    "dataset": "UEyes desktop+webpage (held-out 30% of images)",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m1-attention/fit.py, prior_compare.py, gate_record.py",
+    "heldOut": {
+      "metric": "information gain over uniform, bits per fixation (7 s)",
+      "value": 0.4886370263124297,
+      "baseline": 0.37788642263109173,
+      "ceiling": 0.8916567892182233,
+      "baselineIs": "the fitted position prior alone (m1.prior)",
+      "ceilingIs": "split-half human (half the viewers predict the other half)",
+      "transfer": {
+        "FiWI (Shen & Zhao 2014), never fitted": {
+          "value": 0.6955643666717806,
+          "baseline": 0.38457746983681207,
+          "ceiling": 1.2162718481269261
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "information gain over uniform, bits per fixation (7 s)",
+    "n": 298,
+    "model": 0.4886370263124297,
+    "baseline": 0.37788642263109173,
+    "ceiling": 0.8916567892182233,
+    "gain": 0.11075060368133802,
+    "gain_se": 0.007842985883243328,
+    "normalised": 0.2155644055865482,
+    "passed": true,
+    "transfer": {
+      "FiWI (Shen & Zhao 2014), never fitted": {
+        "dataset": "FiWI (Shen & Zhao 2014), never fitted",
+        "licence": "none stated (research page)",
+        "n": 149,
+        "model": 0.6955643666717806,
+        "baseline": 0.38457746983681207,
+        "ceiling": 1.2162718481269261,
+        "gain": 0.3109868968349684,
+        "gain_se": 0.01022391822296884,
+        "passed": true
+      }
+    },
+    "unit": "image",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m1-attention",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m1-attention.md"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.1108 > 2 SE (0.00784)"
+    }
+  ]
+}

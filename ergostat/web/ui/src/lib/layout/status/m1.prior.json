@@ -1,0 +1,97 @@
+{
+  "id": "m1.prior",
+  "status": "component-validated",
+  "module": "M1",
+  "currency": "E",
+  "level": "row",
+  "placeholder": false,
+  "says": "Each answer is placed where eyes land on a screen regardless of its content (UEyes fitted top-left prior): the chance a glance never reaches its panel.",
+  "proposal": "docs/solver/proposals/m1-attention.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Jiang et al., UEyes, CHI 2023",
+      "Clarke & Tatler, Vision Research 2014",
+      "Kümmerer, Wallis & Bethge, PNAS 2015",
+      "Shen & Zhao, ECCV 2014 (FiWI, transfer only)",
+      "eye-saliency.md §2.4, §7.2, §8"
+    ],
+    "dataset": "UEyes desktop+webpage (held-out 30% of images)",
+    "licence": "CC BY 4.0",
+    "shippable": true,
+    "fitted": "2026-12-06 scratchpad readers/m1-attention/fit.py, prior_compare.py, gate_record.py",
+    "heldOut": {
+      "metric": "information gain over uniform, bits per fixation (7 s)",
+      "value": 0.37788642263109173,
+      "baseline": -0.1400499929583784,
+      "ceiling": 0.8916567892182233,
+      "baselineIs": "Clarke & Tatler's centre-bias Gaussian",
+      "ceilingIs": "split-half human (half the viewers predict the other half)",
+      "transfer": {
+        "FiWI (Shen & Zhao 2014), never fitted": {
+          "value": 0.38457746983681207,
+          "baseline": 0.29567316535197574,
+          "ceiling": 1.2162718481269261
+        },
+        "UEyes held-out, against the placeholder `position` read as a density": {
+          "value": 0.37788642263109173,
+          "baseline": 0.10470121494737253,
+          "ceiling": null
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "information gain over uniform, bits per fixation (7 s)",
+    "n": 298,
+    "model": 0.37788642263109173,
+    "baseline": -0.1400499929583784,
+    "ceiling": 0.8916567892182233,
+    "gain": 0.5179364155894701,
+    "gain_se": 0.036325257118111534,
+    "normalised": 0.5020190082464852,
+    "passed": true,
+    "transfer": {
+      "FiWI (Shen & Zhao 2014), never fitted": {
+        "dataset": "FiWI (Shen & Zhao 2014), never fitted",
+        "licence": "none stated (research page)",
+        "n": 149,
+        "model": 0.38457746983681207,
+        "baseline": 0.29567316535197574,
+        "ceiling": 1.2162718481269261,
+        "gain": 0.08890430448483637,
+        "gain_se": 0.02013804051151523,
+        "passed": true
+      },
+      "UEyes held-out, against the placeholder `position` read as a density": {
+        "dataset": "UEyes held-out, against the placeholder `position` read as a density",
+        "licence": "CC BY 4.0",
+        "n": 298,
+        "model": 0.37788642263109173,
+        "baseline": 0.10470121494737253,
+        "ceiling": null,
+        "gain": 0.2731852076837192,
+        "gain_se": 0.01130221847706365,
+        "passed": true
+      }
+    },
+    "unit": "image",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m1-attention",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m1-attention.md"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.5179 > 2 SE (0.0363)"
+    }
+  ]
+}

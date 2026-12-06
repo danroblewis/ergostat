@@ -1,0 +1,234 @@
+{
+ "dataset": "UEyes desktop + webpage (Jiang et al. CHI 2023, Zenodo 8010312)",
+ "licence": "CC BY 4.0",
+ "fitted": "2026-12-06, scratchpad readers/m1-attention/fit.py: 70/30 split by image (seed 20261206), parts from Apple Vision text and face boxes plus busy-cell graphics on a 128-column grid",
+ "prior": {
+  "1": [
+   {
+    "w": 0.310565,
+    "mx": 0.021603,
+    "my": -0.354723,
+    "sx": 0.411726,
+    "sy": 0.595046
+   },
+   {
+    "w": 0.232646,
+    "mx": -0.136206,
+    "my": -0.301118,
+    "sx": 0.170643,
+    "sy": 0.31192
+   },
+   {
+    "w": 0.456788,
+    "mx": -0.593347,
+    "my": -0.822769,
+    "sx": 0.17838,
+    "sy": 0.469489
+   }
+  ],
+  "3": [
+   {
+    "w": 0.395973,
+    "mx": -0.674992,
+    "my": -0.910486,
+    "sx": 0.153881,
+    "sy": 0.567416
+   },
+   {
+    "w": 0.07651,
+    "mx": 0.546667,
+    "my": -0.324544,
+    "sx": 0.19102,
+    "sy": 0.516946
+   },
+   {
+    "w": 0.527517,
+    "mx": -0.138251,
+    "my": -0.468873,
+    "sx": 0.281129,
+    "sy": 0.469716
+   }
+  ],
+  "7": [
+   {
+    "w": 0.487809,
+    "mx": -0.133272,
+    "my": -0.342759,
+    "sx": 0.31395,
+    "sy": 0.488262
+   },
+   {
+    "w": 0.112665,
+    "mx": 0.576362,
+    "my": -0.255839,
+    "sx": 0.179295,
+    "sy": 0.550341
+   },
+   {
+    "w": 0.399526,
+    "mx": -0.69715,
+    "my": -1.101384,
+    "sx": 0.153433,
+    "sy": 0.849749
+   }
+  ]
+ },
+ "logit": {
+  "1": {
+   "text": 0.23921,
+   "number": 0.165369,
+   "graphic": 0.190383,
+   "face": 0.948102,
+   "beta": -0.008398,
+   "delta": 0.33304,
+   "gamma": 0.129979,
+   "kappa": 0.277317
+  },
+  "3": {
+   "text": 0.593276,
+   "number": 0.346939,
+   "graphic": 0.347778,
+   "face": 0.888455,
+   "beta": -0.023908,
+   "delta": 0.41328,
+   "gamma": 0.193371,
+   "kappa": 0.191395
+  },
+  "7": {
+   "text": 0.732406,
+   "number": 0.44622,
+   "graphic": 0.421083,
+   "face": 0.938951,
+   "beta": -0.03383,
+   "delta": 0.224887,
+   "gamma": 0.301565,
+   "kappa": 0.144395
+  }
+ },
+ "se": {
+  "1": {
+   "text": 0.04251,
+   "number": 0.07215,
+   "graphic": 0.041316,
+   "face": 0.06828,
+   "beta": 0.008354,
+   "delta": 0.023934,
+   "gamma": 0.046282,
+   "kappa": 0.065172
+  },
+  "3": {
+   "text": 0.026236,
+   "number": 0.044926,
+   "graphic": 0.025774,
+   "face": 0.045505,
+   "beta": 0.005204,
+   "delta": 0.014272,
+   "gamma": 0.028731,
+   "kappa": 0.039848
+  },
+  "7": {
+   "text": 0.017474,
+   "number": 0.030052,
+   "graphic": 0.017235,
+   "face": 0.030932,
+   "beta": 0.003447,
+   "delta": 0.009716,
+   "gamma": 0.019066,
+   "kappa": 0.026989
+  }
+ },
+ "fixations": {
+  "1": 3.62,
+  "3": 8.8,
+  "7": 18.64
+ },
+ "fold": 0.3,
+ "foldIs": "declared, unverified: (0.74 - 0.57) / 0.57 from NN/g's scroll shares (Fessenden 2018, from memory); no eye data covers scrolling",
+ "ink": {
+  "text": 0.806,
+  "number": 0.8,
+  "graphic": 0.667
+ },
+ "hueChroma": 0.372,
+ "inkIs": "a kind's median busy-cell share in the fitting data; hueChroma: the 90th percentile of text parts' chroma (a hued part is assumed as coloured as the most coloured tenth)",
+ "heldOut": {
+  "1": {
+   "ueyes-test": {
+    "ig_prior_uniform": 0.79819,
+    "ig_model_uniform": 0.84168,
+    "ig_model_prior": 0.04349,
+    "ceiling_ig_over_prior": 0.1732,
+    "nss_prior": 1.12787,
+    "nss_model": 1.19572,
+    "cc_prior": 0.39988,
+    "cc_model": 0.41909,
+    "sauc_prior": 0.50438,
+    "sauc_model": 0.52559
+   },
+   "fiwi": {
+    "ig_prior_uniform": 1.10645,
+    "ig_model_uniform": 1.31888,
+    "ig_model_prior": 0.21244,
+    "ceiling_ig_over_prior": 0.77792,
+    "nss_prior": 1.27498,
+    "nss_model": 1.6098,
+    "cc_prior": 0.39289,
+    "cc_model": 0.4569,
+    "sauc_prior": 0.49736,
+    "sauc_model": 0.57924
+   }
+  },
+  "3": {
+   "ueyes-test": {
+    "ig_prior_uniform": 0.61362,
+    "ig_model_uniform": 0.70526,
+    "ig_model_prior": 0.09164,
+    "ceiling_ig_over_prior": 0.47393,
+    "nss_prior": 0.93349,
+    "nss_model": 1.05431,
+    "cc_prior": 0.39398,
+    "cc_model": 0.43446,
+    "sauc_prior": 0.49996,
+    "sauc_model": 0.5431
+   },
+   "fiwi": {
+    "ig_prior_uniform": 0.62945,
+    "ig_model_uniform": 0.91975,
+    "ig_model_prior": 0.2903,
+    "ceiling_ig_over_prior": 0.80342,
+    "nss_prior": 0.88428,
+    "nss_model": 1.29865,
+    "cc_prior": 0.39773,
+    "cc_model": 0.51219,
+    "sauc_prior": 0.49805,
+    "sauc_model": 0.58994
+   }
+  },
+  "7": {
+   "ueyes-test": {
+    "ig_prior_uniform": 0.37782,
+    "ig_model_uniform": 0.48621,
+    "ig_model_prior": 0.10839,
+    "ceiling_ig_over_prior": 0.54265,
+    "nss_prior": 0.70025,
+    "nss_model": 0.84751,
+    "cc_prior": 0.37623,
+    "cc_model": 0.43857,
+    "sauc_prior": 0.49906,
+    "sauc_model": 0.56101
+   },
+   "fiwi": {
+    "ig_prior_uniform": 0.3858,
+    "ig_model_uniform": 0.69697,
+    "ig_model_prior": 0.31117,
+    "ceiling_ig_over_prior": 0.83089,
+    "nss_prior": 0.67543,
+    "nss_model": 1.08951,
+    "cc_prior": 0.37224,
+    "cc_model": 0.50845,
+    "sauc_prior": 0.50303,
+    "sauc_model": 0.61643
+   }
+  }
+ }
+}
