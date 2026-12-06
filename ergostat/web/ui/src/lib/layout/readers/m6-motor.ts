@@ -220,7 +220,7 @@ export const forage: Term = {
         for (const q of qs.get(p.id) || [`panel:${p.id}`]) byQuestion[q] = (byQuestion[q] ?? 0) + c;
         panels.push(p.id);
       }
-      why.push(`${dim}: ${open.length} panel${open.length === 1 ? "" : "s"} split on it, narrowed by nothing (${a.toFixed(1)} actions to find one value in each)`);
+      why.push(`${dim}: ${open.length} panel${open.length === 1 ? "" : "s"} split on it, narrowed by nothing: ${a.toFixed(1)} actions to find one value's rows in them all`);
     }
     return { value: 0, byQuestion, panels: [...new Set(panels)].sort(), questions: Object.keys(byQuestion).sort(), why: why.join("; ") || "every dimension several panels split on is narrowed" };
   },
