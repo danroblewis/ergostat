@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { sayFirst } from "../../lib/says";
 import type { Panel, Result } from "../../lib/query";
 import { factsOf, modelText } from "../../lib/layout/facts";
+import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, critic, narrowed, remember, solve, splitPipes, type Written, type Band, type Layout, type Remembered } from "../../lib/layout/solve";
 import { fetchLayoutMemory, layoutSeen, type LayoutMemory } from "../../lib/layout/memory";
 import { scoringSetting, type ScoringMode } from "../../lib/layout/registry";
@@ -596,6 +597,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
     const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top)),
       ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate", top))];
+    registerFacts(facts);     // (the drawn page held to its prediction: lib/layout/elements/registry.ts)
     // (the first screen: the window's real height less where the page starts, the page opened at its top; no cap: a
     // tall screen shows more before any scroll; readers/viewport.ts)
     const fold = firstScreenOf(box.current);

@@ -640,3 +640,8 @@ export function skeleton(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: 
     : kind === "diagram" ? diagramSkeleton(f, cfg, stats, w) : kind === "log" ? logSkeleton(f, cfg, stats, w)
     : kind === "bars" ? barsSkeleton(f, cfg, stats, w) : kind === "decisions" ? decisionsSkeleton(f, cfg, stats, w) : spansSkeleton(f, cfg, stats, w);
 }
+
+/** The stylesheet's numbers the element predictor (lib/layout/elements/predict.ts) reads to place what a part holds. */
+export const GEOMETRY = { TEXT, TEXT_SM, TEXT_XL, CANVAS_SM, LINE, LINE_SM, HEAD_ROW_H, ROW_H, ROW_SPARK, CELL_PAD_Y, CELL_PAD_R, CHAR,
+  AXIS_LEFT, AXIS_RIGHT, RIGHT_END, RIGHT_PLAIN, PANE_TOP, PANE_FOOT, PANE_HEAD, XAXIS_H, LANE_H, LANE_GAP, BAR_ROW, BAR_LABEL_MAX,
+  BAR_NUM_W, SP, DRAW_SIDES, DRAW_TOP, LETTER, NUM_ONE, NUM_MANY, SPARK_ROW_H } as const;

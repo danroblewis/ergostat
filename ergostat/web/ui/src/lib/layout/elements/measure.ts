@@ -127,7 +127,13 @@ export function measurePanel(a: HTMLElement): PanelElements {
       add(`${pre}header`, "header", boxOf(head));
       [...head.children].forEach((th, j) => add(`${pre}h${j}`, "header-cell", textBox(th), th, { parent: `${pre}header`, chars: words(th) }));
     }
-    const rows = [...tb.querySelectorAll("tbody > tr")].filter((tr) => !tr.classList.contains("group-head") && !tr.classList.contains("table-cut"));
+    // (a row scrolled out of the box that clips the table is not seen: the first ancestor that clips, inside the panel)
+    let clip = o.bottom;
+    for (let p = tb.parentElement; p && p !== a; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY !== "visible") { clip = Math.min(clip, p.getBoundingClientRect().bottom); break; }
+    }
+    const rows = [...tb.querySelectorAll("tbody > tr")].filter((tr) => !tr.classList.contains("group-head") && !tr.classList.contains("table-cut")
+      && tr.getBoundingClientRect().top < clip - 1);
     rows.forEach((tr, i) => {
       const row = `${pre}row${i}`;
       if (!add(row, "row", boxOf(tr))) return;
@@ -336,9 +342,12 @@ export function measurePanel(a: HTMLElement): PanelElements {
 
   if (!kind) kind = a.dataset.kind || "";
   const form = a.querySelector("[data-fit=tiny]") ? "tiny" : a.querySelector(".table-narrow") ? "narrow" : undefined;
-  markAnswers(kind, els);
-  const ranked = rankElements(kind, els);
-  return { panel: a.dataset.panel || a.getAttribute("aria-label") || "", kind, ...(form ? { form } : {}),
+  // (what lies outside the panel's box is not seen: a fixed-height table's rows scrolled below it, a drawing panned)
+  const seenEls = els.filter((e) => e.box[1] < o.height - 1 && e.box[1] + e.box[3] > 1 && e.box[0] < o.width - 1 && e.box[0] + e.box[2] > 1);
+  markAnswers(kind, seenEls);
+  const ranked = rankElements(kind, seenEls);
+  const section = (a.closest("[data-key]") as HTMLElement | null)?.dataset.key;
+  return { panel: a.dataset.panel || a.getAttribute("aria-label") || "", kind, ...(form ? { form } : {}), ...(section ? { section } : {}),
     box: [round(o.left + window.scrollX), round(o.top + window.scrollY), round(o.width), round(o.height)], source: "measured", elements: ranked };
 }
 

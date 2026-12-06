@@ -9,6 +9,7 @@ import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
 import { factsOf, modelText } from "../../lib/layout/facts";
+import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
 import { logTrace } from "../../lib/layout/trace";
@@ -165,6 +166,7 @@ export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: 
       const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section };
       return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
     });
+    registerFacts(facts);
     const t = performance.now();
     // (with explain on, the same solve records why: lib/layout/trace.ts; the layout is the same either way)
     const l = solve({ panels: facts, width: band.width, fold: firstScreenOf(host.current) }, { budget: QUERY_BUDGET, scoring: scoringSetting(), ...(explaining ? { why: true } : {}) });

@@ -126,3 +126,27 @@ def test_the_overview_s_panels_report_their_elements(browser, sheet):
     assert sum(1 for p in ps if len(p["elements"]) > 1) >= len(ps) // 2
     assert pg.errs == []
     pg.close()
+
+
+@pytest.mark.slow
+def test_the_prediction_is_the_drawn_page(browser, sheet):
+    """Predicted (before drawing: predict.ts) against measured (after paint), matched by id, on the fixture page: most
+    predicted elements are drawn under the same id, and the coordinates the prediction holds exactly (not estimated)
+    are within 3 px."""
+    pg = opened(browser, sheet + "/sheet")
+    ready(pg)
+    pg.wait_for_timeout(1500)
+    cs = pg.evaluate("() => window.ergostatElements.compare()")
+    # (every panel drawn is predicted; which are drawn follows the layout last seen here, so it is not fixed)
+    assert len(cs) == len(pg.evaluate("() => window.ergostatElements.measure()")) >= 6
+    predicted = sum(c["predicted"] for c in cs)
+    matched = sum(c["matched"] for c in cs)
+    held, ok = sum(c["held"] for c in cs), sum(c["heldOk"] for c in cs)
+    assert matched >= 0.8 * predicted, cs
+    assert held > 200 and ok >= 0.9 * held, [(c["panel"], c["worst"]) for c in cs]
+    # the stat tiles and the spans in lanes are predicted whole: every element, every held coordinate
+    for c in cs:
+        if c["kind"] == "stat":
+            assert c["matched"] == c["predicted"] == c["measured"] and c["heldOk"] == c["held"], c
+    assert pg.errs == []
+    pg.close()

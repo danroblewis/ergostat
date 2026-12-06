@@ -51,6 +51,8 @@ export interface PanelFacts extends AnswerFacts {
   head?: boolean;
   /** quiet and empty at load: drawn as nothing */
   silent: boolean;
+  /** what its answer looks like to the element predictor (lib/layout/elements/chars.ts) */
+  echars?: import("./elements/chars").ElementChars;
   /** its answer's cells drawn red (a column's `off:` field true) and amber at load (facts.ts offWords) */
   off?: number;
   warn?: number;

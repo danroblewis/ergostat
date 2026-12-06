@@ -4,20 +4,22 @@
    drawn red or amber said by its box's weight, never a hue of the overlay's own.
 
    Also installs `window.ergostatElements` (always, it costs nothing until called): `measure()` every panel's measured
-   elements, `panel(el)` one. Tests and the eye models' fitting scripts read the page through it. */
+   elements, `panel(el)` one; `compare()` each panel whose facts the page registered, measured against predicted
+   (lib/layout/elements/registry.ts). Tests and the eye models' fitting scripts read the page through it. */
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { measurePage, measurePanel } from "../lib/layout/elements/measure";
+import { compareRegistered } from "../lib/layout/elements/registry";
 import { CONTAINERS, type PanelElements } from "../lib/layout/elements/types";
 import { explaining, useExplainMode } from "./explain";
 import "./explain.css";
 
 declare global {
-  interface Window { ergostatElements?: { measure: typeof measurePage; panel: typeof measurePanel } }
+  interface Window { ergostatElements?: { measure: typeof measurePage; panel: typeof measurePanel; compare: typeof compareRegistered } }
 }
-if (typeof window !== "undefined") window.ergostatElements = { measure: measurePage, panel: measurePanel };
+if (typeof window !== "undefined") window.ergostatElements = { measure: measurePage, panel: measurePanel, compare: compareRegistered };
 
 export function ElementsOverlay() {
   const on = useExplainMode() === "elements";

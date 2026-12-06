@@ -83,6 +83,8 @@ export interface PanelElements {
   /** the panel's box: on the page (measured: document px; predicted: the page geometry's) */
   box: Box;
   source: "measured" | "predicted";
+  /** the page section that holds it, when its page names its sections (the Query page's `data-key`) */
+  section?: string;
   elements: El[];
 }
 

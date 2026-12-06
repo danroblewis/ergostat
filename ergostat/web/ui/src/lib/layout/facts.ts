@@ -5,6 +5,7 @@
 import type { Result } from "../query";
 import { splitPipes } from "./solve";
 import { layeredOf } from "./split";
+import { elementCharsOf } from "./elements/chars";
 import type { Accept, Emit, PanelFacts } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
@@ -178,7 +179,14 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     // (one figure in parts: the panels of a titled row whose queries differ only in what they show)
     ...(group.id && text && /\|\s*show\s/.test(text) ? { family: `${group.id}|${splitPipes(text).map((x) => x.trim()).filter((x) => !/^show\b/.test(x)).join(" | ")}` } : {}),
     ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
+    ...(VOCAB_KINDS.has(kind) ? echarsOf(kind, draw as Record<string, any>, result) : {}),
   };
+}
+
+/** Its answer's element characteristics (lib/layout/elements/chars.ts), never failing the facts: an answer of a shape
+ *  it does not read gives none. */
+function echarsOf(kind: string, draw: Record<string, any>, result: Result | undefined): { echars?: ReturnType<typeof elementCharsOf> } {
+  try { return { echars: elementCharsOf(kind, draw, result) }; } catch { return {}; }
 }
 
 /** Every model query a panel asks: one, or a list's (a stat of several groups). */
