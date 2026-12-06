@@ -45,7 +45,13 @@ export function bandOf(width: number, had?: Band | null): Band {
 const BAND_MIN: Record<Band, number> = { wide: 1150, medium: 610, narrow: 320 };
 const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
 const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
-const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 40 }, medium: { column: 16, row: 12, group: 32 }, narrow: { column: 0, row: 12, group: 28 } };
+// (a group's gap at least twice the gaps inside it, so space alone tells a filter and its readers from the rest:
+// critic.py's gap ratio, ARCHITECTURE M3's ρ ≈ 2)
+const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 48 }, medium: { column: 16, row: 12, group: 32 }, narrow: { column: 0, row: 12, group: 28 } };
+
+/** A filter's group as a section of its own: its writer and its readers, one after another at the page's top level,
+ *  drawn under a heading of the writer's name, with the group's gap around it. */
+export const linkSection = (writer: string) => `by:${writer}`;
 
 const COMBOS = new Map<string, number[][]>();
 function combos(k: number, band: Band): number[][] {
@@ -286,6 +292,24 @@ class Rows {
       if (top && topRun) runs[runs.length - 1].push(...u); else runs.push([...u]);
       topRun = top;
     }
+    // (a top-level run holding a filter's writer and all its readers one after another: that stretch its own section)
+    const sectionOf = new Map<string, string>();
+    for (let ri = 0; ri < runs.length; ri++) {
+      const r = runs[ri];
+      if (byId.get(r[0])!.group != null) continue;
+      for (const l of links) {
+        const members = [l.writer, ...l.readers];
+        const at0 = r.indexOf(l.writer);
+        if (at0 < 0 || members.some((m) => sectionOf.has(m))) continue;
+        const seg = r.slice(at0, at0 + members.length);
+        if (seg.length !== members.length || !members.every((m) => seg.includes(m))) continue;
+        for (const m of members) sectionOf.set(m, linkSection(l.writer));
+        const parts = [r.slice(0, at0), seg, r.slice(at0 + members.length)].filter((x) => x.length);
+        runs.splice(ri, 1, ...parts);
+        ri = -1;                                           // (again from the start: the runs have changed)
+        break;
+      }
+    }
     const flat = runs.flat();
     const N = flat.length;
     const runEnd: number[] = [];
@@ -301,7 +325,7 @@ class Rows {
       beams[i] = beam;
       for (const s of beam) {
         const starts = runStart.has(i);
-        const section = byId.get(flat[i])!.group;
+        const section = byId.get(flat[i])!.group ?? sectionOf.get(flat[i]) ?? null;
         const gapAbove = s.rows === 0 ? 0 : starts ? g.group : g.row;
         const y = s.y + gapAbove + (starts && section ? ROW_HEAD : 0);
         const most = Math.min(MOST_IN_ROW[band], runEnd[i] - i);
@@ -314,7 +338,7 @@ class Rows {
               let col = 0;
               const placed: Placed[] = ids.map((id, k) => {
                 const f = v.forms[k];
-                const p: Placed = { id, row: s.rows, col, span: spans[k], px: this.pxOf(spans[k]), fit: f.fit, height: f.height, y, form: f, contribution: f.contribution, reason: f.said };
+                const p: Placed = { id, row: s.rows, col, span: spans[k], px: this.pxOf(spans[k]), fit: f.fit, height: f.height, y, form: f, contribution: f.contribution, reason: f.said, section: sectionOf.get(id) ?? null };
                 col += spans[k];
                 return p;
               });
@@ -738,8 +762,8 @@ function reasons(page: Page, l: Layout): void {
 /** What to remember of a layout, to score the next one's stability against. */
 export function remember(l: LayoutDescription): Remembered {
   const out: Remembered = { band: l.band, shown: Object.keys(l.placed), folded: l.folded, order: l.order, row: {}, span: {}, fit: {}, links: l.links.map(linkKey),
-    height: {}, full: l.links, gap: l.gap };
-  for (const [id, p] of Object.entries(l.placed)) { out.row[id] = p.row; out.span[id] = p.span; out.fit[id] = p.fit; if (p.form?.heightClass) out.height![id] = p.form.heightClass; }
+    height: {}, full: l.links, gap: l.gap, section: {} };
+  for (const [id, p] of Object.entries(l.placed)) { out.row[id] = p.row; out.span[id] = p.span; out.fit[id] = p.fit; if (p.form?.heightClass) out.height![id] = p.form.heightClass; if (p.section) out.section![id] = p.section; }
   return out;
 }
 

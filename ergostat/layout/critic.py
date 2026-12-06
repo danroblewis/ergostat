@@ -248,7 +248,7 @@ def laid_out(panels: list, vw: float, gap: dict | None = None) -> list:
     for p in panels:
         if p["_row"] != section:
             if out:
-                y = row_y + row_h + (gg if p["_row"] else gr)
+                y = row_y + row_h + gg                # (sections stand apart by the sections' gap, either way)
             if p["_row"]:
                 y += ROW_HEAD
             section, row_y, row_h, at = p["_row"], y, 0.0, 0

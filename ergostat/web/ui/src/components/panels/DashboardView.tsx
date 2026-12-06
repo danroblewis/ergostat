@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.8";
+const LAYOUT_VERSION = "solver-v2.9";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -380,7 +380,7 @@ function searchInWorker(page: Page, budget: number): Promise<{ layout: Layout; m
 /** What the page draws a layout from: a solved one, or one remembered (lib/layout/memory.ts) drawn again before its
  *  answers come. */
 type Drawable = Pick<Layout, "band" | "order" | "links" | "folded" | "gap"> & {
-  placed: Record<string, { span: number; fit: string; form: { heightClass?: string }; reason?: string }>; cands?: PanelDef[] };
+  placed: Record<string, { span: number; fit: string; form: { heightClass?: string }; reason?: string; section?: string | null }>; cands?: PanelDef[] };
 
 /** A remembered layout as one to draw, when it can be drawn as it was: its links whole, and every panel it placed
  *  still the page's (a given one) or remembered with it (a candidate). */
@@ -390,7 +390,7 @@ function drawable(r: Remembered | null, given: PanelDef[]): Drawable | null {
   const ids = new Set([...given, ...cands].map((d) => String(d.id)));
   if (!r.order.every((id) => ids.has(id))) return null;
   const placed: Drawable["placed"] = {};
-  for (const id of r.order) if (r.span[id] != null) placed[id] = { span: r.span[id], fit: r.fit[id], form: { heightClass: r.height?.[id] } };
+  for (const id of r.order) if (r.span[id] != null) placed[id] = { span: r.span[id], fit: r.fit[id], form: { heightClass: r.height?.[id] }, section: r.section?.[id] ?? null };
   return { band: r.band, order: r.order.filter((id) => placed[id]), links: r.full, folded: r.folded || [], gap: r.gap, placed, cands };
 }
 
@@ -558,7 +558,16 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       const mark = rows.find((r) => r.id === d.inRow);
       if (mark) ordered.push(mark);
       ordered.push(...shown.order.filter((i) => byId.get(i)!.inRow === d.inRow).map(drawn));
-    } else if (!d.inRow) ordered.push(drawn(id));
+    } else if (!d.inRow) {
+      // (a filter's group the solver made a section of: under its writer's name, the group's gap around it)
+      const sec = shown.placed[id]?.section;
+      if (sec && !seen.has(sec)) {
+        seen.add(sec);
+        const writer = byId.get(sec.slice(3));
+        ordered.push({ panel: "row", id: `solver-${sec.replace(/[^A-Za-z0-9_-]/g, "-")}`, title: `By ${writer?.title || writer?.name || sec.slice(3)}` } as PanelDef);
+      }
+      ordered.push(sec ? { ...drawn(id), inRow: `solver-${sec.replace(/[^A-Za-z0-9_-]/g, "-")}` } : drawn(id));
+    }
   }
   // (the rows the YAML folds, at the end as written; then the panels the solver folded: one row, folded, one gesture away)
   const pushed = new Set(ordered.map((d) => String(d.id)));

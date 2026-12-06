@@ -68,6 +68,8 @@ export interface Link {
 export interface Placed {
   id: string; row: number; col: number; span: number; px: number; fit: Fit; height: number; y: number;
   form: Form; contribution: Contribution; reason: string;
+  /** the section it is drawn in when the solver made one (a filter's group: `by:WRITER`) */
+  section?: string | null;
 }
 
 export interface RowPlacement { ids: string[]; spans: number[]; y: number; height: number; gapAbove: number; section: string | null }
@@ -96,7 +98,7 @@ export interface LayoutDescription {
 export interface Remembered { band?: Band; shown?: string[]; folded?: string[]; order: string[]; row: Record<string, number>; span: Record<string, number>; fit: Record<string, Fit>; links: string[];
   /** enough to draw it again before the answers come (the first paint of a page seen before): each panel's height,
    *  the links whole (their narrowing steps), the gaps, the candidates' panels, and the answers' bucketed shape */
-  height?: Record<string, string>; full?: Link[]; gap?: Gap; cands?: unknown[]; key?: string }
+  height?: Record<string, string>; full?: Link[]; gap?: Gap; cands?: unknown[]; key?: string; section?: Record<string, string> }
 
 export interface Page {
   panels: PanelFacts[];
