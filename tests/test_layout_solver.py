@@ -32,7 +32,7 @@ const out = cases.map((c) => {
   const r = solve({ ...page, panels: [...facts].reverse() }, { budget: c.budget ?? 100000 });
   const q = solve(page, { budget: 0 });
   const order = facts.filter((f) => !f.silent).map((f) => f.id);
-  return { same: key(a) === key(b), reversed: key(a) === key(r), quick: q.search, placed: Object.keys(a.placed).length,
+  return { first: a.order[0], same: key(a) === key(b), reversed: key(a) === key(r), quick: q.search, placed: Object.keys(a.placed).length,
     links: a.links.map((l) => ({ writer: l.writer, gesture: l.gesture, keeps: a.placed[l.writer].form.gestures.map((g) => g.kind) })),
     kbest: breakRows(page, order, K_BEST)[0], exhaustive: breakRows(page, order, 1e9)[0] };
 });
@@ -44,7 +44,7 @@ def table(n_rows: int, cols: list[str], values) -> dict:
     return {"columns": [{"name": c, "type": "text"} for c in cols], "rows": [values(i) for i in range(n_rows)]}
 
 
-def page(width: int, bare: bool = False) -> dict:
+def page(width: int, bare: bool = False, head: bool = False) -> dict:
     sys_of = lambda i: ["alpha", "beta", "gamma"][i % 3]
     goals = {"def": {"panel": "table", "id": "goals", "title": "Goals", "query": {"model": "$slice | goals | show name, system, state | as table"}},
              "answer": table(9, ["name", "system", "state"], lambda i: [f"g{i}", sys_of(i), ["met", "off"][i % 2]])}
@@ -58,6 +58,9 @@ def page(width: int, bare: bool = False) -> dict:
     note = {"def": {"panel": "document", "id": "about", "title": "About", "query": {"model": "$slice | as document"}},
             "answer": {"columns": [{"name": "says", "type": "text"}], "rows": [["what this is, in a sentence or two of words."]]}}
     ps = [goals, blocks, stocks, runs, note]
+    if head:                                       # (the base query's head among its candidates: solver v3)
+        note = {**note, "def": {**note["def"], "draw": {"format": "fields", "crumbs": "address"}}}
+        ps = [goals, blocks, stocks, runs, note]
     if bare:
         ps = [{**p, "origin": "candidate", "def": {**p["def"], "solverView": p["def"]["id"]}} for p in ps]
     return {"width": width, "panels": ps}
@@ -77,7 +80,7 @@ def solved(tmp_path_factory):
                        check=True, cwd=UI)
     finally:
         entry.unlink()
-    cases = [page(w) for w in (1280, 900, 480)] + [page(w, bare=True) for w in (1280, 480)]
+    cases = [page(w) for w in (1280, 900, 480)] + [page(w, bare=True) for w in (1280, 480)] + [page(1280, bare=True, head=True)]
     got = subprocess.run(["node", str(bundle)], input=json.dumps(cases), capture_output=True, text=True, check=True)
     return json.loads(got.stdout)
 
@@ -99,6 +102,11 @@ def test_a_writer_keeps_its_gesture(solved):
 
 def test_a_page_of_its_query_alone_is_never_empty(solved):
     assert all(c["placed"] >= 1 for c in solved[3:])
+
+
+def test_a_candidate_head_is_first_once_it_is_on_the_page(solved):
+    # (a head not yet on the page asks nothing of the order: before solver v3 every order was refused, and none drawn)
+    assert solved[5]["placed"] >= 1 and solved[5]["first"] == "about"
 
 
 def test_the_quick_layout_does_no_search(solved):
