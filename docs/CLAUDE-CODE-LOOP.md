@@ -55,44 +55,69 @@ runs in a row, or 25 calls with work held open and no progress), and when the tu
 **asking** (it ended on a question), or **gave-up** (it stopped holding files edited and not verified, or a check
 failing).
 
-`python -m ergostat.claude_mine` read the owner's last 30 days, read-only, keeping only tool kinds, phases, counts
-and times (no text, path or prompt): 3,000 transcripts, 4,133 episodes of top-level sessions (an episode is from one
-prompt of the owner's to the next) and 718 subagent runs. 244 session episodes and 505 subagent runs changed a file.
+`python -m ergostat.claude_mine --root ~/.claude/projects --all --days 30 --most 3000` read the owner's last 30 days
+(re-mined 2026-12-06), read-only, keeping only tool kinds, phases, counts and times (no text, path or prompt): 3,000
+transcripts, 4,136 episodes of top-level sessions (an episode is from one prompt of the owner's to the next) and 1,056
+subagent runs. 450 session episodes and 670 subagent runs changed a file.
+
+**What changed since the first mine (2026-12-05), and why.** Two things moved the numbers, and the same 3,000
+transcripts were mined twice to tell them apart: once with the labelling before Bash calls made file objects (the
+code at f0d7f27a9's parent) and once with today's (§1.1).
+
+- *The window moved.* With the old labelling, today's window has 1,056 subagent runs (the first mine had 718) and 597
+  of them changed a file (505); the session episodes that changed a file are 264 (244). The rest compares the two labellings
+  on the same window.
+- *Bash edits count as edits now.* Files changed by `sed -i`, redirections, heredocs, `cp`/`mv` and inline Python
+  are edits, so more episodes are coding episodes: sessions 264 → 450, subagent runs 597 → 670, and the edits per
+  run went up (subagent median 5 → 8, p90 31 → 39). The new coding episodes are mostly short and unchecked, or edits
+  made while an earlier check still fails: sessions with edits never verified 117 → 150, with a check still failing
+  45 → 139; subagent runs with edits never verified 87 → 133. A run that was "verified, not committed" with one
+  `Edit` now often shows the Bash edits around it too (its median edits 1 → 4, checks 0 → 2).
+- *The good runs barely moved.* Verified and committed subagent runs: 323 → 325, median 135 calls, about 25 minutes,
+  14 checks, a fix loop in 63%. The shape of a good run is the same.
 
 **Subagents (autonomous runs: one brief, one run)**, by how they ended:
 
 | ended | runs | calls (median, p75) | minutes (median) | edits | checks run | with a fix loop | ended in |
 |---|---|---|---|---|---|---|---|
-| verified and committed | 300 (59%) | 130, 205 | 24 | 11 | 14 | 64% | done 92% |
-| verified, not committed | 105 (21%) | 66, 101 | 13 | 1 | 0 | 26% | done or orient |
-| edits never verified | 57 (11%) | 48, 64 | 16 | 3 | **0** | 2% | gave-up 86% |
-| a check still failing | 42 (8%) | 140, 218 | 58 | 7 | 22 | 98% | gave-up 95% |
+| verified and committed | 325 (49%) | 135, 207 | 26 | 12 | 14 | 63% | done 86% |
+| verified, not committed | 153 (23%) | 60, 123 | 10 | 4 | 2 | 30% | done or orient |
+| edits never verified | 133 (20%) | 45, 74 | 13 | 6 | **0** | 2% | edit 59%, gave-up 36% |
+| a check still failing | 54 (8%) | 133, 209 | 54 | 11 | 18 | 98% | gave-up 85% |
 
-**Top-level sessions (interactive)**: 43 episodes ended committed (median 14 calls, 9.5 minutes), 44 verified not
-committed (4.5 calls), **112 with edits never verified** (median 4 calls, 2 edits, 0 checks: 98 of them ended
-gave-up), and 45 with a check still failing (14 calls, 98% with a fix loop). The owner prompted again within 10
-minutes after about three quarters of the episodes whatever their end, so "prompted again soon" does not tell a good
-end from a bad one here.
+"Ended in edit" or "orient" is a run whose transcript has no turn end to read: of the subagent transcripts in the
+window, about 180 end on a tool call that hands the report back to the script that started them, and about 170 stop
+in the middle of a call; only an `end_turn` makes the phase done, asking or gave-up. The first mine's "gave-up 86%"
+for unverified runs was a window with fewer such runs, not a change in how they behave.
 
-**What good looks like.** Not a handful of messages: a good autonomous run is about 130 calls in 24 minutes, and
+**Top-level sessions (interactive)**: 79 episodes ended committed (median 13 calls, 5.7 minutes), 82 verified not
+committed (5 calls), **150 with edits never verified** (median 5 calls, 2 edits, 0 checks: 129 of them ended
+gave-up), and 139 with a check still failing (12 calls, 99% with a fix loop, 131 ended gave-up). The check that
+fails is often one an earlier episode ran: a session's objects are held across the owner's prompts, and over half of
+these episodes ran no check themselves (median 0, p75 1). The owner prompted again within 10 minutes after about four
+in five episodes whatever their end (74% to 88%), so "prompted again soon" does not tell a good end from a bad one
+here.
+
+**What good looks like.** Not a handful of messages: a good autonomous run is about 135 calls in 26 minutes, and
 its shape is
 
 ```
 orient → edit → verify ⇄ fix → commit → done
 ```
 
-The most common transitions in subagent runs: verify→orient 2,379, orient→verify 1,661, orient→edit 1,494,
-edit→verify 1,420, verify→fix 914, fix→verify 847, verify→commit 461, commit→done 239. Reading (explore) is a third of
-the calls (median 30, p90 74); a long orient is normal and is **not** spinning. The fix loop (verify⇄fix) is in two
-thirds of the good runs: it converges.
+The most common transitions in subagent runs: verify→orient 2,826, orient→edit 1,961, orient→verify 1,949,
+edit→verify 1,770, verify→fix 1,022, fix→verify 947, verify→commit 561, commit→done 254. Reading (explore) is a large
+share of the calls (median 26, p90 71); a long orient is normal and is **not** spinning. The fix loop (verify⇄fix) is
+in two thirds of the good runs: it converges.
 
 **What going wrong looks like**, two different failures:
 
-- **Stopping early**: edits, no check at all, then the turn ends (`orient → edit → gave-up`, the most common shape of
-  a session episode, 78 of 244). Short: a median of 4 calls in sessions, 48 in subagents. The cure is one concrete
-  instruction: run the check that covers what you edited.
-- **The loop that does not converge**: a check run 22 times (median), 140 calls, an hour, ending with it still failing.
-  The cure is a bound: stop the edit-and-test loop and say what fails and why.
+- **Stopping early**: edits, no check at all, then the turn ends (`orient → edit → gave-up`, still the most common
+  shape of a session episode, 103 of 450; the next is `orient → fix → gave-up`, 41, editing under a failing check
+  and stopping). Short: a median of 5 calls in sessions, 45 in subagents. The cure is one concrete instruction: run
+  the check that covers what you edited.
+- **The loop that does not converge**: a check run 18 times (median), 133 calls, nearly an hour, ending with it
+  still failing. The cure is a bound: stop the edit-and-test loop and say what fails and why.
 
 ## 3. The control loop it follows
 
