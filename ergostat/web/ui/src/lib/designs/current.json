@@ -785,7 +785,7 @@
    ]
   },
   "goals": {
-   "title": "Goals", "base": "($slice; all | projection ergostat.goal)",
+   "title": "Goals", "base": "($slice; all | projection ergostat.goal) | projection ergostat.goal",
    "panels": [
     {
      "kind": "document",
@@ -1226,7 +1226,7 @@
    ]
   },
   "agents": {
-   "title": "Agents", "base": "($slice; all | projection ergostat.agent)",
+   "title": "Agents", "base": "($slice; all | projection ergostat.agent) | projection ergostat.agent",
    "panels": [
     {
      "kind": "document",
@@ -1819,7 +1819,7 @@
    ]
   },
   "inbox": {
-   "title": "Inbox", "base": "($slice; all | projection ergostat.inbox)",
+   "title": "Inbox", "base": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox",
    "panels": [
     {
      "kind": "document",
@@ -1942,7 +1942,7 @@
    ]
   },
   "agent": {
-   "title": "An agent", "base": "all | where kind = block and name = $agent",
+   "title": "An agent", "base": "all | block $agent",
    "panels": [
     {
      "id": "agent",
