@@ -52,53 +52,63 @@ solve for missing variables." Invariant 14: our work is the inputs and a few gen
 7. **Preferences.** The page's YAML (panels, order, sizes) and the layout last seen here (memory): soft, never fixed,
    unless the owner pins something.
 
-## 2. Unknowns (the missing variables the solver fills)
+## 2. Two layers: the generator, and the variables it produces
 
-A page has up to N panel slots (N bounded by the questions, e.g. 2 × questions). For each slot *p*:
+The owner (2026-12-06): "the page's base query is not a variable in a constraint model. it's what gives us the list of
+variables... the questions are not variables... no constraint solver takes 'query' as its variables." A solver takes
+integer and boolean variables with finite domains, constants, and arithmetic and logical constraints over them. So
+the model has two layers:
 
-| Unknown | Domain |
-|---|---|
-| `used(p)` | on the page / folded / unused |
-| `answers(p)` | a question (or none) |
-| `template(p)` | the query templates that can answer that question |
-| `component(p)` | the Bible components that accept `template(p)`'s shape |
-| `options(p)` | the product of `component(p)`'s option domains (each small: stacking, scale, sort, columns shown, lanes...) |
-| `width(p)` | grid spans 1–12 (or a pixel band) |
-| `height(p)` | derived from the size function, or a choice where the component scrolls or truncates |
-| `row(p)`, `col(p)` (or `x`, `y`) | positions on the grid |
-| `scope(p)` | a node of the scope graph (which part of the model it is about) |
-| `writes(p, d)`, `reads(p, d)` | for each dimension *d* (time, a field): whether *p*'s selection narrows others, or is narrowed |
+**The generator (ours, outside the solver).** From the base query it produces the *instance*: the set of candidate
+panels, each a fixed query whose answer has been run or probed; for each, its legal renderings; and every constant
+the constraints need. Queries, questions, shapes and components live here and only here. If two queries could answer
+the same thing, the generator emits two candidates; the solver chooses between them by switching one on.
 
-Page-level unknowns: the reading order; which view's segmentation (dynamics, control, process) organises the page.
+- **Candidates** `P = {1..n}`: each a fixed query and its measured data characteristics (§1.4).
+- **Renderings** `R_p = {1..m_p}` for each candidate: every (component, options, form) the Bible allows for its shape
+  and data, each with constants: `wmin[p,r]`, `wmax[p,r]` (grid spans), `H[p,r,w]` (height at width w, from the size
+  function and the data), `legible[p,r,w]` (0/1), `conv[p,r,g]` (how well rendering r of p serves group g; 0 if not),
+  `emit[p,r,d]`, `acc[p,r,d]` (0/1: can send / receive a selection on dimension d).
+- **Groups** `G` (what the questions were): index sets of candidates that can serve the same need, with a constant
+  importance `imp[g]` and required quality `need[g]`. They are constants, never variables.
+- **Scopes**: a constant `scope[p]` and a constant matrix `overlap[p,q]` (from the scope graph); causal rank `cr[p]`.
+- **Page constants**: grid columns `C = 12`, the first screen's height `F`, the glance budget `B`, `looks[p,r,w]`.
 
-A finished panel is a *solution* of these: (template, component, options, size, place, scope, links). Pinned YAML
-panels are partial assignments. A hand-built page is a full assignment, to be checked.
+**The variables (what the solver is given to fill).** All integer or boolean, all finite:
 
-## 3. Derived values (functions of unknowns and knowns, not choices)
+| Variable | Domain | Meaning |
+|---|---|---|
+| `on[p]` | {0,1} | candidate p is shown on the page |
+| `fold[p]` | {0,1} | candidate p is folded under "more" (`on[p] + fold[p] ≤ 1`) |
+| `ren[p]` | {1..m_p} | which rendering (component, options, form) p is drawn with |
+| `x[p]` | {0..C-1} | column it starts in |
+| `w[p]` | {1..C} | width in columns |
+| `y[p]` | {0..Ymax} | top, in height units |
+| `h[p]` | {0..Hmax} | height, in height units |
+| `link[p,q,d]` | {0,1} | p's selection on dimension d narrows q |
+| `top[p]` | {0,1} | p is on the first screen (defined below) |
 
-`shape(p)`, `height(p)` (size function), `legible(p)`, `conveys(p, kind, quality)`, `on_first_screen(p)`,
-`looks(p)`, `answered(q)` (some used panel answers *q* with the kind and quality it needs), `page_height`.
+## 3. Derived values (defined by constraints, not chosen)
 
-## 4. Constraints (the rules: few, general, each named so a conflict can cite it)
+`h[p] = H[p, ren[p], w[p]]` (an element/table constraint); `top[p] ⇔ y[p] + hmin[p] ≤ F`;
+`served[g] = Σ_{p in g} on[p] · conv[p, ren[p], g]`; `page = max_p (y[p] + h[p])`.
 
-1. **Bible legality.** `component(p)` accepts `shape(template(p))`; `options(p)` within their domains.
-2. **Size legality.** `width(p)` and `height(p)` within `component(p)`'s size function for this data; legible at
-   that size (perception floors).
-3. **Geometry.** Panels on the grid do not overlap; rows fit the width.
-4. **Conveyance.** A panel answering *q* conveys the answer kind *q* needs, at the quality the question's importance
-   asks.
-5. **Coverage.** Every question above an importance threshold is answered on the page (not folded); the page's
-   purpose question on the first screen.
-6. **No redundancy.** Two used panels do not convey the same answer kind for the same question and scope.
-7. **Query dependency.** One writer per dimension; a writer before (above) its readers; no panel reads what it
-   writes; a link only between scopes that overlap in the scope graph, or on time or an attribute both carry;
-   the writer's component emits that selection and the reader's accepts it.
-8. **Consistency.** Time charts read by one range share their time axis (same width and left edge).
-9. **Glance budget.** The first screen holds no more than the glance budget (looks to answer what is on it ≤ B).
-10. **Model shape.** Panels with the same scope are contiguous; reading order follows the causal order between
-    scopes (upstream first) unless importance says otherwise.
+## 4. Constraints (each named, each general; over the variables above)
 
-Each is a proposal the owner decides (invariant 14); the list should stay about this short.
+1. **legal**: `wmin[p,ren[p]] ≤ w[p] ≤ wmax[p,ren[p]]` and `legible[p,ren[p],w[p]] = 1` when `on[p]`.
+2. **grid**: `x[p] + w[p] ≤ C`; for shown p ≠ q: `x[p]+w[p] ≤ x[q] ∨ x[q]+w[q] ≤ x[p] ∨ y[p]+h[p] ≤ y[q] ∨ y[q]+h[q] ≤ y[p]`
+   (no overlap; a solver's 2-D no-overlap / diffn).
+3. **coverage**: `served[g] ≥ need[g]` for every group with `imp[g] ≥ τ`; the purpose group served by a panel with
+   `top[p] = 1`.
+4. **once**: `Σ_{p in g} on[p] ≤ k` for each group (no question answered more than k ways).
+5. **links**: `link[p,q,d] ≤ on[p]·on[q]·emit[p,ren[p],d]·acc[q,ren[q],d]`; `Σ_p link[p,q,d] ≤ 1` (one writer per
+   dimension); `link[p,q,d] ⇒ y[p] < y[q]` (writer above); `link[p,p,d] = 0`; `link[p,q,d] ⇒ overlap[p,q] ∨ d ∈ {time,
+   shared attributes}`.
+6. **axes**: if `link[p,q,time]` and `link[p,r,time]` and q, r are time charts: `x[q] = x[r] ∧ w[q] = w[r]`.
+7. **glance**: `Σ_p top[p] · looks[p,ren[p],w[p]] ≤ B`.
+8. **together**: panels with the same scope are contiguous in reading order (an ordering constraint over `y`, `x`).
+
+Each is a proposal the owner decides (invariant 14).
 
 ## 5. Preferences (lexicographic: a level is met as far as possible before the next is looked at)
 
