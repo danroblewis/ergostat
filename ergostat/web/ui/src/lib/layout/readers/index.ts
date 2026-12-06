@@ -6,7 +6,9 @@
 
 import type { Term } from "../registry";
 import { readingOrder } from "./m4-reading-order";
+import { M6_TERMS } from "./m6-motor";
 
 export const READERS: Term[] = [
   readingOrder,
+  ...M6_TERMS,
 ];

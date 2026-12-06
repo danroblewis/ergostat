@@ -1,0 +1,28 @@
+{
+  "id": "m6.forage",
+  "status": "proposed",
+  "module": "M6",
+  "currency": "A",
+  "level": "page",
+  "placeholder": false,
+  "says": "What a missing filter costs: each panel that splits on a dimension nothing narrows makes the reader find one value's rows by eye, every time.",
+  "proposal": "docs/solver/proposals/m6-motor.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Pirolli & Card 1999 (information foraging, the diet model)",
+      "Hick 1952, Hyman 1953",
+      "Cockburn, Gutwin & Greenberg 2007"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m6-motor",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m6-motor.md"
+    }
+  ]
+}

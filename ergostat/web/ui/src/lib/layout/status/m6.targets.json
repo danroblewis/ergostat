@@ -1,0 +1,61 @@
+{
+  "id": "m6.targets",
+  "status": "component-validated",
+  "module": "M6",
+  "currency": "hard",
+  "level": "page",
+  "placeholder": false,
+  "says": "Every filter's gesture target is big enough to hit: 24 px with a mouse, 44 px in the narrow band.",
+  "proposal": "docs/solver/proposals/m6-motor.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "WCAG 2.2 SC 2.5.8 and 2.5.5",
+      "Bi, Li & Zhai 2013 (FFitts)",
+      "Grossman & Balakrishnan 2005"
+    ],
+    "dataset": "Yamanaka et al. CHI 2023 (YKORM) touch",
+    "licence": "none stated",
+    "shippable": false,
+    "fitted": "2026-12-06 m6-motor/fit/gate_record.py (the floors ship as WCAG's 24 and 44 px; the fitted sd does not ship)",
+    "heldOut": {
+      "metric": "absolute error of the touch miss rate per held-out participant x target size",
+      "value": 0.0505362186516472,
+      "baseline": 0.1274689116616011,
+      "ceiling": null,
+      "baselineIs": "a constant miss rate (the other participants')",
+      "ceilingIs": "",
+      "transfer": {}
+    }
+  },
+  "gate": {
+    "metric": "absolute error of the touch miss rate per held-out participant x target size",
+    "n": 54,
+    "model": 0.0505362186516472,
+    "baseline": 0.1274689116616011,
+    "ceiling": null,
+    "gain": 0.07693269300995388,
+    "gain_se": 0.014883325049867967,
+    "normalised": null,
+    "passed": true,
+    "transfer": {},
+    "unit": "cell",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m6-motor",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m6-motor.md"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.07693 > 2 SE (0.0149)"
+    }
+  ]
+}

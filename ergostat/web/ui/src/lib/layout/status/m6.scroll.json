@@ -1,0 +1,28 @@
+{
+  "id": "m6.scroll",
+  "status": "proposed",
+  "module": "M6",
+  "currency": "A",
+  "level": "page",
+  "placeholder": false,
+  "says": "A filter's readers off its screen cost a scroll there and back, and finding one's place, each time it is used.",
+  "proposal": "docs/solver/proposals/m6-motor.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Plumlee & Ware 2006",
+      "Pirolli & Card 1999",
+      "Card, Moran & Newell 1980 (M)"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m6-motor",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m6-motor.md"
+    }
+  ]
+}

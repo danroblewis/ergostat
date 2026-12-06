@@ -1,0 +1,97 @@
+{
+  "id": "m6.reach",
+  "status": "component-validated",
+  "module": "M6",
+  "currency": "A",
+  "level": "page",
+  "placeholder": false,
+  "says": "The actions it takes to use a filter: the decision to act, pointing at its target from what was being read, the click or drag, and choosing among its values.",
+  "proposal": "docs/solver/proposals/m6-motor.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Card, Moran & Newell 1980 (KLM)",
+      "MacKenzie 1992 (Fitts, Shannon form)",
+      "Soukoreff & MacKenzie 2004",
+      "Hick 1952",
+      "Hyman 1953"
+    ],
+    "dataset": "Yamanaka et al. CHI 2023 (YKORM) mouse",
+    "licence": "none stated",
+    "shippable": false,
+    "fitted": "2026-12-06 m6-motor/fit/gate_record.py (nothing fitted ships: the constants are the literature's)",
+    "heldOut": {
+      "metric": "absolute error of pointing time per held-out participant x D x W cell (s)",
+      "value": 0.10738525146617287,
+      "baseline": 0.32433231701315196,
+      "ceiling": 0.05363554342768056,
+      "baselineIs": "a constant time (the other participants' mean)",
+      "ceilingIs": "the participant's own Fitts line",
+      "transfer": {
+        "Guiard & Olafsdottir 2011 (GO) 1D aiming": {
+          "value": 0.3277585766802824,
+          "baseline": 0.47225121244640267,
+          "ceiling": 0.2857351848081151
+        },
+        "Cho, Lee & Kim 2026 Hick task (Zenodo 24586760)": {
+          "value": 0.09660441388609246,
+          "baseline": 0.11959311568470553,
+          "ceiling": 0.060920872473363016
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "absolute error of pointing time per held-out participant x D x W cell (s)",
+    "n": 72,
+    "model": 0.10738525146617287,
+    "baseline": 0.32433231701315196,
+    "ceiling": 0.05363554342768056,
+    "gain": 0.21694706554697907,
+    "gain_se": 0.024631093242585587,
+    "normalised": 0.8014394212145235,
+    "passed": true,
+    "transfer": {
+      "Guiard & Olafsdottir 2011 (GO) 1D aiming": {
+        "dataset": "Guiard & Olafsdottir 2011 (GO) 1D aiming",
+        "licence": "none stated",
+        "n": 359,
+        "model": 0.3277585766802824,
+        "baseline": 0.47225121244640267,
+        "ceiling": 0.2857351848081151,
+        "gain": 0.1444926357661203,
+        "gain_se": 0.021288126329809705,
+        "passed": true
+      },
+      "Cho, Lee & Kim 2026 Hick task (Zenodo 24586760)": {
+        "dataset": "Cho, Lee & Kim 2026 Hick task (Zenodo 24586760)",
+        "licence": "CC BY 4.0",
+        "n": 1920,
+        "model": 0.09660441388609246,
+        "baseline": 0.11959311568470553,
+        "ceiling": 0.060920872473363016,
+        "gain": 0.022988701798613075,
+        "gain_se": 0.001718731859880475,
+        "passed": true
+      }
+    },
+    "unit": "cell",
+    "at": "2026-12-06"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m6-motor",
+      "on": "2026-12-06",
+      "why": "written up in docs/solver/proposals/m6-motor.md"
+    },
+    {
+      "from": "proposed",
+      "to": "component-validated",
+      "by": "gate",
+      "on": "2026-12-06",
+      "why": "held-out gain 0.2169 > 2 SE (0.0246)"
+    }
+  ]
+}

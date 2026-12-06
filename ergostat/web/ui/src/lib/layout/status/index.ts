@@ -10,6 +10,10 @@ import s_hidden from "./hidden.json";
 import s_length from "./length.json";
 import s_load from "./load.json";
 import s_m4_reading_order from "./m4.reading-order.json";
+import s_m6_forage from "./m6.forage.json";
+import s_m6_reach from "./m6.reach.json";
+import s_m6_scroll from "./m6.scroll.json";
+import s_m6_targets from "./m6.targets.json";
 import s_motor from "./motor.json";
 import s_omitted from "./omitted.json";
 import s_placement from "./placement.json";
@@ -33,6 +37,10 @@ export const STATUS: Record<string, StatusRecord> = {
   "length": s_length as StatusRecord,
   "load": s_load as StatusRecord,
   "m4.reading-order": s_m4_reading_order as StatusRecord,
+  "m6.forage": s_m6_forage as StatusRecord,
+  "m6.reach": s_m6_reach as StatusRecord,
+  "m6.scroll": s_m6_scroll as StatusRecord,
+  "m6.targets": s_m6_targets as StatusRecord,
   "motor": s_motor as StatusRecord,
   "omitted": s_omitted as StatusRecord,
   "placement": s_placement as StatusRecord,

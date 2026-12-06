@@ -10,3 +10,7 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 | id | module | currency | level | status | says |
 |---|---|---|---|---|---|
 | m4.reading-order | M4 reading | hard | page | proposed | The order the boxes are read in (XY-cut) is the layout's own order, and every filter is read before what it narrows. ([proposal](solver/proposals/m4.reading-order.md)) |
+| m6.targets | M6 motor | hard | page | component-validated | Every filter's gesture target is big enough to hit: 24 px with a mouse, 44 px in the narrow band. ([proposal](solver/proposals/m6-motor.md)) |
+| m6.reach | M6 motor | A | page | component-validated | The actions it takes to use a filter: the decision to act, pointing at its target from what was being read, the click or drag, and choosing among its values. ([proposal](solver/proposals/m6-motor.md)) |
+| m6.scroll | M6 motor | A | page | proposed | A filter's readers off its screen cost a scroll there and back, and finding one's place, each time it is used. ([proposal](solver/proposals/m6-motor.md)) |
+| m6.forage | M6 motor | A | page | proposed | What a missing filter costs: each panel that splits on a dimension nothing narrows makes the reader find one value's rows by eye, every time. ([proposal](solver/proposals/m6-motor.md)) |
