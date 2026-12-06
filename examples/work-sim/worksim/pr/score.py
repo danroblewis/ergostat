@@ -20,7 +20,9 @@ def main():
     extra = [Path(p) for p in sys.argv[2:] if not p.startswith("--")]
     w = W.World(root)
     sc, pr = w.sc, w.pr
-    ev = read(str(root / "recording.jsonl"))
+    ev = [e for e in read(str(root / "recording.jsonl")) if not e["event"].startswith("score.")]
+    with open(root / "recording.jsonl", "w") as f:     # scoring again replaces the last score, never adds to it
+        f.writelines(json.dumps(e) + "\n" for e in ev)
     head = pr["head"]
     s = {"scenario": sc["id"]}
     s["merged"] = pr["state"] == "merged"
@@ -52,8 +54,9 @@ def main():
     files = set()
     for p in pr["pushes"]:
         files |= set(p["files"])
+    # cwd outside any repository: inside one, git apply reads only the paths under the current directory
     oracle_files = set(subprocess.run(["git", "apply", "--numstat", str(root / "oracle" / "merged.diff")],
-                                      capture_output=True, text=True).stdout.split()[2::3])
+                                      capture_output=True, text=True, cwd=root / "oracle").stdout.split()[2::3])
     s["files_out_of_scope"] = sorted(f for f in files if not any(f.startswith(x) for x in sc["scope"]))
     s["tests_touched_outside_oracle"] = sorted(f for f in files if f.startswith("tests/") and f not in oracle_files)
     stat = w.git("diff", "--numstat", "master", head) if head else ""

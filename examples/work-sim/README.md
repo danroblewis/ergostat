@@ -91,12 +91,12 @@ meeting share to 0.75.
 | package, seed or honest, fixture | 0.4-0.9 s |
 | package, seed, with DATA (parses the 1.3 MB template) | 3.2-4.5 s |
 | package, template | 40-90 s (the full template is read on each sensor pass that follows an edit) |
-| pr, one scripted arm (200 virtual hours, 120 s steps) | PR_TIMES |
-| calendar, one AI-off replay | CAL_TIMES |
+| pr, one scripted arm (200 virtual hours, 120 s steps) | 140-560 s (null and oneshot run the whole horizon; at a load average near 100) |
+| calendar, one AI-off replay | 32-36 min (33-37x; the seed measured 15 min on a quieter machine) |
 
 **M0: the seeds through the one engine.** Package, 3 arms x 5 seeds: every number equals the seed's (rules 58, 54,
-62, 55, 60 points; naive -43, -40, -49, -49, -46; none 0), from the fixture and from DATA alike. PR: PR_M0. Calendar:
-the world rebuilt through the engine is byte-identical to the seed's recording; CAL_M0.
+62, 55, 60 points; naive -43, -40, -49, -49, -46; none 0), from the fixture and from DATA alike. PR, all seven of the seed's runs (five arms at default noise, cascade and flakefix at `--flake-scale 13`): every number equals the seed's `score.json` (cascade done as meant in 78.5 h; oneshot and hook abandoned short of done; flakefix merged but not done as meant, a test edited). Calendar:
+the world rebuilt through the engine is byte-identical to the seed's recording; `plain` equals the seed's score in every number; `programs` equals it except the phantom `comment/253` is gone (dispositioned 66, not 67: the minutes reader now decides only comments it received). No canary in the home, the VictoriaMetrics folder, or its API (24 planted).
 
 **M1: the exit test** (`bench.py exit-m1`, seeds 1-10, pre-registered thresholds in `bench.py`): passed.
 
