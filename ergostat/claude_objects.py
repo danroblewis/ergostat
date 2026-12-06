@@ -172,7 +172,7 @@ def _bash_kind(cmd: str, ops: list) -> str:
     return "run"
 
 
-OUTPUTS = (".log", ".out", ".err")
+OUTPUTS = (".log", ".out", ".err", ".pid")
 WIDE = ("/", "/tmp", "/private/tmp", "/var/tmp", "/Users", "/home")        # a cwd too wide to be a work folder
 
 
