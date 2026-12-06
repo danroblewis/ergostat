@@ -366,7 +366,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.12";
+const LAYOUT_VERSION = "solver-v2.13";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -424,7 +424,20 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
 }) {
   const { pathname } = useLocation();
   // (\$slice: the page's address, as the page binds it for its own panels: EditableDashboard's `bound`)
-  const baseEntry = base0 && typeof base0.model === "string" && /\$slice\b/.test(base0.model) && base0.slice == null ? { ...base0, slice: pathname } : base0;
+  const baseEntry = useMemo(() => {
+    if (!base0 || typeof base0.model !== "string") return base0;
+    const out: Record<string, unknown> = { ...base0 };
+    if (/\$slice\b/.test(base0.model) && out.slice == null) out.slice = pathname;
+    // (its other words, as the page's own panels send them: an agent page's $agent)
+    for (const m of base0.model.matchAll(/\$([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+      if (out[m[1]] != null) continue;
+      for (const d of panels) {
+        const q = (Array.isArray(d.query) ? d.query[0] : d.query) as Record<string, unknown> | undefined;
+        if (q && q[m[1]] != null) { out[m[1]] = q[m[1]]; break; }
+      }
+    }
+    return out;
+  }, [JSON.stringify(base0), pathname, panels]); // eslint-disable-line react-hooks/exhaustive-deps
   const baseQuery = typeof baseEntry?.model === "string" ? baseEntry.model : undefined;
   const bare = bareMode();
   // (the experiment's base-query-alone page is remembered apart from the page with its YAML's panels)

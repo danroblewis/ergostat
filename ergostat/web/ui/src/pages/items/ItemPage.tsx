@@ -34,7 +34,8 @@ export default function ItemPage({ id, projection, system = "" }: { id: string; 
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, 4000);
   const { def, level } = usePage(id.startsWith("session/") ? "session" : "item", projection,   // an AI session's: its Transcript
     projection ? keyOf(projection, id) : undefined);                                            // (this item's own first)
-  const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables, ...(def.scope ? { scope: def.scope } : {}) }), [def]);
+  const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables, ...(def.scope ? { scope: def.scope } : {}),
+    ...(def.base ? { base: { model: def.base } } : {}) }), [def]);
   const ed = useEditing({ base, target: projection ? { projection, role: "show" } : null,
     bind: { item: id, system, ...(projection ? { projection } : {}), ...traceWords(id, item.data) }, level,
     investigate: projection === "ergostat.inbox" ? id : undefined });       // (Investigate with AI: only when clicked)
