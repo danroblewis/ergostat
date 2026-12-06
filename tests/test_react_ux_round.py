@@ -47,15 +47,17 @@ def test_a_goals_short_address_leads_to_its_page_and_its_links_are_at_its_system
         pg.close()
     pg = opened(browser, site + "/goals?design=current")
     att = panel(pg, "What needs attention")
-    att.locator("a").first.wait_for(timeout=WAIT)
-    hrefs = [a.get_attribute("href") for a in att.locator("a").all()]
+    rows = att.locator("a:not([aria-label^='Open in Query'])")     # (its rows' links; the head's Open in Query, 1f3dc2cbc,
+    rows.first.wait_for(timeout=WAIT)                               # is the panel's own)
+    hrefs = [a.get_attribute("href") for a in rows.all()]
     assert hrefs and all(h.startswith("/chirp/") for h in hrefs), hrefs        # each at its system
     pg.close()
     # modelling's stuck goal stays on modelling's pages (hierarchical views, the owner's decision 4), linked there
     pg = opened(browser, site + "/modelling/goals?design=current")
     att = panel(pg, "What needs attention")
-    att.locator("a").first.wait_for(timeout=WAIT)
-    hrefs = [a.get_attribute("href") for a in att.locator("a").all()]
+    rows = att.locator("a:not([aria-label^='Open in Query'])")     # (its rows' links; the head's Open in Query, 1f3dc2cbc,
+    rows.first.wait_for(timeout=WAIT)                               # is the panel's own)
+    hrefs = [a.get_attribute("href") for a in rows.all()]
     assert "/modelling/goals/events-explained" in hrefs and "/goals/events-explained" not in hrefs
 
 
@@ -112,10 +114,9 @@ def test_a_preset_panel_opens_as_its_query_and_items_come_before_the_schema(brow
     pg.get_by_role("button", name="Edit", exact=True).first.click()
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
     panel(pg, "Events per minute, by type of event").locator("button[aria-label^='Edit']").first.click()
-    source = pg.locator("select[aria-label='Query source']")
-    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Query source']\")?.value === 'preset'", timeout=WAIT)
-    source.select_option("sql")                                         # its own source writes its query out
-    pg.locator("[data-testid=pe-query] .cm-content", has_text="projection_events").wait_for(timeout=WAIT)
+    # (design current's panels are model queries since 099cd335d, this one no longer a preset: it opens as its query)
+    pg.wait_for_function("() => document.querySelector(\"select[aria-label='Query source']\")?.value === 'model'", timeout=WAIT)
+    pg.locator("[data-testid=pe-query] .cm-content", has_text="rate per minute by time, kind").wait_for(timeout=WAIT)
     body = pg.locator("body").inner_text()
     assert "undefined" not in body and "not offered by this server" not in body and "not a query key" not in body
     assert pg.get_by_label("Title", exact=True).input_value() == "Events per minute, by type of event"   # its title kept
