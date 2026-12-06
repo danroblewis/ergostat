@@ -47,6 +47,7 @@ NARROW = {"name": re.compile(r"[a-z][a-z0-9-]{0,63}"),
 # Every option of ``ergostat.library.run``'s programs, in exactly one of these (tests/test_library_provenance.py).
 # Data: a name, a count or a time the program reads as data, never runs; a value not ergostat's own may follow one.
 LIB_DATA_FLAGS = frozenset({
+    "--conversation", "--query",                     # modelling assistant: an ask's conversation and the page's query
     "--name", "--projection", "--state", "--done", "--failed", "--stuck", "--flow", "--pinged-flow", "--gave-up-flow",
     "--every", "--limit", "--stand-in", "--answer-after", "--window", "--id-field", "--event", "--event-field",
     "--cursor-field", "--path", "--field", "--changes", "--title", "--cron", "--fail", "--say", "--rise", "--cut",

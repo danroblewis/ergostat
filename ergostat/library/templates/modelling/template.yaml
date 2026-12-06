@@ -222,6 +222,11 @@ params:
     choices: ["off", ask, auto]
     means: {"true": ask, "on": ask, "false": "off", "all": auto}
     description: 'answering a question with a page (off by default): off (or false), ask (or true, or on), or auto (or all); any other word is an error check says. The work is questions (the built-in projection ergostat.question), each answered by the one role "answer a question with a page", a valve that proposes a page, filled down the ladder: the lowest rung that can answer first. ask: only when you ask on a page ("Draft with AI" in the dashboard editor, "Investigate with AI" on an Inbox entry or a goal, a !!make line). auto: that, and the page designer also works unasked (the block page-designer, every 10 minutes, at most pages-daily drafts a day): a page drafted where there is none (a projection''s item and list pages, an Inbox entry kind''s page, a goal''s page, once each); each new Inbox entry and each goal turning stuck investigated at once, so its panels are there when you open it; and a page drafted for a question asked again at one place (questions asked alike there, queries an agent ran in two sessions). Each is recorded as asked by the page designer, never as yours. Under accept: all a drafted page is saved at the level that fits (every item of its projection, every entry of its kind, a new page for a question), recorded by policy, and Revert takes it back; otherwise it waits as a proposal in the Inbox. A page you saved by hand is never replaced unasked (proposed instead, or under all saved beside it as a new page). Its AI rungs (the page drafter, and the page adapter) need ai: true and spend from ai-daily; unasked, only while more than a fifth of ai-daily is left (skipped and counted when it is tight, never queued)'
+  assistant:
+    default: "off"
+    choices: ["off", ask]
+    means: {"true": ask, "on": ask, "false": "off"}
+    description: 'the Query page''s assistant (off by default): off (or false), or ask (or true, or on). The work is asks (the built-in projection ergostat.query-ask): what you say to it on the Query page, with the page as it is (its query, each section it shows and what each answers). The one role "answer on the Query page" is filled down the ladder: the program page-answers reads the asks it can with no AI (set goal NAME to <= 5, set parameter NAME to 3, set block NAME''s PARAMETER to 2, make PROJECTION.FIELD a number, show it as table, what is on this page); with ai: true, the AI agent page-assistant answers anything else, and a change it asks for is said in the program''s words. A change is previewed before anything is written, exactly from the record where it can (a goal''s setpoint on its own readings: how often it would have been off; a field''s type, its objects folded again), and simulated with the model where it cannot (the loops running ahead before and after, the same start and draws, in scenarios: arrivals three times, an outage, a cost spike, with how far today''s model can be trusted beside it); then proposed as a model change, for the judge and then you in the Inbox (or the accept policy). Asked only, never on its own; its AI rung spends from ai-daily'
   pages-daily:
     type: integer
     default: 10
@@ -365,6 +370,22 @@ stocks:
     sensor:
       projection: ergostat.question
       state: drafted
+      every: ${count-every}
+  asks-open:
+    if: ${assistant} != off
+    unit: asks
+    description: things asked of the Query page's assistant that it has not answered yet
+    sensor:
+      projection: ergostat.query-ask
+      state: asked
+      every: ${count-every}
+  changes-asked-waiting:
+    if: ${assistant} != off
+    unit: changes
+    description: changes asked for on the Query page, previewed and proposed, waiting for the judge and then for you (or the accept policy)
+    sensor:
+      projection: ergostat.query-ask
+      state: previewed
       every: ${count-every}
   new-readings:
     if: ${discover}
@@ -674,6 +695,72 @@ flows:
       projection: ergostat.question
       entering: dropped
       over: ${over}
+  asks-made:
+    if: ${assistant} != off
+    to: asks-open
+    description: "what the owner asked of the Query page's assistant (a disturbance to it, no valve of ours)"
+    sensor:
+      projection: ergostat.query-ask
+      entering: asked
+      over: ${over}
+  asks-answered:
+    if: ${assistant} != off
+    from: asks-open
+    function: answer
+    description: asks the program page-answers answered with no AI (a question answered, or a simulation said)
+    driven-by: +stock.asks-open
+    sensor:
+      projection: ergostat.query-ask
+      entering: answered
+      where: {rung: program}
+      over: ${over}
+  asks-answered-by-ai:
+    if: ${ai}
+    unless: ${assistant} == off
+    from: asks-open
+    function: answer
+    description: asks the AI agent page-assistant answered in words (the AI rung)
+    driven-by: +stock.asks-open
+    sensor:
+      projection: ergostat.query-ask
+      entering: answered
+      where: {rung: ai}
+      over: ${over}
+  changes-asked:
+    if: ${assistant} != off
+    from: asks-open
+    to: changes-asked-waiting
+    function: propose                 # (a valve: a change proposed, never written to the model; the owner or the policy does)
+    description: changes asked for on the Query page, previewed and proposed (by either rung)
+    driven-by: +stock.asks-open
+    sensor:
+      projection: ergostat.query-ask
+      entering: previewed
+      over: ${over}
+  asks-failed:
+    if: ${assistant} != off
+    from: asks-open
+    description: asks that could not be answered, or changes that could not be proposed (with why)
+    sensor:
+      projection: ergostat.query-ask
+      entering: failed
+      over: ${over}
+  changes-asked-applied:
+    if: ${assistant} != off
+    from: changes-asked-waiting
+    description: changes asked for on the Query page and written to the model (by you, or the accept policy)
+    sensor:
+      projection: ergostat.query-ask
+      entering: applied
+      over: ${over}
+  changes-asked-denied:
+    if: ${assistant} != off
+    from: changes-asked-waiting
+    description: changes asked for on the Query page and dismissed, refused or let go
+    sensor:
+      projection: ergostat.query-ask
+      entering: denied
+      over: ${over}
   readings-arrived:
     if: ${discover}
     to: new-readings
@@ -729,6 +816,12 @@ goals:
     hold: "<= 0"
     tolerance: 0
     description: every question asked for a page is answered with one (none left asked and not drafted)
+  asks-answered-all:
+    if: ${assistant} != off
+    stock: asks-open
+    hold: "<= 0"
+    tolerance: 0
+    description: every ask of the Query page's assistant is answered (none left asked and not answered)
   pages-converge:
     if: ${pages} != off
     auxiliary: regenerations-per-kept
@@ -756,6 +849,10 @@ agents:                               # the rungs that fill "answer a question w
     if: ${pages} != off
     kind: program
     description: the page kept for the most alike question asked at the same place, offered as it is, each panel run again
+  page-reader:
+    if: ${assistant} != off
+    kind: program
+    description: reads the asks it can on the Query page (a goal's setpoint, a parameter, a field's type, a shape) and works out each change's preview, no AI
   page-adapter:
     if: ${ai}
     unless: ${pages} == off
@@ -951,4 +1048,22 @@ blocks:
     run: ${lib} modelling page --rung ai --model ${pages-model} --daily ${ai-daily}   # (no schedule: asked on the page)
     model: ${pages-model}
     out: flow.pages-drafted           # (no goal: asked only; a goal would have the engine start it on its own, in a loop)
+  page-answers:
+    if: ${assistant} != off
+    type: program
+    function: answer
+    description: 'the program rung of "answer on the Query page": reads the asks it can with no AI (a goal''s setpoint, a parameter, a declared law''s parameter, a field''s type, the answer as another shape, what the page shows), works out each change''s preview (exact from the record, or simulated from the model) and proposes it as a model change; asked only, never on its own'
+    agent: page-reader
+    run: ${lib} modelling assistant   # (no schedule: asked on the Query page)
+    out: flow.asks-answered
+  page-assistant:
+    if: ${ai}
+    unless: ${assistant} == off
+    type: ai
+    function: answer
+    description: 'the AI rung of "answer on the Query page": answers what the program does not read, told the page as it is and the model''s own words; a change it asks for is said in the program''s words, so ergostat previews and proposes it exactly as one asked plainly; asked only, never on its own'
+    prompt: ${folder}/page-assistant.md
+    run: ${lib} modelling assistant   # (no schedule: asked on the Query page)
+    model: ${ai-model}
+    out: flow.asks-answered-by-ai
 

@@ -27,6 +27,10 @@
     modelling page [--rung rule|program|narrow-ai|ai] [--daily D] [--model haiku] [--investigate ID]
         a question answered with a page (query/pagedrafter.py), at that rung or the ladder's lowest that answers,
         printed as JSON. The page asks it in the web server's process (POST /api/page/draft); no schedule runs it
+    modelling assistant [--conversation ID] [--query Q] [--system S]
+        the Query page's assistant (query/assistant.py): the words on standard input asked as on the page (an ask, its
+        preview and its change proposed), answered at once, its answer printed. The page asks it in the web server's
+        process (POST /api/assistant/ask); no schedule runs it
     modelling promote-pages
         the page promoter: a page kept for one item and re-asked at its place proposed for every such page (a display
         change waiting in the Inbox); its log says what it proposed
@@ -494,6 +498,32 @@ def page(argv: list[str]) -> int:
     return 0 if out.get("ok") else 1
 
 
+def assistant(argv: list[str]) -> int:
+    """An ask of the Query page's assistant from the command line, as the page asks it (POST /api/assistant/ask): the
+    words on standard input, the page's query in ``--query``; answered at once, its answer printed as JSON."""
+    ap = argparse.ArgumentParser(prog="modelling assistant")
+    ap.add_argument("--conversation", default="cli000")
+    ap.add_argument("--query", default="$system")
+    ap.add_argument("--system", default="")
+    ap.add_argument("--window", type=float, default=3600.0)
+    a = ap.parse_args(argv)
+    import json
+
+    from ...query import assistant as qa
+    from ...web.server import Live
+    p = project()
+    ask, code, out = qa.begin(Live(p), p, {"text": sys.stdin.read(), "conversation": a.conversation,
+                                           "context": {"query": a.query, "system": a.system}}, a.window, "cli")
+    if ask is None:
+        note(out.get("error") or "not asked")
+        return 1
+    qa.work(ask)
+    got = next((x for x in qa.asks_of(p, p.model.spec, a.conversation) if x["id"] == out["id"]), {})
+    print(json.dumps({**out, "state": got.get("state"), "answer": got.get("answer"), "change": got.get("change")},
+                     default=str))
+    return 0 if got.get("state") not in (None, "failed") else 1
+
+
 def promote_pages(argv: list[str]) -> int:
     """The page promoter (query/pagedrafter.py ``promote``): a page kept for one item, re-asked for alike questions at
     its place, proposed for every such page; its log says what it proposed (a program block's lines are events)."""
@@ -625,7 +655,7 @@ def discover(argv: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     subs = {"requests": requests, "rules": rules, "ai": ai, "redesign": redesign, "review": review, "events": events,
-            "draft": draft, "query": query, "page": page, "promote-pages": promote_pages,
+            "draft": draft, "query": query, "page": page, "assistant": assistant, "promote-pages": promote_pages,
             "design-pages": design_pages, "discover": discover, "discover-readings": discover_readings,
             "draft-roles": draft_roles}
     if not argv or argv[0] not in subs:

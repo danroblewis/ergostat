@@ -29,6 +29,13 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-yaml { font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; margin: var(--sp-1) 0 0; }
 .query-page .query-recent { list-style: none; padding: 0; margin: var(--sp-1) 0 0; }
 .query-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+/* the Query page's assistant (query/assistant.py): under the actions, a hairline above it, its conversation the
+   Transcript's (C18) and its box C18's own; no box of its own (invariant 13) */
+.query-page .query-assistant { margin: var(--sp-4) 0 var(--sp-3); padding-top: var(--sp-2); border-top: var(--hair) solid var(--line); max-width: 72rem; }
+.query-page .query-assistant-head { font-size: var(--text); font-weight: 600; margin: 0 0 var(--sp-1); }
+.query-page .query-assistant > p { margin: 0 0 var(--sp-2); }
+.query-page .query-assistant .transcript-send { margin-top: var(--sp-2); }
+.query-page .query-assistant-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-1); }
 /* building a dashboard on the Query page (story 12): the keep line under the answer (its handle in the accent, as the
    editor's), held at the top while the canvas below scrolls under it; the canvas below at full width, beside the box
    only above 1600 wide; no boxes, a hairline between the halves (invariant 13) */

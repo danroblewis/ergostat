@@ -1943,6 +1943,9 @@ class Compiler:
         spec.items[INBOX] = inbox_kind()                     # built in: each thing the inbox asked of a person (SPEC §12o)
         from .ir import QUESTION, question_kind
         spec.items[QUESTION] = question_kind()               # built in: each question the owner asked for a page
+        if "page-answers" in self.doc.sections.get("blocks", {}):
+            from ..query.assistant import PROJECTION as QUERY_ASK, kind as query_ask_kind
+            spec.items[QUERY_ASK] = query_ask_kind()          # built in, with modelling's assistant: ask: each ask of it
         from ..savedqueries import QUERY as SAVED_QUERY, REMARK, query_kind, remark_kind
         spec.items[SAVED_QUERY] = query_kind()               # built in: each query the owner looked at, named or kept
         spec.items[REMARK] = remark_kind()                   # built in: what the owner said on the page to no agent

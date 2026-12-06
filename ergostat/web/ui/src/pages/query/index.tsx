@@ -23,6 +23,7 @@ import { WordsScope } from "../../state/variables";
 import { PARAMS } from "../../lib/presets";
 import { Canvas, type Changing } from "./Canvas";
 import { CanvasDragContext, choiceOf, choiceText, guessName, sectionPanel, type CanvasApi, type CanvasChoice, type CanvasDrag } from "./building";
+import { Assistant, type PageSection } from "./Assistant";
 import { KeepLine, type Kept } from "./KeepLine";
 import { isPlan, ONE_RENDERING, SliceView, type ArrangedSection } from "./SliceView";
 
@@ -339,6 +340,13 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
   const by = drawnBy(answers.results, panel.query);
   const cant = log ? null : whyNot(kind, answers.results, draw, panel.query);
   const empty = !text.trim() && !log;
+  // the page as the assistant is told it: each section the slice view arranged (its query and its place), else the one
+  // answer drawn
+  const pageSections: PageSection[] = useMemo(() => (slice
+    ? arranged.map(({ s, cell }) => ({ section: s.section, heading: s.section + (s.projection ? ` of ${s.projection}` : ""),
+      query: s.query, size: cell.size }))
+    : text.trim() ? [{ section: "answer", heading: `the answer, ${kindWords}`, query: text, source }] : []),
+  [slice, arranged, text, source, kindWords]);
   // a heading's or a narrowing step's query (the slice view): put in the box and run, as typed and ⌘↵
   const runText = (t: string) => { setTyped(t); run(t); };
 
@@ -346,6 +354,8 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
     <CanvasDragContext.Provider value={drag}>
     <Page className={`query-page${choice ? " has-canvas" : ""}`} title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
       actions={<>
+        <a href="#ask" className="small" data-testid="query-ask-link" title="Ask about what this page shows, or for a change to the model (below)"
+          onClick={(e) => { e.preventDefault(); document.getElementById("ask")?.scrollIntoView({ block: "start" }); }}>Ask about this page</a>
         {makes(typed) && <span className="muted small query-drafts" data-testid="query-drafts">Run drafts a query with AI</span>}
         <Button className="primary" onClick={() => run()} disabled={drafter.busy}
           title={makes(typed) ? "Draft the query with AI (⌘↵): the line ending !!make says what" : "Run the query (⌘↵)"}>
@@ -474,6 +484,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
         {said && <span className="muted small" role="status">{said}</span>}
       </div>
       {adding && <AddToDashboard panel={panel} system={system} onDone={(w) => { setAdding(false); if (w) setSaid(""); }} />}
+      <Assistant system={system} source={source} query={text} sections={pageSections} />
       </div>
       {choice && <Canvas system={system} choice={choice} onChoice={openCanvas} api={canvasApi} queued={queued} onQueued={() => setQueued([])}
         onIntoBox={intoBox} hint={hint} onClose={closeCanvas}
