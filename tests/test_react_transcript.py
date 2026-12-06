@@ -178,7 +178,7 @@ def test_a_residents_reply_is_drawn_as_what_it_says_not_as_json(browser, residen
     pg = opened(browser, resident_site + f"/item/{quote(RESIDENT, safe='')}")
     t = drawn_one(pg)
     reply = t.locator("[data-reply]")
-    assert reply.locator("[data-who]").inner_text() == "integrator"                     # its name, once
+    assert reply.locator("[data-who]").inner_text() == "integrator, AI agent"           # the name and its rung, once
     text = reply.inner_text()
     assert "Both are already merged" in text and '{"status": {"item": "change/1"' not in text and '"answer"' not in text
     answer = reply.locator(f"[data-answer='{MESSAGE}']")
