@@ -223,3 +223,43 @@ How a constraint should read them:
 - Each fact is per placement. Moving a panel changes its own `on`, `need` and `pInView` and nothing else's, so they can
   be precomputed per (panel, y, height) without the rest of the page. `pLooked` depends on its screen's other panels,
   through the chain.
+
+## Elements (2026-12-06)
+
+**Why.** The owner: "The eye tracking seems to only look at entire panels. It should look inside the panels. Our
+current code usually only shows 2 panels above the fold, so using a panel-level eye tracking only tells us which of
+the two panels we think a user will look at first." The eye models now run over each panel's elements.
+
+**What.** `lib/layout/readers/eyes-elements.ts` `elementEyes(elements, W, F)`:
+- The input is each panel's elements (`lib/layout/elements`: role, box, font, weight, contrast, hue, answer, rank),
+  measured from the drawn page today (`measurePage`) and predicted before drawing when `predict.ts` lands. Containers
+  (a row, a tile, a pane) are not states: the eye lands on what they hold. A thin mark (a line, an edge, a tick) is
+  read as the ink it draws, a square of its length times its stroke about its centre, never its bounding box.
+- **M1 over elements**: each first-screen element's share of the first 3 s is the fitted UEyes prior's mass over the
+  element and a margin of half a degree (24 px), times exp(the fitted content utility of what it is: words, a
+  number, a mark; its line height; its hue). The rest is the background. The margin is an assumption: fixations land
+  within about a degree of their target (AOI margins, Orquin, Ashby & Clarke 2016), and M1 was fitted on unpadded
+  parts.
+- **M2 over elements**: the fitted gaze chain with the elements as states, in the page's reading order (panels
+  row-major, then each component's own order, `rankElements`), run only within a screen (`viewportOf`: the first
+  screen, then each screen scrolled to, with the scroll model above). Its first landing is M1's shares: the chain's
+  own start knows only size and place, and M1 also knows what an element is. The moves after that are the chain's.
+- **Per panel**: its answer elements (`markAnswers`: a stat's number, a chart's latest value and labelled peaks,
+  anything red or amber; a question's own answer is the caller's to set). `looks` is the expected fixations before the
+  first lands on one, within B = 15 (B when none is on the first screen). `seen` is P(one is looked at within the
+  glance), scrolling included. These are the constants the constraint model reads (MODEL.md §1.6).
+- **The overlay** shades each first-screen element by its share and numbers the likeliest path over the first
+  screen's elements. Each panel's callout says its answer element's looks and `seen`, and the summary says these
+  numbers are not validated at element level.
+
+**Validation: none yet at element level.** Both models were fitted on UEyes: M1's content model over parts, M2's chain
+over XY-cut blocks, which are between an element and a panel in size. Running them over ergostat's elements is a
+transfer with no held-out check. The planned check needs element-level eye data, whose loaders are coming from the
+elements work (`scratchpad/elements`). It is held out by viewer and image, scored on first-visit order (Kendall τ) and
+on reached-within-B (Brier), against two baselines:
+- salience plus reading order: an element's share by its size and contrast, the moves by the component's reading
+  order;
+- the panel chain: each element given its panel's chain probability, split by area.
+
+Until it is run, the element terms are **proposed**. The overlay says so, and the constraint model uses them as
+preferences only.

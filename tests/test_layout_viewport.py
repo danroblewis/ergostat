@@ -29,6 +29,7 @@ import { onScreen, lookable, firstScreenPath, foldIn } from "./src/lib/layout/re
 import { firstPath, onFirstScreen, eyeWords } from "./src/inspect/Overlay.tsx";
 import { pDepth, needOf, pInView, timeInView } from "./src/lib/layout/readers/viewport.ts";
 import { viewportOf, missedOf, GLANCE_S, GLANCE_B } from "./src/lib/layout/readers/m2-paths.ts";
+import { elementEyes, nodesOf } from "./src/lib/layout/readers/eyes-elements.ts";
 const out = {};
 out.on = [[0, 0, 100, 300], [0, 600, 100, 300], [0, 700, 100, 100], [0, 800, 100, 100], [0, 790, 100, 40]].map((b) => onScreen(b, 780));
 out.look = out.on.map((s, i) => lookable(s, [300, 300, 100, 100, 40][i]));
@@ -62,6 +63,25 @@ out.view = Object.fromEntries([...v.panels].map(([k, x]) => [k, x]));
 out.B0 = v.B0; out.firstIds = v.first.ids;
 const movedPage = page.map((b, i) => (i === 0 ? [0, 1700, 560, 300] : b));
 out.missed = [missedOf(v, ["p0"]), missedOf(viewportOf(geo(movedPage)), ["p0"]), missedOf(v, ["p5"]), missedOf(v, ["p0", "p5"])];
+// (elements: a stat panel at the top left, a table beside it, a chart whose answer is below the fold; the same page
+// with the stat's number moved below the fold)
+const stat = (y) => ({ panel: "s", kind: "stat", box: [0, y, 300, 160], source: "measured", elements: [
+  { id: "title", role: "title", box: [8, 8, 120, 16], chars: 10, font: 14, rank: 0 },
+  { id: "tile0", role: "tile", box: [8, 30, 200, 110], rank: 1 },
+  { id: "tile0/number", role: "number", box: [16, 40, 40, 56], chars: 2, font: 48, answer: true, parent: "tile0", rank: 2 },
+  { id: "tile0/label", role: "label", box: [16, 104, 120, 14], chars: 12, font: 12, parent: "tile0", rank: 3 }] });
+const table = { panel: "t", kind: "table", box: [320, 0, 600, 400], source: "measured", elements: [
+  { id: "title", role: "title", box: [8, 8, 160, 16], rank: 0 },
+  ...[0, 1, 2, 3, 4, 5].map((i) => ({ id: `row${i}/c0`, role: "cell", box: [8, 40 + 24 * i, 200, 16], chars: 20, font: 13, rank: 1 + i }))] };
+const chart = { panel: "c", kind: "time-chart", box: [0, 700, 920, 300], source: "measured", elements: [
+  { id: "title", role: "title", box: [8, 8, 160, 16], rank: 0 },
+  { id: "pane0/latest0", role: "latest", box: [800, 20, 60, 16], answer: true, rank: 1 },
+  { id: "pane0/line0", role: "line", box: [8, 40, 880, 220], weight: 150, rank: 2 }] };
+const E = elementEyes([stat(0), table, chart], 1150, 600);
+out.el = { nodes: E.nodes.map((n) => n.id), first: E.view.first.ids, path: E.path, share: [...E.share.values()].reduce((a, b) => a + b, 0) + E.background,
+  answers: E.answers, ink: E.nodes.find((n) => n.el === "pane0/line0"), B: E.B };
+const E2 = elementEyes([stat(620), table, chart], 1150, 600);
+out.el2 = E2.answers;
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -177,3 +197,25 @@ def test_an_answer_moved_below_the_fold_is_likelier_missed(got):
     assert near < far
     assert deep > 0.95
     assert both <= near + 1e-12
+
+
+
+def test_the_element_models_read_elements_on_the_first_screen(got):
+    el = got["el"]
+    # (containers are not states: the eye lands on what they hold)
+    assert "s|tile0" not in el["nodes"] and "s|tile0/number" in el["nodes"]
+    # (reading order: panels row-major, then each panel's own order)
+    assert el["nodes"].index("s|title") < el["nodes"].index("s|tile0/number") < el["nodes"].index("t|title")
+    assert set(el["path"]) <= set(el["first"]) and len(el["path"]) == len(set(el["path"])) >= 2
+    assert not any(i.startswith("c|") for i in el["first"])
+    assert el["share"] == pytest.approx(1, abs=1e-9)
+    # (a line is the ink it draws, not its bounding box)
+    ink = el["ink"]
+    assert ink["thin"] and ink["ink"][2] * ink["ink"][3] < 0.1 * ink["box"][2] * ink["box"][3]
+
+
+def test_an_answer_element_below_the_fold_costs_the_glance_and_is_seen_less(got):
+    a, b = got["el"]["answers"], got["el2"]
+    assert a["s"]["looks"] < got["el"]["B"] and 0 < a["s"]["seen"] <= 1
+    assert b["s"]["looks"] == got["el"]["B"] and b["s"]["seen"] < a["s"]["seen"]
+    assert a["c"]["looks"] == got["el"]["B"] and a["c"]["seen"] < 0.3

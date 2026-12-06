@@ -13,7 +13,9 @@
    An INSPECTION TOOL like devtools (src/inspect): never a panel kind, never on a dashboard. Textbook look (invariant
    13): ink and grey on a paper wash, hairlines, no colour. */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { PanelElements } from "../lib/layout/elements/types";
+import { elementEyes, type ElementEyes } from "../lib/layout/readers/eyes-elements";
 import type { Conflict, Diff, ModelRow, PanelLine, SolveTrace } from "../lib/layout/trace";
 import { firstScreenPath, lookable, onScreen, pInView, type OnScreen } from "../lib/layout/readers/viewport";
 import { GLANCE_S } from "../lib/layout/readers/m2-paths";
@@ -82,11 +84,24 @@ export function eyeWords(t: SolveTrace, id: string, on?: OnScreen, h = 0, pView?
   return { text: bits.join("; "), raw: `M1 (${e.status["m1.glance"] ?? "?"}): ${pct(share)} of the first 3 s' fixations. M2 (${e.status["m2.ttff"] ?? "?"}): ${f != null ? f.toFixed(2) : "?"} expected fixations before the first on it (within ${e.B}); P(looked at within ${e.B}) = ${r != null ? r.toFixed(3) : "?"}; P(first fixation) = ${(e.first[id] ?? 0).toFixed(3)}` };
 }
 
-function Callout({ l, b, t, on, fold }: { l: PanelLine; b: Box; t: SolveTrace; on: OnScreen; fold: number }) {
+/** What the element models say of a panel's answer, in words. */
+export function answerWords(x: ElementEyes, id: string): string | null {
+  const a = x.answers[id];
+  if (!a) return null;
+  const n = a.ids.length, what = n === 1 ? `its answer (${ROLE_WORDS[a.ids[0].split("|")[1].split("/").pop()!.replace(/\d+$/, "")] ?? a.ids[0].split("|")[1]})` : `its ${n} answer elements`;
+  const where = a.looks >= x.B ? `not on the first screen, or not reached on it in a ${x.B}-look glance` : `first looked at after ${looks(a.looks)}`;
+  return `${what}: ${where}; ${inN(a.seen)} look at it within a ${secs} glance (scrolling included)`;
+}
+const ROLE_WORDS: Record<string, string> = { number: "the number", latest: "the latest value", peak: "the peak", cell: "a cell", threshold: "the setpoint line",
+  line: "the line", title: "the title", "bar-value": "the bar's value", "node-label": "a node's label", field: "a field", label: "the label" };
+
+function Callout({ l, b, t, on, fold, x }: { l: PanelLine; b: Box; t: SolveTrace; on: OnScreen; fold: number; x: ElementEyes | null }) {
   const ew = eyeWords(t, l.id, on, b.height, viewP(b, fold));
+  const aw = x ? answerWords(x, l.id) : null;
   const e = t.eyes;
-  // (the heat of the first glance only where a glance can land: never on what is below the first screen)
-  const share = lookable(on, b.height) ? e?.attention[l.id] : undefined;
+  // (the heat of the first glance only where a glance can land: never on what is below the first screen; on the
+  // elements, not the whole panel, once they are measured)
+  const share = !x && lookable(on, b.height) ? e?.attention[l.id] : undefined;
   const models = (t.models || []).filter((m) => !m.placeholder && m.panels.includes(l.id) && m.why).slice(0, 3);
   const head = l.value == null ? "required" : l.low ? `low value ${n2(l.value)}` : `worth ${n2(l.value)}`;
   const answer = l.note[1];
@@ -104,7 +119,8 @@ function Callout({ l, b, t, on, fold }: { l: PanelLine; b: Box; t: SolveTrace; o
         {(l.writes || l.readBy) && <div><span className="xo-k">filters</span> {[...(l.writes || []).map((w) => `writes $${w.names.join("/$")} for ${w.readers} panel${w.readers > 1 ? "s" : ""}`),
           ...(l.readBy || []).map((w) => `narrowed by ${t.panels[w]?.title ?? w}`)].join("; ")}</div>}
         <div><span className="xo-k">placed</span> {l.note[3]}; {l.note[4]}</div>
-        {ew && <div title={ew.raw}><span className="xo-k">eyes</span> {ew.text} <span className="xo-k">(M1, M2: {e?.status["m2.ttff"] ?? "?"})</span></div>}
+        {aw && <div><span className="xo-k">eyes, its elements</span> {aw} <span className="xo-k">(M1, M2 over elements: proposed, not validated at element level)</span></div>}
+        {ew && <div title={ew.raw}><span className="xo-k">eyes, the panel</span> {ew.text} <span className="xo-k">(M1, M2: {e?.status["m2.ttff"] ?? "?"})</span></div>}
         {models.map((m) => <div key={m.id} className="xo-model" title={`${m.value.toFixed(3)} ${m.currency}`}><span className="xo-k">{m.id}</span> {m.why} ({statusOf(m)})</div>)}
         </div>
       </div>
@@ -124,6 +140,24 @@ export function firstPath(t: SolveTrace, boxes: Box[], fold: number): string[] {
   const on = onFirstScreen(boxes, fold);
   return e.chain ? firstScreenPath(e.chain.ids, e.chain.p0, e.chain.P, on) : e.path.filter((id) => on.has(id));
 }
+/** The element models' reading: each first-screen element shaded by its share of the first 3 s, and the likeliest path
+ *  over the first screen's elements, numbered. */
+function ElementEyesLayer({ x }: { x: ElementEyes }) {
+  const at = new Map(x.nodes.map((n) => [n.id, n]));
+  const pts = x.path.map((id) => at.get(id)).filter((n): n is NonNullable<typeof n> => !!n).map((n) => [n.box[0] + n.box[2] / 2, n.box[1] + n.box[3] / 2, n.id] as const);
+  return (
+    <>
+      {/* (a thin mark is shaded as its ink, not its bounding box) */}
+      {[...x.share].filter(([, v]) => v >= 0.004).map(([id, v]) => { const n0 = at.get(id)!, n = n0.thin ? { box: n0.ink } : n0; return (
+        <div key={id} className="xo-el" data-el={id} data-share={v.toFixed(4)} style={{ left: n.box[0], top: n.box[1], width: n.box[2], height: n.box[3], ["--xo-heat" as string]: `${Math.min(45, Math.round(v * 400))}%` }} />); })}
+      {pts.length > 0 && <svg className="xo-path" aria-label="the likeliest gaze path over the first screen's elements (M2 over elements)">
+        {pts.length > 1 && <polyline points={pts.map(([px, py]) => `${px},${py}`).join(" ")} />}
+        {pts.map(([px, py, id], i) => <g key={i} data-el={id}><circle cx={px} cy={py} r={9} /><text x={px} y={py + 3.5}>{i + 1}</text></g>)}
+      </svg>}
+    </>
+  );
+}
+
 function Path({ t, boxes, fold }: { t: SolveTrace; boxes: Box[]; fold: number }) {
   const at = new Map(boxes.map((b) => [b.id, b]));
   const pts = firstPath(t, boxes, fold).map((id) => at.get(id)).filter((b): b is Box => !!b)
@@ -147,7 +181,7 @@ const GROUPS: [string, string, string[]][] = [
 const UNIT: Record<string, string> = { F: "fixations (Σ weight × q)", A: "actions (Σ weight × q)", E: "misses (Σ weight × p)", C: "comfort excess", hard: "violations", aspiration: "short of its limit" };
 const unitOf = (r: ModelRow) => (r.placeholder ? "rule cost" : UNIT[r.currency] ?? r.currency);
 
-function Summary({ t, close, details, boxes, fold }: { t: SolveTrace; close: () => void; details: () => void; boxes: Box[]; fold: number }) {
+function Summary({ t, close, details, boxes, fold, x }: { t: SolveTrace; close: () => void; details: () => void; boxes: Box[]; fold: number; x: ElementEyes | null }) {
   const [shut, setShut] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
   const rows = t.models || [];
   const live = rows.filter((r) => !r.placeholder && !r.error);
@@ -174,6 +208,8 @@ function Summary({ t, close, details, boxes, fold }: { t: SolveTrace; close: () 
         {below.length ? ` Below the first screen, seen only after scrolling (the chance it comes into view within a ${secs} glance): ${below.slice(0, 5).join(", ")}${below.length > 5 ? ` and ${below.length - 5} more` : ""}.` : " Every panel is on the first screen."}
         {(() => { const missed = [...on].filter((id) => e.reach[id] != null && e.reach[id] < 0.5).map((id) => t.panels[id]?.title ?? id);
           return missed.length ? ` On the first screen, most readers would still miss in a ${e.B}-look glance: ${missed.slice(0, 5).join(", ")}.` : ""; })()}</span> : "eye models not yet in"}</p>
+      {x && <p><span className="xo-k">eyes, elements</span> {x.path.length ? <>the first look most likely lands on {elWords(t, x.path[0])}, then {x.path.slice(1, 4).map((id) => elWords(t, id)).join(", then ")} (numbered on the page).</> : "nothing on the first screen to look at."}
+        {" "}{x.nodes.length} elements measured on the drawn page; about {pct(x.background)} of the first 3 s lands on none. Not validated at element level: the models were fitted on UEyes blocks and transferred.</p>}
       <p className="xo-k">{EYE_LIMITS}</p>
       <p title={`summed over the page's questions × their weights: ${by("F").toFixed(2)} fixations, ${by("A").toFixed(2)} actions, ${by("E").toFixed(3)} misses, ${by("C").toFixed(2)} comfort excess`}>
         <span className="xo-k">per question</span> as the reader models estimate (none votes unless admitted), averaged over the page's {t.questions.length} questions by how much each matters:
@@ -200,6 +236,8 @@ function Summary({ t, close, details, boxes, fold }: { t: SolveTrace; close: () 
   );
 }
 
+const elWords = (t: SolveTrace, id: string) => { const [p, e] = id.split("|"); const r = e.split("/").pop()!.replace(/\d+$/, ""); return `${t.panels[p]?.title ?? p}: ${ROLE_WORDS[r] ?? e}`; };
+
 const conflictWords = (c: Conflict) => c.constraints.map((k) => `${k.says}${k.kind ? ` (${k.kind})` : ""}`).join("; and ");
 
 /** Why not: the constraint solver's minimal conflicting sets, when its trace has them; else the counterfactual costs of
@@ -215,15 +253,20 @@ function WhyNot({ t }: { t: SolveTrace }) {
       <ul>{off.slice(0, 8).map((c) => <li key={c.id}>{c.title}: {c.decision}, {c.because}</li>)}</ul></section>);
 }
 
-export function Overlay({ t, boxes, fold, close, details }: { t: SolveTrace; boxes: Box[]; fold: number; close: () => void; details: () => void }) {
+export function Overlay({ t, boxes, fold, els, close, details }: { t: SolveTrace; boxes: Box[]; fold: number; els?: { panels: PanelElements[]; origin: [number, number] } | null; close: () => void; details: () => void }) {
+  const W = Math.max(1, ...boxes.map((b) => b.left + b.width));
+  const x = useMemo(() => {
+    if (!els || !els.panels.length || fold <= 0) return null;
+    try { return elementEyes(els.panels, W, fold, els.origin); } catch { return null; }
+  }, [els, W, fold]);
   return (
     <div className="xo-layer" aria-label="Explain: why each panel is here">
-      {boxes.map((b) => t.panels[b.id] && <Callout key={b.id} l={t.panels[b.id]} b={b} t={t} on={screenOf(b, fold)} fold={fold} />)}
+      {boxes.map((b) => t.panels[b.id] && <Callout key={b.id} l={t.panels[b.id]} b={b} t={t} on={screenOf(b, fold)} fold={fold} x={x} />)}
       {/* (the fold: the first screen's bottom at the page's opening scroll; below it, only after the reader scrolls) */}
       <div className="xo-below" style={{ top: fold }} data-fold={Math.round(fold)}>
         <span>end of the first screen ({Math.round(fold)} px of the page here): below this line, seen only after the reader chooses to scroll (how far is uncertain)</span></div>
-      <Path t={t} boxes={boxes} fold={fold} />
-      <Summary t={t} close={close} details={details} boxes={boxes} fold={fold} />
+      {x ? <ElementEyesLayer x={x} /> : <Path t={t} boxes={boxes} fold={fold} />}
+      <Summary t={t} close={close} details={details} boxes={boxes} fold={fold} x={x} />
     </div>
   );
 }

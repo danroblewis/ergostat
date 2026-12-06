@@ -1024,3 +1024,28 @@ def test_the_explain_overlay_numbers_only_what_is_on_the_first_screen(browser, s
         assert below
     assert settled(pg) == []
     pg.close()
+
+
+def test_the_explain_overlay_reads_elements_not_panels(browser, site):
+    """The owner, 2026-12-06: "The eye tracking seems to only look at entire panels. It should look inside the panels."
+    With explain on, the overlay's heat and numbered gaze path are on the panels' measured elements (a title, a number,
+    a cell, a line), every stop on the first screen, and the summary says the element models are not validated."""
+    pg = browser.new_page(viewport={"width": 1280, "height": 800})
+    pg.add_init_script("localStorage.setItem('ergostat.explain', 'on')")
+    pg.errs = []
+    pg.on("pageerror", lambda e: pg.errs.append(f"page error: {e}"))
+    pg.goto(site + "/", wait_until="load")
+    pg.locator(".xo-path g[data-el]").first.wait_for(state="attached", timeout=WAIT)
+    settled(pg, 1500)
+    got = pg.evaluate("""() => {
+      const fold = +document.querySelector('.xo-below').dataset.fold;
+      const stops = [...document.querySelectorAll('.xo-path g[data-el]')].map((g) => ({ id: g.dataset.el, cy: +g.querySelector('circle').getAttribute('cy') }));
+      return { fold, stops, heat: document.querySelectorAll('.xo-el').length, panelHeat: [...document.querySelectorAll('.xo-box')].filter((b) => b.style.getPropertyValue('--xo-heat')).length };
+    }""")
+    assert len(got["stops"]) >= 2, got
+    assert all("|" in s["id"] and s["cy"] < got["fold"] for s in got["stops"]), got
+    assert len({s["id"] for s in got["stops"]}) == len(got["stops"])
+    assert got["heat"] >= 2 and got["panelHeat"] == 0
+    assert "Not validated at element level" in pg.locator(".xo-summary").inner_text()
+    assert settled(pg) == []
+    pg.close()

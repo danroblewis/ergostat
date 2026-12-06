@@ -49,6 +49,16 @@ solve for missing variables." Invariant 14: our work is the inputs and a few gen
    - its **affordances**: which selections it can emit (a range, a row, a lane) and which it can accept.
 6. **Reader facts (viewport-aware).** For a box at a position and size: whether it is fully, partly or not on the
    first screen; the looks to read it (M1/M2 restricted to the first screen; scrolling as a decision, M6).
+   The eye facts are over each rendering's ELEMENTS (its title, number, latest value, cells, nodes), not whole panels
+   (the owner, 2026-12-06): `lib/layout/readers/eyes-elements.ts` `elementEyes(panels' elements, W, F)` gives, per
+   panel, its answer elements' `looks` (fixations before the first lands on one, within B; B when none is on the first
+   screen) and `seen` (P(one is looked at within the glance), scrolling included). As constants:
+   `looks[p,r,w,y]` and `seen[p,r,w,y]`. They depend on the place (`y`: the first screen or not), so the generator
+   gives them per row band (on the first screen at its top, crossing the fold, below it), and on the neighbours only
+   through the chain on the same screen (a second-order effect the generator may drop, said where it does). Read from
+   the measured elements of the drawn page today; from the predicted ones (`elements/predict.ts`) once they land, which
+   is what pricing renderings never drawn needs. Status: proposed, not validated at element level (see
+   proposals/m2-paths.md, *Elements*): use them as preferences, never as hard constraints, until validated.
 7. **Preferences.** The page's YAML (panels, order, sizes) and the layout last seen here (memory): soft, never fixed,
    unless the owner pins something.
 

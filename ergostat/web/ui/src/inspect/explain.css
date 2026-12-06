@@ -88,3 +88,5 @@
 .elements-box.is-container { border: 1px dashed var(--line-strong); opacity: 0.6; }
 .elements-box.is-answer { border: 2px solid var(--ink); opacity: 1; }
 .elements-box.is-hued { outline: 1px solid var(--ink); outline-offset: 1px; }
+/* an element's share of the first glance (inspect/Overlay.tsx, M1 over elements): an ink wash, no outline */
+.xo-el { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--ink) var(--xo-heat, 0%), transparent); }

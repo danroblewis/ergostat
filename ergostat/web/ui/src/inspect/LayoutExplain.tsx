@@ -10,6 +10,8 @@ import type { Diff, SolveTrace } from "../lib/layout/trace";
 import { explainMode } from "./explain";
 import { Overlay } from "./Overlay";
 import { foldIn } from "../lib/layout/readers/viewport";
+import { measurePage } from "../lib/layout/elements/measure";
+import type { PanelElements } from "../lib/layout/elements/types";
 import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
@@ -23,6 +25,27 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
   const [measured, setMeasured] = useState<{ trace: SolveTrace | null; boxes: Box[]; fold: number }>({ trace: null, boxes: [], fold: 0 });
   const boxes = measured.trace === trace ? measured.boxes : [];
   const [tick, setTick] = useState(0);
+  // (each panel's elements, measured from the drawn page once it settles, in the page's own frame: the eye models read
+  // them, not whole panels; the owner, 2026-12-06)
+  const [els, setEls] = useState<{ panels: PanelElements[]; origin: [number, number] } | null>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let timer = 0;
+    const again = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const r = el.getBoundingClientRect();
+        setEls({ panels: measurePage(el), origin: [r.left + window.scrollX, r.top + window.scrollY] });
+      }, 300);
+    };
+    again();
+    // (the overlay is drawn inside the page's box: its own changes are not the page's)
+    const mine = (n: Node) => { const e = n.nodeType === 1 ? (n as Element) : n.parentElement; return !!e?.closest(".explain-layer"); };
+    const mo = new MutationObserver((ms) => { if (ms.some((m) => !mine(m.target))) again(); });
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-paints", "d", "class"] });
+    return () => { window.clearTimeout(timer); mo.disconnect(); };
+  }, [root, trace, tick]);
   // (`ergostat.explain` = "drawer" opens the page-level explanation at once: for screenshots)
   const [open, setOpen] = useState(() => explainMode() === "drawer");
   // ("on": the overlay over the whole page; "notes": only the margin notes; Esc hides the overlay, its handle brings it back)
@@ -73,7 +96,7 @@ export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace
   if (!host || explainMode() === "elements") return null;
   return createPortal(
     <div className="explain-layer" aria-label="Why this layout (explain)">
-      {over && <Overlay t={trace} boxes={boxes} fold={measured.fold} close={() => setOver(false)} details={() => setOpen(true)} />}
+      {over && <Overlay t={trace} boxes={boxes} fold={measured.fold} els={els} close={() => setOver(false)} details={() => setOpen(true)} />}
       {!over && boxes.map((b) => {
         const l = trace.panels[b.id];
         return (
