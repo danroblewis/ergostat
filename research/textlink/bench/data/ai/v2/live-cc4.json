@@ -1,0 +1,23 @@
+{
+"spent": 0.00287,
+"model": "haiku",
+"links": {
+"cd6c3717d56dc930c4c9664deb7a7f36/messages/0": [
+"todo/cc-cc4/1",
+"file/cc-cc4/src/slug.js",
+"file/cc-cc4/src/toc/index.js",
+"file/cc-cc4/src/headings/index.js",
+"file/cc-cc4/test/slug.test.js",
+"file/cc-cc4/test/toc.test.js",
+"commit/cc-cc4-1",
+"test/cc-cc4/6dddc55b"
+],
+"5e25d791090573188481c4f99e21d15e/messages/0": [
+"file/cc-cc4/src/slug.js",
+"file/cc-cc4/src/toc/index.js"
+]
+},
+"done": [
+"cc-live2:cc4"
+]
+}

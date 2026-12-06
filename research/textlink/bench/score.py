@@ -43,7 +43,9 @@ def load(paths: list[str]) -> list[dict]:
             lab = HERE / "labels" / (s["name"].split(":", 1)[0] + ".json")
             if str(s.get("source") or "").startswith("live") and lab.exists():
                 s["labels"] = json.loads(lab.read_text()).get(s["name"], s.get("labels") or {})
-            cache = HERE / "data" / AI["dir"] / Path(p).name
+            rel = Path(p).resolve()
+            rel = rel.relative_to(HERE / "data") if rel.is_relative_to(HERE / "data") else Path(rel.name)
+            cache = HERE / "data" / AI["dir"] / rel                    # (v2/live-cc1.json: its own answers)
             if cache.exists():
                 links = json.loads(cache.read_text()).get("links") or {}
                 s["ai"] = {tuple(k.rsplit("/", 2)[:1] + [k.rsplit("/", 2)[1], int(k.rsplit("/", 2)[2])]): v

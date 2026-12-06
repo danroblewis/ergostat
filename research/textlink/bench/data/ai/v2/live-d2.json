@@ -1,0 +1,39 @@
+{
+"spent": 0.00316,
+"model": "haiku",
+"links": {
+"9dab95fe0292b4d01668ddd78356aaf2/messages/0": [
+"test/cc-d2/dd450496",
+"file/cc-d2/internal/httpx/middleware.go"
+],
+"d0fbead82e3fa93494950b45aaa555a7/messages/0": [
+"test/cc-d2/dd450496",
+"file/cc-d2/internal/limiter/limiter.go"
+],
+"d10ead2083bc61b0633b10367eb825a1/messages/0": [
+"file/cc-d2/cmd/server/main.go"
+],
+"3da2d78e2c8650f282b36dcb1b674e99/messages/0": [
+"test/cc-d2/dd450496",
+"file/cc-d2/internal/limiter/limiter.go",
+"file/cc-d2/internal/httpx/middleware_test.go"
+],
+"4a0a0197b94c1da30812c2746143ea70/messages/0": [
+"test/cc-d2/dd450496",
+"file/cc-d2/README.md",
+"commit/cc-d2-1"
+],
+"525f2722c8ee91f37cadb68bc1e26a59/messages/0": [
+"test/cc-d2/dd450496",
+"commit/cc-d2-1",
+"file/cc-d2/internal/limiter/limiter.go",
+"file/cc-d2/internal/httpx/middleware.go",
+"file/cc-d2/cmd/server/main.go",
+"file/cc-d2/internal/limiter/limiter_test.go",
+"file/cc-d2/internal/httpx/middleware_test.go"
+]
+},
+"done": [
+"cc-live2:d2"
+]
+}

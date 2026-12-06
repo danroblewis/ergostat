@@ -1,0 +1,28 @@
+{
+"spent": 0.00332,
+"model": "haiku",
+"links": {
+"93535520c00e3083f3f7e23f354f384e/messages/0": [
+"file/cc-cc1/ledger/invoice.py"
+],
+"f404ca0ec59c58c768b43b6e60f9f29e/messages/0": [
+"file/cc-cc1/tests/test_invoice.py",
+"test/cc-cc1/4f6fe769",
+"commit/cc-cc1-1"
+],
+"44618f284199ca00d47508014856a658/messages/0": [
+"file/cc-cc1/ledger/invoice.py",
+"file/cc-cc1/tests/test_invoice.py",
+"test/cc-cc1/4f6fe769",
+"commit/cc-cc1-1"
+],
+"3005fef21832fbdd24053075a5aa4bd8/messages/0": [
+"file/cc-cc1/ledger/invoice.py",
+"file/cc-cc1/ledger/tax.py",
+"file/cc-cc1/ledger/money.py"
+]
+},
+"done": [
+"cc-live2:cc1"
+]
+}

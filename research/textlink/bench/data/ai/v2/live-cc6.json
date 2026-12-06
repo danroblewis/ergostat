@@ -1,0 +1,42 @@
+{
+"spent": 0.00367,
+"model": "haiku",
+"links": {
+"023884c171b754882e3a5b5650e93f5c/messages/0": [
+"file/cc-cc6/src/count.rs",
+"file/cc-cc6/src/format.rs",
+"file/cc-cc6/src/main.rs",
+"file/cc-cc6/tests/format_test.rs",
+"commit/cc-cc6-1",
+"commit/cc-cc6-3"
+],
+"91a4df3d47e86f3e01f04f0eb82a887c/messages/0": [
+"file/cc-cc6/src/count.rs",
+"test/cc-cc6/7c59e817",
+"commit/cc-cc6-1",
+"commit/cc-cc6-2"
+],
+"d7a587b48ad86bdbd6569052ffe96201/messages/0": [
+"file/cc-cc6/src/format.rs",
+"file/cc-cc6/src/main.rs"
+],
+"5f406ef10f2937cc906b54f78e367222/messages/0": [
+"file/cc-cc6/src/count.rs",
+"file/cc-cc6/tests/count_test.rs",
+"file/cc-cc6/src/format.rs",
+"file/cc-cc6/src/main.rs",
+"file/cc-cc6/tests/format_test.rs",
+"file/cc-cc6//tmp/x.txt",
+"test/cc-cc6/7c59e817",
+"commit/cc-cc6-1",
+"commit/cc-cc6-3"
+],
+"0f8b940a597c1ac82a95ebfc76efebc4/messages/0": [
+"file/cc-cc6/src/count.rs",
+"file/cc-cc6/tests/count_test.rs"
+]
+},
+"done": [
+"cc-live2:cc6"
+]
+}

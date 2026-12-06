@@ -38,8 +38,10 @@ ap.add_argument("--owners", action="store_true", help="ask about the owner's mes
 ap.add_argument("--plain", action="store_true", help="without the turns' context (round 3's way)")
 ap.add_argument("--into", default="ai", help="the folder under data/ its answers are kept in")
 a = ap.parse_args()
-out_path = HERE / "data" / a.into / Path(a.set).name
-out_path.parent.mkdir(exist_ok=True)
+rel = Path(a.set).resolve()
+rel = rel.relative_to(HERE / "data") if rel.is_relative_to(HERE / "data") else Path(rel.name)
+out_path = HERE / "data" / a.into / rel
+out_path.parent.mkdir(parents=True, exist_ok=True)
 got = json.loads(out_path.read_text()) if out_path.exists() else {"spent": 0.0, "model": ai.MODEL, "links": {}}
 for s in json.loads(Path(a.set).read_text()):
     if s["name"] in got.get("owners_done" if a.owners else "done", []):

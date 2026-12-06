@@ -30,6 +30,9 @@ SETS = [  # (name, files, held out)
     ("live: Claude Code coding (round 9)", ["live-d1.json", "live-d2.json"], False),
     ("live: Claude Code coding (round 9)", ["live-cc1.json", "live-cc2.json", "live-cc3.json", "live-cc4.json"], True),
     ("live: Claude Code coding (round 10)", ["live-cc5.json", "live-cc6.json"], True),
+    ("live coding, Bash files as items", ["v2/live-d1.json", "v2/live-d2.json"], False),
+    ("live coding, Bash files as items", ["v2/live-cc1.json", "v2/live-cc2.json", "v2/live-cc3.json",
+                                          "v2/live-cc4.json", "v2/live-cc5.json", "v2/live-cc6.json"], True),
 ]
 
 

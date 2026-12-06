@@ -1,0 +1,545 @@
+[
+ {
+  "name": "cc-live2:d1",
+  "items": [
+   {
+    "id": "file/cc-d1/ledger/tax.py",
+    "kind": "file",
+    "state": "committed",
+    "fields": {
+     "path": "ledger/tax.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/ledger/money.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/money.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/ledger/export/csv_export.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/export/csv_export.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/ledger/export/money.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/export/money.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/ledger/invoice.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/invoice.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/tests/test_tax.py",
+    "kind": "file",
+    "state": "committed",
+    "fields": {
+     "path": "tests/test_tax.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-d1/tests/test_export.py",
+    "kind": "file",
+    "state": "committed",
+    "fields": {
+     "path": "tests/test_export.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "test/cc-d1/4f6fe769",
+    "kind": "test",
+    "state": "passed",
+    "fields": {
+     "suite": "python3 unittest 2>&1"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "commit/cc-d1-1",
+    "kind": "commit",
+    "state": "made",
+    "fields": {},
+    "first": 0.0
+   }
+  ],
+  "events": [
+   {
+    "id": "d1-start",
+    "type": "session.started",
+    "item": "session/cc-d1",
+    "data": {
+     "workdir": "/home/dev/repo1"
+    }
+   },
+   {
+    "id": "f7469724e3eaf08b266ed1a4f02d37f8",
+    "item": "session/cc-d1",
+    "at": 1796535183.455,
+    "causedby": null,
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "user",
+       "line": 1,
+       "uuid": "e649dacc-be17-4b6c-9781-7fecdfc3fd76",
+       "text": "The tax for the south region looks a cent low on some invoices, and the CSV export has no tax row so accountants can't reconcile it. Fix the tax rounding, add the tax row to the export, with tests (python3 -m unittest). Commit."
+      }
+     ]
+    },
+    "time": 1796535183.455
+   },
+   {
+    "id": "8915e21f4c92616f270668b050328deb",
+    "item": "session/cc-d1",
+    "at": 1796535184.365,
+    "causedby": "739e8d9c955ac24eae645b3639def06c",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 23193,
+     "tokens_out": 252,
+     "usage": {
+      "cache_read": 13399,
+      "cache_write": 9792,
+      "model": "claude-haiku-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 2,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"0f1481ed-525b-465a-bd97-01387f3c53a1\", \"parentUuid\": \"3414974d-f020-4224-8c05-98fb3af4398f\", \"sessionId\": \"076318b7-2690-4eed-a5e2-84cbd62feded\", \"timestamp\": \"2026-12-06T05:33:04.365Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjvfdxwnCDtj5oRTPwTt\", \"role\": \"assistant\", \"model\": \"claude-haiku-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"CAQSxAUKEAgUGAI4AUIIdGhpbmtpbmcSDHJ6DgOfinmAhVSpJRoMLsWEYqOIMopUjXFSIjBn1A6J+Y5J35VB6ySI0x9sUcCWMFCWpInFXKVFVWnHxDV5DrzZY9Vzi+gNY3jaBOsq4QSD969fAnAWprSn23/przD90Fh010O+pmg/I7+fCoeUNq1CHIPYcuanhbWI9g6w6R92SXgcHwycVfLUnOyJLnwFX+wjtjtrTFo4OMbV4DhVnVb9CjXf9mgfd7FyUibjt2fn6DscStTR+Yn7ZFc0E0yn+LqXxH4BRmA6zdKLBGQzIgRKVqRuTAWf875Mgh1C9M5NkLWjVwax0b4uiqCu8Oq5snZZ/57KwmYe35BwVIzApJRFx3Uui0lGTSFuTF/0sqQHOANMB92QA9YH6x+YxD3owsOaMK0p6EbWU58IjpXU4bqKpWhgpVDH/cYE/x35Z9n1qg6V0TEoWiHl8TZzXnAiSiZ23a+3RCkcJKIeWITHrnvQalenEj7dDM/WRFawGmGk/KS/xO5+0WlOtA5NpBt6RT9IQbGfvFT/iEo1bH51LBPbvsnclU62SlWPQ3z88GH+af4kq0pJXkF66HOPI2MGTULM9O4/v7yXSbknIWlYoDFuTgKzS4NH8896rs5u6JH82ehU3Y2LiM3aXUyLlrj3UBN01Xfl30Ij7qhYVXLvTeLgl0oUAMJXs4xb2eGIkL1M5YoiCvQVP4/t7Oa8+f3mUrlS9Gvd4oFe1Gh6gZGnQy0OLUGyi+CcYamXUbdX1NlYzaWcUn/1sktGymRuICodNZhoFMBjBtlEzRXgpPnDvQ7MvwIjpV76eZ0+VVBZMZ9bsOGHc6Lnzfb7qjo7QONVxAE7oLVf6F3hI/49HtuNztH/7c9nKlka45nBRmqR2DGzS5HhN0mCPW6sBPwJDYwxqllrcKfrHaZpS/7nf2JGlwYYAQ==\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 9792, \"cache_read_input_tokens\": 13399, \"output_tokens\": 252, \"output_tokens_details\": {\"thinking_tokens\": 32}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 9792, \"ephemeral_5m_input_tokens\": 0}, \"inference_geo\": \"global\", \"iterations\": [], \"speed\": \"standard\", \"fallback_credit\": null}}}"
+     }
+    },
+    "time": 1796535184.365
+   },
+   {
+    "id": "a0dc960cab51f80b97f16014d9cd5ce4",
+    "item": "session/cc-d1",
+    "at": 1796535184.963,
+    "causedby": "8915e21f4c92616f270668b050328deb",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01WzJjG4HvfBTJPdbhPBw6tn",
+       "name": "Bash",
+       "line": 3,
+       "input": {
+        "command": "git status --short && git log --oneline | head -3 && find . -name \"*.py\" -not -path \"./.git/*\" | head -50 && grep -ril \"tax\" --include=*.py . | head -20",
+        "description": "Inspect repo layout and find tax-related code"
+       }
+      }
+     ]
+    },
+    "time": 1796535184.963
+   },
+   {
+    "id": "1e99c9e88c3b643953b71dfdbf6b4f1e",
+    "item": "session/cc-d1",
+    "at": 1796535185.754,
+    "causedby": "a0dc960cab51f80b97f16014d9cd5ce4",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01WzJjG4HvfBTJPdbhPBw6tn",
+       "error": false,
+       "line": 4,
+       "text": "24bd644 ledger: invoices, tax, export\n./ledger/tax.py\n./ledger/__init__.py\n./ledger/money.py\n./ledger/export/__init__.py\n./ledger/export/money.py\n./ledger/export/csv_export.py\n./ledger/invoice.py\n./tests/test_tax.py\n./tests/__init__.py\n./tests/test_invoice.py\n./tests/test_export.py\n(eval):1: no matches found: --include=*.py"
+      }
+     ]
+    },
+    "time": 1796535185.754
+   },
+   {
+    "id": "4528e531ff8faffac95e8b3a64eca995",
+    "item": "session/cc-d1",
+    "at": 1796535186.964,
+    "causedby": "a6c5680f36d3e33d3402e200af561ff4",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01XKGDkz3MGxHgXW4SVW9k16",
+       "name": "Bash",
+       "line": 5,
+       "input": {
+        "command": "cat ledger/tax.py ledger/money.py ledger/export/csv_export.py ledger/export/money.py ledger/invoice.py && cat tests/test_tax.py tests/test_export.py | head -150",
+        "description": "Read tax, money, export, and invoice modules and tests"
+       }
+      }
+     ],
+     "tokens_in": 25439,
+     "tokens_out": 230,
+     "usage": {
+      "cache_read": 23191,
+      "cache_write": 2246,
+      "model": "claude-haiku-5-5"
+     }
+    },
+    "time": 1796535186.964
+   },
+   {
+    "id": "cba82615ee2bf8697d2d670d86b78b5a",
+    "item": "session/cc-d1",
+    "at": 1796535186.982,
+    "causedby": "4528e531ff8faffac95e8b3a64eca995",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01XKGDkz3MGxHgXW4SVW9k16",
+       "error": false,
+       "line": 6,
+       "text": "\"\"\"Sales tax by region.\"\"\"\nRATES = {\"none\": 0.0, \"north\": 0.07, \"south\": 0.0825}\n\n\ndef tax_for(amount: float, region: str) -> float:\n    return round(amount * RATES.get(region, 0.0), 2)\n\"\"\"Money helpers.\"\"\"\n\n\ndef to_cents(amount: float) -> int:\n    return int(round(amount * 100))\n\n\ndef round_cents(amount: float) -> float:\n    return round(amount, 2)\n\"\"\"Invoices as CSV rows.\"\"\"\nfrom .money import fmt\n\n\ndef rows(invoice) -> list:\n    out = [[\"description\", \"amount\"]]\n    for line, amount in zip(invoice.lines, invoice.line_totals()):\n        out.append([line.description, fmt(amount)])\n    out.append([\"total\", fmt(invoice.total())])\n    return out\n\"\"\"Formatting money for the CSV export.\"\"\"\n\n\ndef fmt(amount: float) -> str:\n    return f\"{amount:.2f}\"\n\"\"\"Invoices: lines, discounts and the total.\"\"\"\nfrom dataclasses import dataclass, field\n\nfrom .money import round_cents\nfrom .tax import tax_for\n\n\n@dataclass\nclass Line:\n    description: str\n    unit_price: float\n    quantity: int = 1\n\n\n@dataclass\nclass Invoice:\n    customer: str\n    lines: list = field(default_factory=list)\n    discount: float = 0.0          # a fraction, 0.15 for 15% off\n    region: str = \"none\"\n\n    def line_totals(self) -> list:\n        return [round_cents(l.unit_price * l.quantity * (1 - self.discount)) for l in self.lines]\n\n    def subtotal(self) -> float:\n        return round_cents(sum(self.line_totals()))\n\n    def total(self) -> float:\n        sub = round_cents(sum(l.unit_price * l.quantity for l in self.lines) * (1 - self.discount))\n        return round_cents(sub + tax_for(sub, self.region))\nimport unittest\n\nfrom ledger.tax import tax_for\n\n\nclass TaxTest(unittest.TestCase):\n    def test_north(self):\n        self.assertEqual(tax_for(100.0, \"north\"), 7.0)\n\n    def test_unknown_region(self):\n        self.assertEqual(tax_for(100.0, \"west\"), 0.0)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\nimport unittest\n\nfrom ledger.export.csv_export import rows\nfrom ledger.invoice import Invoice, Line\n\n\nclass ExportTest(unittest.TestCase):\n    def test_rows(self):\n        inv = Invoice(\"acme\", [Line(\"pen\", 1.50, 2)])\n        self.assertEqual(rows(inv)[-1], [\"total\", \"3.00\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()"
+      }
+     ]
+    },
+    "time": 1796535186.982
+   },
+   {
+    "id": "30615f97d7def356aef4853fdb6d4c4c",
+    "item": "session/cc-d1",
+    "at": 1796535190.9,
+    "causedby": "c9ce623c7d0e356bc9735260f9f89734",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 26570,
+     "tokens_out": 1000,
+     "usage": {
+      "cache_read": 25437,
+      "cache_write": 1131,
+      "model": "claude-haiku-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 7,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"8071e866-b6b6-41df-aa78-5f9ed4412f74\", \"parentUuid\": \"51a97550-1a59-463e-be02-5d98e8b5a850\", \"sessionId\": \"076318b7-2690-4eed-a5e2-84cbd62feded\", \"timestamp\": \"2026-12-06T05:33:10.900Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjvftpAAdn6FJFRFXVPa\", \"role\": \"assistant\", \"model\": \"claude-haiku-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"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\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 1131, \"cache_read_input_tokens\": 25437, \"output_tokens\": 1000, \"output_tokens_details\": {\"thinking_tokens\": 677}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 1131, \"ephemeral_5m_input_tokens\": ",
+      "truncated": true,
+      "bytes": 4192,
+      "full": {
+       "file": "d1.jsonl",
+       "line": 7
+      }
+     }
+    },
+    "time": 1796535190.9
+   },
+   {
+    "id": "83a7efdf22e3a3073cdef471d094b3e8",
+    "item": "session/cc-d1",
+    "at": 1796535191.911,
+    "causedby": "30615f97d7def356aef4853fdb6d4c4c",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_011RLE5GTi6xXGH8mFp91uNs",
+       "name": "Bash",
+       "line": 8,
+       "input": {
+        "command": "python3 -c \"\nfrom ledger.tax import tax_for\nfrom decimal import Decimal as D, ROUND_HALF_UP\nfor a in [0.5,1.1,2.2,3.3,5.5,10.1,12.5,100.1]:\n    exact=D(str(a))*D('0.0825')\n    print(a, tax_for(a,'south'), exact.quantize(D('0.01'),ROUND_HALF_UP))\n\" && python3 -m unittest 2>&1 | tail -3",
+        "description": "Compare south tax rounding against exact half-up values"
+       }
+      }
+     ]
+    },
+    "time": 1796535191.911
+   },
+   {
+    "id": "12725c331da09b72004598b3c747aaa5",
+    "item": "session/cc-d1",
+    "at": 1796535191.98,
+    "causedby": "83a7efdf22e3a3073cdef471d094b3e8",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_011RLE5GTi6xXGH8mFp91uNs",
+       "error": false,
+       "line": 9,
+       "text": "0.5 0.04 0.04\n1.1 0.09 0.09\n2.2 0.18 0.18\n3.3 0.27 0.27\n5.5 0.45 0.45\n10.1 0.83 0.83\n12.5 1.03 1.03\n100.1 8.26 8.26\nRan 5 tests in 0.000s\n\nOK"
+      }
+     ]
+    },
+    "time": 1796535191.98
+   },
+   {
+    "id": "806a3df47c6b2cc9de2335eebfb52e90",
+    "item": "session/cc-d1",
+    "at": 1796535194.811,
+    "causedby": "0bf850f2a9b65e924d845d6b5f7b5c34",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 27668,
+     "tokens_out": 699,
+     "usage": {
+      "cache_read": 26568,
+      "cache_write": 1098,
+      "model": "claude-haiku-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 10,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"7b9f9c7b-b42f-4cbb-9e84-8cea74ecd322\", \"parentUuid\": \"eb1b56c1-24fc-462f-861b-f3cbccb19010\", \"sessionId\": \"076318b7-2690-4eed-a5e2-84cbd62feded\", \"timestamp\": \"2026-12-06T05:33:14.811Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjvgGCn8mvf8z9EevTBY\", \"role\": \"assistant\", \"model\": \"claude-haiku-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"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\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 1098, \"cache_read_input_tokens\": 26568, \"output_tokens\": 699, \"output_tokens_details\": {\"thinking_tokens\": 439}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 1098, \"ephemeral_5m_input_tokens\": 0}, \"inference_geo\": \"global\", \"iterations\": [], \"speed\": \"standard\", \"fallback_credit\": null}}}"
+     }
+    },
+    "time": 1796535194.811
+   },
+   {
+    "id": "352ded72eaf88151dbe086bc6ee22c14",
+    "item": "session/cc-d1",
+    "at": 1796535195.588,
+    "causedby": "806a3df47c6b2cc9de2335eebfb52e90",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_012duxYHV9Bq5j4aq3Xx3YKW",
+       "name": "Bash",
+       "line": 11,
+       "input": {
+        "command": "python3 -c \"\nfrom ledger.tax import tax_for\nfrom decimal import Decimal as D, ROUND_HALF_UP\nbad=[]\nfor n in range(1,200001):\n    a=n/100\n    exact=(D(n)/100*D('0.0825')).quantize(D('0.01'),ROUND_HALF_UP)\n    if float(exact)!=tax_for(a,'south'): bad.append((n,a,tax_for(a,'south'),str(exact)))\nprint(len(bad)); print(bad[:8])\n\"",
+        "description": "Brute-force find south tax rounding mismatches"
+       }
+      }
+     ]
+    },
+    "time": 1796535195.588
+   },
+   {
+    "id": "db63477cac6dd74604163db0bd752755",
+    "item": "session/cc-d1",
+    "at": 1796535195.774,
+    "causedby": "352ded72eaf88151dbe086bc6ee22c14",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_012duxYHV9Bq5j4aq3Xx3YKW",
+       "error": false,
+       "line": 12,
+       "text": "101\n[(600, 6.0, 0.49, '0.50'), (5000, 50.0, 4.12, '4.13'), (13000, 130.0, 10.72, '10.73'), (13400, 134.0, 11.05, '11.06'), (13800, 138.0, 11.38, '11.39'), (14200, 142.0, 11.71, '11.72'), (14600, 146.0, 12.04, '12.05'), (19400, 194.0, 16.0, '16.01')]"
+      }
+     ]
+    },
+    "time": 1796535195.774
+   },
+   {
+    "id": "208b399397980a190517b05bf308f4fa",
+    "item": "session/cc-d1",
+    "at": 1796535199.403,
+    "causedby": "0b6fafd91efa93517bca7f11e399d145",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 28589,
+     "tokens_out": 2241,
+     "usage": {
+      "cache_read": 27666,
+      "cache_write": 921,
+      "model": "claude-haiku-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 13,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"fb2837f1-241a-40a4-8d09-1f541bf5a310\", \"parentUuid\": \"def7c4ec-9fb3-44a8-be05-60b36a1a25a9\", \"sessionId\": \"076318b7-2690-4eed-a5e2-84cbd62feded\", \"timestamp\": \"2026-12-06T05:33:19.403Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjvgYKtaNstzstsiGLs5\", \"role\": \"assistant\", \"model\": \"claude-haiku-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"CAQSoBQKEAgUGAI4AUIIdGhpbmtpbmcSDHIwe9obGBoW+WONZhoMlw0qbhIRJj5gmJFAIjA+ozG55WB5ZF483KblH1k5x/buZocmu42pm9ie+52PSjgb5LODm23k9sl6EXDKmwIqvRMLL3E62IjM0aH69x/Tz7h6HiYq6ZLhzBVVbQ96cnOiHa+SvvNBuqDlTZnM4af88dUtm7E5Xk5T4cr/e6v8xrUNahKbHKKk1jQhoIRivAuOfn2tR8GAMxEH+0bIsHyLGeAbCgz/YpQAwPUw5oD2pBbb7bt82YSTe2YgSOc8Z77+lavI8+xbxvMldvkgY8z0jO2EwhP2EkxWEg4c6owYzkXl3xKpyCtr2cY3Yeb3R1O9MdGdJux2MF7XBaM5GBJDelalW2l/ncye/O6PQ/nFtpF8ScNIZuGbH+Xpjvf++gfSkzY0/1wUImiwWXb5sQb45pZPslcoba1RRRGF4STb0df5JGzxPyk7optvqH+oty5N2SLAc1erwJvQm5zdljcJ5XgcD5GkskRTw1eHSpcupLq2wdqti6AR1D8NLKAcDNL+18C8qgmiDeHwLWBb1cWk5X6gzOQ4JhMtJiOA3XGkqQNldjNVwnwgEk0irWbRUzvgj/JDeJe5r9nyaFgBKOdfG8QeMzzBIuhZXXP8xNONpb7G6Eu9M6EWbsDp08pX/GqqJ86xdkbuJ3jaU9tvIiDzEHu0yGX6S8YwTdJEKn/R/dSaRakes49WegFnNR6zNXYFHTm3cDnlCYA51PwMJs4+uC4J6Hiqa/oDs03YySQQuxWmH71lf3Ag5llNyZK/LQkragXdfQdhhI27I/4zXzd9TuFx9UiqLbErKGHlpGK4hI9s3UWVVGWq/246JsCBCwOUeD6GAVfCc+ppHsO9SeP9Rw9pqRWBdSlOe9g3+mKn2Huj98F/q0RPEvcmfYW0Ik2tQTm5E5VaHaeabmqh7wIAmQw2AUQ00oQAjrmoxxsh4LhQg8FqRf/juJCcVL0/kjGD4qTMPtPAcS0xa6I7mqPtWDW+ssmMhm6kbjUx9Jv0l1UBXdOHwBe5Gcjto45G9d2jXSToiM0iyo8WFBcN27q4pNuICPHEWsGSunoIP9cQYnSnsUd9GXUuSi19vFkezZ8f+qy5Dir/MBBSbghLzypEeg2W+oHEVcFB+Fp7E+WD4PYzp2+j1Bg6vulnZ537tA5q6FId5dWBRqYDhOuqEYDZAuKiId1MAdfALz9Djw47lYCzVZFp4RNg7lr8fL3bb5MVbNYee/Rli+omPLk+TgD6Sr/RHIb7XawJXHc+csAGM6ltfeV6D9M2A4WawWX0ouCpDNKJpDbPOLaF7vkTZ9wl4FCB2bspwciousBuwB+bL+ILlw6ps96gjfmK9K221+S9l0payyms0Ylyx6VKNJSgRjfqIoRgF3LirPSPP462g/zo5gqS7s8pz3+tiF692mh42l30Ln/Ujv6x+gRN4ALOvXO+CccQn/oTmNixLLPTnHs5DCEdHaa8bNte+N+/YWOT959RV9J7doN1reyCA8lKxInlk/WoQzTsuunJObuAIhONX+/lpDxYDcvrvTuuY5s7YEZY6nnW4ulMDY4n3K3w1dkdpcdpoU72Rn0vUiOrdndZtj6cudt+gCMPtU/9sBthKmpAYydiWrPfxUTZasMpDHkZy4tZojVURyNvuNWAgej3auko6UjK+QeGCc6WGArx7iMEW9pxSkpMnsoThplslJ0ST97abcadLV3qD0e43SbuI0W4cxZj2hovgRHfYRmZoDJ1CubmuW73iSwVEHqFsxFyrfkZi2xgI5DCxMbR6gLjbTcrZFiQoLg8yjLCkKmkmT2jFhaDhOeNbFZ3FkAojMrDULScnIOjezWhHa7deeaVdOi3LRvJLGUt56TIeSNLYoYHDTmJWWngXA7mnWrlnjki4vxyryamgzsXHsB549SPh17jjJlgA2mu/L8ATKV0QCw3KmPSyDv8E7ZkdWNVdHVBXA2J1/YPrXU82r4CKA7FSwwpPC4ZTLTK4d9erRks8Id1HX6qtsZKTWp7v+13ggUk1KM8fhvNgdcMNuwxTaUfMXmyKqoHwWUYapc4Cy6zRXYWC0ABlf0+Sr+Wnl24N9piTbiHsvrKtiFt7sYJ+jIymVQ5RCcq2k5BRkVlEMOgUJaGgQaS3W7DxgEzRjl5UoqBAI3ZxTz1qXQrcrK80+r+A9wgVe8Aw0rKkssbO1KkohFzRepYYHzfOIZjT932KnoIIpIYtUzNJy/gqWvfUmDz6MnhzbXNfFwccZTmXX8CGVnex9ntAC6p81cg8BoElSatiA+HBSpokjHOs957ntVAQ4RrshLeCzKwo8ntRX18db+ARn+8QE+3IXTe3Z7K/mqsnLAHaVA+q0eFDoIzLFV2Owxt0vy9wYWHde/QHQppFky0SV+5Nt3jyrq4Q2a+xLOrFCj7vmP/JbW/XtfZshqxzZ/A9rKrE+8z8u7FE7xEomQ+aG/tQI9SVF7FH2fzA/dNRqsz25Io85l6dZeOBNxIW8ugLtL00wE2ddgvwoNuvso5X+zOlMxcFkv4cQrzxrGD7cboRBoJf3yGze0m0rfGHL9r8QRk0P2RjGGDpPyAIUlKx3ktHFTyouU7XSjtuh2WNtvTO6vEAvhTFmDwp09ljWmzNz4JzbRFNRd2ZdhgbM2wZ/lKuprJbNx0ZshSuRKoyuYYlL7Y4iGtAA5kbUQCwBNcWVx11ZPVGThkehyUpR8PgZmlInWNs0DyWgjSbCjih+euqhnO3ZHjvakXXBr+lwzS2EFeeZPnwsrWD9Mxj2nRr1iaCtwAVjXW2GHrS4INsffX2s58uYj03naWhHEkXNTKAM27GyvhzfPyqiehHKEnBnrqFpHPezu5GJzNlN/zOuIRmeZBRlQqlEVWGQAAR2BbHVp4s2y59FiJ8cZVwsn3BbA+MMWaETWDPdS1d2dpxe9VHo8hMZ0c1MjuP9nWUCEtEQeyxStf2nvrTGCJS+6BcOL7r55Cu7/DYVnD13h2DS7J2QMYIz49KqkgSTaP3Xvc9cVa04Yk/vMMYRzo9eSOPCe7sDFAgplLWZ8LHwFUr6A45ht+V3Cy6ABRGmolaVRDnymldCDiR59i+mXL0joJpSGyRF9ACXXzLE3m6LE0BtEdhFvEGgSN9UgHYP1CboKLDJHF19Pju+a01bFEuKmBYHJmLI+dnrkCSUDrhwqqwIMoV6tiDTS6A5F9lAbMnrpRmUcbO5F8JozYWrVPlPkzYqahsL0AquU0TtlAiozSezfWUKihiJ0wU/W6GnW6DIC+3MNWvOQqEumrxO6s5DRGRnoqf2Y1V9A/Y84euQvm58ZP1Iw0mEAC2UujwpfkDwU9arHBPBgEmbqeR2Y0f9dZh0sddz9FwNslRTw3/z5SqxgJ7WyQdeavDa1kxEIMvpJfiIvG1Z9PK5xMvEDhsCEp7cPE5PcIJGYmYA0YAQ==\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 921, \"cache_read_input_tokens\": 27666, \"output_tokens\": 2241, \"output_tokens_details\": {\"thinking_tokens\": 726}, \"server_tool_use",
+      "truncated": true,
+      "bytes": 4358,
+      "full": {
+       "file": "d1.jsonl",
+       "line": 13
+      }
+     }
+    },
+    "time": 1796535199.403
+   },
+   {
+    "id": "4ef50885d52a51a3e5cdaa665248e3cd",
+    "item": "session/cc-d1",
+    "at": 1796535199.875,
+    "causedby": "208b399397980a190517b05bf308f4fa",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 14,
+       "uuid": "93aea3ec-e3bd-4a30-8290-46330e6da697",
+       "text": "Confirmed: 101 amounts up to $2,000 get the south tax rounded down where the exact half-cent should round up (e.g. $6.00 \u2192 $0.49, should be $0.50). Cause is float `round()`. Now the fix, the export row, and the tests.",
+       "mid": "msg_011ChjvgYKtaNstzstsiGLs5"
+      }
+     ]
+    },
+    "time": 1796535199.875
+   },
+   {
+    "id": "678fbe9b419748c22d932acd310ca492",
+    "item": "session/cc-d1",
+    "at": 1796535204.025,
+    "causedby": "4ef50885d52a51a3e5cdaa665248e3cd",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01PmajX6nGYRc45mm7PAVVSf",
+       "name": "Bash",
+       "line": 15,
+       "input": {
+        "command": "cat > ledger/tax.py <<'EOF'\n\"\"\"Sales tax by region.\"\"\"\nfrom decimal import ROUND_HALF_UP, Decimal\n\nRATES = {\"none\": 0.0, \"north\": 0.07, \"south\": 0.0825}\n\n\ndef tax_for(amount: float, region: str) -> float:\n    # Decimal with half-up rounding: float round() sends exact half-cents\n    # (e.g. $6.00 * 8.25% = $0.495) down, which undercharges by a cent.\n    rate = Decimal(str(RATES.get(region, 0.0)))\n    tax = Decimal(str(amount)) * rate\n    return float(tax.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP))\nEOF\npython3 - <<'EOF'\nimport re\np='ledger/invoice.py'\ns=open(p).read()\ns=s.replace('''    def total(self) -> float:\n        sub = round_cents(sum(l.unit_price * l.quantity for l in self.lines) * (1 - self.discount))\n        return round_cents(sub + tax_for(sub, self.region))''','''    def tax(self) -> float:\n        return tax_for(self.subtotal(), self.region)\n\n    def total(self) -> float:\n        return round_cents(self.subtotal() + self.tax())''')\nopen(p,'w').write(s)\np='ledger/export/csv_export.py'\ns=open(p).read()\ns=s.replace('''    out.append([\"total\"''','''    out.append([\"tax\", fmt(invoice.tax())])\n    out.append([\"total\"''')\nopen(p,'w').write(s)\nEOF\ncat > tests/test_tax.py <<'EOF'\nimport unittest\n\nfrom ledger.tax import tax_for\n\n\nclass TaxTest(unittest.TestCase):\n    def test_north(self):\n        self.assertEqual(tax_for(100.0, \"north\"), 7.0)\n\n    def test_unknown_region(self):\n        self.assertEqual(tax_for(100.0, \"west\"), 0.0)\n\n    def test_south(self):\n        self.assertEqual(tax_for(100.0, \"south\"), 8.25)\n\n    def test_south_half_cent_rounds_up(self):\n        # 6.00 * 8.25% = 0.495 exactly -> 0.50, not 0.49\n        self.assertEqual(tax_for(6.0, \"south\"), 0.50)\n        self.assertEqual(tax_for(50.0, \"south\"), 4.13)\n        self.assertEqual(tax_for(130.0, \"south\"), 10.73)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\nEOF\ncat > tests/test_export.py <<'EOF'\nimport unittest\n\nfrom ledger.export.csv_export import rows\nfrom ledger.invoice import Invoice, Line\n\n\nclass ExportTest(unittest.TestCase):\n    def test_rows(self):\n        inv = Invoice(\"acme\", [Line(\"pen\", 1.50, 2)])\n        self.assertEqual(rows(inv)[-1], [\"total\", \"3.00\"])\n\n    def test_tax_row_before_total(self):\n        inv = Invoice(\"acme\", [Line(\"pen\", 1.50, 2)], region=\"south\")\n        out = rows(inv)\n        self.assertEqual(out[-2], [\"tax\", \"0.25\"])\n        self.assertEqual(out[-1], [\"total\", \"3.25\"])\n\n    def test_tax_row_zero_without_region(self):\n        inv = Invoice(\"acme\", [Line(\"pen\", 1.50, 2)])\n        self.assertEqual(rows(inv)[-2], [\"tax\", \"0.00\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\nEOF\npython3 -m unittest 2>&1 | tail -15; git diff --stat",
+        "description": "Apply tax rounding fix, export tax row, and tests; run suite"
+       }
+      }
+     ]
+    },
+    "time": 1796535204.025
+   },
+   {
+    "id": "bd8c6bc47ba8b5d1bf27a7b6ce738995",
+    "item": "session/cc-d1",
+    "at": 1796535204.114,
+    "causedby": "678fbe9b419748c22d932acd310ca492",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01PmajX6nGYRc45mm7PAVVSf",
+       "error": false,
+       "line": 16,
+       "text": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.000s\n\nOK\n ledger/export/csv_export.py |  1 +\n ledger/invoice.py           |  6 ++++--\n ledger/tax.py               |  8 +++++++-\n tests/test_export.py        | 10 ++++++++++\n tests/test_tax.py           |  9 +++++++++\n 5 files changed, 31 insertions(+), 3 deletions(-)"
+      }
+     ]
+    },
+    "time": 1796535204.114
+   },
+   {
+    "id": "1570311365251b83ad864b4b2264e3e3",
+    "item": "session/cc-d1",
+    "at": 1796535205.195,
+    "causedby": "06a793671d0547af268668b0e7a3f057",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 30975,
+     "tokens_out": 527,
+     "usage": {
+      "cache_read": 28587,
+      "cache_write": 2386,
+      "model": "claude-haiku-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 17,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"da03a3e1-6929-4adc-ae09-3f28cbcee6ee\", \"parentUuid\": \"82f8cb39-6e73-4cfc-bc7b-e486a5b93aa0\", \"sessionId\": \"076318b7-2690-4eed-a5e2-84cbd62feded\", \"timestamp\": \"2026-12-06T05:33:25.195Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjvhA1VGyfQ4on7U7rAp\", \"role\": \"assistant\", \"model\": \"claude-haiku-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"CAQSkggKEAgUGAI4AUIIdGhpbmtpbmcSDALN+YOMInnH/1pgexoMQykfMVUjDNfHneQkIjCozNIlWtp4dLgu0XB0yv0dgZe867B719FKYj0EoIY+OlO/syMRIurkCf748W1rBFcqrwdYc1Jd1GhqCArUTfq5zsAs/Tle/IdxOU9cm5TCOhpxQ08O7v4bD//OZZT1/6wmDA/D2M6snzzmQ5JFG4rjiYnwpJWhAP/Jb5HI3Vm4Fx9sif1VYm0W4dQygxPG6xuVH52UVcXWmA3R+0Db8IIH0d7OsjeKT1tWZNgfHElxLVPnHw+l1pCtG9NIUKW2CtOQOc5eO79J9Ez55EgmZEn5w/eIPyf+VfvBgbdEpr8mlM9OiXeKnz+JNab1/qABWtPPJmHtRh1Mi43WqeVYchh+NNJk6dA7lc81d0X9A/CgKi9qAaZ/aGl3Rb/Bi8UuCV1O/sCB4Jl+izv+A3Y6juTH3RK5s6RGCkuUXe2e0j7RaMyH5L21eHGD7Ai4ceiGwq5nX7nv4a+mGiP3hZ/fhCWEkozsSWPmRI3LjV5mVsKR2cm5vpnx8qYPWSD/035KxDVMiBpC8+h7ztdfVFNbAMEXfbzGuTQzTTWkWHn9w/XirSbzukRadYYFBIhf8QGNFQs/FGNJphNURhAoRDtB522XBcgCauqw1wCbuWEnulTCIW6e7V3FMiyffCavWSsfRmz0ddl2qcp39RQPhUSqMVOn6iay9uvIx0YP7XQRH2MB9lM4iQJhNbxDEsyuFNB3dj+BB24BnR+vDIdPlFwz+NWu4dl7MD1DunjXCUX8pzJASS0mBRhRi5zaUVDg6H2Bdqc9aUNO0GlXxiQKZBKpvRZ/QOSs4TyAyMG//F5JczJScr1UlGGI0MSsTFPwMbYcdFJQ2NDumol4FKW4AQpolV76DdI5NX5ZoD6ycg82SZWICRC5nT7MFiXditt4VXZa/R3eK0s+AnM9c0Tmad6aLGax+WgGG9SqOSFz1brT1LZPkKs8DQ2fNRIqaTxIVjDnqgYiA93QQoCejWRhoFtioLdfnrDZLawfOa1FpfbmMmdpBx+F03/xh9S4EZcJKWC0rL+yS70wmSeW7hQ87jGr+bLQvcawbb0m6XjbGI5rSrwSwvZlVdZ6tWH+0CHBB/IUwBcywt7bA0+dCSrsjpX2kf0cxtK7XnIugd3vDh7A24YXtXOso+PRhFC7TUbikNlbVjVEHok35MP4XLGZ4FCWppel3T9AInCzGZeYOXj0azS3ZgtvfaEoNB44VGBBu24tSEgyO6jJTLJ9/CRtT8tlMTyTZFfzvwSlRnF+FAmElh3jx1qK9Yc/Dh2bo9xPSVx41kToiibGWE478WNPn9l/aVdzfqvVpJ2WcuSt3EjjY6uWYiisGAE=\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 2386, \"cache_read_input_tokens\": 28587, \"output_tokens\": 527, \"output_tokens_details\": {\"thinking_tokens\": 98}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 2386, \"ephemeral_5m_input_tokens\": 0}, \"inference_geo\": \"global\", \"iterations\": [], \"speed\": \"standard\", \"fallback_credit\": null}}}"
+     }
+    },
+    "time": 1796535205.195
+   },
+   {
+    "id": "fb72b4cfe33d1dad8a8ec5c14433f0d6",
+    "item": "session/cc-d1",
+    "at": 1796535205.3,
+    "causedby": "1570311365251b83ad864b4b2264e3e3",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 18,
+       "uuid": "ec15c8da-ec92-4684-83aa-e948890e60d9",
+       "text": "All 9 tests pass. Committing.",
+       "mid": "msg_011ChjvhA1VGyfQ4on7U7rAp"
+      }
+     ]
+    },
+    "time": 1796535205.3
+   },
+   {
+    "id": "46b290a639a082b981fc8d4fdf055383",
+    "item": "session/cc-d1",
+    "at": 1796535206.829,
+    "causedby": "fb72b4cfe33d1dad8a8ec5c14433f0d6",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01Hc1UtAKqc41XzRrmNTDTXg",
+       "name": "Bash",
+       "line": 19,
+       "input": {
+        "command": "git add ledger/tax.py ledger/invoice.py ledger/export/csv_export.py tests/test_tax.py tests/test_export.py && git commit -q -m \"$(cat <<'EOF'\nFix south tax half-cent rounding and add tax row to CSV export\n\ntax_for used float round(), which rounds exact half-cents down\n(e.g. $6.00 at 8.25% = $0.495 -> $0.49). Use Decimal half-up instead.\n\nInvoice.total now derives from subtotal() and tax(), and the CSV export\nemits a tax row before total so lines + tax reconcile to the total.\n\nCo-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>\nEOF\n)\" && git log --oneline | head -2 && git status --short",
+        "description": "Commit the tax fix and export change"
+       }
+      }
+     ]
+    },
+    "time": 1796535206.829
+   },
+   {
+    "id": "4bafe257c134f8fe709b5db45e54199e",
+    "item": "session/cc-d1",
+    "at": 1796535206.902,
+    "causedby": "46b290a639a082b981fc8d4fdf055383",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01Hc1UtAKqc41XzRrmNTDTXg",
+       "error": false,
+       "line": 20,
+       "text": "534c703 Fix south tax half-cent rounding and add tax row to CSV export\n24bd644 ledger: invoices, tax, export\n?? ledger/__pycache__/\n?? ledger/export/__pycache__/\n?? tests/__pycache__/"
+      }
+     ]
+    },
+    "time": 1796535206.902
+   },
+   {
+    "id": "adb99c13eac545819a0c25985769dda2",
+    "item": "session/cc-d1",
+    "at": 1796535209.34,
+    "causedby": "0885be18be85dc873c6253e75d78d35b",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 21,
+       "uuid": "e9672a16-437f-4a84-be7c-c2ccf1f43376",
+       "text": "Both fixes are committed as `534c703`, and `python3 -m unittest` passes (9 tests).\n\n**Tax rounding:** `tax_for` used float `round()`, which sends exact half-cents down. On a $6.00 south invoice, the tax at 8.25% is exactly $0.495, so it came out at $0.49 instead of $0.50. A brute-force check found 101 such amounts between $0.01 and $2,000.00. The function now uses `Decimal` with half-up rounding.\n\n**CSV export:** the export now writes a `tax` row just before `total`. Invoice gained a `tax()` method, and `total()` is built from `subtotal()` + `tax()`.\n\n**One behaviour change to check:** `total()` previously computed its subtotal from unrounded line amounts, while the export lists per-line rounded amounts. With a discount, those can differ by a cent, so lines + tax might not equal the total. I switched `total()` to use `subtotal()` so the export reconciles. Some discounted totals may move by a cent as a result. I did not check how many existing invoices that affects.\n\n**Tests added:**\n- South tax on $100, and three half-cent cases ($6.00, $50.00, $130.00).\n- Export has a tax row before the total, showing $0.25 tax and $3.25 total for a south invoice.\n- Export shows a $0.00 tax row when no region is set.\n\nThe `__pycache__` directories are untracked and I left them out of the commit.",
+       "mid": "msg_011ChjvhMzZWPfukYWPvX58y"
+      }
+     ],
+     "tokens_in": 31575,
+     "tokens_out": 482,
+     "usage": {
+      "cache_read": 30973,
+      "cache_write": 600,
+      "model": "claude-haiku-5-5"
+     }
+    },
+    "time": 1796535209.34
+   }
+  ],
+  "owner": "cc-d1",
+  "cwd": "/home/dev/repo1",
+  "source": "live-cc2-dev",
+  "labels": {}
+ }
+]

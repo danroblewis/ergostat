@@ -1,0 +1,585 @@
+[
+ {
+  "name": "cc-live2:cc1",
+  "items": [
+   {
+    "id": "file/cc-cc1/ledger/invoice.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/invoice.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-cc1/tests/test_invoice.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "tests/test_invoice.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "test/cc-cc1/4f6fe769",
+    "kind": "test",
+    "state": "passed",
+    "fields": {
+     "suite": "python3 unittest 2>&1"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "commit/cc-cc1-1",
+    "kind": "commit",
+    "state": "made",
+    "fields": {},
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-cc1/ledger/money.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/money.py"
+    },
+    "first": 0.0
+   },
+   {
+    "id": "file/cc-cc1/ledger/tax.py",
+    "kind": "file",
+    "state": "read",
+    "fields": {
+     "path": "ledger/tax.py"
+    },
+    "first": 0.0
+   }
+  ],
+  "events": [
+   {
+    "id": "cc1-start",
+    "type": "session.started",
+    "item": "session/cc-cc1",
+    "data": {
+     "workdir": "/home/dev/repo1"
+    }
+   },
+   {
+    "id": "fba826d0ab1c46d1a9b90ebec433e4fb",
+    "item": "session/cc-cc1",
+    "at": 1796534520.997,
+    "causedby": null,
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "user",
+       "line": 1,
+       "uuid": "dfe38f9a-b0d3-4cba-b307-6dd793e769c9",
+       "text": "Customers say discounted invoices are sometimes a cent off from the line amounts they see on the invoice. Can you find out why and fix it? Add a test that shows it. Run the tests with python3 -m unittest. Commit when it's green."
+      }
+     ]
+    },
+    "time": 1796534520.997
+   },
+   {
+    "id": "646ff70e0822ebdae411802a4f3701f5",
+    "item": "session/cc-cc1",
+    "at": 1796534522.721,
+    "causedby": "7036160b177e412ec90a052a2e865f74",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01JvARbq3HWse36iuf5eQ8MA",
+       "name": "Grep",
+       "line": 2,
+       "input": {
+        "pattern": "discount|round",
+        "path": "/home/dev/repo1",
+        "glob": "*.py",
+        "output_mode": "content"
+       }
+      }
+     ],
+     "tokens_in": 22403,
+     "tokens_out": 191,
+     "usage": {
+      "cache_read": 13399,
+      "cache_write": 9002,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534522.721
+   },
+   {
+    "id": "d7574beed9c36ccc680889490c024bad",
+    "item": "session/cc-cc1",
+    "at": 1796534522.751,
+    "causedby": "646ff70e0822ebdae411802a4f3701f5",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01JvARbq3HWse36iuf5eQ8MA",
+       "error": false,
+       "line": 3,
+       "text": "ledger/invoice.py:1:\"\"\"Invoices: lines, discounts and the total.\"\"\"\nledger/invoice.py:4:from .money import round_cents\nledger/invoice.py:19:    discount: float = 0.0          # a fraction, 0.15 for 15% off\nledger/invoice.py:23:        return [round_cents(l.unit_price * l.quantity * (1 - self.discount)) for l in self.lines]\nledger/invoice.py:26:        return round_cents(sum(self.line_totals()))\nledger/invoice.py:29:        sub = round_cents(sum(l.unit_price * l.quantity for l in self.lines) * (1 - self.discount))\nledger/invoice.py:30:        return round_cents(sub + tax_for(sub, self.region))\nledger/money.py:5:    return int(round(amount * 100))\nledger/money.py:8:def round_cents(amount: float) -> float:\nledger/money.py:9:    return round(amount, 2)\nledger/tax.py:6:    return round(amount * RATES.get(region, 0.0), 2)\ntests/test_invoice.py:7:    def test_total_without_discount(self):\ntests/test_invoice.py:11:    def test_total_with_discount(self):\ntests/test_invoice.py:12:        inv = Invoice(\"acme\", [Line(\"pen\", 10.00)], discount=0.10)"
+      }
+     ]
+    },
+    "time": 1796534522.751
+   },
+   {
+    "id": "7a6130cd9a51c150c18f3963b4af43ae",
+    "item": "session/cc-cc1",
+    "at": 1796534524.026,
+    "causedby": "cfce8a3a2e1e748884b3174c9f210bd5",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01QHXc66ZhJS1LaFXZev8ooC",
+       "name": "Read",
+       "line": 4,
+       "input": {
+        "file_path": "/home/dev/repo1/ledger/invoice.py"
+       }
+      }
+     ],
+     "tokens_in": 24951,
+     "tokens_out": 254,
+     "usage": {
+      "cache_read": 22401,
+      "cache_write": 2548,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534524.026
+   },
+   {
+    "id": "808f2c6a241a9f11e4abcd0fd2222b45",
+    "item": "session/cc-cc1",
+    "at": 1796534524.036,
+    "causedby": "7a6130cd9a51c150c18f3963b4af43ae",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01QHXc66ZhJS1LaFXZev8ooC",
+       "error": false,
+       "line": 5,
+       "text": "1\t\"\"\"Invoices: lines, discounts and the total.\"\"\"\n2\tfrom dataclasses import dataclass, field\n3\t\n4\tfrom .money import round_cents\n5\tfrom .tax import tax_for\n6\t\n7\t\n8\t@dataclass\n9\tclass Line:\n10\t    description: str\n11\t    unit_price: float\n12\t    quantity: int = 1\n13\t\n14\t\n15\t@dataclass\n16\tclass Invoice:\n17\t    customer: str\n18\t    lines: list = field(default_factory=list)\n19\t    discount: float = 0.0          # a fraction, 0.15 for 15% off\n20\t    region: str = \"none\"\n21\t\n22\t    def line_totals(self) -> list:\n23\t        return [round_cents(l.unit_price * l.quantity * (1 - self.discount)) for l in self.lines]\n24\t\n25\t    def subtotal(self) -> float:\n26\t        return round_cents(sum(self.line_totals()))\n27\t\n28\t    def total(self) -> float:\n29\t        sub = round_cents(sum(l.unit_price * l.quantity for l in self.lines) * (1 - self.discount))\n30\t        return round_cents(sub + tax_for(sub, self.region))\n31\t"
+      }
+     ]
+    },
+    "time": 1796534524.036
+   },
+   {
+    "id": "8e205e8378e4c38521a7e750e5d8b06a",
+    "item": "session/cc-cc1",
+    "at": 1796534524.647,
+    "causedby": "808f2c6a241a9f11e4abcd0fd2222b45",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_016ABNMFkbbijPHzXKHdiygE",
+       "name": "Read",
+       "line": 6,
+       "input": {
+        "file_path": "/home/dev/repo1/tests/test_invoice.py"
+       }
+      }
+     ]
+    },
+    "time": 1796534524.647
+   },
+   {
+    "id": "69a45eef289fa5ce11090b0f373828cb",
+    "item": "session/cc-cc1",
+    "at": 1796534524.655,
+    "causedby": "8e205e8378e4c38521a7e750e5d8b06a",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_016ABNMFkbbijPHzXKHdiygE",
+       "error": false,
+       "line": 7,
+       "text": "1\timport unittest\n2\t\n3\tfrom ledger.invoice import Invoice, Line\n4\t\n5\t\n6\tclass InvoiceTest(unittest.TestCase):\n7\t    def test_total_without_discount(self):\n8\t        inv = Invoice(\"acme\", [Line(\"pen\", 1.50, 2), Line(\"pad\", 3.25)])\n9\t        self.assertEqual(inv.total(), 6.25)\n10\t\n11\t    def test_total_with_discount(self):\n12\t        inv = Invoice(\"acme\", [Line(\"pen\", 10.00)], discount=0.10)\n13\t        self.assertEqual(inv.total(), 9.00)\n14\t\n15\t\n16\tif __name__ == \"__main__\":\n17\t    unittest.main()\n18\t"
+      }
+     ]
+    },
+    "time": 1796534524.655
+   },
+   {
+    "id": "ee4fcdda757a364ab7c2880f50f31728",
+    "item": "session/cc-cc1",
+    "at": 1796534526.867,
+    "causedby": "2fdcf921aee7eb91a6488fe7d6fd5e11",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 25932,
+     "tokens_out": 404,
+     "usage": {
+      "cache_read": 24949,
+      "cache_write": 981,
+      "model": "claude-sonnet-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 8,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"9d245de2-6bd4-41c3-8a91-649532710d79\", \"parentUuid\": \"3b0413e7-15e1-4fc9-bf80-9a5df58207e7\", \"sessionId\": \"78016704-3f0b-4c6d-9d4a-12bc0f7ca1d6\", \"timestamp\": \"2026-12-06T05:22:06.867Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011Chjuq53CPbcBSdii5xG1y\", \"role\": \"assistant\", \"model\": \"claude-sonnet-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"CAQS3gcKEAgUGAI4AUIIdGhpbmtpbmcSDASK8PqKuHibZqYZrhoMEsIQAlc+LPze2NGfIjBgkoGDTD7ykYSAVZ1Wf/YD9d+6JJbcMuBOqHAd9XWU+kWnxXW/pblYBuFix1hvMfMq+wZE5QYct8mlVIWDCGBmjzjLC3WAfAWI9Dlq1jrIJMT9PCqmoi959MYTt9KBBayxWQw7qvMZsu9PkF0M/TXywBccAgxEYm9qio2pQOc9usLnyfkYDbBLUdv6KmFur44I63WdGY4bY42THJUloCLGsFz6CjoxaONear9xjB6SckLgmNOoZUePDo8GDu8xirBXhKOviiKMIaZ1J3yTIId2DTrOSpAbTTuj2p7KR6M7tKXt2RMrLgllI+KbNzPoDHRdMrO99plBdWWwzHdofn22N/2HsQ4FTXMefqqgu9IYtTMJROjiCnsR3QfwaIAB6tygS29SVbRzysWhSqFnrcqn86lWl5339OZ1tXfJ5Tbsub1LuxYm4pQYny36DhUzqknn+gLDKDj7+aIvIBDT11H5XwmCHkW6etnJ33XcLemkTigRYyTHZhgO5oWWJ00R2WNUCRHLC+HkhfU8Ex+AWAxFRm6u6z+hMc4uPvGmarhl4msuaCVhO1CUFWllKwVrTYZ9Tlms11p4I1u6+jevyc3z4Na5di5FY5dLUumzdqQ4kjya5nWWuu5C9nSA5uEo01rrHRBl5ZJ7FWHmEB53rlN5AMHfEU5ymSRTxnci8JG6oJ5ImK+GSfLY87aIJaTMNDADrPmawt46xyx+tLcPP7sCBK+LiCyMMqwAcJa9ha1y2PxowM7Mykiylsavo/D5DsMgb7M82a5UJ3AHHHIv0z3a499sg0GMMnNNt/CpArKqoJUNcKS76L4UfP6Ggn7kGB6NgTMMNIy+o0Q7wEwdEjMyK7RVvhN3aD/HOT42VDJDMjWcxFMhsPMp1yP2hk3o9l4n7Cfilc1ro2ZL/3kEIjJ2mqj/xFp7gglF/r53P/CoHS6Xy0efKaK58y5FcClXF1LnIhq9niP9BAYjYF32m9TmCLqf5n7Nyqa+jq2XgespVminRIQA2qDF4Qu+HGxxU+g/EMFR48KWePsJCN0/n9nrVL1w/JvuD3hQOiodeXqH5eFoEUwPbnmo2m/CykxweEWwbsuhWkaW7PHKDGsePzgKIxJSaraDkNt8J7h68RLOMM3mF+R+QCyxnZbaYbHsUM0UnT/wvP/2185+wZXojDjxMgg5vN7VzRbmusHr4jnnzeraOJ/xcxecp3AcZhn+Heght/rZ4ver1nMqliK5FIlq9CCRjzrbvhYpuM4cUy8YAQ==\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 981, \"cache_read_input_tokens\": 24949, \"output_tokens\": 404, \"output_tokens_details\": {\"thinking_tokens\": 137}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 981, \"ephemeral_5m_input_tokens\": 0}, \"inference_geo\": \"global\", \"iterations\": [], \"speed\": \"standard\", \"fallback_credit\": null}}}"
+     }
+    },
+    "time": 1796534526.867
+   },
+   {
+    "id": "93535520c00e3083f3f7e23f354f384e",
+    "item": "session/cc-cc1",
+    "at": 1796534526.868,
+    "causedby": "ee4fcdda757a364ab7c2880f50f31728",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 9,
+       "uuid": "81c66567-8449-461e-8993-a299bb2c217f",
+       "text": "`total()` applies the discount to the raw sum and rounds once. The displayed lines are each rounded separately, so the two can differ by a cent. I'll look for inputs that show it.",
+       "mid": "msg_011Chjuq53CPbcBSdii5xG1y"
+      }
+     ]
+    },
+    "time": 1796534526.868
+   },
+   {
+    "id": "ebf8166f86cd6f9acb41d9e794ef7ee4",
+    "item": "session/cc-cc1",
+    "at": 1796534528.041,
+    "causedby": "93535520c00e3083f3f7e23f354f384e",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01NvzTrV86ZPPQXihKJu4cMc",
+       "name": "Bash",
+       "line": 10,
+       "input": {
+        "command": "python3 -c \"\nfrom ledger.invoice import *\ni=Invoice('a',[Line('a',0.15),Line('b',0.15),Line('c',0.15)],discount=0.10)\nprint(i.line_totals(), i.subtotal(), i.total())\""
+       }
+      }
+     ]
+    },
+    "time": 1796534528.041
+   },
+   {
+    "id": "cfc29df87a6c17b19d95b49c683b366a",
+    "item": "session/cc-cc1",
+    "at": 1796534529.546,
+    "causedby": "ebf8166f86cd6f9acb41d9e794ef7ee4",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01NvzTrV86ZPPQXihKJu4cMc",
+       "error": false,
+       "line": 11,
+       "text": "[0.14, 0.14, 0.14] 0.42 0.4"
+      }
+     ]
+    },
+    "time": 1796534529.546
+   },
+   {
+    "id": "30bf35444e235806cc033f824a6cce7d",
+    "item": "session/cc-cc1",
+    "at": 1796534532.183,
+    "causedby": "48616422d7f33b9d75c8ac49ae29ba35",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01TpEK3NDphbhiyRCmEQonNT",
+       "name": "Bash",
+       "line": 12,
+       "input": {
+        "command": "python3 - <<'E'\nimport re\np='ledger/invoice.py'\ns=open(p).read()\ns=s.replace(\"        sub = round_cents(sum(l.unit_price * l.quantity for l in self.lines) * (1 - self.discount))\\n\",\"        sub = self.subtotal()  # sum of the rounded line amounts shown on the invoice\\n\")\nopen(p,'w').write(s)\np='tests/test_invoice.py'\ns=open(p).read()\ns=s.replace('''\n\nif __name__''','''\n    def test_total_matches_displayed_discounted_lines(self):\n        inv = Invoice(\"acme\", [Line(\"a\", 0.15), Line(\"b\", 0.15), Line(\"c\", 0.15)], discount=0.10)\n        self.assertEqual(inv.line_totals(), [0.14, 0.14, 0.14])\n        self.assertEqual(inv.total(), round(sum(inv.line_totals()), 2))\n\n\nif __name__''')\nopen(p,'w').write(s)\nE\npython3 -m unittest 2>&1 | tail -4\ngit stash -q -- ledger/invoice.py; python3 -m unittest 2>&1 | tail -3; git stash pop -q; git status --short | grep -v pycache"
+       }
+      }
+     ],
+     "tokens_in": 26321,
+     "tokens_out": 460,
+     "usage": {
+      "cache_read": 25930,
+      "cache_write": 389,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534532.183
+   },
+   {
+    "id": "bb48567e75942853101629ddfb730f1c",
+    "item": "session/cc-cc1",
+    "at": 1796534532.361,
+    "causedby": "30bf35444e235806cc033f824a6cce7d",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01TpEK3NDphbhiyRCmEQonNT",
+       "error": false,
+       "line": 13,
+       "text": "----------------------------------------------------------------------\nRan 6 tests in 0.000s\n\nOK\nRan 6 tests in 0.000s\n\nFAILED (failures=1)\n M ledger/invoice.py\n M tests/test_invoice.py"
+      }
+     ]
+    },
+    "time": 1796534532.361
+   },
+   {
+    "id": "f404ca0ec59c58c768b43b6e60f9f29e",
+    "item": "session/cc-cc1",
+    "at": 1796534533.046,
+    "causedby": "15199001fd530168b77b32515b105484",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 14,
+       "uuid": "144e6155-2abb-4c02-93a3-d6f19fdd8390",
+       "text": "The new test passes with the fix and fails without it. Committing.",
+       "mid": "msg_011Chjuqe7HX9y3ENvHadpDQ"
+      }
+     ],
+     "tokens_in": 26899,
+     "tokens_out": 204,
+     "usage": {
+      "cache_read": 26319,
+      "cache_write": 578,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534533.046
+   },
+   {
+    "id": "b513aafdee6eb039324db0fe76df71d8",
+    "item": "session/cc-cc1",
+    "at": 1796534533.978,
+    "causedby": "f404ca0ec59c58c768b43b6e60f9f29e",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01X4sM53RG6wcA3MLTAj6cKB",
+       "name": "Bash",
+       "line": 15,
+       "input": {
+        "command": "git add ledger/invoice.py tests/test_invoice.py && git commit -q -m \"invoice: compute total from rounded line amounts\n\ntotal() discounted the unrounded sum, so it could differ by a cent from\nthe sum of the displayed (individually rounded) discounted lines.\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\" && git log --oneline | head -2"
+       }
+      }
+     ]
+    },
+    "time": 1796534533.978
+   },
+   {
+    "id": "6f7c98f2f1e8fbb3a39f5fceb44a07e8",
+    "item": "session/cc-cc1",
+    "at": 1796534534.036,
+    "causedby": "b513aafdee6eb039324db0fe76df71d8",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01X4sM53RG6wcA3MLTAj6cKB",
+       "error": false,
+       "line": 16,
+       "text": "6256c9a invoice: compute total from rounded line amounts\n24bd644 ledger: invoices, tax, export"
+      }
+     ]
+    },
+    "time": 1796534534.036
+   },
+   {
+    "id": "44618f284199ca00d47508014856a658",
+    "item": "session/cc-cc1",
+    "at": 1796534536.853,
+    "causedby": "b16de563ba9187bf9a7bf8eeb3d47167",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 17,
+       "uuid": "00f2814b-f936-41c8-a2f0-02db3e5ec4cb",
+       "text": "Fixed and committed as `6256c9a`. The tests pass.\n\n**Cause:** `Invoice.line_totals()` rounds each discounted line to cents. `Invoice.total()` ignored those rounded amounts. It applied the discount to the raw sum and rounded once. The lines shown on an invoice could therefore add up to a different figure than the total. For example, three 0.15 lines at 10% off show as 0.14 each, which adds up to 0.42. The old `total()` returned 0.40.\n\n**Fix:** In `ledger/invoice.py`, `total()` now starts from `self.subtotal()`, which is the sum of the rounded line amounts. Tax is computed on that figure, so the total matches what the customer sees.\n\n**Test:** `test_total_matches_displayed_discounted_lines` in `tests/test_invoice.py` uses that three-line example. I confirmed it fails on the old code and passes with the fix.\n\nThis changes totals for some discounted invoices, by a cent or so. Any totals already issued or exported with the old calculation won't match a recompute.",
+       "mid": "msg_011Chjuqm8xG3AehWUb6QMH2"
+      }
+     ],
+     "tokens_in": 27175,
+     "tokens_out": 354,
+     "usage": {
+      "cache_read": 26897,
+      "cache_write": 276,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534536.853
+   },
+   {
+    "id": "89be48fa66a7e5a12e4077f247fc7e89",
+    "item": "session/cc-cc1",
+    "at": 1796534542.669,
+    "causedby": "44618f284199ca00d47508014856a658",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "user",
+       "line": 18,
+       "uuid": "4881a7b2-aecd-41e3-9506-196386165a9d",
+       "text": "thanks. does the export have the same problem? and the money helper uses round(), is that ok for half cents?"
+      }
+     ]
+    },
+    "time": 1796534542.669
+   },
+   {
+    "id": "bd3dcb3bbb238e0a589d6b1564b7832a",
+    "item": "session/cc-cc1",
+    "at": 1796534544.097,
+    "causedby": "24e26a04b3e9983691fb3e2061bcc176",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01JqFGkKNMCgid6NNvyERG3z",
+       "name": "Bash",
+       "line": 19,
+       "input": {
+        "command": "cat ledger/money.py ledger/tax.py && ls ledger/export && cat ledger/export/*.py"
+       }
+      }
+     ],
+     "tokens_in": 27888,
+     "tokens_out": 158,
+     "usage": {
+      "cache_read": 27173,
+      "cache_write": 713,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534544.097
+   },
+   {
+    "id": "ea13bf98deb5c4e82c8464eec7098c03",
+    "item": "session/cc-cc1",
+    "at": 1796534544.928,
+    "causedby": "bd3dcb3bbb238e0a589d6b1564b7832a",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01JqFGkKNMCgid6NNvyERG3z",
+       "error": false,
+       "line": 20,
+       "text": "\"\"\"Money helpers.\"\"\"\n\n\ndef to_cents(amount: float) -> int:\n    return int(round(amount * 100))\n\n\ndef round_cents(amount: float) -> float:\n    return round(amount, 2)\n\"\"\"Sales tax by region.\"\"\"\nRATES = {\"none\": 0.0, \"north\": 0.07, \"south\": 0.0825}\n\n\ndef tax_for(amount: float, region: str) -> float:\n    return round(amount * RATES.get(region, 0.0), 2)\n__init__.py\n__pycache__\ncsv_export.py\nmoney.py\n\"\"\"Invoices as CSV rows.\"\"\"\nfrom .money import fmt\n\n\ndef rows(invoice) -> list:\n    out = [[\"description\", \"amount\"]]\n    for line, amount in zip(invoice.lines, invoice.line_totals()):\n        out.append([line.description, fmt(amount)])\n    out.append([\"total\", fmt(invoice.total())])\n    return out\n\"\"\"Formatting money for the CSV export.\"\"\"\n\n\ndef fmt(amount: float) -> str:\n    return f\"{amount:.2f}\""
+      }
+     ]
+    },
+    "time": 1796534544.928
+   },
+   {
+    "id": "fb1dc45df5c7310d42b637259bd73af0",
+    "item": "session/cc-cc1",
+    "at": 1796534546.693,
+    "causedby": "30cbc88c2eed430cc888a600ba0a7a87",
+    "type": "claude.other",
+    "data": {
+     "tokens_in": 29423,
+     "tokens_out": 325,
+     "usage": {
+      "cache_read": 27886,
+      "cache_write": 1535,
+      "model": "claude-sonnet-5-5"
+     },
+     "other": {
+      "type": "assistant",
+      "line": 21,
+      "text": "{\"type\": \"assistant\", \"uuid\": \"d17c32f8-4872-412f-8849-759cb38fbd32\", \"parentUuid\": \"fcc7634a-2039-4726-b22c-17a8c2f6a9e8\", \"sessionId\": \"78016704-3f0b-4c6d-9d4a-12bc0f7ca1d6\", \"timestamp\": \"2026-12-06T05:22:26.693Z\", \"cwd\": \"/home/dev/repo1\", \"message\": {\"id\": \"msg_011ChjurZkdJXZRG1ihc2WF5\", \"role\": \"assistant\", \"model\": \"claude-sonnet-5-5\", \"content\": [{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"CAQSoAkKEAgUGAI4AUIIdGhpbmtpbmcSDI+etHLwckfk4PaVjxoMFPbYkdUwwXi3pi2+IjALdQyUyT5d7j1jmD4iuHUxp39fdDu5eac6UnOYqOe7Ngj4ju1mYkk9cVhyrudPYZQqvQj7R4YJsHcaxd2wri00e08h+OYuCv7Ecceb4n/rLBCLk5OusrTuH/BQSHf3QlkyWMljthk03X542IBlO9xmNceY7JZkebmr+Tlkw83AqADYvmiqNZKWspkvU8pnFDE4hjG6mrKvSdkHRe2AYau/qWH1OdHGD5XT3MJbZyADS7hLWF9mM20wgVXiEx9aAb7B+y8nMt0u8MSHvc2y7KcPntxKzaGHK2yKoylLKOFAKwl+J0b+JdVJeB7gK4GJWLf/Xy16KYpkAmJYs/IK28miQyoF+33TIk/yuPWUOE8Y7AWGY9iZkQJJXFB6cxzFdNZtegJ+zyfxcqwNARw977K+ZEHRHuEZg4FsoahS7ayQl0EH+XkTPuM7wXfJgw+ygonWJstjm5xMYsuR+bTXOf1K+bGMpAdFyCsbEHsW8SNI9eVwpV+YZVXo5lxKY6e6pSwwh+ibnrCYVOMPnIo+QBlkX0nccxCfRjPJht+VutWTmRt9+lFCZDiGSEmRPVBJjVC1qvRgHd8d0Nl6Nzd0WhKZ35eSm8lTBVv4OWJG4YyB/rA2kL2Hg+beSni5g/8PUTOw6P6eaQQgVn3vVC8nw4QEosbnSc+Np6VVI0fMJZbtfzCo1uSfgcZ+uk0XAt9zC8bT3/d6ShVikLTEJTfJuZyiDDBtfljfQYz1Mdu56cQGpGQdCdGuQy3DlbWqKHR56qyobR59BvPgvZ8FFdO392Zgi2o/7hivEqQzypp1vLpdsokMKE0kE1nRmqIwVvV7jg4VL0BuSdDEN90LQG7FDF0aoT2nscXbnjRjHbGOLJLusmnk5aMwcBRUA5/qZj6G7Toh8r0veBB5vTXXp87rS2ObO9AwI5wZ9MaKib0nBf9KxDG/Pqkg0bTMDvWPUjnTKwDea5SRtKbjJW3J1jg0Y9DF5FwHFC2UOGG7MbNOoD4VHnvw/LwkClzboI+HHSMjdOA/JIDGad6Q9zzWQKNbb73Ct921JQcU2WkG0xPPt3ARbQfrvU9/54/MotTLgOxtlvkZ97LdiNR6BGBwm9blaVARBL73W+p6zLd1BGFXIGN+Nq4kwkQtAQ7lpI5gMN6XtMZD5lXNEPf/fcUFcWB0/CFmXOFJuWKKV3GdVaXkYeBIBCfiimVpmmYxZ5RbYNWOM6dcKZIrE4woWsCGCBpVdp4zhGMZ4e0hrkZ3JlgDeyFpRO8DzUI7JJfRYIUxT4Tj4GzEfQFDikJhMmhshvc+lS9ilYO1K0mtdEyzz7UpySX0hEhOQ6JcRM0sNf0pDRH7OkpS//jbTMyFHHhkcjr+4T5L90LFDEV0TG9JNvwjazK6F8nkgOLXImK8Z5jIrnHac8OeCnD/Y5H5kSPm91K813AsxlQokwQR6YbrhU336m1ri+oA4kuxnHS6NPOH1zjP00Z2A0JXBfmFt/B6P7JPKBc46rkC2YJu340a86d9w4csghgB\"}], \"stop_reason\": \"tool_use\", \"usage\": {\"input_tokens\": 2, \"cache_creation_input_tokens\": 1535, \"cache_read_input_tokens\": 27886, \"output_tokens\": 325, \"output_tokens_details\": {\"thinking_tokens\": 147}, \"server_tool_use\": {\"web_search_requests\": 0, \"web_fetch_requests\": 0}, \"service_tier\": \"standard\", \"cache_creation\": {\"ephemeral_1h_input_tokens\": 1535, \"ephemeral_5m_input_tokens\": 0}, \"inference_geo\": \"global\", \"iterations\": [], \"speed\": \"standard\", \"fallback_credit\": null}}}"
+     }
+    },
+    "time": 1796534546.693
+   },
+   {
+    "id": "e9b34cce3fc95025dc30ce14eec3addf",
+    "item": "session/cc-cc1",
+    "at": 1796534547.765,
+    "causedby": "fb1dc45df5c7310d42b637259bd73af0",
+    "type": "claude.tool-use",
+    "data": {
+     "tool_calls": [
+      {
+       "id": "toolu_01FCVx8WkVXivzFwUWpdT5TP",
+       "name": "Bash",
+       "line": 22,
+       "input": {
+        "command": "python3 -c \"\nfrom decimal import Decimal as D, ROUND_HALF_UP\nfor x in [0.125,0.375,0.135,2.675,1.005,0.285]:\n    print(x, round(x,2), D(str(x)).quantize(D('0.01'),ROUND_HALF_UP))\nprint(round(10.00*3*0.85,2), 0.15*3*0.9)\""
+       }
+      }
+     ]
+    },
+    "time": 1796534547.765
+   },
+   {
+    "id": "3fdfc27da398a9b1ac6b0f7abdc4c9a9",
+    "item": "session/cc-cc1",
+    "at": 1796534547.8,
+    "causedby": "e9b34cce3fc95025dc30ce14eec3addf",
+    "type": "claude.tool-result",
+    "data": {
+     "tool_results": [
+      {
+       "tool_use_id": "toolu_01FCVx8WkVXivzFwUWpdT5TP",
+       "error": false,
+       "line": 23,
+       "text": "0.125 0.12 0.13\n0.375 0.38 0.38\n0.135 0.14 0.14\n2.675 2.67 2.68\n1.005 1.0 1.01\n0.285 0.28 0.29\n25.5 0.40499999999999997"
+      }
+     ]
+    },
+    "time": 1796534547.8
+   },
+   {
+    "id": "3005fef21832fbdd24053075a5aa4bd8",
+    "item": "session/cc-cc1",
+    "at": 1796534553.161,
+    "causedby": "facc7e4a750b5e7f3f04b4f1129fb78d",
+    "type": "claude.message",
+    "data": {
+     "messages": [
+      {
+       "role": "assistant",
+       "line": 24,
+       "uuid": "adbb1358-6719-46da-8591-f367aae7940b",
+       "text": "**Export:** It doesn't have the same problem any more. `csv_export.rows()` prints each line from `line_totals()` and the total from `total()`. Since my fix, `total()` is built from those same rounded lines, so the CSV rows add up to the total. Its `fmt()` only formats to two decimals and doesn't round the money again. The tax is rounded on its own, so the total isn't the sum of the printed rows alone. The CSV has no tax row, so a taxed invoice's total will exceed its listed lines by the tax. I haven't changed that.\n\n**`round()` and half cents:** No, it isn't safe. There are two problems:\n- **Ties go to even.** Python's `round()` rounds exact halves to the nearest even digit. `round(0.125, 2)` gives 0.12, where most people expect 0.13.\n- **Floats misplace halves.** Values like 2.675 and 1.005 aren't exactly representable. `round(2.675, 2)` gives 2.67 and `round(1.005, 2)` gives 1.0. Half-up rounding gives 2.68 and 1.01. `0.285` gives 0.28 against 0.29 half-up.\n\nThis affects `round_cents`, `to_cents` and `tax_for`. `tax_for` is the likeliest to hit it, because rates like 8.25% produce half-cent values often. The result is a cent off now and then, though always consistently, so it's less visible than the bug we just fixed.\n\n**Proposed fix:** Switch `round_cents`, `to_cents` and `tax_for` to `Decimal` with `ROUND_HALF_UP`, converting floats through `str()`. This is a contained change. It will change some existing totals by a cent, so check that against your accounting rules first. Some jurisdictions or customers expect banker's rounding. A fuller fix would store prices as integer cents or `Decimal` rather than floats.\n\nDo you want me to make that change with tests, and is half-up the rule you want?",
+       "mid": "msg_011Chjurn2opX9m4xUP4RZh6"
+      }
+     ],
+     "tokens_in": 29872,
+     "tokens_out": 649,
+     "usage": {
+      "cache_read": 29421,
+      "cache_write": 449,
+      "model": "claude-sonnet-5-5"
+     }
+    },
+    "time": 1796534553.161
+   }
+  ],
+  "owner": "cc-cc1",
+  "cwd": "/home/dev/repo1",
+  "source": "live-cc2",
+  "labels": {}
+ }
+]
