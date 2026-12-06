@@ -14,11 +14,19 @@ import subprocess
 import time
 
 MODEL = os.environ.get("SIM_MODEL", "sonnet")
+# What a person at the keyboard would have told it, said once for every arm alike: nobody approves commands here, so
+# Claude Code refuses a shell line it cannot check (a loop, a chain with `;`) where a person would have been asked.
+# Without it a session refused once took Bash as off and stopped with its work unsaved (M2's v1 and v2 runs).
+HEADLESS = ("Nobody is at the keyboard to approve commands in this session. Bash works: simple commands run (one "
+            "program per call, pipes are fine), inside a sandbox. A refused command means that form of command was "
+            "refused (a shell loop, a chain with ; or &&, a variable), not that Bash is off: run its parts as separate "
+            "simple commands and go on.")
 
 
 def turn(cwd: str, prompt: str, *, log: str, tools: str, allowed: list[str], settings: dict, budget: float,
          resume: str | None = None, env: dict | None = None, why: str = "", timeout: float = 1800) -> dict:
     cmd = ["claude", "-p", prompt, "--model", MODEL, "--output-format", "json", "--restricted", "--tools", tools,
+           "--append-system-prompt", HEADLESS,
            "--permission-mode", "dontAsk", "--allowedTools", ",".join(allowed), "--strict-mcp-config",
            "--settings", json.dumps(settings), "--max-budget-usd", f"{max(0.05, budget):.2f}"]
     if resume:

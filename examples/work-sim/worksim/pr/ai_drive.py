@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import world as W  # noqa: E402
+from broker import Broker  # noqa: E402
 from worksim import ai  # noqa: E402  (world.py put the engine on the path)
 
 TOOLS = "Read,Edit,Write,Glob,Grep,Bash"
@@ -38,13 +39,7 @@ class Driver:
     def __init__(self, root, arm, speed, cap):
         self.root, self.arm, self.speed, self.cap = Path(root).resolve(), arm, speed, cap
         self.arm_dir = self.root / "arm"
-        (self.arm_dir / "bin").mkdir(parents=True, exist_ok=True)
-        shim = self.arm_dir / "bin" / "gh"
-        shim.write_text(f"#!/bin/sh\nexec python3 -I {HERE / 'gh_shim.py'} \"$@\"\n")
-        shim.chmod(0o755)
-        pt = self.arm_dir / "bin" / "pytest"         # the repository's tests, in the container, on the working tree
-        pt.write_text(f"#!/bin/sh\nexec python3 -I {HERE / 'pytest_shim.py'} \"$@\"\n")
-        pt.chmod(0o755)
+        self.arm_dir.mkdir(parents=True, exist_ok=True)
         sc_dir = HERE / "scenarios" / W.World(root).sc["id"]
         if arm == "cascade":                     # the owner's setpoint, beside the clone (accept.sh runs as ../accept.sh)
             shutil.copy(sc_dir / "accept.sh", self.root / "accept.sh")
@@ -53,7 +48,9 @@ class Driver:
         self.sid = None
 
     def settings(self):
-        s = {"sandbox": ai.sandbox(["git", "gh", "pytest"]),
+        sb = ai.sandbox([])                              # (git, gh, pytest all inside it: gh and pytest are the
+        sb["filesystem"] = {"allowWrite": [str(self.root / "origin.git"), str(self.root / ".broker")]}   # broker's)
+        s = {"sandbox": sb,
              "permissions": {"deny": ai.deny([str(self.root / p) for p in ("oracle", "github", "truth", "arm", ".ct")]
                                              + [str(HERE.parent.parent)]) + ai.NO_HOST_TESTS}}
         if self.arm == "cascade":
@@ -69,16 +66,16 @@ class Driver:
             w = W.World(self.root)
             w.emit("session.resumed", {"arm": self.arm, "why": why[:80]}, source="session")
             w.save()
-        pace = self.arm_dir / "pace.json"
-        pace.write_text(json.dumps({"real": time.time(), "virtual": now, "speed": self.speed}))
-        env = {"PATH": f"{self.arm_dir / 'bin'}:{os.environ['PATH']}", "SIM_WORLD": str(self.root),
-               "SIM_PACE": str(pace)}
+        broker = Broker(self.root, {"real": time.time(), "virtual": now, "speed": self.speed}).start()
+        env = {**broker.env(), "SIM_WORLD": str(self.root)}
         budget = max(0.25, self.cap - ai.spent(self.log))
-        rec = ai.turn(str(self.root / "work"), prompt, log=self.log, tools=TOOLS, allowed=ALLOWED,
-                      settings=self.settings(), budget=budget, resume=self.sid, env=env, why=why)
+        try:
+            rec = ai.turn(str(self.root / "work"), prompt, log=self.log, tools=TOOLS, allowed=ALLOWED,
+                          settings=self.settings(), budget=budget, resume=self.sid, env=env, why=why)
+        finally:
+            broker.stop()
         self.sid = rec["session_id"] or self.sid
         end = now + rec["secs"] * self.speed
-        pace.unlink(missing_ok=True)
         w = W.World(self.root)
         w.tick(end)
         w = W.World(self.root)

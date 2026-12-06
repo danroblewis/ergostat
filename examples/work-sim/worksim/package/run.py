@@ -27,7 +27,8 @@ from worksim.clock import Clock  # noqa: E402
 from worksim.record import Recorder, read  # noqa: E402
 
 ARMS = {"none": None, "naive": "naive.py", "rules": "rules.py", "oracle": "oracle.py",
-        "claude": "claude_arm.py", "claude-hook": "claude_arm.py"}      # the AI arms (M2): live Claude Code, costs $
+        "claude": "claude_arm.py", "claude-hook": "claude_arm.py",
+        "ergostat": "ergostat_arm.py"}            # M3: the desk run by ergostat (its own home and VictoriaMetrics)      # the AI arms (M2): live Claude Code, costs $
 T0 = "2026-12-07"          # day 0, as the seed's simctl.BASE
 ARM_DAY, RECHECK_DAY, END_DAY = 6, 9, 10
 
@@ -67,7 +68,7 @@ def run(R: str, arm: str = "rules", seed: int = 1, tier: str = "seed", data: str
     if ARMS[arm]:
         cmd = [sys.executable, "-I", os.path.join(HERE, "arms", ARMS[arm]), W]
         cmd += {"rules": ["--events", arm_events], "oracle": [T], "claude": [os.path.join(R, "arm")],
-                "claude-hook": [os.path.join(R, "arm"), "--hook"]}.get(arm, [])
+                "claude-hook": [os.path.join(R, "arm"), "--hook"], "ergostat": [os.path.join(R, "arm")]}.get(arm, [])
         p = subprocess.run(cmd, capture_output=True, text=True)
         with open(os.path.join(R, "arm.out"), "w") as f:
             f.write(p.stdout + p.stderr)

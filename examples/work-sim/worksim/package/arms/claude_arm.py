@@ -9,6 +9,7 @@ and the simulator's source (which holds the plant and the phrasings) are denied 
 """
 import json
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,12 +46,16 @@ def main(argv):
     os.makedirs(os.path.join(P, "bin"), exist_ok=True)
     os.makedirs(os.path.join(W, "out"), exist_ok=True)
     shim = os.path.join(P, "bin", "doctool")
+    tool = os.path.join(P, "tool")             # (a copy the sandboxed session may read: the source is denied it)
+    os.makedirs(tool, exist_ok=True)
+    for m in ("doctool.py", "docmodel.py", "ooxml.py"):
+        shutil.copy(os.path.join(PKG, m), tool)
     with open(shim, "w") as f:
-        f.write(f"#!/bin/sh\nexec python3 -I {os.path.join(PKG, 'doctool.py')} \"$@\"\n")
+        f.write(f"#!/bin/sh\nexec python3 -I {os.path.join(tool, 'doctool.py')} \"$@\"\n")
     os.chmod(shim, 0o755)
     with open(os.path.join(P, "before.json"), "w") as f:
         json.dump(snapshot(W), f)
-    settings = {"sandbox": ai.sandbox(["doctool"]),
+    settings = {"sandbox": ai.sandbox([]),
                 "permissions": {"deny": ai.deny([os.path.join(os.path.dirname(W), "truth"), os.path.dirname(PKG)])}}
     if hook:
         settings["hooks"] = {"Stop": [{"hooks": [{"type": "command", "timeout": 120,
