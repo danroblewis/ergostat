@@ -4,6 +4,7 @@ import { apiPost } from "../lib/api";
 import { ago, clock, clockSec, dur, fmt, linkPair, shareText, stamp, textOf, timeField, usd, wordsOf } from "../lib/format";
 import { agentHref, goalHref, itemHref, projectionHref, routeTable, scopeHref } from "../lib/hrefs";
 import { RUNG_NAMES } from "../lib/rung";
+import { scaleCount, sparkScaleOf, sharedScales, type SparkScale } from "../lib/sparkScale";
 import { fill, sayFirst } from "../lib/says";
 import type { Result } from "../lib/query";
 import { bucketed, clipTop, dashOf, deltaAt, errorOf, excludedOf, numbers, panes, ticks, unitWord, valueAt, xmr, type Span, type TSeries } from "../lib/timechart";
@@ -131,7 +132,11 @@ export const FORMATS = ["text", "number", "duration", "time", "ago", "share", "b
 
 /** What a cell may need beyond its row: the panel's other answers (a sparkline's `from`, matched on `join`), and the
  *  action set its buttons answer through (C1's actions: the Bible's *actions are not queries*). */
-export interface CellContext { answers?: Map<string, Result>; join?: string; answer?: string; answered?: () => void }
+export interface CellContext {
+  answers?: Map<string, Result>; join?: string; answer?: string; answered?: () => void;
+  /** a table's sparkline columns: each row's scale, shared by the column's rows of its unit (TableView) */
+  scales?: Map<string, Map<Row, SparkScale | null>>;
+}
 
 /** A row's number from an option: a number as it is, or the named column's. */
 const numOf = (x: unknown, row: Row): number | null => {
@@ -147,27 +152,31 @@ function seriesValues(v: unknown): (number | null)[] | null {
 }
 
 /** C1's sparkline: a short series in ink, a line (or `style: bars`, a bar a bucket); `range` two muted dashes (the
- *  usual range); a bucket above `y.max` cut at the top with a break, its value said when hovered (B10). */
-export function Sparkline({ values, c, row, label }: { values: (number | null)[]; c: ColumnDef; row: Row; label: string }) {
+ *  usual range); a bucket above `y.max` cut at the top with a break, its value said when hovered (B10). Its scale from
+ *  zero is `scale`, shared by the column's rows (a tile's by the panel's tiles) so that rows compare; none given, its
+ *  own, which its words say. */
+export function Sparkline({ values, c, row, label, scale }: { values: (number | null)[]; c: ColumnDef; row: Row; label: string; scale?: SparkScale | null }) {
   const W = c.width && c.width > 40 ? c.width : 120, H = 22, pad = 2;
   const got = values.filter((v): v is number => v != null);
   if (!got.length) return <span className="muted">–</span>;
   const lo = c.range ? numOf(c.range[0], row) : null, hi = c.range ? numOf(c.range[1], row) : null;
   const cap = c.y?.max != null && Number.isFinite(Number(c.y.max)) ? Number(c.y.max) : null;
-  const top = cap ?? Math.max(...got, hi ?? 0, 1e-9);
-  const bottom = Math.min(0, ...got);
+  const own = !scale;
+  const { top, bottom } = scale ?? sparkScaleOf([{ values, lo, hi }], cap);
   const Y = (v: number) => H - pad - ((H - 2 * pad) * (Math.min(v, top) - bottom)) / (top - bottom || 1);
   const n = values.length, w = W / Math.max(1, n);
   const X = (i: number) => (n > 1 ? (W * i) / (n - 1) : W / 2);
   const cut = values.map((v, i) => (cap != null && v != null && v > cap ? i : -1)).filter((i) => i >= 0);
   const said = `${label}: from ${fmt(Math.min(...got))} to ${fmt(Math.max(...got))}, the last ${fmt(got[got.length - 1])}`
     + (lo != null && hi != null ? `; most from ${fmt(lo)} to ${fmt(hi)}` : "")
-    + (cut.length ? `; ${cut.map((i) => fmt(values[i]!)).join(", ")} off the scale, cut at ${fmt(cap!)}` : "");
+    + (cut.length ? `; ${cut.map((i) => fmt(values[i]!)).join(", ")} off the scale, cut at ${fmt(cap!)}` : "")
+    + (own || scale!.shared < 2 ? `; on its own scale, ${fmt(bottom)} to ${fmt(top)}`
+      : `; on the scale its column's ${scale!.shared} rows${scale!.unit ? ` in ${scale!.unit}` : ""} share, ${fmt(bottom)} to ${fmt(top)}`);
   const bars = c.style === "bars";
   let line = "";
   if (!bars) values.forEach((v, i) => { if (v != null) line += `${line && values[i - 1] != null ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; });
   return (
-    <svg className="cell-spark" data-spark={bars ? "bars" : "line"} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={said}>
+    <svg className="cell-spark" data-spark={bars ? "bars" : "line"} data-scale={own || scale!.shared < 2 ? "own" : "shared"} data-top={top} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={said}>
       <title>{said}</title>
       {lo != null && <line className="spark-range" data-range="lo" x1={0} x2={W} y1={Y(lo)} y2={Y(lo)} />}
       {hi != null && <line className="spark-range" data-range="hi" x1={0} x2={W} y1={Y(hi)} y2={Y(hi)} />}
@@ -258,6 +267,27 @@ function sparkOf(v: unknown): Spark | null {
   const x = parsed(v);
   const step = Number(x?.step), since = Number(x?.since);
   return { values: vs, times: step > 0 && Number.isFinite(since) ? vs.map((_, i) => since + (i + 1) * step) : undefined };
+}
+
+/** A sparkline cell's values: its series cell's (or the `from` answer's matched by `join`), in its buckets. */
+export function sparkValues(c: ColumnDef, v: unknown, row: Row, ctx?: CellContext): (number | null)[] | null {
+  const s = c.from ? joined(c, row, ctx) : sparkOf(v);
+  return s ? sparkBuckets(s, c.bucket) : null;
+}
+
+/** The scales of a table's sparkline columns: each row's, shared by the column's rows of its unit (`unit`, or the
+ *  row's `{column}`); rows of no unit, one scale. */
+export function columnScales(cols: ColumnDef[], rows: Row[], ctx?: CellContext): Map<string, Map<Row, SparkScale | null>> {
+  const out = new Map<string, Map<Row, SparkScale | null>>();
+  for (const c of cols.filter((x) => x.format === "sparkline")) {
+    const cap = c.y?.max != null && Number.isFinite(Number(c.y.max)) ? Number(c.y.max) : null;
+    const scales = sharedScales(rows.map((r) => ({
+      values: sparkValues(c, r[c.name], r, ctx) ?? [], unit: unitOf(c, r),
+      lo: c.range ? numOf(c.range[0], r) : null, hi: c.range ? numOf(c.range[1], r) : null,
+    })), cap);
+    out.set(c.name, new Map(rows.map((r, i) => [r, scales[i]])));
+  }
+  return out;
 }
 
 /** A sparkline's points merged into buckets of `seconds` (C1 sparkline `bucket`, as the Time chart's: 60, a point a
@@ -396,9 +426,9 @@ export function Cell({ v, c, most, row = {}, ctx }: { v: unknown; c: ColumnDef; 
   }
   if (c.format === "indicator") return <Indicator c={c} row={row} />;
   if (c.format === "sparkline") {
-    const s = c.from ? joined(c, row, ctx) : sparkOf(v);
-    const vs = s ? sparkBuckets(s, c.bucket) : null;
-    return vs ? <Sparkline values={vs} c={c} row={row} label={c.title || c.name} /> : <span className="muted">–</span>;
+    const vs = sparkValues(c, v, row, ctx);
+    const scale = ctx?.scales?.get(c.name)?.get(row);
+    return vs ? <Sparkline values={vs} c={c} row={row} label={c.title || c.name} scale={scale} /> : <span className="muted">–</span>;
   }
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return c.format === "bar" ? <CellBar v={null} most={most} />
     : c.none != null ? c.none : <span className="muted">–</span>;
@@ -492,6 +522,10 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
   if (!rows.length) return <p className="muted">{empty || "Nothing to show."}</p>;
   const by = group?.by.filter(Boolean) || [];
   const cols = by.length ? columns.filter((c) => !by.includes(c.name)) : columns;
+  const scales = columnScales(cols, rows, ctx);
+  const cx: CellContext | undefined = scales.size ? { ...ctx, scales } : ctx;
+  // a sparkline column whose rows say different units: a scale a unit, said under its heading
+  const perUnit = (c: ColumnDef) => c.format === "sparkline" && scaleCount([...(scales.get(c.name)?.values() ?? [])]) > 1;
   const most = Object.fromEntries(cols.map((c) => [c.name, Math.max(0, ...rows.map((r) => (typeof r[c.name] === "number" ? r[c.name] : 0)))]));
   const num = (c: ColumnDef) => ["number", "duration", "share"].includes(c.format || "");
   const sorted = (c: ColumnDef) => (sort === c.name ? "ascending" : sort === `-${c.name}` ? "descending" : undefined);
@@ -504,8 +538,8 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
       title={pick?.label}>
       {cols.map((c, j) => (
         <td key={c.name} className={cls(c)} data-col={c.name} title={c.name === flexed ? cellText(r[c.name], c) || undefined : undefined}>
-          {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} /></span>
-            : <Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={ctx} />}
+          {c.name === flexed ? <span className="cell-cut"><Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={cx} /></span>
+            : <Cell v={r[c.name]} c={c} most={most[c.name]} row={r} ctx={cx} />}
           {j === 0 && emphasis && r[emphasis] ? <span className="row-mark muted" data-key-mark>key</span> : null}
         </td>
       ))}
@@ -533,7 +567,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
           {cols.slice(span).map((c) => (
             <td key={c.name} className={num(c) || summed.includes(c.name) ? "num" : undefined} data-total={summed.includes(c.name) ? c.name : undefined}>
               {summed.includes(c.name) ? <Cell v={inside.reduce((a, r) => a + (Number(r[c.name]) || 0), 0)} c={c.format === "bar" ? { ...c, format: "number" } : c}
-                most={most[c.name]} row={{}} ctx={ctx} /> : null}
+                most={most[c.name]} row={{}} ctx={cx} /> : null}
             </td>
           ))}
         </tr>,
@@ -550,6 +584,7 @@ export function TableView({ columns, rows, emphasis, caption, empty, pick, sort,
             {onSort ? <button type="button" className="ghost th-sort" onClick={() => onSort(c.name)}
               title={`Sort by ${c.title ?? c.name}`}>{c.title ?? c.name}{sorted(c) === "ascending" ? " ↑" : sorted(c) === "descending" ? " ↓" : ""}</button>
               : c.title ?? c.name}
+            {perUnit(c) && <span className="muted small" data-scales="unit" title="Its rows share a scale with the rows of their unit">, a scale a unit</span>}
           </th>
         ))}</tr></thead>
         <tbody>{by.length ? groups(rows, 0, "") : rows.map((r, i) => row(r, i))}</tbody>
@@ -615,6 +650,9 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
 }) {
   const shown = hideZero ? rows.filter((r) => r[value] != null && r[value] !== "" && Number(r[value]) !== 0) : rows;
   if (!shown.length) return <p className="muted">{empty || "Nothing to show."}</p>;
+  // the tiles' sparklines side by side share a scale (a scale a unit), so that tiles compare
+  const sparkScales = spark ? new Map(sharedScales(shown.map((r) => ({ values: seriesValues(r[spark]) ?? [],
+    unit: unit ?? (r.unit == null ? undefined : String(r.unit)) }))).map((sc, i) => [shown[i], sc])) : null;
   const tile = (r: Row, i: number) => {
     const u = unit ?? (r.unit == null ? undefined : String(r.unit));
     const body = (
@@ -627,7 +665,7 @@ export function StatTiles({ rows, value, label, unit, format, href, to, pick, of
         {spark && (() => {
           const vs = seriesValues(r[spark]);
           return vs && vs.some((v) => v != null)
-            ? <div className="panel-stat-spark" data-spark><Sparkline values={vs} c={{ name: spark, width: 120 }} row={r}
+            ? <div className="panel-stat-spark" data-spark><Sparkline values={vs} c={{ name: spark, width: 120 }} row={r} scale={sparkScales?.get(r)}
                 label={label ? (r[label] == null ? spark : textOf(r[label])) : spark} /></div> : null;
         })()}
       </>

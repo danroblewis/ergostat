@@ -2514,6 +2514,40 @@
    "rewrite_today": "same"
   },
   {
+   "query": "$slice | goals | show name, y over window, allowed lo, allowed hi, unit | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > progress > panels > query"
+   ],
+   "page": "progress",
+   "today": {
+    "shape": "table",
+    "parts": 3,
+    "of": "parts",
+    "rows": 3,
+    "total": 3,
+    "columns": [
+     "id",
+     "name",
+     "y over window",
+     "allowed lo",
+     "allowed hi",
+     "unit"
+    ],
+    "ids": [
+     "goal.tasks-provisioning-held",
+     "goal.tasks-running-held",
+     "goal.tasks-running-on-time"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | goals | show name, y over window, allowed lo, allowed hi, unit | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$slice | goals | show state, acting, stuck at | as table",
    "sources": [
     "ergostat/web/ui/src/lib/designs/v2.json: pages > goal > panels > says > query"

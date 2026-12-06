@@ -406,7 +406,10 @@ The workhorse: most kinds become a table.
   (the head's column of the key fields, said first and large), `emphasis`, `empty`, `sortable`, `search` and `page`
   (B8: asked again with `:sort`, `:q`, `:n` and `:offset`), `flex` (54d0886ac), a link `to: system` (a system the page knows, its Overview; round 6). A row's click is the panel's `on:` (B1 link, B2 set, B3
   beside), which replaces `open`. Since c65dd0fd0: the formats `sparkline` (a series cell: the model query's
-  `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break), `actions` (the
+  `show R over window`, or a second answer by `join`; `range`, `style: bars`, `y.max` with a break; since 2026-12-05
+  the column's rows share one scale from zero, so that they compare, a scale a unit when the column's `unit` names the
+  row's (`unit: "{unit}"`; the heading then says *a scale a unit*), each cell's hover words saying its scale; no row is
+  drawn on a scale of its own unless it is alone in its unit, and then its words say so), `actions` (the
   row's verbs as buttons, B7) and `indicator` (a goal against its target), and `group` with `totals` and
   `group_head` (rows under a heading per value, folding; since 2026-12-01 `folded: true`, each heading folded at
   first, saying how many rows it holds: a count by the group's columns, an agent's What it made, by projection). Since 48cf3d214: `lines` (a list cell a value a line) and
@@ -448,7 +451,7 @@ The workhorse: most kinds become a table.
   or dashboard); a stat of several table queries draws every query's rows. They replaced the `glance` kind. Not
   built: a series' `max` / median, `decimals`, `level`. Since 2026-11-30 (ported from the old stat family): `spark` (a
   column of a series cell, drawn small in ink under the tile's number; from values over time, `spark: true`, each
-  series' own over the window).
+  series' own over the window; since 2026-12-05 the tiles' sparklines share one scale from zero, a scale a unit).
 - **Built from:** overview.tsx TileView and StatesBar, PanelView's `stat` form. Seen on `/overview` (At a glance).
 
 ### C3. Time chart — takes S1
@@ -1239,7 +1242,7 @@ option on the existing components, not a new one; `draw: {adapt: false}` keeps a
 | width of the panel | fit | what changes |
 |---|---|---|
 | 420 px and wider | whole | as before |
-| 260 to 420 px | narrow | C3 time chart: each series one row, its name, a sparkline over the window (its goal's band shaded) and its last value with its unit, no axes (at most 8, then *and N more when wider*). C1 table: its key columns (`draw.keys`, else its first column, its first link and its first measure, at most three), with *N more columns when wider* (the dropped ones named on hover). C4 bars: each bar its length alone, the numbers beside it dropped. |
+| 260 to 420 px | narrow | C3 time chart: each series one row, its name, a sparkline over the window (its goal's band shaded; each on its own scale, from zero when it has no goal, a goal's band setting it otherwise, with a break at its foot when zero is left out) and its last value with its unit, no axes (at most 8, then *and N more when wider*). C1 table: its key columns (`draw.keys`, else its first column, its first link and its first measure, at most three), with *N more columns when wider* (the dropped ones named on hover). C4 bars: each bar its length alone, the numbers beside it dropped. |
 | below 260 px | tiny | as narrow, and: C1 table of more than one row drawn as one stat tile, its row count (`draw.noun`, else *rows*); C2 stat tiles drop their sparklines. |
 | below 560 px | (diagram) | C9-C11 drawn reduced, as a dashboard cell's (no names or values on its wires, no Values button). |
 

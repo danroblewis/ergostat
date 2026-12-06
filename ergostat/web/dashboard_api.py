@@ -62,8 +62,8 @@ def measures_chart(refs: list[str]) -> dict:
     return {"query": {"model": f"all | keep {', '.join(refs)} | as series"}, "draw": {"nulls": "connect"}}
 
 
-GOALS = ("show name, open loop, state, why, keeps, value, how far, y over window, allowed lo, allowed hi, urgency "
-         "| sort urgency, name | as table")
+GOALS = ("show name, open loop, state, why, keeps, value, how far, y over window, allowed lo, allowed hi, urgency, "
+         "unit | sort urgency, name | as table")
 
 
 def goals_table(system: str) -> dict:
@@ -74,7 +74,7 @@ def goals_table(system: str) -> dict:
                                  {"name": "why", "none": ""}, {"name": "keeps"},
                                  {"name": "value", "title": "now", "format": "number"}, {"name": "how far", "none": ""},
                                  {"name": "y over window", "title": "over the window", "format": "sparkline",
-                                  "range": ["allowed lo", "allowed hi"]}], "flex": "why"}}
+                                  "unit": "{unit}", "range": ["allowed lo", "allowed hi"]}], "flex": "why"}}
 
 
 def find(p, name: str | None) -> Dashboard | None:

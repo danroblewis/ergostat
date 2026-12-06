@@ -55,6 +55,10 @@ dashboards:
         query: {{sql: "select 'ec2-feed' as source, '[3982, 11, 12, 10, 11, 9, 12]' as a_minute union all select 'ebs-feed', '[5, 6, 7, 8, 7, 6, 5]'"}}
         draw: {{columns: [source, {{name: a_minute, format: sparkline, style: bars, y: {{max: 30}}, range: [7, 15]}}]}}
       - panel: table
+        title: Over the window
+        query: {{sql: "select 'small' as name, '[2, 3]' as y, 'items' as unit union all select 'large', '[200, 300]', 'items' union all select 'slow', '[50, 80]', 'h'"}}
+        draw: {{columns: [name, {{name: y, format: sparkline, unit: "{{unit}}"}}]}}
+      - panel: table
         title: Against their setpoints
         query: {{sql: "select 'events-explained' as goal, 9133 as now, 0 as lo, 18000 as hi, null as reason union all select 'model-fits', null, 0, 0.05, 'no replay yet'"}}
         draw: {{columns: [goal, {{name: where, format: indicator, value: now, band: [lo, hi], scale: [0, auto], empty: "{{reason}}"}}]}}
@@ -139,6 +143,16 @@ def test_the_table_s_sparkline_indicator_group_and_actions_cells(browser, board)
     first = ar.locator("tr[data-row=ec2-feed] .cell-spark")
     assert first.locator(".spark-cut").count() == 1 and first.locator(".spark-range").count() == 2   # cut at 30; 7–15
     assert "3982 off the scale" in first.get_attribute("aria-label").replace(",", "")
+    # a column's rows share one scale (its cap here), so that they compare
+    assert {ar.locator(".cell-spark").nth(i).get_attribute("data-top") for i in range(2)} == {"30"}
+    assert ar.locator(".cell-spark[data-scale=shared]").count() == 2 and ar.locator("[data-scales]").count() == 0
+    ov = panel(pg, "Over the window")                     # a scale a unit: a rise of 2 to 3 drawn on 300's scale
+    ov.locator("tr[data-row=small] .cell-spark").wait_for(state="attached", timeout=WAIT)
+    assert ov.locator("tr[data-row=small] .cell-spark").get_attribute("data-top") == "300"
+    assert ov.locator("tr[data-row=slow] .cell-spark").get_attribute("data-top") == "80"
+    assert "share" in ov.locator("tr[data-row=small] .cell-spark").get_attribute("aria-label")
+    assert "own scale" in ov.locator("tr[data-row=slow] .cell-spark").get_attribute("aria-label")
+    assert ov.locator("th [data-scales=unit]").count() == 1
     ind = panel(pg, "Against their setpoints")
     ind.locator(".cell-indicator [data-tick]").wait_for(state="attached", timeout=WAIT)
     assert ind.locator(".cell-indicator [data-band]").count() == 1

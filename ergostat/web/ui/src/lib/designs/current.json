@@ -73,6 +73,7 @@
         "name": "y over window",
         "title": "over the window",
         "format": "sparkline",
+        "unit": "{unit}",
         "range": [
          "allowed lo",
          "allowed hi"
@@ -997,6 +998,7 @@
         "name": "y over window",
         "title": "over the window",
         "format": "sparkline",
+        "unit": "{unit}",
         "range": [
          "allowed lo",
          "allowed hi"
@@ -5267,7 +5269,7 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "$slice | goals | show name, y over window, allowed lo, allowed hi | as table"
+      "model": "$slice | goals | show name, y over window, allowed lo, allowed hi, unit | as table"
      },
      "draw": {
       "columns": [
@@ -5281,6 +5283,7 @@
         "name": "y over window",
         "title": "over the window",
         "format": "sparkline",
+        "unit": "{unit}",
         "range": [
          "allowed lo",
          "allowed hi"
