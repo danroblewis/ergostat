@@ -417,7 +417,7 @@ function candidatesOf(first: Map<string, Result>, base: string | undefined, word
 /** An answer's shape in buckets (what the forms read, never its values): the cache's key with the page and band. */
 function bucketsOf(facts: PanelFacts[]): string {
   const b = (n: number) => (n <= 0 ? 0 : Math.ceil(Math.log2(n + 1)));
-  return facts.map((f) => [f.id, b(f.rows), f.columns, b(f.series), f.lanes, b(f.tiles), f.empty ? 1 : 0, f.silent ? 1 : 0,
+  return facts.map((f) => [f.id, b(f.rows), f.columns, b(f.series), f.lanes, b(f.tiles), f.empty ? 1 : 0, f.silent ? 1 : 0, f.head ? 1 : 0,
     f.emits.map((e) => e.dim).join("+"), f.accepts.map((a) => a.dim).join("+")].join(":")).sort().join("|");
 }
 
@@ -482,7 +482,7 @@ const sameScoring = (r: unknown, m: ScoringMode) => ((r as { scoring?: string } 
 /** This session's searched layouts, by page × band × the answers' buckets. */
 const SEARCHED = new Map<string, Layout>();
 
-export function SolvedDashboard({ panels, variables, scope, read: read0, every, refreshKey, tools, lead, base: base0, purpose, memo }: {
+export function SolvedDashboard({ panels, variables, scope, read: read0, every, refreshKey, tools, lead, base: base0, purpose, memo, top = 1 }: {
   panels: PanelDef[]; variables?: Variables | null; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
   /** the page's scope: its named narrowing steps its panels' queries continue */
   scope?: ScopeSteps | null;
@@ -497,6 +497,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   /** the key its layout is remembered by on the server (none: its address's): a dashboard drawn within another page
    *  (a part's detail in the side panel, the Query page's answer) has its own */
   memo?: string;
+  /** the heading level that heads it: 1 on a page, 2 in the side panel (the page beside it has the h1) */
+  top?: number;
 }) {
   const { pathname } = useLocation();
   // (\$slice: the page's address, as the page binds it for its own panels: EditableDashboard's `bound`)
@@ -591,8 +593,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const { panels: P, cands: C, answers: A } = parted;
     const groups = new Map<string, PanelDef>(P.filter(isRow).map((r) => [String(r.id), r]));
     const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
-    const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d))),
-      ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate"))];
+    const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d), "given", top)),
+      ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate", top))];
     const fold = Math.min(window.innerHeight, 900) - 120;
     // (the scoring mode, registry.ts: "weighted" by default; "currency" and "validated" for experiments, kept apart in the cache)
     const scoring = scoringSetting();

@@ -91,7 +91,9 @@ function viewOf(text: string | null, kind: string, entity: string): string | und
 }
 
 export function factsOf(def: Def, yaml: number, result: Result | undefined, group: { id: string | null; repeated: boolean; folded: boolean },
-  origin: "given" | "candidate" = "given"): PanelFacts {
+  origin: "given" | "candidate" = "given",
+  /** the heading level that heads the page the panel is on: 1 on a page, 2 in the side panel (its page has the h1) */
+  top = 1): PanelFacts {
   const kind = def.panel;
   const text = modelText(def.query);
   const entity = text ? entityOf(text) : "";
@@ -166,8 +168,9 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     empty: (!Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !countOf((result as { nodes?: unknown }).nodes) && !countOf((result as { events?: unknown }).events) && kind !== "document")
       || (!silent && told.info === 0),
     info: told.info, ...(told.said ? { infoSaid: told.said } : {}), ...(told.prose ? { prose: true } : {}),
-    // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
-    head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind),
+    // (the page's head: a document with crumbs or the page's top heading, or the page's query bar, pinned first, full
+    // width, never folded)
+    head: (kind === "document" && (!!draw.crumbs || draw.heading === top)) || ["page-query"].includes(kind),
     ...((def as { solverLead?: unknown }).solverLead ? { lead: true } : {}), splits, emits, accepts, importance, why, sig: (text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`) + (typeof draw.part === "number" ? ` #part ${draw.part}` : ""),
     ...queriesOf(def.query), ...elementsOf(kind, result),
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
@@ -285,7 +288,11 @@ export function informationOf(def: Def, kind: string, result: Result | undefined
     // (fields every one of which is blank: "root –, who acts –, how –" says nothing; a page's head never judged so)
     if (f === "fields" && rows.length && !draw.crumbs && draw.heading !== 1) {
       const named = (Array.isArray(draw.columns) ? draw.columns : []).map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c))).filter(Boolean);
-      const shown = named.length ? named : cols.filter((c) => c !== "id");
+      // (its heading shows fields too: `name:` a column, `kind:` words with {column}s in them, as a part's head
+      // "Valve, {rung}" over its name)
+      const headed = [typeof draw.name === "string" ? draw.name : "",
+        ...[...String(draw.kind ?? "").matchAll(/\{([^}]+)\}/g)].map((m) => m[1])].filter(Boolean);
+      const shown = [...(named.length ? named : cols.filter((c) => c !== "id")), ...headed];
       if (shown.length && rows.every((r) => shown.every((c: string) => blank(r[c])))) return { info: 0, said: "every field it shows is blank", prose: false };
       return none;
     }

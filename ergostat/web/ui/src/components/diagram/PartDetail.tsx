@@ -339,7 +339,7 @@ export function PartDashboard({ page, slice, lead }: { page: PartPage; slice: st
   }), [def, slice]);
   return (
     <div className={`part-page${def.density === "compact" ? " dash-compact" : ""}`} data-part-page={page}>
-      <SolvedDashboard key={JSON.stringify(panels.map((d) => [d.id, d.panel, (d as { query?: unknown }).query]))} panels={panels} variables={def.variables} lead={lead} memo={`part:${page}`} />
+      <SolvedDashboard key={JSON.stringify(panels.map((d) => [d.id, d.panel, (d as { query?: unknown }).query]))} panels={panels} variables={def.variables} lead={lead} memo={`part:${page}`} top={2} />
     </div>
   );
 }
