@@ -1087,9 +1087,10 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         hold = ">=" if (fit[1] < 0 if fit and abs(fit[1]) > 1e-9 else lp["sign"] < 0) else "<="
         if owned:                                   # (fitted on the error: more made the more it is short)
             hold = ">=" if fit[1] > 0 else "<="
-        if inner and fit and abs(fit[1]) > 1e-9:    # (what it hands on, by its effect on what it senses: dyninfer's
-            eff = float((lp.get("orient") or {}).get(f"field:{outer_field}", -1))    # orient; a higher setpoint drains)
-            hold = ">=" if fit[1] * eff < 0 else "<="
+        if inner and outer_pts:                     # (what it hands on, by its effect on what it senses, dyninfer's
+            eff = float((lp.get("orient") or {}).get(f"field:{outer_field}", -1))    # orient (a higher setpoint drains):
+            moves = [q[2] * eff for q in outer_pts if q[0] <= rec.cut and q[2]]      # it holds the level down when its
+            hold = "<=" if moves and statistics.median(moves) < 0 else ">="          # moves mostly drain it, else up
         tol = max(1.0, round(abs(sp) * 0.1, 3))
         g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
              "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions",

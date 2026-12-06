@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 
 KIND = "setpoint"
+OPS = {"<=": "≤", ">=": "≥", "==": "=", "<": "<", ">": ">"}
 
 
 def assumed_goals(spec) -> list:
@@ -51,7 +52,7 @@ def entries(p, spec, now: float) -> list[dict]:
         ctl = who[0] if who else "its controller"
         st = spec.stocks.get(g.of.name) if g.of.kind == "stock" else None
         unit = (st.unit if st is not None else "") or ""
-        said = f"{g.hold.op} {_value(g.hold.value)}"
+        said = f"{OPS.get(g.hold.op, g.hold.op)} {_value(g.hold.value)}"
         out.append({"id": f"{KIND}/{g.name}", "kind": KIND, "time": _since(p, g, now), "class": f"{KIND}:{g.name}",
                     "link": f"/goals/{g.name}", "verbs": ["approve", "done"], "why": "", "unit": unit,
                     "type": "question", "subject": f"goal.{g.name}",
