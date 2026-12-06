@@ -1,0 +1,31 @@
+{
+  "id": "m8.redundancy",
+  "status": "proposed",
+  "module": "M8",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "Looks spent on a panel that answers only what other shown panels already answer bring nothing new.",
+  "proposal": "docs/solver/proposals/m8-contribution.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Amar, Eagan & Stasko 2005",
+      "Nemhauser, Wolsey & Fisher 1978",
+      "Saket, Endert & Demiralp 2019",
+      "components.md §5",
+      "ARCHITECTURE §4.3 M8",
+      "Sweller 1994 (redundancy effect)"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m8-contribution",
+      "on": "2026-12-06",
+      "why": "M8's proposal: computed and explained, never voting until its gate passes and the owner decides"
+    }
+  ]
+}

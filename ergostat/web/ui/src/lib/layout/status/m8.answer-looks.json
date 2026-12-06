@@ -1,0 +1,40 @@
+{
+  "id": "m8.answer-looks",
+  "status": "proposed",
+  "module": "M8",
+  "currency": "F",
+  "level": "page",
+  "placeholder": false,
+  "says": "Reaching an answer in the form that gives it takes the looks that form needs for that kind of question (flat until the fitted table ships).",
+  "proposal": "docs/solver/proposals/m8-contribution.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Amar, Eagan & Stasko 2005",
+      "Nemhauser, Wolsey & Fisher 1978",
+      "Saket, Endert & Demiralp 2019",
+      "components.md §5",
+      "ARCHITECTURE §4.3 M8"
+    ]
+  },
+  "gate": {
+    "component": "looks by form and question (time ratios as a proxy for fixations)",
+    "metric": "rmse of log ratio, Cars -> Movies",
+    "model": 0.0915,
+    "baseline": 0.1822,
+    "spearman": 0.854,
+    "passed": true,
+    "unit": "form x question cell",
+    "at": "2026-12-06",
+    "not_tested": "seconds to fixations (a declared conversion; no eye data with questions)"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m8-contribution",
+      "on": "2026-12-06",
+      "why": "M8's proposal: computed and explained, never voting until its gate passes and the owner decides; flat (F0 for every form) until the fitted ratios ship"
+    }
+  ]
+}

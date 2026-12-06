@@ -60,6 +60,10 @@ export interface PanelFacts extends AnswerFacts {
   why: string;
   /** its query's text as given (two panels of one text show the same thing unless narrowed differently) */
   sig: string;
+  /** every model query it asks (a stat of several groups asks one each): what it is about, read by M8 */
+  queries?: string[];
+  /** the model's elements a drawing draws (its nodes' ids, sorted): what a diagram or a part of one is about (M8) */
+  elements?: string[];
   /** what the YAML wrote for its size, read as a preference (12ths) */
   prefer?: number;
   /** the vocabulary's description of it and its answer's shape (table, stat, time chart, spans: lib/vocabulary) */

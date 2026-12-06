@@ -1,0 +1,30 @@
+{
+  "id": "m8.unfold",
+  "status": "proposed",
+  "module": "M8",
+  "currency": "A",
+  "level": "page",
+  "placeholder": false,
+  "says": "The part of a question's answer that only a folded panel gives costs an action (an unfold) to read.",
+  "proposal": "docs/solver/proposals/m8-contribution.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Amar, Eagan & Stasko 2005",
+      "Nemhauser, Wolsey & Fisher 1978",
+      "Saket, Endert & Demiralp 2019",
+      "components.md §5",
+      "ARCHITECTURE §4.3 M8"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m8-contribution",
+      "on": "2026-12-06",
+      "why": "M8's proposal: computed and explained, never voting until its gate passes and the owner decides"
+    }
+  ]
+}

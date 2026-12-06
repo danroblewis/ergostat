@@ -169,11 +169,31 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
     head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind),
     ...((def as { solverLead?: unknown }).solverLead ? { lead: true } : {}), splits, emits, accepts, importance, why, sig: (text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`) + (typeof draw.part === "number" ? ` #part ${draw.part}` : ""),
+    ...queriesOf(def.query), ...elementsOf(kind, result),
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
     // (one figure in parts: the panels of a titled row whose queries differ only in what they show)
     ...(group.id && text && /\|\s*show\s/.test(text) ? { family: `${group.id}|${splitPipes(text).map((x) => x.trim()).filter((x) => !/^show\b/.test(x)).join(" | ")}` } : {}),
     ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
   };
+}
+
+/** Every model query a panel asks: one, or a list's (a stat of several groups). */
+function queriesOf(q: unknown): { queries?: string[] } {
+  const one = modelText(q);
+  if (one) return { queries: [one.replace(/\s+/g, " ").trim()] };
+  if (!Array.isArray(q)) return {};
+  const all = q.map(modelText).filter((x): x is string => !!x).map((x) => x.replace(/\s+/g, " ").trim());
+  return all.length ? { queries: all } : {};
+}
+
+/** The elements a drawing draws: its nodes' ids (a list of nodes, or a table of columns with `id`), sorted. */
+function elementsOf(kind: string, result: unknown): { elements?: string[] } {
+  if (kind !== "diagram" && kind !== "graph") return {};
+  const ns = (result as { nodes?: unknown } | undefined)?.nodes;
+  const ids = Array.isArray(ns) ? ns.map((n) => (n && typeof n === "object" ? (n as { id?: unknown }).id : n))
+    : ns && typeof ns === "object" && Array.isArray((ns as { id?: unknown }).id) ? (ns as { id: unknown[] }).id : [];
+  const out = [...new Set(ids.filter((x) => x != null && x !== "").map(String))].sort();
+  return out.length ? { elements: out } : {};
 }
 
 /** How many a field of an answer holds: a list its length, a table of columns (a graph's nodes, column by column) its

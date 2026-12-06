@@ -1,0 +1,71 @@
+{
+  "id": "m8.coverage",
+  "status": "proposed",
+  "module": "M8",
+  "currency": "E",
+  "level": "page",
+  "placeholder": false,
+  "says": "Each of the page's questions is answered by what is shown, as well as its form lets a reader answer it; the share not answered is a wrong or missing answer.",
+  "proposal": "docs/solver/proposals/m8-contribution.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Amar, Eagan & Stasko 2005",
+      "Nemhauser, Wolsey & Fisher 1978",
+      "Saket, Endert & Demiralp 2019",
+      "components.md §5",
+      "ARCHITECTURE §4.3 M8"
+    ],
+    "dataset": "Saket, Endert & Demiralp 2019 (github.com/gtvalab/ChartsEffectiveness)",
+    "licence": "none stated",
+    "shippable": false,
+    "fitted": "2026-12-06, readers/m8-contribution/fit_eff.py (offline; the fitted table is not in the repository)",
+    "heldOut": {
+      "metric": "log-likelihood of a right answer by form and question, bits per answer",
+      "value": -0.6278,
+      "baseline": -0.6429,
+      "ceiling": -0.6281,
+      "baselineIs": "the question alone (form never matters)",
+      "ceilingIs": "5-fold CV within the scored dataset",
+      "transfer": {
+        "Saket 2019 (Cars)": {
+          "value": -0.5892,
+          "baseline": -0.6065,
+          "ceiling": -0.5879
+        }
+      }
+    }
+  },
+  "gate": {
+    "component": "quality by form and question (the effectiveness table)",
+    "metric": "bits per answer",
+    "n": 2549,
+    "model": -0.6278,
+    "baseline": -0.6429,
+    "ceiling": -0.6281,
+    "gain": 0.01512,
+    "gain_se": 0.00444,
+    "normalised": 1.02,
+    "passed": true,
+    "transfer": {
+      "Saket 2019 (Cars)": {
+        "n": 2670,
+        "gain": 0.01728,
+        "gain_se": 0.00383,
+        "passed": true
+      }
+    },
+    "unit": "answer",
+    "at": "2026-12-06",
+    "not_tested": "the coverage aggregation (max over shown panels, submodular) and the information overlap: no public data with several views answering one question; needs the owner's picks"
+  },
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "m8-contribution",
+      "on": "2026-12-06",
+      "why": "M8's proposal: computed and explained, never voting until its gate passes and the owner decides; the effectiveness table's component test passed offline (3.4 SE over the baseline, at the within-dataset ceiling), but it ships flat (the data has no licence) and the aggregation is untested: stays proposed"
+    }
+  ]
+}
