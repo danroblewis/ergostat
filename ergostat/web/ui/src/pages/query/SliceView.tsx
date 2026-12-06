@@ -171,7 +171,7 @@ export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: 
     if (out.trace) {
       out.trace = { ...out.trace, base: { query: text } };
       logTrace(out.trace, "/query");
-      explainingNow(`the page solver's layout of this query's ${keys.length} sections: ${Object.keys(out.trace.panels).length} drawn (score ${out.trace.total.toFixed(2)} ${out.trace.unit}); hover a note, or "Why this layout"`);
+      explainingNow(`the page solver's layout of this query's ${keys.length} sections: ${Object.keys(out.trace.panels).length} drawn; hover a note, or "Why this layout"`);
     }
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;

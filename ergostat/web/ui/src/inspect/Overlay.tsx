@@ -14,7 +14,7 @@
    13): ink and grey on a paper wash, hairlines, no colour. */
 
 import { useState } from "react";
-import type { Diff, ModelRow, PanelLine, SolveTrace } from "../lib/layout/trace";
+import type { Conflict, Diff, ModelRow, PanelLine, SolveTrace } from "../lib/layout/trace";
 
 export type Box = { id: string; top: number; left: number; width: number; height: number };
 
@@ -118,7 +118,7 @@ const GROUPS: [string, string, string[]][] = [
 ];
 /** A value's unit: a per-question term's value is summed over the page's questions, each × its weight. */
 const UNIT: Record<string, string> = { F: "fixations (Σ weight × q)", A: "actions (Σ weight × q)", E: "misses (Σ weight × p)", C: "comfort excess", hard: "violations", aspiration: "short of its limit" };
-const unitOf = (r: ModelRow) => (r.placeholder ? "demerits" : UNIT[r.currency] ?? r.currency);
+const unitOf = (r: ModelRow) => (r.placeholder ? "rule cost" : UNIT[r.currency] ?? r.currency);
 
 function Summary({ t, close, details }: { t: SolveTrace; close: () => void; details: () => void }) {
   const [shut, setShut] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
@@ -137,7 +137,7 @@ function Summary({ t, close, details }: { t: SolveTrace; close: () => void; deta
     <aside className="xo-summary" aria-label="The page's qualities, as the models see them">
       <div className="xo-summary-head"><b>Why this layout</b>
         <span><button type="button" onClick={details}>details</button> · <button type="button" onClick={() => setShut(true)}>fold</button> · <button type="button" onClick={close} title="Esc">hide</button></span></div>
-      <p>Score {t.total.toFixed(2)} {t.unit} ({t.mode}), lower is better. {Object.keys(t.panels).length} panels on the page,
+      <p>{Object.keys(t.panels).length} panels on the page,
         {" "}{t.candidates.filter((c) => c.decision !== "shown").length} left off or folded. Each box: why it is there, what it serves and costs.</p>
       <p><span className="xo-k">eyes</span> {e ? <span title={`M1 ${e.status["m1.glance"] ?? "?"}, M2 ${e.status["m2.ttff"] ?? "?"}: P(first fixation) ${(e.first[e.path[0]] ?? 0).toFixed(3)}; background ${e.background.toFixed(3)} of the first 3 s; path ${e.path.join(" → ")}`}>
         the first look most likely lands on {t.panels[e.path[0]]?.title ?? e.path[0]} ({inN(e.first[e.path[0]] ?? 0)}), then
@@ -151,6 +151,7 @@ function Summary({ t, close, details }: { t: SolveTrace; close: () => void; deta
         {" "}{by("A") / W < 0.3 ? "almost no click or scroll" : `about ${(by("A") / W).toFixed(1)} clicks or scrolls`} (the A terms),
         {" "}{one("m2.reach") != null ? `${inN(Math.min(1, one("m2.reach")! / W))} would not look at its answer in a glance (m2.reach)` : "no glance model for misses"}{by("C") > 0.05 ? `; some discomfort on the page (${by("C").toFixed(1)}, the C terms)` : ""}.
         {worst ? <> Worst at: <b>{worst.id}</b>, {worst.why || worst.says}.</> : null}</p>
+      <WhyNot t={t} />
       {GROUPS.map(([name, what, mods]) => {
         const rs = rows.filter((r) => mods.includes(r.module));
         return (
@@ -167,6 +168,21 @@ function Summary({ t, close, details }: { t: SolveTrace; close: () => void; deta
       <p className="xo-k">Status: placeholder, a rule of thumb; proposed, computed but not checked on data; component-validated, checked on data, not yet admitted; admitted, votes. Only voting terms choose the layout.</p>
     </aside>
   );
+}
+
+const conflictWords = (c: Conflict) => c.constraints.map((k) => `${k.says}${k.kind ? ` (${k.kind})` : ""}`).join("; and ");
+
+/** Why not: the constraint solver's minimal conflicting sets, when its trace has them; else the counterfactual costs of
+ *  today's solver (a sum of rule costs, not a reason in the constraint sense: said so). */
+function WhyNot({ t }: { t: SolveTrace }) {
+  const off = t.candidates.filter((c) => c.decision !== "shown");
+  if (t.conflicts?.length) return (
+    <section><h3>Why not <span className="xo-k">each a minimal set of constraints that cannot all hold</span></h3>
+      <ul>{t.conflicts.map((c, i) => <li key={i}>{c.panel ? `${t.panels[c.panel]?.title ?? off.find((x) => x.id === c.panel)?.title ?? c.panel} ` : ""}{c.what}: {conflictWords(c)}</li>)}</ul></section>);
+  if (!off.length) return null;
+  return (
+    <section><h3>Why not <span className="xo-k">today's solver weighs costs, it has no conflicting sets: what having each would cost</span></h3>
+      <ul>{off.slice(0, 8).map((c) => <li key={c.id}>{c.title}: {c.decision}, {c.because}</li>)}</ul></section>);
 }
 
 export function Overlay({ t, boxes, close, details }: { t: SolveTrace; boxes: Box[]; close: () => void; details: () => void }) {

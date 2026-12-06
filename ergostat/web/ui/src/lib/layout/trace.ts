@@ -89,6 +89,10 @@ export interface SolveTrace {
   panels: Record<string, PanelLine>;
   runnersUp: RunnerUp[];
   search: { evaluated: number; work: number; ms: number; winner: string; exact: string; ended: string; budget: number; traceMs: number };
+  /** WHY NOT, from a constraint solver (ergostat.solver.backend; invariant 14 as of 2026-12-06): for a panel, a form
+   *  or a placement that is not in the layout, a minimal set of constraints that together make it unsatisfiable (an
+   *  unsat core). A backend that has them fills this; the explain overlay shows them before any score difference. */
+  conflicts?: Conflict[];
   /** the chosen layout scored again by the probe: true when it scores as chosen (the counterfactuals are on its scale) */
   rescored: boolean;
   /** filled by the page: its base query, and the page as its YAML lays it out (the hand/solve switch's other side) */
@@ -100,6 +104,16 @@ export interface SolveTrace {
   models?: ModelRow[];
   /** what the eye models say of this layout (M1 attention, M2 gaze chain), when they are in */
   eyes?: Eyes | null;
+}
+
+/** One "why not": what could not be (a panel on the page, at a place, in a form), and the constraints that together
+ *  forbid it, each in its own words; minimal: drop any one and it becomes possible. */
+export interface Conflict {
+  /** the panel it is about (an id), or none for the page as a whole */
+  panel?: string;
+  /** what was asked: "on the page", "first", "at 6/12", "drawn whole" ... */
+  what: string;
+  constraints: { id: string; says: string; kind?: "hard" | "preference" | "fact" }[];
 }
 
 export interface ModelRow { id: string; module: string; currency: string; status: string; placeholder: boolean; votes: boolean; value: number; inJ: number; panels: string[]; why: string; says: string; error?: string }
@@ -374,7 +388,7 @@ export function noteOf(l: PanelLine, f?: PanelFacts): string[] {
 /** The trace as grouped console output, for devtools. */
 export function logTrace(t: SolveTrace, where = ""): void {
   if (typeof console === "undefined" || !console.groupCollapsed) return;
-  const u = t.unit === "demerits" ? "demerits" : "fix-eq";
+  const u = t.unit === "demerits" ? "rule cost" : "fixation-equivalents";
   console.groupCollapsed(`ergostat layout ${where}: ${t.total.toFixed(2)} ${u} (lower is better), ${Object.keys(t.panels).length} panels; window.__ergostatLayout.trace`);
   console.log(`search: ${t.search.winner}, ended ${t.search.ended}, exact ${t.search.exact}, ${t.search.evaluated} layouts, work ${t.search.work}/${t.search.budget}, ${Math.round(t.search.ms)} ms; trace ${t.search.traceMs} ms${t.rescored ? "" : " (the probe did not rescore the chosen layout exactly: values approximate)"}`);
   console.table(t.terms.filter((x) => x.value || x.contribution).map((x) => ({ term: x.id, words: x.words, value: +x.value.toFixed(3), weight: x.weight, contribution: +x.contribution.toFixed(3), votes: x.votes, said: x.said.join("; ") })));

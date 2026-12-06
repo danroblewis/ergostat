@@ -674,7 +674,7 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
       } else t.drawn = { from: "solved", differs: [] };
       window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { trace: t });
       logTrace(t, pageKey);
-      explainingNow(`the page solver's layout of ${Object.keys(t.panels).length} panels (score ${t.total.toFixed(2)} ${t.unit}); hover a note, or "Why this layout"`);
+      explainingNow(`the page solver's layout of ${Object.keys(t.panels).length} panels; hover a note, or "Why this layout"`);
       setTrace(t);
     });
     return () => { live = false; };

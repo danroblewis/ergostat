@@ -96,7 +96,7 @@ function Drawer({ trace: t, close }: { trace: SolveTrace; close: () => void }) {
     <aside className="explain-drawer" aria-label="Why this layout">
       <button type="button" className="explain-close" onClick={close} aria-label="Close">×</button>
       <h2>Why this layout</h2>
-      <p>Score {t.total.toFixed(2)} {t.unit}, lower is better ({t.mode} scoring). {t.search.ended === "quick"
+      <p>Today's solver weighs rule costs ({t.mode} scoring; a constraint solver is replacing it): {t.total.toFixed(2)}, lower is better. {t.search.ended === "quick"
         ? "The layout last searched here, laid out again for these answers." : `Searched: ${t.search.winner} won, ${t.search.ended}.`} {t.search.evaluated} layouts
         scored, work {t.search.work} of {t.search.budget || "the quick budget"}, {Math.round(t.search.ms)} ms; this explanation {t.search.traceMs} ms.</p>
       {t.base?.query && <p>The page's query: <code>{t.base.query}</code>{t.base.purpose ? `, for "${t.base.purpose}"` : ""}.</p>}
