@@ -414,6 +414,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const seen = new Map<string, Scored | null>();
   // (the YAML's own gestures that set a name other panels read, which the solver does not choose: fixed, so each
   // writer stays before its readers, read in order)
+  let relaxed = false;                                   // (no legal candidate at all: the soft rules let go, said in the log)
   const fixedAll: Link[] = (page.fixed || []).map((f) => ({ dim: `yaml:${f.names.join(",")}`, names: f.names, writer: f.writer, gesture: "click",
     readers: f.readers, reach: "page", steps: {} }));
   const withFixed = (ls: Link[]): Link[] => [...ls, ...fixedAll.flatMap((l) => {
@@ -431,6 +432,12 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     const order = units.flat();
     // (a page never says nothing when its query has something to say: the hard rule behind the first pass's adds)
     if (anyCandidate && !shown.panels.some((p) => !p.head && !p.silent)) return null;
+    // (a panel narrowed by a name the YAML's gesture sets is never on the page without that gesture's panel: it would
+    // wait for a choice no one can make)
+    if (!relaxed) for (const f of fixedAll) {
+      const w = shown.panels.some((p) => p.id === f.writer);
+      if (!w && !byId.get(f.writer)?.folded && f.readers.some((r) => shown.panels.some((p) => p.id === r))) return null;
+    }
     if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
     if (!hierarchyOk(links) || !legal(order, withFixed(links), heads)) return null;
     evaluated++;
@@ -722,6 +729,13 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     if (!aDone) { const r = a.next(); if (r.done) aDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "anytime" }; ended = "good enough"; break; } }
     if (!xDone && x) { const r = x.next(); if (r.done) xDone = true; else if (r.value?.satisfied) { good = { s: r.value, by: "exact" }; ended = "good enough"; break; } }
     if (rows.work >= budget) { ended = "budget"; break; }
+  }
+  if (!good && !best) {
+    relaxed = true;
+    seen.clear();
+    log.push("no candidate kept every rule: a YAML filter's readers drawn without their writer");
+    setPresence({ folded: new Set(), dropped: new Set(), added: new Set() });
+    score([], firstOrder(shown, withFixed([])), "anytime");
   }
   const b = (good ?? best) as unknown as { s: Scored; by: "anytime" | "exact" };
   const layout: Layout = {
