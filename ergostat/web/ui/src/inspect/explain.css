@@ -34,3 +34,6 @@
 .explain-drawer .explain-close { float: right; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; }
 /* (room for the notes above each panel: explain mode moves the page down a little, never its order or sizes) */
 .explain-host .panel-grid { padding-top: 14px; }
+.explain-layer .explain-handle, .explain-layer .explain-drawer { pointer-events: auto; }
+.explain-drawer .muted { color: var(--muted); }
+.explain-drawer code { font-family: var(--mono); font-size: 11px; }

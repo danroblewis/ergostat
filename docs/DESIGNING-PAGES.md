@@ -1025,6 +1025,16 @@ What it shows:
   group per panel with each counterfactual's terms, the panels not on the page and why, the runner-up layouts. The
   whole trace is `window.__ergostatLayout.trace`.
 
+- **The page-level explanation**: the "Why this layout" button at the window's bottom right (or `?explain=drawer`):
+  the score by term with what each counted, every panel's worth and the terms that placed it, the panels not on the
+  page and why (nothing to draw, folded, not added: with what having it would cost), the runner-up layouts and how
+  they differ, the page as its YAML lays it out (the layout switch's `hand` side, scored by the same terms), and the
+  page's questions with what answers them.
+- **Screenshots**: `scripts/layout_explain_shots.py URL OUT --drawer` (light and dark, and the trace). The judging
+  work (`scripts/page_judge`): `gen.py --explain` shoots each solved variant a second time with the notes on, and the
+  judging page offers "why the left was laid out so" only after the pair is picked; its server refuses an explained
+  shot before then, so the notes never bias a pick.
+
 How to read the numbers: each is a counterfactual, the score of the best nearby layout without the panel (or with it a
 place later, or at another width) less the chosen one's, broken down by term. A search solver's path is not a reason;
 this is. "Where it was last time" (stability) is left out of every counterfactual: it says where a panel is, not why

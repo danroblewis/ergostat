@@ -5,7 +5,7 @@
    chips, no colour. */
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
-import type { SolveTrace } from "../lib/layout/trace";
+import type { Diff, SolveTrace } from "../lib/layout/trace";
 import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
@@ -13,6 +13,8 @@ type Box = { id: string; top: number; left: number; width: number; height: numbe
 export function LayoutExplain({ trace, root }: { trace: SolveTrace; root: RefObject<HTMLElement | null> }) {
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [tick, setTick] = useState(0);
+  // (`?explain=drawer` opens the page-level explanation at once: for screenshots)
+  const [open, setOpen] = useState(() => { try { return new URLSearchParams(location.search).get("explain") === "drawer"; } catch { return false; } });
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -49,6 +51,49 @@ export function LayoutExplain({ trace, root }: { trace: SolveTrace; root: RefObj
           </div>
         );
       })}
+      {open ? <Drawer trace={trace} close={() => setOpen(false)} />
+        : <button type="button" className="explain-handle" onClick={() => setOpen(true)}>Why this layout</button>}
     </div>
+  );
+}
+
+const n = (x: number) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(2);
+const terms = (d: Diff, k = 3) => d.terms.slice(0, k).map((t) => `${t.words} ${n(t.delta)}`).join(", ");
+
+/** The page-level explanation: the score by term, every panel's value, what was left off and why, the runner-ups. */
+function Drawer({ trace: t, close }: { trace: SolveTrace; close: () => void }) {
+  const shown = Object.values(t.panels).sort((a, b) => a.rank - b.rank);
+  const off = t.candidates.filter((c) => c.decision !== "shown");
+  return (
+    <aside className="explain-drawer" aria-label="Why this layout">
+      <button type="button" className="explain-close" onClick={close} aria-label="Close">×</button>
+      <h2>Why this layout</h2>
+      <p>Score {t.total.toFixed(2)} {t.unit}, lower is better ({t.mode} scoring). {t.search.ended === "quick"
+        ? "The layout last searched here, laid out again for these answers." : `Searched: ${t.search.winner} won, ${t.search.ended}.`} {t.search.evaluated} layouts
+        scored, work {t.search.work} of {t.search.budget || "the quick budget"}, {Math.round(t.search.ms)} ms; this explanation {t.search.traceMs} ms.</p>
+      {t.base?.query && <p>The page's query: <code>{t.base.query}</code>{t.base.purpose ? `, for "${t.base.purpose}"` : ""}.</p>}
+      {t.drawn && t.drawn.differs.length > 0 && <p>Drawn as remembered here; explained as laid out now. They differ: {t.drawn.differs.join("; ")}.</p>}
+      <h2>The score by term</h2>
+      <table><thead><tr><th>term</th><th className="num">value</th><th className="num">×</th><th className="num">part</th></tr></thead>
+        <tbody>{t.terms.filter((x) => x.value || x.contribution).map((x) => (
+          <tr key={x.id} title={[x.says, ...x.said].join("\n")}><td>{x.words}{x.votes ? "" : " (proposed, not voting)"}{x.said.length ? <div className="muted">{x.said.join("; ")}</div> : null}</td>
+            <td className="num">{x.value.toFixed(2)}</td><td className="num">{x.weight}</td><td className="num">{x.contribution.toFixed(2)}</td></tr>))}</tbody></table>
+      <h2>Each panel: what it is worth</h2>
+      <p>The page without it (folded or off, the rest laid out again nearby), less this page. Under 0.25: low value.</p>
+      <table><thead><tr><th>#</th><th>panel</th><th className="num">worth</th><th>placed by</th></tr></thead>
+        <tbody>{shown.map((l) => (
+          <tr key={l.id} title={l.note.join("\n")}><td>{l.rank}</td><td>{l.title}{l.low ? <div><i>low value: {l.keptBy}</i></div> : null}</td>
+            <td className="num">{l.value == null ? "required" : n(l.value)}</td><td>{l.placedBy.join(", ") || "—"}</td></tr>))}</tbody></table>
+      {off.length > 0 && <><h2>Not on the page</h2>
+        <table><tbody>{off.map((c) => (
+          <tr key={c.id}><td>{c.title}<div className="muted">{c.origin === "candidate" ? "from the page's query" : "from the YAML"}{c.question ? `; ${c.question}` : ""}</div></td>
+            <td>{c.decision}: {c.because}</td></tr>))}</tbody></table></>}
+      {t.runnersUp.length > 0 && <><h2>The runner-ups</h2>
+        <ul>{t.runnersUp.map((r) => <li key={r.rank}>#{r.rank}, {n(r.diff.delta)} worse: {r.differs.join("; ")} ({terms(r.diff) || "no one term"})</li>)}</ul></>}
+      {t.hand && <><h2>As the YAML lays it out</h2>
+        <p>The hand layout (the layout switch's other side) scores {t.hand.total.toFixed(2)}, {n(t.hand.diff.delta)} against this one: {terms(t.hand.diff, 4) || "the same"}.</p></>}
+      <h2>Questions</h2>
+      <ul>{t.questions.map((q) => <li key={q.id}>{q.words || q.id} (weight {q.weight}): {q.answering.length ? `answered by ${q.answering.join(", ")}` : q.folded.length ? "only in the folded row" : "not on the page"}</li>)}</ul>
+    </aside>
   );
 }

@@ -81,7 +81,9 @@ def test_every_panel_on_the_page_says_why_and_its_value(got):
                 assert line["note"][0].startswith("required")
             else:
                 assert line["low"] == (line["value"] < c["low"])
-                assert line["note"][0].startswith("low value") == line["low"]
+                # (a low-value panel is marked, unless a hard rule requires it: the head, what the page is for)
+                head = line["note"][0]
+                assert head.startswith(("low value", "required")) if line["low"] else head.startswith("worth")
                 assert line["low"] is False or line["keptBy"]
 
 

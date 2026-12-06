@@ -89,9 +89,23 @@
       ms: Math.round(performance.now() - shownAt), pair_id: pair.pair_id, session };
     const r = await fetch("api/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
-    if (j.ok) { last.push(j.pick); mine++; $("why").value = ""; say(`kept: ${choice === "same" ? "same / can't tell" : choice}`); }
+    if (j.ok) { last.push(j.pick); mine++; $("why").value = ""; say(`kept: ${choice === "same" ? "same / can't tell" : choice}`); explainAfter(body); }
     else say("not kept: " + (j.error || r.status));
     await next();
+  }
+
+  // (after a pick, never before: the solver's explain view of the pair just picked, when it was shot (gen.py --explain))
+  function explainAfter(b) {
+    const links = [["left", b.left], ["right", b.right]].filter(([, v]) => v !== "hand").map(([side, v]) => {
+      const a = document.createElement("a");
+      a.href = "#"; a.textContent = `why the ${side} was laid out so`;
+      a.onclick = (e) => { e.preventDefault(); zoom(`shots/${encodeURIComponent(b.page)}/${encodeURIComponent(v)}.explain`); };
+      return a;
+    });
+    if (!links.length) return;
+    const s = $("said");
+    s.append(" · the pair just picked: ");
+    links.forEach((a, i) => { if (i) s.append(", "); s.append(a); });
   }
 
   async function undo() {

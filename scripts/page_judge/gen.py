@@ -20,6 +20,10 @@ then a copy of an example run from WT (its own ERGOSTAT_HOME and VictoriaMetrics
     python3 serve.py --root DIR --port 18650           # the judging page
     python3 fit.py --root DIR                            # after picks: the report and DIR/proposed-weights.json
 
+With --explain each solved variant is shot a second time with the solver's explain view on (V.explain.png: why each
+panel is there, docs/DESIGNING-PAGES.md); the judging page shows it only after the pair is picked (serve.py refuses
+it before), so it never biases a pick.
+
 pages.json: [{"id": "aws-overview", "base": "http://127.0.0.1:18640", "path": "/", "kind": "dash"}, ...]
 (kind: dash, a dashboard laid out by SolvedDashboard; query, the Query page's slice view.)
 """
@@ -127,7 +131,11 @@ def init_js(mode: str, weights: dict | None) -> str:
     return js
 
 
-def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int, cap: int = 10) -> dict:
+def explained(url: str) -> str:
+    return url + ("&" if "?" in url else "?") + "explain=1"
+
+
+def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int, cap: int = 10, explain: bool = False) -> dict:
     pid = spec["id"]
     d = out / "pages" / pid
     (d / "shots").mkdir(parents=True, exist_ok=True)
@@ -177,6 +185,17 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
             ctx.close()
             continue
         ctx.close()
+        if explain:
+            # (the same weights, the explain view on: its margin notes, for after the pick)
+            ctx, pg, _ = open_page(browser, explained(url), init_js("solve", vecs[rep]))
+            try:
+                settle(pg, True)
+                pg.wait_for_selector(".explain-note", timeout=120000)
+                shoot(pg, d / "shots" / f"{vid}.explain.png")
+            except Exception as e:   # noqa: BLE001
+                print(f"  {pid} {vid} explained: {e}", file=sys.stderr)
+            finally:
+                ctx.close()
         variants.append({"id": vid, "page": pid, "kind": "solved", "weights": vecs[rep], "vector": rep, "from": names,
                          "node_values": solved[rep]["values"], "values": got["values"], "said": got["said"], "total": got["total"],
                          "sig": got["sig"], "matches_node": got["sig"] == sig, "height": h, "errors": errs[:3]})
@@ -207,6 +226,7 @@ def main() -> None:
     ap.add_argument("--only", default=None, help="page ids, comma-separated")
     ap.add_argument("--cap", type=int, default=10, help="at most this many solved layouts a page (the most different)")
     ap.add_argument("--redo", action="store_true", help="solve again a page whose variants.json is there")
+    ap.add_argument("--explain", action="store_true", help="also shoot each solved variant with the explain view on (shown after its pick)")
     a = ap.parse_args()
     specs = json.loads(Path(a.pages).read_text())
     if a.only:
@@ -220,7 +240,7 @@ def main() -> None:
                 continue
             t = time.time()
             try:
-                m = run_page(browser, s, out, Path(a.runner), a.mixes, a.seed, a.cap)
+                m = run_page(browser, s, out, Path(a.runner), a.mixes, a.seed, a.cap, a.explain)
                 print(f"{s['id']}: {len(m['variants'])} variants ({m['distinct_in_node']} distinct of {m['vectors_tried']} vectors) in {time.time() - t:.0f} s", flush=True)
             except Exception as e:   # noqa: BLE001
                 print(f"{s['id']}: failed: {e}", flush=True)

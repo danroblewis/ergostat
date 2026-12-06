@@ -304,7 +304,10 @@ export function noteOf(l: PanelLine, f?: PanelFacts): string[] {
   const cost = l.without?.terms.filter((t) => t.delta < 0).slice(0, 2).map((t) => `${t.words} ${Math.abs(t.delta).toFixed(1)}`).join(", ") ?? "";
   let head: string, worth: string;
   if (l.value == null) { head = `required: ${l.keptBy ?? "a hard rule"}`; worth = `no legal page without it: ${l.keptBy ?? "a hard rule"}`; }
-  else if (l.low) {
+  else if (l.low && f && (f.head || f.lead)) {
+    head = `required: ${f.head ? "the page's head" : "what the page is for"} (a hard rule; ${sign(l.value)} as a score)`;
+    worth = `${sign(l.value)} over the page without it, but on the page by a hard rule: ${l.keptBy}`;
+  } else if (l.low) {
     head = `low value (${sign(l.value)}): not a reason to comment on it`;
     worth = `${l.value < 0 ? `the page would score ${Math.abs(l.value).toFixed(1)} better without it${sibs}` : `${sign(l.value)} over the page without it${sibs}`}; here because ${l.keptBy}`;
   } else {

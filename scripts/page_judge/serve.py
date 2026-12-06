@@ -30,6 +30,14 @@ LOCK = threading.Lock()
 STATE: dict = {}
 
 
+def picked() -> list[dict]:
+    """Every pick record (undone ones too: a pick seen once has been made)."""
+    try:
+        return [json.loads(x) for x in STATE["picks"].read_text().splitlines() if x.strip().startswith("{") and '"left"' in x]
+    except (OSError, ValueError):
+        return []
+
+
 def refit() -> None:
     """The model the next pair is chosen by: refitted when the picks change."""
     # (pages added while it runs, as the variants are made, are taken in)
@@ -77,7 +85,12 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if path.startswith("/shots/"):
             parts = path.split("/")
-            if len(parts) == 4 and parts[2] in STATE["pool"] and all(c.isalnum() or c in "-_" for c in parts[3]):
+            name = parts[3][: -len(".explain")] if len(parts) == 4 and parts[3].endswith(".explain") else None
+            # (a variant's explained shot only after a pick of a pair it was in: the explain view says which layout the
+            # solver prefers and why, and must never bias a pick)
+            if name is not None and not any(p.get("page") == parts[2] and name in (p.get("left"), p.get("right")) for p in picked()):
+                return self._send(403, b"the explained shot is shown only after its pair is picked", "text/plain")
+            if len(parts) == 4 and parts[2] in STATE["pool"] and all(c.isalnum() or c in "-_." for c in parts[3]) and ".." not in parts[3]:
                 f = STATE["root"] / "pages" / parts[2] / "shots" / f"{parts[3]}.png"
                 if f.exists():
                     return self._send(200, f.read_bytes(), "image/png", cache=True)
