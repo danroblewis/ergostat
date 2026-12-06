@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.4";
+const LAYOUT_VERSION = "solver-v2.5";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -571,7 +571,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   }
   const read = [...new Set(shown.links.flatMap((l) => l.names))];
   // (for the experiment and the critic: the page exactly as drawn, so check --layout can score it)
-  window.__ergostatLayout = { ...(window.__ergostatLayout || {}), drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" };
+  window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" });
   const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
   return (
     <div ref={box}>{probing}<DashboardScope variables={vars} read={read}>
