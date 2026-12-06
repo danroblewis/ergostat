@@ -154,7 +154,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     // (a panel of several queries is probed by its first alone: never judged empty from it)
     empty: !Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !(result as { nodes?: unknown[] }).nodes?.length && !(result as { events?: unknown[] }).events?.length && kind !== "document",
     // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
-    head: (kind === "document" && !!draw.crumbs) || ["page-query"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
+    head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
     ...(VOCAB_KINDS.has(kind) ? vocabOf(kind as Kind, def, result) : {}),
   };
@@ -204,7 +204,7 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
 function importanceOf(def: Def, kind: string, cols: string[], rows: number, entity: string, folded: boolean): { importance: number; why: string } {
   const draw = def.draw || {};
   let x: [number, string];
-  if (kind === "document" && draw.crumbs) x = [3, "the page's head"];
+  if (kind === "document" && (draw.crumbs || draw.heading === 1)) x = [3, "the page's head"];
   else if (kind === "decisions") x = [3, "decisions"];
   else if (kind === "document" && def.quiet && /\|\s*say\s/.test(modelText(def.query) || "")) x = [2.6, "says something is off, when it speaks"];
   else if (kind === "stat") x = [2.2, "numbers at a glance"];

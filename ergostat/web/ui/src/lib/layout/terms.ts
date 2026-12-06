@@ -186,13 +186,16 @@ export const coverage: ReaderTerm = {
     const views = new Set(ctx.all.map((p) => p.view).filter((x): x is string => !!x));
     let v = 0;
     const said: string[] = [];
+    // (a question answered as well as the page's query can: by the most important panel that answers it; a lesser one
+    // answers it in proportion, a folded one at half)
     for (const q of [...views].sort()) {
-      const shown = Object.keys(d.placed).some((id) => ctx.byId.get(id)!.view === q && !ctx.byId.get(id)!.empty);
-      const folded = d.folded.some((id) => ctx.byId.get(id)!.view === q);
-      if (shown) continue;
-      const x = folded ? 0.5 : 1;
-      v += x;
-      said.push(`${q} (a question inferred from the page's query): ${folded ? "only in the folded row" : "no panel answers it"}`);
+      const of = (ids: string[]) => Math.max(0, ...ids.map((id) => ctx.byId.get(id)!).filter((p) => p.view === q && !p.empty).map((p) => p.importance));
+      const best = of(ctx.all.map((p) => p.id));
+      if (!best) continue;
+      const got = Math.max(of(Object.keys(d.placed)) / best, 0.5 * of(d.folded) / best);
+      if (got >= 1 - 1e-9) continue;
+      v += 1 - got;
+      said.push(`${q} (a question inferred from the page's query): ${got === 0 ? "no panel answers it" : got <= 0.5 + 1e-9 ? "only in the folded row" : "answered by a lesser panel"}`);
     }
     return { value: v, said };
   },
