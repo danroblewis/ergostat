@@ -1,0 +1,345 @@
+{
+ "scenario": "Assistant tends a documentation team's page queue: edits, flags and publishes pages.",
+ "items": [
+  {
+   "id": "page/1",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Getting started guide",
+    "by": "ines",
+    "section": "basics",
+    "state_note": "stale"
+   }
+  },
+  {
+   "id": "page/2",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "API authentication overview",
+    "by": "jo",
+    "section": "api",
+    "state_note": "draft"
+   }
+  },
+  {
+   "id": "page/3",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "API authentication troubleshooting",
+    "by": "jo",
+    "section": "api",
+    "state_note": "draft"
+   }
+  },
+  {
+   "id": "page/4",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Release notes 4.2",
+    "by": "kai",
+    "section": "releases",
+    "state_note": "ready"
+   }
+  },
+  {
+   "id": "page/5",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Release notes 4.1",
+    "by": "kai",
+    "section": "releases",
+    "state_note": "published"
+   }
+  },
+  {
+   "id": "page/6",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Billing FAQ",
+    "by": "lena",
+    "section": "billing",
+    "state_note": "stale"
+   }
+  },
+  {
+   "id": "page/7",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Glossary of terms",
+    "by": "ines",
+    "section": "basics",
+    "state_note": "ok"
+   }
+  },
+  {
+   "id": "page/8",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Webhook setup walkthrough",
+    "by": "mo",
+    "section": "api",
+    "state_note": "broken screenshots"
+   }
+  },
+  {
+   "id": "page/9",
+   "kind": "page",
+   "state": "new",
+   "fields": {
+    "title": "Migration guide from v1",
+    "by": "jo",
+    "section": "api",
+    "state_note": "incomplete"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "page/1",
+    "page/7",
+    "page/4"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The getting started guide still shows the old signup screen. Flagging it for a screenshot refresh.",
+     "refs": [
+      "page/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "flag",
+      "item": "page/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Glossary is fine, only two terms missing and they are minor.",
+     "refs": [
+      "page/7"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Release notes for 4.2 are ready. Publishing them now.",
+     "refs": [
+      "page/4"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "publish",
+      "item": "page/4"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "I linked back to the previous release's notes while I was there.",
+     "refs": [
+      "page/5"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "page/2",
+    "page/3",
+    "page/9"
+   ],
+   "operator": "Ask Jo about the auth pages, and do not forget the release one from Kai.",
+   "operator_refs": [
+    "page/2",
+    "page/3",
+    "page/4"
+   ],
+   "steps": [
+    {
+     "kind": "note",
+     "text": "The two auth pages overlap a lot. Overview should say what, troubleshooting should say what goes wrong. Check for duplicated token examples.",
+     "refs": [
+      "page/2",
+      "page/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Overview reads well. Needs a link to the troubleshooting page, adding that.",
+     "refs": [
+      "page/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "edit",
+      "item": "page/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The troubleshooting one copies the token example from the overview word for word. Trimming it to a link.",
+     "refs": [
+      "page/3",
+      "page/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "edit",
+      "item": "page/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Jo's v1 migration guide has the headings but nothing under half of them. Not ready for review.",
+     "refs": [
+      "page/9"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "page/6",
+    "page/8"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Billing FAQ still quotes last year's prices. Marking it stale and notifying Lena.",
+     "refs": [
+      "page/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "flag",
+      "item": "page/6"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The webhook walkthrough has three broken screenshots. Mo uploaded new ones last week but they were never linked.",
+     "refs": [
+      "page/8"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Relinking them now.",
+     "refs": [
+      "page/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "edit",
+      "item": "page/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Nothing here about releases.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "page/9",
+    "page/1",
+    "page/4"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Migration guide: filling in the missing sections would take a day, so it goes to Jo as a request, not an edit.",
+     "refs": [
+      "page/9"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "assign",
+      "item": "page/9"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The new signup screenshots arrived. Updating the first page in the basics section.",
+     "refs": [
+      "page/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "edit",
+      "item": "page/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Checked that the 4.2 notes are live and the changelog index lists them.",
+     "refs": [
+      "page/4"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Everything the operator asked about is done except the Jo conversation.",
+     "refs": [],
+     "unsure": [
+      "page/2",
+      "page/3"
+     ]
+    }
+   ]
+  },
+  {
+   "queue": [
+    "page/2",
+    "page/6"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Jo confirmed the authentication pages can go out together next week.",
+     "refs": [
+      "page/2",
+      "page/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Billing FAQ still waiting on Lena's pricing table.",
+     "refs": [
+      "page/6"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Round summary: published one release page, refreshed two guides, flagged the billing page, assigned the migration work.",
+     "refs": [
+      "page/4",
+      "page/1",
+      "page/8",
+      "page/6",
+      "page/9"
+     ],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

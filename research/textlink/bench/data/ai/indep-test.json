@@ -1,0 +1,270 @@
+{
+"spent": 0.01546,
+"model": "haiku",
+"links": {
+"indep-c4-2/messages/0": [
+"page/1"
+],
+"indep-c4-5/messages/0": [
+"page/7"
+],
+"indep-c4-6/messages/0": [
+"page/4"
+],
+"indep-c4-9/messages/0": [
+"page/4",
+"page/5"
+],
+"indep-c4-11/thinking/0": [
+"page/2",
+"page/3"
+],
+"indep-c4-12/messages/0": [
+"page/2",
+"page/3"
+],
+"indep-c4-15/messages/0": [
+"page/3",
+"page/2"
+],
+"indep-c4-18/messages/0": [
+"page/9"
+],
+"indep-c4-20/messages/0": [
+"page/6"
+],
+"indep-c4-23/messages/0": [
+"page/8"
+],
+"indep-c4-24/messages/0": [
+"page/8"
+],
+"indep-c4-27/messages/0": [
+"page/8"
+],
+"indep-c4-29/messages/0": [
+"page/9"
+],
+"indep-c4-32/messages/0": [
+"page/1"
+],
+"indep-c4-35/messages/0": [
+"page/4"
+],
+"indep-c4-36/messages/0": [
+"ergostat.message/c4m2"
+],
+"indep-c4-38/messages/0": [
+"ergostat.message/c4m2",
+"page/2",
+"page/3"
+],
+"indep-c4-39/messages/0": [
+"page/6"
+],
+"indep-c4-40/messages/0": [
+"page/4",
+"page/1",
+"page/8",
+"page/6",
+"page/9"
+],
+"indep-c5-2/messages/0": [
+"alert/3",
+"alert/4"
+],
+"indep-c5-3/messages/0": [
+"alert/3"
+],
+"indep-c5-6/messages/0": [
+"alert/4"
+],
+"indep-c5-9/messages/0": [
+"alert/1"
+],
+"indep-c5-13/thinking/0": [
+"alert/8",
+"alert/1",
+"alert/7"
+],
+"indep-c5-14/messages/0": [
+"alert/8",
+"alert/1"
+],
+"indep-c5-17/messages/0": [
+"alert/7"
+],
+"indep-c5-18/messages/0": [
+"alert/1"
+],
+"indep-c5-22/messages/0": [
+"alert/2",
+"ergostat.message/c5m2"
+],
+"indep-c5-25/messages/0": [
+"alert/5",
+"ergostat.message/c5m2"
+],
+"indep-c5-28/messages/0": [
+"alert/6"
+],
+"indep-c5-29/messages/0": [
+"alert/6"
+],
+"indep-c5-33/messages/0": [
+"alert/9"
+],
+"indep-c5-34/messages/0": [
+"alert/9"
+],
+"indep-c5-37/messages/0": [
+"alert/10"
+],
+"indep-c5-40/messages/0": [
+"alert/3",
+"alert/4"
+],
+"indep-c5-44/messages/0": [
+"alert/8"
+],
+"indep-c5-47/messages/0": [
+"alert/9"
+],
+"indep-c5-48/messages/0": [
+"alert/3",
+"alert/4",
+"alert/8",
+"alert/1",
+"alert/2",
+"alert/6",
+"alert/5",
+"alert/10"
+],
+"indep-c5-49/messages/0": [],
+"indep-c6-2/messages/0": [
+"job/1",
+"job/2"
+],
+"indep-c6-3/messages/0": [
+"job/2"
+],
+"indep-c6-6/messages/0": [
+"job/4"
+],
+"indep-c6-7/messages/0": [
+"job/10",
+"job/4"
+],
+"indep-c6-9/thinking/0": [
+"job/7",
+"job/3"
+],
+"indep-c6-10/messages/0": [
+"job/7"
+],
+"indep-c6-13/messages/0": [
+"job/3",
+"job/7"
+],
+"indep-c6-16/messages/0": [
+"job/9"
+],
+"indep-c6-20/messages/0": [
+"job/6",
+"ergostat.message/c6m2"
+],
+"indep-c6-21/messages/0": [
+"job/6"
+],
+"indep-c6-24/messages/0": [
+"job/5",
+"job/6"
+],
+"indep-c6-27/messages/0": [
+"job/3",
+"ergostat.message/c6m2"
+],
+"indep-c6-31/messages/0": [
+"job/8"
+],
+"indep-c6-34/messages/0": [
+"job/4",
+"job/10"
+],
+"indep-c6-35/messages/0": [
+"job/10"
+],
+"indep-c6-38/messages/0": [],
+"indep-c6-40/messages/0": [
+"job/6",
+"job/5"
+],
+"indep-c6-43/messages/0": [
+"job/9"
+],
+"indep-c6-44/messages/0": [
+"job/3",
+"ergostat.message/c6m2"
+],
+"indep-c6-45/messages/0": [
+"job/1",
+"job/2",
+"job/7",
+"job/6",
+"job/5",
+"job/8",
+"job/3"
+],
+"indep-c4-10/messages/0": [
+[
+"page/2",
+145,
+217
+],
+[
+"page/3",
+145,
+217
+],
+[
+"page/4",
+145,
+217
+],
+[
+"page/5",
+145,
+217
+]
+],
+"indep-c5-12/messages/0": [
+[
+"alert/2",
+145,
+198
+]
+],
+"indep-c6-8/messages/0": [
+[
+"job/6",
+145,
+228
+],
+[
+"job/3",
+145,
+228
+]
+]
+},
+"done": [
+"indep-c4",
+"indep-c5",
+"indep-c6"
+],
+"owners_done": [
+"indep-c4",
+"indep-c5",
+"indep-c6"
+]
+}

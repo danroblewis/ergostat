@@ -1,0 +1,433 @@
+{
+ "scenario": "Web shop backend: a cart total that is off by one cent, traced through rounding helpers into the order total.",
+ "items": [
+  {
+   "id": "file/src/cart/totals.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/cart/totals.py"
+   }
+  },
+  {
+   "id": "file/src/cart/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/cart/utils.py"
+   }
+  },
+  {
+   "id": "file/src/orders/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/orders/utils.py"
+   }
+  },
+  {
+   "id": "file/src/payments/gateway.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/payments/gateway.py"
+   }
+  },
+  {
+   "id": "file/tests/test_totals.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tests/test_totals.py"
+   }
+  },
+  {
+   "id": "file/tests/test_orders.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tests/test_orders.py"
+   }
+  },
+  {
+   "id": "test/test_rounding_half_up",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_rounding_half_up",
+    "file": "tests/test_totals.py"
+   }
+  },
+  {
+   "id": "test/test_totals_with_discount",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_totals_with_discount",
+    "file": "tests/test_totals.py"
+   }
+  },
+  {
+   "id": "test/test_order_total_matches_cart",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_order_total_matches_cart",
+    "file": "tests/test_orders.py"
+   }
+  },
+  {
+   "id": "todo/1",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Reproduce the one-cent difference"
+   }
+  },
+  {
+   "id": "todo/2",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Fix rounding in cart totals"
+   }
+  },
+  {
+   "id": "todo/3",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Check the order total uses the same rounding"
+   }
+  },
+  {
+   "id": "issue/42",
+   "kind": "issue",
+   "state": "open",
+   "fields": {
+    "title": "Cart total is one cent off for discounted carts"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "issue/42"
+   ],
+   "operator": "Customers are complaining about this one, please take a look at the cart total thing.",
+   "operator_refs": [
+    "issue/42"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "I'll start with the issue. Discounted carts show a total one cent higher than the sum of the lines, so the first thing is to see how the cart computes its total.",
+     "refs": [
+      "issue/42"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Let me look at how the totals are computed.",
+     "refs": [
+      "file/src/cart/totals.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/cart/totals.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The discount is applied per line and each line is rounded separately, then the lines are summed. That would drift by a cent when several lines round up.",
+     "refs": [
+      "file/src/cart/totals.py"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll write down the plan before touching anything.",
+     "refs": [
+      "todo/1",
+      "todo/2",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Next I'll check the tests that already cover this, to see if any of them pin the current behaviour.",
+     "refs": [
+      "file/tests/test_totals.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/tests/test_totals.py"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/42",
+    "file/src/cart/totals.py"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The existing discount test only uses one line, which is why nobody caught this.",
+     "refs": [
+      "test/test_totals_with_discount"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll add a failing case with three lines at 33% off so the rounding drift shows up.",
+     "refs": [
+      "test/test_totals_with_discount",
+      "test/test_rounding_half_up"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/tests/test_totals.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Running it to confirm it fails for the right reason.",
+     "refs": [
+      "test/test_rounding_half_up"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_rounding_half_up"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It fails: expected 29.97, got 29.98. That reproduces the report.",
+     "refs": [
+      "test/test_rounding_half_up",
+      "issue/42"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    },
+    {
+     "kind": "note",
+     "text": "Reproduced.",
+     "refs": [
+      "todo/1"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/42",
+    "file/src/cart/totals.py"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Now I'll fix the rounding. Instead of rounding each line, I'll sum the unrounded line amounts and round once at the end, half up.",
+     "refs": [
+      "file/src/cart/totals.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/src/cart/totals.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "That helper in the same package also rounds, though. Let me check it isn't doing a second rounding on top.",
+     "refs": [
+      "file/src/cart/utils.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/cart/utils.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It is: it calls round() on already-rounded values, which uses banker's rounding. I'll leave it alone for now since the totals module no longer calls it for this path.",
+     "refs": [
+      "file/src/cart/utils.py",
+      "file/src/cart/totals.py"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Running the totals tests again.",
+     "refs": [
+      "file/tests/test_totals.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_totals_with_discount"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Both pass now.",
+     "refs": [
+      "test/test_rounding_half_up",
+      "test/test_totals_with_discount"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/2"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/42"
+   ],
+   "operator": "Does the checkout flow also use that rounding helper in the payments code?",
+   "operator_refs": [
+    "file/src/payments/gateway.py"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "There's a second place that could disagree. The order total is built when the cart is checked out, so it needs to match.",
+     "refs": [
+      "file/tests/test_orders.py",
+      "todo/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "There are two utils.py files, src/cart and src/orders. The one that matters here is the orders one.",
+     "refs": [
+      "file/src/cart/utils.py",
+      "file/src/orders/utils.py"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Reading it now.",
+     "refs": [
+      "file/src/orders/utils.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/orders/utils.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It recomputes the line totals with its own rounding instead of calling the cart. That is the real source of the mismatch for orders.",
+     "refs": [
+      "file/src/orders/utils.py",
+      "test/test_order_total_matches_cart"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll make it use the cart's total function.",
+     "refs": [
+      "file/src/orders/utils.py",
+      "file/src/cart/totals.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/src/orders/utils.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Running the order test.",
+     "refs": [
+      "test/test_order_total_matches_cart"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_order_total_matches_cart"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/42"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The gateway only receives the final amount in cents, so it doesn't do any rounding of its own. Nothing to change there.",
+     "refs": [
+      "file/src/payments/gateway.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/payments/gateway.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Order matches cart now. Marking the last todo done.",
+     "refs": [
+      "test/test_order_total_matches_cart",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Summary: the one-cent drift came from rounding each discounted line before summing. The cart now sums first and rounds once, and the order module calls the cart's total instead of its own. The new three-line test covers it.",
+     "refs": [
+      "file/src/cart/totals.py",
+      "file/src/orders/utils.py",
+      "test/test_rounding_half_up",
+      "issue/42"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I left the banker's rounding in the cart helper untouched; it may deserve its own issue.",
+     "refs": [
+      "file/src/cart/utils.py"
+     ],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

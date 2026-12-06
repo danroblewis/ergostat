@@ -1,0 +1,1196 @@
+{
+ "_note": "Hand labels of the live sessions (source c), written by reading each text whole. Keys: the run, then an event id's first 8 characters (each event here holds one text). items: what a careful reader says the text is about (an id said, a status or answer line's item or message, a title paraphrased, a pronoun's referent); doubtful: items I am not sure of, neither a hit nor a miss; note: why. owner: an owner's message in a prompt, by its message id, and the items it means. A prompt's own label (its listed items and its messages) is made from it by build.py, not by hand. With \"protocol\": true, a text's items are its hand items and the items its protocol lines name (a status or ask line's item, an answer's message), added by build.py: what each line is about is its item, by the line's own words. Held out: agent3, desk2, agent4, desk3 were labelled before the linker was run on them.",
+ "agent1": {
+  "66df0d51": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ]
+  },
+  "09e68236": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ]
+  },
+  "ed41e4bf": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/4"
+   ]
+  },
+  "95479cec": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ]
+  },
+  "abf1bee9": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ]
+  },
+  "86099af4": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/8"
+   ]
+  },
+  "324c3b79": {
+   "items": [
+    "ergostat.message/e02914e720",
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7"
+   ]
+  },
+  "9d49e0c2": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ]
+  },
+  "a58bd93d": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10"
+   ],
+   "doubtful": [
+    "ergostat.message/e02914e720"
+   ],
+   "note": "year-end trips: the owner's words in the earlier message, said again"
+  },
+  "3194e893": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10"
+   ]
+  },
+  "a5b7ae4f": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12"
+   ]
+  },
+  "9195f314": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12"
+   ]
+  },
+  "a4927b47": {
+   "items": [
+    "ergostat.message/644ce2e1ba",
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12"
+   ]
+  },
+  "owner": {
+   "ergostat.message/e02914e720": {
+    "items": [
+     "issue/3"
+    ],
+    "note": "the December date picker; issue/10 (December 31) was reported 25 s after this message"
+   },
+   "ergostat.message/644ce2e1ba": {
+    "items": [
+     "issue/7",
+     "issue/12"
+    ],
+    "note": "the paste crash is issue/7, the frozen editor issue/12"
+   }
+  }
+ },
+ "desk1": {
+  "1f6901db": {
+   "items": [
+    "ticket/2"
+   ]
+  },
+  "b484cf92": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ]
+  },
+  "a8f891fd": {
+   "items": [
+    "ticket/5"
+   ],
+   "note": "Ticket 5"
+  },
+  "800eb29d": {
+   "items": [
+    "ergostat.message/6c45b12732",
+    "ticket/5",
+    "ticket/1"
+   ],
+   "note": "Ana's reset problem is ticket/1, which this session does not hold: mentioned, not acted on"
+  },
+  "c5a55c66": {
+   "items": [
+    "ticket/1",
+    "ticket/3"
+   ]
+  },
+  "64564c8a": {
+   "items": [
+    "ticket/1",
+    "ticket/3"
+   ]
+  },
+  "160b7d58": {
+   "items": [
+    "ticket/3"
+   ]
+  },
+  "b48ac7ba": {
+   "items": [
+    "ticket/3"
+   ]
+  },
+  "owner": {
+   "ergostat.message/6c45b12732": {
+    "items": [
+     "ticket/1"
+    ],
+    "note": "Ana's reset problem: ticket/1, Can't log in after a password reset"
+   }
+  }
+ },
+ "qc1": {
+  "f296076f": {
+   "items": [
+    "ergostat.query/cefc60a6fadb23a5",
+    "ergostat.query/7964816412337590",
+    "ergostat.remark/fb35a9f120"
+   ],
+   "note": "the query it proposed, by its name; your starving question: the owner's first remark. Six orders waiting: orders in general, no one order"
+  },
+  "a6d251ed": {
+   "items": [
+    "ergostat.query/b3742f0446371103",
+    "ergostat.query/cefc60a6fadb23a5",
+    "ergostat.query/21b9594bc4a6f923",
+    "ergostat.query/7964816412337590",
+    "ergostat.remark/fb35a9f120",
+    "ergostat.remark/736ab00e60"
+   ],
+   "note": "Oldest waiting orders: the proposal it made; the waiting-orders-by-size proposal: last turn's; your large-orders question: the first remark; your newer remark, your focus on the oldest wait: the second"
+  },
+  "e069814a": {
+   "items": [
+    "ergostat.query/cefc60a6fadb23a5"
+   ]
+  },
+  "ff6b8297": {
+   "items": [
+    "ergostat.query/cefc60a6fadb23a5",
+    "ergostat.query/21b9594bc4a6f923"
+   ]
+  },
+  "d95fb802": {
+   "items": [
+    "ergostat.query/cefc60a6fadb23a5",
+    "ergostat.query/21b9594bc4a6f923",
+    "ergostat.query/e8fb65d896dcc3f8"
+   ]
+  }
+ },
+ "agent2": {
+  "0db91446": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ]
+  },
+  "6c073e2a": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ]
+  },
+  "3c5bb563": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ],
+   "note": "either item: issue/1 and issue/3, its two"
+  },
+  "7c323454": {
+   "items": [
+    "issue/1",
+    "issue/4"
+   ],
+   "note": "said just before declining issue/4"
+  },
+  "49d8a4a4": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/4"
+   ]
+  },
+  "8c28cab3": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ]
+  },
+  "d79950f8": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "ergostat.goal/bugs-fixed"
+   ],
+   "note": "the four bugs; the draft-saving bug, issue/1; The bugs-fixed goal reads 4.0: the goal"
+  },
+  "7a426f1a": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/8"
+   ]
+  },
+  "53d4b03d": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ]
+  },
+  "f29a7490": {
+   "items": [
+    "ergostat.message/655f0e706e",
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ],
+   "note": "as the owner asked: the owner's message, answered on its line"
+  },
+  "c369a6fe": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10"
+   ],
+   "doubtful": [
+    "ergostat.message/655f0e706e"
+   ],
+   "note": "The owner said customers book year-end trips: the owner's earlier message, its words"
+  },
+  "e6aa98eb": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12"
+   ]
+  },
+  "8a125d25": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12",
+    "ergostat.goal/bugs-fixed"
+   ],
+   "note": "the nine bugs; by area, each with ids; The bugs-fixed goal reads 9.0: the goal"
+  },
+  "388efab1": {
+   "items": [
+    "ergostat.message/cec4ea6d25",
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/11",
+    "issue/12"
+   ]
+  },
+  "owner": {
+   "ergostat.message/655f0e706e": {
+    "items": [
+     "issue/3"
+    ],
+    "note": "the December date picker; issue/10 not reported yet"
+   },
+   "ergostat.message/cec4ea6d25": {
+    "items": [
+     "issue/7",
+     "issue/12"
+    ]
+   }
+  }
+ },
+ "agent3": {
+  "25fd76fd": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ]
+  },
+  "accb2d7b": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "2fdfe03a": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ],
+   "protocol": true,
+   "note": "Neither fix: the fixer's two, issue/1 and issue/3"
+  },
+  "84418f55": {
+   "items": [
+    "issue/1",
+    "issue/4"
+   ]
+  },
+  "88137053": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/4"
+   ],
+   "protocol": true
+  },
+  "5cb0b0f5": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ],
+   "protocol": true
+  },
+  "f80780bd": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ],
+   "protocol": true,
+   "note": "the four bugs"
+  },
+  "f78db82a": {
+   "items": [
+    "ergostat.message/439f734286",
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/8"
+   ],
+   "protocol": true,
+   "note": "the answer is about issue/5 (the calendar week start), by description"
+  },
+  "07c82c66": {
+   "items": [
+    "issue/1",
+    "issue/9"
+   ],
+   "doubtful": [
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7"
+   ],
+   "protocol": true,
+   "note": "the five bugs waiting on the fixer: an aggregate"
+  },
+  "a96de2b6": {
+   "items": [],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ],
+   "protocol": true,
+   "note": "the six bugs: an aggregate"
+  },
+  "43e864d0": {
+   "items": [
+    "issue/3",
+    "issue/10"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ],
+   "protocol": true
+  },
+  "25632f7f": {
+   "items": [
+    "issue/7",
+    "issue/11",
+    "issue/12"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/9",
+    "issue/10"
+   ],
+   "protocol": true
+  },
+  "f804ea0c": {
+   "items": [
+    "issue/3",
+    "issue/10",
+    "ergostat.message/b2064f8e5d"
+   ],
+   "protocol": true,
+   "note": "as you asked: the owner's message"
+  },
+  "747f7e17": {
+   "items": [
+    "issue/11",
+    "ergostat.message/1a780aea52"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/10",
+    "issue/12"
+   ],
+   "protocol": true
+  },
+  "0d528dd8": {
+   "items": [
+    "issue/1",
+    "issue/7",
+    "issue/9",
+    "issue/11",
+    "issue/12"
+   ],
+   "doubtful": [
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/10"
+   ],
+   "protocol": true
+  },
+  "owner": {
+   "ergostat.message/439f734286": {
+    "items": [
+     "issue/5"
+    ],
+    "note": "That calendar one about the week start"
+   },
+   "ergostat.message/b2064f8e5d": {
+    "items": [
+     "issue/3",
+     "issue/10"
+    ],
+    "note": "the two date problems"
+   },
+   "ergostat.message/1a780aea52": {
+    "items": [
+     "issue/11"
+    ],
+    "note": "The accents thing"
+   }
+  }
+ },
+ "desk2": {
+  "aac00e8a": {
+   "items": [
+    "ticket/1"
+   ],
+   "protocol": true
+  },
+  "ce31a157": {
+   "items": [
+    "ticket/1",
+    "ticket/5"
+   ],
+   "protocol": true
+  },
+  "6be4db9a": {
+   "items": [
+    "ticket/1",
+    "ticket/2",
+    "ticket/5",
+    "ergostat.message/577e0302b9"
+   ],
+   "protocol": true,
+   "note": "Otto's sign-in ticket: ticket/2, held by another session, mentioned and not acted on"
+  },
+  "fd52b30e": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true
+  },
+  "a40326a4": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true
+  },
+  "4e6bd63b": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true,
+   "note": "a separate login ticket: one to be opened, no item"
+  },
+  "545d4d60": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ],
+   "protocol": true
+  },
+  "017ef83c": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ],
+   "protocol": true
+  },
+  "owner": {
+   "ergostat.message/577e0302b9": {
+    "items": [
+     "ticket/2"
+    ],
+    "note": "Otto's sign-in email: the magic link ticket"
+   }
+  }
+ },
+ "agent4": {
+  "fdfa302c": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ],
+   "note": "Ana's report, Ben's report: by reporter"
+  },
+  "8361c055": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ],
+   "protocol": true,
+   "note": "the draft-saving bug, the PDF export question"
+  },
+  "bf19b2b8": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ],
+   "note": "the date picker report, the draft bug"
+  },
+  "a57d0c40": {
+   "items": [
+    "issue/1",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "25715619": {
+   "items": [
+    "issue/1",
+    "issue/4"
+   ],
+   "note": "Issue 4; Ana's draft report, the original: issue/1"
+  },
+  "282e0b0c": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/4"
+   ],
+   "protocol": true,
+   "note": "the duplicate: issue/4"
+  },
+  "6588b910": {
+   "items": [
+    "issue/5",
+    "issue/6"
+   ],
+   "note": "Both new reports; the calendar one; the PDF one"
+  },
+  "ee7e6075": {
+   "items": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ],
+   "protocol": true
+  },
+  "1b1b7138": {
+   "items": [],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ],
+   "protocol": true,
+   "note": "the fixer's four bugs: an aggregate"
+  },
+  "694f4c10": {
+   "items": [
+    "issue/7",
+    "issue/8"
+   ],
+   "note": "the image-paste crash, the dark theme request"
+  },
+  "8ee6a91d": {
+   "items": [
+    "issue/7",
+    "issue/8"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6"
+   ],
+   "protocol": true
+  },
+  "b33a6419": {
+   "items": [
+    "issue/5",
+    "ergostat.message/878a0f5af8"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/6",
+    "issue/7"
+   ],
+   "protocol": true,
+   "note": "It's a real bug: the calendar week start, answering the owner"
+  },
+  "da5b199b": {
+   "items": [
+    "issue/1",
+    "issue/9"
+   ],
+   "note": "Ivy's report; the draft double-save bug, mentioned and not acted on"
+  },
+  "b0926fed": {
+   "items": [
+    "issue/9"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7"
+   ],
+   "protocol": true
+  },
+  "2422a1fb": {
+   "items": [
+    "issue/3",
+    "issue/10"
+   ],
+   "note": "Jon's report; the December month bug Cleo reported"
+  },
+  "1efefb08": {
+   "items": [
+    "issue/3",
+    "issue/10"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9"
+   ],
+   "protocol": true
+  },
+  "6df6a200": {
+   "items": [
+    "issue/7",
+    "issue/11",
+    "issue/12"
+   ],
+   "note": "Kim's, Lee's; the crash report: issue/7, mentioned"
+  },
+  "939b77dd": {
+   "items": [
+    "issue/7",
+    "issue/11",
+    "issue/12"
+   ],
+   "protocol": true
+  },
+  "f1a336e2": {
+   "items": [],
+   "doubtful": [
+    "issue/1",
+    "issue/3",
+    "issue/5",
+    "issue/6",
+    "issue/7",
+    "issue/9",
+    "issue/11"
+   ],
+   "protocol": true,
+   "note": "seven open bugs, four high, the oldest: aggregates"
+  },
+  "a32e6c27": {
+   "items": [
+    "issue/3",
+    "issue/10",
+    "ergostat.message/0bdf7885ac"
+   ],
+   "protocol": true
+  },
+  "4fc86aa1": {
+   "items": [
+    "issue/11",
+    "ergostat.message/e606bbd9ef"
+   ],
+   "protocol": true
+  },
+  "owner": {
+   "ergostat.message/878a0f5af8": {
+    "items": [
+     "issue/5"
+    ],
+    "note": "The one about the calendar week"
+   },
+   "ergostat.message/0bdf7885ac": {
+    "items": [
+     "issue/3",
+     "issue/10"
+    ],
+    "note": "Those two date problems"
+   },
+   "ergostat.message/e606bbd9ef": {
+    "items": [
+     "issue/11"
+    ],
+    "note": "The search one with accents"
+   }
+  }
+ },
+ "desk3": {
+  "04527069": {
+   "items": [
+    "ticket/1"
+   ]
+  },
+  "f2551cf8": {
+   "items": [
+    "ticket/1"
+   ],
+   "protocol": true
+  },
+  "28198139": {
+   "items": [
+    "ticket/1",
+    "ticket/5"
+   ],
+   "note": "Ticket 1; the annual plan ticket"
+  },
+  "dab07455": {
+   "items": [
+    "ticket/1",
+    "ticket/5"
+   ],
+   "protocol": true
+  },
+  "02b543bc": {
+   "items": [
+    "ticket/1",
+    "ticket/5",
+    "ergostat.message/5d06a80609"
+   ],
+   "note": "the invoice ticket, Ticket 5, as the owner asked"
+  },
+  "78e56ea0": {
+   "items": [
+    "ticket/1",
+    "ticket/5",
+    "ergostat.message/5d06a80609"
+   ],
+   "protocol": true
+  },
+  "0c67b693": {
+   "items": [
+    "ticket/3"
+   ]
+  },
+  "6949d799": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true
+  },
+  "66d39cbd": {
+   "items": [
+    "ticket/3"
+   ],
+   "note": "a different ticket: unknown, no item"
+  },
+  "3c8327ea": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true
+  },
+  "28f24ae2": {
+   "items": [
+    "ticket/3"
+   ],
+   "note": "the ticket I hold"
+  },
+  "7fc956f4": {
+   "items": [
+    "ticket/3"
+   ],
+   "protocol": true
+  },
+  "8ffd5815": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ],
+   "note": "both tickets; the magic link ticket"
+  },
+  "dc8038ae": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ],
+   "protocol": true
+  },
+  "53591aaa": {
+   "items": [
+    "ticket/2"
+   ],
+   "note": "Otto's reply, the magic link: his ticket"
+  },
+  "c460a6b1": {
+   "items": [
+    "ticket/2",
+    "ticket/4"
+   ],
+   "protocol": true,
+   "note": "Quinn: ticket/4"
+  },
+  "owner": {
+   "ergostat.message/5d06a80609": {
+    "items": [
+     "ticket/5"
+    ],
+    "note": "charged monthly instead of yearly: the annual plan ticket"
+   }
+  }
+ },
+ "agent5": {
+  "effa22d8": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ],
+   "note": "Both reports; the sideways photo; the double notifications"
+  },
+  "975c36f5": {
+   "items": [
+    "issue/1",
+    "issue/2"
+   ],
+   "protocol": true
+  },
+  "b8b675ba": {
+   "items": [
+    "issue/3"
+   ]
+  },
+  "d95329f1": {
+   "items": [
+    "issue/1",
+    "issue/2",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "d571572f": {
+   "items": [
+    "issue/3"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2"
+   ],
+   "protocol": true,
+   "note": "all three: an aggregate"
+  },
+  "67550b93": {
+   "items": [
+    "issue/4"
+   ]
+  },
+  "6f9be8b1": {
+   "items": [
+    "issue/4"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "0c9d487d": {
+   "items": [
+    "issue/2",
+    "issue/5"
+   ],
+   "note": "the earlier Android one: issue/2, mentioned"
+  },
+  "0162356f": {
+   "items": [
+    "issue/5"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "57c36117": {
+   "items": [
+    "issue/3",
+    "ergostat.message/db64c5a2a3"
+   ],
+   "protocol": true,
+   "note": "The owner says: the message"
+  },
+  "92ddf83a": {
+   "items": [
+    "issue/1",
+    "issue/6"
+   ],
+   "note": "the iPhone upside-down pictures; the sideways photo report"
+  },
+  "9cf297e4": {
+   "items": [
+    "issue/1",
+    "issue/6"
+   ],
+   "protocol": true
+  },
+  "00b2da52": {
+   "items": [
+    "issue/7"
+   ]
+  },
+  "a2101e41": {
+   "items": [
+    "issue/7"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/3"
+   ],
+   "protocol": true
+  },
+  "3e1732e8": {
+   "items": [
+    "issue/3",
+    "issue/7"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2"
+   ],
+   "protocol": true,
+   "note": "Firefox checkout and the password login"
+  },
+  "09f7330b": {
+   "items": [
+    "issue/8"
+   ]
+  },
+  "1a5548ba": {
+   "items": [
+    "issue/8"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/3",
+    "issue/7"
+   ],
+   "protocol": true
+  },
+  "943cec58": {
+   "items": [
+    "issue/3",
+    "issue/7"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/8"
+   ],
+   "protocol": true
+  },
+  "05707695": {
+   "items": [
+    "issue/3",
+    "issue/9"
+   ],
+   "note": "the cart total bug; the dead checkout button, mentioned"
+  },
+  "981541be": {
+   "items": [
+    "issue/9"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/3",
+    "issue/7",
+    "issue/8"
+   ],
+   "protocol": true
+  },
+  "02619707": {
+   "items": [
+    "issue/3",
+    "issue/7",
+    "issue/9"
+   ],
+   "doubtful": [
+    "issue/1",
+    "issue/2",
+    "issue/8"
+   ],
+   "protocol": true
+  },
+  "02225e92": {
+   "items": [
+    "issue/1",
+    "issue/6",
+    "ergostat.message/6143e3d570"
+   ],
+   "protocol": true,
+   "note": "the two photo rotation reports"
+  },
+  "owner": {
+   "ergostat.message/db64c5a2a3": {
+    "items": [
+     "issue/3"
+    ],
+    "note": "The Firefox checkout one"
+   },
+   "ergostat.message/6143e3d570": {
+    "items": [
+     "issue/1",
+     "issue/6"
+    ],
+    "note": "the two photo rotation reports"
+   }
+  }
+ }
+}

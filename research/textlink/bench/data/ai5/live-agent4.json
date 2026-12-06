@@ -1,0 +1,126 @@
+{
+"spent": 0.00631,
+"model": "haiku",
+"links": {
+"fdfa302cfdfc1bea49f6cfe289427d9c/messages/0": [
+"issue/1",
+"issue/2"
+],
+"8361c0552ee65660c0d649647a63312f/messages/0": [
+"issue/1",
+"issue/2"
+],
+"bf19b2b8c92d94a1c7e03ede5e7aa188/messages/0": [
+"issue/3",
+"issue/1"
+],
+"a57d0c4017eaadd8dd6ad7141935829b/messages/0": [
+"issue/3",
+"issue/1"
+],
+"25715619dec778f10d97d014f9e2f611/messages/0": [
+"issue/4",
+"issue/1"
+],
+"282e0b0cb3e4a4b24a8c18635ead6362/messages/0": [
+"issue/4",
+"issue/1",
+"issue/3"
+],
+"6588b9100c09c908d0d157ce8e6e53e1/messages/0": [
+"issue/5",
+"issue/6"
+],
+"ee7e6075cff0504d770f45bb13bc00c9/messages/0": [
+"issue/5",
+"issue/6",
+"issue/1",
+"issue/3"
+],
+"1b1b7138b6929667e45a44e3b85672f3/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6"
+],
+"694f4c10a2868e8a3a69a4af23d126e2/messages/0": [
+"issue/7",
+"issue/8"
+],
+"8ee6a91d3ac7c809e29c50493f4f9fb1/messages/0": [
+"issue/7",
+"issue/8",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6"
+],
+"b33a6419563658bd2167f63bbfefa9e9/messages/0": [
+"issue/5",
+"issue/1",
+"issue/3",
+"issue/6",
+"issue/7"
+],
+"da5b199bd1ff32a4edf4da3754abd671/messages/0": [
+"issue/9",
+"issue/1"
+],
+"b0926fedb9e4c8ebdac3441f99bd1805/messages/0": [
+"issue/9",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7"
+],
+"2422a1fbff9cd5f3893bcf570aca3386/messages/0": [
+"issue/10",
+"issue/3"
+],
+"1efefb08da603f9b4aa51af2ad18236a/messages/0": [
+"issue/10",
+"issue/3",
+"issue/1",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9"
+],
+"6df6a200a1d38853095a8ef716e3c335/messages/0": [
+"issue/11",
+"issue/12",
+"issue/7"
+],
+"939b77ddc9e8057791185c529a8761a8/messages/0": [
+"issue/11",
+"issue/12",
+"issue/7",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/9"
+],
+"f1a336e2d37a62fac405d72be355852b/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9",
+"issue/11"
+],
+"a32e6c273ee838686cffedeeb9ae1f11/messages/0": [
+"issue/3",
+"issue/10"
+],
+"4fc86aa1f74339c282efd89f1236f51d/messages/0": [
+"issue/11",
+"issue/1"
+]
+},
+"done": [
+"agent4:session/fixer-ai-63191770"
+]
+}

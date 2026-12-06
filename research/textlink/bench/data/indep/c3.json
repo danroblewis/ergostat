@@ -1,0 +1,401 @@
+{
+ "scenario": "Assistant reviews a queue of code changes across several repositories.",
+ "items": [
+  {
+   "id": "change/1",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Add retry to payment client",
+    "by": "wen",
+    "repo": "payments",
+    "topic": "retry"
+   }
+  },
+  {
+   "id": "change/2",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Refactor date parsing helpers",
+    "by": "xavi",
+    "repo": "core",
+    "topic": "dates"
+   }
+  },
+  {
+   "id": "change/3",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Fix date parsing for leap days",
+    "by": "yara",
+    "repo": "core",
+    "topic": "dates"
+   }
+  },
+  {
+   "id": "change/4",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Bump http library to 3.2",
+    "by": "zed",
+    "repo": "deps",
+    "topic": "upgrade"
+   }
+  },
+  {
+   "id": "change/5",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Remove deprecated v1 endpoints",
+    "by": "wen",
+    "repo": "api",
+    "topic": "cleanup"
+   }
+  },
+  {
+   "id": "change/6",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Add rate limiter middleware",
+    "by": "xavi",
+    "repo": "api",
+    "topic": "limits"
+   }
+  },
+  {
+   "id": "change/7",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Rename config keys for cache",
+    "by": "yara",
+    "repo": "core",
+    "topic": "config"
+   }
+  },
+  {
+   "id": "change/8",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Add unit tests for invoice totals",
+    "by": "zed",
+    "repo": "payments",
+    "topic": "tests"
+   }
+  },
+  {
+   "id": "change/9",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Update README install steps",
+    "by": "wen",
+    "repo": "docs",
+    "topic": "docs"
+   }
+  },
+  {
+   "id": "change/10",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Speed up startup by lazy loading plugins",
+    "by": "xavi",
+    "repo": "core",
+    "topic": "perf"
+   }
+  },
+  {
+   "id": "change/11",
+   "kind": "change",
+   "state": "new",
+   "fields": {
+    "title": "Log request ids in errors",
+    "by": "yara",
+    "repo": "api",
+    "topic": "logging"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "change/1",
+    "change/4",
+    "change/9"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Reviewing the payment retry first. It retries on every error, including 4xx, which would double-charge in a bad case.",
+     "refs": [
+      "change/1"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Requesting changes: retry only on timeouts and 5xx.",
+     "refs": [
+      "change/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "request_changes",
+      "item": "change/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The http bump looks mechanical. Tests pass, changelog shows no breaking changes.",
+     "refs": [
+      "change/4"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/4"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "README steps are fine, just one stale path. Approving with a comment.",
+     "refs": [
+      "change/9"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/9"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "change/2",
+    "change/3",
+    "change/7"
+   ],
+   "operator": "Is the date thing from Yara merged yet? Wen was asking about it.",
+   "operator_refs": [
+    "change/3"
+   ],
+   "steps": [
+    {
+     "kind": "note",
+     "text": "Both date changes touch parse_date in core. Merge order matters: the refactor will conflict with the leap day fix.",
+     "refs": [
+      "change/2",
+      "change/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Leap day fix is small and has a test. Approving this one first.",
+     "refs": [
+      "change/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The refactor should rebase onto it. Asking Xavi to do that.",
+     "refs": [
+      "change/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "request_changes",
+      "item": "change/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Config rename touches cache keys used in two other services. I would like a migration note before approving.",
+     "refs": [
+      "change/7"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "request_changes",
+      "item": "change/7"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "change/5",
+    "change/6",
+    "change/11"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Removing v1 endpoints: grep shows two internal callers still use them. Holding until those move.",
+     "refs": [
+      "change/5"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "request_changes",
+      "item": "change/5"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The limiter looks right but the default of 10 requests per second seems low for the batch client.",
+     "refs": [
+      "change/6"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Commenting rather than blocking, since it is configurable.",
+     "refs": [
+      "change/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "comment",
+      "item": "change/6"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Request id logging is a nice small change. Approved.",
+     "refs": [
+      "change/11"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/11"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Note the two earlier requests are still waiting on authors.",
+     "refs": [
+      "change/1",
+      "change/2"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "change/8",
+    "change/10"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Invoice total tests cover the rounding cases I was worried about. Approving.",
+     "refs": [
+      "change/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Lazy loading plugins is a good idea but it changes import order, and one plugin registers a hook at import.",
+     "refs": [
+      "change/10"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Asking for a test that proves the hook still registers.",
+     "refs": [
+      "change/10"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "request_changes",
+      "item": "change/10"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Nothing else needs review today.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "change/1",
+    "change/2",
+    "change/7"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Wen pushed the narrower retry. It now ignores 4xx. Approving.",
+     "refs": [
+      "change/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Xavi rebased the parsing refactor on the leap fix, and the tests are green.",
+     "refs": [
+      "change/2",
+      "change/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "approve",
+      "item": "change/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Still no migration note on the cache keys, so that one stays blocked.",
+     "refs": [
+      "change/7"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Round summary: five approved, four waiting on authors. Oldest waiting is the v1 removal.",
+     "refs": [
+      "change/5"
+     ],
+     "unsure": [
+      "change/7",
+      "change/10",
+      "change/6"
+     ]
+    }
+   ]
+  }
+ ]
+}

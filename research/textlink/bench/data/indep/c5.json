@@ -1,0 +1,386 @@
+{
+ "scenario": "Assistant carries the on-call rota, triaging a queue of alerts for the operator.",
+ "items": [
+  {
+   "id": "alert/1",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "High CPU on db-primary",
+    "by": "pager",
+    "service": "database",
+    "severity": "high"
+   }
+  },
+  {
+   "id": "alert/2",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Disk 85% full on logs-2",
+    "by": "pager",
+    "service": "logging",
+    "severity": "medium"
+   }
+  },
+  {
+   "id": "alert/3",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Checkout latency over 2s",
+    "by": "pager",
+    "service": "web",
+    "severity": "high"
+   }
+  },
+  {
+   "id": "alert/4",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Checkout error rate spike",
+    "by": "pager",
+    "service": "web",
+    "severity": "high"
+   }
+  },
+  {
+   "id": "alert/5",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Certificate expires in 7 days",
+    "by": "cron",
+    "service": "edge",
+    "severity": "low"
+   }
+  },
+  {
+   "id": "alert/6",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Queue depth growing on emails",
+    "by": "pager",
+    "service": "mailer",
+    "severity": "medium"
+   }
+  },
+  {
+   "id": "alert/7",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Replica lag on db-replica-2",
+    "by": "pager",
+    "service": "database",
+    "severity": "medium"
+   }
+  },
+  {
+   "id": "alert/8",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Failed backup job overnight",
+    "by": "cron",
+    "service": "database",
+    "severity": "high"
+   }
+  },
+  {
+   "id": "alert/9",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Synthetic login probe failing in eu",
+    "by": "probe",
+    "service": "auth",
+    "severity": "high"
+   }
+  },
+  {
+   "id": "alert/10",
+   "kind": "alert",
+   "state": "new",
+   "fields": {
+    "title": "Noisy test alert from staging",
+    "by": "probe",
+    "service": "staging",
+    "severity": "low"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "alert/3",
+    "alert/4",
+    "alert/1"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Two checkout alerts at once, latency and errors. They are probably one incident.",
+     "refs": [
+      "alert/3",
+      "alert/4"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Acknowledging the latency alert and opening an incident.",
+     "refs": [
+      "alert/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "ack",
+      "item": "alert/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The error spike has the same start time, so I am merging it into the incident, not paging separately.",
+     "refs": [
+      "alert/4",
+      "alert/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "merge",
+      "item": "alert/4"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Database CPU is high too, which fits. Acking it as related.",
+     "refs": [
+      "alert/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "ack",
+      "item": "alert/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "alert/7",
+    "alert/8",
+    "alert/1"
+   ],
+   "operator": "What was that disk thing? And is the cert one urgent?",
+   "operator_refs": [
+    "alert/2",
+    "alert/5"
+   ],
+   "steps": [
+    {
+     "kind": "note",
+     "text": "If the backup ran at the same time as the CPU burst, the backup is the likely cause and the replica lag a symptom.",
+     "refs": [
+      "alert/8",
+      "alert/1",
+      "alert/7"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "The overnight backup failed at 02:10 with a lock timeout. That lines up with the CPU burst.",
+     "refs": [
+      "alert/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "ack",
+      "item": "alert/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Replica lag is at 40 seconds and falling. Watching it, no action.",
+     "refs": [
+      "alert/7"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "CPU is back to normal now, resolving it.",
+     "refs": [
+      "alert/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "resolve",
+      "item": "alert/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "alert/2",
+    "alert/5",
+    "alert/6"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Answering you: the disk alert is logs-2 at 85 percent, rotating the oldest archives frees plenty.",
+     "refs": [
+      "alert/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "ack",
+      "item": "alert/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The certificate has a week left, so not urgent. Creating a reminder for Thursday.",
+     "refs": [
+      "alert/5"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "snooze",
+      "item": "alert/5"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Email queue is growing slowly, from the retry storm earlier. Checking the worker count.",
+     "refs": [
+      "alert/6"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Scaled mailer workers up by two.",
+     "refs": [
+      "alert/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "ack",
+      "item": "alert/6"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "alert/9",
+    "alert/10",
+    "alert/3"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The eu login probe is failing from one region only. That smells like an edge or DNS fault, not our service.",
+     "refs": [
+      "alert/9"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Escalating to the network on-call.",
+     "refs": [
+      "alert/9"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "escalate",
+      "item": "alert/9"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The staging one is the usual flaky test alert. Silencing it again.",
+     "refs": [
+      "alert/10"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "silence",
+      "item": "alert/10"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Checkout is back under a second, so resolving the incident.",
+     "refs": [
+      "alert/3",
+      "alert/4"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "resolve",
+      "item": "alert/3"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "alert/8",
+    "alert/9"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Re-ran the backup manually and it finished cleanly.",
+     "refs": [
+      "alert/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "resolve",
+      "item": "alert/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Network on-call says a peering change caused the eu probe failures. It has been reverted.",
+     "refs": [
+      "alert/9"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Handoff summary: checkout incident resolved, backup and CPU resolved, disk and mailer acked, cert snoozed, one staging alert silenced.",
+     "refs": [
+      "alert/3",
+      "alert/4",
+      "alert/8",
+      "alert/1",
+      "alert/2",
+      "alert/6",
+      "alert/5",
+      "alert/10"
+     ],
+     "unsure": [
+      "alert/7"
+     ]
+    },
+    {
+     "kind": "text",
+     "text": "Quiet night otherwise.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

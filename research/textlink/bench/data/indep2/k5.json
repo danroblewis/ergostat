@@ -1,0 +1,434 @@
+{
+ "scenario": "Game server: players sometimes get duplicate loot drops after a reconnect; a race in the session handler.",
+ "items": [
+  {
+   "id": "file/server/session.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/session.go"
+   }
+  },
+  {
+   "id": "file/server/loot.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/loot.go"
+   }
+  },
+  {
+   "id": "file/server/util.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/util.go"
+   }
+  },
+  {
+   "id": "file/server/net/util.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/net/util.go"
+   }
+  },
+  {
+   "id": "file/server/session_test.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/session_test.go"
+   }
+  },
+  {
+   "id": "file/server/loot_test.go",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "server/loot_test.go"
+   }
+  },
+  {
+   "id": "file/config/drops.yaml",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "config/drops.yaml"
+   }
+  },
+  {
+   "id": "test/TestReconnectNoDuplicateDrop",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "TestReconnectNoDuplicateDrop",
+    "file": "server/session_test.go"
+   }
+  },
+  {
+   "id": "test/TestLootRollDeterministic",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "TestLootRollDeterministic",
+    "file": "server/loot_test.go"
+   }
+  },
+  {
+   "id": "test/TestSessionExpiry",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "TestSessionExpiry",
+    "file": "server/session_test.go"
+   }
+  },
+  {
+   "id": "todo/1",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Write a test that reconnects mid-drop"
+   }
+  },
+  {
+   "id": "todo/2",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Make the drop claim idempotent"
+   }
+  },
+  {
+   "id": "todo/3",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Run tests with the race detector"
+   }
+  },
+  {
+   "id": "issue/129",
+   "kind": "issue",
+   "state": "open",
+   "fields": {
+    "title": "Duplicate loot after reconnect"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "issue/129"
+   ],
+   "operator": "Players are reporting it mostly on the mobile network, where drops come in bursts.",
+   "operator_refs": [],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Duplicate loot after a reconnect sounds like a claim that isn't idempotent. Let me read where the server hands out drops.",
+     "refs": [
+      "issue/129",
+      "file/server/loot.go"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/server/loot.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "A drop is granted by GrantDrop, which appends to the player's inventory and then marks the drop claimed, in that order, with no lock between them.",
+     "refs": [
+      "file/server/loot.go"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "And the session handler?",
+     "refs": [
+      "file/server/session.go"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/server/session.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "On reconnect it replays any unacknowledged messages, including the grant. So the same grant can run twice, once from the old connection and once from the replay.",
+     "refs": [
+      "file/server/session.go",
+      "file/server/loot.go"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Plan.",
+     "refs": [
+      "todo/1",
+      "todo/2",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/129"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "I'll write the test that shows it: grant, drop the connection before the ack, reconnect, expect one item.",
+     "refs": [
+      "test/TestReconnectNoDuplicateDrop",
+      "todo/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/server/session_test.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Running it with the race detector on, since I suspect that also complains.",
+     "refs": [
+      "test/TestReconnectNoDuplicateDrop"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/TestReconnectNoDuplicateDrop"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It fails with two items, and the race detector flags the claimed flag as well.",
+     "refs": [
+      "test/TestReconnectNoDuplicateDrop",
+      "file/server/loot.go"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Good. A failing test that shows exactly the report.",
+     "refs": [],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/129"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The fix: check and set the claimed flag under a lock before appending, and make GrantDrop return early if it was already claimed.",
+     "refs": [
+      "file/server/loot.go",
+      "todo/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/server/loot.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The drop id also needs to be stable across the replay. It is generated from a counter in util, which resets with the session.",
+     "refs": [
+      "file/server/util.go"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/server/util.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Careful, there's another util.go under net that has a nonce helper with a similar name. That one is only for packets.",
+     "refs": [
+      "file/server/util.go",
+      "file/server/net/util.go"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll derive the drop id from the player and the drop table roll instead of the counter.",
+     "refs": [
+      "file/server/util.go",
+      "file/server/loot.go"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/server/util.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Run the reconnect test again.",
+     "refs": [
+      "test/TestReconnectNoDuplicateDrop"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/TestReconnectNoDuplicateDrop"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "One item, and no race report.",
+     "refs": [
+      "test/TestReconnectNoDuplicateDrop"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/2"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/129"
+   ],
+   "operator": "Did you touch the drop rates? Design reads that yaml and will shout.",
+   "operator_refs": [
+    "file/config/drops.yaml"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Changing the id scheme could break the deterministic roll, since that depends on the seed.",
+     "refs": [
+      "test/TestLootRollDeterministic"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/TestLootRollDeterministic"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It fails now. The roll test hardcodes the old ids in its expectations.",
+     "refs": [
+      "test/TestLootRollDeterministic",
+      "file/server/loot_test.go"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "The rolls themselves are the same; only the ids changed. I'll update the expected ids and keep the seed assertions.",
+     "refs": [
+      "file/server/loot_test.go"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/server/loot_test.go"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "And the expiry test, since the session code changed around it.",
+     "refs": [
+      "test/TestSessionExpiry"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/TestSessionExpiry"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Both pass.",
+     "refs": [
+      "test/TestLootRollDeterministic",
+      "test/TestSessionExpiry"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/129"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "No. I only read the drop table to know what a roll produces; it hasn't been edited.",
+     "refs": [
+      "file/config/drops.yaml"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/config/drops.yaml"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Final step is the whole package with the race detector.",
+     "refs": [
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/TestReconnectNoDuplicateDrop"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Clean. Summary: the grant is now idempotent under a lock, the drop id is stable across replays, the roll test expectations use the new ids, and the drop rates are unchanged.",
+     "refs": [
+      "issue/129",
+      "file/server/loot.go",
+      "file/server/util.go",
+      "test/TestLootRollDeterministic",
+      "file/config/drops.yaml"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/3"
+     }
+    },
+    {
+     "kind": "note",
+     "text": "I'd suggest the mobile bursts get a load test later, but that's outside this issue.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

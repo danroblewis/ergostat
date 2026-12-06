@@ -1,0 +1,113 @@
+{
+"spent": 0.00615,
+"model": "haiku",
+"links": {
+"0db914463bc0072384a5c9121f993f35/messages/0": [
+"issue/1",
+"issue/2"
+],
+"6c073e2af09c0ec382256ef1b4a5df3e/messages/0": [
+"issue/3",
+"issue/1"
+],
+"3c5bb563bc76031d314431ca3294cde3/messages/0": [
+"issue/1",
+"issue/3"
+],
+"7c323454ce78ae402f2186c9f7113e43/messages/0": [
+"issue/4",
+"issue/1"
+],
+"49d8a4a4f299ef18005d94700ec8c973/messages/0": [
+"issue/4",
+"issue/1",
+"issue/3"
+],
+"8c28cab3751d3cb5006c3550ea54b11c/messages/0": [
+"issue/5",
+"issue/6",
+"issue/1",
+"issue/3"
+],
+"d79950f80d86c6e211008c14723fcc03/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"ergostat.goal/bugs-fixed"
+],
+"7a426f1a8b642a4f29263c88f1ad815e/messages/0": [
+"issue/7",
+"issue/8",
+"issue/1"
+],
+"53d4b03d5741887a5486671d786546f5/messages/0": [
+"issue/9",
+"issue/1"
+],
+"f29a7490855244f98024d4a744b94276/messages/0": [
+"ergostat.message/655f0e706e",
+"issue/3",
+"issue/1"
+],
+"c369a6fe0a8c939c531a3a67d3b4de17/messages/0": [
+"issue/10",
+"issue/3",
+"issue/1"
+],
+"e6aa98ebbf813d30f4ac348596b84f6e/messages/0": [
+"issue/11",
+"issue/12",
+"issue/7",
+"issue/1"
+],
+"8a125d25bc5fb3564319c1b85a66cdfd/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9",
+"issue/10",
+"issue/11",
+"issue/12",
+"ergostat.goal/bugs-fixed"
+],
+"388efab16a52c16691338dee528e3a6c/messages/0": [
+"ergostat.message/cec4ea6d25",
+"issue/7",
+"issue/12",
+"issue/1"
+],
+"65937510ab435f572c11971b335f8055/messages/0": [
+[
+"issue/3",
+286,
+394
+],
+[
+"issue/10",
+286,
+394
+]
+],
+"d81c073793d5fc58553ccce28cfcf22a/messages/0": [
+[
+"issue/7",
+413,
+504
+],
+[
+"issue/12",
+413,
+504
+]
+]
+},
+"done": [
+"agent2:session/fixer-ai-ec6d1152"
+],
+"owners_done": [
+"agent2:session/fixer-ai-ec6d1152"
+]
+}

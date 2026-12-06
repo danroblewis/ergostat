@@ -1,0 +1,282 @@
+{
+"spent": 0.0134,
+"model": "haiku",
+"links": {
+"indep-k1-2/messages/0": [
+"issue/42"
+],
+"indep-k1-3/messages/0": [
+"file/src/cart/totals.py"
+],
+"indep-k1-6/messages/0": [
+"issue/42"
+],
+"indep-k1-7/messages/0": [
+"todo/1"
+],
+"indep-k1-10/messages/0": [
+"file/tests/test_totals.py"
+],
+"indep-k1-14/messages/0": [
+"test/test_totals_with_discount"
+],
+"indep-k1-15/messages/0": [
+"file/tests/test_totals.py"
+],
+"indep-k1-18/messages/0": [
+"test/test_rounding_half_up"
+],
+"indep-k1-21/messages/0": [
+"issue/42",
+"test/test_rounding_half_up",
+"todo/1"
+],
+"indep-k1-24/thinking/0": [
+"todo/1"
+],
+"indep-k1-26/messages/0": [
+"todo/2",
+"file/src/cart/totals.py"
+],
+"indep-k1-29/messages/0": [
+"file/src/cart/utils.py"
+],
+"indep-k1-32/messages/0": [
+"file/src/cart/utils.py"
+],
+"indep-k1-33/messages/0": [
+"file/tests/test_totals.py"
+],
+"indep-k1-36/messages/0": [
+"test/test_rounding_half_up",
+"test/test_totals_with_discount"
+],
+"indep-k1-40/messages/0": [
+"todo/3"
+],
+"indep-k1-41/messages/0": [
+"file/src/cart/utils.py",
+"file/src/orders/utils.py"
+],
+"indep-k1-42/messages/0": [
+"file/src/orders/utils.py"
+],
+"indep-k1-45/messages/0": [
+"file/src/orders/utils.py"
+],
+"indep-k1-46/messages/0": [
+"file/src/orders/utils.py",
+"file/src/cart/totals.py"
+],
+"indep-k1-49/messages/0": [
+"test/test_order_total_matches_cart"
+],
+"indep-k1-53/messages/0": [
+"file/src/payments/gateway.py",
+"ergostat.message/k1m4"
+],
+"indep-k1-56/messages/0": [
+"todo/3",
+"test/test_order_total_matches_cart"
+],
+"indep-k1-59/messages/0": [
+"issue/42",
+"file/src/cart/totals.py",
+"file/src/orders/utils.py",
+"test/test_rounding_half_up"
+],
+"indep-k1-60/messages/0": [
+"file/src/cart/utils.py"
+],
+"indep-k2-2/messages/0": [
+"pr/7",
+"todo/1"
+],
+"indep-k2-3/messages/0": [
+"file/src/cli/config.py"
+],
+"indep-k2-6/messages/0": [
+"todo/1",
+"file/src/cli/config.py",
+"todo/2"
+],
+"indep-k2-7/messages/0": [
+"todo/1",
+"todo/2",
+"todo/3"
+],
+"indep-k2-11/messages/0": [
+"file/src/cli/main.py",
+"ergostat.message/k2m1"
+],
+"indep-k2-14/messages/0": [
+"file/src/cli/main.py",
+"ergostat.message/k2m1"
+],
+"indep-k2-15/messages/0": [
+"ergostat.message/k2m1"
+],
+"indep-k2-16/messages/0": [
+"file/src/cli/utils.py"
+],
+"indep-k2-19/messages/0": [
+"file/src/cli/utils.py",
+"file/src/plugins/utils.py"
+],
+"indep-k2-21/messages/0": [
+"todo/2",
+"file/src/cli/config.py"
+],
+"indep-k2-24/messages/0": [
+"test/test_config_home_fallback"
+],
+"indep-k2-27/messages/0": [
+"test/test_config_home_fallback"
+],
+"indep-k2-30/messages/0": [
+"test/test_config_home_fallback"
+],
+"indep-k2-33/messages/0": [
+"test/test_config_env_override"
+],
+"indep-k2-37/messages/0": [
+"test/test_config_env_override"
+],
+"indep-k2-38/messages/0": [
+"test/test_config_env_override",
+"ergostat.message/k2m4"
+],
+"indep-k2-41/messages/0": [
+"test/test_config_env_override",
+"ergostat.message/k2m4"
+],
+"indep-k2-42/messages/0": [
+"test/test_config_env_override",
+"file/tests/test_config.py",
+"ergostat.message/k2m4"
+],
+"indep-k2-45/messages/0": [
+"test/test_config_env_override",
+"ergostat.message/k2m4"
+],
+"indep-k2-47/messages/0": [
+"ergostat.message/k2m4",
+"todo/3",
+"file/docs/usage.md"
+],
+"indep-k2-48/messages/0": [
+"file/docs/usage.md"
+],
+"indep-k2-51/messages/0": [
+"file/docs/usage.md",
+"todo/3",
+"ergostat.message/k2m1"
+],
+"indep-k2-54/messages/0": [
+"test/test_exit_code_on_bad_flag"
+],
+"indep-k2-57/messages/0": [
+"pr/7",
+"file/src/cli/config.py",
+"ergostat.message/k2m1",
+"test/test_config_env_override",
+"ergostat.message/k2m4",
+"file/docs/usage.md"
+],
+"indep-k3-2/messages/0": [
+"issue/88",
+"todo/1"
+],
+"indep-k3-3/messages/0": [
+"todo/1",
+"file/app/src/screens/LoginScreen.kt"
+],
+"indep-k3-4/messages/0": [
+"file/app/src/screens/LoginScreen.kt"
+],
+"indep-k3-7/messages/0": [
+"file/app/src/screens/LoginScreen.kt"
+],
+"indep-k3-8/messages/0": [],
+"indep-k3-12/messages/0": [
+"file/app/src/screens/LoginScreen.kt",
+"file/app/src/viewmodel/LoginViewModel.kt",
+"todo/2"
+],
+"indep-k3-15/messages/0": [
+"file/app/src/viewmodel/LoginViewModel.kt",
+"file/app/src/net/AuthClient.kt"
+],
+"indep-k3-18/messages/0": [
+"file/app/src/net/AuthClient.kt",
+"file/app/src/viewmodel/LoginViewModel.kt"
+],
+"indep-k3-21/messages/0": [
+"file/app/src/viewmodel/LoginViewModel.kt"
+],
+"indep-k3-25/messages/0": [
+"file/app/src/screens/LoginScreen.kt"
+],
+"indep-k3-28/messages/0": [
+"todo/1"
+],
+"indep-k3-31/messages/0": [
+"todo/3",
+"test/loginSurvivesRotation"
+],
+"indep-k3-34/messages/0": [
+"test/loginSurvivesRotation"
+],
+"indep-k3-37/messages/0": [
+"test/loginSurvivesRotation",
+"test/loginShowsErrorOnTimeout"
+],
+"indep-k3-41/messages/0": [
+"file/app/src/screens/LoginScreen.kt",
+"file/app/src/ui/util/Strings.kt",
+"file/app/src/util/Strings.kt"
+],
+"indep-k3-42/messages/0": [
+"file/app/src/screens/LoginScreen.kt",
+"file/app/src/ui/util/Strings.kt",
+"file/app/src/util/Strings.kt"
+],
+"indep-k3-45/messages/0": [
+"file/app/src/screens/LoginScreen.kt",
+"file/app/src/ui/util/Strings.kt",
+"file/app/src/util/Strings.kt"
+],
+"indep-k3-46/thinking/0": [
+"file/app/src/ui/util/Strings.kt",
+"file/app/src/util/Strings.kt"
+],
+"indep-k3-48/messages/0": [
+"test/profileRendersEmptyName"
+],
+"indep-k3-51/messages/0": [
+"test/profileRendersEmptyName"
+],
+"indep-k3-52/messages/0": [
+"file/app/src/screens/ProfileScreen.kt"
+],
+"indep-k3-55/messages/0": [
+"file/app/src/screens/ProfileScreen.kt",
+"test/profileRendersEmptyName"
+],
+"indep-k3-56/messages/0": [
+"issue/88",
+"todo/2",
+"file/app/src/viewmodel/LoginViewModel.kt",
+"test/loginSurvivesRotation",
+"test/loginShowsErrorOnTimeout",
+"test/profileRendersEmptyName",
+"file/app/src/ui/util/Strings.kt",
+"file/app/src/util/Strings.kt"
+]
+},
+"done": [
+"indep-k1",
+"indep-k2",
+"indep-k3"
+]
+}

@@ -1,0 +1,376 @@
+{
+ "scenario": "Assistant operates a queue of scheduled data pipeline jobs for its operator.",
+ "items": [
+  {
+   "id": "job/1",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Nightly orders load",
+    "by": "ops",
+    "dataset": "orders",
+    "schedule": "daily"
+   }
+  },
+  {
+   "id": "job/2",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Nightly orders aggregate",
+    "by": "ops",
+    "dataset": "orders",
+    "schedule": "daily"
+   }
+  },
+  {
+   "id": "job/3",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Weekly customer churn model",
+    "by": "dara",
+    "dataset": "customers",
+    "schedule": "weekly"
+   }
+  },
+  {
+   "id": "job/4",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Hourly clickstream ingest",
+    "by": "ops",
+    "dataset": "events",
+    "schedule": "hourly"
+   }
+  },
+  {
+   "id": "job/5",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Monthly revenue report",
+    "by": "emil",
+    "dataset": "finance",
+    "schedule": "monthly"
+   }
+  },
+  {
+   "id": "job/6",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "December invoice backfill",
+    "by": "emil",
+    "dataset": "finance",
+    "schedule": "once"
+   }
+  },
+  {
+   "id": "job/7",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Dedupe customer records",
+    "by": "dara",
+    "dataset": "customers",
+    "schedule": "daily"
+   }
+  },
+  {
+   "id": "job/8",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Export warehouse snapshot to archive",
+    "by": "ops",
+    "dataset": "warehouse",
+    "schedule": "weekly"
+   }
+  },
+  {
+   "id": "job/9",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Refresh product catalogue",
+    "by": "fran",
+    "dataset": "catalogue",
+    "schedule": "daily"
+   }
+  },
+  {
+   "id": "job/10",
+   "kind": "job",
+   "state": "new",
+   "fields": {
+    "title": "Clickstream sessionisation",
+    "by": "ops",
+    "dataset": "events",
+    "schedule": "hourly"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "job/1",
+    "job/2",
+    "job/4"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Starting with the orders pair. The load finished at 01:12, so the aggregate can run right behind it.",
+     "refs": [
+      "job/1",
+      "job/2"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Kicking off the aggregate.",
+     "refs": [
+      "job/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "run",
+      "item": "job/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The clickstream ingest was late by twelve minutes because the source throttled. It is caught up now, no action.",
+     "refs": [
+      "job/4"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Sessionisation waits on it, and it is already queued.",
+     "refs": [
+      "job/10"
+     ],
+     "unsure": [
+      "job/4"
+     ]
+    }
+   ]
+  },
+  {
+   "queue": [
+    "job/7",
+    "job/3",
+    "job/9"
+   ],
+   "operator": "Did that December thing from Emil run? And hold the churn model until Dara says so.",
+   "operator_refs": [
+    "job/6",
+    "job/3"
+   ],
+   "steps": [
+    {
+     "kind": "note",
+     "text": "Dedupe has to finish before the churn model reads customers, or the model double counts. Check the order.",
+     "refs": [
+      "job/7",
+      "job/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Running the dedupe first.",
+     "refs": [
+      "job/7"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "run",
+      "item": "job/7"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Churn model next, scheduled for after the dedupe finishes.",
+     "refs": [
+      "job/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "schedule",
+      "item": "job/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The catalogue refresh failed on a schema change. Retrying with the new column mapping.",
+     "refs": [
+      "job/9"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "retry",
+      "item": "job/9"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "job/6",
+    "job/5"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The December backfill has not run, it was waiting for approval from Emil. He approved this morning.",
+     "refs": [
+      "job/6"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Starting it now. It will take about forty minutes.",
+     "refs": [
+      "job/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "run",
+      "item": "job/6"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Monthly revenue should wait until the backfill completes, otherwise December is short.",
+     "refs": [
+      "job/5",
+      "job/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "hold",
+      "item": "job/5"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Holding the churn model too, per your note.",
+     "refs": [
+      "job/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "hold",
+      "item": "job/3"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "job/8",
+    "job/4",
+    "job/10"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The weekly warehouse snapshot export is due. Disk on the archive is fine.",
+     "refs": [
+      "job/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "run",
+      "item": "job/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Hourly runs are healthy again. Checking the lag on the ingest versus the sessions.",
+     "refs": [
+      "job/4",
+      "job/10"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Sessionisation is two runs behind. Triggering a catch-up.",
+     "refs": [
+      "job/10"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "run",
+      "item": "job/10"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "No item needs attention besides those.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "job/6",
+    "job/5",
+    "job/9"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Backfill done, 1.2 million rows added. Releasing the revenue report.",
+     "refs": [
+      "job/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "release",
+      "item": "job/5"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Catalogue refresh succeeded on retry.",
+     "refs": [
+      "job/9"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Dara has not answered about the churn model, so it stays held.",
+     "refs": [
+      "job/3"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Round summary: orders pair done, dedupe done, backfill and revenue done, snapshot exported. Held: churn.",
+     "refs": [
+      "job/1",
+      "job/2",
+      "job/7",
+      "job/6",
+      "job/5",
+      "job/8",
+      "job/3"
+     ],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

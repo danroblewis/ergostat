@@ -1,0 +1,38 @@
+{
+"spent": 0.00509,
+"model": "haiku",
+"links": {
+"f296076ff66a70265b0edcfcc09c38bf/messages/0": [
+"ergostat.query/7964816412337590",
+"ergostat.remark/fb35a9f120",
+"ergostat.query/cefc60a6fadb23a5"
+],
+"a6d251edc17238dd8dd12622b2cb0702/messages/0": [
+"ergostat.query/b3742f0446371103",
+"ergostat.remark/fb35a9f120",
+"ergostat.query/cefc60a6fadb23a5",
+"ergostat.remark/736ab00e60",
+"ergostat.query/21b9594bc4a6f923"
+],
+"e069814a5663be5395d77f76d8123ccf/messages/0": [
+"ergostat.query/cefc60a6fadb23a5"
+],
+"ff6b8297595f58d378a2d1fa6ee58fe1/messages/0": [
+"ergostat.query/cefc60a6fadb23a5",
+"ergostat.query/21b9594bc4a6f923"
+],
+"d95fb80229bf2b96a1b2cb5d82cd0cc4/messages/0": [
+"ergostat.query/cefc60a6fadb23a5",
+"ergostat.query/21b9594bc4a6f923",
+"ergostat.query/e8fb65d896dcc3f8"
+]
+},
+"done": [
+"qc1:session/companion-63e9024e",
+"qc1:session/namer-2a999a62"
+],
+"owners_done": [
+"qc1:session/companion-63e9024e",
+"qc1:session/namer-2a999a62"
+]
+}

@@ -1,0 +1,424 @@
+{
+ "scenario": "CLI tool: the --config flag ignores a config file in the home directory, fixed along with a flaky test.",
+ "items": [
+  {
+   "id": "file/src/cli/main.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/cli/main.py"
+   }
+  },
+  {
+   "id": "file/src/cli/config.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/cli/config.py"
+   }
+  },
+  {
+   "id": "file/src/cli/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/cli/utils.py"
+   }
+  },
+  {
+   "id": "file/src/plugins/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "src/plugins/utils.py"
+   }
+  },
+  {
+   "id": "file/tests/test_config.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tests/test_config.py"
+   }
+  },
+  {
+   "id": "file/tests/test_main.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tests/test_main.py"
+   }
+  },
+  {
+   "id": "file/docs/usage.md",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "docs/usage.md"
+   }
+  },
+  {
+   "id": "test/test_config_home_fallback",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_config_home_fallback",
+    "file": "tests/test_config.py"
+   }
+  },
+  {
+   "id": "test/test_config_env_override",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_config_env_override",
+    "file": "tests/test_config.py"
+   }
+  },
+  {
+   "id": "test/test_exit_code_on_bad_flag",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_exit_code_on_bad_flag",
+    "file": "tests/test_main.py"
+   }
+  },
+  {
+   "id": "todo/1",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Find where the config path is resolved"
+   }
+  },
+  {
+   "id": "todo/2",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Add home directory fallback"
+   }
+  },
+  {
+   "id": "todo/3",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Update usage doc"
+   }
+  },
+  {
+   "id": "pr/7",
+   "kind": "pr",
+   "state": "open",
+   "fields": {
+    "title": "Config lookup order for the CLI"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "pr/7"
+   ],
+   "operator": "Users say the --config flag is ignored when they have a file in their home dir. Can you look?",
+   "operator_refs": [],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The PR is about the order in which the tool looks for a config file. I'll read the resolver first.",
+     "refs": [
+      "pr/7"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Let me open the config module.",
+     "refs": [
+      "file/src/cli/config.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/cli/config.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It checks --config, then the current directory, then gives up. There's no step for ~/.config.",
+     "refs": [
+      "file/src/cli/config.py"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll jot down three steps for this.",
+     "refs": [
+      "todo/1",
+      "todo/2",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/7",
+    "file/src/cli/config.py"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Checking how main passes the flag through, since that's where it could be dropped.",
+     "refs": [
+      "file/src/cli/main.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/cli/main.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It's passed correctly. The flag is honoured, but when the path doesn't exist the code silently falls through to the cwd search.",
+     "refs": [
+      "file/src/cli/config.py"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "That explains the report. An explicit path that is missing should be an error, not a fallback.",
+     "refs": [],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "There's a utils.py here too; let me make sure it isn't where the path expansion happens.",
+     "refs": [
+      "file/src/cli/utils.py",
+      "file/src/plugins/utils.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/src/cli/utils.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Only the cli one is relevant; the plugins one is about loading entry points.",
+     "refs": [
+      "file/src/cli/utils.py",
+      "file/src/plugins/utils.py"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/7"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Time to write the fix. Explicit path first and fail loudly, then the cwd, then ~/.config/tool, then defaults.",
+     "refs": [
+      "file/src/cli/config.py",
+      "todo/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/src/cli/config.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Now a test that pins the home fallback.",
+     "refs": [
+      "test/test_config_home_fallback"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/tests/test_config.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Running just that one.",
+     "refs": [
+      "test/test_config_home_fallback"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_config_home_fallback"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Passes. It uses a temporary HOME so it can't touch the real one.",
+     "refs": [
+      "test/test_config_home_fallback"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Env var override should still win over everything but the flag; let me run that test too.",
+     "refs": [
+      "test/test_config_env_override"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_config_env_override"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/7"
+   ],
+   "operator": "I think the flaky one was already flaky before your change, don't spend long on it.",
+   "operator_refs": [
+    "test/test_config_env_override"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The env test failed, and the failure is odd: it passed a minute ago in an earlier run.",
+     "refs": [
+      "test/test_config_env_override"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Running it three more times to see whether it is flaky.",
+     "refs": [
+      "test/test_config_env_override"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_config_env_override"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Fails one in three. It reads os.environ and the test before it leaves a variable set, so it depends on ordering.",
+     "refs": [
+      "test/test_config_env_override",
+      "test/test_config_home_fallback"
+     ],
+     "unsure": [
+      "file/tests/test_main.py"
+     ]
+    },
+    {
+     "kind": "text",
+     "text": "I'll clean the environment in a fixture rather than relying on order.",
+     "refs": [
+      "file/tests/test_config.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/tests/test_config.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Stable over ten runs now.",
+     "refs": [
+      "test/test_config_env_override"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/7"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Fair, it's done and small. Moving on to the docs.",
+     "refs": [],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "The usage page still describes the old lookup order.",
+     "refs": [
+      "file/docs/usage.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/docs/usage.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Updating it with the four-step order and a note that a missing explicit path is an error.",
+     "refs": [
+      "file/docs/usage.md",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/docs/usage.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "One more check: the bad-flag exit code test shouldn't be affected, but I'll run it with the rest.",
+     "refs": [
+      "test/test_exit_code_on_bad_flag"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_exit_code_on_bad_flag"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "All green. Summary for the PR: the config module has an explicit lookup order, a missing --config path is now an error, the env-var test no longer depends on test order, and the docs match.",
+     "refs": [
+      "pr/7",
+      "file/src/cli/config.py",
+      "test/test_config_env_override",
+      "file/docs/usage.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/3"
+     }
+    }
+   ]
+  }
+ ]
+}

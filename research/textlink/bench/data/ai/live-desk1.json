@@ -1,0 +1,51 @@
+{
+"spent": 0.00923,
+"model": "haiku",
+"links": {
+"1f6901db7e9ea20213900cd27588da0c/messages/0": [
+"ticket/2"
+],
+"b484cf92ae2e442f82d7c34a13a8daf6/messages/0": [
+"ticket/2",
+"ticket/4"
+],
+"a8f891fdefdff0f9d4133eda0c438ca5/messages/0": [
+"ticket/5"
+],
+"800eb29db949a890ca8ae6560ad0d8c3/messages/0": [
+"ergostat.message/6c45b12732",
+"ticket/5"
+],
+"c5a55c66b3d9ce12c0d680afce305873/messages/0": [
+"ticket/1",
+"ticket/3"
+],
+"64564c8ab317af10b8a4a2ebe1bc22dd/messages/0": [
+"ticket/1",
+"ticket/3"
+],
+"160b7d580044a07ec184affa65a4f078/messages/0": [
+"ticket/3"
+],
+"b48ac7bae471b4b4547c137db354818f/messages/0": [
+"ticket/3"
+],
+"ff61b1dc91b6cf1e352bf2d354948816/messages/0": [
+[
+"ticket/1",
+175,
+260
+]
+]
+},
+"done": [
+"desk1:session/desk-billing-ec03374b",
+"desk1:session/desk-docs-b3767950",
+"desk1:session/desk-login-db0cdfad"
+],
+"owners_done": [
+"desk1:session/desk-billing-ec03374b",
+"desk1:session/desk-docs-b3767950",
+"desk1:session/desk-login-db0cdfad"
+]
+}

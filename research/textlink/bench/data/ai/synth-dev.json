@@ -1,0 +1,194 @@
+{
+"spent": 0.0409,
+"model": "haiku",
+"links": {
+"syn1-0-bugs-1/messages/0": [
+[
+"issue/7",
+143,
+216
+]
+],
+"syn1-0-bugs-10/messages/0": [
+[
+"issue/9",
+143,
+198
+]
+],
+"syn1-2-oncall-1/messages/0": [
+[
+"alert/1",
+143,
+195
+]
+],
+"syn1-2-oncall-17/messages/0": [
+[
+"alert/3",
+143,
+211
+]
+],
+"syn1-3-pipeline-1/messages/0": [
+[
+"job/1",
+143,
+181
+]
+],
+"syn1-4-review-1/messages/0": [
+[
+"change/7",
+143,
+196
+]
+],
+"syn1-5-bugs-16/messages/0": [
+[
+"issue/1",
+143,
+188
+]
+],
+"syn1-6-desk-1/messages/0": [
+[
+"ticket/2",
+143,
+205
+]
+],
+"syn1-6-desk-27/messages/0": [
+[
+"ticket/1",
+143,
+179
+]
+],
+"syn1-7-oncall-1/messages/0": [
+[
+"alert/7",
+143,
+222
+]
+],
+"syn1-10-bugs-25/messages/0": [
+[
+"issue/3",
+143,
+198
+]
+],
+"syn1-12-oncall-15/messages/0": [
+[
+"alert/1",
+143,
+219
+]
+],
+"syn1-13-pipeline-18/messages/0": [
+[
+"job/2",
+143,
+182
+]
+],
+"syn1-14-review-24/messages/0": [
+[
+"change/1",
+143,
+209
+]
+],
+"syn1-15-bugs-13/messages/0": [
+[
+"issue/6",
+143,
+238
+]
+],
+"syn1-15-bugs-18/messages/0": [
+[
+"issue/5",
+143,
+181
+]
+],
+"syn1-16-desk-7/messages/0": [
+[
+"ticket/2",
+143,
+187
+]
+],
+"syn1-16-desk-19/messages/0": [
+[
+"ticket/6",
+143,
+187
+]
+],
+"syn1-17-oncall-1/messages/0": [
+[
+"alert/7",
+143,
+173
+]
+],
+"syn1-18-pipeline-10/messages/0": [
+[
+"job/5",
+143,
+191
+]
+],
+"syn1-18-pipeline-22/messages/0": [
+[
+"job/1",
+143,
+171
+]
+],
+"syn1-23-pipeline-1/messages/0": [
+[
+"job/6",
+143,
+210
+]
+],
+"syn1-23-pipeline-24/messages/0": [
+[
+"job/1",
+143,
+219
+]
+]
+},
+"owners_done": [
+"syn1-0-bugs",
+"syn1-1-desk",
+"syn1-2-oncall",
+"syn1-3-pipeline",
+"syn1-4-review",
+"syn1-5-bugs",
+"syn1-6-desk",
+"syn1-7-oncall",
+"syn1-8-pipeline",
+"syn1-9-review",
+"syn1-10-bugs",
+"syn1-11-desk",
+"syn1-12-oncall",
+"syn1-13-pipeline",
+"syn1-14-review",
+"syn1-15-bugs",
+"syn1-16-desk",
+"syn1-17-oncall",
+"syn1-18-pipeline",
+"syn1-19-review",
+"syn1-20-bugs",
+"syn1-21-desk",
+"syn1-22-oncall",
+"syn1-23-pipeline",
+"syn1-24-review"
+]
+}

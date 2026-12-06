@@ -1,0 +1,376 @@
+{
+ "scenario": "Assistant triages a bug tracker queue of web, api and reports issues for its operator.",
+ "items": [
+  {
+   "id": "issue/1",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Date picker shows wrong month on Dec 31",
+    "by": "ana",
+    "topic": "calendar",
+    "service": "web"
+   }
+  },
+  {
+   "id": "issue/2",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Date picker closes when scrolling on mobile",
+    "by": "ben",
+    "topic": "calendar",
+    "service": "web"
+   }
+  },
+  {
+   "id": "issue/3",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "PDF export clips the right margin",
+    "by": "carla",
+    "topic": "export",
+    "service": "reports"
+   }
+  },
+  {
+   "id": "issue/4",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Login fails with plus sign in email",
+    "by": "dev",
+    "topic": "auth",
+    "service": "api"
+   }
+  },
+  {
+   "id": "issue/5",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Crash on empty cart checkout",
+    "by": "ana",
+    "topic": "checkout",
+    "service": "web"
+   }
+  },
+  {
+   "id": "issue/6",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Dark mode logo unreadable",
+    "by": "eli",
+    "topic": "theme",
+    "service": "web"
+   }
+  },
+  {
+   "id": "issue/7",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Crash when exporting empty report",
+    "by": "fay",
+    "topic": "export",
+    "service": "reports"
+   }
+  },
+  {
+   "id": "issue/8",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Search ignores accented letters",
+    "by": "gus",
+    "topic": "search",
+    "service": "api"
+   }
+  },
+  {
+   "id": "issue/9",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Typo in welcome email subject",
+    "by": "ben",
+    "topic": "email",
+    "service": "mailer"
+   }
+  },
+  {
+   "id": "issue/10",
+   "kind": "issue",
+   "state": "new",
+   "fields": {
+    "title": "Report export to PDF is slow for large tables",
+    "by": "carla",
+    "topic": "export",
+    "service": "reports"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "issue/1",
+    "issue/2",
+    "issue/3"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Starting with the queue head. issue/1 says the date picker shows January when you open it on Dec 31.",
+     "refs": [
+      "issue/1"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I can reproduce it. The picker adds a month before it checks the year rollover. Labelling it a bug in calendar and moving on.",
+     "refs": [
+      "issue/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "label",
+      "item": "issue/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The second report is the same widget but a different fault, so it is not a dup of the first.",
+     "refs": [
+      "issue/2",
+      "issue/1"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Assigning that one to the mobile team.",
+     "refs": [
+      "issue/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "assign",
+      "item": "issue/2"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/3",
+    "issue/4",
+    "issue/10"
+   ],
+   "operator": "Can you look at the Dec 31 thing again later? Carla keeps asking about her export reports.",
+   "operator_refs": [
+    "issue/1",
+    "issue/3",
+    "issue/10"
+   ],
+   "steps": [
+    {
+     "kind": "note",
+     "text": "Keep the PDF ones apart: clipping is layout, slowness is rendering.",
+     "refs": [
+      "issue/3",
+      "issue/10"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Confirmed the PDF clipping issue on a 12-column table. Fixing the page width constant is a one-line change.",
+     "refs": [
+      "issue/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "label",
+      "item": "issue/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The plus-sign login failure comes from the email regex in the api. Needs an owner.",
+     "refs": [
+      "issue/4"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "assign",
+      "item": "issue/4"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Nothing to do for the slow PDF report yet, it needs profiling data first.",
+     "refs": [
+      "issue/10"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/5",
+    "issue/7",
+    "issue/9"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Declining this one, it's a dup of the earlier report about empty exports.",
+     "refs": [
+      "issue/7"
+     ],
+     "unsure": [
+      "issue/5"
+     ],
+     "action": {
+      "tool": "decline",
+      "item": "issue/7"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The checkout crash is a different path: the cart total divides by item count. Marking it urgent.",
+     "refs": [
+      "issue/5"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "label",
+      "item": "issue/5"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Typo in the mailer subject: fixed in the template, closing.",
+     "refs": [
+      "issue/9"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "close",
+      "item": "issue/9"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Quiet round otherwise. Nothing about the login bug moved.",
+     "refs": [
+      "issue/4"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/6",
+    "issue/8"
+   ],
+   "operator": "That billing thing from Ana, is it in here?",
+   "operator_refs": [],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Dark mode logo: the SVG has a hardcoded black fill. Assigning to Eli since it is his theme work.",
+     "refs": [
+      "issue/6"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "assign",
+      "item": "issue/6"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Accent search is harder. It probably needs a normalisation step in the index, not a query tweak.",
+     "refs": [
+      "issue/8"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Leaving it for now, I want to see how the tokenizer is configured first.",
+     "refs": [
+      "issue/8"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "label",
+      "item": "issue/8"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Reminder to self: the weekend deploy freeze starts at 6pm.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/1",
+    "issue/2",
+    "issue/6"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Answering Ana: no billing issue in the queue. The only two of hers are the Dec 31 picker bug and the checkout crash.",
+     "refs": [
+      "issue/1",
+      "issue/5"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Re-checked the first picker bug with the fix branch. Passing, closing it.",
+     "refs": [
+      "issue/1"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "close",
+      "item": "issue/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Round summary: closed the date bug and the typo, declined one dup, assigned three. Open: the mobile picker, login, accents, slow PDF.",
+     "refs": [
+      "issue/1",
+      "issue/9",
+      "issue/7",
+      "issue/2",
+      "issue/4",
+      "issue/8",
+      "issue/10"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "That is all for this round.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

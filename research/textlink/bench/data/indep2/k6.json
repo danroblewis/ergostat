@@ -1,0 +1,444 @@
+{
+ "scenario": "Docs site: broken internal links after a page was moved, a link checker test, and a navigation file.",
+ "items": [
+  {
+   "id": "file/docs/guide/install.md",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "docs/guide/install.md"
+   }
+  },
+  {
+   "id": "file/docs/guide/setup/install.md",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "docs/guide/setup/install.md"
+   }
+  },
+  {
+   "id": "file/docs/index.md",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "docs/index.md"
+   }
+  },
+  {
+   "id": "file/site/nav.yaml",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "site/nav.yaml"
+   }
+  },
+  {
+   "id": "file/tools/check_links.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tools/check_links.py"
+   }
+  },
+  {
+   "id": "file/tools/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tools/utils.py"
+   }
+  },
+  {
+   "id": "file/site/utils.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "site/utils.py"
+   }
+  },
+  {
+   "id": "file/tests/test_links.py",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "tests/test_links.py"
+   }
+  },
+  {
+   "id": "test/test_no_broken_internal_links",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_no_broken_internal_links",
+    "file": "tests/test_links.py"
+   }
+  },
+  {
+   "id": "test/test_nav_entries_exist",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "test_nav_entries_exist",
+    "file": "tests/test_links.py"
+   }
+  },
+  {
+   "id": "todo/1",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "List the broken links"
+   }
+  },
+  {
+   "id": "todo/2",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Fix the links to the moved install page"
+   }
+  },
+  {
+   "id": "todo/3",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Add a redirect note"
+   }
+  },
+  {
+   "id": "pr/54",
+   "kind": "pr",
+   "state": "open",
+   "fields": {
+    "title": "Move install guide under setup"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "pr/54"
+   ],
+   "operator": "Can you sort out the broken links before I merge? Thanks.",
+   "operator_refs": [
+    "pr/54"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The PR moves the install guide under setup, and the build now warns about broken links. Let me run the checker to get the list.",
+     "refs": [
+      "pr/54",
+      "file/tools/check_links.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_no_broken_internal_links"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Seven broken links, all pointing at guide/install.md, which no longer exists at that path.",
+     "refs": [
+      "file/docs/guide/install.md"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "I'll record the steps.",
+     "refs": [
+      "todo/1",
+      "todo/2",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Where are they? Let me search.",
+     "refs": [],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "file/docs/index.md"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/54"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Most are in the front page and in other guide pages. Starting with the front page.",
+     "refs": [
+      "file/docs/index.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/docs/index.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It has the install link twice, one in the intro and one in the quick start. I'll fix both.",
+     "refs": [
+      "file/docs/index.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/docs/index.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The moved file itself has relative links that were fine at the old depth. Let me open it.",
+     "refs": [
+      "file/docs/guide/setup/install.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/docs/guide/setup/install.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Two images and a link to the troubleshooting page now need one more ../ in front.",
+     "refs": [
+      "file/docs/guide/setup/install.md"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/docs/guide/setup/install.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Hm, there's still a file at the old path too?",
+     "refs": [
+      "file/docs/guide/install.md"
+     ],
+     "unsure": [
+      "file/docs/guide/setup/install.md"
+     ]
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/54"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Yes, the old file is still there as a one-line stub. That seems intentional from the PR description, as a pointer, so I'll keep it but check its link.",
+     "refs": [
+      "file/docs/guide/install.md",
+      "pr/54"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/docs/guide/install.md"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It points at the right place. Good, that is the redirect note from the plan.",
+     "refs": [
+      "file/docs/guide/install.md",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/3"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Now the navigation, since a wrong entry there breaks every page.",
+     "refs": [
+      "file/site/nav.yaml"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/site/nav.yaml"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It still lists guide/install.md under Getting started. Changing it to the new path.",
+     "refs": [
+      "file/site/nav.yaml"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/site/nav.yaml"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Now that entry is checked by the nav test, so I'll run it.",
+     "refs": [
+      "test/test_nav_entries_exist"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_nav_entries_exist"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/54"
+   ],
+   "operator": "Oh, that slug thing again. Just make the checker use whatever the site build does.",
+   "operator_refs": [
+    "file/tools/check_links.py"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "The nav test passes. Running the link test again.",
+     "refs": [
+      "test/test_no_broken_internal_links"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_no_broken_internal_links"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Two links remain, and they look odd: they point to an anchor, #windows, that exists in the page.",
+     "refs": [
+      "test/test_no_broken_internal_links"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "The checker lowercases anchors but the page heading renders as 'Windows' with a different slug rule. Let me read the checker.",
+     "refs": [
+      "file/tools/check_links.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/tools/check_links.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It imports slugify from utils. There are two utils.py, tools and site; the checker uses the tools one, and the site build uses the other with different handling of spaces.",
+     "refs": [
+      "file/tools/utils.py",
+      "file/site/utils.py"
+     ],
+     "unsure": [
+      "file/tools/check_links.py"
+     ]
+    },
+    {
+     "kind": "text",
+     "text": "So the checker and the build disagree on slugs. That is why the anchor looks broken to the test and fine in the browser.",
+     "refs": [
+      "file/tools/utils.py",
+      "file/site/utils.py"
+     ],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "pr/54"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "I'll have the checker import the site's slugify directly, so there's one rule.",
+     "refs": [
+      "file/tools/check_links.py",
+      "file/site/utils.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/tools/check_links.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The tools utils slugify is now unused, so I'll remove it and leave the other helpers there.",
+     "refs": [
+      "file/tools/utils.py"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/tools/utils.py"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Rerunning the link check.",
+     "refs": [
+      "test/test_no_broken_internal_links"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/test_no_broken_internal_links"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Zero broken links. Updating the list.",
+     "refs": [
+      "todo/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Summary: the moved install page's relative links and the front page are fixed, the nav points at the new path, the old path stays as a stub, and the checker now uses the site build's slug rule. Both link tests pass, so the PR is ready.",
+     "refs": [
+      "pr/54",
+      "file/docs/guide/setup/install.md",
+      "file/docs/index.md",
+      "file/site/nav.yaml",
+      "file/tools/check_links.py",
+      "test/test_no_broken_internal_links",
+      "test/test_nav_entries_exist"
+     ],
+     "unsure": []
+    }
+   ]
+  }
+ ]
+}

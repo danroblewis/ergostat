@@ -1,0 +1,148 @@
+{
+"spent": 0.00691,
+"model": "haiku",
+"links": {
+"25fd76fdaa314865962ed33a247f322d/messages/0": [
+"issue/1",
+"issue/2"
+],
+"accb2d7bfabcc903521ac09c95c5f637/messages/0": [
+"issue/3",
+"issue/1"
+],
+"2fdfe03ae21cc44562462ae9815cc2c2/messages/0": [
+"issue/1",
+"issue/3"
+],
+"84418f559374468a4e89879d8f0c28bf/messages/0": [
+"issue/4",
+"issue/1"
+],
+"88137053fd1d77b6b4decd1898cff355/messages/0": [
+"issue/4",
+"issue/1",
+"issue/3"
+],
+"5cb0b0f599d7479ff7f9273410669661/messages/0": [
+"issue/5",
+"issue/6",
+"issue/1",
+"issue/3"
+],
+"f80780bda63f5eada016f2a53eec6a1f/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6"
+],
+"f78db82a82736bf1061a728e7ff2e13e/messages/0": [
+"issue/7",
+"issue/8",
+"issue/5",
+"issue/1",
+"issue/3",
+"issue/6"
+],
+"07c82c6637d3181f0d039dc0ca21552b/messages/0": [
+"issue/9",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7"
+],
+"a96de2b6ce1033874b5569e02e129778/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9"
+],
+"43e864d0d29700fa6640cd2f49ab9237/messages/0": [
+"issue/10",
+"issue/3",
+"issue/1",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9"
+],
+"25632f7fa0bf60923166c6a55f3bba44/messages/0": [
+"issue/11",
+"issue/12",
+"issue/7",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/9",
+"issue/10"
+],
+"f804ea0c6bfaccd87743419278489834/messages/0": [
+"issue/3",
+"issue/10",
+"issue/1",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9",
+"issue/11",
+"issue/12"
+],
+"747f7e17a8649fdd55ed508eef7654bf/messages/0": [
+"issue/11",
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9",
+"issue/10",
+"issue/12"
+],
+"0d528dd8d852c27934dfac6a39068cfc/messages/0": [
+"issue/1",
+"issue/3",
+"issue/5",
+"issue/6",
+"issue/7",
+"issue/9",
+"issue/10",
+"issue/11",
+"issue/12"
+],
+"d9ea8bb5f5d6cfbb3186c9b855ad4831/messages/0": [
+[
+"issue/5",
+286,
+368
+]
+],
+"b976f8c2e61caea5382e2932d2db2aea/messages/0": [
+[
+"issue/3",
+413,
+482
+],
+[
+"issue/10",
+413,
+482
+]
+],
+"22ff6b9d5d4ac68abc4fc0e1eca6cbc4/messages/0": [
+[
+"issue/11",
+286,
+346
+]
+]
+},
+"done": [
+"agent3:session/fixer-ai-e3e27ed6"
+],
+"owners_done": [
+"agent3:session/fixer-ai-e3e27ed6"
+]
+}

@@ -1,0 +1,417 @@
+{
+ "scenario": "Mobile app: a crash on rotating the login screen while a request is in flight, plus a duplicated string helper.",
+ "items": [
+  {
+   "id": "file/app/src/screens/LoginScreen.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/screens/LoginScreen.kt"
+   }
+  },
+  {
+   "id": "file/app/src/screens/ProfileScreen.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/screens/ProfileScreen.kt"
+   }
+  },
+  {
+   "id": "file/app/src/net/AuthClient.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/net/AuthClient.kt"
+   }
+  },
+  {
+   "id": "file/app/src/util/Strings.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/util/Strings.kt"
+   }
+  },
+  {
+   "id": "file/app/src/ui/util/Strings.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/ui/util/Strings.kt"
+   }
+  },
+  {
+   "id": "file/app/src/test/LoginViewModelTest.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/test/LoginViewModelTest.kt"
+   }
+  },
+  {
+   "id": "file/app/src/viewmodel/LoginViewModel.kt",
+   "kind": "file",
+   "state": "open",
+   "fields": {
+    "path": "app/src/viewmodel/LoginViewModel.kt"
+   }
+  },
+  {
+   "id": "test/loginSurvivesRotation",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "loginSurvivesRotation",
+    "file": "app/src/test/LoginViewModelTest.kt"
+   }
+  },
+  {
+   "id": "test/loginShowsErrorOnTimeout",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "loginShowsErrorOnTimeout",
+    "file": "app/src/test/LoginViewModelTest.kt"
+   }
+  },
+  {
+   "id": "test/profileRendersEmptyName",
+   "kind": "test",
+   "state": "open",
+   "fields": {
+    "name": "profileRendersEmptyName",
+    "file": "app/src/test/ProfileScreenTest.kt"
+   }
+  },
+  {
+   "id": "todo/1",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Get the crash stack trace"
+   }
+  },
+  {
+   "id": "todo/2",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Move the request out of the screen"
+   }
+  },
+  {
+   "id": "todo/3",
+   "kind": "todo",
+   "state": "open",
+   "fields": {
+    "subject": "Add rotation test"
+   }
+  },
+  {
+   "id": "issue/88",
+   "kind": "issue",
+   "state": "open",
+   "fields": {
+    "title": "Crash when rotating during login"
+   }
+  }
+ ],
+ "turns": [
+  {
+   "queue": [
+    "issue/88"
+   ],
+   "operator": "It only happens on the old tablet we test with, if that helps.",
+   "operator_refs": [],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Issue 88 says the app crashes if you rotate the phone while the spinner is showing. I'll read the stack trace in the report first.",
+     "refs": [
+      "issue/88"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "The trace ends in a NullPointerException in the screen's callback, after the activity was recreated.",
+     "refs": [
+      "file/app/src/screens/LoginScreen.kt"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Let me read the screen.",
+     "refs": [
+      "file/app/src/screens/LoginScreen.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/app/src/screens/LoginScreen.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It starts the network call directly from the screen and keeps a reference to the old view in the callback. Classic.",
+     "refs": [
+      "file/app/src/screens/LoginScreen.kt"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Writing the plan down.",
+     "refs": [
+      "todo/1",
+      "todo/2",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/1"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/88"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "There is already a view model for this screen, so the request belongs there.",
+     "refs": [
+      "file/app/src/viewmodel/LoginViewModel.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/app/src/viewmodel/LoginViewModel.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It holds the form state but never calls the client. I'll check the client to see how it reports results.",
+     "refs": [
+      "file/app/src/net/AuthClient.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/app/src/net/AuthClient.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It takes a callback. I'll wrap that in a suspend function so the view model can own the call and the result survives rotation.",
+     "refs": [
+      "file/app/src/net/AuthClient.kt",
+      "file/app/src/viewmodel/LoginViewModel.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/app/src/net/AuthClient.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Now the view model gets a login() that stores the result in its state.",
+     "refs": [
+      "file/app/src/viewmodel/LoginViewModel.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/app/src/viewmodel/LoginViewModel.kt"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/88"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "Then the screen only observes state. This removes the stale view reference entirely.",
+     "refs": [
+      "file/app/src/screens/LoginScreen.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/app/src/screens/LoginScreen.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "The first thing to mark done.",
+     "refs": [
+      "todo/2"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/2"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Now a test: start a login, recreate the view model owner, assert the state still arrives.",
+     "refs": [
+      "test/loginSurvivesRotation",
+      "todo/3"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Edit",
+      "item": "file/app/src/test/LoginViewModelTest.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Running it.",
+     "refs": [
+      "test/loginSurvivesRotation"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/loginSurvivesRotation"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "Passes. I also want to be sure I didn't change the timeout behaviour.",
+     "refs": [
+      "test/loginShowsErrorOnTimeout"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/loginShowsErrorOnTimeout"
+     }
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/88"
+   ],
+   "operator": "Is that profile screen test related? I saw it go red on CI.",
+   "operator_refs": [
+    "test/profileRendersEmptyName"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "While in the screen I saw it imports a string helper to format the error message. There are two Strings.kt files, one in util and one in ui/util.",
+     "refs": [
+      "file/app/src/util/Strings.kt",
+      "file/app/src/ui/util/Strings.kt"
+     ],
+     "unsure": [
+      "file/app/src/screens/LoginScreen.kt"
+     ]
+    },
+    {
+     "kind": "text",
+     "text": "Checking which one the screen actually uses.",
+     "refs": [
+      "file/app/src/screens/LoginScreen.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/app/src/ui/util/Strings.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It uses the ui one. They differ in one function: the other trims whitespace and this one doesn't, which affects how the error text wraps.",
+     "refs": [
+      "file/app/src/ui/util/Strings.kt",
+      "file/app/src/util/Strings.kt"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "note",
+     "text": "That's a cleanup for another day. I'll note it and not widen this change.",
+     "refs": [],
+     "unsure": []
+    }
+   ]
+  },
+  {
+   "queue": [
+    "issue/88"
+   ],
+   "steps": [
+    {
+     "kind": "text",
+     "text": "I'll run it to see.",
+     "refs": [
+      "test/profileRendersEmptyName"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Bash",
+      "item": "test/profileRendersEmptyName"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It fails the same way before my change, on an empty display name. Unrelated to the login work.",
+     "refs": [
+      "test/profileRendersEmptyName",
+      "file/app/src/screens/ProfileScreen.kt"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Checking that screen quickly so I can tell you what it is.",
+     "refs": [
+      "file/app/src/screens/ProfileScreen.kt"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "Read",
+      "item": "file/app/src/screens/ProfileScreen.kt"
+     }
+    },
+    {
+     "kind": "text",
+     "text": "It takes the first character of the name without checking for an empty string. One-line guard, but separate from this issue, so I'll leave it.",
+     "refs": [
+      "file/app/src/screens/ProfileScreen.kt"
+     ],
+     "unsure": []
+    },
+    {
+     "kind": "text",
+     "text": "Summary: the login request now lives in the view model, so rotating no longer touches a dead view. The rotation test passes along with the timeout test. The profile failure is a separate bug and the duplicate string helpers are untouched.",
+     "refs": [
+      "issue/88",
+      "file/app/src/viewmodel/LoginViewModel.kt",
+      "test/loginSurvivesRotation",
+      "test/profileRendersEmptyName"
+     ],
+     "unsure": [],
+     "action": {
+      "tool": "TodoWrite",
+      "item": "todo/3"
+     }
+    }
+   ]
+  }
+ ]
+}

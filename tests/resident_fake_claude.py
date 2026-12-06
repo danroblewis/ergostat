@@ -21,6 +21,8 @@ JSON file ``$FAKE_RULES``:
   sessions under one ``$FAKE_RULES``: each its role's rules); ``{field.NAME}`` in an action's argument is the item's
   field NAME, as its batch gives it;
 - ``note``: what it writes when asked to hand off;
+- ``say``: in a rule (or one of its ``acts``), the words it writes just before that call, a text of their own as
+  Claude Code writes them (``{item}`` and ``{field.NAME}`` filled in): what the chat's "refers to" reads;
 - ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
   the owner says (none: ``heard: `` and ``heard``).
 
@@ -194,7 +196,7 @@ def answer(text):
             use = f"toolu_{uuid.uuid4().hex[:12]}"
             got = MCP.call(one["act"], args, use)
             said.append(f"(called {one['act']}: {briefly(got)})")
-            CALLS.append((one["act"], args, got, use))
+            CALLS.append((one["act"], args, got, use, fill(one.get("say") or rule.get("say") or "", item, fields)))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
@@ -243,7 +245,9 @@ for raw in sys.stdin:
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
             f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
-    for name, args, said, use in CALLS:
+    for name, args, said, use, words in CALLS:
+        if words:                  # (what it says it is about to do, a text of its own just before the call)
+            keep("assistant", [{"type": "text", "text": words}])
         keep("assistant", [{"type": "tool_use", "id": use, "name": f"mcp__actions__{name}", "input": args}])
         keep("user", [{"type": "tool_result", "tool_use_id": use, "content": said}])
     TURNS += 1

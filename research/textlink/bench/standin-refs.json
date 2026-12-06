@@ -1,0 +1,97 @@
+{
+ "note": "The example's stand-in (sim/standin.json) with words before each call (say), as Claude Code writes them, no id in them: what the chat's 'refers to' notes read. research/textlink/README.md, how the owner sees it.",
+ "context_step": 1500,
+ "cost_step": 0.0,
+ "rules": {
+  "issue/2": {
+   "by_state": {
+    "new": {
+     "act": "decline",
+     "args": {
+      "issue": "{item}",
+      "why": "a question, not a bug: answered in the docs"
+     },
+     "status": {
+      "is": "done",
+      "state": "declined",
+      "says": "a question, not a bug"
+     },
+     "say": "Ben is asking how to export to PDF. That is a how-to question, not a bug, so I'm declining it."
+    }
+   }
+  },
+  "issue/4": {
+   "by_state": {
+    "new": {
+     "act": "decline",
+     "args": {
+      "issue": "{item}",
+      "why": "a duplicate of issue/1, which I am fixing"
+     },
+     "status": {
+      "is": "done",
+      "state": "declined",
+      "says": "duplicate of issue/1"
+     },
+     "say": "This one is the same double-save problem as Ana's draft report, so I'm declining it as a duplicate."
+    }
+   }
+  },
+  "issue/1": {
+   "by_state": {
+    "new": {
+     "act": "triage",
+     "args": {
+      "issue": "{item}",
+      "severity": "high"
+     },
+     "status": {
+      "is": "done",
+      "state": "triaged",
+      "says": "loses data: high"
+     },
+     "say": "Ana's report loses the first version of a saved draft: that's data loss, so it goes through as high."
+    },
+    "triaged": {
+     "act": "fix",
+     "args": {
+      "issue": "{item}",
+      "result": "the second save overwrote the draft's history: it now appends a version"
+     },
+     "status": {
+      "is": "done",
+      "state": "fixed",
+      "says": "save appends a version"
+     },
+     "say": "Fixing the draft-saving bug now: the second save overwrote the history."
+    }
+   }
+  },
+  "new": {
+   "act": "triage",
+   "args": {
+    "issue": "{item}",
+    "severity": "low"
+   },
+   "status": {
+    "is": "done",
+    "state": "triaged",
+    "says": "a real bug, low"
+   },
+   "say": "The report from {field.by} looks like a real bug; letting it through as low."
+  },
+  "triaged": {
+   "act": "fix",
+   "args": {
+    "issue": "{item}",
+    "result": "fixed: see {item}"
+   },
+   "status": {
+    "is": "done",
+    "state": "fixed",
+    "says": "fixed"
+   },
+   "say": "Fixing it now."
+  }
+ }
+}

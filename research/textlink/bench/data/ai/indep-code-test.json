@@ -1,0 +1,340 @@
+{
+"spent": 0.02019,
+"model": "haiku",
+"links": {
+"indep-k4-2/messages/0": [
+"issue/311",
+"todo/1"
+],
+"indep-k4-3/messages/0": [
+"issue/311",
+"todo/1"
+],
+"indep-k4-4/messages/0": [
+"file/lib/frame/groupby.py"
+],
+"indep-k4-7/messages/0": [
+"file/lib/frame/groupby.py",
+"issue/311"
+],
+"indep-k4-8/messages/0": [],
+"indep-k4-12/messages/0": [
+"test/test_groupby_null_keys"
+],
+"indep-k4-15/messages/0": [
+"test/test_groupby_null_keys"
+],
+"indep-k4-18/messages/0": [
+"test/test_groupby_null_keys",
+"test/test_groupby_sum_matches_total"
+],
+"indep-k4-19/messages/0": [
+"test/test_groupby_sum_matches_total"
+],
+"indep-k4-20/messages/0": [
+"todo/1"
+],
+"indep-k4-24/messages/0": [
+"todo/2",
+"issue/311"
+],
+"indep-k4-27/messages/0": [
+"file/lib/frame/utils.py"
+],
+"indep-k4-30/messages/0": [
+"file/lib/io/utils.py",
+"file/lib/frame/utils.py"
+],
+"indep-k4-31/messages/0": [
+"file/lib/frame/groupby.py",
+"file/lib/frame/utils.py"
+],
+"indep-k4-34/messages/0": [
+"file/tests/test_groupby.py"
+],
+"indep-k4-37/messages/0": [
+"issue/311"
+],
+"indep-k4-41/messages/0": [
+"todo/3",
+"file/lib/frame/join.py"
+],
+"indep-k4-44/messages/0": [
+"file/lib/frame/join.py"
+],
+"indep-k4-45/messages/0": [
+"test/test_left_join_keeps_unmatched",
+"test/test_left_join_null_keys"
+],
+"indep-k4-46/messages/0": [
+"test/test_left_join_null_keys"
+],
+"indep-k4-49/messages/0": [
+"test/test_left_join_null_keys",
+"issue/311"
+],
+"indep-k4-53/messages/0": [
+"ergostat.message/k4m4",
+"file/lib/frame/join.py"
+],
+"indep-k4-56/messages/0": [
+"test/test_left_join_null_keys",
+"test/test_left_join_keeps_unmatched"
+],
+"indep-k4-59/messages/0": [
+"test/test_left_join_null_keys",
+"test/test_left_join_keeps_unmatched",
+"file/CHANGELOG.md"
+],
+"indep-k4-62/messages/0": [
+"issue/311",
+"todo/2",
+"todo/3",
+"ergostat.message/k4m4",
+"test/test_groupby_sum_matches_total",
+"file/CHANGELOG.md"
+],
+"indep-k4-66/messages/0": [
+"test/test_groupby_sum_matches_total"
+],
+"indep-k4-69/messages/0": [
+"file/tests/test_groupby.py"
+],
+"indep-k4-72/messages/0": [
+"file/tests/test_groupby.py"
+],
+"indep-k5-2/messages/0": [
+"issue/129",
+"todo/2"
+],
+"indep-k5-5/messages/0": [
+"issue/129",
+"todo/2"
+],
+"indep-k5-6/messages/0": [
+"file/server/session.go"
+],
+"indep-k5-9/messages/0": [
+"issue/129",
+"file/server/session.go"
+],
+"indep-k5-10/messages/0": [],
+"indep-k5-14/messages/0": [
+"todo/1",
+"test/TestReconnectNoDuplicateDrop"
+],
+"indep-k5-17/messages/0": [
+"todo/3",
+"test/TestReconnectNoDuplicateDrop"
+],
+"indep-k5-20/messages/0": [
+"test/TestReconnectNoDuplicateDrop",
+"todo/3",
+"issue/129"
+],
+"indep-k5-21/messages/0": [
+"test/TestReconnectNoDuplicateDrop",
+"issue/129"
+],
+"indep-k5-25/messages/0": [
+"todo/2",
+"issue/129"
+],
+"indep-k5-28/messages/0": [
+"file/server/util.go"
+],
+"indep-k5-31/messages/0": [
+"file/server/net/util.go",
+"file/server/util.go"
+],
+"indep-k5-32/messages/0": [
+"file/server/util.go"
+],
+"indep-k5-35/messages/0": [
+"test/TestReconnectNoDuplicateDrop"
+],
+"indep-k5-38/messages/0": [
+"test/TestReconnectNoDuplicateDrop",
+"todo/3"
+],
+"indep-k5-42/messages/0": [
+"file/server/util.go",
+"test/TestLootRollDeterministic"
+],
+"indep-k5-45/messages/0": [
+"test/TestLootRollDeterministic"
+],
+"indep-k5-46/messages/0": [
+"test/TestLootRollDeterministic"
+],
+"indep-k5-49/messages/0": [
+"test/TestSessionExpiry",
+"file/server/session.go"
+],
+"indep-k5-52/messages/0": [
+"test/TestLootRollDeterministic",
+"test/TestSessionExpiry"
+],
+"indep-k5-54/messages/0": [
+"ergostat.message/k5m4",
+"file/config/drops.yaml"
+],
+"indep-k5-57/messages/0": [
+"todo/3"
+],
+"indep-k5-60/messages/0": [
+"todo/2",
+"todo/3",
+"test/TestLootRollDeterministic",
+"file/config/drops.yaml"
+],
+"indep-k5-63/thinking/0": [
+"ergostat.message/k5m1",
+"issue/129"
+],
+"indep-k6-2/messages/0": [
+"pr/54",
+"todo/1"
+],
+"indep-k6-5/messages/0": [
+"todo/1",
+"file/docs/guide/install.md"
+],
+"indep-k6-6/messages/0": [],
+"indep-k6-9/messages/0": [
+"todo/1"
+],
+"indep-k6-13/messages/0": [
+"file/docs/index.md"
+],
+"indep-k6-16/messages/0": [
+"file/docs/index.md",
+"todo/2"
+],
+"indep-k6-19/messages/0": [
+"file/docs/guide/setup/install.md"
+],
+"indep-k6-22/messages/0": [
+"file/docs/guide/setup/install.md",
+"todo/2"
+],
+"indep-k6-25/messages/0": [
+"file/docs/guide/install.md"
+],
+"indep-k6-27/messages/0": [
+"file/docs/guide/install.md",
+"pr/54"
+],
+"indep-k6-30/messages/0": [
+"file/docs/guide/install.md",
+"todo/3"
+],
+"indep-k6-33/messages/0": [
+"file/site/nav.yaml"
+],
+"indep-k6-36/messages/0": [
+"file/site/nav.yaml",
+"todo/2"
+],
+"indep-k6-39/messages/0": [
+"test/test_nav_entries_exist"
+],
+"indep-k6-43/messages/0": [
+"test/test_nav_entries_exist",
+"test/test_no_broken_internal_links"
+],
+"indep-k6-46/messages/0": [
+"todo/1"
+],
+"indep-k6-47/messages/0": [
+"file/tools/check_links.py"
+],
+"indep-k6-50/messages/0": [
+"file/tools/check_links.py",
+"file/tools/utils.py",
+"file/site/utils.py"
+],
+"indep-k6-51/messages/0": [
+"file/tools/check_links.py",
+"file/tools/utils.py",
+"file/site/utils.py"
+],
+"indep-k6-53/messages/0": [
+"file/tools/check_links.py",
+"file/site/utils.py",
+"ergostat.message/k6m4"
+],
+"indep-k6-56/messages/0": [
+"file/tools/utils.py"
+],
+"indep-k6-59/messages/0": [
+"file/tools/check_links.py"
+],
+"indep-k6-62/messages/0": [
+"todo/1"
+],
+"indep-k6-65/messages/0": [
+"pr/54",
+"file/docs/guide/setup/install.md",
+"file/docs/index.md",
+"file/site/nav.yaml",
+"file/docs/guide/install.md",
+"file/tools/check_links.py",
+"test/test_nav_entries_exist",
+"test/test_no_broken_internal_links",
+"todo/2"
+],
+"indep-k4-1/messages/0": [
+[
+"issue/311",
+145,
+202
+]
+],
+"indep-k4-40/messages/0": [
+[
+"issue/311",
+145,
+200
+]
+],
+"indep-k5-1/messages/0": [
+[
+"issue/129",
+145,
+227
+]
+],
+"indep-k5-41/messages/0": [
+[
+"file/config/drops.yaml",
+145,
+213
+]
+],
+"indep-k6-1/messages/0": [
+[
+"todo/1",
+145,
+202
+]
+],
+"indep-k6-42/messages/0": [
+[
+"test/test_no_broken_internal_links",
+145,
+227
+]
+]
+},
+"done": [
+"indep-k4",
+"indep-k5",
+"indep-k6"
+],
+"owners_done": [
+"indep-k4",
+"indep-k5",
+"indep-k6"
+]
+}

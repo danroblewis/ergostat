@@ -1,0 +1,80 @@
+{
+"spent": 0.00994,
+"model": "haiku",
+"links": {
+"0452706924563eec47ed40925b07a25e/messages/0": [
+"ticket/1"
+],
+"f2551cf85779b5aeb9af42ef385c2ebb/messages/0": [
+"ticket/1"
+],
+"28198139d004dec349b045870cb1130a/messages/0": [
+"ticket/1",
+"ticket/5"
+],
+"dab07455baad521ac7dcf64097da59ff/messages/0": [
+"ticket/5",
+"ticket/1"
+],
+"02b543bc3e9c49bdc796ebeb9da801ce/messages/0": [
+"ticket/1",
+"ticket/5",
+"ergostat.message/5d06a80609"
+],
+"78e56ea0e17bb7166dba3343c7eb297d/messages/0": [
+"ticket/1",
+"ticket/5",
+"ergostat.message/5d06a80609"
+],
+"0c67b693da2d2a183d37a1c114cc544e/messages/0": [
+"ticket/3"
+],
+"6949d799b72047f98c1dcdb8f17b5c5e/messages/0": [
+"ticket/3"
+],
+"66d39cbdbb0de97b50e1ab4872f4fa38/messages/0": [
+"ticket/3"
+],
+"3c8327ea76673115d5dac15436298824/messages/0": [
+"ticket/3"
+],
+"28f24ae2efd6d75f31092c9e26b0b86c/messages/0": [
+"ticket/3"
+],
+"7fc956f45088c56945952ed4cf361a14/messages/0": [
+"ticket/3"
+],
+"8ffd5815e96b4cd40683b1d95af64bc7/messages/0": [
+"ticket/2",
+"ticket/4"
+],
+"dc8038aea504881060418d7cdb857386/messages/0": [
+"ticket/2",
+"ticket/4"
+],
+"53591aaab3fb6c1db737e44080296e98/messages/0": [
+"ticket/2"
+],
+"c460a6b1d4a65cd7b5b79e2e55fd25fa/messages/0": [
+"ticket/2",
+"ticket/4"
+],
+"56f57fcd8a40fd5c60ecf8b03eabf84f/messages/0": [
+[
+"ticket/5",
+178,
+276
+]
+]
+},
+"done": [
+"desk3:session/desk-billing-fef11140",
+"desk3:session/desk-docs-5abf08be",
+"desk3:session/desk-login-c2c7260e"
+],
+"owners_done": [
+"desk3:session/desk-billing-fef11140",
+"desk3:session/desk-docs-5abf08be",
+"desk3:session/desk-login-c2c7260e"
+]
+}
