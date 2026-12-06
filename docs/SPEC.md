@@ -4549,7 +4549,7 @@ again, from when it is asked.
 
 An instrument: it measures one stock or one flow, and nothing else. It never decides or acts. It
 is written inside the stock or flow it measures. Exactly one of `run`, `query`, `manual`, `items`,
-`changes`, `builtin`, `daemon` or `journal` (else `sensor-kind`):
+`changes`, `builtin`, `daemon`, `journal` or `events` (else `sensor-kind`):
 
 ```yaml
 sensors:
@@ -4613,6 +4613,8 @@ flows:
 | `parse` | regex with one group | | Takes the number from a line of text |
 | `unit` | string | the stock's | Must equal the stock's (or the flow's rate unit) |
 | `metrics` | `true`, or `{series: N, rate: N}` | none | On a `run` or `daemon` sensor: the metric samples its program prints are written as free series (below, *Metric samples*); `series` caps its live series (default 2,000), `rate` its samples a second (default 1,000) |
+| `events` | `{type: T, source: S}` | | A field of the record's own events, no projection's (below, *A field of raw events*): on a stock or an auxiliary with `value: PATH`, the newest such event's number; on a flow, how many came per hour over `over`, or with `sum: PATH` that field summed. `source` may be left out (any source) |
+| `value` | field path | | With `events` on a stock or an auxiliary (required there): the field, its path written with dots (`level`, `stock.on_hand`), whose newest number is the reading |
 
 On a flow, a sensor's reading is a rate per hour; on a `two-way` flow it may be negative (it ran
 back).
@@ -4809,6 +4811,34 @@ again (a `{"value": N}` line then too is a reading again); and a newest value li
 second of the last reading waits in memory for the next pass, so a stop in that second loses it as a
 reading (its `sensor.value` is kept). An untrusted library's journal sensor is refused (section 2a,
 held uses): it would read files in the owner's folder into the record.
+
+**A field of raw events** (`ergostat/spec/rawevents.py`; the owner, 2026-12-06, approving the insight hunt's model-
+language additions, "Model-language additions, yes sure"). A quantity read off a gauge (units on hand, which a
+warehouse reports) changes by the fields of other events no projection takes: `po.received`'s `qty` in,
+`order.shipped`'s `qty` and `stock.adjusted`'s `delta` out. An `events:` sensor reads them straight off the record:
+
+```yaml
+stocks:
+  on-hand:
+    unit: units
+    sensor:
+      events: {source: warehouse, type: stock.level}
+      value: level                  # the newest stock.level event's level: the gauge's reading
+flows:
+  shipped:
+    from: on-hand
+    sensor:
+      events: {source: shop, type: order.shipped}
+      sum: qty                      # the units shipped per hour (no sum: how many events per hour)
+      over: 1h
+```
+
+On a stock (or an auxiliary) `value:` is required, and `sum:` and `over:` are refused; on a flow `value:` is refused
+(`bad-events`). The type is matched as the record names it (as `ergostat events --type`), the source exactly when
+given. A level reads the newest few events of its kind for one that carries a number at the path (none yet: not
+measurable yet, said once, not a fault); a rate reads the window's events, never the whole record. It is read by
+ergostat itself on its schedule (`every`, 1m by default), as a count of items is, and drawn as what it reads
+(`events: warehouse stock.level, the newest level`). modelling3 drafts a gauge it finds so (section 12e3a).
 
 ## 7. Flows
 
@@ -5152,6 +5182,7 @@ goals:
 | `process` | map | none | The loop's process, from what its controller moves (u) to what the goal holds (y), as control engineering writes it: `gain` (y per u), `time-constant` and `dead-time` (durations): P(s) = K e^(−θs)/(τs + 1); or `integrating: true`, `gain` per hour and `dead-time`: P(s) = k e^(−θs)/s. `identified:` says it was accepted from an identification (when, how, on how much record); without it, it is declared (section 12d) |
 | `per` | `item`, or a field | none | On a stock counted from items (a `projection:` sensor): held by each item (`item`, by its own measure: its hours in its state for `measure: oldest`, since first seen for `age`), or by each group of the items by what a field holds (a relation such as `parent`: each id it names; an item with nothing there is in no group): each group's count, oldest or age. Below |
 | `on-stale` | `act`, `hold` or `off` | none (not watched) | Watched for staleness, and what it does while its reading is stale (section 9.6): worked out from the stale value as if it were current; its `.error` and `.off` kept as they were, so what it commands is kept; or counted as off (`.off` is 1, its error the last one). Its status shows `stale` under each |
+| `assumed` | text, or `true` | none | Its setpoint is an assumption, not the record's nor the owner's, and why (below, *An assumed setpoint*): asked of the owner in the Inbox until they keep it or say the level |
 | `on-delay` | duration | measured (below) | How long it may miss its setpoint (stuck or correcting) before that is a bad event: its on-delay, the persistence an alarm's condition must hold before it is raised (ISA-18.2; the owner's "delay"). Past it, `goal.delayed` is recorded once a spell (*Its on-delay*, below) |
 | `stall` | `{by: E, within: N}`, `{by: E, within: 30m}` or `{by: E, within: {runs: N, time: 30m}}` | none | Its no-progress detector (*Stalled*, below): acted on (missed, or met with a gate still open to its `until:`), and its reading not better by `E` (its unit; default 0, any improvement) in `N` runs of the blocks it gates or acts through, or over the time, it reads stuck and closes its gates until its reading moves |
 | `while-missed` | a goal's name, or a list | none | A conditional goal: judged only while one of these is missed; otherwise it reads met (its `.off` is 0) and gates nothing |
@@ -5337,6 +5368,29 @@ counts again from its first reading. A block may read `goal.NAME.stuck` like `.o
 matters only while the model is not good. While none of the goals it names is missed, its `.off` is 0 and its status
 is met (`loop.holding` with `judged: false` and why), so whatever it gates is still; once one of them is missed it is
 judged as any goal. A list is judged while any of them is missed.
+
+**An assumed setpoint** (`assumed:`; `numbers/assumed.py`; the owner, 2026-12-06, approving the insight hunt's "no
+setpoint gate: use the median and ask"). A loop modelling3 finds whose records say no setpoint (no constant they
+carry, none handed to them, and the action crossing 0 outside the levels it kept: a proportional scaler that always
+runs a few workers) is written held at the **median level it kept**, `assumed:` saying so and why, instead of left
+unwritten:
+
+```yaml
+goals:
+  message-waiting-held:
+    stock: message-waiting
+    hold: "<= 31"
+    assumed: "the median level it kept, 31: its records say no setpoint (none within the levels seen); modelling3
+      assumed it and asks you"
+```
+
+The goal works as any other (its loop judged and verified on its decisions, section 12e3a). Its setpoint is drawn
+with the word (`r ≤ 31, assumed` on the Blocks diagram; `desired message-waiting 31, assumed` on Dynamics), and it is
+asked of the owner in the Inbox, a question (`setpoint/GOAL`): **Keep it** (`ergostat inbox setpoint/GOAL --approve`:
+`assumed:` taken off, the setpoint the owner's now) or **Set it** to the level it holds (`--done N`: `hold:` set to N,
+the same comparison, `assumed:` taken off). Either is written as the owner's own change, accepted at once (as a goal
+saved from the Query page is). Nothing waits on the answer. `assumed:` is the owner's to keep or drop; a declared
+goal may carry it too (a setpoint a person guessed).
 
 **Upkeep goals.** The API's `loops` are the goals' states, each with its `system` (null without a spec) and, for a
 goal a once library template among the owner's upkeep templates made (`modelling` alone for now: not `upkeep`,
@@ -10627,9 +10681,9 @@ daemon runs, and the clock waits for its answer.
 | a projection's states its objects leave, when they are a lifecycle (below) | a stock each, sensed `{projection, state}`; a flow each transition, sensed as its objects entering the state (`from:` where the state has several sources); a finished state a cloud (its flow has no `to:`); a dormant stock kept and said so | replayed against persistence on the record after it (`judge.baseline`, its `dynamics`), as stage 2's |
 | an outflow's law | its `equation:`, `c + k·stock.X` (any projection's stock, per hour), only when the law reads levels alone and its forecast beat persistence held out; a law reading its time of day, its own recent count or a sensor at a lag is drafted measured, the law said in its description | with the stocks |
 | a quantity a projection's objects carry | a stock sensed by SQL over the projection's view (the field summed over its objects in the states that hold it), its flows `sum: FIELD` | replayed |
-| a quantity read off a gauge | `unexpressed`: no sensor sums a field of raw events (docs/proposals/inferred-dynamics-forms.md §2); its terms, the share they explain and its residual are said on the object | |
-| a loop | an `external` block (ergostat never runs it) on an agent `external: true` whose `kind:` is the rung the record shows (`program` when it decides on a schedule, `person` when not; invariant 4), `in: goal.G`, `out:` its valves' flows (invariant 2), `identify:` its law from the stock it senses and its first valve (§12d); the goal on the sensed stock at the setpoint it implies (a constant its records carry; else where its action crosses 0, `a + b·level = 0`, within the levels seen), `>=` when it fills toward it and `<=` when it drains, its tolerance a tenth of the setpoint (at least 1); each valve `driven-by` the sensed stock with the balancing sign | its own claim held out (below) |
-| a cascade | the outer controller's external block sets the inner goal's setpoint (`out: goal.INNER`, §13 *Cascade*); the inner goal's setpoint written as the median of the value handed | the inner loop by its valves; the outer passes once 12 of its records came after it, and is always the owner's to write (the Inbox) |
+| a quantity read off a gauge | a stock sensed by the gauge's own events (`events: {source, type}, value: PATH`, §6 *A field of raw events*), a flow for each of its terms, the sum of one kind of event's field (`events: {source, type}, sum: PATH`), into it or out of it by the term's sign; a term that moves the units out of a projection's carried quantity (a purchase's qty received) drawn as one pipe from that stock (the gauge waits for it); its residual said on the object (2026-12-06) | replayed against persistence |
+| a loop | an `external` block (ergostat never runs it) on an agent `external: true` whose `kind:` is the rung the record shows (`program` when it decides on a schedule, `person` when not; invariant 4), `in: goal.G`, `out:` its valves' flows (invariant 2), `identify:` its law from the stock it senses and its first valve (§12d); the goal on the sensed stock at the setpoint it implies (a constant its records carry; else where its action crosses 0, `a + b·level = 0`, within the levels seen; else, its records saying none, **the median level it kept, `assumed:`** and asked of the owner, §8 *An assumed setpoint*), `>=` when it fills toward it and `<=` when it drains, its tolerance a tenth of the setpoint (at least 1); each valve `driven-by` the sensed stock with the balancing sign. It may sense a carried quantity or a gauge's stock as well as a count. **One controller, several loops** (a dispatcher that books what is packed and releases what is held once the carrier is back): each loop a block of its own (`observed-X` for its first, `observed-X-SENSOR` for another) and a goal of its own, one agent filling them all (invariant 3: the agent added by the first, the other waiting for it) | its own claim held out (below) |
+| a cascade | the outer controller's external block sets the inner goal's setpoint (`out: goal.INNER`, §13 *Cascade*); the inner goal's setpoint written as the median of the value handed. The outer's own goal at the setpoint its handed value implies (where that value, or its change over k records for one that moves its setting by the error, crosses 0), else the median it kept, assumed (2026-12-06: before, always the owner's) | the inner loop by its valves; the outer on the setpoint it hands on (`loop.field`, `loop.change`) against the level it senses, held out, as the inner is; one with no fit of its own passes once 12 of its records came after it and is the owner's to write (the Inbox) |
 | a projection the search added or re-keyed (`what: projection`) | modelling2's change (`modelling2.several`): added under `projections:` stamped `# inferred:`; a re-key a new version beside the old (`NAME-v2`), the old retired by modelling2's cleanup once the new is verified and nothing reads it; never a declared projection | as any projection modelling2 drafts (§12e2) |
 | records: a family no projection reads whose events are each an occurrence (an access log's requests; modelling2 turned it away as records) | a flow counting them an hour into their running total, a cumulative stock, both sensed by PromQL over `ergostat_events_total{source, type}` | replayed against persistence |
 | readings: a metric stream (modelling2 turned it away as readings) | its deliveries counted as records are, and an `exogenous` auxiliary for each metric series its collector writes (`metrics: true`, §6 *Metric samples*; at most 12, named apart from the series); a collector that writes none: `unexpressed` | replayed against persistence |

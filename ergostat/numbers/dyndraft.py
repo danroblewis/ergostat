@@ -23,15 +23,19 @@ either a change for ``improve.submit`` or why the model cannot say it yet (``une
 - **a carried quantity** (``quantity:P:FIELD``): a numeric field a projection's objects carry, its units in the states
   that hold them: a stock sensed by SQL over the projection's view (the field summed over its objects in those
   states), its flows sensed with ``sum: FIELD``.
-- **a quantity read off a gauge** (sums of fields of events no projection takes): unexpressed (no sensor sums a field
-  of raw events: the proposal's section 2). Its finding is kept, with its residual.
+- **a quantity read off a gauge** (sums of fields of events no projection takes): a stock sensed by the gauge's own
+  events (``events: {source, type}, value: PATH``, SPEC §6), a flow for each term (``sum: PATH`` of one kind of event),
+  its residual said (``gauge_draft``; the owner, 2026-12-06).
 - **an observed loop** (``loop:CONTROLLER``): a controller ergostat observes but does not run, as the model's existing
   parts (invariants 2, 3, 4): an ``external`` block on an agent whose rung the record shows (``program`` when it decides
   on a regular period, ``person`` when not), commanded by a goal on the stock it senses at the setpoint it implies,
   acting through its valves' flows (``out:``), with ``identify:`` so ergostat identifies its law from the record, and
   each valve ``driven-by`` the sensed stock with the loop's sign (a balancing loop on the Dynamics view); everything
   marked ``inferred:``. A **cascade**: the outer controller's block sets the inner goal's setpoint (``out:
-  goal.INNER``). The change carries ``loop`` (its decisions' fit, before it was made), judged by ``loopjudge``.
+  goal.INNER``), its own fit the setpoint it hands on against the level it senses (``outer_decisions``). **One
+  controller, several loops**: a block and a goal each, one agent. **No setpoint in its records**: the median level it
+  kept, ``assumed:`` on the goal, asked of the owner (``median_level``, ``numbers/assumed.py``). The change carries
+  ``loop`` (its decisions' fit, before it was made), judged by ``loopjudge``.
   A loop waits (``found``) until its sensed stock and its valves' flows are in the model.
 
 Everything said is marked inferred, with its evidence (invariant 11); a residual stays evidence (invariant 7): a
@@ -320,6 +324,41 @@ def _existing(spec) -> dict:
     return out
 
 
+def gauge_name(reading: str) -> str:
+    """The model's name for a gauge read off raw events (``warehouse/stock.level:value``): its family's words, and its
+    field's when that says more than ``value``."""
+    fam, _, path = str(reading).rpartition(":")
+    return name_of(*fam.split("/"), None if path in ("", "value", "level") else path)
+
+
+def _event_stock(spec, q: dict) -> str | None:
+    """The model's stock already reading these raw events' field (``events: {source, type}, value: PATH``)."""
+    for n, st in spec.stocks.items():
+        for s in st.sensors.values():
+            e = getattr(s, "events", None) or {}
+            if e and (e.get("source"), e.get("type"), e.get("value")) == (q.get("source"), q.get("type"), q.get("value")):
+                return n
+    return None
+
+
+def quantity_names(m: dict, spec) -> dict:
+    """dyninfer's quantity stocks by the name each has (or would have) in the model: a projection's carried quantity
+    (``P-FIELD-held``) and a quantity read off a gauge (its own stock, sensed ``events:``)."""
+    out = {}
+    for n, s in m["stocks"].items():
+        of = s.get("of") or {}
+        if s.get("kind") != "quantity":
+            continue
+        if of.get("projection") and of.get("sum"):
+            out[n] = name_of(of["projection"], of["sum"], "held")
+        elif of.get("reading"):
+            fam, _, path = str(of["reading"]).rpartition(":")
+            src, _, typ = fam.partition("/")
+            out[n] = _event_stock(spec, {"source": src or None, "type": typ or src, "value": path}) or \
+                gauge_name(of["reading"])
+    return out
+
+
 def stock_names(m: dict, spec) -> dict:
     """dyninfer's count stocks by the name each has (or would have) in the model."""
     from .projflows import stock_id
@@ -598,15 +637,83 @@ def quantity_drafts(m: dict, spec) -> list[dict]:
             out.append({"key": key, "what": "quantity", "says": says, "raw": raw, "unexpressed": None,
                         "stocks": [sname]})
         elif of.get("reading"):
-            ev = s.get("evidence") or {}
-            terms = ", ".join(f"{'+' if t['sign'] > 0 else '-'}{'/'.join(map(str, t['fam']))}:{t['path']}"
-                              for t in of.get("terms") or [])
-            says = (f"the gauge {of['reading']} is a quantity: its change explained ({ev.get('explained')}) by signed "
-                    f"sums of other events' fields ({terms}); its residual {ev.get('residual_share')} of its change, kept")
-            out.append({"key": key_of("gauge", of["reading"]), "what": "quantity", "says": says, "raw": None,
-                        "unexpressed": "a flow that sums a field over events no projection takes has no sensor in the "
-                                       "model yet (docs/proposals/inferred-dynamics-forms.md, section 2)"})
+            out.append(gauge_draft(m, spec, n, s))
     return out
+
+
+def gauge_flows(m: dict, gauge: str) -> list[dict]:
+    """A gauge's terms as flows: ``{term, name, into, from}``, each a signed sum of one kind of event's field
+    (``+supply/po.received:qty`` into it, ``-shop/order.shipped:qty`` out of it); ``from``, the dyninfer stock a term
+    into it moves the units out of (a purchase's qty in transit, received into what is on hand), when one does."""
+    of = m["stocks"][gauge].get("of") or {}
+    terms = list(of.get("terms") or [])
+    direct = set()
+    for fn in m["flows"]:
+        if fn.startswith(f"{gauge}:") and fn[len(gauge) + 1:][:1] in "+-":
+            direct.add(fn[len(gauge) + 2:])                       # "shop/order.shipped:qty"
+    feeds = [f for fn, f in m["flows"].items() if f.get("kind") == "quantity" and f.get("to") == gauge
+             and f.get("from") and fn.startswith(f"{f['from']}:->:")]
+    out = []
+    for t in terms:
+        fam = [str(x) for x in t.get("fam") or [] if x]
+        if len(fam) < 2 or not t.get("path"):
+            continue
+        said = f"{'/'.join(fam[:2])}:{t['path']}"
+        src = None
+        if t["sign"] > 0 and said not in direct and len(feeds) == 1:
+            src = feeds[0]["from"]
+        out.append({"term": t, "source": fam[0], "type": fam[1], "path": str(t["path"]), "into": t["sign"] > 0,
+                    "name": name_of(fam[1], t["path"]), "from": src})
+    return out
+
+
+def gauge_draft(m: dict, spec, n: str, s: dict) -> dict:
+    """A quantity read off a gauge (units on hand, reported by the warehouse): a stock sensed by the gauge's own events
+    (``events: {source, type}, value: PATH``, SPEC §6), and a flow for each of its terms, each the sum of one kind of
+    event's field (``events: {source, type}, sum: PATH``): received in, shipped and adjusted out. Its residual (what
+    the terms leave unexplained) is said on the draft, kept as evidence (invariant 7)."""
+    of = s.get("of") or {}
+    ev = s.get("evidence") or {}
+    fam, _, path = str(of["reading"]).rpartition(":")
+    src, _, typ = fam.partition("/")
+    names = {**stock_names(m, spec), **quantity_names(m, spec)}
+    sname = names[n]
+    terms = gauge_flows(m, n)
+    said = ", ".join(f"{'+' if t['into'] else '-'}{t['source']}/{t['type']}:{t['path']}" for t in terms)
+    says = (f"the gauge {of['reading']} is a quantity: its change explained ({ev.get('explained')}) by signed sums of "
+            f"other events' fields ({said}); its residual {ev.get('residual_share')} of its change, kept")
+    key = key_of("gauge", of["reading"])
+    if sname in spec.stocks:
+        return {"key": key, "what": "quantity", "says": says, "raw": None, "stocks": [sname],
+                "unexpressed": "the model has this stock already"}
+    waits = [f"stock.{names[t['from']]}" for t in terms if t["from"] and t["from"] in names
+             and names[t["from"]] not in spec.stocks and ((m["stocks"].get(t["from"]) or {}).get("of") or {}).get("projection")]
+    if waits:                                   # (its units come out of a quantity drafted beside it: drawn as one pipe)
+        return {"key": key, "what": "quantity", "says": says, "raw": None, "stocks": [sname], "unexpressed": None,
+                "waits": waits}
+    flows = []
+    for t in terms:
+        fn = t["name"]
+        f = {"description": f"{t['path']} of {t['source']}'s {t['type']} events, "
+                            f"{'into' if t['into'] else 'out of'} {sname} (a term of its gauge; inferred by modelling3)",
+             "sensor": {"events": {"source": t["source"], "type": t["type"]}, "sum": t["path"], "over": "1h"}}
+        if t["into"]:
+            f["to"] = sname
+            if t["from"] and names.get(t["from"]) in spec.stocks:
+                f["from"] = names[t["from"]]
+        else:
+            f["from"] = sname
+        flows.append({"name": fn, "set": f})
+    edit = [{"add": "stocks", "name": sname, "set": {
+        "unit": "units" if path in ("", "value", "level") else str(path), "description": f"{says} (inferred by modelling3)",
+        "sensor": {"events": {"source": src, "type": typ}, "value": path}}}]
+    if flows:
+        edit.append({"add": "flows", **flows[0], **({"more": flows[1:]} if flows[1:] else {})})
+    raw = {"kind": "structure", "parts": [f"stock.{sname}"], "title": f"the gauge {of['reading']}, a quantity stock",
+           "edit": edit, "confidence": 0.5, "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
+           "dynamics": {"by": "modelling3", "gauge": of["reading"]}}
+    return {"key": key, "what": "quantity", "says": says, "raw": raw, "unexpressed": None, "stocks": [sname],
+            "flows": [f["name"] for f in flows]}
 
 
 # ---- loops
@@ -817,17 +924,69 @@ def setpoint(m: dict, lp: dict) -> tuple[float | None, str]:
     return round(sp, 3), f"implied by its decisions (its action crosses 0 at {sp:.3g}: {a:.3g} {b:+.3g}·level)"
 
 
+def outer_decisions(m: dict, lp: dict) -> tuple[list[tuple[float, float, float]], str | None, int]:
+    """An outer loop's decisions (a cascade's: no valves, its action the setpoint it hands on): ``(time, its sensed
+    level at its lag before, the value)`` for the number its records carry dyninfer fitted (``field:PATH``), or that
+    number's change over ``k`` records (``changeK:PATH``: an integral controller moving its setting by the error), as
+    dyninfer's ``loops._actions`` reads it; with the path and ``k`` (0 for the value itself)."""
+    from .dyninfer.loops import TIE
+    a = str((lp.get("evidence") or {}).get("action") or "")
+    kind, _, path = a.partition(":")
+    k = int(kind[6:]) if re.fullmatch(r"change\d+", kind) else 0 if kind == "field" else None
+    rec = m["record"]
+    fam = _fam(lp["decides"], rec)
+    if k is None or not path or fam is None or lp.get("sensor") not in m["stocks"]:
+        return [], None, 0
+    ser = m["stocks"][lp["sensor"]]["series"]
+    lag = float(lp.get("sensor_lag") or 0.0)
+    pts = sorted(rec.field(fam, path))
+    if not k:
+        return [(t, ser.at(t - lag - TIE), float(v)) for t, v in pts], path, 0
+    return [(pts[i - 1][0], ser.at(pts[i - 1][0] - lag - TIE), (pts[i][1] - pts[i - k][1]) / k)
+            for i in range(k, len(pts))], path, k
+
+
+def median_level(m: dict, lp: dict) -> float | None:
+    """The median level of what a loop senses at its controller's records (at its lag before each): the setpoint
+    assumed for a loop whose records say none (SPEC §8, *An assumed setpoint*)."""
+    from .dyninfer.loops import TIE
+    rec = m["record"]
+    fam = _fam(lp["decides"], rec)
+    st = m["stocks"].get(lp.get("sensor") or "")
+    if fam is None or st is None or st.get("series") is None:
+        return None
+    lag = float(lp.get("sensor_lag") or 0.0)
+    xs = [st["series"].at(rec.when[e] - lag - TIE) for e in rec.by_fam.get(fam, []) if rec.when[e] <= rec.cut]
+    xs = [x for x in xs if x is not None and math.isfinite(x)]
+    return round(float(statistics.median(xs)), 3) if xs else None
+
+
 def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
     from .structural import PENDING  # noqa: F401  (the mark mark_new writes)
     rec = m["record"]
     names = stock_names(m, spec)
+    names = {**names, **quantity_names(m, spec)}           # (a loop may sense a quantity: units on hand, off a gauge)
     flow_names = {}
     for n, f in m["flows"].items():
         proj = f.get("projection")
         if proj and f.get("kind") == "count":
             a, z = _state(f["from"], proj), _state(f["to"], proj)
             flow_names[n] = model_flow(spec, proj, a, z or f.get("sink"), names)[0]
+        elif f.get("kind") == "quantity" and f.get("from") is None:      # (a carried quantity's arrivals)
+            of = (m["stocks"].get(f.get("to") or "") or {}).get("of") or {}
+            if of.get("projection") and of.get("sum"):
+                flow_names[n] = name_of(of["projection"], of["sum"], "in")
+    for g, st in m["stocks"].items():                                   # (a gauge's terms, each its own flow)
+        if st.get("kind") == "quantity" and (st.get("of") or {}).get("reading"):
+            for t in gauge_flows(m, g):
+                key = f"{g}:{'+' if t['into'] else '-'}{t['source']}/{t['type']}:{t['path']}"
+                if key in m["flows"]:
+                    flow_names[key] = t["name"]
+                elif t["from"] and f"{t['from']}:->:{g}" in m["flows"]:
+                    flow_names[f"{t['from']}:->:{g}"] = t["name"]
     loops = m.get("loops") or {}
+    mains = {lp["decides"]: ln for ln, lp in loops.items() if ln == f"loop:{lp['decides']}"}
+    agents_drafted: set = set()
     goal_of = {ln: name_of(names.get(lp["sensor"], lp["sensor"]), "held") for ln, lp in loops.items()}
     unsaid = {d["projection"] for d in stock_drafts_ if d.get("what") == "stocks" and d.get("raw") is None
               and d.get("unexpressed") and d.get("projection") and "already" not in str(d["unexpressed"])}
@@ -839,24 +998,44 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         period = float(lp.get("period_s") or ctl.get("period") or 0.0)
         rung = "program" if fam is not None and regular(rec, fam, period) else "person"
         agent = name_of(decides.split("/")[-1], "controller")
-        block = name_of("observed", decides.split("/")[-1])
         sensor = names.get(lp["sensor"])
+        # (one controller, several loops: each loop a block of its own, one agent filling them all, invariant 3; the
+        #  controller's first loop keeps the plain names, another is named by what it senses)
+        second = mains.get(decides) not in (None, ln)
+        block = name_of("observed", decides.split("/")[-1], sensor or lp["sensor"]) if second else \
+            name_of("observed", decides.split("/")[-1])
         goal = goal_of[ln]
         sp, how = setpoint(m, lp)
+        outer_pts, outer_field, outer_k = outer_decisions(m, lp) if not lp.get("valves") else ([], None, 0)
+        outer_fit = fit_line([q for q in outer_pts if q[0] <= rec.cut]) if outer_pts else None
+        if sp is None and outer_fit is not None and abs(outer_fit[1]) > 1e-9:
+            # (an outer loop: where the change it hands on crosses 0, a level its records kept within)
+            lo_, hi_ = min(q[1] for q in outer_pts), max(q[1] for q in outer_pts)
+            at = -outer_fit[0] / outer_fit[1]
+            if lo_ <= at <= hi_ + (hi_ - lo_):
+                sp, how = round(at, 3), (f"implied by the setpoint it hands on (its change crosses 0 at {at:.3g}: "
+                                         f"{outer_fit[0]:.3g} {outer_fit[1]:+.3g}·level)")
+        assumed = None
+        if sp is None:
+            med = median_level(m, lp)
+            if med is not None:                 # (no setpoint in its records: the median level it kept, assumed, asked)
+                assumed = (f"the median level it kept, {med:g}: its records say no setpoint ({how}); modelling3 "
+                           f"assumed it and asks you")
+                sp, how = med, f"assumed: the median level it kept ({how})"
         # (a valve of a projection whose stocks the model cannot say is never waited for: its flows will not come)
         vs_ok = [v for v in lp.get("valves") or [] if v in flow_names
                  and (m["flows"].get(v) or {}).get("projection") not in unsaid]
         valves = [flow_names[v] for v in vs_ok]
         outer_of = (lp.get("setpoint") or {}).get("loop") if isinstance(lp.get("setpoint"), dict) else None
         inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
-        key = key_of("loop", decides)
+        key = key_of("loop", decides, sensor or lp["sensor"]) if second else key_of("loop", decides)
         ev = lp.get("evidence") or {}
         says = (f"{decides} acts as a controller: its decisions follow {sensor or lp['sensor']} "
                 f"(sign {lp['sign']:+d}, out of sample R² {ev.get('r2')}, the same sign in both halves), lag "
                 f"{lp.get('lag_s', 0):.0f}s, every {period:.0f}s; setpoint {how}; a {rung} by how regularly it decides")
         d = {"key": key, "what": "loop", "decides": decides, "says": says, "raw": None, "unexpressed": None,
              "block": block, "goal": goal, "agent": agent, "rung": rung, "sensor": sensor, "valves": valves,
-             "setpoint": sp, "outer": outer_of, "inner": inner}
+             "setpoint": sp, "outer": outer_of, "inner": inner, **({"assumed": True} if assumed else {})}
         waits = [f"stock.{sensor}"] if sensor is None or sensor not in spec.stocks else []
         waits += [f"flow.{v}" for v in valves if v not in spec.flows]
         if inner:
@@ -865,7 +1044,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             d["unexpressed"] = "it acts through no flow the projections hold (its valves' objects are in no projection)"
             out.append(d)
             continue
-        if sp is None:
+        if sp is None:                          # (not even a level it kept: nothing to assume)
             d["unexpressed"] = f"no setpoint: {how}"
             out.append(d)
             continue
@@ -876,6 +1055,10 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         if block in spec.blocks or goal in spec.goals:
             d["unexpressed"] = "the model has this loop already"
             d["lag_seen"] = lag_seen(spec, d, lp, m, names)
+            out.append(d)
+            continue
+        if agent not in spec.agents and agent in agents_drafted:
+            d["waits"] = [f"agent.{agent}"]     # (its controller's other loop, drafted now, adds the agent they share)
             out.append(d)
             continue
         owned = (lp.get("owned") or {}) if not inner else {}
@@ -896,15 +1079,21 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                 continue
         if not owned:
             fit = fit_line([q for q in pts if q[0] <= rec.cut]) if pts else None
+        if inner:
+            fit = outer_fit                     # (an outer loop: the setpoint it hands on, against the level it senses)
         # (the way it holds: its signed action, by its valves' effect on what it senses, against the level: more
         #  filling the lower it is, >=; else <=. The fit says it where there is one: dyninfer's sign is of the action it
         #  chose, which may be a number its records carry, such as the level it read)
         hold = ">=" if (fit[1] < 0 if fit and abs(fit[1]) > 1e-9 else lp["sign"] < 0) else "<="
         if owned:                                   # (fitted on the error: more made the more it is short)
             hold = ">=" if fit[1] > 0 else "<="
+        if inner and fit and abs(fit[1]) > 1e-9:    # (what it hands on, by its effect on what it senses: dyninfer's
+            eff = float((lp.get("orient") or {}).get(f"field:{outer_field}", -1))    # orient; a higher setpoint drains)
+            hold = ">=" if fit[1] * eff < 0 else "<="
         tol = max(1.0, round(abs(sp) * 0.1, 3))
         g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
-             "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions"}
+             "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions",
+             **({"assumed": assumed} if assumed else {})}
         b = {"type": "external", "agent": agent,
              "description": f"{decides}, observed: ergostat never runs or sets it; its decisions follow "
                             f"{sensor} at a lag of {lp.get('lag_s', 0):.0f}s (inferred by modelling3)",
@@ -923,8 +1112,10 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         a = {"kind": rung, "external": True,
              "description": f"what decides in {decides}'s records: a {rung} (it decides "
                             f"{'on a regular period' if rung == 'program' else 'at irregular times'})"}
-        edit = [{"add": "goals", "name": goal, "set": g}, {"add": "agents", "name": agent, "set": a},
+        edit = [{"add": "goals", "name": goal, "set": g},
+                *([{"add": "agents", "name": agent, "set": a}] if agent not in spec.agents else []),
                 {"add": "blocks", "name": block, "set": b}]
+        agents_drafted.add(agent)
         signs = valve_signs(m, lp)
         for v in vs_ok:
             if not inner:
@@ -938,7 +1129,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                              "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
         fm = (m.get("controllers") or {}).get(decides) or {}
         raw = {"kind": "control", "parts": [f"stock.{sensor}", *(f"flow.{v}" for v in valves)],
-               "title": f"{decides}: an observed loop on {sensor}" + (" (the outer loop of a cascade)" if inner else ""),
+               "title": f"{decides}: an observed loop on {sensor}" + (" (the outer loop of a cascade)" if inner else "")
+                        + (f", its setpoint assumed ({sp:g}, the median level it kept)" if assumed else ""),
                "edit": edit, "confidence": 0.5,
                "reasons": [{"says": says, "evidence": f"structure:{STRUCTURE}/{key}"}],
                "loop": {"by": "modelling3", "decides": list(fam) if fam else decides, "sensor": sensor,
@@ -958,8 +1150,12 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                                                   _moved(m["flows"][v])] for v in vs_ok
                                                  if v in owned["names"] for k in (m["flows"][v].get("fams") or {})]}}
                            if owned else {}),
-                        **({"field": decided_field(m, lp)} if decided_field(m, lp) else {}),
-                        **({"owner": True} if inner else {}),     # an outer loop: always the owner's to write
+                        **({"field": decided_field(m, lp)} if decided_field(m, lp) and not inner else {}),
+                        # an outer loop: judged on the setpoint it hands on (its field, or that field's change over
+                        # ``change`` records), held out as an inner loop's valves are; without a fit, the owner's
+                        **({"field": outer_field, **({"change": outer_k} if outer_k else {})} if inner and fit else {}),
+                        **({"owner": True} if inner and not fit else {}),
+                        **({"assumed": True} if assumed else {}),
                         "records": fm.get("records")}}
         d["raw"] = raw
         out.append(d)

@@ -384,16 +384,19 @@ class _Diagram:
             readers = sorted(self.reads_y.get(g.name, ())) if g.name not in self.error_read else []
             where = self.s.blocks[readers[0]].system if readers else self.comparator_system(g)
             one_sided = g.hold.op != "=="                # a limit (r ≤ 0), not a setpoint (r = 0.93): drawn and named so
+            assumed = getattr(g, "assumed", None)        # (its setpoint assumed, not the record's: said where it is drawn)
             self.node(nid, kind="input", role="reference", system=where, label=f"r {g.name}",
-                      fn={"sym": "r", "sub": g.name, "value": _hold(g)}, loops=[g.name],
+                      fn={"sym": "r", "sub": g.name, "value": _hold(g) + (", assumed" if assumed else "")},
+                      **({"assumed": assumed} if assumed else {}), loops=[g.name],
                       math=[row(sym("r", g.name), mo(OPS.get(g.hold.op, "=")), mn(g.hold.value))],
                       says=f"the reference input of {g.name}, {'a limit' if one_sided else 'a setpoint'}: r {_hold(g)}" +
                            (f", held within ±{_num(g.tolerance)}" if g.tolerance else "") +
                            (f". {g.of.name} holds while it is within it, and the error e = r − y counts only past it: "
                             "0 inside the limit. An on-off controller serving it says in its own panel when it switches"
-                            if one_sided else "") + ".",
+                            if one_sided else "") + "." +
+                           (f" Its setpoint is assumed, not the record's: {assumed}." if assumed else ""),
                       rows=[["goal", g.name], ["limit" if one_sided else "holds", f"y_{g.of.name} {_hold(g)}"],
-                            ["description", g.description]])
+                            *([["assumed", assumed]] if assumed else []), ["description", g.description]])
             self.produce(key, nid)
             return self.prod[key]
         if not key.startswith(("goal.", "meas.", "cmd.")) and self.disturbance(key):

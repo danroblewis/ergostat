@@ -172,7 +172,9 @@ export function DecisionCard({ e, onAnswered, onAnswering }: { e: Entry; onAnswe
       .finally(() => setSending(null));
   };
   const type = e.type || TYPE_OF[e.kind] || e.kind;
-  const numberLabel = `${cap(e.unit || "amount")} done${e.flow ? `, along ${e.flow}` : ""} (number)`;
+  const numberLabel = e.kind === "setpoint" ? `The level it holds${e.unit ? `, in ${e.unit}` : ""} (number)`
+    : `${cap(e.unit || "amount")} done${e.flow ? `, along ${e.flow}` : ""} (number)`;
+  const doneLabel = buttons.find((b) => b.verb === "done")?.label || "Done";
   return (
     <div className="wait-card" data-row={e.id} data-kind={e.kind} data-type={type}>
       <div className="wait-head">
@@ -211,7 +213,7 @@ export function DecisionCard({ e, onAnswered, onAnswering }: { e: Entry; onAnswe
           )}
           {e.verbs.includes("done") && (
             <Button className="primary" data-answer="done" disabled={n === "" || !Number.isFinite(+n)}
-              onClick={() => give("done", { n })}>Done</Button>
+              onClick={() => give("done", { n })}>{doneLabel}</Button>
           )}
           {!denying && buttons.filter((b) => b.verb !== "done").map((b, i) => (
             <Button key={b.verb} className={i === 0 ? "primary" : undefined} data-answer={b.verb}

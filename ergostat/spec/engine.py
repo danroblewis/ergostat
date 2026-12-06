@@ -2248,7 +2248,7 @@ class Engine:
     def _begin(self, asked: list, moved: bool, poked: bool, tick: bool, handed: set) -> bool:
         """``_readings``' first half: the counts the record's writes call for added, commands and queries handed to the
         pool (named in ``handed``: the pool lets go of them), and ergostat's own taken here (``_take``)."""
-        here = [s for s in asked if s.items is not None or s.changes is not None]
+        here = [s for s in asked if s.items is not None or s.changes is not None or s.events is not None]
         extra: set[str] = set()
         began = time.monotonic()
         if moved:
@@ -2264,7 +2264,7 @@ class Engine:
                 if self.daemons.read(s, lambda v, why, s=s: (self.results.put((s, v, why, time.time(), None)),
                                                              self.wake.set())):
                     handed.add(s.series)                      # (a daemon given up: not asked, its failure said once)
-            elif s.items is None and s.changes is None:
+            elif s.items is None and s.changes is None and s.events is None:
                 which = "alarm_" if s.series in self._alarmed() else lane(s)
                 with self.pool_lock:
                     if getattr(self, f"{which}pool") is None:
@@ -3322,6 +3322,9 @@ def read_sensor(spec: Spec, s: Sensor, events=None, observe=None, measurements=N
         if measurements is None:
             return None, "a flow read from its stock's changes needs the stock's readings, and there are none here"
         return changed(spec, s, measurements)
+    if s.events is not None:                             # a field of raw events (SPEC §6): read off the record
+        from .rawevents import read
+        return read(events, s)
     if s.items is not None:
         if counts is not None and not s.items.get("sum"):     # a field summed is read from the index itself
             return counts.value(spec, s)

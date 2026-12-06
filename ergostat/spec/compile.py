@@ -77,6 +77,7 @@ SQL_SOURCE = "sql"          # a sensor's query of this project's own item views 
 SENSOR_KEYS = {"run", "query", "manual", "projection", "builtin", "daemon", "journal", "push", "every", "cron", "timeout", "parse",
                "unit", "description", "averages", "runs-on", "metrics"}
 ITEM_SENSOR_KEYS = {"state", "entering", "leaving", "from", "where", "over", "measure", "sum", "leased"}
+EVENT_SENSOR_KEYS = {"value", "sum", "over"}          # a field of raw events read as a level or summed as a flow (SPEC §6)
 CHANGES = ("rises", "falls", "net", "rest")          # a flow measured from its stock's successive readings (rest: less its other flows)
 ITEM_KEYS = COMMON | {"query", "key", "name", "time", "ignore", "defaults", "fields", "events", "show", "formats", "lease", "relations", "join", "about", "final",
                       "finished", "lost", "moves-from", "if-unchanged", "attention", "pipeline", "risk-score", "group", "emit",
@@ -91,6 +92,7 @@ GOAL_KEYS = COMMON | {"stock", "flow", "auxiliary", "variable", "query", "source
 GOAL_KEYS |= {"share", "mean", "variance", "over"}   # the goal measuring items itself (SPEC §8, *Measured from items*)
 GOAL_KEYS |= {"driven-by", "exogenous"}             # (its own measure's: a query:, share:, mean: or variance:)
 GOAL_KEYS |= {"inferred"}                           # added by ergostat: the model change that added it (SPEC §12e)
+GOAL_KEYS |= {"assumed"}                            # its setpoint an assumption, not the record's, asked of the owner (§8)
 ITEM_MEASURES = ("share", "mean", "variance")
 PROCESS_KEYS = {"gain", "time-constant", "dead-time", "integrating", "identified", "description"}
 AUXILIARY_KEYS = COMMON | {"unit", "sensors", "sensor", "driven-by", "exogenous", "equation", "inferred", "formerly"}
@@ -666,6 +668,19 @@ class Compiler:
             return None
         return v
 
+    def assumed(self, m: Map, what: str) -> str | None:
+        """``assumed:``, on a goal: why its setpoint is an assumption (a sentence: "the median level it held; no setpoint
+        within the levels seen"), not the record's nor the owner's. True says only that it is one."""
+        v = m.get("assumed")
+        if v in (None, False):
+            return None
+        if v is True:
+            return "assumed"
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+        self.err(f"{what}.assumed: why its setpoint is assumed, in words (or true)", m.at("assumed"), "bad-assumed")
+        return None
+
     def inferred(self, m: Map, what: str) -> str | None:
         return self.inferred_value(m.get("inferred"), m.at("inferred"), what) if "inferred" in m else None
 
@@ -776,16 +791,19 @@ class Compiler:
                 self.err(f"{sw}: a name is lowercase letters, digits and -, starting with a letter", s.where, "bad-name")
             counted = s.get("projection") is not None
             changes = s.get("changes")
+            raw_events = s.get("events") is not None
             self.keys(s, SENSOR_KEYS | (ITEM_SENSOR_KEYS if counted else set()) | ({"changes", "over"} if changes is not None
-                                                                                  else {"changes"}), sw)
+                                                                                  else {"changes"})
+                      | ({"events"} | EVENT_SENSOR_KEYS if raw_events else {"events"}), sw)
             if "runs-on" in s:                                # a sensor runs here, beside what reads it (§12k)
                 self.err(f"{sw}.runs-on: a sensor runs here; only a program block runs on a pool", s.at("runs-on"),
                          "runs-on-sensor")
-            kinds = [k for k in ("run", "query", "manual", "projection", "changes", "builtin", "daemon", "journal")
+            kinds = [k for k in ("run", "query", "manual", "projection", "changes", "builtin", "daemon", "journal", "events")
                      if s.get(k) not in (None, False)]
             if len(kinds) != 1:
-                self.err(f"{sw}: exactly one of run:, query:, manual:, projection:, changes:, builtin:, daemon: or journal: "
-                         f"(it has {', '.join(kinds) or 'none'})", s.where, "sensor-kind")
+                self.err(f"{sw}: exactly one of run:, query:, manual:, projection:, changes:, builtin:, daemon:, journal: or "
+                         f"events: (it has {', '.join(kinds) or 'none'})", s.where, "sensor-kind")
+            evs = self.event_sensor(s, of, sw) if raw_events else None
             journal = s.get("journal")
             if journal is not None:                    # a folder inside the model's root (SPEC §6)
                 root = Path(self.doc.root).resolve()
@@ -856,6 +874,7 @@ class Compiler:
             out[str(name)] = Sensor(str(name), of, run=run, query=dict(q) if q else None, averages=averages, builtin=measure,
                                     items=self.item_sensor(s, of, sw) if counted else None,
                                     changes={"what": changes, "over": self.duration(s, "over", sw, 3600.0)} if changes else None,
+                                    events=evs,
                                     manual=bool(s.get("manual")),
                                     every=self.duration(s, "every", sw, bounds.default_every(self.doc.uses, s.where, 60.0)),
                                     cron=self.cron(s, "cron", sw),
@@ -888,6 +907,43 @@ class Compiler:
                      m.at("items") or m.where, "unknown-state")
             return None
         return {"kind": k.name, "state": states}
+
+    def event_sensor(self, s: Map, of: Ref, sw: str) -> dict | None:
+        """``events: {source: S, type: T}``: a field of the record's own events, no projection's (SPEC §6, *A field of
+        raw events*). On a stock or an auxiliary, ``value: PATH``: the newest such event's number there (a gauge's
+        reading: units on hand); on a flow, the rate per hour of them over the last ``over:`` (1h), each counted once,
+        or with ``sum: PATH`` the sum of that field (the units shipped). ``source:`` may be left out (any source)."""
+        e = s.get("events")
+        if not isinstance(e, dict) or not str(e.get("type") or "").strip() or set(e) - {"source", "type"}:
+            self.err(f"{sw}.events: a map of type: (a kind of event, as the record names it) and, optionally, source:",
+                     s.at("events") or s.where, "bad-events")
+            return None
+        q: dict = {"type": str(e["type"]), "source": str(e["source"]) if e.get("source") not in (None, "") else None}
+        path = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+        for k in ("value", "sum"):
+            if s.get(k) is not None and not path.match(str(s[k])):
+                self.err(f"{sw}.{k}: a field of the event's data, its path written with dots (qty, order.qty)", s.at(k),
+                         "bad-events")
+                return None
+        if of.kind == "flow":
+            if s.get("value") is not None:
+                self.err(f"{sw}.value: a flow is a rate: count the events (no sum:) or sum a field of them (sum: PATH); "
+                         f"value: reads a level, on a stock", s.at("value"), "bad-events")
+                return None
+            q["sum"] = str(s["sum"]) if s.get("sum") is not None else None
+            q["over"] = self.duration(s, "over", sw, 3600.0)
+        else:
+            for k in ("sum", "over"):
+                if s.get(k) is not None:
+                    self.err(f"{sw}.{k}: on a flow (its rate); a stock reads a gauge's newest value: value: PATH",
+                             s.at(k), "bad-events")
+                    return None
+            if s.get("value") is None:
+                self.err(f"{sw}.events: on a {of.kind}, value: PATH, the field its newest event holds (a gauge's reading)",
+                         s.at("events") or s.where, "bad-events")
+                return None
+            q["value"] = str(s["value"])
+        return q
 
     def item_sensor(self, s: Map, of: Ref, sw: str) -> dict | None:
         """``projection: ticket`` and how to count them: on a stock, how many are in ``state:`` (or the
@@ -2076,7 +2132,7 @@ class Compiler:
                                         timed=bool(timed) or unit in HOUR_WORDS,
                                         on_delay=self.duration(m, "on-delay", what),
                                         stall=gates.stall(self, m, what), judged_while=gates.judged_while(self, m, what),
-                                        inferred=self.inferred(m, what))
+                                        inferred=self.inferred(m, what), assumed=self.assumed(m, what))
         for name, m, what in self.named("agents"):
             self.keys(m, AGENT_KEYS, what)
             kind = m.get("kind")

@@ -73,6 +73,11 @@ def answer(p, spec, eid: str, verb: str, n: float | None = None, note: str | Non
         elif kind == "resident":                         # a resident agent's question (resident/inbox.py)
             from ..resident import inbox as resident
             said = resident.answer(p, e, verb, note, by)
+        elif kind == "setpoint":                         # an assumed setpoint, kept or said (numbers/assumed.py)
+            from ..numbers import assumed
+            if verb == "done" and n is None:
+                raise AnswerError("--done N: the level it holds")
+            said = assumed.answer(p, spec if spec is not None else p.model.spec, key, verb, n, by=by)
         elif kind == "breaker":                          # a block started by events, reset (SPEC §9.3)
             p.events.add("trigger.reset", item=e["block"], source=by, data={"note": note or "", "tripped": e["seq"]})
             said = "reset: its events start it again"

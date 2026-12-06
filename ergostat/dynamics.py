@@ -325,8 +325,11 @@ def dynamics(g: dict, model) -> dict:
         want = fmt(goal.hold.value) if goal else sp.lstrip("≤≥=<> ")
         where = c.get("systems", [])
         sw = switching(spec, name) if goal else ""
+        assumed = getattr(goal, "assumed", None) if goal else None     # (a setpoint assumed: said with its value)
         nodes.append({"id": f"desired:{name}", "kind": "auxiliary", "label": f"desired {of}", "sd": True, "role": "desired",
-                      "goal": name, "of": of, "setpoint": sp, "desired": want, "valueText": _timed(goal, want), "switching": sw,
+                      "goal": name, "of": of, "setpoint": sp, "desired": want,
+                      "valueText": _timed(goal, want) + (", assumed" if assumed else ""), "switching": sw,
+                      **({"assumed": assumed} if assumed else {}),
                       "systems": where, "description": goal.description if goal else c.get("description", "")})
         err = lp.get("error", c.get("error"))
         if err is None and goal is not None and lp.get("value") is not None and not goal.per:

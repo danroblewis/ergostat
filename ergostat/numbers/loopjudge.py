@@ -12,8 +12,10 @@ decision its valves' sources capped (it moved all they held: ``sources``) says n
 then **held out**: its skill ``1 - SSE/SST`` against the held-out actions' own mean (a controller that ignores the
 level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or more, the slope the same sign; it fails
 with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
-its action the setpoint it hands on) passes once its records go on and is always the owner's to write
-(``loop.owner``): its own claim is judged through its inner loop.
+its action the setpoint it hands on) is judged the same way on that setpoint (``field``, or its change over
+``change`` records: an integral controller moving its setting by the error) against the level it senses, held out
+(the owner, 2026-12-06: a cascade's outer loop drafted and written); one drafted with no fit of its own passes once
+its records go on and is the owner's to write (``loop.owner``).
 
 The change pipeline verifies a written loop the same way on the record since it was written (``verify``), so a loop
 whose decisions stopped following its stock regresses and is reverted by policy (``changepipe.verify``)."""
@@ -101,6 +103,17 @@ def held_out(p, spec, loop: dict, since: float, until: float) -> dict:
         return _held_out_owned(p, spec, loop, fam, since, until, (a, b))
     xs, ys, capped = [], [], 0
     field = loop.get("field")
+    k = int(loop.get("change") or 0)
+    if field and k:                                  # (an outer loop moving its setting by the error: the change over
+        vals = sorted((float(e["time"]), v) for e in recs   # k records, at the record before it, as dyninfer reads it)
+                      for v in [_path(e.get("data"), str(field))] if v is not None)
+        for j in range(k, len(vals)):
+            t = vals[j - 1][0]
+            i = bisect_right(pt, t - lag - TIE)
+            if i:
+                xs.append(pts[i - 1][1])
+                ys.append((vals[j][1] - vals[j - k][1]) / k)
+        recs = []
     for e in recs:
         t = float(e["time"])
         i = bisect_right(pt, t - lag - TIE)          # (what it read: before the moves stamped with its record)
@@ -307,8 +320,9 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
     except tr.TrialError as e:
         return "failed", f"its edit no longer applies ({e})", {}
     since = float(x.get("made") or x.get("created") or time.time())
-    if loop.get("outer"):                      # its decisions are a setpoint handed on: its inner loop is judged by
-        fam = loop.get("decides")              # its valves; this one passes once its records go on, and is the owner's
+    if loop.get("outer") and not (loop.get("fit") and loop.get("field")):   # (an outer loop drafted with no fit of
+        fam = loop.get("decides")              # its own: passes once its records go on, and is the owner's; one with a
+        #                                        fit is judged on the setpoint it hands on, held out, below)
         n = len(records(p, spec, fam, since, n=LEAST)) if isinstance(fam, list) else 0
         if n < LEAST:
             return None, f"an outer loop: {n} of its records since it was made, {LEAST} wanted", {"n": n}

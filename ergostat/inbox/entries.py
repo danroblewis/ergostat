@@ -17,7 +17,7 @@ import time
 
 from ..spec.ir import MODELLING_REQUEST
 
-KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai", "resident")
+KINDS = ("action", "person", "advise", "steptest", "change", "request", "breaker", "ladder", "ai", "resident", "setpoint")
 _CACHE: dict = {}
 
 
@@ -51,6 +51,7 @@ LABELS = {                                       # what each verb does, by kind:
     "request": {"approve": "Hand it back to modelling", "deny": "Stop asking"},
     "person": {"done": "Done"},
     "resident": {"approve": "Yes", "deny": "No"},
+    "setpoint": {"approve": "Keep it", "done": "Set it"},
 }
 
 
@@ -66,7 +67,7 @@ def shaped(e: dict) -> dict:
 # what kind of decision each entry is, in the owner's words (2026-11-29): a change to the model, an action to let
 # through, a question only a person answers, a step of a loop's identification
 TYPE = {"change": "change", "action": "action", "advise": "action", "breaker": "action", "ai": "action", "person": "question",
-        "request": "question", "resident": "question", "steptest": "step"}
+        "request": "question", "resident": "question", "steptest": "step", "setpoint": "question"}
 MOST_DIFF = 20_000              # characters of a change's diff kept on its entry (the rest: on its item's page)
 
 
@@ -485,6 +486,13 @@ def _ladder(p, spec, now: float) -> list[dict]:
     return ladder.entries(p, spec, now)
 
 
+def _setpoints(p, spec, now: float) -> list[dict]:
+    """Goals whose setpoint modelling3 assumed (the median level a loop kept; SPEC §8, *An assumed setpoint*): is it the
+    level it holds? (numbers/assumed.py)"""
+    from ..numbers import assumed
+    return assumed.entries(p, spec, now)
+
+
 def _residents(p, spec, now: float) -> list[dict]:
     """A resident agent's questions for the owner (resident/inbox.py)."""
     from ..resident import inbox as resident
@@ -502,7 +510,8 @@ def entries(p, spec=None, now: float | None = None) -> list[dict]:
     got = _CACHE.get(key)
     if got is None:
         got = []
-        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold, _residents):
+        for part in (_actions, _blocks, _steptests, _changes, _requests, _breakers, _ladder, _aihold, _residents,
+                     _setpoints):
             try:
                 got += part(p, spec, now)
             except Exception:                               # one kind that cannot be read leaves the others

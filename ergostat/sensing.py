@@ -77,6 +77,13 @@ def what(spec: Spec, x: Sensor) -> str:
         head = src.type if src is not None and src.type not in ("command",) else (x.query.get("source") or "query")
         body = x.query.get("promql") or x.query.get("sql") or ", ".join(f"{k} {v}" for k, v in x.query.items() if k != "source")
         return f"{head}: {body}"
+    if x.events:                                     # a field of raw events (SPEC §6)
+        from .spec.rawevents import words
+        q = x.events
+        if x.of.kind == "flow":
+            how = f"the sum of {q['sum']}" if q.get("sum") else "how many"
+            return f"events: {words(q)}, {how}, over {every_words(q.get('over') or 3600.0)}"
+        return f"events: {words(q)}, the newest {q['value']}"
     if x.changes:
         c = x.changes
         return f"changes of {c.get('stock') or x.of.name}: {c.get('what') or 'net'}, over {every_words(c.get('over') or 3600.0)}"

@@ -1,6 +1,9 @@
 # Proposal: the model forms inferred dynamics still lack
 
-Status: proposed (2026-12-03), for the owner's decision. Context: modelling3 (docs/MODELLING3.md, SPEC §12e3a) drafts
+Status: proposed (2026-12-03), for the owner's decision. **Sections 2 and 4 decided and built** (2026-12-06, the
+owner: "Model-language additions, yes sure"; NOTES.md, *Four model-language forms*): the `events:` sensor (SPEC §6), a
+cascade's outer loop judged on what it hands on and written, two loops on one controller, and an assumed setpoint at
+the median, asked (SPEC §8). Sections 1 and 3 remain proposed. Context: modelling3 (docs/MODELLING3.md, SPEC §12e3a) drafts
 what `numbers/dyninfer` (stage 1 of the joint structure search, docs/proposals/joint-structure-search.md §14) infers
 into the model. Section 14 of that proposal lists what was missing for drafting. modelling3 built the forms that fit
 the model language as it is; this proposal is the rest, each a change to the language's concepts that only the owner
@@ -35,7 +38,7 @@ last three is drafted as a measured flow, its law said in its description, so a 
   steps. Until then a lagged sensor's law is drafted measured (an approximation by `SMOOTH3(stock.X, T)` would change
   its phase and is not drafted).
 
-## 2. A flow that sums a field over events no projection takes
+## 2. A flow that sums a field over events no projection takes (built, 2026-12-06)
 
 A quantity read off a gauge (units on hand: received in, shipped and adjusted out) is a stock whose flows are sums of
 fields of raw events: `order.shipped`'s `qty`, `stock.adjusted`'s `delta`. No sensor reads that: `sum:` sums a field
@@ -56,7 +59,7 @@ object with its own page and history (section 7 of the joint search proposal nam
 `ergostat.structure` (one per loop, found to written) carry its history meanwhile. Proposed: a loop's object folded from
 its draft, its judging and its verifications, linked from the block's page.
 
-## 4. A loop seen in one regime, or a cascade's outer loop judged on its own
+## 4. A loop seen in one regime, or a cascade's outer loop judged on its own (the outer loop built, 2026-12-06)
 
 - A loop that acts only after a failure (the bench's `fulfil` retry) needs the failure as a state of the model (a
   valve out of action): stage 3's structure move, not a form.

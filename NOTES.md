@@ -182,6 +182,16 @@ a disturbance is added to the model.
   `redesign.review` stay as optional overrides that win for their part when set. Unset, the parts run haiku and the
   architecture review sonnet, as before. One knob for each thing (money: `ai-daily`; model: `model`), with
   per-part overrides only for an owner who wants them.
+- **Four model-language forms, approved** (2026-12-06, the owner, of the modelling insight hunt's additions:
+  "Model-language additions, yes sure"; docs/proposals/inferred-dynamics-forms.md §2 and §4, the hunt's §5 step 6).
+  (1) **A gauge quantity as a sensor**: `events: {source, type}` reads a field of raw events no projection takes,
+  `value: PATH` on a stock (a gauge's newest reading), `sum: PATH` or a count per hour on a flow (SPEC §6, *A field of
+  raw events*). (2) **Two loops on one controller**: each loop a block and a goal of its own, one agent filling them
+  (invariant 3). (3) **A cascade's outer loop drafted and written**: judged on the setpoint it hands on, held out, as
+  an inner loop is on its valves; before, always the owner's to write. (4) **No setpoint gate**: a loop whose records
+  say no setpoint is written at the median level it kept, `assumed:` on its goal, and asked in the Inbox (keep it, or
+  say the level; SPEC §8, *An assumed setpoint*). Measured on the bench's 31 true loops (7 dyngen cases x 3 seeds and
+  the farm, oracle projections, 6 passes): written 13 to 22, false loops 3 to 3.
 
 ## Goals
 
