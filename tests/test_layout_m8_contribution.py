@@ -71,6 +71,15 @@ out.info = {
   const dq = [{ id: "dyn", kind: "diagram", queries: ["$slice | as dynamics"], elements: ["f:b", "f:d", "s:a", "s:c"], weight: 2, own: ["d0", "d1"] }];
   out.drawn = [run(ds, dq, ["shown", "shown"]).questions[0].E, run(ds, dq, ["shown", "dropped"]).questions[0].E];
 }
+// a panel whose query says nothing readable (a note, a SQL or PromQL panel) answers its own part of its question only:
+// never what a readable panel in the same question says, nor another unreadable panel's part
+{
+  const ps = [P("chart", "time-chart", "$slice | costs | show spend | as series"), { id: "note", kind: "document", queries: [] }, { id: "note2", kind: "document", queries: [] }];
+  const qs = [{ id: "costs", kind: "time-chart", weight: 1, queries: ps[0].queries, own: ["chart", "note", "note2"] }];
+  const prep = prepare(ps, qs);
+  const both = score(prep, ["shown", "shown", "shown"], [0, 0, 0]), noChart = score(prep, ["dropped", "shown", "shown"], [0, 0, 0]);
+  out.unreadable = { red: Object.fromEntries(both.redundancy.map((r) => [r.id, r.share])), E: both.questions[0].E, Eno: noChart.questions[0].E };
+}
 // submodularity on random subsets: the gain of a panel never grows as the set grows
 {
   const qsrc = ["$slice | goals | show state | as table", "$slice | goals | show state, value | as table", "$slice | costs | show spend | as series",
@@ -170,6 +179,12 @@ def test_the_parts_of_one_figure_each_answer_their_share(got):
     full, two, one = got["parts"]
     assert full == 0 and abs(two - 1 / 3) < 1e-9 and abs(one - 2 / 3) < 1e-9
     assert got["drawn"] == [0, 0.5]
+
+
+def test_an_unreadable_panel_answers_only_its_own_part(got):
+    u = got["unreadable"]
+    assert u["red"] == {"chart": 0, "note": 0, "note2": 0}
+    assert u["E"] == 0 and abs(u["Eno"] - 1 / 3) < 1e-9
 
 
 def test_coverage_is_submodular(got):

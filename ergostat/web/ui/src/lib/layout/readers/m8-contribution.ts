@@ -23,7 +23,8 @@ import type { Term, TermInput } from "../registry";
 export type Atom = string;                               // "source\u0000field\u0000dim"
 export interface M8Panel { id: string; kind: string; queries: string[]; elements?: string[]; draw?: Record<string, unknown> }
 export interface M8Question { id: string; weight: number; kind: string; queries: string[]; elements?: string[];
-  /** its own panels (questions.ts): one whose query says nothing readable about what it shows answers it whole */
+  /** its own panels (questions.ts): one whose query says nothing readable about what it shows answers its own part
+   *  of the question (the whole of it when it is the only one), never what the other panels say */
   own?: string[] }
 export interface M8Table { q: Record<string, Record<string, number>>; look: Record<string, Record<string, number>> }
 
@@ -135,15 +136,20 @@ export function prepare(panels: M8Panel[], questions: M8Question[], table: M8Tab
     const about = infoOf(u.queries, u.elements);
     // (what a query does not say it reads is not counted when the question says what else it is about)
     const said = about.filter((a) => !a.startsWith("?\u0000"));
-    for (const a of said.length ? said : about) {
+    for (const a of said.length ? said : own.length ? [] : about) {
       const [s, f, d] = split(a);
       const fs = f === "*" ? fieldsOf.get(`${s}\u0000${d}`) : undefined;
       if (fs && fs.size) for (const f2 of [...fs].sort()) ats.push([s, f2, d]); else ats.push([s, f, d]);
     }
-    const cells = ats.map(([s, f, d]) => {
+    // (an own panel whose query says nothing readable answers its own part of the question, a thing only it shows:
+    //  never the parts the readable panels say, nor another unreadable panel's)
+    const ownAt = new Map<number, number>();
+    for (const o of own) { ownAt.set(ats.length, o); ats.push(["?own", ids[o], "rows"]); }
+    const cells = ats.map(([s, f, d], k) => {
       const m = new Map<number, number>();
-      for (const o of own) m.set(o, 1);
-      if (s !== "?") for (const [i, f2, d2] of bySource.get(s) ?? []) {
+      const o = ownAt.get(k);
+      if (o !== undefined) m.set(o, 1);
+      else if (s !== "?") for (const [i, f2, d2] of bySource.get(s) ?? []) {
         // (the same field over another dimension says a little of it; a whole source over another, nothing)
         const x = (f2 === f ? 1 : f === "*" || f2 === "*" ? 0.5 : 0) * (d2 === d ? 1 : f2 === f && f !== "*" ? 0.25 : 0);
         if (x > (m.get(i) ?? 0)) m.set(i, x);
