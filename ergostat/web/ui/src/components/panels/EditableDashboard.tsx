@@ -782,7 +782,7 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
 }
 
-/** The dashboard's variables some panel's query reads (`$NAME`, SQL's `:NAME`). */
+/** The dashboard's variables some panel's query reads (`$NAME`; SQL's `:NAME`): a choice of one is a step Back undoes. */
 function readNames(panels: PanelDef[], names: string[]): string[] {
   const out = new Set<string>();
   for (const d of panels) {

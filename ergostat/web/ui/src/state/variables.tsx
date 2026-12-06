@@ -154,9 +154,10 @@ export const listedVariables = (variables?: Variables | null): [string, Variable
   Object.entries(listedOnly(variables)).filter(([, v]) => v.values);
 
 export function DashboardScope({ variables, scope, read, children }: { variables?: Variables | null; scope?: ScopeSteps | null;
-  /** the names some panel of the page reads: a choice of one is a step Back undoes; of another, a highlight alone */
+  /** the variables some panel of the page reads (none given: every one): choosing one is a step Back undoes (a
+   *  history entry); choosing one nothing reads only marks it, and replaces the entry (the design panel, round 3) */
   read?: string[]; children: ReactNode }) {
-  const readers = useMemo(() => new Set(read || []), [JSON.stringify(read || [])]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readers = useMemo(() => (read ? new Set(read) : null), [JSON.stringify(read ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [links] = useState(() => new LinkStore());
   useBoundedUndo();
   const steps = useMemo(() => scope || {}, [JSON.stringify(scope || {})]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -172,12 +173,12 @@ export function DashboardScope({ variables, scope, read, children }: { variables
     const n = new URLSearchParams(p);
     if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }, { replace: !readers.has(name) }), [setQ, readers]);   // (a history entry when a panel reads it: Back undoes it)
+  }, { replace: !!readers && !readers.has(name) }), [setQ, readers]);   // (a history entry when a panel reads it: Back undoes it)
   const setMany = useCallback((values: Record<string, string | null>) => setQ((p) => {
     const n = new URLSearchParams(p);
     for (const [name, value] of Object.entries(values)) if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }, { replace: !Object.keys(values).some((n) => readers.has(n)) }), [setQ, readers]);
+  }, { replace: !!readers && !Object.keys(values).some((n) => readers.has(n)) }), [setQ, readers]);
   const offer = useCallback((name: string, value: string | null) =>
     setOffered((o) => (o[name] === value ? o : { ...o, [name]: value })), []);
   const bound = useMemo(() => {
