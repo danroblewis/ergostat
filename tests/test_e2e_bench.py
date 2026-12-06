@@ -501,11 +501,11 @@ def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
 
 def test_a_work_sim_world_is_a_case_graded_part_by_part(tmp_path):
     """The work simulator's package world (examples/work-sim, the rules arm, about a second) recorded as a case
-    (worksim.py): its events keyed by their own item, its truth.json in the common form, and the true projections
+    (worksimcase.py): its events keyed by their own item, its truth.json in the common form, and the true projections
     and stocks (fast.py's oracle stages) graded whole: the adapter and the grader agree on what the world is."""
     import fast
     import parts
-    import worksim
+    import worksimcase as worksim
     got = fast.ensure("work-package", tmp_path)
     assert got and got["events"] > 400
     events, t = fast.case_inputs("work-package", tmp_path)

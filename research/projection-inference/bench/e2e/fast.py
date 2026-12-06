@@ -35,6 +35,7 @@ CASE: ``farm``, ``aws``, ``dyn-workqueue`` ... (``cases.CASES``)."""
 from __future__ import annotations
 
 import argparse
+import keyword
 import importlib
 import json
 import os
@@ -125,14 +126,14 @@ def ensure(spec: str, streams: Path = STREAMS, src: Path | None = None) -> dict 
     """The spec's stream and truth recorded into ``streams`` unless they are there (seed 1 with no decoy is the case's
     own name, as ``record`` writes it); None when they were."""
     import heldout as ho
-    import worksim as ws
+    import worksimcase as ws
     f, t = streams / f"{spec}.jsonl", streams / f"{spec}.truth.json"
     if f.exists() and t.exists():
         return None
     base, seed, decoy = parse(spec)
     streams.mkdir(parents=True, exist_ok=True)
     tm = time.perf_counter()
-    if ws.is_worksim(base):                         # (the work simulator's worlds: worksim.py)
+    if ws.is_worksim(base):                         # (the work simulator's worlds: worksimcase.py)
         if decoy:
             raise SystemExit(f"{spec}: no decoys on a work-sim case (its world has its own)")
         return {**ws.record(spec, seed, f, src), "s": round(time.perf_counter() - tm, 2)}
@@ -271,7 +272,7 @@ def oracle_projections(events: list[dict], truth: dict) -> dict:
                 if e["source"] == src and e["type"] == typ:
                     for f in (e.get("data") or {}):
                         if f != fx["key"] and f in k["fields"] and re.match(r"^[a-z][a-z0-9_]*$", f) and f != pn \
-                                and f != "state":
+                                and f != "state" and not keyword.iskeyword(f):   # (work-pr's request ``from``)
                             h[f] = f"data.{f}"
                             used.add(f)
                     break
@@ -593,7 +594,7 @@ def expand(names: list[str], seeds: list[int], decoys: list[str | None], heldout
         if "@" in n or "+" in n:
             out.append(n)
             continue
-        import worksim as ws
+        import worksimcase as ws
         flat = ho.is_heldout(n) or ws.is_worksim(n) or cs.CASES[n].kind == "aws"
         for sd in seeds:
             for dc in decoys:

@@ -90,7 +90,7 @@ on their E2O links: `fast.py record held-ocel-cl --from ContainerLogistics.json`
 slice, a pull request or issue (repo, number): `--from` the converted `events.jsonl`). **Never tune on them**: a change
 is designed and accepted on the tuning cases; the held-out table is read once, after.
 
-**The work simulator's worlds** (`worksim.py`; added beside the others, replacing none: the owner, 2026-12-06):
+**The work simulator's worlds** (`worksimcase.py`; added beside the others, replacing none: the owner, 2026-12-06):
 `work-package` (a FedRAMP review round, `examples/work-sim`'s package world, honest tier, the rules arm; about a
 second to record), `work-pr` (one PR on the PR world, the scripted cascade arm; minutes; `WORKSIM_DATA` names the
 fetched `cac-content`) and `work-calendar` (only `--from RUN`), each `@SEED`. Any of them is recorded from a finished
