@@ -257,6 +257,13 @@ ten times over on one model.
 - dyninfer is layered: it cannot fix a wrong projection (the right root), find a loop seen only after a failure, or
   find a loop whose valves' objects no projection holds (joint-structure-search.md §14). Those are stage 3's.
 - An outer loop of a cascade is drafted and always waits for you in the Inbox: its own decisions are setpoints, judged through its inner loop.
+- **Per-object loops and reactions** are found but not yet drafted by the running template: `numbers/dyninfer/shapes.py`
+  finds a convergence (live children per parent reaching the parent's field: a ReplicaSet's pods), a scaler law exact
+  on a decision's moves (an autoscaler's desired count), and a reaction ("B follows A on the same object within w",
+  against its triggers shifted at random: a kubelet restarting an OOMKilled container), and `numbers/shapedraft.py`
+  drafts them as the model can say them today. They run on the bench (`fast.py --dynamics shapes_stage:dyn`); what
+  the model cannot say (a setpoint per object, a law over an object's fields, a reaction across a reference) is in
+  [per-object-loops.md](proposals/per-object-loops.md), for your decision.
 
 ## Going back
 
