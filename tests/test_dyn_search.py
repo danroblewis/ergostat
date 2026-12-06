@@ -366,3 +366,17 @@ def test_builds_sharing_what_reads_alike_make_the_same_model_to_the_bit(data, ca
         m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=None, work=1500)
         out.append(_canon(m))
     assert out[0] == out[1]
+
+
+def test_the_search_keeps_the_loops_read_off_a_controllers_own_records():
+    """A loop stage 1 read off a controller's records object by object (the objects it makes and ends, or the reading
+    it records: an HPA's CPU over its ReplicaSets) is what those records say: the search proposes no removal, lag or
+    surrogate replacement of it, nor unnests its cascade (``proposers.FIXED``)."""
+    from types import SimpleNamespace
+    from ergostat.numbers.dyninfer.search import proposers
+    m = {"record": SimpleNamespace(cut=1.7e9 + 7200, t0=1.7e9), "stocks": {}, "flows": {"f": {}},
+         "loops": {"loop:rs": {"decides": "rs", "sensor": "pod:live", "owned": {"key": "app"},
+                               "setpoint": {"loop": "loop:hpa"}},
+                   "loop:hpa": {"decides": "hpa", "sensor": "read:hpa:cpu", "reading": {"key": "name"}}},
+         "controllers": {"rs": {"valves": ["f"]}, "hpa": {"valves": ["f"]}}}
+    assert proposers.loops(m, SimpleNamespace()) == []

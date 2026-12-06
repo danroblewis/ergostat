@@ -73,8 +73,12 @@ def dwell_scale(projections: list[dict], cut: float) -> tuple[float, float | Non
     return max(SCALE_MIN, min(1.0, slowest / CLOCK)), slowest
 
 
+ONE_LIST = True         # a list of one map read as that map (``[0]``): an autoscaler's one metric, its target and reading
+
+
 def numbers(data, prefix: str = "") -> dict[str, float]:
-    """Every number in an event's ``data``, by its dotted path (booleans and numbers inside lists left out)."""
+    """Every number in an event's ``data``, by its dotted path (booleans and numbers inside lists left out, but a list
+    of one map, read as ``path[0]``: an autoscaler's ``status.currentMetrics``, its one metric's reading)."""
     out: dict[str, float] = {}
     if not isinstance(data, dict):
         return out
@@ -87,6 +91,8 @@ def numbers(data, prefix: str = "") -> dict[str, float]:
                 out[p] = float(v)
         elif isinstance(v, dict):
             out.update(numbers(v, p))
+        elif ONE_LIST and isinstance(v, list) and len(v) == 1 and isinstance(v[0], dict):
+            out.update(numbers(v[0], f"{p}[0]"))
     return out
 
 
@@ -229,6 +235,10 @@ def binned(times: list[float], qty: list[float] | None, t0: float, step: float, 
     return out
 
 
+REST = True            # a projection's kind holding objects' events and others alike: the others a family of their own
+REST_LEAST = 24        # ... of this many events at least
+
+
 def kinds_of(events: list[dict], projections: list[dict]) -> dict:
     """``{event id: "projection.kind"}`` for the events of a family (source and type) the model's projections read as
     several kinds of event (``kinds``: an event's kind, as the projection's fold took it): Kubernetes' one watch stream
@@ -361,6 +371,7 @@ class Record:
         self.cut = self.t1 if cut is None else float(cut)
         self.projections: list[dict] = []          # the stateful ones: {"name", "objects": {obj: [(t, state, eid)]}}
         object_fams: set = set()
+        lives: set = set()                         # the events of the objects of a projection with states
         own: dict = {}
         for p in projections:
             objs: dict = {}
@@ -383,6 +394,20 @@ class Record:
             for eid, of in (p.get("members") or {}).items():
                 if eid in self.fam and any(s is not None for s in (of or {}).values()):
                     object_fams.add(self.fam[eid])
+            lives.update(e for e in (p.get("members") or {}) if e in self.fam)
+        if REST:
+            # (a kind of a projection's that takes objects' events and records no object's life is made of alike, a
+            #  Deployment projection's catch-all `other`: the pods' Events and the HPAs' records; the records apart, a
+            #  family of their own, so a controller among them is read as one)
+            for f in [f for f in self.by_fam if len(f) == 3 and f in object_fams]:
+                rest = [e for e in self.by_fam[f] if e not in lives]
+                if len(rest) < REST_LEAST or len(rest) == len(self.by_fam[f]):
+                    continue
+                g = (*f[:2], f"{f[2]}-rest")
+                self.by_fam[f] = [e for e in self.by_fam[f] if e in lives]
+                self.by_fam[g] = rest
+                for e in rest:
+                    self.fam[e] = g
         self.object_fams = object_fams
         for rp in self.projections:
             phase(rp, self.projections, own, self.fam)

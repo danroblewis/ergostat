@@ -56,6 +56,7 @@ halves' slopes)."""
 from __future__ import annotations
 
 import math
+import statistics
 from bisect import bisect_left, bisect_right
 
 from . import stats
@@ -932,6 +933,7 @@ FOLDED = True          # the judge reads an owned valve's moves by folding its p
                        # its making was recorded after) is a valve too (off: OWNED_KIND, the judge reading its kinds)
 OWNED_EARLY = 5.0      # (s) ... a move stamped this much before the record at most (the watch stamps the ReplicaSet's
                        # status after the pods it made)
+OWNED_TIMING = True    # an owned controller's period and lag read off its passes (``owned_timing``), not its records
 OWNED_END = True       # a pass's setpoint is its object's record up to OWNED_EARLY after the pass's last move, not its
                        # first: a ReplicaSet makes a pass's pods over several seconds and its record saying the new
                        # replicas comes as they are made (a new one's first record says 0; aws-sim's loops-act: 9 s after
@@ -1133,6 +1135,229 @@ def owned_loop(rec: Record, fam: tuple, flows: dict, valves: dict, firsts: set, 
     return top[0], {**top[1], "fit": top[2]}
 
 
+IDLE = 3.0             # a gap between an owned controller's passes this many times their median or more: it had nothing
+                       # to do (no change came for it to answer), not a long wait
+
+
+def owned_timing(rec: Record, fam: tuple, info: dict, flows: dict) -> dict | None:
+    """How often a controller that makes and ends the objects it owns decides, and how long a change waits for it,
+    read off its passes, not its records (a ReplicaSet's records come in bursts a second apart as it writes each
+    object's status; its passes, a minute apart or right after the HPA's): ``{period, wait, moves, passes}``. Its
+    passes are its objects' passes (``owned_passes``) taken together where they come within ``PASS_GAP`` of each other
+    (one pass of the controller over all its objects); ``period`` the median gap between them; ``wait`` the mean time
+    from a change at a random moment to its next pass (the gaps' second moment over twice their first: half the period
+    when it keeps one, more when its passes come unevenly), over the gaps it was passing (one ``IDLE`` times the median
+    or longer had nothing to answer); ``moves`` the median time from a pass's start to its moves (the lag runs to them,
+    not to the pass's first). None with fewer than four passes."""
+    ps = owned_passes(rec, fam, info["key"], flows, info["names"], info["signs"])
+    if not ps:
+        return None
+    merged: list = []
+    for t, _nm, _y, _lv, end in sorted(ps):
+        if merged and t - merged[-1][1] <= PASS_GAP:
+            merged[-1][1] = max(merged[-1][1], end)
+            merged[-1][2].append((t + end) / 2)
+        else:
+            merged.append([t, end, [(t + end) / 2]])
+    if len(merged) < 4:
+        return None
+    gaps = [b[0] - a[0] for a, b in zip(merged, merged[1:])]
+    md = statistics.median(gaps)
+    busy = [g for g in gaps if g < IDLE * md] or gaps
+    wait = sum(g * g for g in busy) / (2 * sum(busy)) if sum(busy) > 0 else md / 2
+    moves = statistics.median([x - m[0] for m in merged for x in m[2]])
+    return {"period": md, "wait": wait, "moves": moves, "passes": len(merged)}
+
+
+READ_LOOPS = True      # a controller whose own records carry what it read and the level it hands on (``read_loop``)
+READ_LAGS = (0, 1)     # its decision against the reading of the same record, or of the one before it (of its object)
+READ_SHARE = 0.8       # ... the level it hands on, object by object, its inner loop's setpoint this often
+READ_NEAR = 0.25       # ... within this share of it (a rollout's surge holds the old pods and the new a while)
+
+
+class _Shape:
+    """A family's records of one shape (the numbers they carry: an autoscaler's records among a catch-all's Events),
+    read as the family is (``Record.words``, ``paths``, ``field``), the rest of the record as it is."""
+
+    words = Record.words
+    paths = Record.paths
+    field = Record.field
+
+    def __init__(self, rec: Record, fam: tuple, eids: list):
+        self.rec, self.by_fam = rec, {fam: eids}
+        self.when, self.nums, self.data, self.cut, self.t0 = rec.when, rec.nums, rec.data, rec.cut, rec.t0
+
+
+def shapes(rec: Record, fam: tuple) -> list[list]:
+    """A family's records by their shape (the set of numeric paths each carries), the shapes of ``2 * LEAST`` of its
+    training records or more, the most first."""
+    by: dict = {}
+    for e in rec.by_fam.get(fam, []):
+        by.setdefault(frozenset(rec.nums.get(e, {})), []).append(e)
+    out = [es for k, es in by.items() if k and sum(1 for e in es if rec.when[e] <= rec.cut) >= 2 * LEAST]
+    return sorted(out, key=len, reverse=True)
+
+
+def _per_object(rec: Record, fam: tuple, key: str) -> dict:
+    """A family's records object by object (``key``: the word naming the object), each ``[(time, numbers)]`` in time
+    order, the training record's only."""
+    ma = rec.words(fam).get(key) or {}
+    out: dict = {}
+    for e in rec.by_fam.get(fam, []):
+        nm = ma.get(e)
+        if nm is None or rec.when[e] > rec.cut:
+            continue
+        out.setdefault(nm, []).append((rec.when[e], rec.nums.get(e, {})))
+    for xs in out.values():
+        xs.sort(key=lambda x: x[0])
+    return out
+
+
+def read_loop(rec: Record, fam: tuple, apart: dict) -> dict | None:
+    """A controller whose decisions are a level it holds object by object and hands on (an autoscaler's desired
+    replicas, each Deployment's), moved by a reading its own records carry beside it (the CPU it read): what it senses
+    is no stock but its reading, the record saying what it sensed. Of its records object by object (each word naming
+    its objects tried: ``KEYED_LEAST`` of them or more), each decision is the level's change from the object's record
+    before (its own units, or as a share of the level it moved from: an autoscaler moves by the ratio of its reading
+    to its target), against the reading of the same record or the one before it (``READ_LAGS``), fitted out of sample
+    (``oos2``: R² ``R2_MIN``, the halves' slopes agreeing, ``LEAST`` decisions that moved). A record at a bound its
+    records carry for the object (a constant of each object's that the level never passes: its minimum and maximum
+    replicas) says nothing of the reading (the decision was capped there) and is left out. The setpoint is a constant
+    its records carry near where the line crosses no change (its target), else the crossing. None when no such loop."""
+    ps = rec.paths(fam)
+    n_all = len([e for e in rec.by_fam.get(fam, []) if rec.when[e] <= rec.cut])
+    if n_all < 2 * LEAST:
+        return None
+    carried = [pth for pth, n in ps.items() if n >= 0.9 * len(rec.by_fam[fam])]
+    consts = {}
+    for pth in carried:
+        vs = {v for _, v in rec.field(fam, pth, True)}
+        if len(vs) == 1:
+            consts[pth] = next(iter(vs))
+    best = None
+    for key, ma in rec.words(fam).items():
+        objs = _per_object(rec, fam, key)
+        if len(objs) < KEYED_LEAST or len(set(ma.values())) > 40:
+            continue
+        if max(len(xs) for xs in objs.values()) > 0.75 * sum(len(xs) for xs in objs.values()):
+            continue                              # (one value holds most records: a verb, not the objects' names)
+        per = {pth: {o: [x[1].get(pth) for x in xs] for o, xs in objs.items()} for pth in carried}
+        # (a level it holds and moves: whole numbers, several values, changing within objects)
+        levels = []
+        for pth in carried:
+            if pth in consts:
+                continue                          # (a level that tracks a count it hands on is still its own: the
+                #                                    count follows it, ``read_hands`` asks that of it)
+            vals = [v for vs in per[pth].values() for v in vs if v is not None]
+            moves = sum(1 for vs in per[pth].values() for a, b in zip(vs, vs[1:]) if a is not None and b is not None
+                        and a != b)
+            if vals and all(float(v).is_integer() for v in vals) and len(set(vals)) >= 3 and moves >= LEAST // 2:
+                levels.append(pth)
+        for D in levels:
+            # (its bounds: a number constant for each object the level never passes, reached by some)
+            bounds = []
+            for pth in carried:
+                if pth == D:
+                    continue
+                each = {o: {v for v in per[pth][o] if v is not None} for o in objs}
+                if not all(len(x) == 1 for x in each.values()):
+                    continue
+                for side in (1, -1):
+                    if all(side * (d - next(iter(each[o]))) <= 0 for o in objs for d in per[D][o] if d is not None) \
+                            and any(d == next(iter(each[o])) for o in objs for d in per[D][o]):
+                        bounds.append((pth, side))
+            for R in carried:
+                if R == D or R in consts or any(R == b for b, _ in bounds):
+                    continue
+                if all(len({v for v in per[R][o] if v is not None}) <= 1 for o in objs):
+                    continue                      # (one value an object: an attribute of it, not what it read)
+                same = all(a == b for o in objs for a, b in zip(per[R][o], per[D][o]))
+                if same:
+                    continue
+                for k in READ_LAGS:
+                    for form in ("diff", "ratio"):
+                        rows = []
+                        for o, xs in objs.items():
+                            dv, rv = per[D][o], per[R][o]
+                            bv = {b: per[b][o][0] for b, _ in bounds}
+                            for i in range(max(1, k), len(xs)):
+                                dp, d, r = dv[i - 1], dv[i], rv[i - k]
+                                if dp is None or d is None or r is None:
+                                    continue
+                                if any(d == bv[b] for b in bv):
+                                    continue                  # (at a bound: capped there)
+                                if form == "ratio":
+                                    if dp <= 0:
+                                        continue
+                                    y = d / dp - 1.0
+                                else:
+                                    y = d - dp
+                                rows.append((xs[i][0], r, y, xs[i][0] - xs[i - 1][0]))
+                        rows.sort()
+                        if len(rows) < 2 * LEAST or sum(1 for r_ in rows if r_[2]) < LEAST:
+                            continue
+                        f = oos2([[r_[1]] for r_ in rows], [r_[2] for r_ in rows])
+                        if "signs" not in f:
+                            continue
+                        sg = f["signs"]
+                        ok = f["r2"] >= R2_MIN and not (sg[0] and sg[1] and sg[0] != sg[1]) and abs(f["w"][1]) > 0
+                        if best is None or (ok, f["r2"]) > (best["fit"]["ok"], best["fit"]["r2"]):
+                            gaps = sorted(r_[3] for r_ in rows if r_[2])
+                            best = {"key": key, "decision": D, "reading": R, "lag": k, "form": form,
+                                    "bounds": [b for b, _ in bounds],
+                                    "fit": {"r2": round(f["r2"], 4), "slope": f["w"][1], "a": f["w"][0], "halves": sg,
+                                            "n": len(rows), "ok": ok},
+                                    "after": gaps[len(gaps) // 2] if gaps else 0.0}
+    if best is None or not best["fit"]["ok"]:
+        return None
+    a, b = best["fit"]["a"], best["fit"]["slope"]
+    cross = -a / b if b else None
+    near = [v for pth, v in consts.items() if cross is not None and abs(v - cross) <= 0.25 * max(1.0, abs(cross))]
+    best["setpoint"] = min(near, key=lambda v: abs(v - cross)) if near else cross
+    # (how often it decides, object by object: its records' spacing for one object)
+    gaps = sorted(b_[0] - a_[0] for xs in _per_object(rec, fam, best["key"]).values() for a_, b_ in zip(xs, xs[1:])
+                  if b_[0] > a_[0])
+    best["period"] = gaps[len(gaps) // 2] if gaps else 60.0
+    return best
+
+
+def read_hands(rec: Record, fam: tuple, info: dict, inner_fam: tuple, inner: dict, whole: Record | None = None) \
+        -> str | None:
+    """Whether the level a read loop holds object by object (``read_loop``) is what an owned loop's controller is
+    handed as its setpoint (``owned_loop``): its objects named by a word of the inner's records that names the outer's
+    (an app: a Deployment's HPA by its name, its ReplicaSets by their ``app``), the inner's setpoint summed over each
+    such object's own (each ReplicaSet's replicas, held) within ``READ_NEAR`` of the outer's level held then or
+    ``SOON`` after (the outer's record stamped after the inner's; a rollout's surge holds old pods and new a while),
+    at ``READ_SHARE`` of the inner's records or more, ``LEAST`` at least. The word, or None."""
+    outer = _per_object(rec, fam, info["key"])
+    held = {o: Held([(t, x.get(info["decision"])) for t, x in xs if x.get(info["decision"]) is not None])
+            for o, xs in outer.items()}
+    names = set(held)
+    rec = whole if whole is not None else rec        # (the inner's records: the whole record's, not one shape's)
+    pts = rec.field(inner_fam, inner["setpoint"], train_only=True, eids=True)
+    best = None
+    for w, ma in rec.words(inner_fam).items():
+        if len(names & set(ma.values())) < KEYED_LEAST:
+            continue
+        now: dict = {}
+        hit = n = 0
+        for t, v, e in pts:
+            o = ma.get(e)
+            own = texts(rec.data.get(e)).get(inner["key"])
+            if o is None or own is None or o not in held:
+                continue
+            now.setdefault(o, {})[own] = v
+            us = [u for u in (held[o].at(t), held[o].at(t + SOON)) if u is not None]
+            if not us:
+                continue
+            n += 1
+            tot = sum(now[o].values())
+            hit += any(abs(tot - u) <= READ_NEAR * u + 1e-9 for u in us)
+        if n >= LEAST and hit >= READ_SHARE * n and (best is None or hit / n > best[0]):
+            best = (hit / n, w)
+    return best[1] if best else None
+
+
 def owned_signs(flows: dict, owned: dict, firsts: set) -> dict:
     """Each owned valve's direction in the controller's one action (``directions``: what makes objects +1, what ends
     them -1)."""
@@ -1295,6 +1520,10 @@ def infer(rec: Record, model: dict) -> dict:
         owned, owned_info = owned_loop(rec, fam, flows, valves, firsts, said, keyed_of, apart)
         if not (owned_info or {}).get("fit", {}).get("ok"):
             owned, owned_info = {}, None    # (none until its fit holds: the controller read as before)
+        timing = owned_timing(rec, fam, owned_info, flows) if owned_info is not None and OWNED_TIMING else None
+        if timing is not None:              # (it decides once a pass, not once a record: its period and lag its passes')
+            said = timing["period"]
+            owned_info = {**owned_info, "timing": {k: round(v, 3) for k, v in timing.items()}}
         if not acts and owned_info is None:
             continue
         consts = {}
@@ -1317,7 +1546,7 @@ def infer(rec: Record, model: dict) -> dict:
         prep[fam_name(fam)] = {"acts": acts, "sensors": mine_s, "lags": lags, "cx": cx, "fits": fits}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
-        ctrl[fam] = {"period": said, "acts": acts, "fits": fits, "valves": valves.get(fam, []) + [
+        ctrl[fam] = {"period": said, "wait": timing["wait"] + timing["moves"] if timing else said / 2, "acts": acts, "fits": fits, "valves": valves.get(fam, []) + [
                          v for v in owned if v not in valves.get(fam, [])], "consts": consts,
                      "records": len(ts), "read": read, "dormant": cx["dormant"], "owned": owned_info}
     loops: dict = {}
@@ -1330,15 +1559,64 @@ def infer(rec: Record, model: dict) -> dict:
             if via:
                 lp["reads"] = via
             lp["acts_on"] += acts_stocks(lp, flows)
-            lp["lag_s"] = c["period"] / 2 + lp["sensor_lag"] + max(
+            lp["lag_s"] = c["wait"] + lp["sensor_lag"] + max(
                 (actuation(model, res, v, lp["sensor"]) for v in lp["valves"]), default=0.0)
             loops[lp["name"]] = lp
+    # a read loop handing its level to an owned loop's controller: a cascade whose outer loop senses its reading
+    if READ_LOOPS:
+        for fam in rec.other_fams:
+            if (ctrl.get(fam) or {}).get("owned"):
+                continue                          # (a controller that makes and ends objects: its own loop)
+            inner = [(f_, lp) for lp in loops.values() for f_ in rec.other_fams
+                     if lp.get("owned") and lp["decides"] == fam_name(f_) and f_ != fam]
+            if not inner:
+                continue
+            got = fi = lpi = None
+            for es in shapes(rec, fam):           # (its records of one shape: a catch-all's Events apart)
+                sub = _Shape(rec, fam, es)
+                got = read_loop(sub, fam, apart)
+                if got is None:
+                    continue
+                fi, lpi = next(((f_, lp) for f_, lp in inner if read_hands(sub, fam, got, f_, lp["owned"], rec)),
+                               (None, None))
+                if fi is not None:
+                    got["hands"] = {"to": lpi["name"], "by": read_hands(sub, fam, got, fi, lpi["owned"], rec)}
+                    break
+            if fi is None:
+                continue
+            name = f"loop:{fam_name(fam)}"
+            for k_ in [k_ for k_, lp in loops.items() if lp["decides"] == fam_name(fam)]:
+                loops.pop(k_)                     # (read otherwise, the same records said another loop: this one is it)
+            P = got["period"]
+            sensor = f"read:{fam_name(fam)}:{got['reading']}"
+            lpi["setpoint"] = {"loop": name}
+            lpi["setpoint_from"] = {"family": fam_name(fam), "path": got["decision"], "handed_as": lpi["owned"]["setpoint"],
+                                    "by": got["hands"]["by"]}
+            f = got["fit"]
+            loops[name] = {"name": name, "decides": fam_name(fam), "sensor": sensor, "sensor_lag": got["after"],
+                           "reading": {**{k: got[k] for k in ("key", "decision", "reading", "lag", "form", "bounds")},
+                                       "fit": [f["a"], f["slope"]]},
+                           "setpoint": got["setpoint"], "acts_on": [f"loop:{lpi['name']}"] + list(lpi["acts_on"]),
+                           "valves": [], "sign": 1 if f["slope"] > 0 else -1, "inferred": True,
+                           # (its lag its own: the wait for its next pass, half its period, and from the reading to
+                           #  the level it hands on; its inner loop acts on that at once, its own lag apart)
+                           "lag_s": P / 2 + got["after"], "period_s": P,
+                           "evidence": {"action": f"read:{got['decision']}", "r2": f["r2"], "slope": f["slope"],
+                                        "halves": f["halves"], "decisions": f["n"],
+                                        "on": f"its {got['decision']}'s change ({got['form']}) against the "
+                                              f"{got['reading']} its records read"}}
+            ctrl.setdefault(fam, {"period": P, "acts": [], "fits": {}, "valves": [], "consts": {},
+                                  "records": len(rec.by_fam[fam]), "read": set(), "dormant": set(), "owned": None})
     # cascades: an outer controller (no valves) whose decision an inner loop's controller is handed
     for (fi, pi), (fo, po) in handed.items():
         inner = [lp for lp in loops.values() if lp["decides"] == fam_name(fi)]
         c = ctrl.get(fo)
         if not inner or c is None or c["valves"]:
             continue
+        if (loops.get(f"loop:{fam_name(fo)}") or {}).get("reading"):
+            continue                              # (its loop on the reading its records carry, found above: kept)
+        if any(isinstance(lp.get("setpoint"), dict) for lp in inner):
+            continue                              # (its inner loop handed its setpoint by a read loop already)
         acts = [a for a in c["acts"] if a.get("path") == po]
         acted = {x for lp in inner for x in lp["acts_on"] if not x.startswith(("flow:", "loop:"))}
         acted |= {lp["sensor"] for lp in inner} | {f"aux:{lp['reads']['gauge']}" for lp in inner if lp.get("reads")}
@@ -1608,7 +1886,11 @@ def sensor_lags(c: dict, model: dict, res: dict) -> dict:
     """Each sensor a controller's decisions follow, the lag they follow it at (``_shortest``'s, of the decision series
     that follows it best) and how well, and the loop's lag on it (half its period, that lag, its valves' actuation):
     ``{sensor: {lag, lag_s, r2, n}}``. A loop written on one sensor has its lag refitted from this as the record grows,
-    whichever sensor the newest pass prefers (``dyndraft.refit_lag``)."""
+    whichever sensor the newest pass prefers (``dyndraft.refit_lag``). None for a controller whose decisions are the
+    objects it makes and ends (``owned``): it acts on its error as its pass reads it, at no sensor lag, its lag its
+    passes' (``owned_timing``), never refitted on its other numbers' fits."""
+    if ((c.get("owned") or {}).get("fit") or {}).get("ok"):
+        return {}
     out: dict = {}
     for fs in (c.get("fits") or {}).values():
         for f in fs:
@@ -1616,7 +1898,7 @@ def sensor_lags(c: dict, model: dict, res: dict) -> dict:
                 out[f["sensor"]] = {"lag": f["lag"], "r2": round(_r2(f), 4), "n": f.get("n")}
     for s, x in out.items():
         s_, _ = resolve(s, model) if s.startswith("aux:") else (s, None)
-        x["lag_s"] = round(c["period"] / 2 + x["lag"] + max(
+        x["lag_s"] = round(c.get("wait", c["period"] / 2) + x["lag"] + max(
             (actuation(model, res, v, s_) for v in c.get("valves") or []), default=0.0), 1)
     return out
 

@@ -235,12 +235,22 @@ def parts(m: dict, ctx) -> list:
     return out
 
 
+FIXED = True           # the loops read off a controller's own records object by object are the search's to keep
+
+
 def loops(m: dict, ctx) -> list:
     out = []
     span = max(1.0, m["record"].cut - m["record"].t0)
     lags = [L for L in lps.LAGS if 0 <= L <= span / 10]
     by_ctrl: dict = {}
+    # (a loop stage 1 reads off a controller's own records object by object, the objects it makes and ends or the
+    #  reading it records, is what those records say: never removed, re-lagged or replaced by a surrogate's screen,
+    #  nor its cascade unnested; ``FIXED``)
+    fixed = {lp["decides"] for lp in m["loops"].values() if FIXED and (lp.get("owned") or lp.get("reading"))}
+    outers = {n for n, lp in m["loops"].items() if lp.get("reading")}
     for n, lp in m["loops"].items():
+        if lp["decides"] in fixed:
+            continue
         if lp.get("dormant") or (isinstance(lp["sensor"], str)
                                  and (m["stocks"].get(lp["sensor"]) or {}).get("dormant")):
             continue
@@ -253,11 +263,11 @@ def loops(m: dict, ctx) -> list:
             near = min(lags, key=lambda x: abs(x - L * k), default=None)
             if near is not None and near != L:
                 out.append(mv.LagLoop(target=n, lag=near))
-        if isinstance(lp.get("setpoint"), dict):
+        if isinstance(lp.get("setpoint"), dict) and lp["setpoint"].get("loop") not in outers:
             out.append(mv.Unnest(target=n))
     for fam, c in (m.get("controllers") or {}).items():
         valves = [v for v in c.get("valves") or [] if v in m["flows"]]
-        if not valves:
+        if not valves or fam in fixed:
             continue
         said = sorted(((s_, x) for s_, x in (c.get("lags") or {}).items() if s_ in m["stocks"]),
                       key=lambda p: -float(p[1].get("r2") or 0.0))[:TOP_SENSORS]

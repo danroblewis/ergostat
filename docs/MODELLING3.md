@@ -135,7 +135,28 @@ Its state is its own: `<state>/modelling3/infer.db` (modelling2's is not read or
   what its object's events say (a pod first seen in a kubelet Event about it is still its ReplicaSet's). Its sensor is the stock its objects are made into; it acts
   through the flows that make and end them, the end too before any has ended. Until that fit holds out of sample, the
   controller is read as before. A state left anywhere in the record read is a stock, one entered only after the fit's
-  cut an end (a pod's `live` is a stock from the first scale-down read, not the first fitted). A controller whose records carry the level it wants (a staffing
+  cut an end (a pod's `live` is a stock from the first scale-down read, not the first fitted). Such a controller
+  decides once a pass, not once a record: a ReplicaSet writes a record for each object it acts on, a second apart,
+  and its passes (its objects' passes taken together, 10 s apart at most) come a minute apart or right after the
+  HPA's. Its period is the median gap between its passes, and its lag the mean wait from a change to its next pass
+  (the gaps' second moment over twice their first: half the period when it keeps one, more when its passes come
+  unevenly; a gap three times the median or longer is a stretch with nothing to do, never a wait) and the time from
+  a pass's start to its moves. On aws-sim's `loops-act` that is a lag of about 37 s (the truth's 30) where it was 1 s.
+  **A cascade's outer loop on a reading.** A controller whose own records carry what it read beside the level it
+  holds object by object and hands on (an HPA's records: the CPU it read, its target, its bounds, its desired
+  replicas) is a loop on its reading, not on a stock: each record's change of the level (in its units, or as a share
+  of the level it moved from) against the reading of the same record or the one before, object by object, out of
+  sample (R² 0.2, the halves agreeing), a record at a bound its records carry for the object (its minimum and maximum
+  replicas, a constant the level never passes) left out, as capped there. Its setpoint is the constant its records
+  carry where the line crosses no change (the target, 60), and it is the outer loop of a cascade when the level it
+  hands on is, object by object, its inner owned loop's setpoint (the ReplicaSets' replicas summed by their `app`,
+  within a quarter of it four records in five: a rollout's surge holds old pods and new a while). Its lag is half its
+  period and the reading's age when it decides. Its reading is said as an auxiliary: the field added to the kind of
+  event of the projection that takes its records, read by SQL (the mean over its objects), its goal holding it at
+  the setpoint and its block setting the inner goal. Its records are found among a catch-all kind's: the records a
+  projection's kind takes that no stateful projection's objects are made of (the pods' Events apart) are a family of
+  their own (`-rest`), and its records of one shape (the numbers they carry) are read apart from the rest of that
+  family; a list of one map in an event (an HPA's one metric) is read as that map (`[0]`). A controller whose records carry the level it wants (a staffing
   decision's desired count, held between decisions) is fitted and judged on that number, not on its valves' events
   (an amount its records carry, a dispatcher's `admitted`, is what its valves moved, and stays capped as they are).
   A loop never waits for a valve of a projection whose stocks the model cannot say (an attribute log): it is drafted
@@ -304,7 +325,9 @@ plausible rules the data does not show (insight wave2-5-4).
   Both are in [inferred-dynamics-forms.md](proposals/inferred-dynamics-forms.md), for your decision.
 - dyninfer is layered: it cannot fix a wrong projection (the right root), find a loop seen only after a failure, or
   find a loop whose valves' objects no projection holds (joint-structure-search.md §14). Those are stage 3's.
-- An outer loop of a cascade is drafted and always waits for you in the Inbox: its own decisions are setpoints, judged through its inner loop.
+- An outer loop of a cascade is written under your policy as any loop is (`accept: all` writes it; the owner,
+  2026-12-05). One on a reading its records carry is judged on its decisions held out; one handed on by value alone
+  passes once its records go on (its own decisions are setpoints, judged through its inner loop).
 - **Per-object loops and reactions** are found but not yet drafted by the running template: `numbers/dyninfer/shapes.py`
   finds a convergence (live children per parent reaching the parent's field: a ReplicaSet's pods), a scaler law exact
   on a decision's moves (an autoscaler's desired count), and a reaction ("B follows A on the same object within w",

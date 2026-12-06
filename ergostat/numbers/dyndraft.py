@@ -974,6 +974,81 @@ def median_level(m: dict, lp: dict) -> float | None:
     return round(float(statistics.median(xs)), 3) if xs else None
 
 
+def _path_expr(path: str) -> str | None:
+    """A dotted path of an event's data (``object.status.currentMetrics[0].resource.current.averageUtilization``) as the
+    projection language reads it, or None where a part is no plain word."""
+    parts = path.split(".")
+    if not all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*(\[0\])?$", x) for x in parts):
+        return None
+    return "data." + path
+
+
+def reading_sensor(spec, decides: str, path: str) -> tuple[str | None, list[dict], str]:
+    """A reading a controller's own records carry (``loops.read_loop``: the CPU an autoscaler read) as a sensor the
+    model can say: an auxiliary read by SQL over the projection that takes those records (``decides``'s projection
+    and kind: ``SOURCE/TYPE/PROJECTION.KIND``), the mean of a field holding the reading on its objects. ``(auxiliary,
+    edits, how)``: the auxiliary's name and the edits that make it (the field added to that kind of event, and to its
+    fields, when the projection has none holding the path); ``(None, [], why)`` when it cannot be said (its records in
+    no projection of the model's, a path the projection language cannot read)."""
+    from . import yamledit as ye
+    from .display import _projection_line
+    bits = decides.split("/")
+    if len(bits) < 3 or "." not in bits[2]:
+        return None, [], "its records are in no projection: a reading the model cannot sense yet"
+    proj, _, kind = bits[2].partition(".")
+    kind = re.sub(r"-rest$", "", kind)       # (its records apart from the objects' events: the same kind of event)
+    k = (spec.items or {}).get(proj)
+    expr = _path_expr(path)
+    if k is None or expr is None or not re.match(r"^[a-z][a-z0-9_-]*$", proj):
+        return None, [], f"its reading ({path}) is not one the projection language reads, or {proj} is not in the model"
+    leaf = re.sub(r"\[0\]", "", path.rsplit(".", 1)[-1])
+    field = re.sub(r"[^a-z0-9_]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", leaf).lower()).strip("_") or "reading"
+    aux = name_of(proj, field, "read")
+    view = proj.replace("-", "_")
+    edits: list[dict] = []
+    try:
+        f, at = _projection_line(spec, proj)
+    except Exception as e:                            # noqa: BLE001  (written where it cannot be edited: said)
+        return None, [], f"projection {proj} cannot be edited ({e})"
+    ls = ye.lines_of(f)
+    have = None
+    for kn, ek in ((x.name, x) for x in getattr(k, "kinds", []) or []):
+        for fn, ex in (getattr(ek, "fields", None) or {}).items():
+            if str(getattr(ex, "text", ex)).strip() == expr:
+                have = fn
+    if have is not None:
+        field = have
+    else:
+        evl = ye.key_line(ls, at, "events")
+        fl = ye.key_line(ls, at, "fields")
+        kl = ye.key_line(ls, evl, kind) if evl else None
+        if kl is None or fl is None:
+            return None, [], f"projection {proj} has no kind of event {kind} to read it on"
+        taken = set()
+        fend, fch = ye.children(ls, fl)
+        for i in range(fl, fend):
+            mm = re.match(r"^\s*([A-Za-z0-9_-]+)\s*:", ls[i])
+            if mm and ye.indent(ls[i]) == fch:
+                taken.add(mm.group(1))
+        base, i = field, 2
+        while field in taken:
+            field, i = f"{base}_{i}", i + 1
+        kend, kch = ye.children(ls, kl)
+        # (each the first line under its key, the key's line kept as it is, so an edit made on a model whose lines
+        #  have moved since is refused, never put in the wrong place; never where another edit appends a section)
+        hunks = sorted([(fl, [" " * (fch or ye.indent(ls[fl - 1]) + 2) + f"{field}: null"]),
+                        (kl, [" " * (kch or ye.indent(ls[kl - 1]) + 2) + f"{field}: {expr}"])])
+        edits.append({"file": str(f), "hunks": [{"line": ln, "old": [ls[ln - 1]], "new": [ls[ln - 1], *new]}
+                                                for ln, new in hunks]})
+    sql = f"SELECT AVG({field}) FROM {view} WHERE {field} IS NOT NULL"
+    edits.append({"add": "auxiliaries", "name": aux, "set": {
+        "unit": "reading", "description": f"the {leaf} {decides}'s records read, the mean over its objects (inferred by "
+                                          f"modelling3: what its controller senses)",
+        "sensor": {"query": {"source": "sql", "sql": sql}, "every": "1m",
+                   "description": f"the {field} of {proj}'s objects, averaged"}}})
+    return aux, edits, f"{proj}'s {field}, the {leaf} its records read"
+
+
 def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
     from .structural import PENDING  # noqa: F401  (the mark mark_new writes)
     rec = m["record"]
@@ -1012,6 +1087,24 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         rung = "program" if fam is not None and regular(rec, fam, period) else "person"
         agent = name_of(decides.split("/")[-1], "controller")
         sensor = names.get(lp["sensor"])
+        read_edits: list[dict] = []
+        if lp.get("reading"):                       # (what it senses is a reading its own records carry: an auxiliary)
+            sensor, read_edits, read_how = reading_sensor(spec, decides, lp["reading"]["reading"])
+            if sensor is None:
+                out.append({"key": key_of("loop", decides, "reading"), "what": "loop", "decides": decides, "raw": None,
+                            "says": f"{decides} acts as a controller on the reading its records carry", 
+                            "unexpressed": read_how})
+                continue
+            if sensor in (spec.auxiliaries or {}):
+                read_edits = []
+            # (the reading falls as what its inner loops hold rises: an autoscaler's CPU per pod as the pods come; said
+            #  as the auxiliary's cause, so the outer loop is seen closed through its inner one)
+            held = [names.get(y["sensor"]) for x, y in loops.items()
+                    if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
+            for e_ in read_edits:
+                if e_.get("add") == "auxiliaries" and any(held):
+                    e_["set"]["driven-by"] = [f"{'-' if lp['sign'] > 0 else '+'}stock.{h}" for h in held if h]
+            goal_of[ln] = name_of(sensor, "held")
         # (one controller, several loops: each loop a block of its own, one agent filling them all, invariant 3; the
         #  controller's first loop keeps the plain names, another is named by what it senses)
         second = mains.get(decides) not in (None, ln)
@@ -1041,7 +1134,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         valves = [flow_names[v] for v in vs_ok]
         outer_of = (lp.get("setpoint") or {}).get("loop") if isinstance(lp.get("setpoint"), dict) else None
         inner = [x for x, y in loops.items() if isinstance(y.get("setpoint"), dict) and y["setpoint"].get("loop") == ln]
-        key = key_of("loop", decides, sensor or lp["sensor"]) if second else key_of("loop", decides)
+        key = (key_of("loop", decides, "reading") if lp.get("reading") else     # (a read loop's its own, apart from
+               key_of("loop", decides, sensor or lp["sensor"]) if second else key_of("loop", decides))   # the rest)
         ev = lp.get("evidence") or {}
         hz_ = ev.get("hazard") or {}
         fit_says = (f"its law {hz_['form']}, {hz_['bits']} bits over persistence held out, slips {hz_['eps']}"
@@ -1063,7 +1157,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             d["unexpressed"] = f"a relation, not yet a loop: {cl.get('band') if cl else 'its decisions slip'}"
             out.append(d)
             continue
-        waits = [f"stock.{sensor}"] if sensor is None or sensor not in spec.stocks else []
+        waits = [f"stock.{sensor}"] if not lp.get("reading") and (sensor is None or sensor not in spec.stocks) else []
         waits += [f"flow.{v}" for v in valves if v not in spec.flows]
         if inner:
             waits += [f"goal.{goal_of[x]}" for x in inner if goal_of[x] not in spec.goals]
@@ -1119,7 +1213,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
             moves = [q[2] * eff for q in outer_pts if q[0] <= rec.cut and q[2]]      # it holds the level down when its
             hold = "<=" if moves and statistics.median(moves) < 0 else ">="          # moves mostly drain it, else up
         tol = max(1.0, round(abs(sp) * 0.1, 3))
-        g = {"stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
+        g = {"auxiliary" if lp.get("reading") else "stock": sensor, "hold": f"{hold} {sp:g}", "tolerance": tol,
              "description": f"what {decides} holds {sensor} at ({how}); inferred by modelling3 from its decisions",
              **({"assumed": assumed} if assumed else {})}
         b = {"type": "external", "agent": agent,
@@ -1140,7 +1234,7 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         a = {"kind": rung, "external": True,
              "description": f"what decides in {decides}'s records: a {rung} (it decides "
                             f"{'on a regular period' if rung == 'program' else 'at irregular times'})"}
-        edit = [{"add": "goals", "name": goal, "set": g},
+        edit = read_edits + [{"add": "goals", "name": goal, "set": g},
                 *([{"add": "agents", "name": agent, "set": a}] if agent not in spec.agents else []),
                 {"add": "blocks", "name": block, "set": b}]
         agents_drafted.add(agent)
@@ -1156,7 +1250,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                 edit.append({"part": f"flow.{flow_names[v]}",
                              "set": {"driven-by": f"{'+' if link > 0 else '-'}stock.{sensor}"}})
         fm = (m.get("controllers") or {}).get(decides) or {}
-        raw = {"kind": "control", "parts": [f"stock.{sensor}", *(f"flow.{v}" for v in valves)],
+        raw = {"kind": "control", "parts": [f"{'auxiliary' if lp.get('reading') else 'stock'}.{sensor}",
+                                            *(f"flow.{v}" for v in valves)],
                "title": f"{decides}: an observed loop on {sensor}" + (" (the outer loop of a cascade)" if inner else "")
                         + (f", its setpoint assumed ({sp:g}, the median level it kept)" if assumed else ""),
                "edit": edit, "confidence": 0.5,
@@ -1185,7 +1280,8 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                         # an outer loop: judged on the setpoint it hands on (its field, or that field's change over
                         # ``change`` records), held out as an inner loop's valves are; without a fit, the owner's
                         **({"field": outer_field, **({"change": outer_k} if outer_k else {})} if inner and fit else {}),
-                        **({"owner": True} if inner and not fit else {}),
+                        **({"owner": True} if inner and not fit and not lp.get("reading") else {}),
+                        **({"reading": lp["reading"]} if lp.get("reading") else {}),
                         **({"assumed": True} if assumed else {}),
                         "records": fm.get("records")}}
         d["raw"] = raw

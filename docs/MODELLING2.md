@@ -222,7 +222,26 @@ unless `accept: all`.
   events come back, the removal is undone.
 - **Two projections of one object are merged.** When two projections share most of their ids and agree on what
   they say about each one (the same customer, the same total), they are one object's lifecycle written in two. They
-  are proposed as one projection, but only if the merged one breaks no more invariants than the two did apart.
+  are proposed as one projection, but only if the merged one breaks no more invariants than the two did apart. The
+  merge takes of the dropped projection only what names the kept one's objects: a kind of event whose objects are
+  hardly ever the kept one's (an app's name, where the kept one's are its pods) is left out, and a kind whose
+  objects are partly the kept one's is narrowed by the field of its events that tells them apart (a cluster's Events
+  name its pods, and its ReplicaSets, nodes and Deployments too: narrowed to `involvedObject.kind == 'Pod'`). Merged
+  whole, each ReplicaSet and node would enter the pods' first state and be counted as a pod (aws-sim's `k8s-pod`
+  counted 48 of them among its 152 in round 12A).
+- **A projection's events about other kinds of object are narrowed away.** A pods projection that takes the
+  cluster's Events, keyed by the object each involves, holds its ReplicaSets and nodes too, each in its first state
+  as a pod. When a kind of event that sets no state names objects its lifecycle never moved, and a field of those
+  events says what kind of object each is about (`involvedObject.kind`), the kind is narrowed to the values naming
+  its own objects. Only such a field: an object made before the sample reads as none of its own, so no kind is left
+  out whole, nor narrowed by another field. (Off for now, `CLEANUP_NARROW`: written and tested in round 13A, not yet
+  replayed.)
+- **A projection holding another's objects again is removed.** Two projections of one lifecycle each (some object
+  of each moves): when most of the events one keys are the other's, and its objects are each one object of the
+  other's (one for one, and most of the other's), it is the copy: aws-sim's pods keyed by their address (`pod-ip`)
+  and its running pods alone (`pod-2`) beside the pods keyed by name. It goes as a superseded one does: only if
+  nothing reads it but modelling's own stocks, flows and goals on it, and those go with it once the other has stocks
+  of its own.
 - **Two objects sharing an id are related, never merged.** For example, a CI run and the rollout named by its
   number share an id but nothing else. The later one gets a relation to the earlier (`role: shares its id with`,
   `cardinality: 1:1`, stamped inferred).

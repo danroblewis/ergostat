@@ -641,3 +641,148 @@ def test_a_finders_own_null_joins_the_false_discovery_rate():
     out = claims.judge(m)
     assert out["a"]["kept"] and out["a"]["null"] == "its finder's own null"
     assert not out["b"]["kept"] and "its finder's null" in out["b"]["why"] and set(m["loops"]) == {"a"}
+
+
+def test_an_owned_controllers_period_and_lag_are_read_off_its_passes_not_its_records():
+    """A controller whose decisions are the objects it makes and ends writes a record for each object it acts on,
+    seconds apart, so its records' spacing says nothing of how often it decides; its passes (its objects' passes taken
+    together) come a minute apart or more (it acts each minute only where there is something to do): its period is
+    their median gap, and its lag the mean wait from a change to its next pass, from 30 s (a pass every minute) up,
+    never a second (``loops.owned_timing``)."""
+    import ergostat.numbers.dyninfer as di
+    from ergostat.numbers.dyninfer import loops
+    evs, projs = _owned()
+    m = di.infer(evs, projs, cut=evs[0]["time"] + 0.75 * (max(e["time"] for e in evs) - evs[0]["time"]))
+    lp = m["loops"]["loop:k8s/rs"]
+    t = lp["owned"]["timing"]
+    assert 55 <= t["period"] <= 125 and lp["period_s"] == pytest.approx(t["period"], abs=0.01), t
+    assert 25 <= lp["lag_s"] <= 90, lp["lag_s"]
+    assert t["passes"] >= 20 and loops.OWNED_TIMING
+
+
+def _cascade(seed: int = 3):
+    """An autoscaler over the ReplicaSet controller of ``_owned`` in small: each minute it writes a record for each app
+    with the CPU it read (``cpu``), its target (``target``, 60), its bounds and the replicas it wants (``desired``):
+    the CPU of the record before times the replicas over the target, rounded up, within its bounds; the ReplicaSet's
+    record then carries the new replicas, and it makes or ends the pods."""
+    import math
+    import random
+    rng = random.Random(seed)
+    evs, members, n = [], {}, 0
+    t0 = 1.7e9
+    apps = ("web", "api", "search")
+    pods: dict = {a: [] for a in apps}
+    want = {a: 4 for a in apps}
+    load = {a: 240.0 for a in apps}
+    made = 0
+
+    def pod(t, name, a, state, kind):
+        nonlocal n
+        n += 1
+        evs.append({"id": f"p{n}", "time": t, "source": "k8s", "type": f"pod.{kind.lower()}",
+                    "data": {"type": kind, "name": name, "labels": {"app": a}}})
+        members[f"p{n}"] = {name: state}
+    for a in apps:
+        for _k in range(4):
+            made += 1
+            pod(t0 - 100 + made, f"{a}-{made}", a, "live", "ADDED")
+            pods[a].append(f"{a}-{made}")
+    cpu = {a: 60.0 for a in apps}
+    for minute in range(150):
+        for a in apps:
+            load[a] = max(60.0, min(900.0, load[a] * math.exp(rng.gauss(0, 0.12))))
+            t = t0 + 60 * minute + 10 + rng.random() * 5
+            new = max(2, min(14, math.ceil(want[a] * cpu[a] / 60.0)))
+            if abs(cpu[a] / 60.0 - 1) <= 0.1:
+                new = want[a]
+            want[a] = new
+            cpu[a] = min(100.0, round(load[a] / want[a]))
+            evs.append({"id": f"h{minute}{a}", "time": t, "source": "k8s", "type": "hpa",
+                        "data": {"name": a, "target": 60, "min": 2, "max": 14, "cpu": cpu[a], "desired": want[a]}})
+            if len(pods[a]) == want[a]:
+                continue
+            evs.append({"id": f"rs{minute}{a}", "time": t + 2, "source": "k8s", "type": "rs",
+                        "data": {"labels": {"app": a}, "spec": want[a]}})
+            k = 0
+            while len(pods[a]) < want[a]:
+                made += 1
+                k += 1
+                pod(t + 2 + 0.5 * k, f"{a}-{made}", a, "live", "ADDED")
+                pods[a].append(f"{a}-{made}")
+            while len(pods[a]) > want[a]:
+                k += 1
+                pod(t + 4 + 0.5 * k, pods[a].pop(), a, "deleted", "DELETED")
+    evs.sort(key=lambda e: e["time"])
+    return evs, [{"name": "pod", "members": members}]
+
+
+def test_a_cascades_outer_loop_senses_the_reading_its_own_records_carry():
+    """An autoscaler's records carry what it read (CPU) beside the replicas it wants, object by object, and hand those
+    to the ReplicaSet controller's setpoint: its loop senses its reading (no stock), the replicas' change against the
+    CPU of the record before, out of sample, sign +1, its setpoint the target its records carry (60), its bounds left
+    out; the outer loop of a cascade over the owned loop, which is handed its setpoint (``loops.read_loop``)."""
+    import ergostat.numbers.dyninfer as di
+    evs, projs = _cascade()
+    m = di.infer(evs, projs, cut=evs[0]["time"] + 0.75 * (max(e["time"] for e in evs) - evs[0]["time"]))
+    inner, outer = m["loops"].get("loop:k8s/rs"), m["loops"].get("loop:k8s/hpa")
+    assert inner is not None and outer is not None, m["loops"]
+    assert outer["sensor"] == "read:k8s/hpa:cpu" and outer["sign"] == 1 and outer["setpoint"] == 60
+    assert outer["reading"]["decision"] == "desired" and outer["reading"]["key"] == "name"
+    assert outer["reading"]["lag"] == 1 and set(outer["reading"]["bounds"]) <= {"min", "max"} and outer["reading"]["bounds"]
+    assert inner["setpoint"] == {"loop": "loop:k8s/hpa"} and inner["setpoint_from"]["by"] == "labels.app"
+    # (its lag: half its period to its next pass, and the age of the reading it acts on, a record before: a minute)
+    assert 80 <= outer["lag_s"] <= 100 and 55 <= outer["period_s"] <= 65, (outer["lag_s"], outer["period_s"])
+
+
+def test_a_list_of_one_map_is_read_as_that_map():
+    """An autoscaler's one metric is a list of one (``status.currentMetrics``): its numbers are read as ``[0]``'s; a
+    list of several is left out, as before."""
+    got = record.numbers({"status": {"currentMetrics": [{"resource": {"current": {"averageUtilization": 54}}}],
+                                     "several": [{"a": 1}, {"a": 2}], "n": 3}})
+    assert got == {"status.currentMetrics[0].resource.current.averageUtilization": 54.0, "status.n": 3.0}
+
+
+def test_a_kinds_records_that_are_no_objects_life_are_a_family_of_their_own():
+    """A projection's catch-all kind takes the pods' Events (a stateful projection's objects' events) and the
+    autoscalers' records alike: the records apart are a family of their own (``record.REST``), so a controller among
+    them is read as one; the objects' events stay where they were."""
+    evs, members, kinds = [], {}, {}
+    for i in range(64):
+        evs.append({"id": f"e{i}", "time": 1.7e9 + i, "source": "k8s", "type": "watch", "data": {"n": i}})
+        kinds[f"e{i}"] = "other" if i < 60 else "deployment"     # (the watch read as several kinds: told apart)
+        if i >= 60:
+            continue
+        if i % 2:
+            members[f"e{i}"] = {f"pod-{i}": "live" if i % 4 == 1 else "gone"}
+    projs = [{"name": "deployment", "members": {}, "kinds": kinds},
+             {"name": "pod", "members": members, "kinds": {e: "live" for e in members}}]
+    rec = record.Record(evs, projs)
+    rest = ("k8s", "watch", "deployment.other-rest")
+    assert rest in rec.other_fams and len(rec.by_fam[rest]) == 30
+    assert rec.fam["e1"] != rest and rec.fam["e0"] == rest
+
+
+def test_a_read_loop_is_judged_on_its_reading_held_out(tmp_path):
+    """The judge holds a cascade's outer loop on a reading out as any loop: each record since, object by object, its
+    level's change against the reading of the record before, a record at a bound left out, scored against the line its
+    fit said; it passes with skill, and the change pipeline verifies it so (``loopjudge._held_out_read``)."""
+    import ergostat.numbers.dyninfer as di
+    from ergostat import model as mdl
+    from ergostat.numbers import loopjudge as lj
+    from ergostat.store import Project
+    evs, projs = _cascade()
+    t0, t1 = evs[0]["time"], max(e["time"] for e in evs)
+    cut = t0 + 0.5 * (t1 - t0)
+    m = di.infer([e for e in evs if e["time"] <= cut], projs, cut=cut)
+    outer = m["loops"]["loop:k8s/hpa"]
+    (tmp_path / "ergostat.yaml").write_text("name: t\n")
+    p = Project(mdl.load(tmp_path))
+    for e in evs:
+        if e["type"] == "hpa":
+            p.events.add("hpa", source="k8s", at=e["time"], data=e["data"])
+    loop = {"decides": ["k8s", "hpa"], "outer": True, "reading": outer["reading"]}
+    got = lj._held_out_read(p, p.model.spec, loop, loop["decides"], cut, t1 + 1)
+    v, why = lj.verdict(got, outer["reading"]["fit"][1])
+    assert got["n"] >= 100 and v == "passed", (got, why)
+    x = {"loop": loop}
+    assert lj.verify(p, p.model.spec, x, cut, t1 + 1)[0] == "verified"

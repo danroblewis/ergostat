@@ -14,8 +14,9 @@ level). It passes with ``LEAST`` decisions or more and a skill of ``PASS`` or mo
 with ``GIVE_UP`` decisions and a skill of 0 or less (or the slope reversed); else it waits. An outer loop (a cascade's,
 its action the setpoint it hands on) is judged the same way on that setpoint (``field``, or its change over
 ``change`` records: an integral controller moving its setting by the error) against the level it senses, held out
-(the owner, 2026-12-06: a cascade's outer loop drafted and written); one drafted with no fit of its own passes once
-its records go on and is the owner's to write (``loop.owner``).
+(the owner, 2026-12-06: a cascade's outer loop drafted and written); one on a reading its records carry
+(``loop.reading``: an HPA's CPU) is held out on that reading object by object (``_held_out_read``); one drafted with no
+fit of its own passes once its records go on and is the owner's to write (``loop.owner``).
 
 The change pipeline verifies a written loop the same way on the record since it was written (``verify``), so a loop
 whose decisions stopped following its stock regresses and is reverted by policy (``changepipe.verify``)."""
@@ -29,6 +30,7 @@ LEAST = 12             # held-out decisions before a verdict
 GIVE_UP = 48           # ... and before a failure
 PASS = 0.1             # the held-out skill a loop passes at
 MOST = 2000            # records read at most
+READ_BEFORE = 600.0    # (s) a read loop's records read from this long before the hold-out (each object's one before)
 TIE = 1e-3             # (s) the level a record read: just before the record's own instant (dyninfer's loops.TIE)
 
 
@@ -57,6 +59,8 @@ def records(p, spec, fam, since: float, until: float | None = None, n: int = MOS
     if len(fam) == 2:
         return got
     proj, _, kind = str(fam[2]).partition(".")
+    if kind.endswith("-rest"):                       # (dyninfer's records of that kind no object's life is made of:
+        kind = kind[:-5]                             #  ``record.REST``; read as the kind, the objects' events with them)
     k = (spec.items or {}).get(proj)
     if k is None:
         return []
@@ -284,12 +288,63 @@ def _folded_moves(p, spec, flow: dict, until: float, word: str | None = None) ->
 
 
 def _path(data, path: str) -> float | None:
-    """A number at a dotted path of an event's data (dyninfer's ``record.numbers``)."""
+    """A number at a dotted path of an event's data (dyninfer's ``record.numbers``: ``x[0]`` a list of one's map)."""
     for k in path.split("."):
+        one = k.endswith("[0]")
+        if one:
+            k = k[:-3]
         if not isinstance(data, dict):
             return None
         data = data.get(k)
+        if one:
+            data = data[0] if isinstance(data, list) and len(data) == 1 else None
     return float(data) if isinstance(data, int | float) and not isinstance(data, bool) else None
+
+
+def _held_out_read(p, spec, loop: dict, fam: list, since: float, until: float) -> dict:
+    """A loop whose controller's records carry what it read beside the level it hands on (dyninfer's
+    ``loops.read_loop``: an autoscaler's CPU and replicas), held out object by object: each record since of each
+    object (``reading.key``) its level's change from the object's record before (``reading.form``: in its units, or
+    as a share of the level), against ``a + b·reading`` of the same record or the one before (``reading.lag``), a
+    record at one of its bounds (``reading.bounds``) left out, as it was fitted."""
+    rd = loop["reading"]
+    a, b = rd["fit"]
+    per: dict = {}
+    for e in records(p, spec, fam, since - READ_BEFORE, until):     # (each object's record before the first held out)
+        nm = _text(e.get("data"), str(rd["key"]))
+        d, r = _path(e.get("data"), str(rd["decision"])), _path(e.get("data"), str(rd["reading"]))
+        if nm is None or d is None or r is None:
+            continue
+        per.setdefault(nm, []).append((float(e["time"]), d, r, [_path(e.get("data"), str(x)) for x in rd["bounds"]]))
+    xs, ys = [], []
+    k = int(rd.get("lag") or 0)
+    for rows in per.values():
+        rows.sort(key=lambda x: x[0])
+        for i in range(max(1, k), len(rows)):
+            t, d, _r, bs = rows[i]
+            dp, r = rows[i - 1][1], rows[i - k][2]
+            if t < since or any(x is not None and d == x for x in bs):
+                continue
+            if rd.get("form") == "ratio":
+                if dp <= 0:
+                    continue
+                y = d / dp - 1.0
+            else:
+                y = d - dp
+            xs.append(r)
+            ys.append(y)
+    n = len(xs)
+    if n < 2 or not any(ys):
+        return {"n": n, "skill": None, "why": f"{n} decisions held out, none moved its level"}
+    my = sum(ys) / n
+    sst = sum((y - my) ** 2 for y in ys)
+    sse = sum((y - (a + b * x)) ** 2 for x, y in zip(xs, ys))
+    mx = sum(xs) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx > 0 else 0.0
+    skill = 1 - sse / sst if sst > 0 else None
+    return {"n": n, "skill": None if skill is None else round(skill, 4), "slope": round(slope, 4),
+            "fitted_slope": round(b, 4), "capped": 0, "why": None, "on": "its reading, object by object"}
 
 
 def verdict(got: dict, fit_slope: float | None) -> tuple[str | None, str]:
@@ -320,6 +375,11 @@ def judged(p, x: dict, spec) -> tuple[str | None, str, dict]:
     except tr.TrialError as e:
         return "failed", f"its edit no longer applies ({e})", {}
     since = float(x.get("made") or x.get("created") or time.time())
+    if loop.get("outer") and (loop.get("reading") or {}).get("fit") and isinstance(loop.get("decides"), list):
+        # (an outer loop on a reading its records carry: its decisions held out on it, as any loop's)
+        got = _held_out_read(p, spec, loop, loop["decides"], since, time.time())
+        v, why = verdict(got, float(loop["reading"]["fit"][1]))
+        return v, f"an outer loop on the reading its records carry: {why}", got
     if loop.get("outer") and not (loop.get("fit") and loop.get("field")):   # (an outer loop drafted with no fit of
         fam = loop.get("decides")              # its own: passes once its records go on, and is the owner's; one with a
         #                                        fit is judged on the setpoint it hands on, held out, below)
@@ -361,6 +421,10 @@ def measured_since(p, spec, stock: str) -> float | None:
 def verify(p, spec, x: dict, since: float, until: float) -> tuple[str | None, str]:
     """A written loop on the record since it was written (the change pipeline's verify): verified, regressed or None."""
     loop = x.get("loop") or {}
-    got = held_out(p, spec, loop, since, until)
-    v, why = verdict(got, (loop.get("fit") or [None, None])[1])
+    if loop.get("outer") and (loop.get("reading") or {}).get("fit") and isinstance(loop.get("decides"), list):
+        got = _held_out_read(p, spec, loop, loop["decides"], since, until)
+        v, why = verdict(got, float(loop["reading"]["fit"][1]))
+    else:
+        got = held_out(p, spec, loop, since, until)
+        v, why = verdict(got, (loop.get("fit") or [None, None])[1])
     return {"passed": "verified", "failed": "regressed"}.get(v or "", None), why

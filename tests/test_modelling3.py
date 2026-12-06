@@ -1366,3 +1366,41 @@ def test_a_slow_worlds_dynamics_are_read_again_ten_minutes_on_once_it_has_grown_
         assert m3.due(p, 1.25) == 0                        # the world's newest under ten minutes on: not yet
         _recorded(p, [{**evs[401], "id": "late2", "time": t + m3.FLOOR_S}], shift_to_now=False)
         assert m3.due(p, 1.25) == 1
+
+
+def test_a_reading_a_controllers_records_carry_is_said_as_an_auxiliary_on_its_projection(tmp_path):
+    """What an autoscaler senses is the CPU its own records carry, read on the projection that takes its records (a
+    Deployment projection's catch-all kind): the draft adds that field to the kind of event and to the fields, and an
+    auxiliary that reads it by SQL (the mean over the objects carrying it), so a goal and a loop can be written on it
+    (``dyndraft.reading_sensor``)."""
+    from ergostat.numbers import improve as im
+    from ergostat.numbers import trial as tr
+    p = project(tmp_path, """\
+        projections:
+          deployment:
+            query: source == 'k8s' and type == 'watch'
+            key: name
+            fields:
+              name: null
+              replicas: null
+            events:
+              deployment:
+                when: source == 'k8s' and type == 'watch' and data.object.kind == 'Deployment'
+                name: data.object.metadata.name
+                replicas: data.object.spec.replicas
+              other:
+                when: source == 'k8s' and type == 'watch' and data.object.kind not in ['Deployment']
+                name: data.object.metadata.name
+        """)
+    spec = p.model.spec
+    path = "object.status.currentMetrics[0].resource.current.averageUtilization"
+    aux, edits, how = dd.reading_sensor(spec, "k8s/watch/deployment.other-rest", path)
+    assert aux == "deployment-average-utilization-read", how
+    after = tr.spec_after(p, im.edits(spec, edits))
+    kind = next(k for k in after.items["deployment"].kinds if k.name == "other")
+    assert kind.fields["average_utilization"].text == f"data.{path}"
+    assert "average_utilization" in after.items["deployment"].declared
+    assert "-stock" not in str(edits) and next(iter(after.auxiliaries[aux].sensors.values())).description
+    sql = after.auxiliaries[aux].sensors
+    assert "SELECT AVG(average_utilization) FROM deployment" in str(next(iter(sql.values())).__dict__)
+    assert dd.reading_sensor(spec, "k8s/watch", path)[0] is None       # (its records in no projection: unsaid)

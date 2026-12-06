@@ -1837,9 +1837,15 @@ POOR_LOOKS = 3               # looks under a bar in a row before a cleanup is pr
 VERIFY_LOOKS = 3             # looks after a cleanup is written before it is verified (or reverted)
 IDLE = 7 * 86400.0           # a projection none of whose kinds of event came for this long (of record) is idle
 COOL_LOOKS = 20              # looks before a projection whose cleanup was turned away is tried again
+CLEANUP_STALE_AGAIN = True   # a cleanup whose edit went stale while held out is looked for again at once
+CLEANUP_NARROW = False       # a projection's kinds naming other objects than its lifecycle's narrowed (cleanup.own_narrowed):
+                             # off until a replay has shown it (round 13A: written and tested, not replayed)
+CLEANUP_DUPLICATES = True    # a projection holding another's objects again is removed (cleanup.duplicate)
+MERGE_NARROWS = True         # a merge takes of the dropped projection only what names the kept one's objects (cleanup.narrowed)
 DAILY = 6                    # cleanup changes proposed a day, at most
 WHAT = {"poor": "it explains nothing", "idle": "it takes no events", "superseded": "its new version holds",
-        "merge": "one object in two projections", "relation": "two objects sharing an id", "revert": "undone"}
+        "merge": "one object in two projections", "relation": "two objects sharing an id", "revert": "undone",
+        "duplicate": "its objects held again", "narrow": "other objects in its first state"}
 
 
 def inferred_projections(spec) -> dict[str, str]:
@@ -2006,6 +2012,20 @@ def _merge_change(p, spec, keep: str, drop: str, body: dict, pair: dict, check: 
             "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
 
 
+def _narrow_change(p, spec, name: str, body: dict, says: str) -> dict:
+    from ...numbers.projinfer import heal as hl
+    from ...numbers.structural import PENDING
+    from ...spec import trying
+    fid = _finding(p, "narrow", [name], says)
+    text = hl.dump(body)
+    edit, _, _ = trying.placed(p, spec, name, f"# inferred: {PENDING} (narrowed by modelling2's programs)\n" + text)
+    return {"kind": "structure", "parts": [f"items.{name}"], "confidence": 0.6,
+            "title": f"projection {name} narrowed to its own objects"[:200],
+            "edit": {"files": _files([edit])},
+            "cleanup": {"what": "narrow", "projections": [name], "keep": name, "why": says[:600], "text": text},
+            "reasons": [{"says": says[:600], "evidence": f"cleanup:{fid}"}]}
+
+
 def _relation_change(p, spec, on: str, other: str, body: dict, pair: dict) -> dict:
     from ...numbers.projinfer import cleanup as cl
     from ...numbers.projinfer import heal as hl
@@ -2148,8 +2168,12 @@ def cleanup_all(p, path=None) -> dict:
                                  "regressed"):
             why = ((ch or {}).get("verdict") or {}).get("why") or (ch or {}).get("why") or s or "gone"
             note(f"cleanup: {pend['title']} turned away ({s}): {str(why)[:300]}")
-            for n in pend["projections"]:
-                mem["cool"][n] = looks + COOL_LOOKS
+            if s not in (None, "superseded") or not CLEANUP_STALE_AGAIN:
+                for n in pend["projections"]:
+                    mem["cool"][n] = looks + COOL_LOOKS
+            # (one whose edit went stale while it was held out, another change having moved the lines it edits, or
+            #  stocks drafted on it meanwhile, was not turned away on its merits: found again on the next look, with
+            #  the parts on it now, never left for twenty)
             out["turned"] += 1
             mem["pending"] = None
 
@@ -2283,6 +2307,61 @@ def cleanup_all(p, path=None) -> dict:
         if submit(raw, [n]):
             return done()
 
+    # a projection holding another's objects again (the pods keyed by their address, the running pods alone): removed,
+    # with modelling's own parts on it once the other has stocks of its own (``moved_parts``)
+    for x in sorted(texts) if CLEANUP_DUPLICATES else []:
+        if cool(x) or not healths[x]["enough"]:
+            continue
+        for y in sorted(texts):
+            if y == x or not healths[y]["enough"]:
+                continue
+            why = cl.duplicate({"name": x, "fold": folds[x]}, {"name": y, "fold": folds[y]})
+            if why is None:
+                continue
+            deps = readers(spec, x)
+            own, why_kept = moved_parts(spec, x, y, deps)
+            if deps and not own:
+                found("duplicate", [x, y], f"{why}; but {', '.join(deps[:4])} read it" +
+                      (f": {why_kept}" if why_kept else ""))
+                break
+            says = (f"projection {x} holds {y}'s objects again: {why}" +
+                    (f"; modelling's own parts on it ({', '.join(own[:6])}) go with it, {y} having stocks of its own"
+                     if own else "") + ": removed (the record keeps every event)")
+            raw = _removal(p, spec, x, "duplicate", says, f"{y} holds its objects", also=own)
+            ok, why2 = _tried(p, spec, raw, evs)
+            if not ok:
+                found("duplicate", [x, y], f"its removal fails the simulation: {why2}")
+                mem["cool"][x] = looks + COOL_LOOKS
+                break
+            if submit(raw, [x, y]):
+                return done()
+            break
+
+    # a projection whose kinds of event that set no state name other objects besides its lifecycle's (a pods
+    # projection's Events about its ReplicaSets and nodes, each entering its first state as a pod): narrowed
+    for n in sorted(texts) if CLEANUP_NARROW else []:
+        if cool(n) or not healths[n]["enough"]:
+            continue
+        got = cl.own_narrowed(bodies[n], folds[n])
+        if got is None:
+            continue
+        body, said = got
+        k2 = _compiled_kind(p, n, body)
+        if k2 is None:
+            found("narrow", [n], f"{'; '.join(said)}; but narrowed it does not compile")
+            mem["cool"][n] = looks + COOL_LOOKS
+            continue
+        says = (f"projection {n} takes events that name other objects besides its own lifecycle's, each of which "
+                f"enters its first state as one of its objects: {'; '.join(said)}")
+        raw = _narrow_change(p, spec, n, body, says)
+        ok, why = _tried(p, spec, raw, evs)
+        if not ok:
+            found("narrow", [n], f"{says}; tried, it fails the simulation: {why}")
+            mem["cool"][n] = looks + COOL_LOOKS
+            continue
+        if submit(raw, [n]):
+            return done()
+
     # similar pairs
     names = sorted(texts)
     paired: set = set()
@@ -2312,12 +2391,19 @@ def cleanup_all(p, path=None) -> dict:
                     mem["cool"][drop] = looks + COOL_LOOKS
                     continue
                 agree = pair["agree"] if keep == a else [(y, x, s) for x, y, s in pair["agree"]]
-                body = cl.merged(bodies[keep], bodies[drop], agree)
+                taken, left, narrow = (cl.narrowed(folds[keep], bodies[drop], folds[drop]) if MERGE_NARROWS
+                                       else (bodies[drop], set(), []))
+                body = cl.merged(bodies[keep], taken, agree)
+                if narrow:
+                    pair = {**pair, "why": f"{pair['why']} ({'; '.join(narrow)})"}
                 k2 = _compiled_kind(p, keep, body)
                 if k2 is None:
                     found("merge", [keep, drop], f"{pair['why']}; the merged projection does not compile")
+                elif not any(isinstance(x, dict) for x in (taken.get("events") or {}).values()):
+                    found("merge", [keep, drop], f"{pair['why']}; none of its kinds of event names the kept one's objects")
                 else:
-                    chk = cl.merge_check([(keep, spec.items[keep]), (drop, spec.items[drop])], k2, keep, evs)
+                    ev_m = [e for e in evs if e["id"] not in left]     # (what it leaves out is no part of the merge)
+                    chk = cl.merge_check([(keep, spec.items[keep]), (drop, spec.items[drop])], k2, keep, ev_m)
                     if chk["ok"]:
                         raw = _merge_change(p, spec, keep, drop, body, pair, chk)
                     else:

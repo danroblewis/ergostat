@@ -1460,3 +1460,106 @@ uv run python ailabel_stage.py accuracy OUT   # the labellers' own sign, lag, se
 - **Splits and disagreements are questions**, never writes: 7 over the 24 tuning runs (5 splits, mostly on a sign;
   one sign the program's fit contradicts, autoscale's reconcile, where the program is right; one planner the timing
   null refused), 7 over the 3 aws runs (6 program loops the labellers call no controller, 1 split).
+
+## Round 13A: the owned loop's period and lag, the HPA's cascade on a reading, the pods' duplicates (2026-12-06, the host, replays)
+
+Before is github main at 3d75b4e9d (round 12A; its `aws-v3a` row). AI off; each run its own home and VictoriaMetrics
+on a free port; one replay at a time, other agents' work beside them; 120 minutes of `aws` (`loops-act`), 120 of
+`aws-two-spike` (`aws-batch240.jsonl`), 60 of the farm's, 1,200 of the workqueue's.
+
+- `v1`: **an owned controller's period and lag read off its passes** (`loops.owned_timing`). A ReplicaSet writes a
+  record for each object it acts on, about a second apart, so its period was read as 1.2 s and its lag as half of it.
+  Its passes (its objects' passes taken together, 10 s apart at most) come a minute apart or right after the HPA's:
+  the period is their median gap (about 50 s), and the lag the mean wait from a change at a random moment to the next
+  pass (the gaps' second moment over twice their first, gaps three times the median or longer left out as nothing to
+  do; for a regular controller, half its period), plus the median time from a pass's start to its moves (about 5 s).
+  The record before a pass was no help for the lag: on this recording a ReplicaSet's status is stamped after the
+  pods it made, so the latest record before a pass is the pass before (26 s median). An owned loop's lag is never
+  refitted on the other numbers its records carry (`sensor_lags`).
+- `v2` to `v4`, stopped part way: `v1`, and the HPA's cascade (below) as it was built; each stopped run showed one
+  more thing in the way (the old handed cascade replacing the read loop; the search replacing it by a surrogate's
+  screen; the model check refusing an auxiliary with no cause and a goal with no feedback).
+- `v5`, `v6`: **the HPA over the ReplicaSet, on its reading**, and the duplicates (`v6` is `v5` with a merge's
+  narrowing keeping the values in between; what is pushed):
+  - an HPA's records were part of the `deployment` projection's catch-all kind `other`, with the cluster's Events
+    about pods, so the family was an object family and never a controller's. The records of a projection's kind that
+    no stateful projection's objects are made of are now a family of their own (`record.REST`: `deployment.other-rest`,
+    the HPAs' 271 records by minute 60); a list of one map in an event is read as that map (`record.ONE_LIST`: the
+    HPA's one metric, `status.currentMetrics[0]...averageUtilization`, and its target).
+  - `loops.read_loop`: a controller whose records carry, object by object, a level it holds and hands on (desired
+    replicas) beside a reading (CPU): the level's change from the object's record before against the reading of the
+    same record or the one before, in its units or as a share, out of sample (R² 0.2, halves agreeing), a record at
+    a bound its records carry for the object (min and max replicas) left out as capped; its records of one shape read
+    apart from the rest of the family (`loops.shapes`). Its setpoint the constant its records carry near where the
+    line crosses no change (the target, 60). It is a cascade's outer loop when its level is, object by object, the
+    inner owned loop's setpoint (each app's ReplicaSets' `spec.replicas` summed, within a quarter, four records in
+    five: a rollout's surge). Its lag is half its period and the reading's age when it decides.
+  - the draft says the reading as an auxiliary: the field added to the projection's kind (`dyndraft.reading_sensor`,
+    anchored to the kind's line so a moved file refuses the edit), read by SQL (the mean over the objects), driven by
+    the inner loop's stock (CPU falls as the pods come: the loop is seen closed), its goal at the target and its block
+    setting the inner goal. The outer loop is written under the owner's policy (the owner, 2026-12-05), no longer
+    always the owner's; on a reading it is held out object by object (`loopjudge._held_out_read`) and verified so.
+    The joint search keeps a loop read off a controller's own records (owned or on a reading: `proposers.FIXED`);
+    the handed cascade never replaces a read loop.
+  - **duplicates**: a merge takes of the dropped projection only what names the kept one's objects (a kind whose
+    objects are none of the kept one's left out; one whose objects are partly so narrowed by a field telling them
+    apart: an Event's `involvedObject.kind`; a kind the sample holds none of left out), and a projection holding
+    another's lifecycle again (most of its keyed events the other's, its objects one each: `pod-ip` by address,
+    `pod-2` of the running pods, `node-4` beside `node-3`) is removed with modelling's own parts once the other has
+    stocks; a cleanup whose edit went stale while held out is looked for again at once. Written and tested but **off**
+    (`CLEANUP_NARROW`, not replayed): a projection's own kinds about other kinds of object narrowed by that field.
+
+| run | code | loops R | RS: prop / judged / written, lag (truth 30) | HPA: found / prop / written, lag (truth 45) | wall | cpu s / sim h | pass |
+|---|---|---:|---|---|---:|---:|---|
+| aws-v3a (12A) | main | 1/9 | 49 / 54.6 / 59.7, 1 s (x0.03) | - | 5771 s | 2918 | fail |
+| aws-v1a | v1 | 1/9 | 49 / 54.6 / 59.7, 35 s (x1.17) | - (a wrong loop proposed at 114) | 5236 s | 2657 | fail (hpa) |
+| aws-v2a, stopped at 68 | v2 | 1/9 | 48 / 54.7 / 59.2, 36 s | found 27; replaced at 56 by the handed cascade on `node-3-node`, failed | - | 2555 | fail |
+| aws-v3a, stopped at 77 | v3 | 1/9 | 46 / 49.8 / 56.1, 36 s | replaced by the search's surrogate at 56, failed | - | 2477 | fail |
+| aws-v4a, stopped at 75 | v4 | 1/9 | as v3 | 27 / 59 / failed at 59.1: `auxiliary-without-causes`, `missing-feedback` | - | - | fail |
+| aws-v5a | v5 | **2/9** | 46 / 54.6 / 56.6, 36 s (x1.2) | 27 / 57 / **67.3**, 45 s (x1.0), setpoint 60, skill 0.26 on 29 held out | 6275 s | 3191 | **PASS** |
+| aws-v6a | v6 | **2/9** | 48 / 54.7 / 58.0, 36 s (x1.2) | 27 / 59 / **69.5**, 45 s (x1.0), skill 0.26 on 27 | 5659 s | 2870 | **PASS** |
+| aws-v6b | v6 | **2/9** | 49 / 54.7 / 59.1, 35 s (x1.17) | 27 / 60 / **70.6**, 45 s (x1.0), skill 0.27 on 26 | 7047 s | 3307 | **PASS** |
+| aws2-v6a, v6b (11A) | 11A's v6 | 1/9 | 59 / 66.5 / 69.7 (x1.07) | not knowable by 120 (10B) | 1645 s | 843 | fail (hpa) |
+| aws2-base1 | main | 1/9 | 57 / 65.7 / 68.3 (x1.07) | - | 1362 s | 710 | fail (hpa) |
+| aws2-v1a | v1 | 0/9 | 67 / still testing at 114 | - | 1486 s | 770 | fail |
+| aws2-v5a | v5 | 1/9 | 59 / 66.5 / 69.6 (x1.03) | - | 1323 s | 689 | fail (hpa) |
+| aws2-v6a | v6 | 1/9 | 59 / 66.5 / 69.6 (x1.03) | - | 1417 s | 732 | fail (hpa) |
+| aws2-v6b | v6 | 1/9 | 59 / 66.5 / 69.6 (x1.03) | - | 3912 s (the unit suite beside it) | 851 | fail (hpa) |
+| farm-v5 | v5 | 1/1 | 17 / 39.1 / 39.1 | | 74 s | 77.6 | PASS |
+| wq-v5 | v5 | 1/1 (lag x1.61) | 751 / 931 / 931 | | 939 s | 47.3 | PASS |
+| farm-v6 | v6 | 1/1 | 17 / 39.1 / 39.1 | | 182 s (the unit suite beside it) | 127 | PASS |
+
+Both suites pass (the unit suite's three time-bound tests that failed beside a replay pass alone). The regress checks with the pushed code are 12A's to the digit: modelling2 on tuning (key 0.82, ev F1 0.95, states
+0.65, finish 0.53), the search on dyn-tuning (stocks R 0.78, flows R 0.73, loops P 0.80, loops R 0.50, cascades 3/6,
+bits 7783), dynbench line for line.
+
+Rebased onto main with the insight round's claims (`dyninfer/claims.py`), shapes and model forms, which landed meanwhile: the replays above are of this round's code on 12A's main. On the rebased code, offline on 12A's record at minute 60, stage 1 still finds the ReplicaSet loop (owned, lag 37 s) and the HPA's (on its reading, lag 45 s, setpoint 60), the HPA's draft leaves no new model finding and is judged on its reading, not held for the owner; not replayed.
+
+What it shows, and why:
+
+- **The aws target passes, in three runs of three** (`v5`, `v6` twice): the ReplicaSet loop with its lag within x1.2,
+  and the HPA's loop written at 67 to 70 as the outer loop of the cascade, on the CPU its records carry, its lag 45 s
+  where the truth says 10 to 80, its setpoint the target 60, its sign right. Stage 1 finds it from minute 27; it waits
+  for its inner loop's goal (written at 56 to 59), and is judged on its decisions held out (skill 0.26: the HPA's
+  tolerance and its five-minute stabilisation leave many records that change nothing).
+- **The two-spike recording holds** (1/9 in three runs, the ReplicaSet loop at 69.6, lag x1.03, as 11A's 69.7). `aws2-v1a`'s 0/9 is
+  one path of several: the same code's stock came at 48 and its loop's proposal at 67, too late for 12 held-out
+  passes before 120 on a recording that acts little after 70; main and `v5`, `v6` take the 57 to 59 path.
+- **The duplicates are partly cleaned.** `node-4` (a copy of `node-3`) and a superseded `version-by-stage-status` go;
+  `pod-ip` and `pod-2` are found as copies of `k8s` at 13 and 29 but their removal went stale while held out (other
+  changes moved the lines), and when looked for again `k8s` had no stocks yet, then the drift checker's six cleanups
+  a day were spent. `k8s` still holds the nodes' and ReplicaSets' Events in its first state in these runs: the `event`
+  kind came with its first draft (12A's sibling joins), not with the merge, so the merge's narrowing does not reach it;
+  `CLEANUP_NARROW` narrows it (offline on 12A's model: 128 to 114 objects in `pod` at minute 60, every node and
+  ReplicaSet gone), but it is off until a replay shows it.
+- **Cost**: 2870 and 3307 CPU s a simulated hour for `v6` (main 3265 in 12A's run, 2918 for 12A's code), wall 5659 and 7047 s (the
+  second with the regress benches beside it for a while). The HPA's family and its numbers add a controller the search fits each pass.
+
+What's next:
+
+1. `CLEANUP_NARROW` replayed, and the six-a-day cleanup budget for a replay's two hours (it is real hours, not the
+   record's).
+2. The HPA's held-out skill (0.26): its stabilisation window (down only to the largest of the last five) as a cap, as
+   a bound is.
+3. The bench's matcher names a loop deciding on `deployment.other-rest` by its period and lag alone (its kind word is
+   `otherrest`): it matched `hpa` here; a matcher by what it hands on would be surer.
