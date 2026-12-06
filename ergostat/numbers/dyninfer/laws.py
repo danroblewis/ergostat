@@ -283,9 +283,12 @@ def drivers(rec: Record, model: dict, step: float, only: set | None = None) -> N
     as idle agents allow, admissions as slots free up; an input from outside has none: it is a disturbance), chosen
     forward by the error on the newest ``VALIDATE`` of the
     training steps beside what every law has (its source's level, its own recent amount, its time of day, its loops'
-    sensors), at most ``DRIVERS``, each kept only when it takes ``GAIN`` off that error. They are structure: the joint
-    score (``bits``) fits a law's weights, never its terms. ``only``: these flows' drivers chosen, the others' kept.
-    Then each loop's path closed where the choice missed it (``_close``)."""
+    sensors), at most ``DRIVERS``, each kept only when it takes ``GAIN`` off that error in both folds: trained on the
+    oldest steps and judged on the newest, and trained on the newest and judged on the oldest (a driver is a causal
+    claim; one that helps only one way round is chance). They are structure: the joint score (``bits``) fits a law's
+    weights, never its terms. ``only``: these flows' drivers chosen, the others' kept. A loop's path is never closed
+    for it here: whether its valves reach its sensor is a test of the loop (``claims.closure``), and a driver added
+    because a loop needs it would make every loop pass it."""
     g = Grid(rec, model, step)
     n = g.ntrain
     if n - g.lo < 12:
@@ -293,7 +296,6 @@ def drivers(rec: Record, model: dict, step: float, only: set | None = None) -> N
             if only is None or f in only:
                 x.setdefault("drivers", [])
         return
-    v = g.lo + int((n - g.lo) * (1 - VALIDATE))
     for f, x in model["flows"].items():
         if only is not None and f not in only:
             continue
@@ -307,41 +309,137 @@ def drivers(rec: Record, model: dict, step: float, only: set | None = None) -> N
         y = g.counts[f]
         cols = {k: [cands[k](b) for b in range(g.lo, n - 1)] for k in base + others}
         ty = [y[b + 1] for b in range(g.lo, n - 1)]
-        tr, va = range(0, v - g.lo), range(v - g.lo, n - 1 - g.lo)
+        folds = _folds(g)
 
-        def err(keep):
-            rows = [[cols[k][i] for k in keep] for i in tr]
-            w = stats.fit(rows, [ty[i] for i in tr], 1e-3) if rows else [0.0]
-            return sum((ty[i] - max(0.0, stats.predict(w, [cols[k][i] for k in keep]))) ** 2 for i in va)
+        def err(keep, tr, va):
+            return _err(cols, ty, keep, tr, va)
         keep = list(base)
-        cur = err(keep)
+        cur = [err(keep, *fd) for fd in folds]
         chosen: list = []
-        while len(chosen) < DRIVERS and cur > 0:
-            best = (cur * (1 - GAIN), None)
+        while len(chosen) < DRIVERS and all(c > 0 for c in cur):
+            best = None
             for k in others:
                 if k in keep:
                     continue
-                e = err(keep + [k])
-                if e < best[0]:
+                e = [err(keep + [k], *fd) for fd in folds]
+                if _helps(e, cur) and (best is None or sum(e) < sum(best[0])):
                     best = (e, k)
-            if best[1] is None:
+            if best is None:
                 break
             keep.append(best[1])
             chosen.append(best[1][6:])
             cur = best[0]
         x["drivers"] = chosen
-    if only is None:
-        _close(g, model, v)
 
 
-def reach(model: dict, valves: list[str]) -> set:
+def _inputs(g: Grid, model: dict, f: str) -> dict:
+    """What came in from outside (a disturbance, measured) to the stock a flow drains, over the last four steps: beside
+    what a driver is judged, never a law's term. A stock that fills as the disturbance comes in (a cron's batches
+    opened as orders arrive: feedforward) tracks it, and so predicts the flow as well as the disturbance does; beside
+    it, it says nothing more, and is no driver."""
+    src = model["flows"][f]["from"]
+    out = {}
+    for h, x in model["flows"].items():
+        if x["from"] is None and x["to"] == src and h in g.counts:
+            c = g.counts[h]
+            out[f"in4:{h}"] = lambda b, c=c: sum(c[max(0, b - 3):b + 1])
+    return out
+
+
+def _folds(g: Grid) -> tuple:
+    """The two folds a driver is judged on (indices from ``g.lo``): trained on the oldest steps and judged on the
+    newest ``VALIDATE`` of them, and trained on as many of the newest and judged on the rest."""
+    n = g.ntrain
+    m_, c_ = n - 1 - g.lo, int((n - g.lo) * (1 - VALIDATE))
+    return (range(0, c_), range(c_, m_)), (range(m_ - c_, m_), range(0, m_ - c_))
+
+
+def _err(cols: dict, ty: list, keep: list, tr, va) -> float:
+    rows = [[cols[k][i] for k in keep] for i in tr]
+    w = stats.fit(rows, [ty[i] for i in tr], 1e-3) if rows else [0.0]
+    return sum((ty[i] - max(0.0, stats.predict(w, [cols[k][i] for k in keep]))) ** 2 for i in va)
+
+
+def _helps(e: list, cur: list) -> bool:
+    """A driver takes ``GAIN`` off the error in every fold."""
+    return all(e[i] < cur[i] * (1 - GAIN) for i in range(len(cur)))
+
+
+def link(rec: Record, model: dict, step: float, sens: set, got: set) -> tuple | None:
+    """A loop's path where its valves reach no stock it senses: of the flows at its sensor (an input from outside
+    apart), the one whose law a stock its valves reach drives: it takes ``GAIN`` off the law's error out of sample over
+    both folds together (each fold's error judged by the other's fit), beside what that law reads already;
+    ``(flow, stock)``, the best, or None. A driver past the
+    ``DRIVERS`` a forward choice keeps (service as idle agents allow, missed beside two others) is found here; one
+    that does not help is never added (``_close`` added any that did not hurt, and every loop closed)."""
+    g = Grid(rec, model, step)
+    n = g.ntrain
+    if n - g.lo < 12:
+        return None
+    folds = _folds(g)
+    best = None
+    for f, x in model["flows"].items():
+        if (x["from"] not in sens and x["to"] not in sens) or x["from"] is None:
+            continue
+        cands = {**_candidates(g, model, f), **_inputs(g, model, f)}
+        base = _beside(cands, x, sens)
+        extra = [f"level:{st}" for st in sorted(got - sens) if f"level:{st}" in cands and f"level:{st}" not in base]
+        if not extra:
+            continue
+        y = g.counts[f]
+        ty = [y[b + 1] for b in range(g.lo, n - 1)]
+        cols = {k: [cands[k](b) for b in range(g.lo, n - 1)] for k in base + extra}
+        cur = [_err(cols, ty, base, *fd) for fd in folds]
+        if not all(c > 0 for c in cur):
+            continue
+        for k in extra:
+            e = [_err(cols, ty, base + [k], *fd) for fd in folds]
+            if sum(e) < sum(cur) * (1 - GAIN) and (best is None or sum(e) / sum(cur) < best[0]):
+                best = (sum(e) / sum(cur), f, k[6:])
+    return None if best is None else (best[1], best[2], round(1 - best[0], 4))
+
+
+def _beside(cands: dict, x: dict, sens: set, but: str | None = None) -> list[str]:
+    """What a driver of a flow on a loop's path is judged beside: what every law has, what came in from outside, the
+    flow's other drivers and the levels the loop senses (a stock that only tracks what the loop senses, as a
+    feedforward controller's batches track the demand, says nothing beside it)."""
+    base = [k for k in cands if k in ("own4", "daily", "gate") or k.startswith(("sensor:", "in4:"))
+            or k == f"level:{x['from']}"]
+    base += [f"level:{d}" for d in list(x.get("drivers") or []) + sorted(sens)
+             if d != but and f"level:{d}" in cands and f"level:{d}" not in base]
+    return base
+
+
+def holds(rec: Record, model: dict, step: float, f: str, st: str, sens: set, g: Grid | None = None) -> bool:
+    """A driver ``st`` of flow ``f`` on a loop's path still takes ``GAIN`` off the law's error in both folds, as it was
+    chosen, beside the levels the loop senses (``_beside``)."""
+    g = g or Grid(rec, model, step)
+    n = g.ntrain
+    if n - g.lo < 12:
+        return True
+    x = model["flows"][f]
+    cands = {**_candidates(g, model, f), **_inputs(g, model, f)}
+    k = f"level:{st}"
+    if k not in cands:
+        return True
+    base = _beside(cands, x, sens, but=st)
+    y = g.counts[f]
+    ty = [y[b + 1] for b in range(g.lo, n - 1)]
+    cols = {c: [cands[c](b) for b in range(g.lo, n - 1)] for c in base + [k]}
+    folds = _folds(g)
+    cur = [_err(cols, ty, base, *fd) for fd in folds]
+    e = [_err(cols, ty, base + [k], *fd) for fd in folds]
+    return _helps(e, cur)
+
+
+def reach(model: dict, valves: list[str], edge=None) -> set:
     """The stocks a loop's valves move, and every stock those move on to: through each flow's ends, from a stock to
-    the flows that drain it or whose law reads it."""
+    the flows that drain it or whose law reads it (``edge(flow, driver)``: a driver's link kept only when it holds)."""
     flows = model["flows"]
     by: dict = {}
     for f, x in flows.items():
         for s in [x["from"], *(x.get("drivers") or [])]:
-            if s:
+            if s and (edge is None or s == x["from"] or edge(f, s)):
                 by.setdefault(s, []).append(f)
     out: set = set()
     todo = [s for v in valves if v in flows for s in (flows[v]["from"], flows[v]["to"]) if s]
@@ -353,53 +451,6 @@ def reach(model: dict, valves: list[str]) -> set:
         for f in by.get(s, []):
             todo += [e for e in (flows[f]["from"], flows[f]["to"]) if e]
     return out
-
-
-def _close(g: Grid, model: dict, v: int) -> None:
-    """A loop is its path, too: one whose valves do not reach its sensor through the flows and the drivers chosen
-    (service as idle agents allow, missed by a forward choice of two) has, of the flows at its sensor, the one whose law
-    takes a stock its valves reach the best as a driver, unless the training record says that driver hurts it (by more
-    than ``GAIN``, the share a driver must take off to be chosen)."""
-    loops = model.get("loops") or {}
-    n = g.ntrain
-    for lp in loops.values():
-        valves = list(lp.get("valves") or [])
-        for inner in loops.values():
-            sp = inner.get("setpoint")
-            if isinstance(sp, dict) and sp.get("loop") == lp.get("name"):
-                valves += inner.get("valves") or []
-        sens = lp["sensor"] if isinstance(lp["sensor"], list | tuple) else [lp["sensor"]]
-        sens = set(sens) | set(((lp.get("reads") or {}).get("sum_of") or {}))
-        sens = {s for s in sens if isinstance(s, str) and s in model["stocks"]}
-        if not valves or not sens:
-            continue
-        got = reach(model, valves)
-        if got & sens:
-            continue
-        best = None
-        for f, x in model["flows"].items():
-            if (x["from"] not in sens and x["to"] not in sens) or x["from"] is None:
-                continue
-            cands = _candidates(g, model, f)
-            base = [k for k in cands if k in ("own4", "daily") or k.startswith("sensor:")
-                    or (x["from"] and k == f"level:{x['from']}")] + [f"level:{d}" for d in x.get("drivers") or []]
-            y = g.counts[f]
-            ty = [y[b + 1] for b in range(g.lo, n - 1)]
-            tr, va = range(0, v - g.lo), range(v - g.lo, n - 1 - g.lo)
-
-            def err(keep):
-                cols = [[cands[k](b) for k in keep] for b in range(g.lo, n - 1)]
-                w = stats.fit([cols[i] for i in tr], [ty[i] for i in tr], 1e-3)
-                return sum((ty[i] - max(0.0, stats.predict(w, cols[i]))) ** 2 for i in va)
-            cur = err(base)
-            for st in sorted(got - sens):
-                if f"level:{st}" in base or st == x["from"]:
-                    continue
-                e = err(base + [f"level:{st}"])
-                if e <= cur * (1 + GAIN) and (best is None or e / max(cur, 1e-12) < best[0]):
-                    best = (e / max(cur, 1e-12), f, st)
-        if best is not None:
-            model["flows"][best[1]]["drivers"] = list(model["flows"][best[1]].get("drivers") or []) + [best[2]]
 
 
 def gate_value(gt: dict, level: float) -> float:

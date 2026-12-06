@@ -1069,6 +1069,7 @@ def infer(rec: Record, model: dict) -> dict:
         apart[f_] = {**{p_: None for p_ in ps}, **apart.get(f_, {})}
     res = residence(rec, model)
     ctrl = {}
+    prep: dict = {}                       # what each controller's sensor search saw: its null redoes it (``claims``)
     span = rec.span()
     sensors = {n: x["series"] for n, x in sensed(rec, stocks).items()}
     firsts = set()                       # the state each projection's objects start in
@@ -1111,6 +1112,7 @@ def infer(rec: Record, model: dict) -> dict:
         own = _own_record(flows, mine, ts[0], rec.cut)
         mine_s = {n: se for n, se in sensors.items() if n not in own}
         fits = {a["what"]: _fit_sensor(rec, a, mine_s, lags, cx) for a in acts}
+        prep[fam_name(fam)] = {"acts": acts, "sensors": mine_s, "lags": lags, "cx": cx, "fits": fits}
         read = {r["stock"] for r in reads.values() if r["fam"] == fam and r.get("stock")}
         read |= {f"aux:{n}" for n, r in reads.items() if r["fam"] == fam and r.get("aux")}
         ctrl[fam] = {"period": said, "acts": acts, "fits": fits, "valves": valves.get(fam, []) + [
@@ -1158,6 +1160,7 @@ def infer(rec: Record, model: dict) -> dict:
                        "period_s": c["period"], "evidence": {"action": a["what"], "r2": round(_r2(f), 4),
                                                              "slope": f["slope"], "halves": f["signs"]}}
     model["loops"] = loops
+    model["searched"] = prep
     model["controllers"] = {fam_name(f): {"period": c["period"], "valves": c["valves"], "consts": c["consts"],
                                           "records": c["records"], "lags": sensor_lags(c, model, res)}
                            for f, c in ctrl.items()}

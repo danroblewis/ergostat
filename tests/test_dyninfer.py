@@ -42,7 +42,9 @@ def _record(case: str, seed: int = 7, n: int = 5000, blind: bool = False):
 def runs():
     out = {}
     for case in ("workqueue", "autoscale", "inventory", "farm", "lagged", "fulfil", "accounts"):
-        events, ps, dyn, cut = _record(case)
+        # (inventory's planner sets a target a few times a day: 5000 events hold 9 of its decisions before the cut,
+        #  too few for its loop to beat its decisions shifted in time; 8000 hold 16)
+        events, ps, dyn, cut = _record(case, n=8000 if case == "inventory" else 5000)
         m = dyninfer.infer(events, ps, cut)
         out[case] = (m, dyn, cut, dynscore.score(dyn, dyninfer.bench(m), cut)["summary"])
     return out
@@ -522,3 +524,110 @@ def test_the_judge_reads_an_owned_valves_moves_by_folding_its_projection(tmp_pat
     assert len(made) == 6 and len(ended) == 6, (made, ended)
     assert all(d["name"] for _t, d in made)
     assert lj._folded_moves(P(), spec, {"projection": "nope", "families": []}, 1e9) is None
+
+
+# ---- a loop is a claim that can be wrong (claims: closure and a timing null)
+
+def _decoy(events, ps, kind, seed=1, P=300.0):
+    """An open-loop controller added to a record: ``sched`` a cron that follows the daily cycle demand follows,
+    ``ff`` one that opens batches as the disturbance came in (feedforward); its batches a projection of their own, and
+    nothing it does reaches anything else."""
+    import random
+    from bisect import bisect_left
+    rng = random.Random(f"decoy/{kind}/{seed}")
+    t0, t1 = events[0]["time"], events[-1]["time"]
+    first = {}
+    for e in events:
+        first.setdefault((e["source"], e["type"]), []).append(e["time"])
+    arrivals = max(first.values(), key=len)                     # the busiest kind of event: the demand
+    out, members, n, t = list(events), {}, 0, t0 + 120.0
+    while t < t1:
+        if kind == "sched":
+            level = 3.0 * (1.0 + 0.6 * math.sin(2 * math.pi * ((t - t0) / 86400.0 - 0.3)))
+            k = max(0, round(level + rng.gauss(0, 0.5)))
+        else:
+            level = (bisect_left(arrivals, t) - bisect_left(arrivals, t - P)) / 4.0
+            k = max(0, round(level))
+        n += 1
+        out.append({"id": f"dc{n:07d}", "time": t, "type": "plan.decision", "source": "ops", "item": None,
+                    "data": {"level": round(level, 3), "opened": k}})
+        for _ in range(k):
+            n += 1
+            b, ts = f"b{n:07d}", t + rng.uniform(0.2, 2.0)
+            out.append({"id": f"ob{n:07d}", "time": ts, "type": "batch.opened", "source": "ops", "item": None,
+                        "data": {"batch": b}})
+            members[f"ob{n:07d}"] = {b: "open"}
+            tc = ts + rng.expovariate(1 / 1800.0)
+            if tc < t1:
+                n += 1
+                out.append({"id": f"oc{n:07d}", "time": tc, "type": "batch.closed", "source": "ops", "item": None,
+                            "data": {"batch": b}})
+                members[f"oc{n:07d}"] = {b: "closed"}
+        t += P
+    out.sort(key=lambda e: e["time"])
+    return out, ps + [{"name": "ops:batch", "members": members}]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kind", ["sched", "ff"])
+def test_an_open_loop_decoy_is_said_and_never_a_loop(kind):
+    events, ps, dyn, cut = _record("workqueue")
+    ev2, ps2 = _decoy(events, ps, kind)
+    m = dyninfer.infer(ev2, ps2, cut)
+    assert not [lp for lp in m["loops"].values() if lp["decides"].startswith("ops/")]
+    assert any(lp["decides"] == "queue/staffing.decision" for lp in m["loops"].values())   # the true loop kept
+    said = [c for c in m["claims"].values() if c["decides"].startswith("ops/")]
+    assert said and all(not c["kept"] and c["why"] for c in said)
+    if kind == "ff":                    # (it reads what comes in, and its sensor adds nothing to that)
+        assert all("feedforward" in c["why"] for c in said)
+
+
+def test_closure_is_tested_never_added(runs):
+    from ergostat.numbers.dyninfer import claims
+    for case, (m, *_rest) in runs.items():
+        for name, c in m["claims"].items():
+            assert c["inferred"] and "closure" in c, (case, name)
+            if c["kept"]:
+                assert not c["closure"].startswith("open"), (case, name)
+            lp = m["loops"].get(name)
+            if lp is not None and lp.get("valves"):
+                assert claims.closure(m, lp).startswith("closed"), (case, name)
+    # (a driver added for a loop is one its flow's law is better with, out of sample, and is said as such)
+    for case, (m, *_rest) in runs.items():
+        for f, x in m["flows"].items():
+            for ln in x.get("linked") or []:
+                assert ln["driver"] in x["drivers"] and ln["tested"], (case, f)
+
+
+def test_a_loop_on_too_few_decisions_is_no_stronger_than_its_decisions_shifted_and_is_said():
+    events, ps, dyn, cut = _record("inventory")                 # (9 of the planner's decisions before the cut)
+    m = dyninfer.infer(events, ps, cut)
+    c = next(c for c in m["claims"].values() if c["decides"] == "supply/plan.target")
+    assert not c["kept"] and c["p"] > 0.05 and "shifted in time" in c["why"]
+    assert all(lp["decides"] != "supply/plan.target" for lp in m["loops"].values())
+    assert any(lp["decides"] == "supply/reorder.review" for lp in m["loops"].values())   # (its inner loop kept)
+    from ergostat.numbers import dyndraft
+    said = dyndraft.refused_claims(m, set())
+    assert any(d["decides"] == "supply/plan.target" and d["unexpressed"].startswith("not a loop") for d in said)
+
+
+def test_a_slip_rate_above_the_band_is_a_relation():
+    from ergostat.numbers.dyninfer import claims
+    assert claims.band(0.0).endswith("a program could do this")
+    assert claims.band(0.3) == "it follows its law mostly"
+    assert claims.band(0.7).startswith("a relation")
+    m = {"loops": {"loop:x": {"name": "loop:x", "decides": "x", "sensor": "s", "valves": ["f"], "slips": 0.7,
+                              "evidence": {"r2": 0.5}}},
+         "stocks": {"s": {}}, "flows": {"f": {"from": None, "to": "s"}}}
+    out = claims.judge(m, n=0)
+    assert out["loop:x"]["kept"] and m["loops"]["loop:x"]["relation"] and out["loop:x"]["why"].startswith("a relation")
+
+
+def test_a_finders_own_null_joins_the_false_discovery_rate():
+    from ergostat.numbers.dyninfer import claims
+    def lp(name, p):
+        return {"name": name, "decides": name, "sensor": "s", "valves": ["f"], "evidence": {"r2": 0.5, "p": p}}
+    m = {"loops": {"a": lp("a", 0.001), "b": lp("b", 0.4)}, "stocks": {"s": {}}, "flows": {"f": {"from": None, "to": "s"}}}
+    out = claims.judge(m)
+    assert out["a"]["kept"] and out["a"]["null"] == "its finder's own null"
+    assert not out["b"]["kept"] and "its finder's null" in out["b"]["why"] and set(m["loops"]) == {"a"}

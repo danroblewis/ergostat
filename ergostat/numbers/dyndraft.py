@@ -1033,9 +1033,17 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
         says = (f"{decides} acts as a controller: its decisions follow {sensor or lp['sensor']} "
                 f"(sign {lp['sign']:+d}, out of sample R² {ev.get('r2')}, the same sign in both halves), lag "
                 f"{lp.get('lag_s', 0):.0f}s, every {period:.0f}s; setpoint {how}; a {rung} by how regularly it decides")
+        cl = (m.get("claims") or {}).get(ln)
+        if cl is not None:                          # (its tests, said: closure, the timing null, its slips)
+            from .dyninfer import claims as claims_
+            says += f"; tested: {claims_.says(cl)}"
         d = {"key": key, "what": "loop", "decides": decides, "says": says, "raw": None, "unexpressed": None,
              "block": block, "goal": goal, "agent": agent, "rung": rung, "sensor": sensor, "valves": valves,
              "setpoint": sp, "outer": outer_of, "inner": inner, **({"assumed": True} if assumed else {})}
+        if lp.get("relation"):
+            d["unexpressed"] = f"a relation, not yet a loop: {cl.get('band') if cl else 'its decisions slip'}"
+            out.append(d)
+            continue
         waits = [f"stock.{sensor}"] if sensor is None or sensor not in spec.stocks else []
         waits += [f"flow.{v}" for v in valves if v not in spec.flows]
         if inner:
@@ -1160,6 +1168,25 @@ def loop_drafts(m: dict, spec, stock_drafts_: list[dict]) -> list[dict]:
                         "records": fm.get("records")}}
         d["raw"] = raw
         out.append(d)
+    out += refused_claims(m, {d["key"] for d in out})
+    return out
+
+
+def refused_claims(m: dict, keys: set) -> list[dict]:
+    """The loops the claims' tests turned away (``dyninfer.claims``), said and never written: evidence kept, not lost
+    (a strong loop found open is the question of a link not yet seen, or feedforward)."""
+    from .dyninfer import claims as claims_
+    out = []
+    for ln, c in (m.get("claims") or {}).items():
+        if c.get("kept"):
+            continue
+        key = key_of("loop", c.get("decides") or ln)
+        if key in keys:
+            key = key_of("loop", c.get("decides") or ln, "refused", str(c.get("sensor")))
+        out.append({"key": key, "what": "loop", "decides": c.get("decides"), "raw": None,
+                    "says": f"{c.get('decides')}'s decisions follow {c.get('sensor')} (out of sample R² {c.get('r2')})"
+                            f"; tested: {claims_.says(c)}",
+                    "unexpressed": f"not a loop: {c.get('why')}"})
     return out
 
 

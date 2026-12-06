@@ -174,6 +174,9 @@ def truth_model(ds: Dataset, rows: dict, step: float) -> dict:
                 lp["reads"] = {"gauge": n, "sum_of": dict(of)}
     m["loops"] = L
     laws.drivers(rec, m, step)
+    from ergostat.numbers.dyninfer import claims
+    for lp in L.values():                       # (each true loop's path, where the record shows its link: tested, never
+        claims.closure(m, lp, step)             #  added for it, as ``laws._close`` once did)
     if GATES:
         laws.gates(rec, m, step)                # (a law's form: an outflow gated by a stock's emptiness, stage 3)
     loops.orient(rec, m, step)

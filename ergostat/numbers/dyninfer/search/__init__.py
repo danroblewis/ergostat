@@ -37,6 +37,7 @@ from __future__ import annotations
 import time
 
 from .. import bits as bt
+from .. import claims
 from .. import laws
 from . import moves
 from . import projections
@@ -201,6 +202,7 @@ def improve(events: list[dict], projections_: list[dict], cut: float | None = No
     m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared, ctx=fin)
     ctx = got.pop("context")
     m, got["kept_loops"] = keep_loops(events, projections_, cut, got, m, declared, ctx=fin)
+    claims.judge(m)                      # (each loop the search keeps a claim put to its tests before it is said)
     m["search"] = {**{k: v for k, v in got.items() if k != "changes"},
                    "changes": [c.to_dict() for c in got["changes"]], "accepted": got["changes"],
                    "saved": round(got["start"] - got["score"], 3), "cost": ctx.stats, "step_s": ctx.step}

@@ -13,8 +13,8 @@ honestly be. Standard library only at runtime.
 - **flows**: each transition, each quantity term, the clouds explicit; the stocks conserve by construction, and what a
   gauge says beyond its flows is its residual, measured (invariant 7).
 - **loops**: a controller (a record its valves follow) whose decisions follow a stock at a lag, out of sample, the
-  sign holding in both halves of the record; its sensor may be what a reading tracks (owner's decision 7); a decoy
-  never passes. **cascades**: an outer controller whose decision an inner one is handed as its setpoint.
+  sign holding in both halves of the record; its sensor may be what a reading tracks (owner's decision 7); each loop
+  a claim put to two tests before it is said (``claims``): closure and a timing null. **cascades**: an outer controller whose decision an inner one is handed as its setpoint.
 - **laws**: each flow's law across projections, the stocks run forward, calibrated against persistence.
 - **bits**: held-out code length plus structure (owner's decision 1), ``b_loop`` the survivorship prior (decision 2:
   tuned on the bench, overridable here per system).
@@ -26,6 +26,7 @@ bounded (``laws.MOST`` steps, ``bits.MOST_STEPS``)."""
 from __future__ import annotations
 
 from . import bits as bt
+from . import claims
 from . import laws
 from . import loops as lps
 from . import structure
@@ -45,6 +46,7 @@ def infer(events: list[dict], projections: list[dict], cut: float | None = None,
     step = bt.step_for(rec)
     laws.drivers(rec, m, step)
     lps.orient(rec, m, step)
+    claims.judge(m)
     m["predict"] = laws.predictor(rec, m)
     m["bits"] = bt.score(rec, m, b_loop=bt.B_LOOP if b_loop is None else b_loop,
                          b_cascade=bt.B_CASCADE if b_cascade is None else b_cascade)
