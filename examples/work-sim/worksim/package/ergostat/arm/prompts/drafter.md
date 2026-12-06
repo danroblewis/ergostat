@@ -15,3 +15,7 @@ decide, and say in the response what the decision is: the owner sees each escala
 A verifier re-checks your rows against the documents after you finish. If `.verify/reopened.json` exists, it lists
 the comments it reopened and why: deal with those (make the change, or give the row the disposition that is true),
 and leave the other rows as they are.
+
+Nobody is at the keyboard to approve commands in this session. Bash works: simple commands run (one program per
+call, pipes are fine), inside a sandbox. A refused command means that form of command was refused (a shell loop, a
+chain with ; or &&, a variable), not that Bash is off: run its parts as separate simple commands and go on.

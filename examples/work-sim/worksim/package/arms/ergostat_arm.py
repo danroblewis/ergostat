@@ -56,6 +56,7 @@ def stop(p):
 
 
 def main(argv):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # (stopped: its finally stops the engine and the VM)
     W, P = os.path.abspath(argv[0]), os.path.abspath(argv[1])
     minutes = float(argv[argv.index("--minutes") + 1]) if "--minutes" in argv else 25.0
     model, home, vmdir = (os.path.join(P, x) for x in ("model", "home", "vm"))
