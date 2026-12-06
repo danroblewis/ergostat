@@ -12,6 +12,7 @@ run in node on the solver tests' synthetic pages:
 from __future__ import annotations
 
 import json
+import os
 import math
 import shutil
 import subprocess
@@ -69,7 +70,7 @@ def got(tmp_path_factory):
     if not esbuild.exists() or not shutil.which("node"):
         pytest.skip("no esbuild or node here to run the page's solver")
     tmp = tmp_path_factory.mktemp("m4")
-    entry = UI / ".m4-reading-test.ts"
+    entry = UI / f".m4-reading-test-{os.getpid()}.ts"   # (one per worker: a parallel run builds it in each)
     entry.write_text(RUNNER)
     try:
         bundle = tmp / "m4.cjs"

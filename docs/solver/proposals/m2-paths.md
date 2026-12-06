@@ -31,8 +31,12 @@ p0[j]   = softmax_j (0.775·log area_j − 0.970·x_j/W − 1.250·y_j/fold − 
 The weights are maximum likelihood on UEyes. From P, by absorbing-chain algebra (Kemeny & Snell 1960):
 
 - **m2.ttff** (F, page): for each question, the expected fixations before the first fixation on any of its answering
-  panels, `π0ᵀ (I − Q)⁻¹ 1` with those panels absorbing. A question with no answering panel on the grid counts as B.
-  The value is capped at 4B.
+  panels, counted within the glance budget: `E[min(T, B)] = Σ_{n<B} P(T > n)`, the start vector propagated with those
+  panels absorbing (the quantity checked calibrated on UEyes: 11.5 predicted, 11.5 observed). A question with no
+  answering panel on the grid counts as B. (First written as the untruncated `π0ᵀ (I − Q)⁻¹ 1` capped at 4B; changed
+  at integration, 2026-12-06: under currency scoring that made a panel far down cost up to 4B to find while a missing
+  one cost B, so the search folded answers to save looking. The gate's order statistic is unchanged: `ttff` keeps the
+  untruncated form.)
 - **m2.reach** (E, page): for each question, `1 − P(one of its panels is fixated within B = 15 fixations)`, found by
   propagating the start vector B − 1 steps with the targets absorbing. B is the low end of the owner's 15–30, the end
   UEyes can check. A question with no answering panel counts as 1.

@@ -12,6 +12,7 @@ import { arranged, readArrangement, shapeOf, writeArrangement, type Arrangement,
 import { layoutMode } from "../../components/panels/DashboardView";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
+import { scoringSetting } from "../../lib/layout/registry";
 import { DashboardScope, type Variables } from "../../state/variables";
 
 /** The Query page's search budget (row candidates scored): a slice's sections are few, so the whole search runs at
@@ -271,7 +272,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       return factsOf(d as never, i, answers[k], { id: null, repeated: false, folded: false }, "candidate");
     });
     const t = performance.now();
-    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET });
+    const l = solve({ panels: facts, width: band.width, fold: Math.min(window.innerHeight, 900) - 120 }, { budget: QUERY_BUDGET, scoring: scoringSetting() });
     const out = { ...l, ms: performance.now() - t };
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text };
     return out;

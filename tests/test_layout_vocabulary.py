@@ -7,6 +7,7 @@ height, and the page's breakpoints are kept."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -85,7 +86,7 @@ def page_answers(cs: list, tmp: Path) -> list:
     esbuild = UI / "node_modules" / ".bin" / "esbuild"
     if not esbuild.exists() or not shutil.which("node"):
         pytest.skip("no esbuild or node here to run the page's copy")
-    entry = UI / ".vocabulary-golden.ts"
+    entry = UI / f".vocabulary-golden-{os.getpid()}.ts"   # (one per worker: a parallel run builds it in each)
     entry.write_text(RUNNER)
     try:
         bundle = tmp / "golden.cjs"

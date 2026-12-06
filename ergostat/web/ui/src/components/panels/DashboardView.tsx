@@ -590,9 +590,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d))),
       ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate"))];
     const fold = Math.min(window.innerHeight, 900) - 120;
-    // (the scoring mode, registry.ts: "weighted" by default; "currency" for experiments, kept apart in the cache)
+    // (the scoring mode, registry.ts: "weighted" by default; "currency" and "validated" for experiments, kept apart in the cache)
     const scoring = scoringSetting();
-    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring === "currency" ? "|currency" : ""}`);
+    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
     const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);

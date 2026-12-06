@@ -11,7 +11,7 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 |---|---|---|---|---|---|
 | m1.prior | M1 eye attention | E | row | component-validated | Each answer is placed where eyes land on a screen regardless of its content (UEyes' fitted top-left prior): the chance a glance never reaches its panel. ([proposal](solver/proposals/m1-attention.md)) |
 | m1.glance | M1 eye attention | E | page | component-validated | Each answer gets a share of the glance (position, and what its parts are: words, numbers, marks, their size): the chance a glance of the owner's length never lands on it. ([proposal](solver/proposals/m1-attention.md)) |
-| m2.ttff | M2 eye paths | F | page | component-validated | Expected fixations before the eye first lands on a panel that answers each question, from a gaze-transition chain over the page boxes fitted on UEyes. ([proposal](solver/proposals/m2-paths.md)) |
+| m2.ttff | M2 eye paths | F | page | component-validated | Expected fixations before the eye first lands on a panel that answers each question, counted within the glance budget (E[min(T, 15)]), from a gaze-transition chain over the page boxes fitted on UEyes. ([proposal](solver/proposals/m2-paths.md)) |
 | m2.reach | M2 eye paths | E | page | component-validated | The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |
 | m2.order | M2 eye paths | E | page | proposed | The chance the eye reaches a reader before the filter that narrows it (read as if unnarrowed), from the same chain. ([proposal](solver/proposals/m2-paths.md)) |
 | m3.misread | M3 perception | E | row | component-validated | A value read off a chart drawn shorter than the precision its question needs is misread: no loss above the knee, more for each halving below it. ([proposal](solver/proposals/m3-perception.md)) |
@@ -33,3 +33,29 @@ validation gate has passed (`ergostat/layout/gate.py`) and the owner has admitte
 | m8.unfold | M8 coverage | A | page | proposed | The part of a question's answer that only a folded panel gives costs an action (an unfold) to read. ([proposal](solver/proposals/m8-contribution.md)) |
 | m8.answer-looks | M8 coverage | F | page | proposed | Reaching an answer in the form that gives it takes the looks that form needs for that kind of question (flat until the fitted table ships). ([proposal](solver/proposals/m8-contribution.md)) |
 | m8.redundancy | M8 coverage | F | page | proposed | Looks spent on a panel that answers only what other shown panels already answer bring nothing new. ([proposal](solver/proposals/m8-contribution.md)) |
+
+## How the terms are combined (scoring modes)
+
+`registry.ts` scores a candidate layout in one of three modes; the page's address (`?scoring=`) or
+`localStorage["ergostat.solver.scoring"]` picks it, and the default is `weighted`.
+
+| mode | what votes | score | use |
+|---|---|---|---|
+| `weighted` (default) | the fifteen placeholders (`terms.ts`) | Σ weight × value, demerits | every page today; no page moves because of the reader models |
+| `currency` | every **admitted** term; a placeholder until an admitted term `replaces` it | the tuple (H, S, J), J in fixation-equivalents (λ_A 5, λ_E 10, λ_C 1) | identical to `weighted` until the owner admits a module term |
+| `validated` | admitted **and component-validated** terms, as if admitted | the same tuple | an experiment only, for the judging page: what the validated reader models would do to a page before the owner decides on any. It admits nothing |
+
+Two rules of the combination, settled at integration (2026-12-06), both from ARCHITECTURE §4.2 and §4.4:
+
+- **One way of failing enters a question's noisy-OR once.** E terms combine as `1 − Π(1 − p)` because independent
+  ways of failing need no weights. `m1.prior`, `m1.glance` and `m2.reach` are three estimates of one way of failing
+  (the answer's panel is not looked at within the glance: `Term.failure = "unseen"`), so they enter as their mean.
+  Counted as three independent failures they made a panel below the fold cost about as much as one not on the page.
+- **A missing answer is never cheaper to find than a present one.** `m2.ttff` counts fixations within the glance
+  budget (E[min(T, B)]); a question with no answering panel spends the whole budget, and its miss is `m2.reach`'s.
+
+What the validated terms do to chirp's Overview (1280, node, the scaffold's dump): `weighted` folds nothing (13.19
+demerits); `validated` folds `costs-top`, `runs-blocks` and `runs` (the three weight-0.6 / readings panels lowest on
+the page), J 288 fixation-equivalents. Before the two rules above it folded 11 of 21 panels: λ_E (a missing answer =
+10 fixations, the weakest prior) is what the owner's picks on the judging page should move first.
+

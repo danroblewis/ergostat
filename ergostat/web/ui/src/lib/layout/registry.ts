@@ -14,7 +14,11 @@
      aspirations, then J = Σ_q w_q (F_q + λ_A A_q + λ_E E_q) + λ_C C in fixation-equivalents, of the ADMITTED terms
      only; a placeholder still votes, at its weight in J, until an admitted term that `replaces` it does. With no
      module term admitted it scores exactly as "weighted" (a test holds it).
-   Proposed and component-validated terms are computed on the chosen layout and explained (`explain`), never voting. */
+   - "validated" (an EXPERIMENT only, for the judging page: never a default): currency scoring in which the
+     component-validated terms vote too, as if admitted (and replace the placeholders they name). It shows what the
+     validated reader models would do to a page before the owner decides on any of them; it admits nothing.
+   Proposed terms are computed on the chosen layout and explained (`explain`), never voting; so are component-validated
+   ones outside "validated". */
 
 import type { LayoutDescription, PanelFacts, Placed, RowPlacement } from "./description";
 import { geometryOf, type PageGeometry } from "./geometry";
@@ -27,7 +31,10 @@ export type ModuleId = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "M8" | "
 export type Currency = "F" | "A" | "E" | "C" | "hard" | "aspiration";
 export type HookLevel = "cell" | "row" | "page" | "critic";
 export type Status = "proposed" | "component-validated" | "admitted" | "retired";
-export type ScoringMode = "weighted" | "currency";
+export type ScoringMode = "weighted" | "currency" | "validated";
+
+/** A mode that scores by the tuple (H, S, J): "currency", or the "validated" experiment. */
+export const byTuple = (m: ScoringMode | undefined) => m === "currency" || m === "validated";
 
 export interface HeldOut {
   metric: string; value: number; baseline: number; ceiling?: number;
@@ -96,6 +103,11 @@ export interface Term {
   aspiration?: number;
   /** the placeholders it stands in for: once this term is admitted, they stop voting in currency scoring */
   replaces?: string[];
+  /** E terms: the way of failing it estimates ("unseen": the answer's panel not looked at within the glance). Terms
+   *  that estimate the SAME failure are not independent ways of failing: in a question's noisy-OR they enter once, as
+   *  the mean of the voting estimates (ARCHITECTURE §4.2 "independent ways of failing"; §4.4 "one model with two
+   *  outputs"). Without one, a term is its own way of failing. */
+  failure?: string;
   /** a placeholder's weight (demerits → fixation-equivalents, declared: its value in J is weight × value) */
   weight?: number;
 }
@@ -151,6 +163,9 @@ export const PLACEHOLDERS: Term[] = TERMS.map(placeholderTerm);
 // the registry
 
 const REGISTRY = new Map<string, Term>();
+/** the voting terms, and their ids, kept once per scoring mode (voting, evaluateCurrency) */
+const VOTING = new Map<ScoringMode, Term[]>();
+const VOTE_IDS = new Map<ScoringMode, Set<string>>();
 for (const t of PLACEHOLDERS) REGISTRY.set(t.id, t);
 // (the reader modules' terms: readers/index.ts lists them; a module file only exports its Term objects, so nothing
 // here depends on the order modules are loaded in)
@@ -161,6 +176,7 @@ for (const t of READERS) register(t);
 export function register(t: Term): Term {
   if (REGISTRY.has(t.id) && REGISTRY.get(t.id) !== t) throw new Error(`term ${t.id} registered twice`);
   REGISTRY.set(t.id, t);
+  forgetVoting();
   return t;
 }
 
@@ -177,14 +193,25 @@ export function statusOf(t: Term): Status {
 }
 
 /** The terms that vote in a scoring mode: weighted, the placeholders; currency, every admitted term, less the
- *  placeholders an admitted term replaces. */
+ *  placeholders an admitted term replaces; validated (the experiment), the same over admitted and component-validated
+ *  terms. Fixed for a build (the status files are compiled in), so kept once per mode. */
 export function voting(mode: ScoringMode): Term[] {
+  const got = VOTING.get(mode);
+  if (got) return got;
   const all = terms();
-  if (mode === "weighted") return all.filter((t) => t.placeholder && statusOf(t) === "admitted");
-  const admitted = all.filter((t) => statusOf(t) === "admitted");
-  const replaced = new Set(admitted.filter((t) => !t.placeholder).flatMap((t) => t.replaces ?? []));
-  return admitted.filter((t) => !(t.placeholder && replaced.has(t.id)));
+  let out: Term[];
+  if (mode === "weighted") out = all.filter((t) => t.placeholder && statusOf(t) === "admitted");
+  else {
+    const ok = (t: Term) => statusOf(t) === "admitted" || (mode === "validated" && statusOf(t) === "component-validated");
+    const admitted = all.filter(ok);
+    const replaced = new Set(admitted.filter((t) => !t.placeholder).flatMap((t) => t.replaces ?? []));
+    out = admitted.filter((t) => !(t.placeholder && replaced.has(t.id)));
+  }
+  VOTING.set(mode, out);
+  return out;
 }
+/** (a test or an experiment that registers a term at run time drops the kept lists) */
+function forgetVoting() { VOTING.clear(); VOTE_IDS.clear(); }
 
 // ---------------------------------------------------------------------------------------------------------------
 // the score tuple
@@ -248,8 +275,9 @@ export function evaluateTerms(d: LayoutDescription, ctx: TermContext, list: Term
   const values: Record<string, number> = {}, said: Record<string, string[]> = {};
   const rows: TermRow[] = [];
   let H = 0, S = 0, Sshort = 0, J = 0;
-  // (E terms per question combine as a noisy-OR, 1 − Π(1 − p_k): independent ways of failing need no weights, §4.2)
-  const Eq = new Map<string, number>();
+  // (E terms per question combine as a noisy-OR, 1 − Π(1 − p_k): independent ways of failing need no weights, §4.2;
+  // several estimates of one way of failing (Term.failure) enter it once, as their mean)
+  const Ef = new Map<string, Map<string, number[]>>();     // question → way of failing → the voting estimates
   for (const t of list) {
     const status = statusOf(t);
     const votes = vote.has(t.id);
@@ -270,22 +298,38 @@ export function evaluateTerms(d: LayoutDescription, ctx: TermContext, list: Term
       if (t.currency === "hard") H += Math.round(v);
       else if (t.currency === "aspiration") { if (v > 1e-9) { S += 1; Sshort += fx; } }
       else if (t.placeholder) { inJ = fixed(t.weight ?? 1, v); J += inJ; }
-      else if (t.currency === "E" && e.byQuestion) { for (const [q, p] of Object.entries(e.byQuestion)) Eq.set(q, 1 - (1 - (Eq.get(q) ?? 0)) * (1 - Math.min(1, Math.max(0, p)))); }
+      else if (t.currency === "E" && e.byQuestion) {
+        const f = t.failure ?? t.id;
+        for (const [q, p] of Object.entries(e.byQuestion)) {
+          const byF = Ef.get(q) ?? new Map<string, number[]>();
+          Ef.set(q, byF);
+          const ps = byF.get(f) ?? [];
+          byF.set(f, ps);
+          ps.push(Math.min(1, Math.max(0, p)));
+        }
+      }
       else { inJ = Math.round(rateOf(t.currency) * fx); J += inJ; }
       if (asp && !asp.met) { S += 1; Sshort += Math.round((v - asp.limit) * FIXED); }
     }
     rows.push({ id: t.id, module: t.module, currency: t.currency, level: t.level, status, placeholder: !!t.placeholder, votes, value: v,
       inJ: inJ / FIXED, ...(e.byQuestion ? { byQuestion: e.byQuestion } : {}), panels: e.panels, why: e.why, ...(asp ? { aspiration: asp } : {}) });
   }
-  for (const [q, p] of Eq) J += Math.round(EXCHANGE.lambdaE * weightOf(q) * p * FIXED);
+  for (const [q, byF] of Ef) {
+    let miss = 1;
+    for (const ps of byF.values()) miss *= 1 - ps.reduce((a, b) => a + b, 0) / ps.length;
+    J += Math.round(EXCHANGE.lambdaE * weightOf(q) * (1 - miss) * FIXED);
+  }
   const tuple: ScoreTuple = { H, S, Sshort, J };
   return { values, said, tuple, score: encode(tuple), total: J / FIXED, rows };
 }
 
-/** Currency scoring of a candidate (the search calls it in place of terms.ts `evaluate`). */
-export function evaluateCurrency(d: LayoutDescription, ctx: TermContext): Evaluated {
-  const list = voting("currency");
-  return evaluateTerms(d, ctx, list, new Set(list.map((t) => t.id)));
+/** Currency scoring of a candidate (the search calls it in place of terms.ts `evaluate`); `mode` "validated" for the
+ *  experiment. */
+export function evaluateCurrency(d: LayoutDescription, ctx: TermContext, mode: ScoringMode = "currency"): Evaluated {
+  const list = voting(mode);
+  let ids = VOTE_IDS.get(mode);
+  if (!ids) { ids = new Set(list.map((t) => t.id)); VOTE_IDS.set(mode, ids); }
+  return evaluateTerms(d, ctx, list, ids);
 }
 
 /** The row breaker's terms in currency scoring: each voting row-level term as a terms.ts ReaderTerm whose weight puts
@@ -293,7 +337,7 @@ export function evaluateCurrency(d: LayoutDescription, ctx: TermContext): Evalua
  *  tuple's H place). */
 export function rowTermsFor(mode: ScoringMode): ReaderTerm[] {
   if (mode === "weighted") return TERMS;
-  return voting("currency").filter((t) => t.row && t.currency !== "aspiration").map((t) => ({
+  return voting(mode).filter((t) => t.row && t.currency !== "aspiration").map((t) => ({
     id: t.id, standsFor: t.says, placeholder: !!t.placeholder, threshold: Infinity,
     weight: t.placeholder ? (t.weight ?? 1) : t.currency === "hard" ? 1e15 / FIXED : rateOf(t.currency),
     row: t.row,
@@ -313,9 +357,10 @@ export function explain(d: LayoutDescription, ctx: TermContext, mode: ScoringMod
 export function scoringSetting(): ScoringMode {
   try {
     const u = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scoring") : null;
-    if (u === "currency" || u === "weighted") return u;
+    if (u === "currency" || u === "weighted" || u === "validated") return u;
     const k = typeof localStorage !== "undefined" ? localStorage.getItem("ergostat.solver.scoring") : null;
-    if (k === "currency" || k === "\"currency\"") return "currency";
+    const kk = k ? k.replace(/"/g, "") : null;
+    if (kk === "currency" || kk === "validated") return kk;
   } catch { /* not kept */ }
   return "weighted";
 }

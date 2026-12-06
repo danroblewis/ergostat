@@ -9,7 +9,8 @@
    fitted by maximum likelihood on UEyes (Jiang et al., CHI 2023; CC BY 4.0) web and desktop scanpaths over XY-cut boxes
    (m2-params.json: dataset, date, numbers). From the chain, by absorbing-chain algebra (Kemeny & Snell 1960):
    - m2.ttff (F): per question, the expected fixations before the eye first lands on one of its answering panels,
-     t = (I − Q)⁻¹·1 with those panels absorbing;
+     counted within the glance budget, E[min(T, B)] (the quantity the card checked calibrated: 11.5 predicted, 11.5
+     observed on UEyes), with those panels absorbing; t = (I − Q)⁻¹·1 untruncated is `ttff` (the gate's order);
    - m2.reach (E): per question, 1 − P(one of them is reached within the glance budget B = 15 fixations): the start
      vector propagated B − 1 steps through Q;
    - m2.order (E): per question, the chance the eye reaches one of its answering panels before the filter that narrows
@@ -118,6 +119,33 @@ export function ttff(c: Chain, target: Set<number>): number {
   return e;
 }
 
+/** Expected fixations spent before the first one on any of `target`, counted within the glance budget:
+ *  E[min(T, B)] = Σ_{n<B} P(T > n), the start vector propagated with the targets absorbing. A question with no
+ *  answering panel spends the whole budget (B), so taking an answer off the page never makes it cheaper to find (the
+ *  untruncated t can reach 4B for a panel far down, more than a missing answer's B: the search then folded panels to
+ *  save looking; integration, 2026-12-06). Beyond B the miss is m2.reach's, in E. */
+export function ttffWithin(c: Chain, target: Set<number>, B = GLANCE_B): number {
+  const k = c.k, P = c.P, live = new Uint8Array(k);
+  let v = new Float64Array(k), w = new Float64Array(k);
+  let alive = 0;
+  for (let i = 0; i < k; i++) { live[i] = target.has(i) ? 0 : 1; v[i] = live[i] ? c.p0[i] : 0; alive += v[i]; }
+  let e = alive;
+  for (let n = 1; n < B; n++) {
+    w.fill(0);
+    for (let i = 0; i < k; i++) {
+      const vi = v[i];
+      if (!vi) continue;
+      const o = i * k;
+      for (let j = 0; j < k; j++) w[j] += vi * P[o + j];
+    }
+    alive = 0;
+    for (let j = 0; j < k; j++) { if (!live[j]) w[j] = 0; alive += w[j]; }
+    const t = v; v = w; w = t;
+    e += alive;
+  }
+  return e;
+}
+
 /** P(any of `target` is fixated within the first B fixations): the start vector propagated through the chain with the
  *  targets absorbing (their mass removed), B − 1 steps. */
 export function reach(c: Chain, target: Set<number>, B = GLANCE_B): number {
@@ -181,15 +209,16 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export const ttffTerm: Term = {
   id: "m2.ttff", module: "M2", currency: "F", level: "page", status: "proposed",
-  says: "Expected fixations before the eye first lands on a panel that answers each question, from a gaze-transition chain over the page boxes fitted on UEyes.",
+  says: "Expected fixations before the eye first lands on a panel that answers each question, counted within the glance budget (E[min(T, 15)]), from a gaze-transition chain over the page boxes fitted on UEyes.",
   provenance: PROV,
   eval(x: TermInput) {
     const g = x.geometry(), c = chainOf(g), byQuestion: Record<string, number> = {}, why: string[] = [], qs: string[] = [];
     for (const q of x.questions()) {
       if (q.weight <= 0) continue;
       const t = at(c, q.answering);
-      // (no answering panel on the grid: not found within the glance; the action to unfold it is M6's)
-      const f = t.size ? Math.min(ttff(c, t), 4 * GLANCE_B) : GLANCE_B;
+      // (no answering panel on the grid: the whole glance spent, not found; the action to unfold it is M6's, the miss
+      // m2.reach's)
+      const f = t.size ? ttffWithin(c, t) : GLANCE_B;
       byQuestion[q.id] = r2(f);
       qs.push(q.id);
     }
@@ -200,7 +229,7 @@ export const ttffTerm: Term = {
 };
 
 export const reachTerm: Term = {
-  id: "m2.reach", module: "M2", currency: "E", level: "page", status: "proposed",
+  id: "m2.reach", module: "M2", currency: "E", level: "page", status: "proposed", failure: "unseen",
   says: "The chance no panel answering a question is reached within the glance budget (15 fixations), from the same chain.",
   provenance: PROV,
   eval(x: TermInput) {

@@ -13,6 +13,7 @@ docs/solver/proposals/m1-attention.md), run in node on the solver tests' synthet
 from __future__ import annotations
 
 import json
+import os
 import math
 import shutil
 import subprocess
@@ -88,7 +89,7 @@ def got(tmp_path_factory):
     if not esbuild.exists() or not shutil.which("node"):
         pytest.skip("no esbuild or node here to run the page's solver")
     tmp = tmp_path_factory.mktemp("m1")
-    entry = UI / ".m1-attention-test.ts"
+    entry = UI / f".m1-attention-test-{os.getpid()}.ts"   # (one per worker: a parallel run builds it in each)
     entry.write_text(RUNNER)
     try:
         bundle = tmp / "m1.cjs"

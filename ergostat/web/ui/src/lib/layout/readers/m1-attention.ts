@@ -240,7 +240,7 @@ function rowBox(p: Placed, row: RowPlacement, ctx: TermContext): [number, number
 }
 
 export const prior: Term = {
-  id: "m1.prior",
+  id: "m1.prior", failure: "unseen",
   module: "M1", currency: "E", level: "row", status: "proposed",
   says: "Each answer is placed where eyes land on a screen regardless of its content (UEyes' fitted top-left prior): the chance a glance never reaches its panel.",
   provenance: PROVENANCE,
@@ -273,7 +273,7 @@ export const prior: Term = {
 };
 
 export const glance: Term = {
-  id: "m1.glance",
+  id: "m1.glance", failure: "unseen",
   module: "M1", currency: "E", level: "page", status: "proposed",
   says: "Each answer gets a share of the glance (position, and what its parts are: words, numbers, marks, their size): the chance a glance of the owner's length never lands on it.",
   provenance: PROVENANCE,

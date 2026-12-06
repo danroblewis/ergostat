@@ -10,6 +10,7 @@ docs/solver/proposals/m7-comfort.md), run in node on the solver tests' synthetic
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -62,7 +63,7 @@ def got(tmp_path_factory):
     if not esbuild.exists() or not shutil.which("node"):
         pytest.skip("no esbuild or node here to run the page's solver")
     tmp = tmp_path_factory.mktemp("m7")
-    entry = UI / ".m7-test.ts"
+    entry = UI / f".m7-test-{os.getpid()}.ts"   # (one per worker: a parallel run builds it in each)
     entry.write_text(RUNNER)
     try:
         bundle = tmp / "m7.cjs"

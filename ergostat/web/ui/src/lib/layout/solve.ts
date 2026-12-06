@@ -14,7 +14,7 @@
 import { modelOf, type Fit, type Form, type Role } from "./contract";
 import { BAND_MIN, GAPS, linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
 import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
-import { evaluateCurrency, explain, rowTermsFor, type Evaluated, type ScoringMode } from "./registry";
+import { byTuple, evaluateCurrency, explain, rowTermsFor, type Evaluated, type ScoringMode } from "./registry";
 import { buildTrace, type Scored0, type SolveTrace } from "./trace";
 
 export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
@@ -420,7 +420,8 @@ export interface SolveOptions {
   exactUpTo?: number;
   terms?: ReaderTerm[];
   /** how candidates are scored (registry.ts): "weighted", today's Σ weight × value of the placeholders (the default),
-   *  or "currency", the score tuple (H, S, J) of the admitted terms, for experiments and the judging page */
+   *  or "currency", the score tuple (H, S, J) of the admitted terms, for experiments and the judging page; "validated",
+   *  the same with the component-validated terms voting too (an experiment only) */
   scoring?: ScoringMode;
   /** compute every registered term on the chosen layout (`reader`): on by default; off for the search's own tests */
   explain?: boolean;
@@ -443,7 +444,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const t0 = now();
   const budget = opts.budget ?? 400000;
   const scoring: ScoringMode = opts.scoring ?? "weighted";
-  const terms = opts.terms ?? (scoring === "currency" ? rowTermsFor("currency") : TERMS);
+  const terms = opts.terms ?? (byTuple(scoring) ? rowTermsFor(scoring) : TERMS);
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
   const heads0 = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
@@ -541,9 +542,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...new Set([...presence.dropped, ...gone])].filter((id) => byId.get(id)?.origin !== "candidate"), added: [...presence.added] };
       const tie = `${order.join(",")}|${part.rows.map((r) => r.spans.join(".") + ":" + r.height).join("/")}`;
       let sc: Scored;
-      if (scoring === "currency" && !opts.terms) {
+      if (byTuple(scoring) && !opts.terms) {
         // (the score tuple, encoded as one integer in its lexicographic order: registry.ts `encode`)
-        const e = evaluateCurrency(desc, ctx);
+        const e = evaluateCurrency(desc, ctx, scoring);
         sc = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: e.tuple.H === 0 && e.tuple.S === 0 && satisfies(e.values, TERMS), tie };
       } else {
         const e = evaluate(desc, ctx, terms);

@@ -16,7 +16,7 @@
    terms and the reader models' terms explain alike. */
 
 import type { LayoutDescription, PanelFacts } from "./description";
-import { decode, rateOf, statusOf, termById, voting, type ScoringMode } from "./registry";
+import { byTuple, decode, rateOf, statusOf, termById, voting, type ScoringMode } from "./registry";
 import { questionsOf } from "./questions";
 
 /** Below this (in score units) a panel is there for little reason: the overlay says so, so it is not commented on. */
@@ -146,7 +146,7 @@ export function diffOf(chosen: Scored0, other: Scored0, mode: ScoringMode): Diff
   }
   terms.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || (a.id < b.id ? -1 : 1));
   let tier: Diff["tier"];
-  if (mode === "currency") {
+  if (byTuple(mode)) {
     const a = decode(chosen.score), b = decode(other.score);
     if (a.H !== b.H) tier = "hard rule"; else if (a.S !== b.S) tier = "aspiration";
   }
@@ -287,7 +287,7 @@ export function buildTrace(p: TraceProbe, t0: number, now: () => number): SolveT
   }
 
   return {
-    version: 1, mode, unit: mode === "currency" ? "fixation-equivalents" : "demerits", total: chosen.total,
+    version: 1, mode, unit: byTuple(mode) ? "fixation-equivalents" : "demerits", total: chosen.total,
     terms: termLines(chosen.values, chosen.said, mode),
     questions: qs.map((q) => ({ id: q.id, weight: Math.round(q.weight * 100) / 100, answering: q.answering, folded: q.folded,
       words: q.panels.map((i) => byId.get(i)).find((x) => x?.origin === "candidate")?.title })),
