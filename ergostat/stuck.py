@@ -6,7 +6,9 @@ it has never run, or not for several of its runs; its last run failed (its note)
 (the modelling template's ``--daily``); its last runs produced nothing (no opening, command, decision, event or
 proposal, nor any change to the model it made, nor a gated action it asked for that ran or is held), with what its
 last run said (the last line of its ``said``, on its end event: its run's object's, ``ergostat.run``; a run recorded
-before ``said`` was kept, its own run log's).
+before ``said`` was kept, its own run log's). A person's block acts in the world, often through a file a collector
+reads, with no run of it on the record: the moves its ``out:`` flows counted over the last day are its work, and a
+person who moved items acted, its runs or none.
 A block that makes changes to the model (modelling's drafter, modeller, fixer, improver, redesigner) is followed
 through them, from the changes store (the item index's ``ergostat.model-change`` table, the day's), counted by what
 became of each: waiting for the owner, with the judge or the reviewer, written, sent back or rejected by the
@@ -247,6 +249,14 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
     if last is None and reviewed:                   # it acted (the changes say so), its runs not on the record
         return {**out, "stuck": False, "says": f"the {name} reviewed {reviewed} change{'s' if reviewed != 1 else ''}, "
                                                f"with no run of it on the record{on}"}
+    if b is not None and b.type == "person" and (last is None or nothing_since(p, name, now)):
+        did = effects(p, spec, b, now - DAY, now)        # a person acts in the world (a file a collector reads): its
+        if did is not None and did["n"]:                 # flows' moves on the record are its work, runs or none
+            return {**out, "stuck": False, "moved": did["n"],
+                    "says": f"the {name} acted: {did['says']} over the last day, the latest {human(max(1.0, now - did['last']))} ago"}
+        if last is None and did is not None:
+            return {**out, "stuck": True, "says": f"the {name} has not acted: nothing it moves ({did['flows']}) moved "
+                                                  f"over the last day"}
     if last is None and b is not None and b.on is not None:   # started by its level or its events: waiting for them
         from .spec.explain import trigger_words                 # (event-based sampling: nothing to run on yet)
         return {**out, "stuck": False, "says": f"the {name} is waiting: it runs {trigger_words(spec, b)}"}
@@ -277,6 +287,36 @@ def block_step(p, snap: dict, m, spec, name: str, now: float, made_changes: int 
                 "says": (f"the {name}'s last run {what}" if k == 1 else f"the {name}'s last {k} runs {what}")
                 + (f": {said}" if said else "")}
     return {**out, "stuck": False, "says": f"the {name} ran {ago} ago"}
+
+
+def effects(p, spec, b, since: float, until: float) -> dict | None:
+    """What a block moved on the record through the flows it acts on (its ``out:`` flows that count items' moves), between
+    ``since`` and ``until``: ``{"n", "last", "says", "flows"}``; None when none of its flows counts moves. Read from the
+    item index's moves for the span alone (a person who acts through a file a collector reads has no runs: these are
+    its work)."""
+    from .spec import items as its
+    flows = [r.name for r in b.targets() if r.kind == "flow" and r.name in spec.flows]
+    counted: dict[str, list[float]] = {}
+    for fl in flows:
+        q = next((s.items for s in spec.flows[fl].sensors.values() if s.items), None)
+        if not q or q.get("kind") not in spec.items or q.get("sum"):
+            continue
+        key, state, came = its.move_of(q)
+        counted[fl] = its.moved(p.events, spec, q["kind"], key, state, since, until, q.get("where") or {}, at=until,
+                                came=its._arg(came))
+    if not counted:
+        return None
+    n = sum(len(t) for t in counted.values())
+    return {"n": n, "last": max((t[-1] for t in counted.values() if t), default=None), "flows": ", ".join(counted),
+            "says": ", ".join(f"{len(t)} {fl}" for fl, t in counted.items() if t)}
+
+
+def nothing_since(p, name: str, now: float) -> bool:
+    """Whether a block's last runs produced nothing (``agent.ran``'s counts all 0): a person who reported with
+    ``--done 0`` and acted through files."""
+    from .spec.projections import query
+    runs = query(p, "agent.ran", item=name, n=RUNS, until=now)
+    return bool(runs) and not any(sum(int((r.get("data") or {}).get(k) or 0) for k in MADE) for r in runs)
 
 
 ACTED = ("requested", "approved", "ran")       # an action asked for that ran, runs, or is held: the run's output
@@ -341,7 +381,7 @@ def of(p, snap: dict, name: str, now: float | None = None, made: dict | None = N
                 if rv["stuck"] and "produced nothing" not in rv["says"]:
                     steps.append(rv)
     acted = (ch or {}).get("written") or sum(int(((snap["agents"].get(n) or {}).get("last") or {}).get("data", {}).get("openings")
-                                                 or 0) for n in who)
+                                                 or 0) for n in who) or sum(s.get("moved") or 0 for s in steps)
     stock = lp.get("stock")
     if acted and stock:
         steps.append(stock_step(snap, lp, stock))

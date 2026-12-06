@@ -202,3 +202,74 @@ def test_a_reviewer_the_changes_say_reviewed_is_never_said_never_run(tmp_path, m
     lp = state.snapshot(p)["loops"]["events-explained"]
     says = [s["says"] for s in lp["stuck"]["steps"]]
     assert not any("never run" in s for s in says), says
+
+
+PERSON = """\
+name: t
+agents:
+  owner:
+    kind: person
+projections:
+  comment:
+    query: key.startswith('comment/')
+    fields:
+      state:
+        values: [received, agreed, applied]
+    events:
+      received: {when: type == 'comment.received', state: set('received')}
+      agreed: {when: type == 'comment.agreed', state: set('agreed')}
+      applied: {when: type == 'comment.applied', state: set('applied')}
+stocks:
+  undecided:
+    unit: comments
+    sensor: {projection: comment, state: received}
+flows:
+  agreeing: {from: undecided, sensor: {projection: comment, entering: agreed}}
+goals:
+  none-undecided:
+    stock: undecided
+    hold: "<= 0"
+blocks:
+  disposition:
+    type: person
+    agent: owner
+    ask: "Decide the undecided comments in ledger/decisions.csv"
+    goal: none-undecided
+    out: flow.agreeing
+"""
+
+
+def read(p: Project, value: float) -> None:
+    (s,) = p.model.spec.stocks["undecided"].sensors.values()
+    p.measurements.add(s.series, value, at=time.time() - 200)
+    p.measurements.add(s.series, value, at=time.time() - 5)
+
+
+def test_a_person_acting_through_files_is_never_said_never_run(tmp_path):
+    """Pilot A: the owner decided comments in a CSV a collector reads, with no ``--done``: the moves the person's
+    flows counted are its work, so the goal does not say it has never run (something not broken is never failing)."""
+    p = project(tmp_path, PERSON)
+    t = time.time() - 300
+    p.events.add("ergostat.started", source="ergostat", at=t)
+    for i in range(6):
+        p.events.add("comment.received", item=f"comment/C-{i}", source="collector", at=t + i)
+    for i in range(4):
+        p.events.add("comment.agreed", item=f"comment/C-{i}", source="collector", at=t + 60 + i)
+    read(p, 2)
+    e = entry(p, "none-undecided")
+    got = state.snapshot(p)["loops"]["none-undecided"]["stuck"]
+    (step,) = [s for s in got["steps"] if s["step"] == "block"]
+    assert not step["stuck"] and "never run" not in step["says"], step
+    assert step["says"].startswith("the disposition acted: 4 agreeing over the last day, the latest "), step
+    assert "never run" not in str(e.get("stuck") or "")
+
+
+def test_a_person_who_moved_nothing_has_not_acted(tmp_path):
+    p = project(tmp_path, PERSON)
+    t = time.time() - 300
+    p.events.add("ergostat.started", source="ergostat", at=t)
+    for i in range(3):
+        p.events.add("comment.received", item=f"comment/C-{i}", source="collector", at=t + i)
+    read(p, 3)
+    e = entry(p, "none-undecided")
+    assert e["stuck"] == "the disposition has not acted: nothing it moves (agreeing) moved over the last day", e
