@@ -21,12 +21,16 @@ measures how often it is right, from several sources of truth reported apart. Ev
     for a prompt only what the owner's message lines in it refer to is given.
   - `corrections(p, evs)`: the owner's corrections, events `ergostat.textlink.corrected` about the session (source d,
     below); `refers` applies them (a link said wrong is not given; one said right is given as `method: owner`).
+  - `objects.py` (round 9): what a Claude Code session's calls were on, as claude_objects.py names it (a Read, Edit or
+    Write call's file, a Bash call's test command, the todos a TodoWrite moved, the commit a `git commit` made), so a
+    real session's calls have items as a resident's `mcp__actions__` calls do.
   - `ai.py`: the narrow-AI linker (haiku), one method among the others: its prompt and how its answer is read; the model is started by the bench (`bench/ai_run.py`), never by ergostat, which spends only through its budget.
 - **`tests/resident_fake_claude.py`**: a rule's `say` is what the stand-in writes just before that call, a text of its
   own as Claude Code writes them (`{item}`, `{field.NAME}` filled in).
 - **`tests/test_chatlink.py`**: each method on small texts, the contract, the owner's correction, and a resident's
   session with the stand-in saying what it is about to do in its own words.
-- **This folder**: the bench (`bench/`), its data and labels, and the rounds below.
+- **This folder**: the bench (`bench/`), its data and labels, and the rounds below. `bench/cc.py` reads a Claude Code
+  transcript as ergostat records it (its lines as `claude.*` events, its calls' objects as items).
 
 ## How the owner sees it
 
@@ -103,6 +107,11 @@ Sources of truth, each scored apart:
   about to do and why ... talk about the reports by what they are about"). Runs agent1, agent2, desk1, qc1 were looked
   at while tuning; agent3, desk2 (protocol) and agent4, desk3 (prose) were labelled before the linker was run on them
   and are held out.
+- **(c2) live Claude Code coding** (round 9): real Claude Code (`claude -p`, sonnet and haiku) in four small
+  repositories made for it, each run under $0.25, the transcript read as ergostat records it (`bench/cc.py`: the items
+  are the objects its calls were on), labelled by hand (`bench/labels/cc-live.json`) before the linker ran: cc1-cc4
+  held out, d1-d2 dev. Only the messages are kept (`claude.*` events; the transcript's other lines, its system
+  reminders, and the folders' names left out).
 - **(d) the owner's corrections**: none yet (see *The owner's correction*, below).
 
 The hard subsets, reported apart in `score.py` (counts are (text, item) pairs unless said): **unnamed** (items the
@@ -115,7 +124,8 @@ names: mentioned in passing), **several** (texts of two or more items), **owner-
 Threshold 0.5. P and R over (text, item) pairs; doubtful items are neither hits nor misses. `held` sets were not
 looked at while tuning.
 
-After round 8 (the linker as pushed; `python3 bench/board.py`, `--ai`, `--ai-only`):
+After round 9 (the linker as pushed; `python3 bench/board.py`, `--ai`, `--ai-only`). Round 8's board is in its
+section's commit (e62745092); what moved is said in round 9 below.
 
 ```
 set                                held | texts     P     R | unnamed n     P     R | owner n     R | nat n     R  top1 | none n false
@@ -125,33 +135,38 @@ hard synthetic (mine)                   |   447  0.90  0.89 |       358  0.90  0
 hard synthetic (mine), seed 12     yes  |   467  0.91  0.87 |       387  0.91  0.87 |       0     - |   315  0.73  0.73 |    152  0.03
 independent c1-c3                       |    61  0.94  0.80 |        73  0.94  0.79 |       6  0.67 |    34  0.85  0.82 |      5  0.20
 independent c4-c6                  yes  |    59  0.89  0.80 |        84  0.89  0.80 |       7  0.43 |    30  0.87  0.87 |      4  0.00
-independent coding k1-k3                |    72  0.61  0.58 |       102  0.61  0.58 |       4  0.25 |    45  0.07  0.07 |      3  0.67
-independent coding k4-k6           yes  |    76  0.57  0.57 |       114  0.57  0.57 |       5  0.20 |    54  0.07  0.06 |      5  1.00
+independent coding k1-k3                |    72  0.60  0.61 |       102  0.60  0.61 |       4  0.25 |    45  0.07  0.07 |      3  0.67
+independent coding k4-k6           yes  |    76  0.56  0.58 |       114  0.56  0.58 |       5  0.20 |    54  0.11  0.07 |      5  1.00
 live: protocol prompt                   |    40  1.00  0.99 |         9  1.00  0.89 |       7  1.00 |     1  1.00  1.00 |      0  0.00
 live: protocol prompt              yes  |    23  1.00  1.00 |         1  1.00  1.00 |       5  0.60 |     1  1.00  1.00 |      0  0.00
 live: prose prompt (round 2)       yes  |    37  0.99  0.98 |        26  0.96  0.92 |       5  0.80 |    10  1.00  0.80 |      0  0.00
 live: prose prompt (round 4)       yes  |    22  0.97  1.00 |        13  0.87  1.00 |       3  0.67 |     7  1.00  0.71 |      0  0.00
+live: Claude Code coding (round 9)      |     9  0.83  0.83 |        18  0.83  0.83 |       3  1.00 |     4  0.25  0.25 |      1  0.00
+live: Claude Code coding (round 9) yes  |    19  0.67  0.58 |        55  0.67  0.58 |       6  0.67 |     2  0.00  0.00 |      1  0.00
 ```
 
-With the narrow-AI linker (`--ai`; its links at 0.8, its measured rate of being right on the dev sets; whether it may stand alone was chosen on the dev rows: below 0.5 it only supports other methods, P 0.94 R 0.85 on independent c1-c3; at 0.5 or more it stands alone, P 0.88 R 0.96). The dev row of my first synthetic set has its answers for the owner's messages only:
+With the narrow-AI linker (`--ai`; its links at 0.8; since round 9 a link only the word methods found, in a text the AI
+was asked about and did not give, at 0.6 of its confidence: `ai.DOUBTED`, chosen on the dev rows):
 
 ```
 set                                held | texts     P     R | unnamed n     P     R | owner n     R | nat n     R  top1 | none n false
 synthetic (mine)                        |   308  0.99  0.99 |       146  0.98  0.97 |      28  0.89 |   180  0.93  0.86 |     36  0.00
-synthetic (mine), seed 2           yes  |   312  0.94  1.00 |       144  0.85  1.00 |      24  0.92 |   182  0.97  0.83 |     33  0.00
-hard synthetic (mine)                   |   447  0.83  0.90 |       358  0.83  0.90 |       0     - |   298  0.86  0.79 |    149  0.13
-hard synthetic (mine), seed 12     yes  |   467  0.81  0.88 |       387  0.81  0.88 |       0     - |   315  0.85  0.80 |    152  0.12
-independent c1-c3                       |    61  0.88  0.96 |        73  0.88  0.96 |       6  0.67 |    34  1.00  0.91 |      5  0.40
-independent c4-c6                  yes  |    59  0.84  0.99 |        84  0.84  0.99 |       7  0.86 |    30  1.00  1.00 |      4  0.50
-independent coding k1-k3                |    72  0.54  0.84 |       102  0.54  0.84 |       4  0.50 |    45  0.71  0.51 |      3  2.33
-independent coding k4-k6           yes  |    76  0.53  0.85 |       114  0.53  0.85 |       5  0.40 |    54  0.63  0.39 |      5  2.20
+synthetic (mine), seed 2           yes  |   312  0.95  1.00 |       144  0.86  0.99 |      24  0.92 |   182  0.87  0.82 |     33  0.00
+hard synthetic (mine)                   |   447  0.87  0.86 |       358  0.87  0.86 |       0     - |   298  0.78  0.76 |    149  0.11
+hard synthetic (mine), seed 12     yes  |   467  0.86  0.83 |       387  0.86  0.83 |       0     - |   315  0.82  0.79 |    152  0.11
+independent c1-c3                       |    61  0.90  0.96 |        73  0.90  0.96 |       6  0.67 |    34  1.00  0.94 |      5  0.20
+independent c4-c6                  yes  |    59  0.86  0.99 |        84  0.86  0.99 |       7  0.86 |    30  1.00  1.00 |      4  0.50
+independent coding k1-k3                |    72  0.61  0.85 |       102  0.61  0.85 |       4  0.50 |    45  0.71  0.56 |      3  2.00
+independent coding k4-k6           yes  |    76  0.59  0.83 |       114  0.59  0.83 |       5  0.40 |    54  0.61  0.41 |      5  2.20
 live: protocol prompt                   |    40  1.00  1.00 |         9  1.00  1.00 |       7  1.00 |     1  1.00  1.00 |      0  0.00
 live: protocol prompt              yes  |    23  1.00  1.00 |         1  1.00  1.00 |       5  1.00 |     1  1.00  1.00 |      0  0.00
-live: prose prompt (round 2)       yes  |    37  0.99  1.00 |        26  0.96  1.00 |       5  1.00 |    10  1.00  0.80 |      0  0.00
-live: prose prompt (round 4)       yes  |    22  0.97  1.00 |        13  0.87  1.00 |       3  0.67 |     7  1.00  0.86 |      0  0.00
+live: prose prompt (round 2)       yes  |    37  1.00  1.00 |        26  1.00  1.00 |       5  1.00 |    10  1.00  0.80 |      0  0.00
+live: prose prompt (round 4)       yes  |    22  1.00  1.00 |        13  1.00  1.00 |       3  0.67 |     7  1.00  0.86 |      0  0.00
+live: Claude Code coding (round 9)      |     9  0.90  1.00 |        18  0.90  1.00 |       3  1.00 |     4  0.75  0.25 |      1  0.00
+live: Claude Code coding (round 9) yes  |    19  0.75  0.91 |        55  0.75  0.91 |       6  0.67 |     2  0.50  0.00 |      1  1.00
 ```
 
-The narrow-AI linker alone (`--ai-only`; round 4's answers, without the turns' context):
+The narrow-AI linker alone (`--ai-only`):
 
 ```
 set                                held | texts     P     R | unnamed n     P     R | owner n     R | nat n     R  top1 | none n false
@@ -167,6 +182,8 @@ live: protocol prompt                   |    40  1.00  0.64 |         9  1.00  0
 live: protocol prompt              yes  |    23  1.00  0.96 |         1     -  0.00 |       5  1.00 |     1  1.00  1.00 |      0  0.00
 live: prose prompt (round 2)       yes  |    37  1.00  0.88 |        26  1.00  1.00 |       5  1.00 |    10  1.00  0.90 |      0  0.00
 live: prose prompt (round 4)       yes  |    22  1.00  0.91 |        13  1.00  1.00 |       3  0.67 |     7  1.00  1.00 |      0  0.00
+live: Claude Code coding (round 9)      |     9  1.00  0.94 |        18  1.00  0.94 |       3  0.00 |     4  0.75  0.25 |      1  0.00
+live: Claude Code coding (round 9) yes  |    19  0.87  0.84 |        55  0.87  0.84 |       6  0.00 |     2  0.50  0.00 |      1  1.00
 ```
 
 ## Rounds
@@ -339,6 +356,76 @@ Held out: coding R 0.53 to 0.58 (P 0.62 to 0.59), independent R 0.77 to 0.80 (P 
 little precision (agent5's unnamed pairs P 1.00 to 0.87: two false links). F1 up on both independent sets (coding
 0.57 to 0.58, general 0.83 to 0.84).
 
+### Round 9: Claude Code's own sessions, their calls' objects, the thinking margin, the correction designed
+
+The coordinator: the coding regime first; link a text to the calls around it, and give files, tests and branches the
+words a session uses; thinking links in the margin; the owner's correction; fresh live sets.
+
+**Fresh live sets in the regime that matters.** Six sessions of real Claude Code on four made-up repositories (a
+Python invoice ledger with a rounding bug, a Python notes CLI whose `--config` falls back silently and whose tests leak
+an environment variable, a Go rate limiter with a race and a wrong status, a JavaScript markdown TOC whose links miss
+the heading ids), each from the owner's kind of request ("Customers say discounted invoices are sometimes a cent off
+... Commit when it's green"), and a loose follow-up ("does the export have the same problem?"). $0.47 in all. What
+they show first: **Claude Code writes few texts** (19 assistant texts over the four held-out sessions, one per three
+to six calls) and **does most of its reading and changing through Bash** (`cat`, `sed`, a python heredoc, `cat >`),
+so ergostat's items for a session are mostly its test commands, todos and commits; a file is an item only when a
+Read, Edit or Write touched it (claude_objects.py). What is not an item cannot be linked: "the money helper", "the
+clamp helper", "the two format.js files" are files the session only `cat`'d.
+
+**A real call's object as its item** (`chatlink/objects.py`). Before, a Claude Code call named no item (its
+`file_path` is absolute; its command is not an id), so `cue` never fired on a real session. Now each call is on what
+claude_objects.py names (the session's own key put in): on the held-out live coding set, P 0.77 R 0.18 became P 0.67
+R 0.47.
+
+**The words a session uses for its objects.**
+- A test command's words are what it runs, not its runner (`go test ./internal/limiter/` is "internal limiter";
+  `pytest tests/test_totals.py` is "totals"), and a test command written in a text (`` `go test ./...` passes``, "with
+  tests (python3 -m unittest)") is that item (`alias`, 0.9; its runner alone, `` `go test` ``, the one item of that
+  runner, 0.6). The owner's messages on the held-out live set: R 0.17 to 0.67.
+- A thing said by its kind ("the tests", "this file", "the commit", "the plan"): the latest of that kind the session's
+  calls were on (`coref`, 0.55), unless the text already names one of that kind.
+- A result said first ("All 9 tests pass. Committing.", "Baseline is green. Now the limiter ..."): that sentence is
+  about what was just run, though the text goes on to the next call; never about a todo just written down.
+
+Held-out live coding: P 0.67 R 0.58 (from 0.77 / 0.18); dev 0.83 / 0.83. The independent coding set as before (held
+out P 0.56 R 0.58, from 0.57 / 0.57); every other set unchanged.
+
+**The narrow-AI linker on the live coding sets** ($0.02): alone P 0.87 R 0.84 held out, combined P 0.75 R 0.91. And
+a change chosen on the dev rows: a link only the word methods found (`name`, `learned`, `coref`, `prior`), in a text
+the AI was asked about and did not give, keeps 0.6 of its confidence (`ai.DOUBTED`). Held out with the AI: coding P
+0.53 to 0.59 (R 0.85 to 0.83), independent P 0.84 to 0.86 (R 0.99), live coding P 0.69 to 0.75 (R 0.91), the prose
+live runs 1.00 / 1.00; hard synthetic F1 the same (P 0.81 to 0.86, R 0.88 to 0.83).
+
+**Real transcripts, counts only** (`bench/realstats.py`, now with every object kind, `--subagents`, and `--skip` to
+leave the bench's own runs out). The owner's 300 newest top-level transcripts: 2 have objects, 2,697 assistant texts,
+211 written just before a call on one object (88 files, 92 test commands, 31 commits); the call hidden, the words name
+it 7.1% of the time (round 8, files only: 2%). 177 of the 211 are before the first call on that object: a reader
+learns which file it is from the call. Subagents (292 transcripts, 3,695 texts): 691 such texts, 12.7% (files 18%,
+tests 9%, commits 2%). With the calls shown, as the margin has them, 59% of the texts written straight after a call
+are linked to that call's object (192 of 328; subagents 464 of 741). Of the owner's 7,380 thinking blocks, 6,249
+carry no text (Claude Code keeps only their signature): a thinking link is possible on a resident's or an older
+session's thinking only.
+
+**Thinking links in the margin**: already drawn on main (chatnotes.referred matches a link's `thinking` index; the
+Transcript draws a thinking's notes beside its folded line; tests/test_react_transcript.py checks it). Seen live
+(the resident-agent example, the stand-in now writing a thinking block before a call, a rule's `think`):
+`shots/agent-triage-light.png` and `-dark.png` in the round's scratchpad: "The draft history is the only copy;
+anything that loses it outranks the PDF question." has `issue/2  refers to, name` and `issue/1  refers to, name`
+beside its folded line. New here: the owner's correction can name a thinking (`"thinking": N`), as a message.
+
+**The owner's correction: designed, not built** (below; `docs/bible/proposals/textlink-correct.md`). It needs a
+write from the page; the events intake does not fit (it takes the state directory's token, which the page must not
+hold, and records `source: push`, never the owner), so by the Bible's 4.2 it stops at the proposal.
+
+**The same answer every run.** The board moved by 0.01 from run to run (Python's string hashing differs each run, and
+a clause's candidates, and the order an item was last talked of in, were read from sets). Now the candidates are
+weighed in one order and a text's items are taken as talked of in the order it says them; the board is the same every
+run (the coding dev row reads 0.60 / 0.61 where a run said 0.59 to 0.61).
+
+Tried and dropped: a todo written down beside other work (a TodoWrite with no text between) left out of the text
+before them (held-out live R 0.56 to 0.53: labellers count the todo moved); a file's extension left out of its words
+(coding dev P 0.61 to 0.59).
+
 ### Speed, on the page
 
 With the margin reading `refers` on every transcript answer (p-chatobj's `chatnotes`), the model algebra's latency
@@ -351,6 +438,19 @@ is weighed against the 40 items it says most. The test passes again; the board i
 ## The hardest cases
 
 From the sets above (`score.py --cases`), what still fails:
+
+- **What a Claude Code session touched only through Bash** (live coding, round 9): "the money helper", "the clamp
+  helper", "the two format.js files", `limiter.go` changed by a python heredoc: the session's own words name them, but
+  ergostat has no item for a file only `cat`'d or rewritten by a command (claude_objects.py makes a file an item on a
+  Read, Edit or Write), so nothing can be linked. A file read or written by a Bash command made an object would make
+  these linkable; that is claude_objects.py's to decide.
+- **The file a behaviour lives in** (live coding, dev): "The current over-limit response is a 500" and "Refused
+  requests now return 429" are about `internal/httpx/middleware.go`, which neither says nor shares a word with
+  ("limit" is the limiter's). A reader knows it from the call that follows or from having read the file; only the AI
+  links it.
+- **The next file, before its first call** (real transcripts, counts): 177 of 211 texts written just before a call on
+  one object come before any call on it ("Let me look at how the answer is built"); the call is what says which. With
+  the calls shown the margin has it by `cue`; the words alone cannot.
 
 - **Aggregates and nicknames in a summary** (independent, dev): "Round summary: closed the date bug and the typo,
   declined one dup, assigned three. Open: the mobile picker, login, accents, slow PDF." Five items, each by a one-word
@@ -386,8 +486,9 @@ the bench.
   longer given; one said right is given as `method: owner`, confidence 1, the only declared link. Recorded today with
   the existing CLI: `ergostat event --add ergostat.textlink.corrected --item session/... --data '{"event": "...",
   "message": 0, "item": "issue/3", "says": "wrong"}'`. The bench reads them as source (d), scored apart; none yet.
-- **The page** (not built: it needs an endpoint the margin would call, which the Design Bible says is a stop,
-  section 4.2, and the margin is p-chatobj's component): in the margin, an inferred note keeps its words and gains two
+- **The page** (not built: it needs a write the margin would call, which the Design Bible says is a stop, section
+  4.2; the events intake does not fit; the proposal, round 9: `docs/bible/proposals/textlink-correct.md`, an option
+  on C18's notes and one action set `correct`, waiting for a reviewer and the owner): in the margin, an inferred note keeps its words and gains two
   words of its own on hover or focus, `right · not this`; a correction redraws the note at once (said right: upright,
   "refers to, you said"; said wrong: gone, with "undo" in its place for the session). To add a link the words did not
   give: select words in the message, and the item search (the one the Query page has) names the item. Mockup, a
@@ -424,26 +525,32 @@ ergostat's budget or the transcript's priced turns say:
 | desk3 | resident-desk | sonnet | prose | $0.20 |
 | qc1 | query-companion (3 looks, 2 remarks) | haiku, sonnet | its own | $0.05 |
 | agent5 | resident-agent (9 new reports, 2 owner messages) | sonnet | prose | $0.13 |
+| cc1 | Claude Code, invoice ledger (a follow-up) | sonnet | the owner's request | $0.21 |
+| cc2 | Claude Code, notes CLI (a follow-up) | haiku | the owner's request | $0.03 |
+| cc3 | Claude Code, Go rate limiter (a follow-up) | haiku | the owner's request | $0.02 |
+| cc4 | Claude Code, markdown TOC (a follow-up) | sonnet | the owner's request | $0.19 |
+| d1, d2 | Claude Code, ledger and rate limiter again (dev) | haiku | the owner's request | $0.02 |
 
-The narrow-AI linker over the 14 bench sets, assistant texts and owner messages: $0.42 (`bench/data/ai/spend.log`). In
-all, about $1.65.
+The narrow-AI linker over the 14 bench sets, assistant texts and owner messages: $0.42, and $0.02 on the six live
+coding sets (`bench/data/ai/spend.log`). In all, about $2.14.
 
 ## Next
 
-- **The coding regime first** (the coordinator, after round 6). There the words before a call rarely name what the
-  call is on (2% on the owner's real transcripts, 7% on the coding set); the call names it, and the words around it
-  refer back to it. Next: link a text to the calls around it as a reader does (what it ran, what it is about to run,
-  what the last result said), with the call's item as context rather than as the answer; and give the files' and
-  tests' items the words a session uses for them ("the cart module", "the rounding test": their path's and name's
-  words, and the words of the session's own first mention).
+- **The coding regime, continued**: the held-out live coding set is small (19 texts); more live Claude Code runs (a
+  haiku run costs about $0.02) on longer tasks, labelled before the linker runs. And the question above for
+  claude_objects.py: whether a file a Bash command reads or writes (`cat`, `sed -i`, `cat >`) is an object.
+- **A test as the session says it**: a test item is one command (`pytest tests/test_x.py -q`); a session talks of a
+  test function ("`test_b` sets NOTES_EDITOR") that several commands run. Linked today through the command's words;
+  a test function as an item of its own is claude_objects.py's to decide.
 - **Run the AI linker on a session once it ends**, kept as events (`ergostat.textlink.linked`, one per session), so
   the margin shows its links without asking again, its model started and paid for through ergostat's budget as any AI
   block's is. It gives the most recall on what agents write (independent held out R 0.76 to 0.99; coding 0.53 to
   0.82), at the readers' own recall on the coding set; its precision is below theirs (0.59 against 0.79).
-- **Build the correction in the margin** (designed above), so source (d) starts to count; then calibrate every
-  method's confidence on the owner's own corrections rather than on my labels.
+- **Build the correction in the margin** once the proposal is reviewed and decided
+  (`docs/bible/proposals/textlink-correct.md`), so source (d) starts to count; then calibrate every method's
+  confidence on the owner's own corrections rather than on my labels.
 - **Aggregates and "about"**: ask the owner once whether "the fixer's four bugs" should link its four, and whether
   the issue a coding session works on is what every text of it is about (two readers disagreed on one pair in five).
-- **More held-out live text**: every live set here except agent5 has been read now; the next round needs new runs.
-- **Real transcripts, numbers only**: the same natural-label numbers on more of the owner's sessions (subagents'
-  too), and, once the coding rules change, again; never their words.
+- **More held-out live text**: every live set here except agent5 and cc1-cc4 has been read now.
+- **Real transcripts, numbers only**: again after each change (`realstats.py --skip p-textlink`, top-level and
+  `--subagents`); never their words.

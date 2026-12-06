@@ -22,7 +22,8 @@ JSON file ``$FAKE_RULES``:
   field NAME, as its batch gives it;
 - ``note``: what it writes when asked to hand off;
 - ``say``: in a rule (or one of its ``acts``), the words it writes just before that call, a text of their own as
-  Claude Code writes them (``{item}`` and ``{field.NAME}`` filled in): what the chat's "refers to" reads;
+  Claude Code writes them (``{item}`` and ``{field.NAME}`` filled in): what the chat's "refers to" reads; ``think``:
+  the same, kept as a thinking block before them;
 - ``prose``: words it writes before its JSON lines, as a real session's reply has them; ``reply``: what an answer to
   the owner says (none: ``heard: `` and ``heard``).
 
@@ -105,7 +106,7 @@ class Mcp:
 
 
 MCP = Mcp()
-CALLS = []                      # this turn's tool calls: (action, its arguments, what it said, its tool_use id)
+CALLS = []                      # this turn's tool calls: (action, its arguments, what it said, its tool_use id, its words, its thinking)
 SYSTEM = flag(ARGS, "--append-system-prompt") or ""
 for _words, _rules in (RULES.get("by_prompt") or {}).items():
     if _words in SYSTEM:
@@ -196,7 +197,8 @@ def answer(text):
             use = f"toolu_{uuid.uuid4().hex[:12]}"
             got = MCP.call(one["act"], args, use)
             said.append(f"(called {one['act']}: {briefly(got)})")
-            CALLS.append((one["act"], args, got, use, fill(one.get("say") or rule.get("say") or "", item, fields)))
+            CALLS.append((one["act"], args, got, use, fill(one.get("say") or rule.get("say") or "", item, fields),
+                          fill(one.get("think") or rule.get("think") or "", item, fields)))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
@@ -245,7 +247,9 @@ for raw in sys.stdin:
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
             f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
-    for name, args, said, use, words in CALLS:
+    for name, args, said, use, words, thought in CALLS:
+        if thought:                # (its thinking before it, as Claude Code keeps a thinking block)
+            keep("assistant", [{"type": "thinking", "thinking": thought}])
         if words:                  # (what it says it is about to do, a text of its own just before the call)
             keep("assistant", [{"type": "text", "text": words}])
         keep("assistant", [{"type": "tool_use", "id": use, "name": f"mcp__actions__{name}", "input": args}])

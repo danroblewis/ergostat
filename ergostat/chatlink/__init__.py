@@ -47,6 +47,34 @@ SHORT = 60             # characters of a field (not a title) whose words name th
 ECHO = ("ergostat.claim", "ergostat.run", "ergostat.action", "ergostat.episode", "ergostat.daemon", "ergostat.resident",
         "ergostat.agent", "ergostat.ask", "ergostat.decision", "ergostat.session", "session")
 ID = re.compile(r"(?<![\w./-])([a-z][\w.-]*/[\w.@:+-]+(?:/[\w.@:+-]+)*)", re.I)
+OWNER_KEY = re.compile(r"^cc-[\w-]+/")          # (a Claude Code session's own key, first in its objects' ids)
+RUNNER = frozenset("python python3 py uv run go cargo npm pnpm yarn bun npx node pytest unittest test tests tox nox "
+                   "jest vitest mocha rspec phpunit ctest make check mix dotnet deno swift gradle mvn bazel".split())
+
+
+def target_words(suite: str) -> str:
+    """A test command's own words: what it runs (its paths, packages, names), its runner's words and redirections left
+    out (``go test ./internal/limiter/ 2>&1``: internal limiter)."""
+    words = []
+    for w in suite.split():
+        if re.fullmatch(r"\d?>&?\d?|2>&1|\d", w) or w.casefold() in RUNNER:
+            continue
+        w = re.sub(r"(?i)(?:^|(?<=[/_.:]))(?:tests?|specs?)(?:[/_.]|$)", " ", w)   # (test_totals.py: totals)
+        w = re.sub(r"\.(?:py|go|rs|js|ts|tsx|jsx|rb)\b", "", w)
+        words.append(w.replace("/", " ").replace("::", " ").replace("_", " ").replace(".", " "))
+    return " ".join(words)
+
+
+def command_of(text: str, signed: bool = False) -> str:
+    """A test command as compared: its signature (claude_objects.py; ``signed``: it is one already), its redirections
+    left out."""
+    from ..claude_objects import suite_of
+    sig = text if signed else suite_of(text) or ""
+    return " ".join(w for w in sig.split() if not re.fullmatch(r"\d?>&?\d?|2>&1", w))
+
+
+CODE_CMD = re.compile(r"`([^`\n]{3,200})`|\(([^()\n]{3,120})\)|((?:uv run |python3? -m )?(?:pytest|unittest|go test|"
+                      r"npm test|npm run test|cargo test|yarn test|pnpm test|make test)\b(?: +(?=\S*[./:=_-])\S+)*)")
 
 
 @dataclass
@@ -67,6 +95,9 @@ class Index:
     def __init__(self, items: list[dict]):
         self.items: dict[str, Item] = {}
         self.alias: dict[str, list[str]] = {}     # a short form, casefolded -> the ids it may mean
+        self.suites: dict[str, str] = {}          # a test command item's command, as its field gives it
+        self.owners: set[str] = set()             # the sessions whose objects are items (file/OWNER/..., test/OWNER/...)
+        self._tests = None
         for n, d in enumerate(items[:ITEMS_MOST]):
             iid = str(d.get("id") or "")
             if not iid:
@@ -76,8 +107,16 @@ class Index:
             fields = d.get("fields") if isinstance(d.get("fields"), dict) else {}
             name = str(d.get("name") or next((fields[f] for f in NAME_FIELDS if isinstance(fields.get(f), str)
                                               and fields[f].strip()), "") or "")
-            if not name and re.search(r"[/.]", key) and not kind.startswith("ergostat."):
-                name = key.replace("/", " / ")             # (a file, a path: its folders' and its own name's words)
+            if kind == "test" and isinstance(fields.get("suite"), str):   # (a test command: what it runs, its words)
+                self.suites[iid] = fields["suite"]
+                name = target_words(fields["suite"])
+                fields = {k: v for k, v in fields.items() if k != "suite"}
+            elif not name and re.search(r"[/.]", key) and not kind.startswith("ergostat."):
+                path = OWNER_KEY.sub("", key)              # (a Claude Code session's object: its owner's key left out)
+                name = path.replace("/", " / ")
+                # (a file, a path: its folders' and its own name's words, not its extension's)
+            if kind in ("file", "test", "todo") and key.count("/") >= 1:
+                self.owners.add(key.split("/", 1)[0])
             it = Item(iid, kind, key, name[:FIELD_MOST], fields, order=n,
                       first=d.get("first") if isinstance(d.get("first"), (int, float)) else None)
             it.words = {} if kind in ECHO or iid.startswith("session/") else self._words(it)
@@ -103,6 +142,13 @@ class Index:
         for it in self.items.values():
             self.own[it.id] = sum(self.idf[w] * x for w, x in it.words.items() if x >= 0.6) or \
                 sum(self.idf[w] * x for w, x in it.words.items())
+
+    def tests(self) -> dict:
+        """Each test command item's command, as compared (``command_of``)."""
+        if self._tests is None:
+            self._tests = {i: command_of(str(it.fields.get("suite") or self.suites.get(i) or ""), signed=True)
+                           for i, it in self.items.items() if it.kind == "test" and self.suites.get(i)}
+        return self._tests
 
     def prose(self, iid: str) -> bool:
         """An item that is a text (a message, a remark): its words are said again by whoever answers it."""
@@ -229,11 +275,15 @@ def _context(evs: list[dict], texts: list[Text], ix: Index, hide_calls: bool) ->
     """Each text's context: its turn's listed items (and their states, as its prompt gave them), the calls just after it
     (none when ``hide_calls``: a natural label's truth), and every call before it (its turn's, and the session's)."""
     calls: list[tuple[int, list[str], str]] = []        # (event index, its items, its verb)
+    from .objects import calls_on, owner_of
+    objs = calls_on(evs) if owner_of(evs) in ix.owners else {}   # (a Claude Code call's file, test, todos, commit)
     for i, e in enumerate(evs):
         d = e.get("data") if isinstance(e.get("data"), dict) else {}
         for c in d.get("tool_calls") or ():
             if isinstance(c, dict):
-                calls.append((i, call_items(c, ix), _verb(c.get("name"))))
+                its = call_items(c, ix)
+                its += [x for x in objs.get(str(c.get("id")), ()) if x in ix.items and x not in its]
+                calls.append((i, its, _verb(c.get("name"))))
     listed: dict[int, list[str]] = {}
     states: dict[int, dict] = {}
     for t in texts:
@@ -268,6 +318,9 @@ def _context(evs: list[dict], texts: list[Text], ix: Index, hide_calls: bool) ->
 
 TWO = re.compile(r"\b(the two|both|these two|those two|both of the) ([\w-]+(?: [\w-]+)?) (?:problems|issues|bugs|"
                  r"reports|tickets|cases|changes|alerts|jobs|ones|things|requests)\b", re.I)
+WEAK = frozenset(("name", "learned", "coref", "prior"))   # methods that read words alone, beside the AI's reading
+OUTCOME = re.compile(r"\b(pass(es|ed)?|fail(s|ed|ing)?|green|red|works|broke|errors?|reproduc\w*|ok|clean)\b", re.I)
+BOOKKEEPING = ("todo",)  # kinds a call writes down, never runs: what "it passes" cannot be about
 RESULT = re.compile(r"\b(pass(es|ed)?|fail(s|ed|ing)?|green|red|works|worked|broke|error|errors|reproduc\w*|"
                     r"expected|got|still|now)\b", re.I)   # (a text saying how what it just ran came out)
 CANDIDATES = 40        # items one clause is weighed against at most
@@ -291,6 +344,15 @@ PLURAL = re.compile(r"\b(both|both of them|these two|those two|the two|all of th
 ORDINAL = re.compile(r"\b(?:the )?(first|second|third|fourth|fifth|last|other) (?:one|report|bug|issue|ticket|item|"
                      r"change|pr|alert|job|request|query)\b|\bthe (first|second|third|fourth|fifth)(?=\s*[.,;:)]|$)", re.I)
 ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4, "last": -1}
+# A thing of the session's work said by its kind alone ("the tests", "this file", "the commit"): the latest of that
+# kind its calls were on (a Claude Code session's objects, claude_objects.py), as a reader takes "the tests" to mean
+# the tests it has been running.
+KIND_REF = re.compile(r"\b(?:the|these|those|this|that|its|all|both) (?:(?:full|whole|same|new|failing|existing|"
+                      r"remaining|other) )?(tests?|suite|specs?|file|commit|todos?|plan|task list|pull request|pr)\b"
+                      r"|\b(?:run(?:ning)?|rerun(?:ning)?) (?:it|them|the \w+ tests?)\b", re.I)
+KIND_OF = {"test": "test", "tests": "test", "suite": "test", "spec": "test", "specs": "test", "file": "file",
+           "commit": "commit", "todo": "todo", "todos": "todo", "plan": "todo", "task list": "todo",
+           "pull request": "pr", "pr": "pr"}
 
 
 def _ids(text: str, ix: Index) -> list[tuple[str, int, int]]:
@@ -333,6 +395,30 @@ def _aliases(text: str, ix: Index, near: set[str]) -> list[tuple[str, float, int
                 c -= 0.15
             out.append((mine[0], c, m.start(1), m.end(1)))
             taken.append((m.start(1), m.end(1)))
+    return out
+
+
+def _commands(text: str, ix: Index) -> list[tuple[str, float, int, int]]:
+    """A test command written out (``python3 -m unittest``, `` `go test ./...` ``): the test item that is that command
+    (0.9), or, said by its runner alone (`` `go test` ``), the one test item of that runner (0.6)."""
+    tests = ix.tests()
+    if not tests or "test" not in text.casefold() and "unittest" not in text.casefold() and "spec" not in text:
+        return []
+    out = []
+    for m in CODE_CMD.finditer(text):
+        g = next(i for i in (1, 2, 3) if m.group(i))
+        cmd = command_of(m.group(g))
+        if not cmd:
+            continue
+        same = [i for i, c in tests.items() if c == cmd]
+        if not same:
+            from ..claude_objects import runner_of
+            same = [i for i, c in tests.items() if runner_of(c) == runner_of(cmd)] if runner_of(cmd) == cmd else []
+            c = 0.6
+        else:
+            c = 0.9
+        if len(same) == 1:
+            out.append((same[0], c, m.start(g), m.end(g)))
     return out
 
 
@@ -396,6 +482,7 @@ def _names(seg: str, ix: Index, near: set[str], salient: list[str], quiet=frozen
     cands: set[str] = set()
     for w in said:
         cands.update(ix.by_word.get(w, ()))
+    cands = sorted(cands)                             # (one order every run: ties are broken the same way)
     owners = bool(OWNER_CUE.search(seg))
     refnp = bool(REFNP.search(seg))                   # ("the billing one", "Ana's bug": a phrase that names a thing)
     common = COMMON_STEMS
@@ -423,7 +510,7 @@ def _names(seg: str, ix: Index, near: set[str], salient: list[str], quiet=frozen
         scored.append((iid, share, got, frozenset(hit), unique))
     if not scored:
         return []
-    scored.sort(key=lambda x: -x[2])
+    scored.sort(key=lambda x: (-x[2], x[0]))
     scored = scored[:CANDIDATES]                         # (the items a clause says most; the rest said too little)
     quote = {x[0] for x in scored if x[1] >= 0.9 and len(said) >= 6 and len(x[3]) >= 0.9 * len(said)}
     scored = [x for x in scored if x[0] not in quote or x[0] not in known]
@@ -573,6 +660,9 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                 for iid, c, x, y in _aliases(seg, ix, near):
                     _add(found, iid, "alias", c, (a + x, a + y))
                     here.add(iid)
+                for iid, c, x, y in _commands(seg, ix):
+                    _add(found, iid, "alias", c, (a + x, a + y))
+                    here.add(iid)
             if "name" not in skip:
                 read = [(x - a, y - a) for f in found.values() for x, y, m, _ in f["spans"]
                         if m in ("id", "alias") and a <= x < b]
@@ -604,6 +694,16 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                     for i in two:
                         _add(found, i, "name", 0.6, (a + m.start(), a + m.end()))
                         here.add(i)
+            if "coref" not in skip and t.role != "user":
+                for mk in KIND_REF.finditer(seg):
+                    kind = KIND_OF.get((mk.group(1) or "test").casefold(), "test")
+                    if any(ix.items[i].kind == kind for i in here if i in ix.items):
+                        continue                         # (one of that kind said already)
+                    last = [x for _, _, its in reversed(t.history) for x in its
+                            if x in ix.items and ix.items[x].kind == kind]
+                    for iid in list(dict.fromkeys(last))[:2 if kind == "todo" else 1]:
+                        _add(found, iid, "coref", 0.55, (a + mk.start(), a + mk.end()))
+                        here.add(iid)
             if not here and "coref" not in skip:
                 m = ORDINAL.search(seg)
                 word = (m.group(1) or m.group(2) or "").casefold() if m else ""
@@ -625,7 +725,10 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                         _add(found, salient[-1], "coref", 0.55, (a + mm.start(), a + mm.end()))
                     elif t.acts and at_hand:             # (a call follows, its item unknown: the next one waiting)
                         _add(found, at_hand, "coref", 0.5, (a + mm.start(), a + mm.end()))
-            salient += [i for i in here if i not in salient[-1:]]
+            def _at(i: str) -> tuple:                    # (in the order the text says them: the last said, last)
+                sp = [x for x, _, _, _ in found.get(i, {}).get("spans", ()) if a <= x < b]
+                return (max(sp) if sp else b, i)
+            salient += [i for i in sorted(here, key=_at) if i not in salient[-1:]]
             salient = [i for n, i in enumerate(salient) if i not in salient[n + 1:]]
         if "learned" not in skip and t.role != "user" and learned:
             mine = {w for w, _, _ in tokens(t.text)} - COMMON_STEMS - quiet
@@ -648,7 +751,13 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                     c -= 0.1
                 _add(found, iid, "cue", c, None)
         if extra and "ai" not in skip:
-            from .ai import CONFIDENCE
+            from .ai import CONFIDENCE, DOUBTED
+            said_ai = extra.get((t.event, t.where, t.n))
+            if said_ai is not None and DOUBTED < 1:      # (asked: what only the words found, and it did not say, less)
+                named = {x[0] if isinstance(x, (list, tuple)) else x for x in said_ai}
+                for iid, f in found.items():
+                    if iid not in named and set(f["methods"]) <= WEAK:
+                        f["methods"] = {m: round(c * DOUBTED, 3) for m, c in f["methods"].items()}
             for x in extra.get((t.event, t.where, t.n)) or ():
                 iid, span = (x[0], x[1:3]) if isinstance(x, (list, tuple)) else (x, None)
                 if iid in ix.items:
@@ -658,10 +767,16 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                     (len(t.listed) == 1 or at_hand):
                 _add(found, t.listed[0] if len(t.listed) == 1 else at_hand, "prior",
                      0.5 if len(t.listed) == 1 else 0.4, None)
-        if "cue" not in skip and t.role != "user" and t.just and RESULT.search(t.text) and \
-                not any(max(f["methods"].values()) >= 0.5 for f in found.values()):
-            for iid in t.just[:2]:                       # ("Both pass now.", "It fails: expected 29.97": what it ran)
-                _add(found, iid, "cue", 0.55, None)
+        ran = [i for i in t.just if i in ix.items and ix.items[i].kind not in BOOKKEEPING]
+        if "cue" not in skip and t.role != "user" and ran:
+            segs = segments(t.text)
+            a0, b0 = segs[0] if segs else (0, 0)
+            first = OUTCOME.search(t.text[a0:b0]) and not any(a0 <= sp[0] < b0 for f in found.values()
+                                                             for sp in f["spans"] if sp[3] >= 0.5)
+            alone = RESULT.search(t.text) and not any(max(f["methods"].values()) >= 0.5 for f in found.values())
+            if first or alone:                           # ("Both pass now.", "It fails: expected 29.97": what it ran;
+                for iid in ran[:2]:                      #  "All 9 tests pass. Committing.": its first sentence)
+                    _add(found, iid, "cue", 0.55, (a0, b0) if first and not alone else None)
         if t.role != "user" and t.acts:                  # (a call made: what this text was about is handled)
             done = set(t.after) or {i for i, f in found.items() if max(f["methods"].values()) >= 0.5}
             handled |= done
@@ -744,9 +859,10 @@ CORRECTED = "ergostat.textlink.corrected"   # the owner's word on a link: declar
 
 
 def corrections(p, evs: list[dict]) -> dict:
-    """The owner's corrections of the session's links, the latest for each text and item: ``{(event, message, item):
-    "right" | "wrong"}``. Recorded as events about the session (``ergostat event --add ergostat.textlink.corrected
-    --item SESSION --data '{"event": ID, "message": N, "item": ITEM, "says": "right"|"wrong"}'``; README, source d)."""
+    """The owner's corrections of the session's links, the latest for each text and item: ``{(event, where, n, item):
+    "right" | "wrong"}``, ``where`` ``messages`` or ``thinking``. Recorded as events about the session (``ergostat event
+    --add ergostat.textlink.corrected --item SESSION --data '{"event": ID, "message": N, "item": ITEM, "says":
+    "right"|"wrong"}'``; a thinking's ``"thinking": N`` in place of ``message``; README, source d)."""
     sessions = {str(e.get("item")) for e in evs if str(e.get("item") or "").startswith("session/")}
     out: dict = {}
     if p is None:
@@ -755,7 +871,9 @@ def corrections(p, evs: list[dict]) -> dict:
         for c in sorted(p.events.query(n=None, item=s, type=CORRECTED), key=lambda c: c.get("seq") or 0):
             d = c.get("data") if isinstance(c.get("data"), dict) else {}
             if d.get("event") and d.get("item") and d.get("says") in ("right", "wrong"):
-                out[(str(d["event"]), int(d.get("message") or 0), str(d["item"]))] = d["says"]
+                where, n = ("thinking", d["thinking"]) if isinstance(d.get("thinking"), int) else \
+                    ("messages", d.get("message") or 0)
+                out[(str(d["event"]), where, int(n), str(d["item"]))] = d["says"]
     return out
 
 
@@ -789,8 +907,8 @@ def refers(p, evs: list[dict], items: list[dict] | None = None, least: float = S
             own = _owner_spans(t.text)
             links = [x for x in links if any(a <= s[0] < b for s in x["spans"] for a, b in own)
                      and not str(x["item"]).startswith("ergostat.message/")]
-        if fixed and t.where == "messages":
-            said = {k[2]: v for k, v in fixed.items() if k[0] == t.event and k[1] == t.n}
+        if fixed:
+            said = {k[3]: v for k, v in fixed.items() if k[0] == t.event and k[1] == t.where and k[2] == t.n}
             links = [x for x in links if said.get(x["item"]) != "wrong"]
             for iid, v in said.items():
                 if v == "right" and not any(x["item"] == iid for x in links):

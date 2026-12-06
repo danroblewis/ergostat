@@ -156,3 +156,94 @@ def test_the_owners_correction_wins_and_is_the_only_link_not_inferred():
     got = {x["item"]: x for x in chatlink.refers(P(), evs, ITEMS)["e1"]}
     assert "issue/6" not in got and got["issue/7"]["method"] != "owner"
     assert got["issue/12"]["method"] == "owner" and got["issue/12"]["confidence"] == 1.0
+
+
+def test_a_thinkings_link_is_corrected_by_its_own_index():
+    evs = session(("thinking", "The paste crash first, then the PDF clipping one."))
+
+    class Events:
+        @staticmethod
+        def query(n=None, item=None, type=None):
+            return [{"seq": 1, "item": "session/s", "type": type,
+                     "data": {"event": "e1", "thinking": 0, "item": "issue/6", "says": "wrong"}}]
+
+    class P:
+        events = Events()
+
+    got = {x["item"]: x for x in chatlink.refers(P(), evs, ITEMS)["e1"]}
+    assert "issue/6" not in got and "issue/7" in got
+    assert got["issue/7"]["thinking"] == 0 and got["issue/7"]["message"] == -1
+
+
+def claude_code(*parts, cwd="/home/dev/shop"):
+    """A Claude Code session as ergostat records it: ("say", text), ("user", text), ("Read"|"Edit", path),
+    ("Bash", command, output), ("TodoWrite", [(content, status)])."""
+    out = [{"id": "e0", "type": "session.started", "item": "session/cc-1", "data": {"workdir": cwd}}]
+    for n, p in enumerate(parts, 1):
+        e = {"id": f"e{n}", "seq": n, "time": 1000.0 + n, "item": "session/cc-1"}
+        if p[0] in ("say", "user"):
+            e.update(type="claude.message", data={"messages": [{"role": "assistant" if p[0] == "say" else "user",
+                                                                "text": p[1]}]})
+        else:
+            inp = {"file_path": f"{cwd}/{p[1]}"} if p[0] in ("Read", "Edit") else {"command": p[1]} if p[0] == "Bash" \
+                else {"todos": [{"content": c, "status": s} for c, s in p[1]]}
+            e.update(type="claude.tool-use", data={"tool_calls": [{"id": f"t{n}", "name": p[0], "input": inp}]})
+            out.append(e)
+            e = {"id": f"r{n}", "seq": n, "time": 1000.5 + n, "item": "session/cc-1", "type": "claude.tool-result",
+                 "data": {"tool_results": [{"tool_use_id": f"t{n}", "text": p[2] if len(p) > 2 else "ok"}]}}
+        out.append(e)
+    return out
+
+
+CC_ITEMS = [{"id": "file/cc-1/src/cart/totals.py", "kind": "file", "fields": {"path": "src/cart/totals.py"}},
+            {"id": "file/cc-1/src/orders/utils.py", "kind": "file", "fields": {"path": "src/orders/utils.py"}},
+            {"id": "test/cc-1/6f2a5e5e", "kind": "test", "fields": {"suite": "pytest tests/test_totals.py"}},
+            {"id": "todo/cc-1/1", "kind": "todo", "fields": {"subject": "Reproduce the one-cent drift"}}]
+
+
+def test_a_claude_code_calls_object_is_what_the_text_before_it_is_about():
+    """A Read or Edit call's file, a Bash call's test command, the todos a TodoWrite moved: the call's items, as
+    claude_objects names them (the session's own key in their ids), so the text before the call is about them."""
+    from ergostat.chatlink.objects import calls_on
+    evs = claude_code(("say", "Let me look at how the totals are computed."), ("Read", "src/cart/totals.py"),
+                      ("say", "Now the tests."), ("Bash", "pytest tests/test_totals.py -q", "1 failed, 3 passed"),
+                      ("TodoWrite", [("Reproduce the one-cent drift", "completed")]))
+    on = calls_on(evs)
+    assert on["t2"] == ["file/cc-1/src/cart/totals.py"]
+    import hashlib
+    assert on["t4"] == [f"test/cc-1/{hashlib.sha1(b'pytest tests/test_totals.py').hexdigest()[:8]}"]
+    assert on["t5"] == ["todo/cc-1/1"]
+    items = [dict(i, id=on["t4"][0]) if i["kind"] == "test" else i for i in CC_ITEMS]
+    got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
+           for t in link_texts(evs, Index(items))}
+    assert got["e1"] == {"file/cc-1/src/cart/totals.py"} and on["t4"][0] in got["e3"]   # (and the todo it moved)
+
+
+def test_a_test_command_said_and_a_result_said_first_are_the_test_run():
+    """`pytest tests/test_totals.py` written out is that test command's item; "All 4 pass." straight after a run is
+    about what ran, even when the text goes on to the next call ("Committing."), never about a todo just written."""
+    import hashlib
+    tid = f"test/cc-1/{hashlib.sha1(b'pytest tests/test_totals.py').hexdigest()[:8]}"
+    items = [dict(i, id=tid) if i["kind"] == "test" else i for i in CC_ITEMS]
+    evs = claude_code(("user", "Fix the rounding, run `pytest tests/test_totals.py`, commit."),
+                      ("Bash", "pytest tests/test_totals.py -q", "4 passed"),
+                      ("say", "All 4 pass. Committing."), ("Bash", "git commit -qam 'fix'", ""),
+                      ("TodoWrite", [("Reproduce the one-cent drift", "completed")]),
+                      ("say", "The full test file is clean; that settles the drift."))
+    got = {t.event: {x["item"]: x for x in t.links if x["confidence"] >= chatlink.SHOWN}
+           for t in link_texts(evs, Index(items))}
+    assert tid in got["e1"] and got["e1"][tid]["method"] == "alias"
+    assert tid in got["e3"]
+    assert "todo/cc-1/1" not in got["e6"]
+
+
+def test_a_thing_said_by_its_kind_alone_is_the_latest_of_that_kind():
+    evs = claude_code(("Edit", "src/orders/utils.py"), ("say", "Running the tests again after that."),
+                      ("Bash", "pytest tests/test_totals.py -q", "4 passed"), ("Read", "src/cart/totals.py"),
+                      ("say", "This file rounds twice; the tests never caught it."))
+    import hashlib
+    tid = f"test/cc-1/{hashlib.sha1(b'pytest tests/test_totals.py').hexdigest()[:8]}"
+    items = [dict(i, id=tid) if i["kind"] == "test" else i for i in CC_ITEMS]
+    got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
+           for t in link_texts(evs, Index(items), hide_calls=True)}
+    assert got["e5"] >= {"file/cc-1/src/cart/totals.py", tid}

@@ -33,7 +33,8 @@
       "state": "declined",
       "says": "duplicate of issue/1"
      },
-     "say": "This one is the same double-save problem as Ana's draft report, so I'm declining it as a duplicate."
+     "say": "This one is the same double-save problem as Ana's draft report, so I'm declining it as a duplicate.",
+     "think": "Same symptom as the double-save report I looked at first: the history is overwritten on the second save. Keep that one, decline this."
     }
    }
   },
@@ -63,7 +64,8 @@
       "state": "fixed",
       "says": "save appends a version"
      },
-     "say": "Fixing the draft-saving bug now: the second save overwrote the history."
+     "say": "Fixing the draft-saving bug now: the second save overwrote the history.",
+     "think": "The draft history is the only copy; anything that loses it outranks the PDF question."
     }
    }
   },

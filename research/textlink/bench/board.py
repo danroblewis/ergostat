@@ -27,6 +27,8 @@ SETS = [  # (name, files, held out)
     ("live: protocol prompt", ["live-agent3.json", "live-desk2.json"], True),
     ("live: prose prompt (round 2)", ["live-agent4.json", "live-desk3.json"], True),
     ("live: prose prompt (round 4)", ["live-agent5.json"], True),
+    ("live: Claude Code coding (round 9)", ["live-d1.json", "live-d2.json"], False),
+    ("live: Claude Code coding (round 9)", ["live-cc1.json", "live-cc2.json", "live-cc3.json", "live-cc4.json"], True),
 ]
 
 

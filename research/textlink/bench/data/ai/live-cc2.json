@@ -1,0 +1,56 @@
+{
+"spent": 0.00409,
+"model": "haiku",
+"links": {
+"262ec10c55532cb9108526fe056f42f8/messages/0": [
+"file/cc-cc2/notes/cli.py",
+"file/cc-cc2/notes/config.py",
+"file/cc-cc2/tests/test_config.py",
+"file/cc-cc2/tests/test_cli.py"
+],
+"1f4f9ac2870274cc8602a549b16a8a1d/messages/0": [
+"todo/cc-cc2/2",
+"todo/cc-cc2/1"
+],
+"a5a2659085b357260d4e393e21728acd/messages/0": [
+"todo/cc-cc2/2",
+"todo/cc-cc2/4",
+"file/cc-cc2/tests/test_config.py",
+"file/cc-cc2/tests/test_cli.py"
+],
+"37f1896a281083144db2be1dd1fdcc56/messages/0": [
+"test/cc-cc2/4f6fe769",
+"commit/cc-cc2-1",
+"todo/cc-cc2/5",
+"file/cc-cc2/tests/test_config.py",
+"file/cc-cc2/tests/test_cli.py"
+],
+"4ec6349d55561c63a80d41e2bc386e37/messages/0": [
+"todo/cc-cc2/1",
+"todo/cc-cc2/2",
+"commit/cc-cc2-1",
+"file/cc-cc2/notes/config.py",
+"file/cc-cc2/notes/cli.py",
+"file/cc-cc2/tests/test_config.py",
+"file/cc-cc2/tests/test_cli.py",
+"test/cc-cc2/4f6fe769"
+],
+"ec2dd94e755c10544c029a5e3e163065/messages/0": [
+"todo/cc-cc2/1",
+"file/cc-cc2/tests/test_cli.py"
+],
+"91e3a2dd46a978037a614571bf44643d/messages/0": [
+"file/cc-cc2/notes/cli.py",
+"todo/cc-cc2/5"
+],
+"fd41fab04df0c80bba78386255920a83/messages/0": [
+"file/cc-cc2/tests/test_cli.py",
+"commit/cc-cc2-2",
+"file/cc-cc2/notes/cli.py",
+"test/cc-cc2/4f6fe769"
+]
+},
+"done": [
+"cc-live:cc2"
+]
+}

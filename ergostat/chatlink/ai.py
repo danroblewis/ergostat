@@ -14,6 +14,7 @@ import json
 import re
 
 CONFIDENCE = 0.8
+DOUBTED = 0.6         # a word method's link the AI was asked about and did not give: its confidence times this
 MODEL = "haiku"
 TEXTS_A_CALL = 40          # texts asked about in one call
 TEXT_MOST = 700            # characters of a text given

@@ -1,0 +1,28 @@
+{
+"spent": 0.00368,
+"model": "haiku",
+"links": {
+"7a8afdbc973e7bb2287845b889b38884/messages/0": [
+"test/cc-cc3/dd450496"
+],
+"11b499962c2d11fffa78801f2132008d/messages/0": [
+"test/cc-cc3/1ba5fcb1",
+"file/cc-cc3/internal/httpx/middleware.go"
+],
+"5bd05b4c53e7afbca37ca39f1f73aa83/messages/0": [
+"file/cc-cc3/internal/httpx/middleware.go"
+],
+"235d524f2ec5851f756b3c41c288694e/messages/0": [
+"commit/cc-cc3-1",
+"commit/cc-cc3-2",
+"test/cc-cc3/dd450496",
+"test/cc-cc3/1b1f3016",
+"test/cc-cc3/1ba5fcb1",
+"file/cc-cc3/internal/httpx/middleware.go"
+],
+"9eade0d84df936a1eabd09ab8a993834/messages/0": []
+},
+"done": [
+"cc-live:cc3"
+]
+}

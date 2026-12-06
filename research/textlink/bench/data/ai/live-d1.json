@@ -1,0 +1,20 @@
+{
+"spent": 0.00243,
+"model": "haiku",
+"links": {
+"4ef50885d52a51a3e5cdaa665248e3cd/messages/0": [
+"test/cc-d1/4f6fe769"
+],
+"fb72b4cfe33d1dad8a8ec5c14433f0d6/messages/0": [
+"test/cc-d1/4f6fe769",
+"commit/cc-d1-1"
+],
+"adb99c13eac545819a0c25985769dda2/messages/0": [
+"test/cc-d1/4f6fe769",
+"commit/cc-d1-1"
+]
+},
+"done": [
+"cc-live:d1"
+]
+}

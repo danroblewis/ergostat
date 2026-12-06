@@ -1,0 +1,17 @@
+{
+"spent": 0.00286,
+"model": "haiku",
+"links": {
+"cd6c3717d56dc930c4c9664deb7a7f36/messages/0": [
+"todo/cc-cc4/1",
+"test/cc-cc4/6dddc55b",
+"commit/cc-cc4-1"
+],
+"5e25d791090573188481c4f99e21d15e/messages/0": [
+"todo/cc-cc4/1"
+]
+},
+"done": [
+"cc-live:cc4"
+]
+}

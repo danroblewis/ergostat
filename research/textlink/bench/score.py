@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from ergostat.chatlink import Index, link_texts  # noqa: E402
+from ergostat.chatlink import BATCH, Index, link_texts  # noqa: E402
 
 METHODS = ("id", "alias", "protocol", "name", "field", "coref", "cue", "prior", "learned", "ai")
 HERE = Path(__file__).resolve().parent
@@ -41,7 +41,7 @@ def load(paths: list[str]) -> list[dict]:
         got = json.loads(Path(p).read_text())
         for s in got if isinstance(got, list) else [got]:
             lab = HERE / "labels" / (s["name"].split(":", 1)[0] + ".json")
-            if s.get("source") == "live" and lab.exists():
+            if str(s.get("source") or "").startswith("live") and lab.exists():
                 s["labels"] = json.loads(lab.read_text()).get(s["name"], s.get("labels") or {})
             cache = HERE / "data" / AI["dir"] / Path(p).name
             if cache.exists():
@@ -149,6 +149,13 @@ def score_labelled(sessions: list[dict], least: float, skip=(), cases=None) -> d
                     cases.append({"session": s["name"], "text": t.text[:300], "role": t.role,
                                   "gold": sorted(gold), "doubt": sorted(doubt),
                                   "got": [(x["item"], x["method"], x["confidence"]) for x in t.links]})
+            if t.role == "user" and not lab.get("owner") and not BATCH.match(t.text):   # (a person's own message)
+                tallies.setdefault(f"{s['source']}/owner", Tally()).add(pred, gold, doubt)
+                on = {g for g in gold | pred if said_by_id(t.text, g)}
+                tallies.setdefault(f"{s['source']}/hard:owner-unnamed", Tally()).add(pred - on, gold - on, doubt)
+                if cases is not None and (pred - doubt) != (gold - doubt):
+                    cases.append({"session": s["name"], "text": t.text[:300], "role": "owner", "gold": sorted(gold),
+                                  "got": sorted(pred)})
             sp = owner_span(t, lab) if t.role == "user" else None
             if sp:
                 o = lab["owner"]
