@@ -113,10 +113,10 @@ export function useOf(l: Link, x: TermInput): { s: number; parts: { gesture: num
     ops: gc.ops };
 }
 
-/** The questions a panel's answer serves: those it answers on this layout. */
-function questionsOfPanel(x: TermInput): Map<string, string[]> {
+/** The questions a panel's answer serves: those it answers on this layout (or, `any`, could answer: placed or not). */
+function questionsOfPanel(x: TermInput, any = false): Map<string, string[]> {
   const m = new Map<string, string[]>();
-  for (const q of x.questions()) for (const p of q.answering) m.set(p, [...(m.get(p) || []), q.id]);
+  for (const q of x.questions()) for (const p of any ? q.panels : q.answering) m.set(p, [...(m.get(p) || []), q.id]);
   return m;
 }
 
@@ -176,12 +176,13 @@ export const scroll: Term = {
   },
 };
 
-/** Finding one value's rows among n by eye, in actions: a practised reader's directed search (Hick-Hyman) and a
- *  novice's serial search ((n + 1) / 2 items, a fixation each), mixed by expertise (Cockburn, Gutwin & Greenberg
- *  2007's interpolation; 0.5 until the familiarity trace exists: flagged). */
+/** Finding one value's rows among n by eye, in actions: a practised reader's directed search (Hick-Hyman, then a
+ *  look at it) and a novice's serial search ((n + 1) / 2 items, a fixation each), mixed by expertise (Cockburn, Gutwin
+ *  & Greenberg 2007's interpolation; 0.5 until the familiarity trace exists: flagged). A practised reader never does
+ *  worse than searching (SUPPLE's rule: the cheaper of the methods). */
 export function searchAmong(n: number, expertise = 0.5): number {
   if (n <= 1) return 0;
-  const novice = ((n + 1) / 2) * MOTOR.fixS, expert = hick(n) + MOTOR.fixS;
+  const novice = ((n + 1) / 2) * MOTOR.fixS, expert = Math.min(novice, hick(n) + MOTOR.fixS);
   return act((1 - expertise) * novice + expertise * expert);
 }
 
@@ -197,8 +198,11 @@ export const forage: Term = {
   },
   replaces: ["adequacy"],
   eval(x) {
-    const qs = questionsOfPanel(x);
-    const shown = x.ctx.all.filter((p) => x.d.placed[p.id] && !p.silent && !p.empty && !p.head);
+    // (over what the page would show, placed or folded: folding a panel never makes finding a value in it cheaper;
+    // the page's given panels and the candidates it put in)
+    const qs = questionsOfPanel(x, true);
+    const folded = new Set(x.d.folded);
+    const shown = x.ctx.all.filter((p) => !p.silent && !p.empty && !p.head && (x.d.placed[p.id] || folded.has(p.id) || p.origin === "given"));
     const byQuestion: Record<string, number> = {};
     const panels: string[] = [], why: string[] = [];
     const dims = [...new Set(shown.flatMap((p) => p.splits.map((s) => s.dim)))].sort();
@@ -210,10 +214,10 @@ export const forage: Term = {
       if (!open.length) continue;
       let a = 0;
       for (const p of open) {
-        const n = p.splits.find((s) => s.dim === dim)!.distinct;
+        const n = Math.max(...p.splits.filter((s) => s.dim === dim).map((s) => s.distinct));
         const c = searchAmong(n);
         a += c;
-        for (const q of qs.get(p.id) || []) byQuestion[q] = (byQuestion[q] ?? 0) + c;
+        for (const q of qs.get(p.id) || [`panel:${p.id}`]) byQuestion[q] = (byQuestion[q] ?? 0) + c;
         panels.push(p.id);
       }
       why.push(`${dim}: ${open.length} panel${open.length === 1 ? "" : "s"} split on it, narrowed by nothing (${a.toFixed(1)} actions to find one value in each)`);

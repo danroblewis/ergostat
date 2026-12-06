@@ -5,7 +5,8 @@ docs/solver/proposals/m6-motor.md), run in node on the solver tests' synthetic p
 - m6.targets: no violation on the wide page; the narrow band's 44 px floor finds a 28 px row target;
 - m6.reach and m6.scroll: a reader moved off its writer's screen costs a scroll there and back (m6.scroll), not
   more pointing or choosing (m6.reach); a drag costs more than a click at the same place;
-- m6.forage: a filter's link lowers it (the diet rule's other side); with no link the panels that split are counted;
+- m6.forage: a filter's link lowers it (the diet rule's other side); with no link the panels that split are counted,
+  and folding them does not lower it (a solver must not hide panels to avoid it);
 - all four are computed and explained, never voting, in either scoring (proposed, or component-validated: never
   admitted but by the owner);
 - each costs under the page-level budget (ARCHITECTURE §4.6: 200 µs), measured on a warm input."""
@@ -56,6 +57,10 @@ for (const c of cases) {
     r.unlinkedReach = ev(reach, { ...w, links: [] });
     r.unlinkedScroll = ev(scroll, { ...w, links: [] });
   }
+  // (folding the panels that split: never cheaper to find a value in them)
+  const splitting = facts.filter((f) => f.splits.length && w.placed[f.id] && !(w.links[0] && w.links[0].writer === f.id)).map((f) => f.id);
+  const placedLess = Object.fromEntries(Object.entries(w.placed).filter(([k]) => !splitting.includes(k)));
+  r.foldedForage = ev(forage, { ...w, links: [], placed: placedLess, order: w.order.filter((i) => !splitting.includes(i)), folded: [...w.folded, ...splitting] });
   const ex = explain(w, ctx, "currency");
   r.explain = ex.rows.filter((x) => x.id.startsWith("m6.")).map((x) => ({ id: x.id, votes: x.votes, status: x.status, error: x.error || null }));
   const x = inputOf(w, ctx); x.geometry(); x.questions();
@@ -133,6 +138,8 @@ def test_a_filter_lowers_what_finding_a_value_costs(got):
     for c in got["cases"]:
         if c["links"]:
             assert c["unlinked"]["sum"] > c["forage"]["sum"]
+            # (folding the panels that split is no way out: the search is still owed)
+            assert c["foldedForage"]["sum"] >= c["unlinked"]["sum"] - 1e-9
 
 
 def test_each_term_is_within_the_page_level_budget(got):
