@@ -1,6 +1,6 @@
 # Proposal: M7, comfort: visual complexity (one term)
 
-Status: `m7.complexity` **proposed (gate run: the human link passes, the estimator does not; see Evidence)**. Computed and explained on every solved page, weight zero, never voting until
+Status: `m7.complexity` **proposed (gate run 2026-12-06: the human link passes, the layout estimator does not; see Evidence)**. Computed and explained on every solved page, weight zero, never voting until
 the owner decides (invariant 14). Module M7 of the reader model (the layout research's ARCHITECTURE §4.3 M7,
 comfort.md §1–§2, §9). Code: `ergostat/web/ui/src/lib/layout/readers/m7-comfort.ts` (the term and the cheap estimator),
 `readers/m7-params.json` (its fitted profile, from our own renders: shippable), `ergostat/layout/comfort.py` (the
@@ -37,7 +37,7 @@ mass). They are in the term's sentence and do not change its value: nothing lice
 published model links complexity to *understanding* (comfort.md §12.3); M7 keeps the page from getting in the way.
 
 **c\*, declared:** the 75th percentile of the measured first-screen edge density of ergostat's own rendered pages
-(41.0‰): the busiest quarter of what ergostat draws today costs, the rest does not. To be replaced by a fit to
+(53.6‰): the busiest quarter of what ergostat draws today costs, the rest does not. To be replaced by a fit to
 the owner's one-time flash ratings (30–50 pages, about 10 minutes; ARCHITECTURE §M7, §10.8).
 
 ## Why the existing terms cannot express it
@@ -70,19 +70,19 @@ SAVOIAS (Spearman −0.03, 0.22, −0.17): its images are infographics, adverts 
 one leaf in a dense picture. Refitted, the five counts reach 0.52/0.66/0.32; with edge density and five more raster
 features 0.74/0.76/0.60 (the ceiling column). That is why the term counts edges and only says the structural counts.
 
-**2. The layout predicts the drawn page's edges** (ergostat's own renders: a copy of chirp, AI off, 32
-pages × widths × themes, each with its solver dump, its panels' DOM boxes and its screenshot; 5 folds held out by
+**2. The layout predicts the drawn page's edges** (ergostat's own renders: a copy of chirp, AI off, 74
+page renders (pages × widths × themes), each with its solver dump, its panels' DOM boxes and its screenshot; 5 folds held out by
 page). The profile is fitted on panels whose solver box matches the drawn one; it is scored at the page level, as the
 term runs:
 
 | first screen, held out by page | profile (the term) | one density per panel (baseline) |
 |---|---|---|
-| Spearman with the measured density | 0.70 | 0.66 |
-| Pearson | 0.54 | 0.54 |
-| mean absolute error (‰; measured mean 34.0‰) | 18.0 | 14.6 |
-| 1 − relative error (the gate's metric) | 0.399 | 0.340 |
+| Spearman with the measured density | 0.67 | 0.66 |
+| Pearson | 0.69 | 0.58 |
+| mean absolute error (‰; measured mean 38.3‰) | 17.7 | 17.3 |
+| 1 − relative error (the gate's metric) | 0.307 | 0.213 |
 
-Panel level (held out): Spearman 0.66 against 0.69; median relative error 0.50 against 0.59. **The estimator does not beat the baseline by two standard errors: the gate fails, and the term stays proposed.** The main cause measured here is the geometry the term reads, not the profile: of 85 drawn panels, only 27% have a solver box within 1.5× of the drawn box's area (median factor 2.5×): the skeleton's heights for estimated kinds, folded rows drawn open, a grid row's stretch.
+Panel level (held out): Spearman 0.78 against 0.73; median relative error 0.35 against 0.42. **The estimator does not beat the baseline by two standard errors: the gate fails, and the term stays proposed.** The main cause measured here is the geometry the term reads, not the profile: of 177 drawn panels, only 28% have a solver box within 1.5× of the drawn box's area (median factor 2.5×): the skeleton's heights for estimated kinds, folded rows drawn open, a grid row's stretch.
 
 ## What it would make worse
 
