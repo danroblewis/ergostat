@@ -712,8 +712,11 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   // the chosen candidate drawn: its order (rows as groups, each with its own), each panel its span, form and height,
   // a range writer's strip its height, each link its writer's gesture and its readers' narrowing step
   const vars: Variables = { ...base.variables };
-  // (a name a question's gesture sets, the page has not declared: declared here, chosen by nothing until it is set)
-  for (const d of allCands) for (const n of Object.keys((d as { solverSets?: Record<string, string> }).solverSets || {}))
+  // (a name a question's gesture sets, or a question reads, the page has not declared: declared here, chosen by
+  // nothing until it is set; a reader drawn while its writer is the YAML's own panel, or folded, reads it unset, never
+  // "$state has no value here")
+  for (const d of allCands) for (const n of [...Object.keys((d as { solverSets?: Record<string, string> }).solverSets || {}),
+    ...((d as { solverReads?: string[] }).solverReads || [])])
     if (!vars[n]) vars[n] = { values: "none", default: "none", title: n } as never;
   const extra = new Map<string, Partial<PanelDef>>();
   for (const l of shown.links) {
