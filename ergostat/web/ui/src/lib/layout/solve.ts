@@ -591,6 +591,14 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       // saying why, as "every goal here is met: nothing to focus on")
       if (!cands.length) cands = page.panels.filter((x) => x.origin === "candidate" && !x.silent)
         .sort((a, b) => b.importance - a.importance || a.yaml - b.yaml).slice(0, 1);
+      // (the base query's head is the page's head: on it from the first, never weighed as an addition (alone it
+      // would be a page that says nothing, which the hard rule refuses)
+      const candHeads = cands.filter((x) => x.head);
+      if (candHeads.length) {
+        setPresence({ ...presence, added: new Set([...presence.added, ...candHeads.map((x) => x.id)]) });
+        log.push(`anytime: first, the head ${candHeads.map((x) => x.id).join(", ")}`);
+        cands = cands.filter((x) => !x.head);
+      }
       for (const [k, p] of cands.entries()) {
         if (presence.added.has(p.id)) continue;
         // (a lesser panel never stands in for a better one of the same question already on the page or folded)
@@ -605,7 +613,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
           yield got;
           if (got && (!pick || better(got, pick.got))) pick = { said, pr, got };
         }
-        const none = !shown.panels.some((x) => x.origin === "candidate" && x.id !== p.id) && k === 0;
+        const none = !shown.panels.some((x) => x.origin === "candidate" && !x.head && x.id !== p.id) && k === 0;
         // (a panel is added only for what it answers or narrows: coverage or filter adequacy must fall, never for a
         // side effect of laying the page out again, as in the later moves)
         const answers = !!pick && !!cur && ((pick.got.values.coverage ?? 0) < (cur.values.coverage ?? 0) - 1e-9
