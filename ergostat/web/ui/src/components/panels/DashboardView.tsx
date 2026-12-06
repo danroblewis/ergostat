@@ -341,13 +341,21 @@ const serves = (purposes: string[] | undefined, purpose?: string) => !purpose ||
 /** The candidates the page's query offers: each section of its plan, drawn as the slice view draws that section
  *  (lib/designs/slice-view.json), its query the engine's; when the base query ends in rows, the base query itself as a
  *  table, then its slice's sections. Each says the question it answers (`solverView`), which the coverage term reads. */
-function candidatesOf(first: Map<string, Result>, base: string | undefined, words: Record<string, unknown>, purpose?: string): PanelDef[] {
+/** What a query asks, for telling two panels of one question apart: its steps after its first (the slice it starts from,
+ *  however written), without the steps that only choose columns, order or cut (show, sort, first, say). */
+export const askedOf = (t: string) => splitPipes(t.replace(/\s+/g, " ").trim()).slice(1).map((x) => x.trim())
+  .filter((x) => x && !/^(show|sort|first|say)\b/.test(x)).join(" | ");
+
+function candidatesOf(first: Map<string, Result>, base: string | undefined, words: Record<string, unknown>, purpose?: string, given: PanelDef[] = []): PanelDef[] {
   const out: PanelDef[] = [];
   const whole = planOf(first.get("solver-plan"));
+  // (a question the page's own panels already ask is not offered again)
+  const asked = new Set(given.filter((d) => !isRow(d)).flatMap((d) => (Array.isArray(d.query) ? d.query : [d.query])
+    .map((q) => askedOf(modelText(q as PanelDef["query"]) || "")).filter(Boolean)));
   // (the questions of the base query's kind first: candidates.py, each its own question; a perspective's rows have
   // only these, never its slice's sections)
   for (const c of whole?.candidates || []) {
-    if (!serves(c.purpose, purpose)) continue;
+    if (!serves(c.purpose, purpose) || asked.has(askedOf(c.query))) continue;
     out.push({ panel: c.panel, id: `q-${c.id}`, title: c.says, size: "full", solverView: `${whole?.kind || "q"}:${c.id}`,
       ...(c.fit ? { fit: true } : {}), ...(c.quiet ? { quiet: true } : {}), ...(c.draw && Object.keys(c.draw).length ? { draw: c.draw } : {}),
       ...(c.on ? { on: c.on } : {}), ...(c.sets ? { solverSets: c.sets } : {}), ...(c.reads ? { solverReads: c.reads } : {}),
@@ -390,7 +398,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v3.1";
+const LAYOUT_VERSION = "solver-v3.2";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -488,7 +496,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const { model: _m, bare: _b, id: _i, ...rest } = q;
     return rest;
   }, [base]);
-  const cands = useMemo(() => (first ? candidatesOf(first, baseQuery, words, purpose) : []), [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cands = useMemo(() => (first ? candidatesOf(first, baseQuery, words, purpose, base.panels) : []), [first]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (first && !cands.length) setAnswers(first); }, [first, cands.length]);
   const box = useRef<HTMLDivElement | null>(null);
   const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
