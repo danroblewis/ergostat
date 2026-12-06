@@ -137,10 +137,12 @@ def test_the_dashboard_editor_page_is_gone(browser, site):
 
 def _only_panels(pg) -> list[str]:
     """What the page draws outside its panels: nothing but its editing bar (and its heading)."""
-    return pg.evaluate("""() => [...document.querySelector('#main .page').children]
-        .flatMap((x) => x.matches('.dash-arrange') ? [...x.children] : [x])   // the panels' arranging area (edit mode)
+    # (the panels' arranging area, and the solved page's box around it: every page is laid out by the solver)
+    return pg.evaluate("""() => { const open = (x) => x.matches('.dash-arrange') || x.querySelector(':scope > .dash-arrange')
+          ? [...x.children].flatMap(open) : [x];
+        return [...document.querySelector('#main .page').children].flatMap(open)
         .filter((x) => !x.matches('.page-edit, .panel-grid, h1, .page-head, header, .dash-drop'))
-        .map((x) => x.className || x.tagName)""")
+        .map((x) => x.className || x.tagName); }""")
 
 
 def test_the_diagrams_page_is_a_dashboard_of_panels_editable_in_place(browser, site):
@@ -943,7 +945,13 @@ def test_saved_queries_are_in_the_nav_bar_as_dashboards_and_a_proposal_is_accept
 def test_each_perspective_draws_its_dashboard(browser, site, page, panel):
     """The perspectives (docs/stories/16 to 19): each a default dashboard of model-query panels, in the nav bar."""
     pg = opened(browser, site + "/" + page)
-    pg.locator(f"article.panel[aria-label='{panel}']").wait_for(timeout=WAIT)
+    pg.locator(".dash-solved").first.wait_for(timeout=WAIT)
+    # (laid out by the solver: its main panel drawn, unless its answer has nothing to draw here, which the solver
+    # never puts on a page (a hard rule of the solver): then it is the YAML's, asked, and empty)
+    empty = pg.evaluate("""(t) => (window.__ergostatLayout?.given || []).some((g) => g.def.title === t && g.answer
+        && !g.answer.error && Array.isArray(g.answer.rows) && !g.answer.rows.length)""", panel)
+    if not empty:
+        pg.locator(f"article.panel[aria-label='{panel}']").wait_for(timeout=WAIT)
     assert pg.locator("#nav [data-nav-section='views'] a.on").inner_text() in ("Since", "Progress", "Forecast", "Focus")
     if page == "since":                                  # since: last look, a list of its own
         assert pg.locator("select").filter(has_text="last look").count() >= 1
@@ -958,7 +966,7 @@ def test_a_page_resized_through_widths_draws_with_no_page_error(browser, site, p
     a resize read a panel's note for a panel the new layout no longer had). Through desktop, tablet and phone widths
     and back, in light and dark, the page draws with no page error."""
     pg = browser.new_page(viewport={"width": 1400, "height": 900})
-    pg.add_init_script("localStorage.setItem('ergostat.layout', 'solve'); localStorage.setItem('ergostat.explain', 'on')")
+    pg.add_init_script("localStorage.setItem('ergostat.explain', 'on')")
     pg.errs = []
     pg.on("pageerror", lambda e: pg.errs.append(f"page error: {e}"))
     pg.emulate_media(color_scheme=scheme)
@@ -968,5 +976,20 @@ def test_a_page_resized_through_widths_draws_with_no_page_error(browser, site, p
     for w in (1280, 1024, 768, 600, 390, 320, 900, 1400):
         pg.set_viewport_size({"width": w, "height": 900})
         pg.wait_for_timeout(300)
+    assert settled(pg) == []
+    pg.close()
+
+
+@pytest.mark.parametrize("path", ["/overview", "/diagrams", "/since", "/progress", "/forecast", "/focus", "/inbox", "/goals",
+                                  "/agents", "/ticket", "/ticket/1", "/goals/inbox-short", "/agents/worker",
+                                  "/query?source=events", "/query?q=all"])
+def test_every_page_is_laid_out_by_the_solver(browser, site, path):
+    """No page is laid out by hand (the owner, 2026-12-06: "i think we should just always use the solver"): each route
+    draws its panels through the page solver (a dashboard's `.dash-solved`, the Query page's slice view solved too), and
+    no grid of the YAML's own is drawn outside editing."""
+    pg = opened(browser, site + path)
+    pg.locator(".dash-solved").first.wait_for(timeout=WAIT)
+    assert pg.locator("article.panel").count() >= 1
+    assert pg.locator(".dash-arrange:not(.dash-solved):not([data-solving])").count() == 0
     assert settled(pg) == []
     pg.close()

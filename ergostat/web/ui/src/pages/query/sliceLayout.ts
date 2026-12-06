@@ -2,8 +2,8 @@ import { SPAN, WIDTHS, type Width } from "../../lib/arrange";
 
 /* Where a bare slice's sections go on the Query page (docs/stories/11-the-whole-slice-on-the-query-page.md, *Laid out
    on the dashboard grid*): the dashboard's grid of twelve columns (styles/panels.css; a section spans s 4, m 6, l 8,
-   full 12, as a panel does), its first arrangement guessed from what each section draws, then the viewer's own, moved
-   and resized there and remembered in their browser by the query's shape.
+   full 12, as a panel does), its first arrangement guessed from what each section draws: what the Query page keeps
+   until the page solver has laid the sections out (SliceView.tsx; every page is solved, the owner, 2026-12-06).
 
    The first arrangement, deterministic, in 12.2's order (the diagrams first), never reordered:
      1. a section that is absent, or answered with nothing to draw, is left out;
@@ -24,7 +24,6 @@ export type Cell = { size: Width; tall?: boolean; fit?: boolean };
  *  events) once its answer is here. */
 export type Measure = { form: "diagram" | "table" | "series" | "log" | "stat"; n?: number };
 /** The viewer's arrangement: the sections' order (by key) and each one's place. */
-export type Arrangement = { order: string[]; cells: Record<string, Cell> };
 
 const SMALL_DIAGRAM = 8;
 const FEW_ROWS = 3;
@@ -69,49 +68,8 @@ export function laidOut(keys: string[], measures: Record<string, Measure>): Reco
   return out;
 }
 
-/** The arrangement drawn: the viewer's where they have one (its order first, any section it does not know after it,
- *  at its first place), else the first. */
-export function arranged(keys: string[], measures: Record<string, Measure>, own: Arrangement | null): { order: string[]; cells: Record<string, Cell> } {
-  if (!own) return { order: keys, cells: laidOut(keys, measures) };
-  const order = [...own.order.filter((k) => keys.includes(k)), ...keys.filter((k) => !own.order.includes(k))];
-  const first = laidOut(order, measures);
-  return { order, cells: Object.fromEntries(order.map((k) => [k, own.cells[k] || first[k]])) };
-}
-
-/** A query's shape, which an arrangement is remembered by: its start and each step's first word, its values left out
- *  (`all | goal router-budget` and `all | goal another` are one shape); an `as (…)` whole, as its members are shapes. */
-export function shapeOf(text: string): string {
-  const plain = text.replace(/'[^']*'|"[^"]*"/g, "''").replace(/#[^\n]*/g, "");
-  return plain.split("|").map((s, i) => {
-    const t = s.trim().replace(/\s+/g, " ");
-    if (i > 0 && /^as\b/.test(t)) return t;
-    return t.split(" ")[0];
-  }).join(" | ");
-}
-
-const STORE = "ergostat.slice-layout";
-
-function readAll(): Record<string, Arrangement> {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORE) || "{}");
-    return v && typeof v === "object" ? v : {};
-  } catch {
-    return {};
-  }
-}
-
-/** The viewer's arrangement of a query's shape (none: the first is drawn). */
-export function readArrangement(shape: string): Arrangement | null {
-  const a = readAll()[shape];
-  return a && Array.isArray(a.order) && a.cells && typeof a.cells === "object" ? a : null;
-}
-
-/** Remembered in this browser (null: forgotten, the first drawn again). A convenience: a private window keeps it for
- *  the page alone. */
-export function writeArrangement(shape: string, a: Arrangement | null) {
-  try {
-    const all = readAll();
-    if (a) all[shape] = a; else delete all[shape];
-    localStorage.setItem(STORE, JSON.stringify(all));
-  } catch { /* (storage refused: the arrangement is this page's alone) */ }
+/** The first arrangement: the sections in order, each at its first place (the solver's guess-free fallback until it
+ *  has laid them out). */
+export function arranged(keys: string[], measures: Record<string, Measure>): { order: string[]; cells: Record<string, Cell> } {
+  return { order: keys, cells: laidOut(keys, measures) };
 }

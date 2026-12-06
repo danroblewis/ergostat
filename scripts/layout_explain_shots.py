@@ -4,8 +4,8 @@ out so"): its margin notes, and with --drawer the page-level explanation, in lig
     uv run --with playwright==1.63.0 python scripts/layout_explain_shots.py URL OUT_PREFIX [--width 1280] [--drawer] [--plain]
 
 writes OUT_PREFIX-light.png, OUT_PREFIX-dark.png and OUT_PREFIX-trace.json, and prints the console's explain output.
-The page is laid out by the solver and explained: the page's environment variables (ergostat/web/ui/src/lib/env.ts)
-`ergostat.layout` = solve and `ergostat.explain` = on or drawer, set in the browser before it loads.
+Every page is laid out by the solver; it is explained by the page's environment variable (ergostat/web/ui/src/lib/env.ts)
+`ergostat.explain` = on or drawer, set in the browser before it loads.
 
 For the blind A/B pairs of the judging work: take the pair's shots with --plain (no explain) for the pick, and the
 explained shots only AFTER the pick is recorded, never before: the notes say which layout the solver prefers and why,
@@ -37,7 +37,7 @@ def main() -> None:
         b = p.chromium.launch()
         for scheme in ("light", "dark"):
             ctx = b.new_context(viewport={"width": a.width, "height": 900}, color_scheme=scheme)
-            ctx.add_init_script("try { localStorage.setItem('ergostat.layout', 'solve'); " + explain + " } catch (e) {}")
+            ctx.add_init_script("try { " + explain + " } catch (e) {}")
             pg = ctx.new_page()
             logs: list[str] = []
             pg.on("console", lambda m: logs.append(m.text))

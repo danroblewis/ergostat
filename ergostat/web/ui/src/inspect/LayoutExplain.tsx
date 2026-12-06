@@ -118,8 +118,8 @@ function Drawer({ trace: t, close }: { trace: SolveTrace; close: () => void }) {
             <td>{c.decision}: {c.because}</td></tr>))}</tbody></table></>}
       {t.runnersUp.length > 0 && <><h2>The runner-ups</h2>
         <ul>{t.runnersUp.map((r) => <li key={r.rank}>#{r.rank}, {n(r.diff.delta)} worse: {r.differs.join("; ")} ({terms(r.diff) || "no one term"})</li>)}</ul></>}
-      {t.hand && <><h2>As the YAML lays it out</h2>
-        <p>The hand layout (the layout switch's other side) scores {t.hand.total.toFixed(2)}, {n(t.hand.diff.delta)} against this one: {terms(t.hand.diff, 4) || "the same"}.</p></>}
+      {t.hand && <><h2>As the YAML prefers it</h2>
+        <p>The page as its YAML writes it (its rows, sizes and order: preferences the solver weighs) scores {t.hand.total.toFixed(2)}, {n(t.hand.diff.delta)} against this one: {terms(t.hand.diff, 4) || "the same"}.</p></>}
       <h2>Questions</h2>
       <ul>{t.questions.map((q) => <li key={q.id}>{q.words || q.id} (weight {q.weight}): {q.answering.length ? `answered by ${q.answering.join(", ")}` : q.folded.length ? "only in the folded row" : "not on the page"}</li>)}</ul>
     </aside>

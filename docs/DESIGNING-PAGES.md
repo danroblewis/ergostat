@@ -1003,6 +1003,19 @@ $state` filters nothing (section 5).
    Run it under the watchdog: `uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m
    pytest -q tests/test_react_page_designs_v3.py`.
 
+### Every page is laid out by the solver
+
+Every page that shows panels is laid out by the page solver (`ergostat/web/ui/src/lib/layout`): the dashboards, the
+Overview, Goals, Agents, Inbox and perspectives, /diagrams (its one diagram is solved too, trivially), the item, goal,
+agent and projection pages, a saved query's page, a part's detail in the side panel, and the Query page's answer and
+slice view. There is no switch and no page key for it (the owner, 2026-12-06: "i think we should just always use the
+solver, we dont need a config anymore, not just dashboards or whatever"). A page's YAML (or a design's JSON) still
+writes its panels, rows, sizes and order: those are preferences the solver weighs (invariant 14), never a layout it
+must keep. While a dashboard is being edited in place, the page is the YAML itself, so its preferences can be arranged
+by hand; Save keeps them, and the page drawn after is solved from them. A panel the YAML gives that is not on the
+solved page is either folded (under "More on this page", one click away) or left out with a reason, which the explain
+view says (below).
+
 ### The page's environment variables
 
 Switches kept in the browser's localStorage and read like environment variables (the owner, 2026-12-06), all listed
@@ -1011,7 +1024,6 @@ the browser's console, e.g. `localStorage["ergostat.explain"] = "on"`, and reloa
 
 | variable | values | what it does |
 |---|---|---|
-| `ergostat.layout` | `solve`, `hand` | how a page with panels is laid out: by the page solver, or as its YAML writes it (unset: the page's own `layout:`) |
 | `ergostat.explain` | `on`, `drawer`, `notes` | the solver's explain view on every page it lays out: the overlay, the overlay with the detailed tables open, or only margin notes (unset: off); below |
 | `ergostat.layout-bare` | `1` | the experiment's base query alone: no panel the YAML gives, only what the solver takes from the query |
 | `ergostat.solver.scoring` | `currency`, `validated` | the solver's scoring mode, for experiments and the judging page (unset: weighted) |
@@ -1059,7 +1071,7 @@ What it shows (`ergostat.explain` = `on`):
   `drawer`):
   the score by term with what each counted, every panel's worth and the terms that placed it, the panels not on the
   page and why (nothing to draw, folded, not added: with what having it would cost), the runner-up layouts and how
-  they differ, the page as its YAML lays it out (the layout switch's `hand` side, scored by the same terms), and the
+  they differ, the page as its YAML prefers it (its rows, sizes and order as written, scored by the same terms), and the
   page's questions with what answers them.
 - **Screenshots**: `scripts/layout_explain_shots.py URL OUT --drawer` (light and dark, and the trace). The judging
   work (`scripts/page_judge`): `gen.py --explain` shoots each solved variant a second time with the notes on, and the

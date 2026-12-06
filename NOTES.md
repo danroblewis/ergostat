@@ -54,6 +54,11 @@ result and into providing the right kind of data to a constraint solver to get a
   uses algorithms to find suitable answers." The accepted rules are listed in `docs/SOLVER-RULES.md`; a new or changed
   one is a proposal (`docs/solver/proposals/`), reviewed by someone else, decided by the owner, and ships off by
   default until then. Facts are added freely; rules are not.
+- **Every page is solved** (2026-12-06, the owner): "i think we should just always use the solver, we dont need a
+  config anymore, not just dashboards or whatever." Every page that shows panels is laid out by the page solver: no
+  hand/solve switch (the `ergostat.layout` variable is gone), no `layout: solve` page key (read as nothing and said
+  once). A page's rows, sizes and order in its YAML are preferences the solver weighs; only while a dashboard is being
+  edited is the page drawn as its YAML writes it, so the preferences can be arranged.
 
 ## Work
 

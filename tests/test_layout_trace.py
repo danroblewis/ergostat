@@ -106,10 +106,11 @@ def test_the_score_by_term_sums_to_the_total(got):
         assert t["unit"] == "demerits" and t["search"]["traceMs"] >= 0
 
 
-def test_the_layout_and_explain_switches_are_read_only_through_the_pages_environment_variables():
-    # (lib/env.ts: one place for the page's switches kept in localStorage; DESIGNING-PAGES.md lists them)
+def test_the_explain_switch_is_read_only_through_the_pages_environment_variables():
+    # (lib/env.ts: one place for the page's switches kept in localStorage; DESIGNING-PAGES.md lists them. There is no
+    # layout switch: every page is laid out by the solver, tests/test_every_page_solved.py)
     src = UI / "src"
-    for key in ('"ergostat.layout"', '"ergostat.explain"', "'ergostat.layout'", "'ergostat.explain'"):
+    for key in ('"ergostat.explain"', "'ergostat.explain'"):
         users = [p for p in src.rglob("*.ts*") if key in p.read_text() and p.name != "env.ts"]
         assert not users, (key, users)
     env = (src / "lib" / "env.ts").read_text()

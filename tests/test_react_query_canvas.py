@@ -22,6 +22,7 @@ import yaml
 from ergostat import model as mdl
 from ergostat import web
 from ergostat.store import Project
+from tests.test_react_query_slice_layout import unfolded, word
 from tests.test_react_pages import EXAMPLE, WAIT, browser, opened, project_with_items, settled  # noqa: F401
 
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(not web.server.STATIC.joinpath("app", "index.html").is_file(),
@@ -214,10 +215,12 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     pg.wait_for_function("() => /all \\d+ ms/.test(document.querySelector(\"[data-testid='slice-times']\")?.innerText || '')",
                          timeout=WAIT)
     # (a panel a section that has something to draw, in the slice view's order and at its places)
-    drawn = pg.locator(".slice-section:not([hidden])").evaluate_all("ss => ss.map(s => [s.dataset.section, s.dataset.size])")
-    secs = [s for s in secs if s["section"] in {d for d, _ in drawn}]
+    # (the solver's order: the grid's sections, then those it folded under "More in this slice")
+    drawn = pg.locator(".slice-grid > .slice-section:not([hidden])").evaluate_all(
+        "ss => ss.map(s => [s.dataset.section, s.dataset.size])")
+    secs = [next(s for s in secs if s["section"] == d) for d, _ in drawn]
     whole = pg.get_by_test_id("keep-slice")
-    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each, as arranged").wait_for(timeout=WAIT)
+    whole.get_by_text(f"The whole slice: {len(secs)} sections, a panel each, as laid out").wait_for(timeout=WAIT)
     assert pg.get_by_test_id("keep-line").count() == 0                    # a panel draws one rendering (D6): no keep line
     x, y = beside(pg, "Gamma", after=False)
     drag(pg, whole.get_by_label("Drag the whole slice onto the dashboard"), x, y)
@@ -228,7 +231,8 @@ def test_a_bare_slice_is_dragged_on_whole_a_panel_a_section(browser, desk):
     got = saved_desk(p)
     asked = [s["query"].replace("\n| ", " | ") for s in secs]
     assert [g["query"]["model"] for g in got[2:2 + len(secs)]] == asked
-    assert [g["size"].split("-")[0] for g in got[2:2 + len(secs)]] == [z for _, z in drawn]   # (size-tall: taller)
+    # (each at its drawn span in the YAML's width words; size-tall: taller)
+    assert [g["size"].split("-")[0] for g in got[2:2 + len(secs)]] == [word(z) for _, z in drawn]
     (parts,) = [g for g in got if g.get("name") == "Everything: its parts"]
     assert parts["query"] == {"model": f"{BARE} | as table"} and "panel" not in parts and "kind" not in parts
     pg.close()
@@ -239,7 +243,8 @@ def test_a_sections_handle_drags_that_section_alone(browser, desk):
     p, url = desk
     pg = opened(browser, f"{url}/query?q={quote(BARE)}&canvas=dashboard:desk")
     pg.get_by_test_id("canvas").locator(".panel[aria-label='Gamma']").wait_for(timeout=WAIT)
-    handle = pg.locator(".slice-section[data-section='parts'] [data-testid='section-handle']")
+    unfolded(pg)                                       # (it may be among those folded under "More in this slice")
+    handle = pg.locator(".slice-section:not([hidden])[data-section='parts'] [data-testid='section-handle']")
     handle.wait_for(timeout=WAIT)
     handle.focus()                                     # (the keyboard's way: Enter puts it at the dashboard's end)
     pg.keyboard.press("Enter")

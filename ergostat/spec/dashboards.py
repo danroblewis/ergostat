@@ -19,7 +19,7 @@ ROW_KEYS = {"row", "repeat", "collapsed", "panels"}   # a row of its panels: its
 #                                                  columns), drawn once, or once per row of a query or value of a
 #                                                  variable; folded until opened (collapsed); rows don't nest
 SIZES = ("s", "m", "l", "full", "s-tall", "m-tall", "l-tall", "full-tall")
-DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables", "layout", "base", "purpose"}   # base: its base query (the solver: lib/layout); system: the system it is
+DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables", "base", "purpose"}   # base: its base query (the solver: lib/layout); system: the system it is
 #                                                  the dashboard of, over its file's defaults: (named SYSTEM.NAME)
 # the server's own first parts of a path: nothing of the model's is drawn at them (every other path is the page's)
 RESERVED = ("api", "static")
@@ -1112,7 +1112,13 @@ def check(c, spec, exists) -> None:
         if not isinstance(m, dict):
             c.err(f"{what}: a map of its keys (title, description, window, panels)", w, "not-a-map")
             continue
-        c.keys(m, DASHBOARD_KEYS, what)
+        # (`layout: solve` was the page solver's switch while it was a prototype: every page is laid out by the solver
+        # now (the owner, 2026-12-06), so the key is read as nothing and said once, never an error that stops a model)
+        c.keys(m, DASHBOARD_KEYS | {"layout"}, what)
+        if "layout" in m:
+            c.problems.append(Problem("finding", f"{what}.layout: every page is laid out by the page solver now "
+                                      "(2026-12-06), its rows, sizes and order the preferences it weighs: remove it",
+                                      m.at("layout"), "removed-key", ""))
         nav = _nav(c, m, what)
         page = m.get("page")
         if isinstance(page, str) and page in BUILTIN and page not in PAGES:

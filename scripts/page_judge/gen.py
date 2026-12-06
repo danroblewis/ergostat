@@ -5,8 +5,9 @@ terms' weights from the page's globalThis.__judgeWeights; hook.patch) and captur
 facts, width, fold, the YAML's links); solve that page in node under many weight vectors (the shipped TERMS, only
 their weights changed: the current weights, each term's weight times 4 and divided by 4, and random mixes); keep each
 distinct layout once; load each in the browser under its weights and screenshot it, full page, 1280 wide, light;
-record the term values of the layout as the page drew it. The hand-built page (the YAML's own layout) is one more
-contestant, its term values the critic's.
+record the term values of the layout as the page drew it. Every page is laid out by the solver (the owner, 2026-12-06),
+so there is no hand-built page to shoot: the YAML's own layout is kept as reference numbers only (`yaml` in
+variants.json: its term values, the critic's, as the page's trace computes them), never a contestant.
 
 The judging build, in a scratch worktree (never committed):
 
@@ -124,10 +125,10 @@ def shoot(pg, path: Path) -> int:
     return h
 
 
-def init_js(mode: str, weights: dict | None, explain: bool = False) -> str:
-    # (the page's environment variables, ergostat/web/ui/src/lib/env.ts: the layout mode, and explain on or off)
+def init_js(weights: dict | None, explain: bool = False) -> str:
+    # (the page's environment variables, ergostat/web/ui/src/lib/env.ts: explain on or off)
     ex = "localStorage.setItem('ergostat.explain', 'on');" if explain else "localStorage.removeItem('ergostat.explain');"
-    js = f"try {{ localStorage.setItem('ergostat.layout', '{mode}'); {ex} }} catch (e) {{}}"
+    js = f"try {{ {ex} }} catch (e) {{}}"
     if weights is not None:
         js += f" globalThis.__judgeWeights = {json.dumps(weights)};"
     return js
@@ -140,7 +141,7 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
     url = spec["base"].rstrip("/") + spec["path"]
     query = spec.get("kind") == "query"
     # 1. what the solver is given, from the page as it loads
-    ctx, pg, errs = open_page(browser, url, init_js("solve", {}))
+    ctx, pg, errs = open_page(browser, url, init_js({}))
     settle(pg, True)
     given = pg.evaluate(CAPTURE_JS)
     first = pg.evaluate(LAYOUT_JS)
@@ -168,7 +169,7 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
     seen: set[str] = set()
     for k, (sig, names) in enumerate(spread(by_sig, solved, vecs, base, cap)):
         rep = min(names, key=lambda n: (logdist(vecs[n], base), n))
-        ctx, pg, errs = open_page(browser, url, init_js("solve", vecs[rep]))
+        ctx, pg, errs = open_page(browser, url, init_js(vecs[rep]))
         try:
             settle(pg, True)
             got = pg.evaluate(LAYOUT_JS)
@@ -185,7 +186,7 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
         ctx.close()
         if explain:
             # (the same weights, the explain view on: its margin notes, for after the pick)
-            ctx, pg, _ = open_page(browser, url, init_js("solve", vecs[rep], explain=True))
+            ctx, pg, _ = open_page(browser, url, init_js(vecs[rep], explain=True))
             try:
                 settle(pg, True)
                 pg.wait_for_selector(".xo-box, .explain-note", timeout=120000)
@@ -198,18 +199,11 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
                          "node_values": solved[rep]["values"], "values": got["values"], "said": got["said"], "total": got["total"],
                          "sig": got["sig"], "matches_node": got["sig"] == sig, "height": h, "errors": errs[:3]})
         print(f"  {pid} {vid} ({rep}, {len(names)} vectors) {h}px", flush=True)
-    # 4. the hand-built page, as one contestant (its term values the critic's, on a dashboard; none on the Query page)
-    ctx, pg, errs = open_page(browser, url, init_js("hand", None))
-    try:
-        settle(pg, False)
-        h = shoot(pg, d / "shots" / "hand.png")
-        hv = first.get("hand") if first else None
-        variants.append({"id": "hand", "page": pid, "kind": "hand", "weights": None, "values": hv["values"] if hv else None,
-                         "said": hv["said"] if hv else None, "total": hv["total"] if hv else None, "height": h, "errors": errs[:3]})
-    finally:
-        ctx.close()
+    # 4. the YAML's own layout: its term values only, for reference (no page draws it now: never a contestant)
+    hv = first.get("hand") if first else None
     meta = {"id": pid, "title": spec.get("title", pid), "url": url, "base_weights": base, "variants": variants,
-            "vectors_tried": len(vecs), "distinct_in_node": len(by_sig)}
+            "vectors_tried": len(vecs), "distinct_in_node": len(by_sig),
+            "yaml": {"values": hv["values"], "said": hv["said"], "total": hv["total"]} if hv else None}
     (d / "variants.json").write_text(json.dumps(meta, indent=1))
     return meta
 

@@ -5,9 +5,8 @@
    storage may be blocked, and the page then runs with each switch unset. */
 
 export const ENV = {
-  /** how a page with panels is laid out: "solve" (by the page solver) or "hand" (as its YAML writes it); unset: the
-   *  page's own `layout:` */
-  layout: "ergostat.layout",
+  /* (no layout switch: every page is laid out by the page solver, the owner, 2026-12-06: "i think we should just
+     always use the solver, we dont need a config anymore") */
   /** the solver's explain view (src/inspect): "on" (the overlay over the whole page), "drawer" (and the detailed
    *  tables open), "notes" (only thin margin notes); unset: off */
   explain: "ergostat.explain",

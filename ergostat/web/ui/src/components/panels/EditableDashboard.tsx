@@ -17,7 +17,7 @@ import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
 import { DashboardView, type RowEditing } from "./DashboardView";
 import { PanelEditor } from "./editor/PanelEditor";
 import { filled, flatten, isRow, kindOfQuery, nest } from "./normalize";
-import { layoutMode, SolvedDashboard } from "./DashboardView";
+import { SolvedDashboard } from "./DashboardView";
 import type { DashboardDef, PanelDef } from "./types";
 
 /* Every page that is a dashboard is edited where it is drawn (SPEC §4f, *Editing in place*): Edit, then move, remove,
@@ -115,8 +115,6 @@ export type Editing = {
   variables?: Variables;
   /** its scope: the page's named narrowing steps its panels' queries continue (a prototype) */
   scope?: ScopeSteps;
-  /** how it is laid out: as written (none, `hand`) or by the solver (`solve`, a prototype: lib/layout) */
-  layout?: string;
   /** what the page is: its base query (the solver takes its candidates from it) */
   baseQuery?: Record<string, unknown>;
   /** what the page is for (the solver offers the questions that serve it) */
@@ -765,7 +763,6 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
     begin,
     variables: base?.variables,
     scope: base?.scope,
-    layout: (base as { layout?: string } | null | undefined)?.layout,
     baseQuery: (base as { base?: Record<string, unknown> } | null | undefined)?.base,
     purpose: (base as { purpose?: string } | null | undefined)?.purpose,
     drafting,
@@ -889,11 +886,20 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   // a panel that says which views it shows (`views:`, beside the address's diagram) is drawn for those alone
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
-  // (a prototype: `layout: solve` on the page, or this browser's override for the experiment, lays it out by the solver)
-  if (!ed.editing && layoutMode(ed.layout) === "solve") {
-    return <SolvedDashboard panels={panels} variables={ed.variables} base={ed.baseQuery} purpose={ed.purpose} every={every} refreshKey={refreshKey}
-      tools={tools ? (def) => <>{tools(def)}{ed.tools(def)}</> : undefined}
-      lead={listedVariables(ed.variables).length ? <VariablesRow /> : undefined} />;
+  // every page is laid out by the solver (the owner, 2026-12-06: "i think we should just always use the solver, we dont
+  // need a config anymore"): its YAML's rows, sizes and order are preferences it weighs. While editing, the page is
+  // the YAML itself, its preferences arranged by hand on the grid.
+  const lead = listedVariables(ed.variables).length || ed.scope
+    ? <>{listedVariables(ed.variables).length ? <VariablesRow /> : null}<ScopeLine /></> : undefined;
+  if (!ed.editing) {
+    return (
+      <>
+        <SolvedDashboard key={JSON.stringify(panels.map((d) => [d.id, d.panel ?? d.kind, d.query, d.inRow]))} panels={panels} variables={ed.variables} scope={ed.scope} read={readNames(ed.panels, Object.keys(ed.variables || {}))}
+          base={ed.baseQuery} purpose={ed.purpose} every={every} refreshKey={refreshKey}
+          tools={tools ? (def) => <>{tools(def)}{ed.tools(def)}</> : undefined} lead={lead} />
+        {ed.dialog}
+      </>
+    );
   }
   return (
     <DashboardScope variables={ed.variables} scope={ed.scope} read={readNames(ed.panels, Object.keys(ed.variables || {}))}>
@@ -902,8 +908,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>
         {/* (while editing, its panels are a preview: a send box in one sends nothing) */}
         <Previewing.Provider value={ed.editing}><DashboardView panels={panels} every={every} refreshKey={refreshKey} row={ed.editing ? ed.row : undefined}
-          lead={listedVariables(ed.variables).length || ed.scope ? <>{listedVariables(ed.variables).length ? <VariablesRow /> : null}<ScopeLine /></> : undefined}
-          tools={(def) => (ed.editing || tools ? <>{tools?.(def)}{ed.tools(def)}</> : undefined)} /></Previewing.Provider>
+          lead={lead} tools={(def) => <>{tools?.(def)}{ed.tools(def)}</>} /></Previewing.Provider>
         {ed.arranging}
       </div>
       {ed.dialog}

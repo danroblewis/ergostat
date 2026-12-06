@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppLink, Button, ErrorNote, Loading, Muted, Page } from "../../components";
-import { DashboardView, type PanelDef } from "../../components/panels";
+import { type PanelDef } from "../../components/panels";
+import { SolvedDashboard } from "../../components/panels/DashboardView";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled, kindOfQuery } from "../../components/panels/normalize";
 import { useApi } from "../../hooks/useApi";
@@ -13,7 +14,7 @@ import { isPlan, SliceView } from "./SliceView";
 
 /* A saved query's page (/ergostat.query/SIGNATURE: the object's own page; ergostat/savedqueries.py): a dashboard of its
    answer's panels (one, its kind and options as it was looked at; a proposed layout's several; a bare slice's sections
-   as the Query page arranges them), under a line saying what it is: its name and who named it, how often and how long
+   as the Query page lays them out), laid out by the page solver as every page is (their sizes its preferences), under a line saying what it is: its name and who named it, how often and how long
    it was looked at, and what the owner may do with it: rename, pin to the nav bar or unpin, remove, open in Query.
    (The owner, 2026-12-05: "we treat named + saved queries as dashboards, put them on the navbar".) */
 
@@ -89,7 +90,7 @@ function Saved({ q, system, refresh }: { q: SavedQuery; system: string; refresh:
       {bare && isPlan(plan)
         ? <SliceView plan={plan} text={q.text} bind={{ system }} onRun={(t) => navigate(scopeHref(system, "query", new URLSearchParams({ source: "model", q: t }).toString()))} />
         : bare && !plan ? <Loading />
-        : <DashboardView panels={panels} every={30000} />}
+        : <SolvedDashboard panels={panels} every={30000} />}
     </Page>
   );
 }

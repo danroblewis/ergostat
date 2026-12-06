@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent,
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent,
   type ReactNode } from "react";
 import { Button } from "../../components/ui";
-import { dropAt, nearestTall, nearestWidth, WIDTH_WORDS, WIDTHS } from "../../lib/arrange";
 import { PanelBox } from "../../components/panels/PanelBox";
 import type { PanelDef } from "../../components/panels/types";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
 import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
-import { arranged, readArrangement, shapeOf, writeArrangement, type Arrangement, type Cell, type Measure } from "./sliceLayout";
-import { layoutMode } from "../../components/panels/DashboardView";
+import { arranged, type Cell, type Measure } from "./sliceLayout";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
@@ -36,12 +34,11 @@ const QUERY_BUDGET = 20000;
    the query and runs it, exactly as typing it and pressing ⌘↵ would; typing it, with the box's completion, is the
    main path (the owner, 2026-12-03). So the page never holds a state its text does not say.
 
-   The sections stand on the dashboard's grid (.panel-grid, twelve columns; the owner, 2026-12-04), each at a place
-   sliceLayout.ts guesses from what it draws (its rules are said there). On the Query page (`arrange`) the viewer moves
-   a section by its handle ⠿ and resizes it by its right and bottom edges, as on a dashboard being edited but always,
-   and with nothing to save: the arrangement is remembered in their browser by the query's shape, and Reset layout
-   forgets it. The same handle, while a dashboard is open below (story 12's canvas), puts the section there when it is
-   let go over it. */
+   The sections stand on the dashboard's grid (.panel-grid, twelve columns; the owner, 2026-12-04), laid out by the page
+   solver as every page is (the owner, 2026-12-06: "i think we should just always use the solver"): the plan's sections
+   are its candidates, and it chooses which to draw, their order, spans, forms, heights and the filters between them.
+   On the Query page each section's handle ⠿, while a dashboard is open below (story 12's canvas), puts the section
+   there when it is let go over it (Enter: at its end). */
 
 export type Section = { section: string; query: string; heading: string | null; keep: string; narrow: string[];
   ask: string; projection?: string; projections?: number };
@@ -117,38 +114,16 @@ export interface Out {
   put: (a: ArrangedSection) => void;
 }
 
-/** Follows the pointer from `e` until it is let go: `move` on each step, `done` at the end (false: cancelled). */
-function follow(e: ReactPointerEvent<HTMLElement>, move: (ev: PointerEvent) => void, done: (ok: boolean) => void) {
-  if (e.button !== 0) return;
-  e.preventDefault();
-  const el = e.currentTarget;
-  el.setPointerCapture?.(e.pointerId);
-  const end = (ok: boolean) => () => {
-    el.removeEventListener("pointermove", move);
-    el.removeEventListener("pointerup", up);
-    el.removeEventListener("pointercancel", cancelled);
-    done(ok);
-  };
-  const up = end(true), cancelled = end(false);
-  el.addEventListener("pointermove", move);
-  el.addEventListener("pointerup", up);
-  el.addEventListener("pointercancel", cancelled);
-}
-
-export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArranged }: { plan: Plan; text: string;
+export function SliceView({ plan, text, bind, onRun, out, onArranged }: { plan: Plan; text: string;
   bind: Record<string, string>;
   /** the query put in the box and run (a heading's or a narrowing step's): the address changes, Back returns */
   onRun: (q: string) => void;
-  /** the sections moved and resized by the viewer, remembered by the query's shape (the Query page; not the panel
-   *  editor's preview, which draws the first arrangement) */
-  arrange?: boolean;
   out?: Out;
   /** the arrangement drawn, its sections with something to draw in order, each time it changes */
   onArranged?: (a: ArrangedSection[]) => void }) {
   const fork = plan.shape === "fork";
-  // laid out by the solver (`layout: solve`, or this browser's override): the plan's sections are the candidates, the
-  // solver chooses which to draw, their order, spans, forms, heights and the filters between them, as on every page
-  const solving = layoutMode() === "solve";
+  // laid out by the solver: the plan's sections are the candidates, the solver chooses which to draw, their order,
+  // spans, forms, heights and the filters between them, as on every page
   const explaining = useExplain();
   const host = useRef<HTMLDivElement>(null);
   const [answers, setAnswers] = useState<Record<string, Result>>({});
@@ -156,14 +131,14 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
   useEffect(() => {
     const el = outer.current;
-    if (!solving || !el || typeof ResizeObserver === "undefined") return;
+    if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((es) => {
       const w = Math.round(es[0]?.contentRect.width ?? 0);
       if (w > 0) setBand((had) => { const b = bandOf(w, had?.band); return had && had.band === b ? had : { band: b, width: w }; });
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [solving]);
+  }, []);
   // when each section's answer came, from the plan's arrival: "first drawn 140 ms · all 690 ms"
   const t0 = useRef(performance.now());
   const [came, setCame] = useState<Record<number, number>>({});
@@ -179,99 +154,11 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   const parts = plan.parts ?? null;
   const of = plan.of_parts ?? null;
 
-  // the grid: the first arrangement, or the viewer's for this query's shape
   const keys = useMemo(() => keysOf(plan), [plan]);
-  const shape = shapeOf(text);
-  const [own, setOwn] = useState<Arrangement | null>(() => (arrange ? readArrangement(shape) : null));
-  useEffect(() => { setOwn(arrange ? readArrangement(shape) : null); }, [shape, arrange]);
-  const drawnKeys = keys.filter((_, i) => !empty[i]);
-  const { order, cells } = arranged(drawnKeys, measures, own);
   const byKey = new Map(keys.map((k, i) => [k, i]));
-  const keep = (a: Arrangement) => { setOwn(a); writeArrangement(shape, a); };
-  const reset = () => { setOwn(null); writeArrangement(shape, null); };
-  const told = JSON.stringify(order.map((k) => [k, cells[k]]));
-  useEffect(() => {
-    onArranged?.(order.map((k) => ({ s: plan.sections[byKey.get(k)!], cell: cells[k] })));
-  }, [told, key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const grid = useRef<HTMLDivElement>(null);
-  const [drop, setDrop] = useState<CSSProperties | null>(null);
-  const [said, setSaid] = useState("");
-  const boxOf = (k: string) => grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null;
-  const changed = (o: string[], c: Record<string, Cell>, words: string) => { keep({ order: o, cells: c }); setSaid(words); };
-  const label = (k: string) => nameOf(plan.sections[byKey.get(k)!], fork);
-  const sizeWords = (k: string, c: Cell) => `${label(k)}: ${WIDTH_WORDS[c.size]}${c.tall ? ", taller" : c.fit ? ", as tall as it draws" : ""}`;
-  /** The section moved to just before `before` (null: the end). */
-  const placedAt = (k: string, before: string | null) => {
-    const rest = order.filter((x) => x !== k);
-    const at = before == null ? rest.length : rest.indexOf(before);
-    return at < 0 ? order : [...rest.slice(0, at), k, ...rest.slice(at)];
-  };
-  const grab = (k: string) => (e: ReactPointerEvent<HTMLElement>) => {
-    if (out?.open) out.drag({ s: plan.sections[byKey.get(k)!], cell: cells[k] }, e);   // (let go over the dashboard below: put there)
-    let to: string | null | undefined;
-    follow(e, (ev) => {
-      const g = grid.current?.getBoundingClientRect();
-      const inside = !!g && ev.clientX >= g.left - 16 && ev.clientX <= g.right + 16 && ev.clientY >= g.top - 16 && ev.clientY <= g.bottom + 16;
-      const rects = order.filter((x) => x !== k).map((x) => ({ id: x, r: boxOf(x)?.getBoundingClientRect() }))
-        .filter((x): x is { id: string; r: DOMRect } => !!x.r);
-      const got = inside && g ? dropAt(ev.clientX, ev.clientY, rects) : null;
-      if (!got || !g) { to = undefined; setDrop(null); return; }
-      to = got.before;
-      const gap = parseFloat(getComputedStyle(grid.current!).columnGap) || 0;
-      setDrop({ left: got.line.x - g.left + (got.after ? gap / 2 : -gap / 2), top: got.line.top - g.top, height: got.line.height });
-    }, (ok) => {
-      setDrop(null);
-      if (!ok || to === undefined) return;
-      const o = placedAt(k, to);
-      changed(o, cells, `${label(k)}: ${o.indexOf(k) + 1} of ${o.length}`);
-    });
-  };
-  const stretch = (k: string, axis: "x" | "y") => (e: ReactPointerEvent<HTMLElement>) => {
-    const box = boxOf(k), g = grid.current;
-    if (!box || !g) return;
-    const panel = box.querySelector<HTMLElement>(".panel") ?? box;
-    const h0 = panel.getBoundingClientRect().height, y0 = e.clientY, c0 = cells[k];
-    let c = c0;
-    follow(e, (ev) => {
-      if (axis === "x") {
-        const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
-        const size = nearestWidth(ev.clientX - box.getBoundingClientRect().left, g.clientWidth, gap);
-        c = { ...c, size };
-      } else {
-        const { fit: _f, tall: _t, ...rest } = c0;
-        c = nearestTall(h0 + ev.clientY - y0, h0, !!c0.tall) ? { ...rest, tall: true } : rest;
-      }
-      if (JSON.stringify(c) !== JSON.stringify(cells[k])) keep({ order, cells: { ...cells, [k]: c } });
-    }, () => setSaid(sizeWords(k, c)));
-  };
-  // the keyboard's way: arrows earlier or later; shift and arrows narrower, wider, shorter, taller
-  const keyed = (k: string) => (e: KeyboardEvent<HTMLElement>) => {
-    const by = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
-    if (!by) return;
-    e.preventDefault();
-    const c = cells[k];
-    if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-      const w = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, WIDTHS.indexOf(c.size) + by))];
-      const n = { ...c, size: w };
-      changed(order, { ...cells, [k]: n }, sizeWords(k, n));
-    } else if (e.shiftKey) {
-      const { fit: _f, tall: _t, ...rest } = c;
-      const n: Cell = by > 0 ? { ...rest, tall: true } : rest;
-      changed(order, { ...cells, [k]: n }, sizeWords(k, n));
-    } else {
-      const i = order.indexOf(k), j = Math.max(0, Math.min(order.length - 1, i + by));
-      if (i === j) return;
-      const o = order.filter((x) => x !== k);
-      o.splice(j, 0, k);
-      changed(o, cells, `${label(k)}: ${j + 1} of ${o.length}`);
-    }
-  };
-
-  const hiddenKeys = keys.filter((_, i) => empty[i]);
   const all = keys.every((k) => k in answers);
   const solved: (Layout & { ms: number }) | null = useMemo(() => {
-    if (!solving || !band || !all) return null;
+    if (!band || !all) return null;
     const facts = keys.map((k, i) => {
       const s0 = plan.sections[i];
       const d = { ...defOf(s0, i, fork, bind), id: k, title: nameOf(s0, fork), solverView: fork ? s0.section : s0.section };
@@ -288,7 +175,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
     }
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;
-  }, [solving, band?.band, all, key, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [band?.band, all, key, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -311,11 +198,34 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
     if (p?.fit === "strip") x = { ...x, draw: { ...(x.draw || {}), height: 56 } };
     return x;
   };
-  const drawnOrder = solved ? solved.order : order;
+  // the sections as laid out, told to the page (Keep as a dashboard writes them so): the solver's order and each one's
+  // width in the YAML's words (until it has laid them out: the first guess, by what each draws)
+  const first = arranged(keys.filter((_, i) => !empty[i]), measures);
+  // (the sections the solver folded under "More in this slice" after those on the grid: the whole slice, one gesture away)
+  const order = solved ? [...solved.order, ...solved.folded.filter((k) => !solved.order.includes(k))] : first.order;
+  const cellOf = (k: string): Cell => {
+    const p = solved?.placed[k];
+    if (solved && !p) return { size: "full" };                // (folded: drawn whole, under "More in this slice")
+    if (!p) return first.cells[k] ?? { size: "full" };
+    const hc = p.form.heightClass;
+    return { size: p.span <= 4 ? "s" : p.span <= 6 ? "m" : p.span <= 9 ? "l" : "full",
+      ...(hc === "fit" ? { fit: true } : hc === "tall" ? { tall: true } : {}) };
+  };
+  const told = JSON.stringify(order.map((k) => [k, cellOf(k)]));
+  useEffect(() => {
+    onArranged?.(order.map((k) => ({ s: plan.sections[byKey.get(k)!], cell: cellOf(k) })));
+  }, [told, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawnOrder = solved ? solved.order : [];
+  /** A section's handle (story 12's canvas): let go over the dashboard below, it puts the section there; Enter, at its end. */
+  const handleOf = (k: string, s: Section) => out ? (
+    <button type="button" className="dash-grab" data-testid="section-handle" aria-label={`Put ${nameOf(s, fork)} on a dashboard`}
+      aria-keyshortcuts="Enter"
+      title={`${out.open ? "Drag it onto the dashboard below to put it there" : "Open a dashboard below, then drag it there"}; Enter: put it at a dashboard's end`}
+      onPointerDown={(e) => { if (out.open) out.drag({ s, cell: cellOf(k) }, e); }}
+      onClick={(e) => { if (e.detail === 0) out.put({ s, cell: cellOf(k) }); }}>⠿</button>) : null;
   const solvedHidden = solved ? keys.filter((k) => !solved.placed[k]) : [];
   return (
     <div className={`slice-view${explaining ? " explain-host" : ""}`} data-testid="slice-view" ref={host}>
-      {explaining && !solving && <ExplainArranged />}
       <p className="slice-line small" data-testid="slice-line">
         {fork ? <>A fork: {plan.sections.length} renderings, in the order written, each cut short as the whole slice's.</>
           : <>The whole slice: {parts != null && of != null && parts < of ? `${parts.toLocaleString()} parts of ${of.toLocaleString()}`
@@ -335,42 +245,25 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
       <p className="muted small slice-times" data-testid="slice-times">
         {times.length ? `first drawn ${Math.min(...times)} ms` : "asking each section…"}
         {times.length === plan.sections.length && times.length ? ` · all ${Math.max(...times)} ms` : ""}
-        {arrange && !solving && (own
-          ? <>{" · "}arranged by you, remembered in this browser for queries of this shape{" "}
-            <Button variant="ghost" className="slice-reset" onClick={() => { reset(); setSaid("The first arrangement again"); }}
-              title="Forget your arrangement: the sections are laid out by what each draws again">Reset layout</Button></>
-          : <>{" · "}laid out by what each draws: drag ⠿ to move a section, its right or bottom edge to resize it</>)}
-        {said && <span className="sr-only" role="status">{said}</span>}
       </p>
-      {solving && !solved && <p className="muted small" data-solving>Laying out…</p>}
+      {!solved && <p className="muted small" data-solving>Laying out…</p>}
       {solved && <p className="muted small slice-times" data-testid="slice-solved">laid out by the solver: {solved.order.length} of {keys.length} sections
         {solved.links.length ? `, ${solved.links.length} filter${solved.links.length > 1 ? "s" : ""}` : ""} ({solved.ms.toFixed(0)} ms, {solved.search.work.toLocaleString()} rows scored, {solved.search.ended})</p>}
       <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
-      <div ref={grid} className="panel-grid slice-grid" data-testid="slice-grid" hidden={solving && !solved}>
-        {(solving ? [...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k))] : [...order, ...hiddenKeys]).map((k) => {
+      <div className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
+        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k))].map((k) => {
           const i = byKey.get(k)!;
           const s = plan.sections[i];
-          const c = cells[k];
           const p = solved?.placed[k];
           return (
-            <SectionFrame key={`${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun} cell={c}
-              span={solving ? (p ? p.span : 0) : undefined} shape={(def) => solvedDef(k, def)}
-              tools={!solving && arrange && c ? <>
-                <button type="button" className="dash-grab" data-testid="section-handle" aria-label={`Arrange ${nameOf(s, fork)}`}
-                  aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Enter"
-                  title={`Drag to move it${out?.open ? "; let go over the dashboard to put it there" : ""}. Arrow keys: earlier or later; shift and arrow keys: narrower, wider, shorter, taller${out ? "; Enter: put it on a dashboard below" : ""}`}
-                  onPointerDown={grab(k)} onKeyDown={keyed(k)}
-                  onClick={(e) => { if (e.detail === 0) out?.put({ s, cell: c }); }}>⠿</button>
-                <span className="dash-edge dash-edge-x" aria-hidden="true" title="Drag to make it narrower or wider" onPointerDown={stretch(k, "x")} />
-                {FORMS[defOf(s, i, fork, bind).panel] !== "diagram" &&
-                  <span className="dash-edge dash-edge-y" aria-hidden="true" title="Drag to make it shorter or taller" onPointerDown={stretch(k, "y")} />}
-              </> : null}
+            <SectionFrame key={`${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
+              span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
+              tools={p ? handleOf(k, s) : null}
               onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setAnswers((x) => ({ ...x, [k]: r })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
-        {drop && <div className="dash-drop" style={drop} aria-hidden="true" />}
       </div>
       </DashboardScope>
       </div>
@@ -380,7 +273,7 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
           <div className="panel-grid slice-grid">
             {solved.folded.map((k) => { const i = byKey.get(k)!; const s0 = plan.sections[i];
               return <SectionFrame key={`more:${k}:${s0.query}`} k={k} s={s0} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
-                span={12} tools={null} onAnswer={() => undefined} />; })}
+                span={12} tools={handleOf(k, s0)} onAnswer={() => undefined} />; })}
           </div>
         </details>)}
       {explaining && solved?.trace && <LayoutExplain trace={solved.trace} root={host} find={(id) => `section[data-key="${CSS.escape(id)}"]`} />}
@@ -389,20 +282,14 @@ export function SliceView({ plan, text, bind, onRun, arrange = false, out, onArr
   );
 }
 
-/** Explain on a slice laid out as arranged (not by the solver): said, never silent. */
-function ExplainArranged() {
-  useEffect(() => { explainingNow(`this query's sections are laid out as arranged (by what each draws, or by you), not by the page solver: set ergostat.layout to "solve" to have the solver lay them out and explain why`); }, []);
-  return null;
-}
-
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
  *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
  *  answer (asked as its panel asks it: the server answers the two once). */
-function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, cell, span, shape }: { k: string; s: Section; i: number; fork: boolean;
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape }: { k: string; s: Section; i: number; fork: boolean;
   text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure, r: Result) => void;
-  tools: ReactNode; cell?: Cell;
-  /** the solver's span in twelfths (0: left out, not drawn); none: laid out by sliceLayout */
-  span?: number;
+  tools: ReactNode;
+  /** the solver's span in twelfths (0: left out, not drawn) */
+  span: number;
   /** the solver's changes to its panel (span aside: its height, gesture, narrowing) */
   shape?: (def: PanelDef) => PanelDef }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
@@ -414,17 +301,13 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, cell,
     if (r && !told.current) { told.current = true; onAnswer(why ?? null, measureOf(def, r), r); }
   }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
   // drawn at its place: as tall as it draws, or the taller height (its query and its answer the same)
-  const drawn = useMemo(() => {
-    if (span !== undefined) return shape ? shape(def) : def;
-    if (!cell) return def;
-    const { fit: _f, tall: _t, ...rest } = def;
-    return { ...rest, ...(cell.fit ? { fit: true } : {}), ...(cell.tall ? { tall: true } : {}) } as PanelDef;
-  }, [def, cell?.fit, cell?.tall, span, shape && shape(def)?.query, shape && JSON.stringify(shape(def))]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawn = useMemo(() => (shape ? shape(def) : def),
+    [def, span, shape && JSON.stringify(shape(def))]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = fork ? null : s.heading;
   return (
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
-    <section className={`slice-section ${span !== undefined ? `panel-c${span || 12}` : `panel-${cell?.size || "full"}`}`} id={anchor(i)} data-section={s.section} data-key={k}
-      data-size={span !== undefined ? `c${span}` : cell?.size} data-tall={cell?.tall ? "" : undefined} data-fit={cell?.fit ? "" : undefined}
+    <section className={`slice-section panel-c${span || 12}`} id={anchor(i)} data-section={s.section} data-key={k}
+      data-size={`c${span}`}
       aria-label={nameOf(s, fork)} hidden={!!why || span === 0}>
       <div className="slice-head">
         {tools}

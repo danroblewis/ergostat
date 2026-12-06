@@ -7,7 +7,7 @@ import { bandOf, critic, narrowed, remember, solve, splitPipes, type Written, ty
 import { fetchLayoutMemory, layoutSeen, type LayoutMemory } from "../../lib/layout/memory";
 import { scoringSetting, type ScoringMode } from "../../lib/layout/registry";
 import type { Page, PanelFacts } from "../../lib/layout/description";
-import { DashboardScope, RowScope, useScope, varsFor, type Variables } from "../../state/variables";
+import { DashboardScope, RowScope, useScope, varsFor, type ScopeSteps, type Variables } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
 import sliceView from "../../lib/designs/slice-view.json";
 import { expand, usePresets } from "../../lib/presets";
@@ -196,8 +196,10 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The page laid out by the solver (a prototype: lib/layout/solve.ts; the owner, 2026-12-05: "the solver adds it by
-// itself. this is just a layout engine"). A page is its base query: the solver chooses the content (which panels, from
+// Every page laid out by the solver (lib/layout/solve.ts; the owner, 2026-12-05: "the solver adds it by itself. this
+// is just a layout engine"; 2026-12-06: "i think we should just always use the solver, we dont need a config anymore,
+// not just dashboards or whatever": no page is laid out by hand, and the YAML's rows, sizes and order are preferences
+// the solver weighs). A page is its base query: the solver chooses the content (which panels, from
 // the base query's candidates and any the YAML gives as preferences) and the layout (order, rows, spans, forms,
 // heights, the gaps, and which panel's selection narrows which). It runs in two steps so the first paint never waits
 // for the search:
@@ -209,15 +211,6 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
 
 /** The work budget of the worker's search (row candidates scored): deterministic, no wall clock. */
 export const WORKER_BUDGET = 1500000;
-
-/** How a page is laid out: its `layout:` (solve, else as written), or this browser's override for the experiment. */
-export function layoutMode(page?: string): "solve" | "hand" {
-  try {
-    const o = env("layout");
-    if (o === "solve" || o === "hand") return o;
-  } catch { /* (no storage: the page's own) */ }
-  return page === "solve" ? "solve" : "hand";
-}
 
 /** The experiment's "base query alone": no panel the YAML gives is drawn, only what the solver takes from the query. */
 function bareMode(): boolean {
@@ -489,14 +482,21 @@ const sameScoring = (r: unknown, m: ScoringMode) => ((r as { scoring?: string } 
 /** This session's searched layouts, by page × band × the answers' buckets. */
 const SEARCHED = new Map<string, Layout>();
 
-export function SolvedDashboard({ panels, variables, every, refreshKey, tools, lead, base: base0, purpose }: {
+export function SolvedDashboard({ panels, variables, scope, read: read0, every, refreshKey, tools, lead, base: base0, purpose, memo }: {
   panels: PanelDef[]; variables?: Variables | null; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
+  /** the page's scope: its named narrowing steps its panels' queries continue */
+  scope?: ScopeSteps | null;
+  /** the variables the page's own panels read (a choice of one is a step Back undoes), beside those its links set */
+  read?: string[];
   /** the dashboard's top row (its variables), drawn in the solved page's scope */
   lead?: ReactNode;
   /** the page's base query, a query entry (`{model, ...its words}`): what the page is (its candidates come from it) */
   base?: Record<string, unknown>;
   /** what the page is for: the solver offers the questions that serve it (none: all its base query's kind has) */
   purpose?: string;
+  /** the key its layout is remembered by on the server (none: its address's): a dashboard drawn within another page
+   *  (a part's detail in the side panel, the Query page's answer) has its own */
+  memo?: string;
 }) {
   const { pathname } = useLocation();
   // (\$slice: the page's address, as the page binds it for its own panels: EditableDashboard's `bound`)
@@ -518,7 +518,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   const bare = bareMode();
   // (the experiment's base-query-alone page is remembered apart from the page with its YAML's panels)
   // (a page's key: its address, the last part of a page of one thing (an item, a goal, an agent) a wildcard)
-  const pageKey = (pathname.split("/").filter(Boolean).length >= 2 ? pathname.replace(/\/[^/]+$/, "/*") : pathname) + (bare ? "#bare" : "");
+  const pageKey = (memo ?? (pathname.split("/").filter(Boolean).length >= 2 ? pathname.replace(/\/[^/]+$/, "/*") : pathname)) + (bare ? "#bare" : "");
   const base = useMemo(() => {
     const b = baseOf(panels, variables);
     // (base query alone: no panel the YAML gives, only the pinned ones: the page's query bar, when it has one)
@@ -688,7 +688,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   if (!shown) {
     return (
       <div ref={box}><div className="dash-arrange" data-solving>
-        <DashboardScope variables={base.variables}>
+        <DashboardScope variables={base.variables} scope={scope}>
           {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
           {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
             onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
@@ -699,7 +699,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     );
   }
   const probing = !solved && (
-    <DashboardScope variables={base.variables}>
+    <DashboardScope variables={base.variables} scope={scope}>
       {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
       {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
         onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
@@ -718,7 +718,11 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     for (const n of l.names) vars[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
     extra.set(l.writer, { ...(extra.get(l.writer) || {}), on: l.gesture === "drag" ? { drag: { set: l.names } } : { click: { set: l.names[0], from: l.column } } });
   }
-  const byId = new Map([...P, ...allCands].map((d) => [String(d.id), d]));
+  // (each panel the page gives as it is now: a click or a choice its page hands it, laid out where it was solved; a
+  // change to which panels or what they ask is a new page, solved afresh: EditableDashboard keys it so)
+  const asGiven = new Set<PanelDef>(base.panels);
+  const now = new Map(baseOf(panels, variables).panels.map((d) => [String(d.id), d]));
+  const byId = new Map([...P.map((d) => (asGiven.has(d) ? now.get(String(d.id)) ?? d : d)), ...allCands].map((d) => [String(d.id), d]));
   const onPage = new Set(shown.order);
   const readsName = (r: PanelDef, n: string) => new RegExp(`\\$${n}\\b`).test(modelText(r.query) || "");
   const drawn = (id: string): PanelDef => {
@@ -783,7 +787,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" });
   const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
   return (
-    <div ref={box} className={explaining ? "explain-host" : undefined}>{probing}<DashboardScope variables={vars} read={read}>
+    <div ref={box} className={explaining ? "explain-host" : undefined}>{probing}<DashboardScope variables={vars} scope={scope} read={[...new Set([...(read0 || []), ...read])]}>
       <div className="dash-arrange dash-solved" data-band={shown.band} data-from={painted.current ? "remembered" : "solved"} style={style as CSSProperties}>
         <DashboardView panels={ordered} every={every} refreshKey={refreshKey} tools={tools ? (def) => tools(def) : undefined}
           lead={lead} />

@@ -7,7 +7,7 @@ import { useLocation } from "react-router-dom";
 import { setExplain, useExplain, useSaid } from "./explain";
 import "./explain.css";
 
-const NOTHING = "nothing on this page is laid out by the page solver (it is drawn by its own view, or by hand while ergostat.layout is not \"solve\"): nothing to explain";
+const NOTHING = "nothing on this page is laid out by the page solver (it is drawn by its own view): nothing to explain";
 
 export function ExplainStatus() {
   const on = useExplain();

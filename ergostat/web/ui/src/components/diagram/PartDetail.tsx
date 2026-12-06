@@ -1,8 +1,7 @@
-import { Fragment, useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { agentHref, diagramHref, goalHref, projectionHref } from "../../lib/hrefs";
 import { sigValue } from "./layout";
-import { PanelBox } from "../panels/PanelBox";
-import { DashboardScope } from "../../state/variables";
+import { SolvedDashboard } from "../panels/DashboardView";
 import { useDashboards } from "../../state/dashboards";
 import { designPage } from "../../lib/designs";
 import type { PartPage } from "../../lib/pages";
@@ -327,9 +326,10 @@ export function opensOf(n: any): { page: PartPage; slice: string; part: string }
 }
 
 /** A part's detail: its kind of part's default dashboard (lib/designs current.json `part-KIND`, or the project's own
- *  `pages: part-KIND:`), its panels bound to the part (`$slice`) and drawn as any dashboard's are, packed close when it
- *  says `density: compact`. Each panel is drawn whole at the side panel's width (never shrunk to sparklines or key columns). `lead`:
- *  what is drawn under its head (its first panel) (a block's line: its chat, its runs, its page; story 14). */
+ *  `pages: part-KIND:`), its panels bound to the part (`$slice`) and laid out by the page solver as any dashboard's are
+ *  (every page is solved: the owner, 2026-12-06), packed close when it says `density: compact`. Each panel is drawn
+ *  whole at the side panel's width (never shrunk to sparklines or key columns). `lead`: what is drawn at its top (a
+ *  block's line: its chat, its runs, its page; story 14). */
 export function PartDashboard({ page, slice, lead }: { page: PartPage; slice: string; lead?: ReactNode }) {
   const { pages } = useDashboards();
   const def = designPage(page, "current", undefined, pages);
@@ -339,9 +339,7 @@ export function PartDashboard({ page, slice, lead }: { page: PartPage; slice: st
   }), [def, slice]);
   return (
     <div className={`part-page${def.density === "compact" ? " dash-compact" : ""}`} data-part-page={page}>
-      <DashboardScope variables={def.variables}>
-        {panels.map((d, i) => <Fragment key={d.id}><PanelBox def={d} />{i === 0 && lead}</Fragment>)}
-      </DashboardScope>
+      <SolvedDashboard key={JSON.stringify(panels.map((d) => [d.id, d.panel, (d as { query?: unknown }).query]))} panels={panels} variables={def.variables} lead={lead} memo={`part:${page}`} />
     </div>
   );
 }

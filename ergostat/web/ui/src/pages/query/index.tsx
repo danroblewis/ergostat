@@ -3,7 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { stringify } from "yaml";
 import { AppLink, Button, ErrorNote, Muted, Page, Select } from "../../components";
 import { viewOfQuery } from "../../components/diagram/model";
-import { PanelBox, type PanelDef } from "../../components/panels";
+import { type PanelDef } from "../../components/panels";
+import { SolvedDashboard } from "../../components/panels/DashboardView";
 import { sizeOfKind } from "../../components/panels/EditableDashboard";
 import { KINDS } from "../../components/panels/kinds";
 import { kindOfQuery, withKind } from "../../components/panels/normalize";
@@ -400,7 +401,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
         </p>
       </fieldset>
 
-      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText} arrange onArranged={setArranged}
+      {slice ? <SliceView plan={slice} text={text} bind={bind} onRun={runText} onArranged={setArranged}
         // (each section's handle moves it on the slice's grid; let go over the dashboard below, story 12's canvas, it is
         //  put there, at its place's size)
         out={{ open: !!choice, drag: (a, e) => drag.drag(() => arrangedPanels([a], text, system), e),
@@ -431,7 +432,8 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
 
       <section className="query-drawn" aria-label="The answer drawn">
         {empty || result?.error || (source === "model" && !result) ? null    // (a model query: drawn once known not a whole slice)
-          : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <PanelBox key={`${source}:${kind}`} def={drawn} every={source === "events" ? EVERY_EVENTS : EVERY} />}
+          : cant ? <p className="note small" data-testid="query-cannot">{cant}</p> : <SolvedDashboard key={`${source}:${kind}:${JSON.stringify(drawn.query)}`} panels={[drawn]} memo="/query#answer"
+              every={source === "events" ? EVERY_EVENTS : EVERY} />}
       </section>
       </>}
       {!empty && !result?.error && (sliceAnswer
@@ -521,7 +523,7 @@ function WholeSlice({ panels, open, onKeep }: { panels: PanelDef[]; open: boolea
         <button type="button" className="dash-grab" aria-label="Drag the whole slice onto the dashboard" disabled={!open}
           title={open ? "Drag every section onto the dashboard below, a panel each" : "Open a dashboard below, then drag it there"}
           onPointerDown={(e) => drag.drag(() => panels, e)}>⠿</button>
-        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each, as arranged</span>
+        <span>The whole slice: {n} {n === 1 ? "section" : "sections"}, a panel each, as laid out</span>
         <Button onClick={() => onKeep(panels)}
           title="A new dashboard below with every section on it, in this order at these sizes: name it and Save">Keep as a dashboard</Button>
         <Button onClick={() => drag.put(panels)}>Put them all on the dashboard</Button>
