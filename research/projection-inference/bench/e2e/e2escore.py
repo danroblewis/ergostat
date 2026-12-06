@@ -39,6 +39,7 @@ from collections import Counter
 from pathlib import Path
 
 import dynscore
+import parts as pg
 import record as rc
 import truth as tr
 
@@ -457,6 +458,11 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
                 "lag_ok": sum(lag_ok) / len(lag_ok) if lag_ok else None, "cascades_true": 0, "cascades_found": 0,
                 "decoy_used": 0}
         det = {"stocks": {}, "flows": {}, "loops": lmatch}
+    # the per-part grades (parts.py): each part of what was written against the truth, one number each
+    try:
+        graded = pg.grade(run.doc, w, truth, loops=got["loops"])
+    except Exception as e:                              # noqa: BLE001  (a grade that cannot be made: said in the row)
+        graded = {"parts": {}, "detail": {"error": f"{type(e).__name__}: {e}"}}
     # each matched loop: setpoint error, lag ratio
     loop_detail = {}
     for n, l in lmatch.items():
@@ -589,7 +595,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
            "written": {"projections": len(got["projections"]), "stocks": len(got["stocks"]),
                        "flows": len(got["flows"]), "loops": len(got["loops"]), "records": len(got["records"]),
                        "other": len(got["other"])},
-           "dyn": summ, "loops": loop_detail, "timeline": timeline, "friction": fr, "coverage": cov, "cost": co,
+           "parts": graded["parts"], "dyn": summ, "loops": loop_detail, "timeline": timeline, "friction": fr, "coverage": cov, "cost": co,
            "targets": {"stocks": t_stock_list, "loops": t_loop_list}, "pass": not blockers, "blockers": blockers,
            "detail": {"stocks": det.get("stocks"), "to_sink": det.get("to_sink"), "to_decoy": det.get("to_decoy"),
                       "flows": det.get("flows"), "loops": lmatch,
@@ -597,7 +603,8 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
                                          for n, x in got["stocks"].items()},
                       "written_flows": {n: {k: v for k, v in x.items() if k != "moves"} | {"moved": len(x["moves"])}
                                         for n, x in got["flows"].items()},
-                      "written_loops": got["loops"], "records": got["records"], "other": got["other"]}}
+                      "written_loops": got["loops"], "records": got["records"], "other": got["other"],
+                      "parts": graded["detail"]}}
     return row
 
 
@@ -636,14 +643,28 @@ def _near_stock(truth, s, got, smatch, structures, mc=None, mins=None) -> str:
 
 # ---- the table
 
-COLS = ("run", "case", "min", "proj", "stocks R", "flows R", "loops R", "sign", "setp err", "lag x",
+PART_COLS = ("run", "case", "min", *(pg.SHORT[p] for p in pg.PARTS), "t loop wr", "made", "cpu s/sim h", "pass")
+# (the scoreboard: one grade a part, parts.py, then when the loop was written, the changes made, the cost; the
+#  columns before 2026-12-06 are LEGACY_COLS, ``table(rows, legacy=True)``)
+LEGACY_COLS = ("run", "case", "min", "proj", "stocks R", "flows R", "loops R", "sign", "setp err", "lag x",
         "t proj", "t stock", "t stocks", "t loop prop", "t loop judged", "t loop wr", "made", "acc", "refused",
         "failed", "superseded", "reverted", "unexpl end", "runs/sim h", "cpu s/sim h", "pass")
 
 
+COLS = PART_COLS
+
+
+def part_cells(r: dict) -> list:
+    if r.get("error"):
+        return [r.get("label"), r.get("case")] + ["-"] * (len(PART_COLS) - 3) + ["error"]
+    ps = r.get("parts") or {}
+    return [r["label"], r["case"], r["span_min"], *(ps.get(p) for p in pg.PARTS), r["timeline"]["loop_written"],
+            r["friction"]["made"], r["cost"].get("cpu_s_per_sim_h"), "PASS" if r["pass"] else "fail"]
+
+
 def cells(r: dict) -> list:
     if r.get("error"):
-        return [r.get("label"), r.get("case")] + ["-"] * (len(COLS) - 3) + ["error"]
+        return [r.get("label"), r.get("case")] + ["-"] * (len(LEGACY_COLS) - 3) + ["error"]
     d, tl, fr, cv, co = r["dyn"] or {}, r["timeline"], r["friction"], r["coverage"], r["cost"]
     lp = list((r.get("loops") or {}).values())
     sp = [x["setpoint_err"] for x in lp if x.get("setpoint_err") is not None]
@@ -668,9 +689,11 @@ def _fmt(v) -> str:
     return str(v)
 
 
-def table(rows: list[dict], markdown: bool = False) -> str:
-    """The rows as a table (compare.py's way), then each failing run's blockers in words."""
-    body = [[_fmt(c) for c in cells(r)] for r in rows]
+def table(rows: list[dict], markdown: bool = False, legacy: bool = False) -> str:
+    """The rows as a table (compare.py's way): the per-part grades (``parts.py``; ``legacy``: the columns before
+    them), then each failing run's blockers in words."""
+    COLS = LEGACY_COLS if legacy else PART_COLS
+    body = [[_fmt(c) for c in (cells(r) if legacy else part_cells(r))] for r in rows]
     out = []
     if markdown:
         out.append("| " + " | ".join(COLS) + " |")
@@ -680,6 +703,8 @@ def table(rows: list[dict], markdown: bool = False) -> str:
         w = [max([len(c)] + [len(b[i]) for b in body]) for i, c in enumerate(COLS)]
         out.append("  ".join(c.ljust(w[i]) for i, c in enumerate(COLS)))
         out += ["  ".join(b[i].ljust(w[i]) for i in range(len(COLS))) for b in body]
+    if not legacy:
+        out += ["", pg.LEGEND]
     for r in rows:
         if r.get("blockers"):
             out.append("")

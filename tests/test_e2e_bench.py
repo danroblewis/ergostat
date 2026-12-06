@@ -388,3 +388,65 @@ def test_aws_pods_split_by_app_are_drafted_as_one_lifecycle(tmp_path):
     names = {e["data"]["object"]["metadata"]["name"] for e in watch}
     got = {str(k) for k, it in items.items() if it.state not in (None, "deleted") and str(k) in names}
     assert got == live
+
+
+# ---- the per-part grades (parts.py) and the fast replay (fast.py)
+
+def test_the_row_has_a_grade_a_part(finished):
+    import parts
+    r = score(finished)
+    ps = r["parts"]
+    assert set(ps) == set(parts.PARTS)
+    assert (ps["proj.found"], ps["proj.key"], ps["proj.clean"]) == (1.0, 1.0, 1.0)
+    assert ps["proj.types"] is None                     # (the fixture's jobs carry no field but their key)
+    assert (ps["stocks.P"], ps["stocks.R"], ps["flows.P"]) == (1.0, 1.0, 1.0)
+    assert (ps["loops.found"], ps["loops.sensor"], ps["loops.valves"], ps["loops.sign"], ps["loops.lag"],
+            ps["loops.setpoint"]) == (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+    t = e2escore.table([r]).splitlines()
+    assert t[0].split()[:4] == ["run", "case", "min", "pj"] and "PASS" in t[1]
+    assert e2escore.table([r], legacy=True).splitlines()[0].split()[:4] == ["run", "case", "min", "proj"]
+
+
+def test_a_wrong_sign_and_setpoint_are_graded(finished):
+    r = score(finished, MODEL.replace("driven-by: -stock.job-started", "driven-by: +stock.job-started")
+              .replace('hold: ">= 20"', 'hold: ">= 25"'))
+    assert r["parts"]["loops.sign"] == 0.0 and r["parts"]["loops.setpoint"] == 0.75
+
+
+def test_foreign_events_absorbed_and_types_are_graded():
+    import parts
+    t = {"objects": {"kinds": {"job": {"job.submitted": {"key": "data.job", "state": "submitted"},
+                                       "job.done": {"key": "data.job", "state": "done"}},
+                               "agent": {"agent.on": {"key": "data.agent", "state": "on"}}}},
+         "projections": {"job": {"states": ["submitted", "done"], "finished": ["done"]}}, "stocks": {}, "flows": {},
+         "loops": {}, "sinks": {}}
+    evs = []
+    for i in range(20):
+        evs += [{"source": "s", "type": "job.submitted", "time": i, "data": {"job": f"j{i}", "frames": i}},
+                {"source": "s", "type": "job.done", "time": i + .5, "data": {"job": f"j{i}", "agent": f"a{i % 2}"}},
+                {"source": "s", "type": "agent.on", "time": i + .1, "data": {"agent": f"a{i % 2}"}}]
+    doc = {"projections": {
+        "job": {"key": "job", "finished": ["done"], "fields": {"frames": {"type": "number"}},
+                "relations": {"agent": "agent"},
+                "events": {"s": {"when": "source == 's' and type == 'job.submitted'", "job": "data.job",
+                                 "frames": "data.frames", "state": "set('submitted')"},
+                           "d": {"when": "source == 's' and type == 'job.done'", "job": "data.job",
+                                 "agent": "data.agent", "state": "set('done')"}}},
+        "agent": {"key": "agent", "events": {
+            "on": {"when": "source == 's' and type == 'agent.on'", "agent": "data.agent", "state": "set('on')"},
+            "d": {"when": "source == 's' and type == 'job.done'", "agent": "data.agent", "state": "set('busy')"}}}}}
+    g = parts.grade(doc, evs, t)
+    p = g["detail"]["projections"]["per"]
+    assert p["job"]["clean"] == 1.0 and p["job"]["ends"] == 1.0 and p["job"]["types"] == 1.0
+    assert p["job"]["relations"] == 1.0
+    assert p["agent"]["clean"] == 0.5 and p["agent"]["foreign"] == ["s/job.done"]
+
+
+def test_fast_replay_of_the_farm(tmp_path):
+    import fast
+    fast.record(tmp_path, only=["farm"])
+    r = fast.run("farm", out=tmp_path / "m", streams=tmp_path)
+    assert r["parts"]["proj.found"] == 1.0 and r["parts"]["stocks.R"] == 1.0 and r["parts"]["loops.found"] == 1.0
+    o = fast.run("farm", projections="oracle", dynamics="oracle", out=tmp_path / "o", streams=tmp_path)
+    assert o["parts"]["proj.states"] == 1.0 and o["parts"]["proj.ends"] == 1.0 and o["parts"]["proj.types"] == 1.0
+    assert o["parts"]["stocks.R"] == 1.0 and o["parts"]["flows.R"] == 1.0

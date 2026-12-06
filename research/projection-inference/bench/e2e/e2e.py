@@ -8,7 +8,7 @@ and add a case.
                                   [--rows FILE]
     uv run python e2e.py score RUN_DIR [--case CASE] [--speed X] [--rows FILE] [--detail]
     uv run python e2e.py score --home HOME --model MODEL --case CASE [--speed X] [--label NAME] [--rows FILE]
-    python3 e2e.py table [--rows FILE] [--markdown]
+    python3 e2e.py table [--rows FILE] [--markdown] [--legacy]   # per-part grades (parts.py); --legacy: the old columns
 
 A run's folder (``--dir``; default ``runs/CASE-STAMP`` here, never tracked) holds ``model/`` (its ergostat.yaml,
 which the run writes into), ``home/`` (its ERGOSTAT_HOME: never ~/.ergostat), ``vm/`` (its own VictoriaMetrics, on a
@@ -210,7 +210,7 @@ def cmd_score(a) -> int:
 def cmd_table(a) -> int:
     p = Path(a.rows) if a.rows else ROWS
     rows = [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
-    print(e2escore.table(rows, markdown=a.markdown))
+    print(e2escore.table(rows, markdown=a.markdown, legacy=a.legacy))
     return 0
 
 
@@ -254,6 +254,7 @@ def main(argv=None) -> int:
     t = sub.add_parser("table", help="the rows as a table")
     t.add_argument("--rows")
     t.add_argument("--markdown", action="store_true")
+    t.add_argument("--legacy", action="store_true", help="the columns before the per-part grades")
     sub.add_parser("cases", help="the cases and their targets")
     a = ap.parse_args(argv)
     return {"run": cmd_run, "score": cmd_score, "table": cmd_table, "cases": cmd_cases}[a.cmd](a)
