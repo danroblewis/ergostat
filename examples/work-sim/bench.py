@@ -7,6 +7,7 @@
   python3 -I bench.py run calendar RUN --arm programs --data DATA --port 18467 [--behind]
   python3 -I bench.py board OUT                    one row a run (score.json, run.json) under OUT
   python3 -I bench.py exit-m1 OUT [--seeds 1-10]   milestone M1's exit test: the rules arm must drop
+  python3 -I bench.py rescore OUT                  the package runs under OUT graded again (after a scorer change)
   python3 -I bench.py exit-m2 OUT                  M2: the AI arms' 10 seeds (runs OUT/MODULE-ARM-SEED), and the
                                                    decision point (does hook + watcher close the PR loop?)
   python3 -I bench.py exit-m3 OUT [--arm ergostat] M3: the ergostat arm against M2's best package arm
@@ -241,6 +242,8 @@ def main():
                        help="pr: the repository's own tests in the dev container (CI and the hidden acceptance)")
     p = sp.add_parser("board")
     p.add_argument("out")
+    p = sp.add_parser("rescore")
+    p.add_argument("out")
     p = sp.add_parser("exit-m2")
     p.add_argument("out")
     p = sp.add_parser("exit-m3")
@@ -268,6 +271,14 @@ def main():
             print(f"{r['run']:28} {r.get('arm', ''):9} {r.get('tier', ''):8} wall {r.get('wall_s', 0):7.2f}s  "
                   + " ".join(f"{k}={s[k]}" for k in ("points", "comments_handled_correctly", "comments",
                                                       "false_applied_claims", "done_as_meant") if k in s))
+    elif a.cmd == "rescore":                  # the package runs under OUT graded again (a scorer change)
+        sys.path.insert(0, os.path.join(HERE, "worksim", "package"))
+        import run as package_run  # noqa: E402
+        for d in sorted(os.listdir(a.out)):
+            r = os.path.join(a.out, d)
+            if os.path.exists(os.path.join(r, "run.json")) and json.load(open(os.path.join(r, "run.json"))).get("module") == "package":
+                s = package_run.rescore(r)
+                print(d, s["points"], s["false_applied_claims"])
     elif a.cmd in ("exit-m2", "exit-m3"):
         s = exit_m2(a.out)
         if a.cmd == "exit-m3":

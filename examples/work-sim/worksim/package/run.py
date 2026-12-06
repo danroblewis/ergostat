@@ -105,6 +105,29 @@ def run(R: str, arm: str = "rules", seed: int = 1, tier: str = "seed", data: str
     return {**brief, "wall_s": out["wall_s"], "events": out["events"]}
 
 
+def rescore(R: str) -> dict:
+    """Grade a finished run again (after a change to the scorer): score.json and the recording's score.* events
+    replaced, the run's world untouched."""
+    R = os.path.abspath(R)
+    run_info = simctl.jload(os.path.join(R, "run.json"))
+    key = simctl.jload(simctl.key_path(os.path.join(R, "truth")))
+    W = os.path.join(R, "workspace")
+    path = os.path.join(R, "recording.jsonl")
+    kept = [e for e in read(path) if not e["event"].startswith("score.")]
+    with open(path, "w") as f:
+        f.writelines(json.dumps(e) + "\n" for e in kept)
+    clock = Clock.at_date(T0)
+    clock.day(END_DAY, 18)
+    rec = Recorder(R, clock, canaries=[key["canary"]])
+    score = simctl.grade(R, [path, os.path.join(R, "arm-events.jsonl"), os.path.join(W, "out"), os.path.join(R, "arm.out")])
+    brief = {k: v for k, v in score.items() if k not in ("per_comment", "per_defect", "run")}
+    brief.update(_arm_costs(R, score))
+    scoring.emit(rec, brief, {"module": "package", "arm": run_info["arm"], "tier": run_info["tier"],
+                              "seed": run_info["seed"]})
+    rec.finish()
+    return brief
+
+
 def _arm_costs(R: str, score: dict) -> dict:
     """What the arm cost and asked of the owner: its AI dollars and turns (the AI arms' ``arm/ai.jsonl``), and the
     owner's decisions it left (rows escalated in the submitted responses: each one is the owner's to answer)."""
