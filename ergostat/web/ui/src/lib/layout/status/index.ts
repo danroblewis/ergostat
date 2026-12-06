@@ -26,6 +26,7 @@ import s_m6_forage from "./m6.forage.json";
 import s_m6_reach from "./m6.reach.json";
 import s_m6_scroll from "./m6.scroll.json";
 import s_m6_targets from "./m6.targets.json";
+import s_m7_complexity from "./m7.complexity.json";
 import s_m8_answer_looks from "./m8.answer-looks.json";
 import s_m8_coverage from "./m8.coverage.json";
 import s_m8_redundancy from "./m8.redundancy.json";
@@ -69,6 +70,7 @@ export const STATUS: Record<string, StatusRecord> = {
   "m6.reach": s_m6_reach as StatusRecord,
   "m6.scroll": s_m6_scroll as StatusRecord,
   "m6.targets": s_m6_targets as StatusRecord,
+  "m7.complexity": s_m7_complexity as StatusRecord,
   "m8.answer-looks": s_m8_answer_looks as StatusRecord,
   "m8.coverage": s_m8_coverage as StatusRecord,
   "m8.redundancy": s_m8_redundancy as StatusRecord,

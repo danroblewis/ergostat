@@ -1,0 +1,99 @@
+{
+  "id": "m7.complexity",
+  "status": "proposed",
+  "module": "M7",
+  "currency": "C",
+  "level": "page",
+  "placeholder": false,
+  "says": "The first screen is no busier than the ceiling: its predicted edge density (a density per part role, from the components' skeletons) above c* costs its share of excess.",
+  "proposal": "docs/solver/proposals/m7-comfort.md",
+  "provenance": {
+    "kind": "inferred",
+    "sources": [
+      "Saraee, Jalal & Betke 2018 (SAVOIAS)",
+      "Mack & Oliva 2004",
+      "Rosenholtz, Li & Nakano 2007",
+      "Reinecke et al. 2013",
+      "Miniukovich & De Angeli 2015",
+      "ARCHITECTURE §4.3 M7"
+    ],
+    "dataset": "ergostat renders (chirp copy, AI off)",
+    "licence": "ours",
+    "shippable": true,
+    "fitted": "2026-12-06 m7-comfort offline (features.py, fit_savoias.py, collect.py, calibrate.py, gate_m7.py)",
+    "heldOut": {
+      "metric": "first-screen edge density from the layout, 1 - relative error against the render (per held-out page render)",
+      "value": 0.39909798101372373,
+      "baseline": 0.33973338453544266,
+      "ceiling": 1.0,
+      "baselineIs": "one edge density for every panel (edges proportional to panel area)",
+      "ceilingIs": "the render itself (1)",
+      "transfer": {
+        "SAVOIAS Visualizations (human: edge density vs coverage, concordance)": {
+          "value": 0.7754227257245212,
+          "baseline": 0.620139477483935,
+          "ceiling": 0.7848656594709226
+        },
+        "SAVOIAS Advertisement (human: edge density vs coverage, concordance)": {
+          "value": 0.7689656570397916,
+          "baseline": 0.6856237918516966,
+          "ceiling": 0.8058774665353613
+        },
+        "SAVOIAS Interior Design (human: edge density vs coverage, concordance)": {
+          "value": 0.72727039355261,
+          "baseline": 0.6487276948423856,
+          "ceiling": 0.7311111111111112
+        }
+      }
+    }
+  },
+  "gate": {
+    "metric": "first-screen edge density from the layout, 1 - relative error against the render (per held-out page render)",
+    "n": 32,
+    "model": 0.39909798101372373,
+    "baseline": 0.33973338453544266,
+    "ceiling": 1.0,
+    "gain": 0.05936459647828111,
+    "gain_se": 0.0921175734331669,
+    "normalised": 0.08991003798747678,
+    "passed": false,
+    "transfer": {
+      "SAVOIAS Visualizations (human: edge density vs coverage, concordance)": {
+        "dataset": "SAVOIAS Visualizations (human: edge density vs coverage, concordance)",
+        "licence": "research only",
+        "n": 200,
+        "model": 0.7754227257245212,
+        "baseline": 0.620139477483935,
+        "ceiling": 0.7848656594709226,
+        "gain": 0.15528324824058612,
+        "gain_se": 0.013200277689137348,
+        "passed": true
+      },
+      "SAVOIAS Advertisement (human: edge density vs coverage, concordance)": {
+        "dataset": "SAVOIAS Advertisement (human: edge density vs coverage, concordance)",
+        "licence": "research only",
+        "n": 200,
+        "model": 0.7689656570397916,
+        "baseline": 0.6856237918516966,
+        "ceiling": 0.8058774665353613,
+        "gain": 0.08334186518809503,
+        "gain_se": 0.011942873276024134,
+        "passed": true
+      },
+      "SAVOIAS Interior Design (human: edge density vs coverage, concordance)": {
+        "dataset": "SAVOIAS Interior Design (human: edge density vs coverage, concordance)",
+        "licence": "research only",
+        "n": 100,
+        "model": 0.72727039355261,
+        "baseline": 0.6487276948423856,
+        "ceiling": 0.7311111111111112,
+        "gain": 0.07854269871022448,
+        "gain_se": 0.020106236325120475,
+        "passed": true
+      }
+    },
+    "unit": "render",
+    "at": "2026-12-06"
+  },
+  "history": []
+}

@@ -1,0 +1,17 @@
+{
+ "about": "M7 visual profile (lib/layout/readers/m7-comfort.ts, ergostat/layout/comfort.py): edge pixels per px2 of each skeleton role group and per px of panel width (non-negative least squares on our renders of a chirp copy, AI off); fold; ceiling c* = 75th percentile of the measured first-screen edge density of those renders.",
+ "fold": 780,
+ "coef": {
+  "text": 0.042374,
+  "marks": 0.010999,
+  "drawing": 0.0,
+  "row": 0.095069,
+  "axis": 0.108709,
+  "est": 0.0,
+  "width": 1.796475
+ },
+ "ceiling": 0.041,
+ "fitted": "2026-12-06 m7-comfort offline/calibrate.py (provisional: 44 panels, 28 pages)",
+ "dataset": "ergostat renders (chirp copy, AI off)",
+ "licence": "ours"
+}

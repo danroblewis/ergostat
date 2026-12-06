@@ -11,6 +11,7 @@ import { M4_TERMS } from "./m4-reading";
 import { M3_TERMS } from "./m3-perception";
 import { M5_TERMS } from "./m5-memory";
 import { M6_TERMS } from "./m6-motor";
+import { M7_TERMS } from "./m7-comfort";
 import { M8_TERMS } from "./m8-contribution";
 
 export const READERS: Term[] = [
@@ -20,5 +21,6 @@ export const READERS: Term[] = [
   ...M3_TERMS,
   ...M5_TERMS,
   ...M6_TERMS,
+  ...M7_TERMS,
   ...M8_TERMS,
 ];
