@@ -107,6 +107,9 @@ export function skeletonOf(f: PanelFacts, p: Placed, writes: { click: boolean; d
 }
 
 const MAIN_ROLES = ["value", "number", "marks", "node", "row"];
+/** Each panel's geometry at a place, memoised (a candidate re-ranked often puts the same panel in the same place):
+ *  shared between calls, so a term must never change what it is given. */
+const PANELS = new WeakMap<PanelFacts, Map<string, GeoPanel>>();
 
 /** The page's geometry: each placed panel's box and its parts' boxes in page px at the band's width. */
 export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>): PageGeometry {
@@ -115,12 +118,19 @@ export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>):
   const writers = new Map<string, { click: boolean; drag: boolean }>();
   for (const l of d.links) { const w = writers.get(l.writer) || { click: false, drag: false }; if (l.dim === "time") w.drag = true; else w.click = true; writers.set(l.writer, w); }
   const panels: GeoPanel[] = [];
-  const order = d.order.filter((id) => d.placed[id]);
+  const order = d.order.filter((id) => d.placed[id] && !byId.get(id)?.silent);
   for (const [rank, id] of order.entries()) {
     const p = d.placed[id], f = byId.get(id);
-    if (!f) continue;
+    // (a silent panel is drawn as nothing: no box, nothing to look at)
+    if (!f || f.silent) continue;
     const x = Math.floor(p.col * colUnit), box: Box = [x, p.y, p.px, p.height];
-    const sk = skeletonOf(f, p, writers.get(id) || { click: false, drag: false });
+    const wr = writers.get(id) || { click: false, drag: false };
+    const pk = `${p.fit}|${p.px}|${p.form.heightClass ?? "fit"}|${p.form.vocab === false ? 0 : 1}|${wr.click ? 1 : 0}${wr.drag ? 1 : 0}|${x}|${p.y}|${p.height}|${p.row}|${rank}|${p.y < d.fold ? 1 : 0}`;
+    let pm = PANELS.get(f);
+    if (!pm) { pm = new Map(); PANELS.set(f, pm); }
+    const hit = pm.get(pk);
+    if (hit) { panels.push(hit); continue; }
+    const sk = skeletonOf(f, p, wr);
     const parts: GeoPart[] = [];
     const add = (part: string, role: string, b: Box, extra: Partial<GeoPart> = {}) => {
       const pb: Box = [x + b[0], p.y + b[1], b[2], b[3]];
@@ -134,7 +144,7 @@ export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>):
       add("body", "marks", [0, 28, p.px, Math.max(0, p.height - 28)], { est: "frame" });
     }
     const targets = (sk?.targets || []).map((t) => ({ gesture: t.gesture, what: t.what, box: [x + t.box[0], p.y + t.box[1], t.box[2], t.box[3]] as Box, count: t.count, pitch: t.pitch }));
-    panels.push({
+    const gp: GeoPanel = {
       id, kind: f.kind, form: p.fit, box, c: centre(box), row: p.row, rank, firstScreen: p.y < d.fold, vocab: !!sk, parts,
       title: parts.find((q) => q.role === "title"),
       main: MAIN_ROLES.map((r) => parts.find((q) => q.role === r)).find((q) => q),
@@ -142,7 +152,9 @@ export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>):
       axes: parts.filter((q) => q.role === "axis" || q.role === "tick"),
       legend: parts.find((q) => q.role === "legend"),
       hidden: sk?.hidden ?? {}, targets,
-    });
+    };
+    pm.set(pk, gp);
+    panels.push(gp);
   }
   return { band: d.band, width: W, colUnit, height: d.height, fold: d.fold, degPerPx: DEG_PER_PX, panels,
     byId: new Map(panels.map((q) => [q.id, q])), parts: panels.flatMap((q) => q.parts) };

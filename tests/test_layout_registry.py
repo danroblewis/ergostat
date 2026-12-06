@@ -64,7 +64,7 @@ for (const c of cases) {
     reader: w.reader && w.reader.rows.map((r) => ({ id: r.id, votes: r.votes, status: r.status, error: r.error || null })),
     geometry: { width: g.width, panels: g.panels.map((p) => ({ id: p.id, box: p.box, row: p.row, vocab: p.vocab, title: p.title ? p.title.box : null, parts: p.parts.length, main: p.main ? p.main.role : null })) },
     questions: qs.map((q) => ({ id: q.id, weight: q.weight, panels: q.panels, answering: q.answering })),
-    placed: Object.keys(w.placed),
+    placed: Object.keys(w.placed).filter((id) => !byId.get(id).silent),
     readingOrder: ro.value, swapped,
     us: { geometry: time(() => geometryOf(w, byId)), questions: time(() => questionsOf(w, facts)), readingOrder: time(() => readingOrder.eval(inputOf(w, ctx))) },
   });
