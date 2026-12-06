@@ -51,6 +51,8 @@ for (const c of cases) {
     const l = w.links[0], rd = l.readers[0];
     const far = { ...w, placed: { ...w.placed, [rd]: { ...w.placed[rd], y: w.placed[rd].y + 3000 } }, height: w.height + 3000 };
     r.far = ev(reach, far);
+    const farther = { ...w, placed: { ...w.placed, [rd]: { ...w.placed[rd], y: w.placed[rd].y + 6000 } }, height: w.height + 6000 };
+    r.farther = ev(reach, farther);
     r.farScroll = ev(scroll, far);
     r.farUse = useOf(l, inputOf(far, ctx)).parts;
     r.nearUse = useOf(l, inputOf(w, ctx)).parts;
@@ -132,6 +134,9 @@ def test_a_reader_off_its_writer_s_screen_costs_a_scroll_there_and_back(got):
         assert c["farScroll"]["sum"] > 2.5
         # (the use itself barely changes: pointing from farther is logarithmic)
         assert abs(c["far"]["sum"] - c["reach"]["sum"]) < 0.5 * c["reach"]["sum"]
+        # (the pointer never travels across a scroll: past the viewport, farther costs no more pointing, since
+        # m6.scroll already pays for the distance)
+        assert c["farther"]["sum"] == pytest.approx(c["far"]["sum"])
         assert c["unlinkedReach"]["sum"] == 0 and c["unlinkedScroll"]["sum"] == 0
 
 

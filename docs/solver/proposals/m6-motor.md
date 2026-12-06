@@ -55,6 +55,8 @@ skeleton's real target); `m6.forage` replaces `adequacy` (together with `m6.reac
 - Fitts (Shannon form, MacKenzie 1992): `MT = a + b·log2(D/W + 1)`, `a = 0`, `b = 0.25 s/bit` (throughput 4 bit/s,
   the middle of the ISO 9241-9 mouse range 3.7–4.9, Soukoreff & MacKenzie 2004). `W` is the smaller side of a
   rectangle (MacKenzie & Buxton 1992, as SUPPLE did), and the **hit area**, not the ink (a bar's band, a row).
+  `D` is from the readers' mean centre to the target, at most the viewport's diagonal: the pointer never travels
+  across a scroll (that distance is `m6.scroll`'s).
 - KLM (Card, Moran & Newell 1980): M 1.35 s, B 0.1 s; a click is `M P B B`, a drag `M P B D B` with the release
   `D = 1.4 × P` (MacKenzie, Sellen & Buxton 1991; **from memory, unverified**).
 - Hick-Hyman (Hick 1952, Hyman 1953): choosing one of n practised options, `0.15·log2(n + 1)` s.

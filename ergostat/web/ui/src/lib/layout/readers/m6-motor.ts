@@ -100,7 +100,9 @@ export function useOf(l: Link, x: TermInput): { s: number; parts: { gesture: num
   // (the pointer comes from what the reader was reading: the readers' mean centre)
   const cx = rs.reduce((a, r) => a + r.c[0], 0) / rs.length, cy = rs.reduce((a, r) => a + r.c[1], 0) / rs.length;
   const tc: [number, number] = [tb[0] + tb[2] / 2, tb[1] + tb[3] / 2];
-  const d = Math.hypot(cx - tc[0], cy - tc[1]);
+  // (the pointer travels on the screen, never across a scroll: a reader off the writer's screen is paid for by the
+  // scroll there and back (m6.scroll), so the pointing distance is at most the viewport's diagonal)
+  const d = Math.min(Math.hypot(cx - tc[0], cy - tc[1]), Math.hypot(x.d.width, g.fold));
   const kind = l.gesture === "drag" ? "drag" : "click";
   // (a range's drag travels about a third of its plot; its release tolerance is one target pitch, the snap unit)
   const gc = gestureCost(kind, d, tb[2], l.gesture === "drag" ? Math.max(1, tb[2] / 24) : tb[3], tb[2] / 3, Math.max(1, t?.pitch ?? tb[2] / 24));
