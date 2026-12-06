@@ -69,7 +69,7 @@ PURPOSE = [
       "projections | where name in ({work}) | moved | where finished = 1 | count by time, projection | as time-chart",
       "time-chart", {"style": "bars", "legend": "below", "coarsen": 30,
                      "empty": "None of its work reached its end in the window."},
-      (NOW,), of="within", importance=2.0),
+      (NOW,), of="within", importance=2.4),
 ]
 
 RULES: dict[str, list[dict]] = {

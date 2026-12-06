@@ -54,13 +54,16 @@ const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 48 }, medi
 export const linkSection = (writer: string) => `by:${writer}`;
 
 const COMBOS = new Map<string, number[][]>();
-function combos(k: number, band: Band): number[][] {
-  const memo = COMBOS.get(`${k}${band}`);
+/** The spans `k` panels can take in a row: summing to the grid's twelve, or (`short`: the last row of a run, a grid of
+ *  its own, so nothing after it flows into the gap) to less, the rest of the row left empty: a narrow table need not
+ *  be stretched across the page when nothing follows it in its section. */
+function combos(k: number, band: Band, short = false): number[][] {
+  const memo = COMBOS.get(`${k}${band}${short}`);
   if (memo) return memo;
   const out: number[][] = [];
-  COMBOS.set(`${k}${band}`, out);
+  COMBOS.set(`${k}${band}${short}`, out);
   const go = (left: number, acc: number[]) => {
-    if (acc.length === k) { if (left === 0) out.push(acc); return; }
+    if (acc.length === k) { if (left === 0 || (short && band !== "narrow" && left > 0)) out.push(acc); return; }
     for (const x of SPANS[band]) if (x <= left) go(left - x, [...acc, x]);
   };
   go(12, []);
@@ -230,6 +233,8 @@ function legal(order: string[], links: Link[], heads?: Set<string>, leads?: Set<
 
 /** How many partial pages the row breaker keeps at each break point (Eppstein-style K best: ARCHITECTURE §5.2). */
 export const K_BEST = 12;
+/** The least gain (fixed point: 0.5 demerits) for which the order search moves a panel from where importance put it. */
+const REORDER_MARGIN = 500;
 /** A titled row's heading and the space above it (critic.py ROW_HEAD, measured on the page). */
 const ROW_HEAD = 41;
 
@@ -366,7 +371,9 @@ class Rows {
           // (a row never ends inside one figure in parts, unless the figure is wider than a row can hold)
           const fa = byId.get(flat[i + n - 1])!.family, fb = i + n < runEnd[i] ? byId.get(flat[i + n])!.family : undefined;
           if (fa && fa === fb && n < most) continue;
-          for (const spans of combos(n, band)) {
+          for (const spans of combos(n, band, i + n === runEnd[i] && runs.length > 1)) {
+            // (one figure in parts in a row: small multiples, each part the same width)
+            if (n > 1 && ids.some((id, a) => ids.some((jd, b) => b > a && byId.get(id)!.family && byId.get(id)!.family === byId.get(jd)!.family && spans[a] !== spans[b]))) continue;
             for (const v of this.variants(ids, spans, roles, ctx)) {
               this.work++;
               let col = 0;
@@ -433,7 +440,10 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // search folds into "More on this page" or leaves out, and the candidates it adds (the page query's other views)
   const yamlFolded = page.panels.filter((p) => p.folded && p.origin !== "candidate").map((p) => p.id);
   type Presence = { folded: Set<string>; dropped: Set<string>; added: Set<string> };
-  let presence: Presence = { folded: new Set(), dropped: new Set(), added: new Set() };
+  // (prose with no figure starts folded, one gesture away: words alone go unread (the owner, 2026-12-06); the search
+  // may still unfold it when the page is better for it)
+  const proseFolded = () => new Set(page.panels.filter((p) => p.prose && !p.head && p.origin !== "candidate" && !p.folded).map((p) => p.id));
+  let presence: Presence = { folded: proseFolded(), dropped: new Set(), added: new Set() };
   // (a candidate added and folded is in "More on this page", one gesture away: not on the page's grid)
   // (a panel with nothing to draw is never on the page: "nothing to draw", "not measurable yet", "has no states" are the
   // opposite of information (the owner, 2026-12-06), and its space goes to what has something to say. A hard rule; the
@@ -575,7 +585,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     let total = score(links, units, "anytime")?.score ?? Infinity;
     for (let pass = 0; pass < 4; pass++) {
       let improved = false;
-      const tryUnits = function* (u: string[][]) { const got = score(links, u, "anytime"); yield got; if (got && got.score < total) { units = u; total = got.score; improved = true; } };
+      // (an order away from importance's is taken only for a clear gain: a hair's gain moved the most important loop
+      // to the page's foot (2026-12-06), and such noise would move the page at every small change of its answers)
+      const tryUnits = function* (u: string[][]) { const got = score(links, u, "anytime"); yield got; if (got && got.score < total - REORDER_MARGIN) { units = u; total = got.score; improved = true; } };
       for (let i = 0; i < units.length; i++) for (let j = 0; j < units.length; j++) {
         if (i === j) continue;
         const u = [...units];
@@ -600,8 +612,12 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // the anytime search: no filters in the greedy order; the hierarchy by descent; the order by local search; then,
   // while time is left, a kick: each dimension forced to each of its other options, the rest descended again, kept
   // when the whole is better after its order is searched too (iterated local search)
+  // (what the page is for is on it from the first, never weighed as an addition: the owner's first ask, 2026-12-06)
+  const leadCands = page.panels.filter((p) => p.lead && p.origin === "candidate" && !gone.has(p.id)).map((p) => p.id).slice(0, 1);
+  if (leadCands.length) setPresence({ ...presence, added: new Set([...presence.added, ...leadCands]) });
   function* anytime(): Generator<Scored | null, void> {
     if (gone.size) log.push(`left off: nothing to draw now: ${[...gone].sort().join(", ")}`);
+    if (leadCands.length) log.push(`first, what the page is for: ${leadCands.join(", ")}`);
     const first = score([], firstOrder(shown, withFixed([])), "anytime");
     log.push(`anytime: no filters, the greedy order: ${first?.total.toFixed(2)}`);
     yield first;
@@ -612,7 +628,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       if (page.last.shown) {
         const was = new Set(page.last.shown), fold = new Set(page.last.folded || []);
         setPresence({ folded: new Set(page.panels.filter((p) => p.origin !== "candidate" && fold.has(p.id) && !p.folded).map((p) => p.id)), dropped: new Set(),
-          added: new Set(page.panels.filter((p) => p.origin === "candidate" && was.has(p.id)).map((p) => p.id)) });
+          added: new Set([...page.panels.filter((p) => p.origin === "candidate" && was.has(p.id)).map((p) => p.id), ...leadCands]) });
       }
       const keys = new Set(page.last.links);
       warm = [...options.values()].flat().map((o) => o.link).filter((l) => keys.has(linkKey(l)));

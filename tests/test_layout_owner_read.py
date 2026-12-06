@@ -93,6 +93,8 @@ INFO = [
     {"def": {"panel": "time-chart"}, "answer": series([0, 0, 0], [5, 5, 5])},
     {"def": {"panel": "time-chart"}, "answer": series([0, 1, 0])},
     {"def": {"panel": "diagram"}, "answer": {"nodes": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "edges": [{"source": "a", "target": "b"}]}},
+    {"def": {"panel": "document", "draw": {"format": "fields", "columns": [{"name": "root"}, {"name": "how"}]}},
+     "answer": table(["root", "how"], [[None, ""]])},
 ]
 
 # the Overview's control diagram in small: a loop (r, comparator, controller, process, sensor back), a subsystem's box
@@ -112,6 +114,9 @@ STOCKS = {"nodes": [{"id": "cloud:in", "kind": "cloud"}, {"id": "flow:f", "kind"
                     {"id": "stock:alone", "kind": "stock", "label": "alone"}, {"id": "cloud:x", "kind": "cloud"}],
           "edges": [{"source": "cloud:in", "target": "flow:f"}, {"source": "flow:f", "target": "stock:s"}]}
 
+BOXED = {"nodes": [{"id": "cloud:a", "kind": "cloud"}, {"id": "system:t", "kind": "system"}, {"id": "cloud:b", "kind": "cloud"}],
+         "edges": [{"source": "cloud:a", "target": "system:t"}, {"source": "system:t", "target": "cloud:b"}]}
+
 
 @pytest.fixture(scope="module")
 def got(tmp_path_factory):
@@ -127,7 +132,7 @@ def got(tmp_path_factory):
                        check=True, cwd=UI)
     finally:
         entry.unlink()
-    ask = {"pages": PAGES, "info": INFO, "drawings": [CONTROL, STOCKS]}
+    ask = {"pages": PAGES, "info": INFO, "drawings": [CONTROL, STOCKS, BOXED]}
     out = subprocess.run(["node", str(bundle)], input=json.dumps(ask), capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 
@@ -145,7 +150,8 @@ def test_a_page_whose_every_question_is_empty_keeps_one_to_say_why(got):
 
 
 def test_what_an_answer_says_is_measured(got):
-    blanks, unread, flat, moving, loose = got["info"]
+    blanks, unread, flat, moving, loose, fields = got["info"]
+    assert fields["info"] == 0 and "every field" in fields["said"]
     assert blanks["info"] == 0 and "blank" in blanks["said"]
     assert unread["info"] == 0 and "no reading" in unread["said"]
     assert flat["info"] == pytest.approx(0.35) and "flat" in flat["said"]
@@ -179,7 +185,7 @@ def test_what_the_page_is_for_is_read_first(got):
 
 
 def test_a_drawing_s_parts_and_what_is_wired_to_nothing(got):
-    control, stocks = got["parts"]
+    control, stocks, _ = got["parts"]
     assert [p["n"] for p in control["parts"]] == [5, 3]
     assert control["parts"][0]["label"] == "g" and control["parts"][1]["label"] == "tickets"
     assert control["loose"] == ["blk:feed-a", "blk:feed-b"] and "2 collectors: feed-a, feed-b" in control["line"]
@@ -188,9 +194,11 @@ def test_a_drawing_s_parts_and_what_is_wired_to_nothing(got):
 
 
 def test_the_critic_reads_layers_as_the_page_does(got):
-    control, stocks = got["parts"]
+    control, stocks, boxed = got["parts"]
     assert critic.layered_of(CONTROL) == control["layered"]
     assert critic.layered_of(STOCKS) == stocks["layered"]
+    # (a system's open box is about three layers wide)
+    assert critic.layered_of(BOXED) == boxed["layered"] == {"layers": 5, "breadth": 1}
 
 
 def test_the_critic_says_the_owner_s_read():

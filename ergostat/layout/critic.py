@@ -289,14 +289,17 @@ def layered_of(answer: dict) -> dict:
             if v not in state:
                 state[v] = 1
                 stack.append((v, iter(out[v])))
+    # (a system's box, drawn open with its own words and readings, is about three layers wide)
+    wide = {str(n.get("id")) for n in answer.get("nodes") or [] if n.get("kind") == "system"}
     depth: dict = {}
     for i in reversed(_topo(ids, dag)):
-        depth[i] = 1 + max([depth[v] for v in dag[i]] or [0])
+        depth[i] = (3 if i in wide else 1) + max([depth[v] for v in dag[i]] or [0])
     if not depth:
         return {}
     per: dict = {}
-    for d_ in depth.values():
-        per[d_] = per.get(d_, 0) + 1
+    for i, d_ in depth.items():
+        k = d_ - (2 if i in wide else 0)
+        per[k] = per.get(k, 0) + 1
     return {"layers": max(depth.values()), "breadth": max(per.values())}
 
 
@@ -405,7 +408,9 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         p["_errors"] = [r.get("error") for r in res if r.get("error")]
         p["_info"] = information_of(p, res)
         p["_empty"] = answered and not isinstance(p.get("query"), list) and k not in ("document",) and not any(
-            r.get("rows") or r.get("series") or r.get("nodes") or r.get("events") for r in res if not r.get("error"))
+            any(isinstance(r.get(f), list) and r.get(f) for f in ("rows", "series", "nodes", "events"))
+            or (isinstance(r.get("nodes"), dict) and (r["nodes"].get("id") or []))
+            for r in res if not r.get("error"))
         if p.get("quiet") and answered and not any(r.get("rows") or r.get("series") for r in res if not r.get("error")):
             continue                                  # (quiet: nothing to say, not drawn)
         info.append(p)
@@ -528,6 +533,12 @@ def information_of(p: dict, results: list) -> tuple[float, str, bool]:
             return (0.15 if share >= 1 else max(0.3, 1 - 0.8 * share)), \
                 f"{len(alone)} of its {len(r['nodes'])} parts wired to nothing", False
         return 1.0, "", False
+    if k == "document" and str(d.get("format") or "") == "fields" and rows and not d.get("crumbs") and d.get("heading") != 1:
+        named = [c.get("name") if isinstance(c, dict) else str(c) for c in d.get("columns") or []]
+        shown = [c for c in named if c] or [c for c in cols if c != "id"]
+        if shown and all(blank(x.get(c)) for x in rows for c in shown):
+            return 0.0, "every field it shows is blank", False
+        return 1.0, "", False
     if k == "document" and str(d.get("format") or "markdown") in ("markdown", "text") and rows:
         text = " ".join(str(x.get(str(d.get("column") or (cols[0] if cols else "")), "") or "") for x in rows)
         if len(re.findall(r"[.!?](\s|$)", text)) >= 1 and len(re.findall(r"\d", text)) < 3 and len(text) > 80:
@@ -552,7 +563,7 @@ def _owner_read(placed: list, vw: float) -> list:
                                f"{sk['hidden']['overflowPx']:.0f} px of its columns: what is past the edge is not trusted.",
                                "Give it the width its columns need, or show fewer columns.", weight=2))
         f = p.get("_form")
-        if f and p["_kind"] not in ("time-chart", "spans"):
+        if f and p.get("_answered") and not p.get("_empty") and info > 0 and p["_kind"] not in ("time-chart", "spans"):
             nat = v.size(p["_kind"] if p["_kind"] != "graph" else "diagram", f["id"], p["_cfg"], p["_stats"], p["_w"]).get("natW") or 0
             if nat and p["_w"] > 1.3 * nat and (p["_w"] - nat) * p["_h"] > 0.04 * vw * 780:
                 out.append(finding("stretch", [title(p)], f"{title(p)} is {round(p['_w'])} px wide but its content needs "

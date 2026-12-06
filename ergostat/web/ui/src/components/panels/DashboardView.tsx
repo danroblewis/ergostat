@@ -424,7 +424,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v4.0";
+const LAYOUT_VERSION = "solver-v4.3";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -549,7 +549,8 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     if (!answers) return null;
     const out = new Map(answers);
     const part = (d: PanelDef): PanelDef[] => {
-      if (isRow(d) || d.panel !== "diagram") return [d];
+      // (a diagram with its own controls draws whatever its address names: never cut into parts)
+      if (isRow(d) || d.panel !== "diagram" || (d as { controls?: unknown }).controls) return [d];
       const a = answers.get(String(d.id));
       if (!a || a.error) return [d];
       const { parts, loose } = partsOf(a);
@@ -557,7 +558,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
         const id = `${d.id}~${k}`;
         out.set(id, drawingPart(a, k));
         // (what is left out is said once, under the first part)
-        return { ...d, id, title: `${d.title || d.id}: ${x.label}`, draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet" } : {}) } } as PanelDef;
+        return { ...d, id, title: `${d.title || d.id}: ${x.label}`, draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
       });
       if (loose.length) { out.set(String(d.id), drawingPart(a)); return [{ ...d, draw: { ...(d.draw || {}), loose: "drop" } } as PanelDef]; }
       return [d];
@@ -679,7 +680,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       if (st && t) x.query = { ...(x.query as object), model: narrowed(t, st) };
     }
     // (its height as the solver chose it: as tall as it shows, the box, the tall box)
-    const hc = p?.form.heightClass;
+    // (a diagram with its own controls sizes its drawing itself: as tall as its address's drawing, never "fit", which
+    // drew it no height at all)
+    const hc = (d as { controls?: unknown }).controls ? undefined : p?.form.heightClass;
     if (hc === "fit") x = { ...x, fit: true, tall: false } as PanelDef;
     else if (hc === "box") x = { ...x, fit: false, tall: false } as PanelDef;
     else if (hc === "tall") x = { ...x, fit: false, tall: true } as PanelDef;

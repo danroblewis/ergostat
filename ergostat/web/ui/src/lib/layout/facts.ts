@@ -149,7 +149,9 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   const textLen = kind === "document" ? rows.slice(0, 3).reduce((a, r) => a + Object.values(r).reduce<number>((b, v) => b + String(v ?? "").length, 0), 0) : 0;
   const ns0 = (result as { nodes?: unknown } | undefined)?.nodes;
   const loop = kind === "diagram" && Array.isArray(ns0) && (ns0 as { role?: string; kind?: string }[]).some((n) => n.role === "comparator" || n.kind === "sum");
-  const { importance: imp0, why: why0 } = importanceOf(def, kind, cols, rows.length, entity, group.folded, loop);
+  // (goals with one off, stuck or correcting say the page's news; every one met, that all is well: still said, lower)
+  const offGoal = rows.some((r) => r.state != null && !["met", "met now"].includes(String(r.state)));
+  const { importance: imp0, why: why0 } = importanceOf(def, kind, cols, rows.length, entity, group.folded, loop, offGoal);
   // (what it says scales what it is worth: a flat line, a table of blanks, a drawing of parts wired to nothing say less;
   // prose with no figure goes unread: the owner, 2026-12-06)
   const proseCut = told.prose && !(kind === "document" && (!!draw.crumbs || draw.heading === 1)) ? 0.4 : 1;
@@ -244,6 +246,13 @@ export function informationOf(def: Def, kind: string, result: Result | undefined
   }
   if (kind === "document") {
     const f = String(draw.format || "markdown");
+    // (fields every one of which is blank: "root –, who acts –, how –" says nothing; a page's head never judged so)
+    if (f === "fields" && rows.length && !draw.crumbs && draw.heading !== 1) {
+      const named = (Array.isArray(draw.columns) ? draw.columns : []).map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c))).filter(Boolean);
+      const shown = named.length ? named : cols.filter((c) => c !== "id");
+      if (shown.length && rows.every((r) => shown.every((c: string) => blank(r[c])))) return { info: 0, said: "every field it shows is blank", prose: false };
+      return none;
+    }
     if (f !== "markdown" && f !== "text") return none;
     const text = rows.map((r) => String(r[String(draw.column || cols[0] || "")] ?? "")).join(" ");
     const sentences = (text.match(/[.!?](\s|$)/g) || []).length;
@@ -336,7 +345,7 @@ export function documentStats(d: Record<string, any>, cols: string[], rows: Reco
 }
 
 /** A panel's importance (no page here says its questions: these are the guide's rules of thumb, by what it is). */
-function importanceOf(def: Def, kind: string, cols: string[], rows: number, entity: string, folded: boolean, loop = false): { importance: number; why: string } {
+function importanceOf(def: Def, kind: string, cols: string[], rows: number, entity: string, folded: boolean, loop = false, offGoal = false): { importance: number; why: string } {
   const draw = def.draw || {};
   let x: [number, string];
   const said = (def as { solverImportance?: unknown }).solverImportance;
@@ -345,14 +354,20 @@ function importanceOf(def: Def, kind: string, cols: string[], rows: number, enti
   else if (kind === "decisions") x = [3, "decisions"];
   else if (kind === "document" && def.quiet && /\|\s*say\s/.test(modelText(def.query) || "")) x = [2.6, "says something is off, when it speaks"];
   else if (kind === "stat") x = [2.2, "numbers at a glance"];
-  else if (kind === "table" && entity === "goals" && cols.includes("state")) x = [2.0, "goals and their states"];
+  else if (kind === "table" && entity === "goals" && cols.includes("state")) x = offGoal ? [2.6, "goals, one of them not met"] : [1.6, "goals and their states, every one met"];
   // (a feedback loop drawn whole, its comparator and its return path: the control system's own figure; the owner,
   // 2026-12-06: "a very simple and readable diagram, it's good")
-  else if (kind === "diagram" && loop) x = [2.0, "a feedback loop, drawn"];
-  else if (kind === "diagram") x = [1.6, "a figure of the model"];
+  // (invariant 9: the diagram is primary)
+  else if (kind === "diagram" && loop) x = [2.4, "a feedback loop, drawn"];
+  else if (kind === "diagram") x = [1.8, "a figure of the model"];
   else if (kind === "spans") x = [1.5, "a life over time"];
   else if (kind === "time-chart") x = [1.3, "readings over time"];
   else if (kind === "document") x = [def.quiet ? 1.4 : 1.8, "what it is, in words"];
+  // (a table whose rows name parts of the model, each a link: what the owner first learns the model's names from (the
+  // owner, 2026-12-06, of What consumed the most: "now I have a hook"))
+  else if (kind === "table" && rows > 0 && Array.isArray(draw.columns) && draw.columns.some((c: unknown) => !!c && typeof c === "object" && (c as { format?: string }).format === "link"))
+    x = draw.columns.some((c: unknown) => !!c && typeof c === "object" && ["bar", "number"].includes(String((c as { format?: string }).format)))
+      ? [1.8, "a table naming parts of the model, each a link, with a measure of each"] : [1.3, "a table naming parts of the model, each a link"];
   else if (kind === "table") x = [rows > 0 ? 1.0 : 0.6, rows > 0 ? "a table" : "an empty table"];
   else if (kind === "bars") x = [1.0, "bars"];
   else x = [0.8, kind];

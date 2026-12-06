@@ -155,9 +155,11 @@ export function layeredOf(answer: unknown): { layers: number; breadth: number } 
       if (!seen.has(v)) { seen.add(v); stack.push([v, 0]); }
     }
   }
+  // (a system's box, drawn open with its own words and readings, is about three layers wide)
+  const wide = new Set(a.nodes.filter((n) => n.kind === "system").map((n) => String(n.id)));
   const depth = new Map<string, number>();
-  for (const i of order) depth.set(i, 1 + Math.max(0, ...dag.get(i)!.map((v) => depth.get(v) ?? 0)));
+  for (const i of order) depth.set(i, (wide.has(i) ? 3 : 1) + Math.max(0, ...dag.get(i)!.map((v) => depth.get(v) ?? 0)));
   const per = new Map<number, number>();
-  for (const d of depth.values()) per.set(d, (per.get(d) || 0) + 1);
+  for (const [i, d] of depth) per.set(d - (wide.has(i) ? 2 : 0), (per.get(d - (wide.has(i) ? 2 : 0)) || 0) + 1);
   return { layers: Math.max(...depth.values()), breadth: Math.max(...per.values()) };
 }

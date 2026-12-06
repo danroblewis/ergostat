@@ -111,7 +111,7 @@ export const placement: ReaderTerm = {
  *  left edge); summed importance × (1 − value), over the page's importance. */
 export const position: ReaderTerm = {
   id: "position", standsFor: "ARCHITECTURE M1 (attention density) and M2 (paths): where the glance lands, and in what order", placeholder: true,
-  weight: 6, threshold: 0.2,
+  weight: 10, threshold: 0.2,
   row(row, placed, _before, ctx) {
     const total = ctx.totalImportance;
     let v = 0;
@@ -145,6 +145,9 @@ export const waste: ReaderTerm = {
       if (ctx.byId.get(p.id)!.silent) continue;
       area += (row.height - p.height) * p.px;
     }
+    // (a row short of the grid's twelve: the gap at its end, white outside any panel, half as bad as white inside one)
+    const used = row.spans.reduce((a, b) => a + b, 0);
+    if (used < 12) area += 0.5 * ((12 - used) / 12) * ctx.page.width * row.height;
     return (2 * area) / screen;
   },
 };
@@ -194,7 +197,7 @@ export const family: ReaderTerm = {
  *  share of the page's importance that is not on the first screen (what a glance misses without scrolling). */
 export const length: ReaderTerm = {
   id: "length", standsFor: "ARCHITECTURE M1/M2 reach within the glance, and M6 (scrolls are actions)", placeholder: true,
-  weight: 1.2, threshold: 1,
+  weight: 2, threshold: 1,
   whole(d, ctx) {
     const screens = d.height / Math.max(400, d.fold);
     // (the share is of what the YAML gave: a panel the solver adds is judged by the questions it answers, never by
@@ -221,7 +224,7 @@ export const omitted: ReaderTerm = {
     const said: string[] = [];
     // (folded is one gesture away, and a folded row is rarely opened: most of what it would have said is lost; prose
     // with no figure, little)
-    for (const id of d.folded) { const f = ctx.byId.get(id)!; if (f.origin === "candidate") continue; const x = f.importance * (f.empty ? 0.05 : f.prose ? 0.15 : 0.7); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
+    for (const id of d.folded) { const f = ctx.byId.get(id)!; if (f.origin === "candidate") continue; const x = f.importance * (f.empty ? 0.05 : f.prose ? 0.15 : 1); v += x; said.push(`${id} folded (${x.toFixed(2)})`); }
     for (const id of d.dropped) { const f = ctx.byId.get(id)!; const x = f.importance * (f.empty ? 0.1 : 1); v += x; said.push(`${id} left out (${x.toFixed(2)})`); }
     return { value: v, said };
   },
