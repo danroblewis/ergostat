@@ -1492,6 +1492,9 @@ def _answer(live: Live, path: str, q: dict, project=None, pinned=None):
     if head == "queries":                         # the queries looked at and kept: the nav bar's, and proposals
         from ..savedqueries import listing, one as saved_one
         return saved_one(p, f"ergostat.query/{name}") if name else listing(p)
+    if head == "layouts":                         # the last layout a page was seen in, per band (layoutmemory.py)
+        from ..layoutmemory import get as layout
+        return layout(p, one("page"))
     if head == "messages":                        # the owner's messages, about one item or all (SPEC §12h)
         from .messages_api import listing
         return listing(p, one("item") or None, one("id") or None)
@@ -1798,6 +1801,9 @@ def handler(project):
                 elif u.path.startswith("/api/queries/") or u.path == "/api/remark":   # queries looked at, named, kept; remarks
                     from ..savedqueries import post as saved_queries
                     code, data = saved_queries(live, u.path.removeprefix("/api/"), body)
+                elif u.path == "/api/layouts/seen":   # a page seen laid out: kept only when it changed
+                    from ..layoutmemory import post as layout_seen
+                    code, data = layout_seen(live, body)
                 elif u.path in ("/api/use/viewed", "/api/use/ran"):   # the owner's use of the page (record-use: true)
                     from ..understanding import post as use
                     code, data = use(live, u.path.removeprefix("/api/"), body)

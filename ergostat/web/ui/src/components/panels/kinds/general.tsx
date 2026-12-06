@@ -8,7 +8,7 @@ import { drawOf, entries, expand, presetOf, usePresets, type Preset } from "../.
 import { bucketed, coarsened, seriesOf, type Drawn, type Span, type TSeries } from "../../../lib/timechart";
 import type { Panel, Result } from "../../../lib/query";
 import { useTime } from "../../../state/time";
-import { named, RowScope, useHovered, useOffer, useScope, varsFor, wordsOf } from "../../../state/variables";
+import { chosenSaid, expandScope, named, RowScope, useHovered, useOffer, useScope, varsFor, wordsOf } from "../../../state/variables";
 import { PanelFrame } from "../../charts/PanelView";
 import { type Fit, PanelWidth, usePanelFit } from "../../charts/panelSize";
 import { Spark } from "../../charts/Spark";
@@ -60,15 +60,16 @@ const LIVE_EVERY = 2000;                          // a live tail's pace (B11)
  *  words a table's controls bind), its answers by query id, and its options. */
 function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown, words?: Record<string, unknown>) {
   const presets = usePresets();
-  const { bound } = useScope();
+  const { bound, steps } = useScope();
   const exp = useMemo(() => (presets ? expand(def.query, presets) : null), [presets, JSON.stringify(def.query)]); // eslint-disable-line react-hooks/exhaustive-deps
   // a chart family's component (C13 to C17) asks as its family asks (a candlestick for ohlc: lib/forms.ts `ask`)
   const form = familyOf(def.panel, def.draw || {}) || "component";
   const panels = useMemo<Panel[]>(() => (exp && !exp.error && exp.queries.length
-    ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q) => {
+    ? [{ id: def.id || "component", title: "", form, options: def.draw || {}, queries: exp.queries.map((q0) => {
+        const q = q0.source === "model" && typeof q0.text === "string" ? { ...q0, text: expandScope(q0.text, steps) } : q0;
         const vars = varsFor(q.text, q.source, bound);
         return { ...q, ...(vars ? { vars } : {}), ...(words ? { params: { ...(q.params || {}), ...words } } : {}) };
-      }) }] : []), [exp, def.id, bound, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
+      }) }] : []), [exp, def.id, bound, steps, JSON.stringify(words), form, JSON.stringify(def.draw)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { byPanel, error, loading } = usePanelResults(panels, { every: def.live ? LIVE_EVERY : every, refreshKey,
     ...(def.panel === "time-chart" && Number(def.draw?.steps) >= 2 ? { points: Math.min(1000, Number(def.draw.steps)) } : {}) });   // (a Time chart's steps: how many the window is asked in)
   // none until its first answer comes (split gives [] before it): loading, never an answer of no shape drawn as wrong
@@ -76,6 +77,11 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   const results = got && !got.length && panels[0].queries?.some((q) => !q.hidden) ? undefined : got;
   const by = new Map((results || []).map((r) => [String(r.id), r]));
   const draw: Record<string, any> = { ...(presets ? drawOf(def.query, presets) : {}), ...(def.draw || {}) };
+  // (an empty panel says why: what the page's choices it reads narrowed it to, "nothing for part X from 11:00 to 14:30")
+  const scope = useScope();
+  const read = [...new Set((panels[0]?.queries || []).flatMap((q) => named(q.text, Object.keys(scope.declared), q.source)))];
+  const why = chosenSaid(scope, read).map((x) => (x.key === "range" ? `from ${x.words}` : `for ${x.words}`));
+  if (why.length) draw.empty = `Nothing ${why.join(" ")}.`;
   return { preset: presetOf(def.query, presets), draw, results, by, error, loading, problem: exp?.error, ready: !!presets };
 }
 
@@ -145,6 +151,25 @@ function usePick(def: PanelDef, rows: Row[]): Pick | undefined {
     };
   }
   return undefined;
+}
+
+/** B4 on a time axis: `drag: window` sets the page's window; `drag: {set: [FROM, TO]}` (story 20, a prototype) sets two
+ *  of the dashboard's variables to the range's start and end (seconds), which the other panels read, and the range
+ *  stays drawn here until it is let go (a click on it, or the × in a head that reads it). */
+function useBrush(def: PanelDef): { onBrush?: (a: number, b: number) => void; selected?: [number, number]; clear?: () => void } {
+  const { setRange } = useTime();
+  const scope = useScope();
+  const drag = def.on?.drag;
+  if (drag === "window") return { onBrush: setRange };
+  const two = drag && typeof drag === "object" && Array.isArray((drag as { set?: unknown }).set) ? (drag as { set: string[] }).set : null;
+  if (!two || two.length !== 2) return {};
+  const [f, t] = two;
+  const a = Number(scope.chosen(f)), b = Number(scope.chosen(t));
+  return {
+    onBrush: (x, y) => scope.setMany({ [f]: String(Math.floor(x)), [t]: String(Math.ceil(y)) }),
+    selected: scope.chosen(f) != null && scope.chosen(t) != null && Number.isFinite(a) && Number.isFinite(b) ? [a, b] : undefined,
+    clear: () => scope.setMany({ [f]: null, [t]: null }),
+  };
 }
 
 /** Framed as every panel is, under its own title or its preset's; with what went wrong said, or loading. */
@@ -440,11 +465,13 @@ function BarsFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+const STRIP = 80;          // a spans panel this tall or less (draw: {height: PX}) is a strip: its lanes one row of ticks
+
 function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
   const { rows } = rowsOf(rowsResult(c));
   const pick = usePick(def, rows);
-  const { setRange } = useTime();
+  const brush = useBrush(def);
   const window = useWindow();
   const shared = def.axis === "share";
   const hover = useHovered();
@@ -456,10 +483,11 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => (rows.length || (lane && lanes?.length) ? perRow(def, rows, (rs) => <SpansView rows={rs} start={d.start || "start"} end={d.end || "end"} label={d.label ?? (rows[0] && "label" in rows[0] ? "label" : undefined)}
+        strip={Number(d.height) > 0 && Number(d.height) < STRIP ? Number(d.height) : undefined}
         lane={lane?.column} laneLink={!!lane?.link} lanes={lanes} stillOpen={d.still_open} showNow={!!d.now} labelAt={d.label_at}
         emphasis={d.emphasis} hover={d.hover} now={nowS()} pick={pick}
         range={d.range === "window" || (shared && d.range !== "spans") ? window : undefined} shared={shared}
-        onBrush={def.on?.drag === "window" ? setRange : undefined}
+        onBrush={brush.onBrush} selected={brush.selected} onClear={brush.clear}
         hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined} />)
         : <p className="muted">{d.empty || "Nothing to show."}</p>)}
     </Framed>
@@ -492,7 +520,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
   const def = declared.fit == null ? { ...declared, fit: true } : declared;      // as tall as its panes, unless told
   const c = useComponent(def, every, refreshKey);
   const window = useWindow();
-  const { setRange } = useTime();
+  const brush = useBrush(def);
   const hover = useHovered();
   const shared = def.axis === "share";
   const me = `time-chart:${def.id}`;
@@ -574,7 +602,7 @@ function TimeChartFrame({ def: declared, every, refreshKey, tools }: FrameProps)
             legend={d.legend ?? (oneUnnamed(series, c.results) ? "below" : undefined)} y={d.y} band={band} marks={marks} delta={!!d.marks?.delta} limits={d.limits} exclude={ex}
             effort={effort} label={def.title || c.preset?.title || "Time chart"} now={nowS()} shared={shared}
             hovered={shared ? hover.t : undefined} onHover={shared ? (t) => hover.set(t, me) : undefined}
-            onBrush={def.on?.drag === "window" ? setRange : undefined}
+            onBrush={brush.onBrush} selected={brush.selected} onClear={brush.clear}
             onMark={click === "link" ? (m) => { const id = m.row.id; if (id) navigate(itemHref(String(id))); } : undefined}
             pick={click && typeof click === "object" ? picks : undefined} />
           {merged}

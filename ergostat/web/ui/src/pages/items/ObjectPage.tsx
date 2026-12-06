@@ -14,15 +14,17 @@ import { headed } from "../../lib/designs";
    the thing's own are drawn. Edited in place, it is saved as the `page:` dashboard `target` names, drawn on every
    such page in place of this one. */
 
-export function ObjectPage({ id, projection, title, panels, variables, target, bind, every, className, decorate, only, level, investigate }: {
+export function ObjectPage({ id, projection, title, panels, variables, target, bind, every, className, decorate, only, level, investigate, base }: {
   id: string; projection: string; title: ReactNode; panels: PanelDef[]; variables?: Variables; target: SaveTarget; bind: Record<string, string>;
   every?: number; className?: string; decorate?: (d: PanelDef) => PanelDef; only?: (d: PanelDef) => boolean; level?: PageLevel;
   /** Investigate with AI on this object (a goal's): its question answered with panels, unsaved */
   investigate?: boolean;
+  /** the page's base query (the layout solver takes its candidates from it) */
+  base?: string;
 }) {
   const asked = { projection };
   const item = usePanelApi<any>(`items/${encodeURIComponent(id)}`, asked, every ?? 4000);
-  const ed = useEditing({ base: { title: "", panels, variables }, target, bind: { ...bind, item: id }, level,
+  const ed = useEditing({ base: { title: "", panels, variables, ...(base ? { base: { model: base } } : {}) }, target, bind: { ...bind, item: id }, level,
     investigate: investigate ? id : undefined });
   const none = !!item.error && !item.data;
   return (

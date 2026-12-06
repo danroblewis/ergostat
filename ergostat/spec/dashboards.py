@@ -19,7 +19,7 @@ ROW_KEYS = {"row", "repeat", "collapsed", "panels"}   # a row of its panels: its
 #                                                  columns), drawn once, or once per row of a query or value of a
 #                                                  variable; folded until opened (collapsed); rows don't nest
 SIZES = ("s", "m", "l", "full", "s-tall", "m-tall", "l-tall", "full-tall")
-DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables"}   # system: the system it is
+DASHBOARD_KEYS = {"title", "description", "window", "panels", "nav", "page", "system", "variables", "layout", "base", "purpose"}   # base: its base query (the solver: lib/layout); system: the system it is
 #                                                  the dashboard of, over its file's defaults: (named SYSTEM.NAME)
 # the server's own first parts of a path: nothing of the model's is drawn at them (every other path is the page's)
 RESERVED = ("api", "static")
@@ -288,6 +288,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "range": ("choice", "window (the page's: what axis: share takes) or spans (their own)"),
         "hover": ("text", "what a span says besides its time: {column}"),
         "empty": ("text", "the words when there are no rows"),
+        "height": ("number", "how tall it is drawn, in pixels; under 80 it is a strip (a fit chosen by height): its "
+                             "lanes one row of ticks, its axis named at its ends (a prototype: story 20)"),
     },
     "document": {
         "format": ("text", "markdown, yaml, json, code, log-tail (a log's end: its last lines, in mono) or fields "
@@ -986,7 +988,7 @@ OPTIONS: dict[str, tuple[str, str]] = {
     "field": ("text", "only this numeric field"),
     "views": ("choice", "drawn only beside these diagrams of the address"),
     "on": ("data", "what a click, a hover or a drag does: {click: link | beside | {set: VARIABLE, from: COLUMN}, "
-                   "hover: detail, drag: window}"),
+                   "hover: detail, drag: window | {set: [FROM, TO]}}"),
     "axis": ("choice", "share: a time hovered is shown on every panel of the dashboard that shares its axis"),
     "repeat": ("data", "drawn once per row: row (of its own answer), $VARIABLE (each value chosen), or {by: QUERY} "
                        "(each row of that query, its first column $row)"),
@@ -1032,7 +1034,7 @@ WORDS = {"size": ("s", "m", "l", "full"), "axis": WORDS_AXIS}
 # {set: VARIABLE, from: COLUMN} (the dashboard's variable set to the clicked row's column; panels reading it ask again;
 # a second click clears it), B3 beside (the row opened in the side panel), B4 window (a drag across time sets the
 # page's window), B10 detail (what a hover says). ``axis: share`` (B5), ``repeat:`` (B9), ``live: true`` (B11).
-ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window",)}
+ON_EVENTS = {"click": ("link", "beside", "set"), "hover": ("detail",), "drag": ("window", "set")}
 CLICKED = {"table", "stat", "bars", "spans", "diagram", "time-chart"}   # the components a click on a row, a tile, a
 #                                                         bar, a span, a process map's state or a series' name is for
 DRAGGED = {"spans", "time-chart"}                # a time axis a drag can brush
@@ -1328,7 +1330,63 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
             d.panels.append(got)
     _off_slice(c, d, _page_of(name, m, binds), what)
     _dialogs(c, m, _page_of(name, m, binds), what)
+    _dependencies(c, m, panels, d.variables, what)
     return d
+
+
+_READ = re.compile(r"\$([A-Za-z_][A-Za-z0-9_-]*)")
+
+
+def _sets_of(x) -> list[str]:
+    """The variables a panel's gestures set: a click's ``{set: NAME}``, a drag's ``{set: [FROM, TO]}``."""
+    on = x.get("on") if isinstance(x, dict) else None
+    out: list[str] = []
+    for does in (on.values() if isinstance(on, dict) else ()):
+        v = does.get("set") if isinstance(does, dict) else None
+        out += [str(n) for n in (v if isinstance(v, list) else [v]) if isinstance(n, str)]
+    return out
+
+
+def _reads_of(x, names) -> list[str]:
+    """The variables of the dashboard (``names``) a panel's queries read (``$NAME`` in a query's text)."""
+    q = x.get("query", x.get("queries")) if isinstance(x, dict) else None
+    texts = []
+    for e in (q if isinstance(q, list) else [q]):
+        if isinstance(e, dict):
+            texts += [str(e[k]) for k in ("model", "sql", "promql", "events", "text") if isinstance(e.get(k), str)]
+        elif isinstance(e, str):
+            texts.append(e)
+    got = {m for t in texts for m in _READ.findall(t)} | {m for t in texts for m in re.findall(r"(?<![:\w]):(\w+)", t)}
+    return [n for n in names if n in got]
+
+
+def _dependencies(c, m, panels: list, variables: dict, what: str) -> None:
+    """A panel that sets a variable and the panels that read it (story 20's prototype; the design panel's round 3):
+    one writer per name (a variable the top row lists is written at the top); a panel reads only names written above
+    it (row, then column), so no cycle can be written; no panel reads a name it writes (a brush never filters its
+    own chart)."""
+    flat = [y for x in panels for y in ((x.get("panels") or []) if _is_row(x) else [x]) if isinstance(y, dict)]
+    names = list(variables)
+    writer: dict[str, int] = {}
+    said = lambda i: repr(name_of(flat[i]) or f"panel {i + 1}")    # noqa: E731
+    for i, x in enumerate(flat):
+        for n in _sets_of(x):
+            if n in writer and writer[n] != i:
+                c.err(f"{what}: {n} is set by two panels, {said(writer[n])} and {said(i)}: one writer per name",
+                      m.at("panels"), "bad-dashboard")
+            elif n in variables and variables[n].get("values") is not None:
+                c.err(f"{what}: {n} is chosen in the top row and set by panel {said(i)}: one writer per name",
+                      m.at("panels"), "bad-dashboard")
+            writer.setdefault(n, i)
+    for i, x in enumerate(flat):
+        own = set(_sets_of(x))
+        for n in _reads_of(x, names):
+            if n in own:
+                c.err(f"{what}: panel {said(i)} reads ${n}, which it sets itself: a panel never filters by its own "
+                      "choice", m.at("panels"), "bad-dashboard")
+            elif n in writer and writer[n] > i:
+                c.err(f"{what}: panel {said(i)} reads ${n}, set by {said(writer[n])} below it: a panel reads only "
+                      "what is chosen above it", m.at("panels"), "bad-dashboard")
 
 
 DESIGNS_DIR = Path(__file__).resolve().parent.parent / "web" / "ui" / "src" / "lib" / "designs"
@@ -1553,7 +1611,19 @@ def _behaviours(c, kind: str, x, at, what: str, variables: dict) -> dict | None:
                       at("on"), "bad-dashboard")
                 ok = False
                 continue
-            if word == "set":
+            if word == "set" and ev == "drag":       # B4, set: the range brushed, two variables (story 20, a prototype)
+                two = does.get("set")
+                if set(does) != {"set"} or not isinstance(two, list) or len(two) != 2 or not all(
+                        isinstance(v, str) and v.strip() for v in two):
+                    c.err(f"{what}.on.drag: {{set: [FROM, TO]}}: the two variables the range brushed sets, its start "
+                          "and its end", at("on"), "bad-dashboard")
+                    ok = False
+                elif [v for v in two if v not in variables]:
+                    gone = [v for v in two if v not in variables]
+                    c.err(f"{what}.on.drag.set: {', '.join(map(repr, gone))} not a variable of this dashboard (declare "
+                          f"it: variables: {{{gone[0]}: {{values: none}}}})", at("on"), "bad-dashboard")
+                    ok = False
+            elif word == "set":
                 if set(does) - {"set", "from"} or not isinstance(does.get("from"), str) or not does["from"].strip():
                     c.err(f"{what}.on.{ev}: {{set: VARIABLE, from: COLUMN}}: the variable set, and the column of the "
                           "row clicked it is set to", at("on"), "bad-dashboard")

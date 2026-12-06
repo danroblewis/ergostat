@@ -28,7 +28,7 @@ export default function AgentPage({ name, system = "" }: { name: string; system?
     return <Page title={name}>{ag.error ? <ErrorNote error={ag.error} /> : <Loading />}</Page>;
   }
   return (
-    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={page.panels} variables={page.variables} level={level}
+    <ObjectPage id={`${AGENT}/${name}`} projection={AGENT} title={name} className="agent-page" panels={page.panels} variables={page.variables} level={level} base={page.base}
       target={{ name: "agent", page: "agent" }} bind={{ agent: name, system }} every={EVERY} />
   );
 }

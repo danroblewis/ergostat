@@ -2,7 +2,7 @@
  "about": "Today's pages (current): ergostat's built-in default dashboards, the set every other design falls back to for a page it leaves out. Configuration only: each panel a query (a model query, SQL or a preset) or a panel kind of its own, with its options, as a dashboard under dashboards: would declare it.",
  "pages": {
   "overview": {
-   "title": "Overview",
+   "title": "Overview", "base": "$slice", "purpose": "now",
    "panels": [
     {
      "kind": "page-query",
@@ -376,6 +376,7 @@
      },
      "draw": {
       "style": "bars",
+      "legend": "below",
       "empty": "No block has run in the window."
      }
     },
@@ -535,7 +536,7 @@
      "size": "full",
      "fit": true,
      "query": {
-      "model": "$slice | projections | drop internal | show title, quiet | where quiet | as table"
+      "model": "$slice | projections | drop internal | show name, title, quiet | where quiet | as table"
      },
      "draw": {
       "columns": [
@@ -556,7 +557,7 @@
    ]
   },
   "diagrams": {
-   "title": "Diagrams",
+   "title": "Diagrams", "base": "$slice", "purpose": "structure",
    "panels": [
     {
      "kind": "page-query",
@@ -798,7 +799,7 @@
    ]
   },
   "goals": {
-   "title": "Goals",
+   "title": "Goals", "base": "($slice; all | projection ergostat.goal) | projection ergostat.goal",
    "panels": [
     {
      "kind": "page-query",
@@ -1246,7 +1247,7 @@
    ]
   },
   "agents": {
-   "title": "Agents",
+   "title": "Agents", "base": "($slice; all | projection ergostat.agent) | projection ergostat.agent",
    "panels": [
     {
      "kind": "page-query",
@@ -1845,7 +1846,7 @@
    ]
   },
   "inbox": {
-   "title": "Inbox",
+   "title": "Inbox", "base": "($slice; all | projection ergostat.inbox) | projection ergostat.inbox",
    "panels": [
     {
      "kind": "page-query",
@@ -1974,7 +1975,7 @@
    ]
   },
   "agent": {
-   "title": "An agent",
+   "title": "An agent", "base": "all | block $agent",
    "panels": [
     {
      "kind": "page-query",
@@ -2987,7 +2988,7 @@
    }
   },
   "goal": {
-   "title": "A goal",
+   "title": "A goal", "base": "$slice",
    "panels": [
     {
      "kind": "page-query",
@@ -3717,7 +3718,7 @@
    }
   },
   "item": {
-   "title": "An item",
+   "title": "An item", "base": "$slice",
    "panels": [
     {
      "kind": "page-query",
@@ -3866,6 +3867,112 @@
       ]
      },
      "quiet": true
+    },
+    {
+     "row": "Explore it",
+     "panels": [
+      {
+       "id": "life-strip",
+       "name": "Its life",
+       "size": "full",
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | changes | as spans"
+       },
+       "draw": {
+        "height": 56,
+        "start": "start",
+        "end": "end",
+        "range": "spans",
+        "now": true,
+        "hover": "{field}: {from} → {to}, by {by}"
+       },
+       "on": {
+        "drag": {
+         "set": [
+          "from",
+          "to"
+         ]
+        }
+       },
+       "fit": true
+      },
+      {
+       "id": "through",
+       "name": "Where it was",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | between $from and $to | through | as spans"
+       },
+       "draw": {
+        "lane": {
+         "column": "lane"
+        },
+        "start": "start",
+        "end": "end",
+        "label": "way",
+        "label_at": "hover",
+        "still_open": "outline",
+        "now": true,
+        "range": "spans",
+        "hover": "{way} {state}",
+        "empty": "It touched no part of the model then."
+       },
+       "on": {
+        "click": {
+         "set": "part",
+         "from": "id"
+        }
+       }
+      },
+      {
+       "id": "changed",
+       "name": "What changed",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | between $from and $to | changes | as spans"
+       },
+       "draw": {
+        "lane": {
+         "column": "field"
+        },
+        "start": "start",
+        "end": "end",
+        "now": true,
+        "range": "spans",
+        "hover": "{from} → {to}, by {by}"
+       },
+       "on": {
+        "click": {
+         "set": "field",
+         "from": "field"
+        }
+       }
+      },
+      {
+       "id": "record",
+       "name": "The record",
+       "size": "full",
+       "query": {
+        "model": "all | item $item | between $from and $to | changes | where field = $field and (part = $part or into = $part or flow = $part) | show time, type, field, from, to, by, rung, part, into | as table"
+       },
+       "draw": {
+        "empty": "No change recorded."
+       }
+      },
+      {
+       "id": "touched",
+       "name": "What it passed through",
+       "size": "full",
+       "query": {
+        "model": "all | item $item | between $from and $to | as control"
+       }
+      }
+     ]
     },
     {
      "row": "Its life",
@@ -4271,90 +4378,6 @@
      ]
     },
     {
-     "row": "Over time",
-     "panels": [
-      {
-       "id": "timeline",
-       "name": "Its timeline",
-       "size": "full",
-       "fit": true,
-       "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
-       "query": {
-        "model": "$slice | items | with relations | spans | as spans"
-       },
-       "draw": {
-        "lane": {
-         "column": "item",
-         "link": true
-        },
-        "label": "state",
-        "start": "start",
-        "end": "end",
-        "emphasis": "bad",
-        "still_open": "outline",
-        "now": true,
-        "range": "spans",
-        "label_at": "auto",
-        "hover": "{via}: moved here {moved}",
-        "empty": "Nothing recorded about it yet."
-       },
-       "axis": "share"
-      },
-      {
-       "id": "writers-acts",
-       "name": "Its writers, when each acted",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "note": "each writer a lane, from its first event about it to its last",
-       "query": {
-        "model": "$slice | items | writers | where events > 0 | as spans"
-       },
-       "draw": {
-        "lane": {
-         "column": "writer"
-        },
-        "start": "first",
-        "end": "last",
-        "label": "events",
-        "hover": "{writer}: {events} events, {fields}",
-        "now": true
-       },
-       "axis": "share"
-      },
-      {
-       "kind": "time-chart",
-       "id": "events-over-time",
-       "name": "Its events, by kind",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "query": [
-        {
-         "id": "events",
-         "model": "$slice | items | buckets | as series"
-        },
-        {
-         "id": "life",
-         "model": "$slice | items | with relations | spans | as table"
-        }
-       ],
-       "draw": {
-        "stack": "stacked",
-        "range": {
-         "query": "life"
-        }
-       },
-       "says": {
-        "text": [
-         "{sum(sum)} events, a bar each {step|duration}"
-        ]
-       },
-       "axis": "share"
-      }
-     ]
-    },
-    {
      "id": "work-log",
      "name": "Its work log",
      "size": "full",
@@ -4460,11 +4483,31 @@
      ],
      "default": "all",
      "title": "show"
+    },
+    "from": {
+     "values": "none",
+     "default": "none",
+     "title": "from"
+    },
+    "to": {
+     "values": "none",
+     "default": "none",
+     "title": "to"
+    },
+    "part": {
+     "values": "none",
+     "default": "none",
+     "title": "part"
+    },
+    "field": {
+     "values": "none",
+     "default": "none",
+     "title": "field"
     }
    }
   },
   "session": {
-   "title": "An AI session",
+   "title": "An AI session", "base": "$slice",
    "panels": [
     {
      "kind": "page-query",
@@ -4697,7 +4740,7 @@
    ]
   },
   "projection": {
-   "title": "A projection",
+   "title": "A projection", "base": "$slice",
    "panels": [
     {
      "kind": "page-query",
@@ -5136,7 +5179,7 @@
    }
   },
   "since": {
-   "title": "Since last look",
+   "title": "Since last look", "base": "$slice | since $looked | happened",
    "variables": {
     "looked": {
      "values": [
@@ -5255,7 +5298,7 @@
    ]
   },
   "progress": {
-   "title": "Progress",
+   "title": "Progress", "base": "$slice | progress",
    "panels": [
     {
      "kind": "page-query",
@@ -5369,7 +5412,7 @@
    ]
   },
   "forecast": {
-   "title": "Forecast",
+   "title": "Forecast", "base": "$slice | forecast",
    "panels": [
     {
      "kind": "page-query",
@@ -5458,7 +5501,7 @@
    ]
   },
   "focus": {
-   "title": "What matters now",
+   "title": "What matters now", "base": "$slice | focus on ($slice | goals stuck, correcting)",
    "panels": [
     {
      "kind": "page-query",

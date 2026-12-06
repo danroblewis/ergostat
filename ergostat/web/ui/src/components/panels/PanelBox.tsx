@@ -1,9 +1,10 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { stamp } from "../../lib/format";
 import { scopeHref } from "../../lib/hrefs";
 import { expand, PARAMS, usePresets } from "../../lib/presets";
 import type { Panel } from "../../lib/query";
-import { named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
+import { chosenSaid, exceptedOf, named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
 import { AppLink, Button } from "../ui";
 import { PanelFrame } from "../charts/PanelView";
 import { usePanelResults } from "../charts/QueryPanel";
@@ -127,27 +128,70 @@ function texts(def: PanelDef): [string, string][] {
     : []));
 }
 
+/** A chosen value as the head says it: a moment (seconds since 1970, as a brushed range's ends are) as a time. */
+const said = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? stamp(Number(v)) : v);
+
 /** A variable set only by a panel's click (values: none), said in the head of each panel whose query reads it while a
  *  value is chosen ("state stopped ×"), with a way to let it go: what filters this panel, beside it. */
 function ChosenSaid({ def }: { def: PanelDef }) {
   const s = useScope();
-  const set = Object.entries(s.declared).filter(([n, v]) => !v.values && s.chosen(n) != null).map(([n]) => n);
-  if (!set.length) return null;
-  const read = new Set(texts(def).flatMap(([src, t]) => named(t, set, src)));
-  if (!read.size) return null;
+  const names = Object.keys(s.declared).filter((n) => !s.declared[n].values);
+  const read = [...new Set(texts(def).flatMap(([src, t]) => named(t, names, src)))];
+  const said = chosenSaid(s, read);
+  if (!said.length) return null;
   return (
     <>
-      {[...read].map((n) => {
-        const t = s.declared[n].title || n;
-        return (
-          <span key={n} className="panel-chosen small" data-chosen={n}>
-            <span className="muted">{t}</span> {s.chosen(n)}{" "}
-            <Button variant="ghost" title={`Let it go: every ${t}`} aria-label={`Let ${t} go`} onClick={() => s.set(n, null)}>×</Button>
-          </span>
-        );
-      })}
+      {said.map((x) => (
+        // (each value it reads, in ink, with ×; hovered, the panel that chose it is outlined: the trace)
+        <span key={x.key} className="panel-chosen small" data-chosen={x.key}
+          onMouseEnter={() => s.links.setSource(x.key === "range" ? "from" : x.key)} onMouseLeave={() => s.links.setSource(null)}>
+          {x.words}{" "}
+          <Button variant="ghost" title="Let it go" aria-label={`Let ${x.words} go`} onClick={x.go}>×</Button>
+        </span>
+      ))}
     </>
   );
+}
+
+/** The names a panel's gestures set: a click's `{set: NAME}`, a drag's `{set: [FROM, TO]}`. */
+function setsOf(def: PanelDef): string[] {
+  const on = (def.on || {}) as Record<string, unknown>;
+  return Object.values(on).flatMap((d) => {
+    const v = d && typeof d === "object" ? (d as { set?: unknown }).set : undefined;
+    return (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
+  });
+}
+
+/** The feedforward hairline and the trace (design round 3): hovering (or dragging on) a panel that sets names marks in
+ *  the accent every panel whose query reads one of them; hovering a value in a reader's head outlines the panel that
+ *  set it. Marked on the panel's frame by its id. */
+function useLinks(def: PanelDef) {
+  const s = useScope();
+  const id = def.id || "";
+  const sets = setsOf(def);
+  const names = Object.keys(s.declared);
+  const reads = [...new Set(texts(def).flatMap(([src, t]) => named(t, names, src)))].filter((n) => !sets.includes(n));
+  const key = `${sets.join()}|${reads.join()}`;
+  useEffect(() => {
+    if (!id) return;
+    let el: HTMLElement | null = null;
+    const enter = () => s.links.setWriting(sets);
+    const leave = () => s.links.setWriting([]);
+    const mark = () => {
+      if (!el) return;
+      el.classList.toggle("panel-will-change", reads.some((n) => s.links.writing.includes(n)));
+      el.classList.toggle("panel-source", !!s.links.source && sets.includes(s.links.source));
+    };
+    const find = () => {
+      el = document.querySelector<HTMLElement>(`article[data-panel="${CSS.escape(id)}"]`);
+      if (el && sets.length) { el.addEventListener("mouseenter", enter); el.addEventListener("mouseleave", leave); }
+      mark();
+      return !!el;
+    };
+    const t = find() ? null : window.setInterval(() => { if (find() && t) window.clearInterval(t); }, 300);
+    const off = s.links.subscribe(mark);
+    return () => { off(); if (t) window.clearInterval(t); el?.removeEventListener("mouseenter", enter); el?.removeEventListener("mouseleave", leave); };
+  }, [id, key, s.links]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Where "Open in Query" goes for a panel: its first query (its source and text), its kind and its options, on the
@@ -189,6 +233,7 @@ function OpenInQuery({ def, words }: { def: PanelDef; words: Record<string, stri
 
 function One({ def: declared, every, refreshKey, tools: given }: Props) {
   const { bound } = useScope();
+  useLinks(declared);
   const words = wordsOf(bound);
   const def = useMemo(() => (Object.keys(words).length ? withWords(declared, words) : declared),
     [declared, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps

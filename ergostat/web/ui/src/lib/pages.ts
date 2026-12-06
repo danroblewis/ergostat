@@ -23,7 +23,7 @@ export type PartPage = `part-${(typeof PART_KINDS)[number]}`;
 export type Perspective = "progress" | "since" | "forecast" | "focus";
 
 /** A page's default dashboard: its title, its panels, and its variables. */
-export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables;
+export type PageDef = { title: string; panels: PanelDef[]; variables?: Variables; scope?: Record<string, string>; layout?: string; base?: string; purpose?: string;
   /** compact: its panels packed close, less margin and padding (a part's detail, drawn in the side panel) */
   density?: "compact" };
 

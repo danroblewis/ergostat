@@ -68,7 +68,7 @@ export default function ProjectionPage({ projection, system = "", creating = fal
 
   const tried = useTry(projection, text, system);
   const { def, level } = usePage("projection", projection);
-  const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables }), [def]);
+  const base = useMemo(() => ({ title: "", panels: def.panels, variables: def.variables, ...(def.base ? { base: { model: def.base } } : {}) }), [def]);
   // Save, while editing, saves the projection: its definition first, then its list's panels if they changed
   const saving = useMemo(() => ({ ...level, one: `Save the projection (${projection})` }), [level, projection]);
   const ed = useEditing({

@@ -33,6 +33,15 @@ export interface DashboardDef {
   page?: string | null;
   /** its variables (`variables:`), each chosen in its top row or set by a panel's click (state/variables.tsx) */
   variables?: Variables;
+  /** its scope: named narrowing steps its panels' queries continue with `scope` (a prototype) */
+  scope?: Record<string, string>;
+  /** how it is laid out: as written, or by the solver (`solve`, a prototype: lib/layout) */
+  layout?: string;
+  /** what the page is: its base query (the solver takes its candidates from it) */
+  base?: Record<string, unknown>;
+  /** what the page is for, beside its base query (`now`, `structure`: a PLACEHOLDER word): the solver offers the
+   *  questions that serve it (none: every question its base query's kind has) */
+  purpose?: string;
 }
 
 /** What a panel's body is drawn from: its declaration, and the page's refresh. */

@@ -193,6 +193,7 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .spans-crosshair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
 .spans-brush { position: absolute; top: 0; bottom: 0; background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent);
                opacity: 0.8; pointer-events: none; }
+.spans-brushed { position: absolute; top: 0; bottom: 0; background: var(--accent-wash); opacity: 0.6; cursor: pointer; }
 .table-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-1); }
 .table-pages { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .th-sort { font: inherit; font-weight: inherit; padding: 0; color: inherit; }
@@ -404,6 +405,8 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .tc-break { stroke: var(--bg); stroke-width: 2; fill: none; }
 .tc-crosshair { stroke: var(--accent); stroke-width: 1; pointer-events: none; }
 .tc-brushing { fill: var(--accent-wash); stroke: var(--accent); opacity: 0.8; pointer-events: none; }
+/* B4, set: the range chosen and held, under the data, in the accent (interaction, never data); a click lets it go */
+.tc-brushed { fill: var(--accent-wash); opacity: 0.6; cursor: pointer; }
 .tc-tick, .tc-words { font-family: var(--font); font-size: var(--canvas-sm); fill: var(--muted); }
 .tc-words-lit { fill: var(--ink); font-weight: 600; }
 .tc-symbol { font-family: var(--font); font-size: var(--canvas-lg); font-style: italic; fill: var(--ink); }
@@ -473,3 +476,18 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .general-table tr.table-cut td { padding: 0; border: 0; border-top: var(--hair) dashed var(--muted); height: 0; }
 .general-table tr.table-cut .table-cut-words { display: block; padding: 0 0 2px; color: var(--muted); font-size: var(--text-sm);
   text-align: right; }
+/* the strip (a spans panel drawn short and wide): one row of ticks, the axis at its ends */
+.spans-strip .item-timeline-band { height: var(--strip, 28px); }
+.spans-strip .item-timeline-axis { display: flex; justify-content: space-between; }
+.spans-lane-pick { all: unset; cursor: pointer; }
+.spans-lane-pick:hover { text-decoration: underline; }
+.spans-lane-pick.is-picked { color: var(--accent); }
+/* feedforward: the panels a gesture here will change, a hairline in the accent; the trace: the panel that chose a value */
+article.panel.panel-will-change { outline: 1px solid var(--accent); outline-offset: 2px; }
+article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 2px; }
+/* the solver's page (a prototype, lib/layout): each panel its span of the 12 columns as the solver chose, at every
+   width of its band (no media query moves it); the gaps the solver chose */
+.panel-c3 { grid-column: span 3; } .panel-c4 { grid-column: span 4; } .panel-c6 { grid-column: span 6; }
+.panel-c8 { grid-column: span 8; } .panel-c9 { grid-column: span 9; } .panel-c12 { grid-column: span 12; }
+.dash-solved .panel-grid { gap: var(--solved-row-gap) var(--solved-col-gap); }
+.dash-solved .dash-sections { gap: var(--solved-group-gap); }

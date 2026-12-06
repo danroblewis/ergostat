@@ -776,8 +776,10 @@ const LETTER = 6.2;
  *  after it, either as they fit, or on hover only (`labelAt`); a dashed rule at now (`showNow`); over the window
  *  (`range`) or its own; each hovered saying what it is, from when and for how long; the time spent in each under a
  *  single band. */
-export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
-  now, range, shared, pick, onBrush, hovered, onHover }: {
+export function SpansView({ rows, start, end, label, lane: laneAsked, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
+  now, range, shared, pick, onBrush, selected, onClear, hovered, onHover, strip }: {
+  /** a strip (a fit chosen by height, design round 3): its lanes one row of ticks, the axis named at its ends alone */
+  strip?: number;
   rows: Row[]; start: string; end: string; label?: string; lane?: string; laneLink?: boolean; lanes?: string[];
   stillOpen?: string; showNow?: boolean; labelAt?: string; emphasis?: string; hover?: string; now: number;
   /** the times drawn (the window), else the spans' own */
@@ -788,6 +790,9 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   pick?: Pick;
   /** a drag across the band: the times it went from and to (B4) */
   onBrush?: (from: number, to: number) => void;
+  /** a range brushed and held (B4, set), drawn shaded until let go; a click on it lets it go */
+  selected?: [number, number];
+  onClear?: () => void;
   /** the time hovered on the dashboard's shared axis, drawn as a line (B5), and the time hovered here */
   hovered?: number | null;
   onHover?: (t: number | null) => void;
@@ -795,6 +800,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const [on, setOn] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number; box: DOMRect } | null>(null);
   const [box, width] = useWidth<HTMLDivElement>();
+  const lane = strip ? undefined : laneAsked;
   const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now, open: r[end] == null }));
   const named = lane ? [...new Set([...(lanes || []), ...spans.map((s) => textOf(s.r[lane]))])] : [""];
   if (!spans.length && !(lane && lanes?.length)) return null;
@@ -850,16 +856,20 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const lit = emphasis ? (s: (typeof spans)[number]) => !!s.r[emphasis] && s.r[emphasis] !== "0" && s.r[emphasis] !== "false" : null;
   const labels = [...new Set(spans.map(words))].filter(Boolean);
   const spent = Object.fromEntries(labels.map((k) => [k, spans.filter((s) => words(s) === k).reduce((a, s) => a + s.to - s.from, 0)]));
-  const stamps = [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
+  const stamps = strip ? [t0, t1] : [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
   const tick = whole < 600 ? clockSec : clock;     // (under ten minutes: its seconds too, or 13:28 said four times)
   const nowIn = showNow && now >= t0 && now <= t1 + 1;
   return (
-    <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}`} style={shared ? { paddingRight: AXIS.right } : undefined}>
+    <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}${strip ? " spans-strip" : ""}`}
+      style={{ ...(shared ? { paddingRight: AXIS.right } : {}), ...(strip ? { ["--strip" as string]: `${Math.max(16, strip - 20)}px` } : {}) }}>
       {named.map((l) => (
         <div key={l} className="spans-lane" data-lane={l}>
           {(lane || shared) && (
             <div className="spans-lane-name small" style={{ flexBasis: gutter, width: gutter }} title={l}>
-              {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink> : l}
+              {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink>
+                : pick && lane && l ? (() => { const first = spans.find((s) => textOf(s.r[lane]) === l)?.r;   // (a lane's name: choose it)
+                  return first ? <button type="button" className={`spans-lane-pick ${pickedClass(pick, first)}`} title={pick.label} onClick={() => pick.pick(first)}>{l}</button> : l; })()
+                : l}
             </div>
           )}
           <div className="item-timeline-band" role="img" aria-label={`${l ? `${l}: ` : ""}${spans.filter((s) => !lane || textOf(s.r[lane]) === l).map(words).join(", ") || "nothing"}`}
@@ -884,6 +894,11 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
                 : <span key={`w${i}`} className="span-after span-before small" data-before style={{ right: `calc(100% - ${pct(s.from)})` }}>{words(s)}</span>
             )))}
             {nowIn && <span className="spans-now" data-now style={{ left: pct(now) }} />}
+            {selected && selected[1] >= t0 && selected[0] <= t1 && (
+              <span className="spans-brushed" data-brushed title="the range chosen: click to let it go"
+                onMouseDown={(e) => e.stopPropagation()} onClick={onClear}
+                style={{ left: pct(selected[0]), width: `calc(${pct(selected[1])} - ${pct(selected[0])})` }} />
+            )}
             {hovered != null && hovered >= t0 && hovered <= t1 && <span className="spans-crosshair" data-crosshair style={{ left: pct(hovered) }} />}
             {drag && Math.abs(drag.b - drag.a) > 4 && (
               <span className="spans-brush" data-brushing style={{ left: pct(timeAt(Math.min(drag.a, drag.b), drag.box)),
@@ -897,7 +912,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
           : range || (i > 0 && whole < 86400) ? tick(t) : stamp(t)}</span>)}
       </div>
       {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
-      {!lane && labels.length > 0 && (
+      {!lane && !strip && labels.length > 0 && (
         <table className="item-timeline-spent" aria-label="Time in each">
           <tbody>
             {labels.map((k) => (
@@ -1279,6 +1294,9 @@ interface ChartProps {
   label: string; now: number;
   shared?: boolean; hovered?: number | null; onHover?: (t: number | null) => void;
   onBrush?: (from: number, to: number) => void;
+  /** a range brushed and held (B4, set), drawn shaded until let go; a click on it lets it go */
+  selected?: [number, number];
+  onClear?: () => void;
   /** a mark clicked (B1: on: {click: link}) */
   onMark?: (m: Mark) => void;
   /** a series' name clicked (B2: on: {click: {set, from}}) */
@@ -1620,6 +1638,9 @@ export function TimeChartView(given: ChartProps) {
       }
     }
     if (hovered != null && hovered >= t0 && hovered <= t1) parts.push(<line key="hover" className="tc-crosshair" data-crosshair x1={X(hovered)} x2={X(hovered)} y1={0} y2={H} />);
+    if (p.selected && p.selected[1] >= t0 && p.selected[0] <= t1) parts.push(<rect key="brushed" className="tc-brushed" data-brushed
+      x={X(p.selected[0])} y={0} width={Math.max(1, X(p.selected[1]) - X(p.selected[0]))} height={H}
+      onMouseDown={(ev) => ev.stopPropagation()} onClick={p.onClear}><title>the range chosen: click to let it go</title></rect>);
     if (drag && Math.abs(drag.b - drag.a) > 4) parts.push(<rect key="brush" className="tc-brushing" data-brushing x={Math.min(drag.a, drag.b)} y={0} width={Math.abs(drag.b - drag.a)} height={H} />);
     return (
       <div key={d.key} className="tc-pane" data-pane={d.key} data-kind={d.kind}>

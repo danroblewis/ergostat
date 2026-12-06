@@ -1,10 +1,19 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { sayFirst } from "../../lib/says";
-import { RowScope, useScope } from "../../state/variables";
+import type { Panel, Result } from "../../lib/query";
+import { factsOf, modelText } from "../../lib/layout/facts";
+import { bandOf, critic, narrowed, remember, solve, splitPipes, type Written, type Band, type Layout, type Remembered } from "../../lib/layout/solve";
+import { fetchLayoutMemory, layoutSeen, type LayoutMemory } from "../../lib/layout/memory";
+import type { Page, PanelFacts } from "../../lib/layout/description";
+import { DashboardScope, RowScope, useScope, varsFor, type Variables } from "../../state/variables";
+import { usePanelResults } from "../charts/QueryPanel";
+import sliceView from "../../lib/designs/slice-view.json";
+import { expand, usePresets } from "../../lib/presets";
 import { isRow } from "./normalize";
 import { isRepeat, PanelBox, useCopies } from "./PanelBox";
 import type { PanelDef } from "./types";
+import { drawingPart, partsOf } from "../../lib/layout/split";
 
 /* A dashboard's panels on the page's grid, each asking for its own answer: what any page made of panels draws.
    ``tools`` puts a page's own buttons in a panel's head (the editor's).
@@ -179,3 +188,561 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
     </section>
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page laid out by the solver (a prototype: lib/layout/solve.ts; the owner, 2026-12-05: "the solver adds it by
+// itself. this is just a layout engine"). A page is its base query: the solver chooses the content (which panels, from
+// the base query's candidates and any the YAML gives as preferences) and the layout (order, rows, spans, forms,
+// heights, the gaps, and which panel's selection narrows which). It runs in two steps so the first paint never waits
+// for the search:
+//   1. on the main thread, once the answers' shapes are known: the quick layout (budget 0: the layout this page was
+//      last seen in, from the server's memory, laid out again for these answers; else the greedy order, no filters);
+//   2. in a Web Worker: the whole search (a work budget, deterministic). Its result never moves the page being looked
+//      at: it is remembered on the server for this page and band (lib/layout/memory.ts, ergostat.layout) with the
+//      answers' bucketed shape, and kept for this session, so the next load (or a return to this band) draws it.
+
+const LAYOUT_OVERRIDE = "ergostat.layout";
+/** The work budget of the worker's search (row candidates scored): deterministic, no wall clock. */
+export const WORKER_BUDGET = 1500000;
+
+/** How a page is laid out: its `layout:` (solve, else as written), or this browser's override for the experiment. */
+export function layoutMode(page?: string): "solve" | "hand" {
+  try {
+    const o = localStorage.getItem(LAYOUT_OVERRIDE);
+    if (o === "solve" || o === "hand") return o;
+  } catch { /* (no storage: the page's own) */ }
+  return page === "solve" ? "solve" : "hand";
+}
+
+/** The experiment's "base query alone": no panel the YAML gives is drawn, only what the solver takes from the query. */
+function bareMode(): boolean {
+  try { return localStorage.getItem("ergostat.layout-bare") === "1"; } catch { return false; }
+}
+
+/** The names a panel's gesture sets (`values: none`): the author's narrowings, which the solver chooses afresh. */
+const setNamesOf = (variables?: Variables | null): string[] =>
+  Object.entries(variables || {}).filter(([, v]) => !v || (v as { values?: unknown }).values === "none" || (v as { values?: unknown }).values == null).map(([n]) => n);
+
+/** The panels as an unordered set of queries and components, their YAML's narrowings kept: a name a panel's gesture
+ *  sets and other panels read is the author's, a preference the solver keeps (its writer before its readers, `fixed`)
+ *  and adds its own filters beside, never over. (The prototype took those steps out for the solver to choose again;
+ *  where it chose none, the panel asked another question: the goal page's "Its events" listed every event, "Its log"
+ *  failed.) No height written for a spans panel: a size, which the solver chooses. */
+function baseOf(panels: PanelDef[], variables?: Variables | null): { panels: PanelDef[]; variables: Variables } {
+  return {
+    panels: panels.map((d) => {
+      if (isRow(d) || d.panel !== "spans" || !d.draw || !("height" in d.draw)) return d;
+      const { height: _h, ...rest } = d.draw as Record<string, unknown>;
+      return { ...d, draw: rest };
+    }),
+    variables: { ...(variables || {}) },
+  };
+}
+
+/** The prototype's way (kept for comparison, unused): each query without the steps that read a name a panel sets. */
+export function strippedOf(panels: PanelDef[], variables?: Variables | null): { panels: PanelDef[]; variables: Variables } {
+  const names = setNamesOf(variables);
+  const reads = (t: string) => names.some((n) => new RegExp(`\\$${n}\\b`).test(t));
+  const out = panels.map((d) => {
+    if (isRow(d)) return d;
+    const x: PanelDef = { ...d };
+    const t = modelText(d.query);
+    if (t && reads(t)) x.query = { ...(d.query as object), model: splitPipes(t).filter((s, i) => i === 0 || !reads(s)).map((s) => s.trim()).join(" | ") };
+    if (d.on) {
+      const on = Object.fromEntries(Object.entries(d.on).filter(([, v]) => {
+        const s = v && typeof v === "object" ? (v as { set?: unknown }).set : undefined;
+        return !(s && (Array.isArray(s) ? s : [s]).some((n) => names.includes(String(n))));
+      }));
+      x.on = Object.keys(on).length ? on : undefined;
+    }
+    if (d.panel === "spans" && d.draw && "height" in d.draw) { const { height: _h, ...rest } = d.draw as Record<string, unknown>; x.draw = rest; }
+    return x;
+  });
+  const kept = Object.fromEntries(Object.entries(variables || {}).filter(([n]) => !names.includes(n)));
+  return { panels: out, variables: kept as Variables };
+}
+
+/** The page as its YAML lays it out, for the critic: its order, each span the CSS gives it at this viewport, the strips
+ *  it draws, and the links it writes. */
+function writtenOf(panels: PanelDef[], viewport: number): Written {
+  const ps = panels.filter((d) => !isRow(d));
+  const SPAN: Record<string, number> = { s: 4, m: 6, l: 8, full: 12 };
+  const span = (d: PanelDef) => { const n = SPAN[String(d.size || "m")] ?? 6; return viewport <= 640 ? 12 : viewport <= 900 ? (n <= 6 ? 6 : 12) : n; };
+  const reads = (t: string, n: string) => t.includes(`$${n} `) || t.includes(`$${n})`) || t.endsWith(`$${n}`);
+  const links: Written["links"] = [];
+  for (const d of ps) for (const [k, v] of Object.entries(d.on || {})) {
+    const set = v && typeof v === "object" ? (v as { set?: unknown }).set : undefined;
+    if (!set) continue;
+    const names = (Array.isArray(set) ? set : [set]).map(String);
+    const readers = ps.filter((r) => r !== d && names.some((n) => reads(modelText(r.query) || "", n))).map((r) => String(r.id));
+    if (readers.length) links.push({ names, writer: String(d.id), gesture: k === "drag" ? "drag" : "click", readers });
+  }
+  const height = (d: PanelDef) => Number((d.draw as Record<string, unknown> | undefined)?.height);
+  return { order: ps.map((d) => String(d.id)), span: Object.fromEntries(ps.map((d) => [String(d.id), span(d)])),
+    strip: ps.filter((d) => d.panel === "spans" && height(d) > 0 && height(d) < 80).map((d) => String(d.id)), links };
+}
+
+/** Each panel's answer as it is at load, asked once (the solver reads its shape: rows, columns, values' counts). */
+function Probe({ panels, onDone }: { panels: PanelDef[]; onDone: (m: Map<string, Result>) => void }) {
+  const { bound } = useScope();
+  const presets = usePresets();
+  const asked = useMemo<Panel[]>(() => (presets ? panels.filter((d) => !isRow(d)).flatMap((d) => {
+    const q = expand(d.query, presets).queries[0];
+    if (!q || typeof q.text !== "string") return [];
+    const vars = varsFor(q.text, q.source, bound);
+    return [{ id: String(d.id), title: "", form: "component", options: {}, queries: [{ ...q, id: "q", ...(vars ? { vars } : {}) }] }];
+  }) : []), [presets, JSON.stringify(panels.map((d) => [d.id, d.query])), JSON.stringify(bound)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { byPanel, loading } = usePanelResults(asked, { every: null });
+  const [late, setLate] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setLate(true), 12000); return () => window.clearTimeout(t); }, []);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    const all = asked.length > 0 && asked.every((p) => (byPanel.get(p.id) || []).length > 0);
+    if ((all && !loading) || late || (presets && !asked.length)) {
+      sent.current = true;
+      onDone(new Map(asked.map((p) => [p.id, (byPanel.get(p.id) || [])[0]]).filter((x): x is [string, Result] => !!x[1])));
+    }
+  }, [byPanel, loading, late, presets, asked.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+/** A repeated row's panels probed in its first copy's scope (`$row` and its words bound), as the page will draw them:
+ *  a panel of a repeated row asked without it says only that `$row` has no value. A repeat with no copy draws nothing:
+ *  its panels' answers are empty. */
+function RepeatProbe({ mark, members, onDone }: { mark: PanelDef; members: PanelDef[]; onDone: (m: Map<string, Result>) => void }) {
+  const copies = useCopies(mark.repeat, { every: null });
+  const [late, setLate] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setLate(true), 9000); return () => window.clearTimeout(t); }, []);
+  const sent = useRef(false);
+  const first = copies[0];
+  useEffect(() => {
+    if (first || !late || sent.current) return;
+    sent.current = true;
+    onDone(new Map(members.map((d) => [String(d.id), { columns: [], rows: [] } as unknown as Result])));
+  }, [first, late]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!first) return null;
+  return <RowScope row={first.row} words={first.words}><Probe panels={members} onDone={(m) => { if (!sent.current) { sent.current = true; onDone(m); } }} /></RowScope>;
+}
+
+/** The panels of the page's repeated rows, by row. */
+function repeatedOf(panels: PanelDef[]): { mark: PanelDef; members: PanelDef[] }[] {
+  return panels.filter((d) => isRow(d) && isRepeat(d.repeat)).map((mark) => ({ mark, members: panels.filter((d) => !isRow(d) && d.inRow === mark.id) }))
+    .filter((r) => r.members.length);
+}
+
+declare global { interface Window { __ergostatLayout?: Record<string, unknown> } }
+
+const SLICE_DRAWN = sliceView.sections as Record<string, { panel: string; fit?: boolean; draw?: Record<string, unknown> }>;
+const SECTION_WORDS: Record<string, string> = { dynamics: "Dynamics", control: "Control", process: "Process", parts: "Parts",
+  items: "Items", readings: "Readings", events: "Events", runs: "Runs" };
+
+/** The query's first step: the slice a perspective or a list is taken of (`$slice | progress`: `$slice`). */
+const firstStep = (q: string) => splitPipes(q)[0].trim();
+
+/** What the page asks for its candidates: its base query's plan (a bare slice's sections, story 11), and, when the base
+ *  query ends in rows rather than a slice, its first step's plan too (the slice those rows are of). Without a base
+ *  query: the plan of `$slice` with the words a given panel that reads it sends (none: no candidates). */
+function planAsks(panels: PanelDef[], base?: string): PanelDef[] {
+  if (base) {
+    const out = [{ panel: "table", id: "solver-plan", query: { model: base, bare: "plan" } } as PanelDef];
+    if (splitPipes(base).length > 1) out.push({ panel: "table", id: "solver-plan-0", query: { model: firstStep(base), bare: "plan" } } as PanelDef);
+    return out;
+  }
+  const one = panels.find((d) => !isRow(d) && /^\s*\$slice\b/.test(modelText(d.query) || ""));
+  if (!one) return [];
+  const q = (Array.isArray(one.query) ? one.query[0] : one.query) as Record<string, unknown>;
+  return [{ panel: "table", id: "solver-plan", query: { ...q, model: "$slice", bare: "plan" } } as PanelDef];
+}
+
+type PlanSection = { section: string; query: string; ask: string; projection?: string };
+/** A question the base query's kind offers (modelquery/candidates.py): its query, component and options, the line it
+ *  answers, the purposes it serves, and the names it sets by a gesture (`on`, `sets`) or reads (`reads`). */
+type Offered = { id: string; says: string; query: string; panel: string; draw?: Record<string, unknown>; purpose?: string[];
+  head?: boolean; quiet?: boolean; fit?: boolean; on?: PanelDef["on"]; sets?: Record<string, string>; reads?: string[]; importance?: number; lead?: boolean };
+type Plan = { sections: PlanSection[]; candidates: Offered[]; kind?: string };
+const planOf = (r?: Result): Plan | null => ((r as { plan?: boolean } | undefined)?.plan
+  ? { sections: (r as unknown as Plan).sections || [], candidates: (r as unknown as Plan).candidates || [], kind: (r as unknown as Plan).kind } : null);
+const sectionsOf = (r?: Result): PlanSection[] | null => planOf(r)?.sections ?? null;
+/** The purposes each of the bare slice's sections serves (a PLACEHOLDER, as the questions' own: candidates.py): a
+ *  drawing and the parts are how it is built and how it is now; its items, readings, events and runs how it is now. */
+const SECTION_PURPOSE: Record<string, string[]> = { dynamics: ["now", "structure"], control: ["now", "structure"],
+  process: ["now", "structure"], parts: ["structure"], items: ["now"], readings: ["now"], events: ["now"], runs: ["now"] };
+const serves = (purposes: string[] | undefined, purpose?: string) => !purpose || !purposes || purposes.includes(purpose);
+
+/** The candidates the page's query offers: each section of its plan, drawn as the slice view draws that section
+ *  (lib/designs/slice-view.json), its query the engine's; when the base query ends in rows, the base query itself as a
+ *  table, then its slice's sections. Each says the question it answers (`solverView`), which the coverage term reads. */
+/** What a query asks, for telling two panels of one question apart: its steps after its first (the slice it starts from,
+ *  however written), without the steps that only choose columns, order or cut (show, sort, first, say). */
+export const askedOf = (t: string) => splitPipes(t.replace(/\s+/g, " ").trim()).slice(1).map((x) => x.trim())
+  .filter((x) => x && !/^(show|sort|first|say)\b/.test(x)).join(" | ");
+
+function candidatesOf(first: Map<string, Result>, base: string | undefined, words: Record<string, unknown>, purpose?: string, given: PanelDef[] = []): PanelDef[] {
+  const out: PanelDef[] = [];
+  const whole = planOf(first.get("solver-plan"));
+  // (a question the page's own panels already ask is not offered again)
+  const asked = new Set(given.filter((d) => !isRow(d)).flatMap((d) => (Array.isArray(d.query) ? d.query : [d.query])
+    .map((q) => askedOf(modelText(q as PanelDef["query"]) || "")).filter(Boolean)));
+  // (the questions of the base query's kind first: candidates.py, each its own question; a perspective's rows have
+  // only these, never its slice's sections)
+  for (const c of whole?.candidates || []) {
+    if (!serves(c.purpose, purpose) || asked.has(askedOf(c.query))) continue;
+    out.push({ panel: c.panel, id: `q-${c.id}`, title: c.says, size: "full", solverView: `${whole?.kind || "q"}:${c.id}`,
+      ...(c.fit ? { fit: true } : {}), ...(c.quiet ? { quiet: true } : {}), ...(c.draw && Object.keys(c.draw).length ? { draw: c.draw } : {}),
+      ...(c.on ? { on: c.on } : {}), ...(c.sets ? { solverSets: c.sets } : {}), ...(c.reads ? { solverReads: c.reads } : {}),
+      ...(typeof c.importance === "number" ? { solverImportance: c.importance } : {}), ...(c.lead ? { solverLead: true } : {}),
+      query: { ...words, model: c.query } } as PanelDef);
+  }
+  if (whole && whole.kind && ["since", "progress", "forecast", "focus"].includes(whole.kind)) return out;
+  const plan = whole?.sections ?? null;
+  let sections = plan;
+  if (!plan && base) {
+    out.push({ panel: "table", id: "cand-base", title: "The page's query", size: "full", solverView: "base",
+      query: { ...words, model: `${base} | as table` } } as PanelDef);
+    sections = sectionsOf(first.get("solver-plan-0"));
+  }
+  const seen = new Map<string, number>();
+  for (const sct of sections || []) {
+    if (!serves(SECTION_PURPOSE[sct.section], purpose)) continue;
+    const n = seen.get(sct.section) || 0;
+    seen.set(sct.section, n + 1);
+    if (n >= 2) continue;                                   // (two of a kind at most: the items of two projections)
+    const d = SLICE_DRAWN[sct.section] || { panel: "table" };
+    out.push({ panel: d.panel, id: `cand-${sct.section}${n ? `-${n + 1}` : ""}`, title: `${SECTION_WORDS[sct.section] || sct.section}${sct.projection ? `: ${sct.projection}` : ""}`,
+      size: "full", solverView: sct.section, ...(d.fit ? { fit: true } : {}), ...(d.draw ? { draw: d.draw } : {}),
+      query: { ...words, model: sct.query.replace(/\s*\n\s*/g, " "), bare: sct.ask } } as PanelDef);
+  }
+  return out;
+}
+
+/** An answer's shape in buckets (what the forms read, never its values): the cache's key with the page and band. */
+function bucketsOf(facts: PanelFacts[]): string {
+  const b = (n: number) => (n <= 0 ? 0 : Math.ceil(Math.log2(n + 1)));
+  return facts.map((f) => [f.id, b(f.rows), f.columns, b(f.series), f.lanes, b(f.tiles), f.empty ? 1 : 0, f.silent ? 1 : 0,
+    f.emits.map((e) => e.dim).join("+"), f.accepts.map((a) => a.dim).join("+")].join(":")).sort().join("|");
+}
+
+/** A small stable hash (FNV-1a), for the bucket key kept beside a remembered placement. */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+
+/** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
+const LAYOUT_VERSION = "solver-v4.4";
+
+/** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
+let WORKER: Worker | null | undefined;
+let ASKED = 0;
+function worker(): Worker | null {
+  if (WORKER !== undefined) return WORKER;
+  try { WORKER = new Worker(new URL("../../lib/layout/solve.worker.ts", import.meta.url), { type: "module" }); }
+  catch { WORKER = null; }
+  return WORKER;
+}
+function searchInWorker(page: Page, budget: number): Promise<{ layout: Layout; ms: number } | null> {
+  const w = worker();
+  if (!w) return Promise.resolve(null);
+  const id = ++ASKED;
+  return new Promise((resolve) => {
+    const on = (e: MessageEvent) => {
+      if (e.data?.id !== id) return;
+      w.removeEventListener("message", on);
+      resolve(e.data.error ? null : { layout: e.data.layout, ms: e.data.ms });
+    };
+    w.addEventListener("message", on);
+    w.postMessage({ id, page, opts: { budget } });
+  });
+}
+
+/** What the page draws a layout from: a solved one, or one remembered (lib/layout/memory.ts) drawn again before its
+ *  answers come. */
+type Drawable = Pick<Layout, "band" | "order" | "links" | "folded" | "gap"> & {
+  placed: Record<string, { span: number; fit: string; form: { heightClass?: string }; reason?: string; section?: string | null }>; cands?: PanelDef[] };
+
+/** A remembered layout as one to draw, when it can be drawn as it was: its links whole, and every panel it placed
+ *  still the page's (a given one) or remembered with it (a candidate). */
+function drawable(r: Remembered | null, given: PanelDef[]): Drawable | null {
+  if (!r || !r.full || !r.gap || !r.band) return null;
+  const cands = (r.cands || []) as PanelDef[];
+  const ids = new Set([...given, ...cands].map((d) => String(d.id)));
+  if (!r.order.every((id) => ids.has(id))) return null;
+  const placed: Drawable["placed"] = {};
+  for (const id of r.order) if (r.span[id] != null) placed[id] = { span: r.span[id], fit: r.fit[id], form: { heightClass: r.height?.[id] }, section: r.section?.[id] ?? null };
+  return { band: r.band, order: r.order.filter((id) => placed[id]), links: r.full, folded: r.folded || [], gap: r.gap, placed, cands };
+}
+
+/** The candidates a layout draws or folds: remembered with it, so it can be drawn again before the plan is asked. */
+const candsIn = (l: Layout, cands: PanelDef[]) => cands.filter((d) => l.placed[String(d.id)] || l.folded.includes(String(d.id)));
+
+/** This session's searched layouts, by page × band × the answers' buckets. */
+const SEARCHED = new Map<string, Layout>();
+
+export function SolvedDashboard({ panels, variables, every, refreshKey, tools, lead, base: base0, purpose }: {
+  panels: PanelDef[]; variables?: Variables | null; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
+  /** the dashboard's top row (its variables), drawn in the solved page's scope */
+  lead?: ReactNode;
+  /** the page's base query, a query entry (`{model, ...its words}`): what the page is (its candidates come from it) */
+  base?: Record<string, unknown>;
+  /** what the page is for: the solver offers the questions that serve it (none: all its base query's kind has) */
+  purpose?: string;
+}) {
+  const { pathname } = useLocation();
+  // (\$slice: the page's address, as the page binds it for its own panels: EditableDashboard's `bound`)
+  const baseEntry = useMemo(() => {
+    if (!base0 || typeof base0.model !== "string") return base0;
+    const out: Record<string, unknown> = { ...base0 };
+    if (/\$slice\b/.test(base0.model) && out.slice == null) out.slice = pathname;
+    // (its other words, as the page's own panels send them: an agent page's $agent)
+    for (const m of base0.model.matchAll(/\$([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+      if (out[m[1]] != null) continue;
+      for (const d of panels) {
+        const q = (Array.isArray(d.query) ? d.query[0] : d.query) as Record<string, unknown> | undefined;
+        if (q && q[m[1]] != null) { out[m[1]] = q[m[1]]; break; }
+      }
+    }
+    return out;
+  }, [JSON.stringify(base0), pathname, panels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const baseQuery = typeof baseEntry?.model === "string" ? baseEntry.model : undefined;
+  const bare = bareMode();
+  // (the experiment's base-query-alone page is remembered apart from the page with its YAML's panels)
+  // (a page's key: its address, the last part of a page of one thing (an item, a goal, an agent) a wildcard)
+  const pageKey = (pathname.split("/").filter(Boolean).length >= 2 ? pathname.replace(/\/[^/]+$/, "/*") : pathname) + (bare ? "#bare" : "");
+  const base = useMemo(() => {
+    const b = baseOf(panels, variables);
+    // (base query alone: no panel the YAML gives, only the pinned ones: the page's query bar, when it has one)
+    return bare ? { ...b, panels: b.panels.filter((d) => !isRow(d) && PINNED.has(String(d.panel ?? d.kind))), planFrom: b.panels } : { ...b, planFrom: b.panels };
+  }, [JSON.stringify(panels), JSON.stringify(variables || {}), bare]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [firstBase, setFirst] = useState<Map<string, Result> | null>(null);
+  // (a repeated row's panels, probed in its first copy's scope: each row's answers, by its id)
+  const repeated = useMemo(() => repeatedOf(base.panels), [base]);
+  const [firstRep, setFirstRep] = useState<Record<string, Map<string, Result>>>({});
+  const first = useMemo(() => (firstBase && repeated.every((r) => firstRep[String(r.mark.id)])
+    ? new Map([...firstBase, ...repeated.flatMap((r) => [...firstRep[String(r.mark.id)]])]) : null), [firstBase, firstRep, repeated]);
+  const repeatIds = new Set(repeated.flatMap((r) => r.members.map((d) => String(d.id))));
+  const [answers, setAnswers] = useState<Map<string, Result> | null>(null);
+  const [memory, setMemory] = useState<LayoutMemory | null | undefined>(undefined);
+  const painted = useRef<Drawable | null>(null);
+  useEffect(() => { let live = true; fetchLayoutMemory(pageKey).then((m) => { if (live) setMemory(m); }); return () => { live = false; }; }, [pageKey]);
+  const asks = useMemo(() => planAsks(base.planFrom, baseQuery).map((d) => (baseEntry ? { ...d, query: { ...baseEntry, ...(d.query as object) } } : d)), [base, baseQuery]); // eslint-disable-line react-hooks/exhaustive-deps
+  const words = useMemo(() => {
+    if (baseEntry) { const { model: _m, bare: _b, id: _i, ...rest } = baseEntry; return rest; }
+    const one = base.planFrom.find((d) => !isRow(d) && /^\s*\$slice\b/.test(modelText(d.query) || ""));
+    const q = (one && (Array.isArray(one.query) ? one.query[0] : one.query)) as Record<string, unknown> | undefined;
+    if (!q) return {};
+    const { model: _m, bare: _b, id: _i, ...rest } = q;
+    return rest;
+  }, [base]);
+  const cands = useMemo(() => (first ? candidatesOf(first, baseQuery, words, purpose, base.panels) : []), [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (first && !cands.length) setAnswers(first); }, [first, cands.length]);
+  const box = useRef<HTMLDivElement | null>(null);
+  const [band, setBand] = useState<{ band: Band; width: number } | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((es) => {
+      const w = Math.round(es[0]?.contentRect.width ?? 0);
+      if (w <= 0) return;
+      setBand((had) => { const b = bandOf(w, had?.band); return had && had.band === b ? had : { band: b, width: w }; });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // (a drawing whose parts are not connected: each part a panel of its own, found by graph analysis (lib/layout/split.ts;
+  // invariant 8); what is wired to nothing and says nothing (a cloud, a collector) left out and named under it)
+  const parted = useMemo(() => {
+    if (!answers) return null;
+    const out = new Map(answers);
+    const part = (d: PanelDef): PanelDef[] => {
+      // (a diagram with its own controls draws whatever its address names: never cut into parts)
+      if (isRow(d) || d.panel !== "diagram" || (d as { controls?: unknown }).controls) return [d];
+      const a = answers.get(String(d.id));
+      if (!a || a.error) return [d];
+      const { parts, loose } = partsOf(a);
+      if (parts.length >= 2 && parts.length <= 4) return parts.map((x, k) => {
+        const id = `${d.id}~${k}`;
+        out.set(id, drawingPart(a, k));
+        // (what is left out is said once, under the first part)
+        return { ...d, id, title: `${d.title || d.id}: ${x.label}`, draw: { ...(d.draw || {}), part: k, ...(k ? { loose: "quiet", legend: false } : {}) } } as PanelDef;
+      });
+      if (loose.length) { out.set(String(d.id), drawingPart(a)); return [{ ...d, draw: { ...(d.draw || {}), loose: "drop" } } as PanelDef]; }
+      return [d];
+    };
+    return { panels: base.panels.flatMap(part), cands: cands.flatMap(part), answers: out };
+  }, [answers]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the facts and the quick layout: once per band (and per load), never on a selection, a hover or new data
+  const solved = useMemo(() => {
+    if (!answers || !parted || !band || memory === undefined) return null;
+    const { panels: P, cands: C, answers: A } = parted;
+    const groups = new Map<string, PanelDef>(P.filter(isRow).map((r) => [String(r.id), r]));
+    const groupOf = (d: PanelDef) => { const g = d.inRow ? groups.get(d.inRow) : undefined; return { id: d.inRow ?? null, repeated: !!g && isRepeat(g.repeat), folded: !!g?.collapsed }; };
+    const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d))),
+      ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate"))];
+    const fold = Math.min(window.innerHeight, 900) - 120;
+    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}`);
+    const cacheKey = `${pageKey}|${band.band}|${key}`;
+    // (a layout remembered by another version of the solver is not this one's to keep near)
+    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
+    const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
+    const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
+    // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
+    const yamlRead = new Set(fixed.flatMap((f) => f.readers));
+    for (const f of facts) if (yamlRead.has(f.id)) f.accepts = [];
+    const page: Page = { panels: facts, width: band.width, fold, last, fixed };
+    // (for the experiment: what it is given, before it is solved, so a page that fails can be solved again outside it)
+    window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { width: band.width, fixed,
+      given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
+      candidates: C.map((d) => ({ def: d, answer: A.get(String(d.id)) })) });
+    const t0 = performance.now();
+    const layout = solve(page, { budget: 0 });
+    const quickMs = performance.now() - t0;
+    const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
+    const written = writtenOf(panels, window.innerWidth);
+    const hand = critic({ panels: facts, width: band.width, fold }, written);
+    const info: Record<string, unknown> = { band: band.band, width: band.width, layout, quickMs, known, cacheKey, facts, hand, written,
+      probe: [...A].map(([k, r]) => [k, r.error || r.shape, (r.rows || []).length]),
+      // (for the experiment: what it was given, so the solver can be run again outside the page)
+      given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
+      candidates: C.map((d) => ({ def: d, answer: A.get(String(d.id)) })) };
+    window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, info);
+    const seenBy = window.__ergostatLayout;     // (the worker's result is told here, on the object the page shows)
+    // the whole search, in the worker, unless this page, band and answers' shape were searched before: its result
+    // remembered for the next load, never drawn over the page being looked at
+    if (!known) {
+      const t1 = performance.now();
+      searchInWorker(page, WORKER_BUDGET).then((got) => {
+        if (!got) { seenBy.searched = "no worker"; return; }
+        SEARCHED.set(cacheKey, got.layout);
+        seenBy.searched = got.layout;
+        seenBy.workerMs = got.ms;
+        seenBy.roundTripMs = performance.now() - t1;
+        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: LAYOUT_VERSION, cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+      });
+    } else {
+      seenBy.searched = "known";
+      // (the layout drawn is the remembered one: kept as seen, written only if it changed)
+      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+    }
+    return layout;
+  }, [parted, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the first paint of a page seen before: its remembered layout at once, while the answers are asked (never moved
+  // on this load: the search's result for these answers is remembered for the next)
+  // (a band crossed: the page is laid out for its new band, from what is remembered there or by the solver)
+  if (painted.current && band && painted.current.band !== band.band) painted.current = null;
+  const rememberedHere = memory?.[band?.band ?? "wide"];
+  const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
+    ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
+  if (remembered && !painted.current) painted.current = remembered;
+  const shown = painted.current ?? solved;
+  if (!shown) {
+    return (
+      <div ref={box}><div className="dash-arrange" data-solving>
+        <DashboardScope variables={base.variables}>
+          {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
+          {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
+            onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
+          {first && cands.length > 0 && <Probe panels={cands} onDone={(m) => setAnswers(new Map([...first, ...m]))} />}
+        </DashboardScope>
+        <p className="muted small">Laying out…</p>
+      </div></div>
+    );
+  }
+  const probing = !solved && (
+    <DashboardScope variables={base.variables}>
+      {!firstBase && <Probe panels={[...base.panels.filter((d) => !repeatIds.has(String(d.id))), ...asks]} onDone={setFirst} />}
+      {!first && repeated.map((r) => <RepeatProbe key={String(r.mark.id)} mark={r.mark} members={r.members}
+        onDone={(m) => setFirstRep((had) => ({ ...had, [String(r.mark.id)]: m }))} />)}
+      {first && cands.length > 0 && <Probe panels={cands} onDone={(m) => setAnswers(new Map([...first, ...m]))} />}
+    </DashboardScope>);
+  const P = parted?.panels ?? base.panels, C = parted?.cands ?? cands;
+  const allCands = [...C, ...((shown as Drawable).cands || []).filter((d) => !C.some((c) => c.id === d.id))];
+  // the chosen candidate drawn: its order (rows as groups, each with its own), each panel its span, form and height,
+  // a range writer's strip its height, each link its writer's gesture and its readers' narrowing step
+  const vars: Variables = { ...base.variables };
+  // (a name a question's gesture sets, the page has not declared: declared here, chosen by nothing until it is set)
+  for (const d of allCands) for (const n of Object.keys((d as { solverSets?: Record<string, string> }).solverSets || {}))
+    if (!vars[n]) vars[n] = { values: "none", default: "none", title: n } as never;
+  const extra = new Map<string, Partial<PanelDef>>();
+  for (const l of shown.links) {
+    for (const n of l.names) vars[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
+    extra.set(l.writer, { ...(extra.get(l.writer) || {}), on: l.gesture === "drag" ? { drag: { set: l.names } } : { click: { set: l.names[0], from: l.column } } });
+  }
+  const byId = new Map([...P, ...allCands].map((d) => [String(d.id), d]));
+  const onPage = new Set(shown.order);
+  const readsName = (r: PanelDef, n: string) => new RegExp(`\\$${n}\\b`).test(modelText(r.query) || "");
+  const drawn = (id: string): PanelDef => {
+    let d = byId.get(id)!;
+    // (a writer is never kept without a reader: a question's gesture that sets names none of the page's panels reads
+    // is left off, its panel kept for the question it answers)
+    const sets = Object.keys((d as { solverSets?: Record<string, string> }).solverSets || {});
+    if (sets.length && d.on && ![...onPage].some((o) => o !== id && sets.some((n) => readsName(byId.get(o)!, n)))) d = { ...d, on: undefined };
+    const p = shown.placed[id];
+    let x: PanelDef = { ...d, size: `c${p?.span ?? 12}` as PanelDef["size"], ...(extra.get(id) || {}) };
+    if (extra.get(id)?.on && d.on) x.on = { ...d.on, ...extra.get(id)!.on };
+    for (const l of shown.links) {
+      const st = l.steps[id];
+      const t = modelText(x.query);
+      if (st && t) x.query = { ...(x.query as object), model: narrowed(t, st) };
+    }
+    // (its height as the solver chose it: as tall as it shows, the box, the tall box)
+    // (a diagram with its own controls sizes its drawing itself: as tall as its address's drawing, never "fit", which
+    // drew it no height at all)
+    const hc = (d as { controls?: unknown }).controls ? undefined : p?.form.heightClass;
+    if (hc === "fit") x = { ...x, fit: true, tall: false } as PanelDef;
+    else if (hc === "box") x = { ...x, fit: false, tall: false } as PanelDef;
+    else if (hc === "tall") x = { ...x, fit: false, tall: true } as PanelDef;
+    if (p?.fit === "strip") x = { ...x, draw: { ...(x.draw || {}), height: 56 } };
+    return { ...x, solvedReason: p?.reason } as PanelDef;
+  };
+  const rows = P.filter(isRow);
+  const ordered: PanelDef[] = [];
+  const seen = new Set<string>();
+  for (const id of shown.order) {
+    const d = byId.get(id)!;
+    if (d.inRow && !seen.has(d.inRow)) {
+      seen.add(d.inRow);
+      const mark = rows.find((r) => r.id === d.inRow);
+      if (mark) ordered.push(mark);
+      ordered.push(...shown.order.filter((i) => byId.get(i)!.inRow === d.inRow).map(drawn));
+    } else if (!d.inRow) {
+      // (a filter's group the solver made a section of: under its writer's name, the group's gap around it)
+      const sec = shown.placed[id]?.section;
+      if (sec && !seen.has(sec)) {
+        seen.add(sec);
+        const writer = byId.get(sec.slice(3));
+        ordered.push({ panel: "row", id: `solver-${sec.replace(/[^A-Za-z0-9_-]/g, "-")}`, title: `By ${writer?.title || writer?.name || sec.slice(3)}` } as PanelDef);
+      }
+      ordered.push(sec ? { ...drawn(id), inRow: `solver-${sec.replace(/[^A-Za-z0-9_-]/g, "-")}` } : drawn(id));
+    }
+  }
+  // (the rows the YAML folds, at the end as written; then the panels the solver folded: one row, folded, one gesture away)
+  const pushed = new Set(ordered.map((d) => String(d.id)));
+  for (const mark of rows) {
+    if (seen.has(String(mark.id)) || !mark.collapsed) continue;
+    const members = P.filter((d) => !isRow(d) && d.inRow === mark.id && shown.folded.includes(String(d.id)) && !pushed.has(String(d.id)));
+    if (members.length) { ordered.push(mark, ...members); seen.add(String(mark.id)); members.forEach((d) => pushed.add(String(d.id))); }
+  }
+  const mine = shown.folded.filter((id) => !pushed.has(id));
+  if (mine.length) {
+    ordered.push({ panel: "row", id: "solver-more", title: "More on this page", collapsed: true } as PanelDef,
+      ...mine.map((id) => ({ ...byId.get(id)!, size: "c12" as PanelDef["size"], inRow: "solver-more" })));
+  }
+  const read = [...new Set(shown.links.flatMap((l) => l.names))];
+  // (for the experiment and the critic: the page exactly as drawn, so check --layout can score it)
+  window.__ergostatLayout = Object.assign(window.__ergostatLayout || {}, { drawn: ordered, drawnGap: shown.gap, drawnFrom: painted.current ? "remembered" : "solved" });
+  const style = { ["--solved-row-gap" as string]: `${shown.gap.row}px`, ["--solved-col-gap" as string]: `${shown.gap.column}px`, ["--solved-group-gap" as string]: `${shown.gap.group}px` };
+  return (
+    <div ref={box}>{probing}<DashboardScope variables={vars} read={read}>
+      <div className="dash-arrange dash-solved" data-band={shown.band} data-from={painted.current ? "remembered" : "solved"} style={style as CSSProperties}>
+        <DashboardView panels={ordered} every={every} refreshKey={refreshKey} tools={tools ? (def) => tools(def) : undefined}
+          lead={lead} />
+      </div>
+    </DashboardScope></div>
+  );
+}
+
+/** Panel kinds pinned first, full width, never folded or moved (the page's query bar, p-qbar: its kind's name is
+ *  settled when it reaches main). */
+export const PINNED = new Set<string>(["page-query"]);

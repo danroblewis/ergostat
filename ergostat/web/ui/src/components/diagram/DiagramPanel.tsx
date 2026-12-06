@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { drawingPart, looseLine, partsOf } from "../../lib/layout/split";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
 import { PanelFrame } from "../charts/PanelView";
 import { useRoomy } from "../charts/panelSize";
 import type { PanelDef } from "../panels/types";
-import { useOffer, useScope, varsFor } from "../../state/variables";
+import { expandScope, useOffer, useScope, varsFor } from "../../state/variables";
 import { Legend, LEGEND_TYPE } from "../Attention";
 import { AppLink } from "../ui";
 import { viewOf } from "./address";
@@ -51,7 +52,8 @@ export function wordsOf(def: PanelDef): Record<string, unknown> {
 const GROW = 900;
 
 export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode }) {
-  const text = String((def.query && typeof def.query === "object" ? def.query.model : "") || "$system | as dynamics");
+  const { steps } = useScope();
+  const text = expandScope(String((def.query && typeof def.query === "object" ? def.query.model : "") || "$system | as dynamics"), steps);
   const words = wordsOf(def);
   const system0 = words.system == null ? undefined : String(words.system);   // (none: the page has no system word)
   const [system, setSystem] = useState(system0);
@@ -74,8 +76,14 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   useEffect(() => { setRowChosen(keptGet<boolean>(rowKey)); }, [rowKey]);
   const rowValues = rowChosen ?? draw.values === "live";
   const rowToggle = () => { setRowChosen(!rowValues); keptSet(rowKey, !rowValues); };
+  // (one part of a drawing that is not connected (draw.part: its index, lib/layout/split.ts), or the whole with what is
+  // wired to nothing left out (draw.loose: drop), named in a line under it)
+  const cut = draw.part != null || draw.loose === "drop";
+  const data = useMemo(() => (cut && got.data ? drawingPart(got.data, typeof draw.part === "number" ? draw.part : undefined) : got.data), [got.data, cut, draw.part]); // eslint-disable-line react-hooks/exhaustive-deps
+  const looseSaid = useMemo(() => (cut && got.data && draw.loose !== "quiet" ? looseLine(partsOf(got.data).loose) : null), [got.data, cut, draw.loose]);
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
+  const lit = useHighlight(draw.highlight, got.data);
   const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
   const [q] = useSearchParams();
   const read = def.controls ? viewOf(q) : view;       // (with controls: the view the address names)
@@ -90,9 +98,10 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
             <LoopRows rows={got.data.rows || []} draw={{ ...draw, values: rowValues ? "live" : "none" }} compact={!!def.compact} system={system} />
           </>
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
-        : <Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={got.data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
+        : <div ref={lit} className="diagram-lit-box"><Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact || !roomy} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
-            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}</Roomy>}
+            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}</Roomy></div>}
+      {looseSaid && !def.controls && !wrong && !row && <p className="muted small diagram-loose">{looseSaid}</p>}
       {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
         // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
         //  note does)
@@ -105,6 +114,32 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
       )}
     </PanelFrame>
   );
+}
+
+/** `draw: {highlight: $VARIABLE}` (a prototype, for the owner's review: the design panel's "figures highlight"): the
+ *  part the variable holds (`stock.waiting`) drawn in the accent where it is, the drawing and its layout kept. Marked on
+ *  the drawn nodes by their ids (`stock:waiting`), looked for again as the drawing is laid out. */
+function useHighlight(highlight: unknown, data: unknown) {
+  const box = useRef<HTMLDivElement>(null);
+  const { bound } = useScope();
+  const v = typeof highlight === "string" && highlight.startsWith("$") ? bound[highlight.slice(1)]?.values : undefined;
+  const part = v && v.length === 1 ? v[0] : null;
+  useEffect(() => {
+    const mark = () => {
+      const el = box.current;
+      if (!el) return;
+      const name = part ? part.split(".").slice(1).join(".") : null;
+      el.querySelectorAll<SVGGElement>("g.node[data-id]").forEach((g) => {
+        const id = g.getAttribute("data-id") || "";
+        const on = !!name && (id === part || id.split(":").slice(1).join(":") === name || id === name);
+        g.classList.toggle("selected", on);
+      });
+    };
+    mark();
+    const t = window.setInterval(mark, 400);
+    return () => window.clearInterval(t);
+  }, [part, data]);
+  return box;
 }
 
 /** The block marks a Blocks answer draws (its nodes', and its rows' controllers' and chains'), for the legend's lines. */
