@@ -559,12 +559,13 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     } else if (!d.inRow) ordered.push(drawn(id));
   }
   // (the rows the YAML folds, at the end as written; then the panels the solver folded: one row, folded, one gesture away)
+  const pushed = new Set(ordered.map((d) => String(d.id)));
   for (const mark of rows) {
-    if (seen.has(String(mark.id))) continue;
-    const members = base.panels.filter((d) => !isRow(d) && d.inRow === mark.id && shown.folded.includes(String(d.id)));
-    if (members.length) { ordered.push(mark, ...members); seen.add(String(mark.id)); }
+    if (seen.has(String(mark.id)) || !mark.collapsed) continue;
+    const members = base.panels.filter((d) => !isRow(d) && d.inRow === mark.id && shown.folded.includes(String(d.id)) && !pushed.has(String(d.id)));
+    if (members.length) { ordered.push(mark, ...members); seen.add(String(mark.id)); members.forEach((d) => pushed.add(String(d.id))); }
   }
-  const mine = shown.folded.filter((id) => !byId.get(id)?.inRow || !rows.find((r) => r.id === byId.get(id)!.inRow)?.collapsed);
+  const mine = shown.folded.filter((id) => !pushed.has(id));
   if (mine.length) {
     ordered.push({ panel: "row", id: "solver-more", title: "More on this page", collapsed: true } as PanelDef,
       ...mine.map((id) => ({ ...byId.get(id)!, size: "c12" as PanelDef["size"], inRow: "solver-more" })));
