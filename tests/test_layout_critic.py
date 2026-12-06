@@ -71,3 +71,16 @@ def test_the_pages_it_reads_are_ergostat_s_own():
     r = critic.critique(ps["goals"], "goals", 1280)
     assert r["panels"] and all(p["box"][2] > 0 for p in r["panels"])
     assert critic.said(r)
+
+
+def test_a_page_as_the_solver_drew_it_is_read_with_its_spans_sections_and_gaps():
+    drawn = [{**PAGE["panels"][1], "size": "c4"}, {"panel": "row", "id": "solver-by-writer", "title": "By States"},
+             {**PAGE["panels"][0], "size": "c12", "inRow": "solver-by-writer"},
+             {"panel": "row", "id": "solver-more", "title": "More on this page", "collapsed": True},
+             {**PAGE["panels"][3], "size": "c12", "inRow": "solver-more"}]
+    r = critic.critique({"drawn": drawn, "gap": {"column": 24, "row": 16, "group": 48}}, "made", 1280)
+    boxes = {p["id"]: p["box"] for p in r["panels"]}
+    assert set(boxes) == {"writer", "reader"}                      # (a folded row: its heading alone)
+    assert boxes["reader"][2] > 3 * boxes["writer"][2]              # (c12 against c4)
+    assert boxes["reader"][1] >= boxes["writer"][1] + boxes["writer"][3] + 48 + critic.ROW_HEAD - 1
+    assert "reading-order" not in rules(r)
