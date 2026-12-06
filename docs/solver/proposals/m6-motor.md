@@ -123,5 +123,14 @@ in the patch), and back-and-forth visits between a writer and its readers when t
 
 ## Budget
 
-Page level, measured in node on the scaffold's harness: see the card (m6-motor) for the µs per call; the
-architecture's page-level budget is 200 µs.
+Page level, measured in node on chirp's Overview (24 panels; median of 7 runs, a busy machine): on a warm input
+(geometry and questions built) targets 0.1–0.2 µs, reach 1–3 µs, scroll 2 µs, forage 7–30 µs; all four on a cold
+input, the substrate included, 25–58 µs. The architecture's page-level budget is 200 µs.
+
+## On chirp's Overview
+
+No filter on the solved page: `m6.forage` alone is non-zero (five panels split on `system`, two values, 0.3 actions
+each to find one by eye). A `system` filter there would cost about 2.5 actions a use and 4.2 more to reach the two
+readers a screen away, against 0.3 saved per panel: the diet rule agrees with the solver's choice of no filter. With
+M6 admitted in memory, a first version of `m6.forage` let the solver fold the four panels to avoid it; it now counts
+folded panels too, and the layout is unchanged.
