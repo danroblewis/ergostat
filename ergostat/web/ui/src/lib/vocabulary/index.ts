@@ -14,7 +14,9 @@
    Nothing here draws, measures the DOM or reads a value: only the panel's configuration and its answer's shape. */
 
 export type Box = [x: number, y: number, w: number, h: number];
-export type Kind = "table" | "stat" | "time-chart" | "spans";
+export type Kind = "table" | "stat" | "time-chart" | "spans" | "document" | "diagram" | "log" | "bars" | "decisions";
+/** The kinds described here but not yet held to the drawn page (their words' and drawings' sizes are estimates). */
+export const ESTIMATED = new Set<string>(["document", "diagram", "log", "bars", "decisions"]);
 
 export interface Column { name: string; chars?: number; key?: boolean; num?: boolean; format?: string; title?: string }
 
@@ -26,11 +28,15 @@ export interface PanelCfg {
   label?: boolean; of?: boolean; spark?: boolean;             // C2
   legend?: string; mode?: string; limits?: string; shared?: boolean;   // C3
   lane?: boolean;                                             // C5
+  format?: string; head?: boolean; lines?: number;            // C8
+  compact?: boolean; changes?: boolean; page?: number;        // C7
+  beside?: number;                                            // C4
 }
 
 /** What its answer looks like (bucketed sizes, never its values). */
 export interface Stats { rows?: number; columns?: number; tiles?: number; series?: number; panes?: number; lanes?: number;
-  lane_chars?: number; labels?: number; said?: number }
+  lane_chars?: number; labels?: number; said?: number; fields?: number; chars?: number; label_chars?: number; lines?: number;
+  nodes?: number; entries?: number }
 
 export interface Part { id: string; role: string; box: Box; font?: number; fg?: string; hue?: string; est?: string }
 export interface Target { gesture: "click" | "drag"; what: string; box: Box; count: number; pitch: number }
@@ -58,6 +64,14 @@ const PANE_H = 120, PANE_XMR = 112, PANE_TOP = 8, PANE_FOOT = 4, PANE_HEAD = LIN
 const XAXIS_H = 1.4 * TEXT_SM + SP[1], LEGEND_TOP = SP[1];
 const SPARKS = 8, SPARK_ROW_H = 22, SPARK_GAP = SP[0], END_GAP = 12;
 const LANE_H = 22, LANE_GAP = SP[1], LETTER = 6.2, SPAN_AXIS = LINE_SM + SP[2];
+const ROOMY = 560;
+// C8 Document, C9–C11 drawings, C7 Log, C4 Bars, C12 Decisions (the Python's comments say where each number is from)
+const DOC_CHAR = TEXT * CHAR, FIELD_GAP_Y = SP[1], FIELD_GAP_X = SP[4], ROW_GAP_X = SP[5], HEAD_NAME = TEXT_XL * LEADING, CRUMBS = LINE + SP[1];
+const DRAW_SIDES = 40, DRAW_FOOT = 60, DRAW_TOP = 12, DRAW_FLOOR = 0.8, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
+const DRAW_MAX_W = 1100, DRAW_MAX_H = 700;
+const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84, LOG_PAGE = 50;
+const BAR_ROW = LINE_SM, BAR_LABEL_MAX = 16 * TEXT_SM, BAR_NUM_W = 4 * TEXT_SM;
+const WAIT_PAD = SP[3], WAIT_BUTTON = 28, WAIT_CHAR = TEXT_SM * CHAR;
 
 // ---- small helpers (rounded as the Python rounds: half up, to a hundredth)
 const r2 = (x: number) => Math.floor(x * 100 + 0.5) / 100;
@@ -411,8 +425,184 @@ function spansSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skele
   return sk(f, w, fixed ? PANEL_H : y + BODY_PAD, parts, targets, n < lanes ? { lanes: lanes - n } : {});
 }
 
+// ---- C8 Document
+type DocLine = [string, string, number, number, string];
+function docBody(cfg: PanelCfg, stats: Stats, w: number): [number, DocLine[]] {
+  const fmt = cfg.format || "text", n = Math.max(0, int(stats.fields, 0)), chars = Math.max(0, int(stats.chars, 0));
+  const lines: DocLine[] = [];
+  if (cfg.head) { lines.push(["crumbs", "text", CRUMBS, TEXT, "muted"]); lines.push(["name", "value", HEAD_NAME, TEXT_XL, "ink"]); }
+  if (fmt === "fields" && n) {
+    const dt = Math.max(1, int(stats.label_chars, 8) || 8) * DOC_CHAR, dd = Math.max(40, w - dt - FIELD_GAP_X);
+    const each = Math.max(1, Math.ceil(((chars / n) * DOC_CHAR) / dd));
+    for (let i = 0; i < n; i++) lines.push([`field${i}`, "value", each * LINE + (i ? FIELD_GAP_Y : 0), TEXT, "ink"]);
+  } else if (fmt === "row" && n) {
+    const one = Math.max(1, int(stats.label_chars, 8) || 8) * TEXT_SM * CHAR + SP[2] + (chars / n) * DOC_CHAR;
+    const per = Math.max(1, Math.floor((w + ROW_GAP_X) / (one + ROW_GAP_X)));
+    for (let i = 0; i < Math.ceil(n / per); i++) lines.push([`fields${i}`, "value", LINE + (i ? SP[1] : 0), TEXT, "ink"]);
+  } else if (fmt === "code") {
+    let k = Math.max(1, int(stats.lines, 1) || 1);
+    if (cfg.lines) k = Math.min(k, Math.trunc(cfg.lines));
+    lines.push(["code", "text", k * LINE_SM, TEXT_SM, "ink"]);
+  } else {
+    let k = Math.max(1, Math.ceil((chars * DOC_CHAR) / Math.max(40, w)));
+    if (cfg.lines) k = Math.min(k, Math.trunc(cfg.lines));
+    lines.push(["text", "text", k * LINE, TEXT, "ink"]);
+  }
+  return [sum(lines.map((x) => x[2])), lines];
+}
+function docSize(f: string, cfg: PanelCfg, stats: Stats, w?: number | null): Size {
+  const top = bodyTop(cfg);
+  if (f === "lead") return { minW: 160, natW: 480, minH: r2(top + LINE + BODY_PAD), natH: r2(top + LINE + BODY_PAD) };
+  const [body] = docBody(cfg, stats, w || 640);
+  const nat = Math.max(1, int(stats.chars, 0)) * DOC_CHAR;
+  return { minW: 160, natW: r2(Math.min(760, 40 + nat)), minH: r2(top + Math.min(body, LINE) + BODY_PAD), natH: r2(top + body + BODY_PAD) };
+}
+function docLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {
+  const need = docSize("whole", cfg, stats, w).natH, tall = h == null || h >= need, k = docBody(cfg, stats, w)[1].length;
+  return [form("whole", true, tall, tall ? `whole: its ${k} line${k !== 1 ? "s" : ""} wrapped to ${n0(w)} px, as tall as it says (${n0(need)} px)`
+    : `below ${n0(need)} px tall: what it says does not fit`, [], 0),
+  form("lead", false, !tall && (h == null || h >= docSize("lead", cfg, stats).minH), `its first line below ${n0(need)} px tall, the rest one gesture away (proposed)`, [], 1)];
+}
+function docSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
+  const top = bodyTop(cfg), parts = frame(cfg, w);
+  if (f === "lead") {
+    parts.push(part("lead", "text", box(0, top, w, LINE), TEXT, "ink", true));
+    return sk(f, w, top + LINE + BODY_PAD, parts, [], { lines: Math.max(0, docBody(cfg, stats, w)[1].length - 1) });
+  }
+  const [body, lines] = docBody(cfg, stats, w);
+  let y = top;
+  for (const [id, role, lh, font, fg] of lines) { parts.push(part(id, role, box(0, y, w, lh), font, fg, "xwh")); y += lh; }
+  return sk(f, w, top + body + BODY_PAD, parts, [], {});
+}
+
+// ---- C9–C11 the drawings
+export function drawingSizeOf(stats: Stats): [number, number] {
+  const n = Math.max(0, int(stats.nodes, 0));
+  if (!n) return [0, 0];
+  const cols = Math.ceil(Math.sqrt(n));
+  return [Math.min(DRAW_MAX_W, 260 + 180 * cols), Math.min(DRAW_MAX_H, 30 + 150 * Math.ceil(n / cols))];
+}
+function drawingScale(stats: Stats, w: number): [number, number] {
+  const [natW] = drawingSizeOf(stats);
+  const k = natW ? Math.min(1, (w - DRAW_SIDES) / natW) : 1;
+  return [k, Math.max(DRAW_FLOOR, k)];
+}
+function diagramSize(f: string, cfg: PanelCfg, stats: Stats, w?: number | null): Size {
+  const top = bodyTop(cfg), [natW, natH] = drawingSizeOf(stats);
+  const k = drawingScale(stats, w || natW + DRAW_SIDES)[1];
+  const canvas = Math.min(DRAW_GROW, Math.max(DRAW_TOP + DRAW_FOOT + 48, natH * k + DRAW_TOP + DRAW_FOOT));
+  const legible = natW * (LABEL_FLOOR / DRAW_LABEL) + DRAW_SIDES;
+  return { minW: r2(natW ? Math.min(legible, 300) : 300), natW: r2(natW + DRAW_SIDES), minH: r2(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), natH: r2(top + canvas + BODY_PAD) };
+}
+function diagramLadder(cfg: PanelCfg, stats: Stats, w: number): Form[] {
+  const [k, drawn] = drawingScale(stats, w), [natW] = drawingSizeOf(stats), n = int(stats.nodes, 0);
+  const legible = LABEL_FLOOR / DRAW_LABEL, small = (Math.floor(DRAW_LABEL * drawn * 10 + 0.5) / 10).toFixed(1);
+  const wires = w >= ROOMY ? "" : `; below ${n0(ROOMY)} px it is drawn reduced: no names or values on its wires`;
+  return [
+    form("whole", true, k >= 1, `whole: its ${n} parts about ${n0(natW)} px wide (estimated), at full size` + wires, [], 0),
+    form("fit", true, legible <= k && k < 1, `fitted to its width at ${n0(k * 100)}%: its smallest words ${small} px, over the ${n0(LABEL_FLOOR)} px floor` + wires, [], 1),
+    form("small", true, DRAW_FLOOR <= k && k < legible, `fitted at ${n0(drawn * 100)}%: its smallest words ${small} px, under the ${n0(LABEL_FLOOR)} px floor` + wires, [], 2),
+    form("clipped", true, k < DRAW_FLOOR, `drawn at ${n0(DRAW_FLOOR * 100)}% (the least it is drawn at) and cut: about ${n0(natW ? 100 * (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * natW)) : 0)}% of its width is outside its box, panned to` + wires, [], 3),
+  ];
+}
+function diagramSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
+  const top = bodyTop(cfg), parts = frame(cfg, w), [natW, natH] = drawingSizeOf(stats), [k, drawn] = drawingScale(stats, w);
+  const canvas = Math.min(DRAW_GROW, Math.max(DRAW_TOP + DRAW_FOOT + 48, natH * drawn + DRAW_TOP + DRAW_FOOT));
+  const dw = Math.min(w - DRAW_SIDES, natW * drawn), dh = Math.min(canvas - DRAW_TOP - DRAW_FOOT, natH * drawn);
+  parts.push(part("drawing", "marks", box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), undefined, "ink", "xywh"));
+  parts.push(part("words", "label", box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), DRAW_LABEL * drawn, "ink", "xywh"));
+  const cut = natW && k < DRAW_FLOOR ? 1 - (w - DRAW_SIDES) / (DRAW_FLOOR * natW) : 0;
+  const tall = natH * drawn + DRAW_TOP + DRAW_FOOT > DRAW_GROW;
+  return sk(f, w, top + canvas + BODY_PAD, parts, [], { cut: Math.floor(cut * 100 + 0.5), wires: w < ROOMY ? 1 : 0, pans: tall ? 1 : 0 });
+}
+
+// ---- C7 Log
+const logRow = (cfg: PanelCfg) => (cfg.changes ? LOG_CHANGES_ROW : cfg.compact ? LOG_ROW : LOG_ROW_FULL);
+const logShown = (cfg: PanelCfg, stats: Stats) => Math.min(Math.max(0, int(stats.rows, 0)), Math.trunc(cfg.page || LOG_PAGE));
+function logSize(f: string, cfg: PanelCfg, stats: Stats): Size {
+  const top = bodyTop(cfg), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats);
+  const pager = rows > shown ? LINE_SM + SP[1] : 0, head = cfg.changes ? 0 : HEAD_ROW_H;
+  return { minW: 280, natW: r2(LOG_NAT_CHARS * DOC_CHAR), minH: r2(top + head + logRow(cfg) + BODY_PAD), natH: r2(top + head + shown * logRow(cfg) + pager + BODY_PAD) };
+}
+function logLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {
+  const sz = logSize("whole", cfg, stats), tall = h == null || h >= sz.minH, over = sz.natW > w;
+  return [form("whole", true, tall, tall ? `whole: the newest ${logShown(cfg, stats)} events` + (over ? `; its columns want about ${n0(sz.natW)} px, the rest scrolls sideways` : "")
+    : `below ${n0(sz.minH)} px tall: no room for a row`, [], 0)];
+}
+function logSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
+  const top = bodyTop(cfg), parts = frame(cfg, w), rows = Math.max(0, int(stats.rows, 0)), shown = logShown(cfg, stats), rh = logRow(cfg);
+  const fixed = !cfg.fit, panelH = fixed ? (cfg.tall ? PANEL_TALL : PANEL_H) : null;
+  let y = top;
+  if (!cfg.changes) { parts.push(part("header", "axis", box(0, y, w, HEAD_ROW_H), TEXT_SM, "muted")); y += HEAD_ROW_H; }
+  const visible = !fixed ? shown : Math.max(0, Math.min(shown, Math.floor((panelH! - y - BODY_PAD) / rh)));
+  for (let i = 0; i < visible; i++) parts.push(part(`row${i}`, "row", box(0, y + i * rh, w, rh), cfg.compact ? TEXT_SM : TEXT, "ink"));
+  let end = y + shown * rh;
+  if (rows > shown) { parts.push(part("pager", "text", box(0, end, w, LINE_SM), TEXT_SM, "muted", true)); end += LINE_SM + SP[1]; }
+  const nat = LOG_NAT_CHARS * DOC_CHAR;
+  return sk(f, w, fixed ? panelH! : end + BODY_PAD, parts, [], { rows: (shown - visible) + (rows - shown), overflowPx: nat > w + 1 ? r2(nat - w) : 0 });
+}
+
+// ---- C4 Bars
+const besideOf = (cfg: PanelCfg) => Math.max(0, Math.trunc(cfg.beside || 0));
+function barsSize(f: string, cfg: PanelCfg, stats: Stats): Size {
+  const top = bodyTop(cfg), rows = Math.max(0, int(stats.rows, 0));
+  const label = Math.min(BAR_LABEL_MAX, Math.max(1, int(stats.label_chars, 8) || 8) * TEXT_SM * CHAR), beside = f === "whole" ? besideOf(cfg) : 0;
+  return { minW: 200, natW: r2(label + 240 + BAR_NUM_W * (1 + beside)), minH: r2(top + 2 * SP[1] + BAR_ROW + BODY_PAD), natH: r2(top + 2 * SP[1] + rows * BAR_ROW + BODY_PAD) };
+}
+function barsLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {
+  const fit = fitOf(w, cfg), need = barsSize("whole", cfg, stats).natH, tall = h == null || h >= need;
+  const keep = writesClick(cfg) ? ["click"] : [], b = besideOf(cfg);
+  return [form("whole", true, fit === "whole" && tall, tall ? `whole from ${n0(NARROW)} px: a bar a row` + (b ? `, its ${b} numbers beside it` : "") : `below ${n0(need)} px tall: its bars do not fit`, keep, 0),
+    form("narrow", true, fit !== "whole" && tall, `below ${n0(NARROW)} px: each bar its length alone` + (b ? `, its ${b} numbers a wider panel's` : ""), keep, 1)];
+}
+function barsSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
+  const top = bodyTop(cfg), parts = frame(cfg, w), targets: Target[] = [], rows = Math.max(0, int(stats.rows, 0)), y = top + SP[1];
+  for (let i = 0; i < rows; i++) parts.push(part(`row${i}`, "row", box(0, y + i * BAR_ROW, w, BAR_ROW), TEXT_SM, "ink"));
+  if (writesClick(cfg) && rows) targets.push(target("click", "bar", box(0, y, w, BAR_ROW), rows, BAR_ROW));
+  return sk(f, w, y + rows * BAR_ROW + SP[1] + BODY_PAD, parts, targets, { cols: f === "narrow" ? besideOf(cfg) : 0 });
+}
+
+// ---- C12 Decisions
+function waitH(stats: Stats, w: number, i: number): number {
+  const n = Math.max(1, int(stats.entries, 1) || 1), said = Math.max(0, int(stats.chars, 0)) / n;
+  const lines = Math.max(1, Math.ceil((said * WAIT_CHAR) / Math.max(80, w - SP[4])));
+  return (i === 0 ? SP[1] : WAIT_PAD + HAIR) + LINE_SM + SP[1] + LINE + SP[1] + lines * LINE_SM + SP[2] + WAIT_BUTTON + WAIT_PAD;
+}
+function decisionsSize(f: string, cfg: PanelCfg, stats: Stats, w?: number | null): Size {
+  const top = bodyTop(cfg), n = Math.max(0, int(stats.entries, 0));
+  if (f === "list") return { minW: 200, natW: 640, minH: r2(top + TARGET_FINE + BODY_PAD), natH: r2(top + n * TARGET_FINE + BODY_PAD) };
+  const ww = w || 640;
+  let body = 0;
+  for (let i = 0; i < n; i++) body += waitH(stats, ww, i);
+  if (!n) body = LINE;
+  return { minW: 280, natW: 640, minH: r2(top + (n ? waitH(stats, ww, 0) : LINE) + BODY_PAD), natH: r2(top + body + BODY_PAD) };
+}
+function decisionsLadder(cfg: PanelCfg, stats: Stats, w: number, h: number | null): Form[] {
+  const n = Math.max(0, int(stats.entries, 0)), need = decisionsSize("whole", cfg, stats, w).natH, tall = h == null || h >= need;
+  return [form("whole", true, tall, tall ? `whole: ${n} decision${n !== 1 ? "s" : ""}, each answered in place` : `below ${n0(need)} px tall: its decisions do not fit`, ["click"], 0),
+    form("list", false, !tall && (h == null || h >= decisionsSize("list", cfg, stats).minH), `a line a decision below ${n0(need)} px tall, each answered on its own page (proposed)`, ["click"], 1)];
+}
+function decisionsSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number): Skeleton {
+  const top = bodyTop(cfg), parts = frame(cfg, w), targets: Target[] = [], n = Math.max(0, int(stats.entries, 0));
+  if (f === "list") {
+    for (let i = 0; i < n; i++) parts.push(part(`entry${i}`, "row", box(0, top + i * TARGET_FINE, w, TARGET_FINE), TEXT, "ink", true));
+    if (n) targets.push(target("click", "entry", box(0, top, w, TARGET_FINE), n, TARGET_FINE));
+    return sk(f, w, top + n * TARGET_FINE + BODY_PAD, parts, targets, { said: n });
+  }
+  let y = top;
+  for (let i = 0; i < n; i++) {
+    const eh = waitH(stats, w, i);
+    parts.push(part(`entry${i}`, "row", box(0, y, w, eh), TEXT, "ink", "xwh"));
+    targets.push(target("click", "answer", box(0, y + eh - WAIT_PAD - WAIT_BUTTON, 80, WAIT_BUTTON), 2, WAIT_BUTTON));
+    y += eh;
+  }
+  if (!n) { parts.push(part("empty", "text", box(0, top, w, LINE), TEXT, "muted", true)); y += LINE; }
+  return sk(f, w, y + BODY_PAD, parts, targets, {});
+}
+
 // ---- the contract
-const LADDERS = { table: tableLadder, stat: statLadder, "time-chart": tcLadder, spans: spansLadder };
+const LADDERS: Record<Kind, (cfg: PanelCfg, stats: Stats, w: number, h: number | null) => Form[]> = { table: tableLadder, stat: statLadder,
+  "time-chart": tcLadder, spans: spansLadder, document: docLadder, diagram: diagramLadder, log: logLadder, bars: barsLadder, decisions: decisionsLadder };
 
 /** The gestures a panel declares: a click that sets a variable, a drag that sets the window. */
 export const declaredGestures = (cfg: PanelCfg) => [...(writesClick(cfg) ? ["click"] : []), ...(writesRange(cfg) ? ["drag"] : [])];
@@ -433,10 +623,14 @@ export function choose(kind: Kind, cfg: PanelCfg, stats: Stats, w: number, h: nu
 
 export function size(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: number | null = null): Size {
   return kind === "table" ? tableSize(f, cfg, stats) : kind === "stat" ? statSize(f, cfg, stats, w)
-    : kind === "time-chart" ? tcSize(f, cfg, stats, w) : spansSize(f, cfg, stats);
+    : kind === "time-chart" ? tcSize(f, cfg, stats, w) : kind === "document" ? docSize(f, cfg, stats, w)
+    : kind === "diagram" ? diagramSize(f, cfg, stats, w) : kind === "log" ? logSize(f, cfg, stats)
+    : kind === "bars" ? barsSize(f, cfg, stats) : kind === "decisions" ? decisionsSize(f, cfg, stats, w) : spansSize(f, cfg, stats);
 }
 
 export function skeleton(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: number, h: number | null = null): Skeleton {
   return kind === "table" ? tableSkeleton(f, cfg, stats, w, h) : kind === "stat" ? statSkeleton(f, cfg, stats, w)
-    : kind === "time-chart" ? tcSkeleton(f, cfg, stats, w) : spansSkeleton(f, cfg, stats, w);
+    : kind === "time-chart" ? tcSkeleton(f, cfg, stats, w) : kind === "document" ? docSkeleton(f, cfg, stats, w)
+    : kind === "diagram" ? diagramSkeleton(f, cfg, stats, w) : kind === "log" ? logSkeleton(f, cfg, stats, w)
+    : kind === "bars" ? barsSkeleton(f, cfg, stats, w) : kind === "decisions" ? decisionsSkeleton(f, cfg, stats, w) : spansSkeleton(f, cfg, stats, w);
 }

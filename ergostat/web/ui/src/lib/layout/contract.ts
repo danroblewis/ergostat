@@ -109,7 +109,15 @@ function hiddenOf(kind: string, form: string, hd: Record<string, number>, st: St
     if (form === "tiny") v += 0.25;
   } else if (kind === "spans" && form === "strip") {
     v += role.writesRange && !role.writesClick ? 0.25 : 1 + Math.min(2, (st.lanes ?? 1) / 6);
-  }
+  } else if (kind === "diagram") {
+    // (a drawing cut by its box, by its share; its words under the label floor; drawn reduced; panned for its height)
+    v += 2 * ((hd.cut ?? 0) / 100) + (form === "small" ? 0.75 : 0) + (hd.wires ? 0.5 : 0) + (hd.pans ? 0.25 : 0);
+  } else if (kind === "log") {
+    v += 0.5 * share(hd.rows, st.rows) + (hd.overflowPx ? 0.25 : 0);
+  } else if (kind === "bars") {
+    v += share(hd.cols, (hd.cols ?? 0) + 1);
+  } else if (kind === "document" && form === "lead") v += 1;
+  else if (kind === "decisions" && form === "list") v += 1;
   return v;
 }
 
@@ -122,7 +130,7 @@ function vocabForms(kind: Kind, px: number, a: AnswerFacts, role: Role): Form[] 
     if (!f.built || !f.fits || !f.legal) continue;
     const classes: HeightClass[] = ["fit"];
     const fitted = skeleton(kind, f.id, { ...cfg0, fit: true, tall: false }, st, px);
-    if (kind === "table" && f.id !== "tiny") {
+    if ((kind === "table" && f.id !== "tiny") || kind === "log") {
       if (fitted.box[3] > PANEL_BOX + 1) classes.push("box");
       if (fitted.box[3] > PANEL_TALL + 1) classes.push("tall");
     }
@@ -131,13 +139,14 @@ function vocabForms(kind: Kind, px: number, a: AnswerFacts, role: Role): Form[] 
       const sk = hc === "fit" ? fitted : skeleton(kind, f.id, { ...cfg0, fit: false, tall: hc === "tall" }, st, px);
       const h = sk.box[3];
       const marks = sk.parts.filter((x) => x.role === "marks" || x.role === "row" || x.role === "value" || x.role === "number").length;
-      const chunks = (kind === "time-chart" ? (st.panes ?? 1) + (sk.parts.some((x) => x.role === "legend") ? Math.min(6, st.series ?? 1) : 0) : 1);
+      const chunks = kind === "diagram" ? 3 : (kind === "time-chart" ? (st.panes ?? 1) + (sk.parts.some((x) => x.role === "legend") ? Math.min(6, st.series ?? 1) : 0) : 1);
       out.push({
         fit: f.id, height: h, heightClass: hc, vocab: true, minWidth: sz.minW, natWidth: sz.natW || undefined,
         hidden: hiddenOf(kind, f.id, sk.hidden, st, role),
         said: f.reason + (hc === "box" ? `; ${PANEL_BOX} px box, ${sk.hidden.rows ?? 0} rows scroll` : hc === "tall" ? `; ${PANEL_TALL} px box, ${sk.hidden.rows ?? 0} rows scroll` : ""),
         gestures: sk.targets.map((t) => ({ kind: t.gesture, what: t.what as Gesture["what"], target: { w: t.box[2], h: t.box[3] } })),
-        contribution: c(kind === "stat" ? 0.4 : 0, ink(marks, px, h), Math.round(sk.parts.length * 8), chunks),
+        contribution: kind === "diagram" ? c(0.1, 3, px >= ROOMY ? 200 : 80, chunks) : kind === "document" ? c(0, 1, (a.stats?.chars ?? a.text) || 40, 1)
+          : c(kind === "stat" ? 0.4 : 0, ink(marks, px, h), Math.round(sk.parts.length * 8), chunks),
       });
     }
   }
@@ -146,12 +155,20 @@ function vocabForms(kind: Kind, px: number, a: AnswerFacts, role: Role): Form[] 
 
 const vocabModel = (kind: Kind): ComponentModel => ({ kind, forms: (px, a, role) => vocabForms(kind, px, a, role) });
 
-/** The general components: the four the vocabulary describes, and the rest as first estimates (each form `vocab: false`). */
+/** The general components: the nine the vocabulary describes (the last five, document, diagram, log, bars and
+ *  decisions, with their words' and drawings' sizes estimated: lib/vocabulary ESTIMATED), and the rest, or a panel whose
+ *  answer was not described, as first estimates (each form `vocab: false`). */
 export const MODELS: Record<string, ComponentModel> = {
   table: vocabModel("table"),
   stat: vocabModel("stat"),
   "time-chart": vocabModel("time-chart"),
   spans: vocabModel("spans"),
+  document: vocabModel("document"),
+  diagram: vocabModel("diagram"),
+  graph: vocabModel("diagram"),
+  log: vocabModel("log"),
+  bars: vocabModel("bars"),
+  decisions: vocabModel("decisions"),
   "table-estimate": {
     kind: "table",
     forms(px, a, role) {
@@ -193,7 +210,7 @@ export const MODELS: Record<string, ComponentModel> = {
         contribution: c(0, ink(s * 40, px, h), s * 12, f === "whole" ? 2 + Math.min(s, 6) : 1) }];
     },
   },
-  bars: {
+  "bars-estimate": {
     kind: "bars",
     forms(px, a, role) {
       const f = fitAt(px);
@@ -222,7 +239,7 @@ export const MODELS: Record<string, ComponentModel> = {
       return role.writesClick && a.laned ? [whole] : [whole, strip];
     },
   },
-  diagram: {
+  "diagram-estimate": {
     kind: "diagram",
     forms(px, a) {
       // (an ESTIMATE until the diagrams join the vocabulary: its drawing's width from its parts, diagramWidth; narrower
@@ -240,14 +257,14 @@ export const MODELS: Record<string, ComponentModel> = {
     kind: "page-query",
     forms: () => [{ fit: "whole", height: 44, minWidth: 0, hidden: 0, said: "", gestures: [], contribution: c(0, 0.5, 30, 1) }],
   },
-  document: {
+  "document-estimate": {
     kind: "document",
     forms(px, a) {
       const lines = Math.max(1, Math.ceil((a.text * 7.2) / Math.max(120, px - 8)));
       return [{ fit: "whole", height: HEAD + lines * 20 + 4, minWidth: 200, natWidth: Math.min(760, 40 + a.text * 7.2), hidden: 0, said: "", gestures: [], contribution: c(0, 1, a.text, 1) }];
     },
   },
-  log: {
+  "log-estimate": {
     kind: "log",
     forms(px) {
       const f = fitAt(px);
@@ -258,9 +275,10 @@ export const MODELS: Record<string, ComponentModel> = {
 
 /** A kind's model: the vocabulary's for its four kinds (when the panel's answer was described: else the estimate), the
  *  estimates for the rest (each form marked `vocab: false`), and any other kind one form at any width over its floor. */
+const VOCAB_DESCRIBED = new Set(["table", "stat", "time-chart", "spans", "document", "diagram", "graph", "log", "bars", "decisions"]);
 export function modelOf(kind: string, described = true): ComponentModel {
   const m = MODELS[described ? kind : `${kind}-estimate`] ?? MODELS[kind];
-  if (m && (kind in { table: 1, stat: 1, "time-chart": 1, spans: 1 }) && described) return m;
+  if (m && VOCAB_DESCRIBED.has(kind) && described) return m;
   if (m) return { kind, forms: (px, a, role) => m.forms(px, a, role).map((f) => ({ ...f, vocab: false })) };
   return { kind, forms: (px) => [{ fit: fitAt(px), height: 300, minWidth: 240, hidden: stepOf(fitAt(px)), said: "", gestures: [], contribution: c(0, 2, 100, 2) }] };
 }

@@ -220,8 +220,51 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
                 distinct = {row[idx[lane]] for row in r.get("rows") or []}
         return cfg, {"lanes": max(1, len(distinct)), "lane_chars": max([len(str(x)) for x in distinct] or [8]),
                      "labels": 0}, bool(ok)
+    first = {}
+    if ok and ok[0].get("rows"):
+        first = dict(zip(cols, ok[0]["rows"][0])) if isinstance(ok[0]["rows"][0], list) else dict(ok[0]["rows"][0])
+    if kind == "document":
+        cfg.update(document_cfg(d))
+        return cfg, document_stats(d, cols, first), bool(ok)
+    if kind in ("diagram", "graph"):
+        return cfg, {"nodes": sum(len(r.get("nodes") or []) for r in ok[:1])}, bool(ok)
+    if kind == "log":
+        cfg.update({"compact": bool(d.get("compact")), "changes": bool(d.get("changes")),
+                    **({"page": d["page"]} if isinstance(d.get("page"), int) else {})})
+        evs = sum(len(r.get("events") or []) for r in ok)
+        return cfg, {"rows": evs or rows}, bool(ok)
+    if kind == "bars":
+        cfg["beside"] = max(0, len(d.get("columns") or []) - 1)
+        cat = d.get("category") or (cols[0] if cols else "")
+        i = cols.index(cat) if cat in cols else None
+        labels = [len(str(r[i] if isinstance(r, list) else r.get(cat, ""))) for r in (ok[0].get("rows") or [])] if ok and i is not None else []
+        return cfg, {"rows": rows, "label_chars": max([1, *labels])}, bool(ok)
+    if kind == "decisions":
+        chars = sum(len(v) for r in (ok[0].get("rows") or [] if ok else []) for v in (r if isinstance(r, list) else r.values())
+                    if isinstance(v, str))
+        return cfg, {"entries": rows, "chars": chars}, bool(ok)
     nodes = sum(len(r.get("nodes") or []) for r in ok[:1])
     return cfg, {"rows": rows, "series": series, "nodes": nodes}, bool(ok)
+
+
+def document_cfg(d: dict) -> dict:
+    """A document's options as the vocabulary reads them (the page's lib/layout/facts.ts documentCfg)."""
+    f = str(d.get("format") or "markdown")
+    fmt = ("row" if d.get("layout") == "row" else "fields") if f == "fields" else "code" if f in ("yaml", "log-tail", "code") \
+        else "text"
+    return {"format": fmt, "head": bool(d.get("crumbs") or d.get("heading")),
+            **({"lines": d["lines"]} if isinstance(d.get("lines"), int) else {})}
+
+
+def document_stats(d: dict, cols: list, row: dict) -> dict:
+    """What a document says (facts.ts documentStats): its fields, their characters, its labels' longest, its lines."""
+    named = [c.get("name") if isinstance(c, dict) else str(c) for c in d.get("columns") or []]
+    if str(d.get("format") or "markdown") == "fields":
+        shown = named or cols
+        return {"fields": len(shown), "chars": sum(len(str(row.get(c) if row.get(c) is not None else "")) for c in shown),
+                "label_chars": max([1, *(len(str(c)) for c in shown)])}
+    text = str(row.get(d.get("column") or (cols[0] if cols else ""), "") or "")
+    return {"chars": len(text), "lines": len(text.split("\n"))}
 
 
 # ---- the page laid out
@@ -298,10 +341,11 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
         n = spans_at(p.get("size"), vw)
         w = n * col + (n - 1) * gc
         p["_w"] = w
-        if p["_kind"] in v.KINDS:
-            f = v.choose(p["_kind"], p["_cfg"], p["_stats"], w, built_only=True)
+        vk = "diagram" if p["_kind"] == "graph" else p["_kind"]
+        if vk in v.KINDS:
+            f = v.choose(vk, p["_cfg"], p["_stats"], w, built_only=True)
             p["_form"] = f
-            p["_sk"] = v.skeleton(p["_kind"], f["id"], p["_cfg"], p["_stats"], w)
+            p["_sk"] = v.skeleton(vk, f["id"], p["_cfg"], p["_stats"], w)
             p["_h"] = p["_sk"]["box"][3]
         else:
             p["_form"], p["_sk"] = None, None
@@ -394,7 +438,9 @@ def _hidden(placed: list, vw: float) -> list:
             continue
         hd = sk["hidden"]
         bits = []
-        if hd.get("cols"):
+        if hd.get("cols") and p["_kind"] == "bars":
+            bits.append(f"the {hd['cols']} numbers beside each bar")
+        elif hd.get("cols"):
             bits.append(f"{hd['cols']} of its {p['_stats'].get('columns')} columns")
         if hd.get("rows") and p["_kind"] == "table":
             bits.append(f"{hd['rows']} of its {p['_stats'].get('rows')} rows (they scroll inside its "
@@ -403,6 +449,11 @@ def _hidden(placed: list, vw: float) -> list:
             bits.append(f"{hd['series']} of its {p['_stats'].get('series')} series")
         if hd.get("axes"):
             bits.append("its axes (a sparkline a series)")
+        if hd.get("cut"):
+            bits.append(f"about {hd['cut']}% of its drawing's width (estimated from its {p['_stats'].get('nodes')} parts: "
+                        "it is cut at its right edge, panned to)")
+        if hd.get("rows") and p["_kind"] == "log":
+            bits.append(f"{hd['rows']} of its events (they scroll, or are a page away)")
         if hd.get("overflowPx"):
             bits.append(f"about {hd['overflowPx']:.0f} px of its columns' width (it scrolls sideways)")
         if bits:

@@ -33,6 +33,17 @@ PANELS = {
     "response": ({"title": "r", "fit": True, "mode": "response"}, {"series": 3}),
     "spans": ({"title": "p", "lane": True, "writes": {"drag": True, "click": "x"}}, {"lanes": 4, "lane_chars": 14}),
     "spans-one": ({"title": "p", "fit": True}, {"labels": 3}),
+    "document-fields": ({"title": "d", "format": "fields"}, {"fields": 5, "chars": 240, "label_chars": 11}),
+    "document-head": ({"title": "", "format": "row", "head": True}, {"fields": 4, "chars": 40, "label_chars": 6}),
+    "document-text": ({"title": "d", "format": "text", "lines": 6}, {"chars": 1400}),
+    "document-code": ({"title": "d", "format": "code", "lines": 15}, {"lines": 40}),
+    "diagram": ({"title": "g", "fit": True}, {"nodes": 15}),
+    "diagram-big": ({"title": "g", "fit": True}, {"nodes": 60}),
+    "log": ({"title": "l", "compact": True}, {"rows": 80}),
+    "log-changes": ({"title": "l", "fit": True, "changes": True, "page": 25}, {"rows": 12}),
+    "bars": ({"title": "b", "fit": True, "beside": 2, "writes": {"click": "x"}}, {"rows": 6, "label_chars": 14}),
+    "decisions": ({"title": "x", "fit": True}, {"entries": 3, "chars": 900}),
+    "decisions-none": ({"title": "x", "fit": True}, {"entries": 0}),
 }
 WIDTHS = (150, 259, 260, 300, 419, 420, 640, 1260)
 HEIGHTS = (None, 40, 60, 90, 140, 300)

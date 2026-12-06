@@ -89,7 +89,42 @@ LETTER = 6.2                                            # general.tsx LETTER: a 
 SPAN_AXIS = LINE_SM + SP[2]                             # .item-timeline-axis: a small line, margin 8 under it (its 2
                                                         # above collapses into the last lane's 4)
 
-KINDS = ("table", "stat", "time-chart", "spans")
+# C8 Document (panels.css .general-fields: a grid of dt and dd, 4 down and 16 across; .general-fields-row: a wrapping
+# row of "dt dd", 4 down and 24 across, its dt small; .page-head: crumbs, then the name in --text-xl; a log's tail and
+# YAML in small monospace lines). Its text's width is an estimate from characters (est).
+DOC_CHAR = TEXT * CHAR                                  # a letter of body text: 7 px (an estimate)
+FIELD_GAP_Y, FIELD_GAP_X, ROW_GAP_X = SP[1], SP[4], SP[5]
+HEAD_NAME = TEXT_XL * LEADING                           # .page-head-name: --text-xl
+CRUMBS = LINE + SP[1]                                   # .page-crumbs: a line, 4 under it
+
+# C9–C11 the drawings (components/diagram: DiagramCanvas grows a panel's canvas to its drawing at the scale its width
+# allows, never below FLOOR, at most GROW tall, then it pans). The drawing's own size is laid out in the browser, so
+# here it is an ESTIMATE from its parts (about square, about 110 px a column, 90 a row), until the server lays it out.
+DRAW_SIDES, DRAW_FOOT, DRAW_TOP = 40.0, 60.0, 12.0      # DiagramCanvas SIDES, FOOT; fitTop 12 (no title in a panel)
+DRAW_FLOOR, DRAW_GROW = 0.8, 900.0                      # DiagramCanvas FLOOR; DiagramPanel GROW
+DRAW_LABEL = CANVAS_SM                                  # a drawing's smallest words (11 px at full size)
+LABEL_FLOOR = 10.0                                      # the critic's label floor (critic.py LABEL_FLOOR)
+DRAW_MAX_W, DRAW_MAX_H = 1100.0, 700.0                  # (the estimate's caps: see drawing_size_of)
+
+# C7 Log (events.tsx EventsTable: a table, compact rows 4 above and below; style.css table.compact)
+LOG_ROW = SP[1] + LINE + SP[1] + HAIR
+LOG_ROW_FULL = ROW_H
+LOG_CHANGES_ROW = LINE + LINE_SM + SP[2]                # an item's history row: its line and its changes' small line
+LOG_NAT_CHARS = 84                                      # time, type, item and what it says: about 84 letters wide
+LOG_PAGE = 50                                           # (no page: the newest 50, the model query's bound)
+
+# C4 Bars (plots.css .bars: small text, no padding: a row a small line; 4 above and below the table)
+BAR_ROW = LINE_SM
+BAR_LABEL_MAX = 16 * TEXT_SM                            # .bars th: max-width 16em
+BAR_NUM_W = 4 * TEXT_SM                                 # .bars-n: 4em
+
+# C12 Decisions (style.css .wait-card: 12 above and below, a hairline between; head small, title, why small, actions)
+WAIT_PAD = SP[3]
+WAIT_BUTTON = 28.0                                      # a button's height (an estimate: ui.tsx Button)
+WAIT_CHAR = TEXT_SM * CHAR
+
+KINDS = ("table", "stat", "time-chart", "spans", "document", "diagram", "log", "bars", "decisions")
+ESTIMATED = ("document", "diagram", "log", "bars", "decisions")   # (described here, not yet held to the drawn page)
 
 
 # ---- small helpers
@@ -623,6 +658,279 @@ def spans_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None)
     return _sk(form, w, (PANEL_H if fixed else y + BODY_PAD), parts, targets, hidden)
 
 
+# ---- C8 Document
+
+def _doc_body(cfg: dict, stats: dict, w: float) -> tuple[float, list]:
+    """Its body's height and its lines (each: id, role, height, font, fg): fields, a row of fields (a page's head),
+    text (markdown) or code (a log's tail, YAML)."""
+    fmt = cfg.get("format") or "text"
+    n = max(0, int(stats.get("fields", 0) or 0))
+    chars = max(0, int(stats.get("chars", 0) or 0))
+    lines: list = []
+    if cfg.get("head"):
+        lines.append(("crumbs", "text", CRUMBS, TEXT, "muted"))
+        lines.append(("name", "value", HEAD_NAME, TEXT_XL, "ink"))
+    if fmt == "fields" and n:
+        dt = max(1, int(stats.get("label_chars", 8) or 8)) * DOC_CHAR
+        dd = max(40.0, w - dt - FIELD_GAP_X)
+        each = max(1, math.ceil((chars / n) * DOC_CHAR / dd))
+        for i in range(n):
+            lines.append((f"field{i}", "value", each * LINE + (FIELD_GAP_Y if i else 0), TEXT, "ink"))
+    elif fmt == "row" and n:
+        one = max(1, int(stats.get("label_chars", 8) or 8)) * TEXT_SM * CHAR + SP[2] + (chars / n) * DOC_CHAR
+        per = max(1, int((w + ROW_GAP_X) // (one + ROW_GAP_X)))
+        for i in range(math.ceil(n / per)):
+            lines.append((f"fields{i}", "value", LINE + (SP[1] if i else 0), TEXT, "ink"))
+    elif fmt == "code":
+        k = max(1, int(stats.get("lines", 1) or 1))
+        if cfg.get("lines"):
+            k = min(k, int(cfg["lines"]))
+        lines.append(("code", "text", k * LINE_SM, TEXT_SM, "ink"))
+    else:
+        k = max(1, math.ceil(chars * DOC_CHAR / max(40.0, w)))
+        if cfg.get("lines"):
+            k = min(k, int(cfg["lines"]))
+        lines.append(("text", "text", k * LINE, TEXT, "ink"))
+    return sum(x[2] for x in lines), lines
+
+
+def document_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top = body_top(cfg)
+    if form == "lead":
+        return {"minW": 160.0, "natW": 480.0, "minH": _r(top + LINE + BODY_PAD), "natH": _r(top + LINE + BODY_PAD)}
+    body, _ = _doc_body(cfg, stats, w or 640.0)
+    nat = max(1, int(stats.get("chars", 0) or 0)) * DOC_CHAR
+    return {"minW": 160.0, "natW": _r(min(760.0, 40 + nat)), "minH": _r(top + min(body, LINE) + BODY_PAD),
+            "natH": _r(top + body + BODY_PAD)}
+
+
+def document_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    need = document_size("whole", cfg, stats, w)["natH"]
+    tall = h is None or h >= need
+    k = len(_doc_body(cfg, stats, w)[1])
+    return [_form("whole", True, tall, f"whole: its {k} line{'s' if k != 1 else ''} wrapped to {_n(w)} px, as tall as "
+                  f"it says ({_n(need)} px)" if tall else f"below {_n(need)} px tall: what it says does not fit", [], 0),
+            _form("lead", False, not tall and (h is None or h >= document_size("lead", cfg, stats)["minH"]),
+                  f"its first line below {_n(need)} px tall, the rest one gesture away (proposed)", [], 1)]
+
+
+def document_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top, parts = body_top(cfg), _frame(cfg, w)
+    if form == "lead":
+        parts.append(_part("lead", "text", _box(0, top, w, LINE), TEXT, "ink", est=True))
+        _, lines = _doc_body(cfg, stats, w)
+        return _sk(form, w, top + LINE + BODY_PAD, parts, [], {"lines": max(0, len(lines) - 1)})
+    body, lines = _doc_body(cfg, stats, w)
+    y = top
+    for lid, role, lh, font, fg in lines:
+        parts.append(_part(lid, role, _box(0, y, w, lh), font, fg, est="xwh"))
+        y += lh
+    return _sk(form, w, top + body + BODY_PAD, parts, [], {})
+
+
+# ---- C9–C11 the drawings
+
+def drawing_size_of(stats: dict) -> tuple[float, float]:
+    """The drawing's own width and height at full size: an ESTIMATE from its count of parts, about square, fitted to
+    three drawings measured on the page (aws-sim, 2026-12-05: 15 parts 962 x 630, 26 parts 989 x 575, an item's loop
+    1017 x 314): the layout spreads a drawing to about a page's width whatever its parts, so both are capped."""
+    n = max(0, int(stats.get("nodes", 0) or 0))
+    if not n:
+        return 0.0, 0.0
+    cols = math.ceil(math.sqrt(n))
+    return min(DRAW_MAX_W, 260.0 + 180.0 * cols), min(DRAW_MAX_H, 30.0 + 150.0 * math.ceil(n / cols))
+
+
+def _drawing_scale(stats: dict, w: float) -> tuple[float, float]:
+    """The scale its width allows (fit to width, never above 1) and the scale it is drawn at (never below FLOOR)."""
+    nat_w, _ = drawing_size_of(stats)
+    k = min(1.0, (w - DRAW_SIDES) / nat_w) if nat_w else 1.0
+    return k, max(DRAW_FLOOR, k)
+
+
+def diagram_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top = body_top(cfg)
+    nat_w, nat_h = drawing_size_of(stats)
+    k = _drawing_scale(stats, w or nat_w + DRAW_SIDES)[1]
+    canvas = min(DRAW_GROW, max(DRAW_TOP + DRAW_FOOT + 48, nat_h * k + DRAW_TOP + DRAW_FOOT))
+    legible = nat_w * (LABEL_FLOOR / DRAW_LABEL) + DRAW_SIDES
+    return {"minW": _r(min(legible, 300.0) if nat_w else 300.0), "natW": _r(nat_w + DRAW_SIDES),
+            "minH": _r(top + DRAW_TOP + DRAW_FOOT + 48 + BODY_PAD), "natH": _r(top + canvas + BODY_PAD)}
+
+
+def diagram_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    k, drawn = _drawing_scale(stats, w)
+    nat_w, _ = drawing_size_of(stats)
+    n = int(stats.get("nodes", 0) or 0)
+    legible = LABEL_FLOOR / DRAW_LABEL
+    small = f"{math.floor(DRAW_LABEL * drawn * 10 + 0.5) / 10:.1f}"
+    wires = "" if w >= ROOMY else f"; below {_n(ROOMY)} px it is drawn reduced: no names or values on its wires"
+    return [
+        _form("whole", True, k >= 1.0, f"whole: its {n} parts about {_n(nat_w)} px wide (estimated), at full size" + wires,
+              [], 0),
+        _form("fit", True, legible <= k < 1.0, f"fitted to its width at {_n(k * 100)}%: its smallest words {small} px, "
+              f"over the {_n(LABEL_FLOOR)} px floor" + wires, [], 1),
+        _form("small", True, DRAW_FLOOR <= k < legible, f"fitted at {_n(drawn * 100)}%: its smallest words {small} px, "
+              f"under the {_n(LABEL_FLOOR)} px floor" + wires, [], 2),
+        _form("clipped", True, k < DRAW_FLOOR, f"drawn at {_n(DRAW_FLOOR * 100)}% (the least it is drawn at) and cut: "
+              f"about {_n(100 * (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * nat_w)) if nat_w else 0)}% of its width is "
+              "outside its box, panned to" + wires, [], 3),
+    ]
+
+
+def diagram_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top, parts = body_top(cfg), _frame(cfg, w)
+    nat_w, nat_h = drawing_size_of(stats)
+    k, drawn = _drawing_scale(stats, w)
+    canvas = min(DRAW_GROW, max(DRAW_TOP + DRAW_FOOT + 48, nat_h * drawn + DRAW_TOP + DRAW_FOOT))
+    dw = min(w - DRAW_SIDES, nat_w * drawn)
+    dh = min(canvas - DRAW_TOP - DRAW_FOOT, nat_h * drawn)
+    parts.append(_part("drawing", "marks", _box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), est="xywh"))
+    parts.append(_part("words", "label", _box(DRAW_SIDES / 2, top + DRAW_TOP, dw, dh), DRAW_LABEL * drawn, "ink", est="xywh"))
+    cut = (1 - (w - DRAW_SIDES) / (DRAW_FLOOR * nat_w)) if nat_w and k < DRAW_FLOOR else 0.0
+    tall = (nat_h * drawn + DRAW_TOP + DRAW_FOOT) > DRAW_GROW
+    return _sk(form, w, top + canvas + BODY_PAD, parts, [],
+               {"cut": int(math.floor(cut * 100 + 0.5)), "wires": 1 if w < ROOMY else 0, "pans": 1 if tall else 0})
+
+
+# ---- C7 Log
+
+def _log_row(cfg: dict) -> float:
+    return LOG_CHANGES_ROW if cfg.get("changes") else LOG_ROW if cfg.get("compact") else LOG_ROW_FULL
+
+
+def _log_shown(cfg: dict, stats: dict) -> int:
+    return min(max(0, int(stats.get("rows", 0) or 0)), int(cfg.get("page") or LOG_PAGE))
+
+
+def log_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top, rows = body_top(cfg), max(0, int(stats.get("rows", 0) or 0))
+    shown = _log_shown(cfg, stats)
+    pager = LINE_SM + SP[1] if rows > shown else 0.0
+    head = 0.0 if cfg.get("changes") else HEAD_ROW_H
+    return {"minW": 280.0, "natW": _r(LOG_NAT_CHARS * DOC_CHAR), "minH": _r(top + head + _log_row(cfg) + BODY_PAD),
+            "natH": _r(top + head + shown * _log_row(cfg) + pager + BODY_PAD)}
+
+
+def log_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    sz = log_size("whole", cfg, stats, w)
+    tall = h is None or h >= sz["minH"]
+    over = sz["natW"] > w
+    return [_form("whole", True, tall, f"whole: the newest {_log_shown(cfg, stats)} events" + (
+        f"; its columns want about {_n(sz['natW'])} px, the rest scrolls sideways" if over else "")
+        if tall else f"below {_n(sz['minH'])} px tall: no room for a row", [], 0)]
+
+
+def log_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top, parts = body_top(cfg), _frame(cfg, w)
+    rows, shown, rh = max(0, int(stats.get("rows", 0) or 0)), _log_shown(cfg, stats), _log_row(cfg)
+    fixed = not cfg.get("fit")
+    panel_h = (PANEL_TALL if cfg.get("tall") else PANEL_H) if fixed else None
+    y = top
+    if not cfg.get("changes"):
+        parts.append(_part("header", "axis", _box(0, y, w, HEAD_ROW_H), TEXT_SM, "muted"))
+        y += HEAD_ROW_H
+    visible = shown if not fixed else max(0, min(shown, int((panel_h - y - BODY_PAD) // rh)))
+    for i in range(visible):
+        parts.append(_part(f"row{i}", "row", _box(0, y + i * rh, w, rh), TEXT_SM if cfg.get("compact") else TEXT, "ink"))
+    end = y + shown * rh
+    if rows > shown:
+        parts.append(_part("pager", "text", _box(0, end, w, LINE_SM), TEXT_SM, "muted", est=True))
+        end += LINE_SM + SP[1]
+    nat = LOG_NAT_CHARS * DOC_CHAR
+    hidden = {"rows": (shown - visible) + (rows - shown), "overflowPx": _r(nat - w) if nat > w + 1 else 0}
+    return _sk(form, w, panel_h if fixed else end + BODY_PAD, parts, [], hidden)
+
+
+# ---- C4 Bars
+
+def _bars_beside(cfg: dict) -> int:
+    return max(0, int(cfg.get("beside", 0) or 0))
+
+
+def bars_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top, rows = body_top(cfg), max(0, int(stats.get("rows", 0) or 0))
+    label = min(BAR_LABEL_MAX, max(1, int(stats.get("label_chars", 8) or 8)) * TEXT_SM * CHAR)
+    beside = _bars_beside(cfg) if form == "whole" else 0
+    return {"minW": 200.0, "natW": _r(label + 240 + BAR_NUM_W * (1 + beside)), "minH": _r(top + 2 * SP[1] + BAR_ROW + BODY_PAD),
+            "natH": _r(top + 2 * SP[1] + rows * BAR_ROW + BODY_PAD)}
+
+
+def bars_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    fit = fit_of(w, cfg)
+    need = bars_size("whole", cfg, stats, w)["natH"]
+    tall = h is None or h >= need
+    keep = ["click"] if _writes_click(cfg) else []
+    b = _bars_beside(cfg)
+    return [_form("whole", True, fit == "whole" and tall, f"whole from {_n(NARROW)} px: a bar a row" + (
+                  f", its {b} numbers beside it" if b else "") if tall else f"below {_n(need)} px tall: its bars do not fit",
+                  keep, 0),
+            _form("narrow", True, fit != "whole" and tall, f"below {_n(NARROW)} px: each bar its length alone"
+                  + (f", its {b} numbers a wider panel's" if b else ""), keep, 1)]
+
+
+def bars_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top, parts, targets = body_top(cfg), _frame(cfg, w), []
+    rows = max(0, int(stats.get("rows", 0) or 0))
+    y = top + SP[1]
+    for i in range(rows):
+        parts.append(_part(f"row{i}", "row", _box(0, y + i * BAR_ROW, w, BAR_ROW), TEXT_SM, "ink"))
+    if _writes_click(cfg) and rows:
+        targets.append(_target("click", "bar", _box(0, y, w, BAR_ROW), rows, BAR_ROW))
+    return _sk(form, w, y + rows * BAR_ROW + SP[1] + BODY_PAD, parts, targets,
+               {"cols": _bars_beside(cfg) if form == "narrow" else 0})
+
+
+# ---- C12 Decisions
+
+def _wait_h(stats: dict, w: float, i: int) -> float:
+    n = max(1, int(stats.get("entries", 1) or 1))
+    said = max(0, int(stats.get("chars", 0) or 0)) / n
+    lines = max(1, math.ceil(said * WAIT_CHAR / max(80.0, w - SP[4])))
+    return (SP[1] if i == 0 else WAIT_PAD + HAIR) + LINE_SM + SP[1] + LINE + SP[1] + lines * LINE_SM + SP[2] + WAIT_BUTTON + WAIT_PAD
+
+
+def decisions_size(form: str, cfg: dict, stats: dict, w: float | None = None) -> dict:
+    top, n = body_top(cfg), max(0, int(stats.get("entries", 0) or 0))
+    if form == "list":
+        return {"minW": 200.0, "natW": 640.0, "minH": _r(top + TARGET_FINE + BODY_PAD), "natH": _r(top + n * TARGET_FINE + BODY_PAD)}
+    ww = w or 640.0
+    body = sum(_wait_h(stats, ww, i) for i in range(n)) if n else LINE
+    return {"minW": 280.0, "natW": 640.0, "minH": _r(top + (_wait_h(stats, ww, 0) if n else LINE) + BODY_PAD),
+            "natH": _r(top + body + BODY_PAD)}
+
+
+def decisions_ladder(cfg: dict, stats: dict, w: float, h: float | None) -> list:
+    n = max(0, int(stats.get("entries", 0) or 0))
+    need = decisions_size("whole", cfg, stats, w)["natH"]
+    tall = h is None or h >= need
+    return [_form("whole", True, tall, f"whole: {n} decision{'s' if n != 1 else ''}, each answered in place"
+                  if tall else f"below {_n(need)} px tall: its decisions do not fit", ["click"], 0),
+            _form("list", False, not tall and (h is None or h >= decisions_size("list", cfg, stats)["minH"]),
+                  f"a line a decision below {_n(need)} px tall, each answered on its own page (proposed)", ["click"], 1)]
+
+
+def decisions_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -> dict:
+    top, parts, targets = body_top(cfg), _frame(cfg, w), []
+    n = max(0, int(stats.get("entries", 0) or 0))
+    if form == "list":
+        for i in range(n):
+            parts.append(_part(f"entry{i}", "row", _box(0, top + i * TARGET_FINE, w, TARGET_FINE), TEXT, "ink", est=True))
+        if n:
+            targets.append(_target("click", "entry", _box(0, top, w, TARGET_FINE), n, TARGET_FINE))
+        return _sk(form, w, top + n * TARGET_FINE + BODY_PAD, parts, targets, {"said": n})
+    y = top
+    for i in range(n):
+        eh = _wait_h(stats, w, i)
+        parts.append(_part(f"entry{i}", "row", _box(0, y, w, eh), TEXT, "ink", est="xwh"))
+        targets.append(_target("click", "answer", _box(0, y + eh - WAIT_PAD - WAIT_BUTTON, 80, WAIT_BUTTON), 2, WAIT_BUTTON))
+        y += eh
+    if not n:
+        parts.append(_part("empty", "text", _box(0, top, w, LINE), TEXT, "muted", est=True))
+        y += LINE
+    return _sk(form, w, y + BODY_PAD, parts, targets, {})
+
+
 # ---- the contract
 
 def _sk(form, w, h, parts, targets, hidden) -> dict:
@@ -630,8 +938,12 @@ def _sk(form, w, h, parts, targets, hidden) -> dict:
     return {"form": form, "box": [0, 0, _r(w), _r(h)], "parts": parts, "targets": targets, "hidden": hidden}
 
 
-_LADDER = {"table": table_ladder, "stat": stat_ladder, "time-chart": tc_ladder, "spans": spans_ladder}
-_SKELETON = {"table": table_skeleton, "stat": stat_skeleton, "time-chart": tc_skeleton, "spans": spans_skeleton}
+_LADDER = {"table": table_ladder, "stat": stat_ladder, "time-chart": tc_ladder, "spans": spans_ladder,
+           "document": document_ladder, "diagram": diagram_ladder, "log": log_ladder, "bars": bars_ladder,
+           "decisions": decisions_ladder}
+_SKELETON = {"table": table_skeleton, "stat": stat_skeleton, "time-chart": tc_skeleton, "spans": spans_skeleton,
+             "document": document_skeleton, "diagram": diagram_skeleton, "log": log_skeleton, "bars": bars_skeleton,
+             "decisions": decisions_skeleton}
 
 
 def ladder(kind: str, cfg: dict, stats: dict, w: float, h: float | None = None) -> list:
@@ -664,7 +976,8 @@ def size(kind: str, form: str, cfg: dict, stats: dict, w: float | None = None) -
     """The width and height a form needs (min and natural; natural: as tall as it shows all)."""
     if kind == "table":
         return table_size(form, cfg, stats)
-    return {"stat": stat_size, "time-chart": tc_size, "spans": spans_size}[kind](form, cfg, stats, w)
+    return {"stat": stat_size, "time-chart": tc_size, "spans": spans_size, "document": document_size,
+            "diagram": diagram_size, "log": log_size, "bars": bars_size, "decisions": decisions_size}[kind](form, cfg, stats, w)
 
 
 def skeleton(kind: str, form: str, cfg: dict, stats: dict, w: float, h: float | None = None) -> dict:

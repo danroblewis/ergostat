@@ -8,7 +8,7 @@ import type { Accept, Emit, PanelFacts } from "./description";
 import type { Column, Kind, PanelCfg, Stats } from "../vocabulary";
 
 /** The kinds the vocabulary describes (forms, sizes and skeletons by arithmetic): the rest are estimates. */
-export const VOCAB_KINDS = new Set<string>(["table", "stat", "time-chart", "spans"]);
+export const VOCAB_KINDS = new Set<string>(["table", "stat", "time-chart", "spans", "document", "diagram", "graph", "log", "bars", "decisions"]);
 
 type Def = { id?: string; panel: string; title?: string; inRow?: string; quiet?: boolean; size?: string; query?: unknown; fit?: boolean;
   tall?: boolean; note?: unknown; says?: unknown; axis?: string;
@@ -156,7 +156,7 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
     // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
     head: (kind === "document" && (!!draw.crumbs || draw.heading === 1)) || ["page-query"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
-    ...(VOCAB_KINDS.has(kind) ? vocabOf(kind as Kind, def, result) : {}),
+    ...(VOCAB_KINDS.has(kind) ? vocabOf((kind === "graph" ? "diagram" : kind) as Kind, def, result) : {}),
   };
 }
 
@@ -195,9 +195,50 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
     const key = (s: { kind?: string; unit?: string }, i: number) => (d.split === "series" ? String(i) : d.split === "unit" ? `${s.kind}|${s.unit}` : String(s.kind));
     return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
   }
+  if (kind === "document") return { cfg: { ...cfg, ...documentCfg(d) }, stats: documentStats(d, cols, rows) };
+  if (kind === "diagram") {
+    const nodes = ok.reduce((a, r) => a + (Array.isArray((r as { nodes?: unknown[] }).nodes) ? (r as unknown as { nodes: unknown[] }).nodes.length : 0), 0);
+    return { cfg, stats: { nodes } };
+  }
+  if (kind === "log") {
+    const evs = ok.reduce((a, r) => a + (Array.isArray((r as { events?: unknown[] }).events) ? (r as unknown as { events: unknown[] }).events.length : 0), 0);
+    return { cfg: { ...cfg, compact: !!d.compact, changes: !!d.changes, page: typeof d.page === "number" ? d.page : undefined }, stats: { rows: evs || rows.length } };
+  }
+  if (kind === "bars") {
+    const cat = String(d.category || cols[0] || "");
+    return { cfg: { ...cfg, beside: Math.max(0, (Array.isArray(d.columns) ? d.columns.length : 0) - 1) },
+      stats: { rows: rows.length, label_chars: Math.max(1, ...rows.map((r) => String(r[cat] ?? "").length)) } };
+  }
+  if (kind === "decisions") {
+    const chars = rows.reduce((a, r) => a + Object.values(r).reduce<number>((b, v) => b + (typeof v === "string" ? v.length : 0), 0), 0);
+    return { cfg, stats: { entries: rows.length, chars } };
+  }
   const laneCol = typeof d.lane === "string" ? d.lane : d.lane && typeof d.lane === "object" ? String(d.lane.column ?? "") : "";
   const distinctLanes = new Set(rows.map((r) => r[laneCol]).filter((x) => laneCol && x != null));
   return { cfg, stats: { lanes: Math.max(1, distinctLanes.size), lane_chars: distinctLanes.size ? Math.max(...[...distinctLanes].map((x) => String(x).length)) : 8, labels: 0 } };
+}
+
+/** A document's options as the vocabulary reads them (critic.py document_cfg): its format (fields, a row of fields,
+ *  text, code), whether it is a page's head, the lines it is cut to. */
+export function documentCfg(d: Record<string, any>): PanelCfg {
+  const f = String(d.format || "markdown");
+  const format = f === "fields" ? (d.layout === "row" ? "row" : "fields") : f === "yaml" || f === "log-tail" || f === "code" ? "code" : "text";
+  return { format, head: !!(d.crumbs || d.heading), ...(typeof d.lines === "number" ? { lines: d.lines } : {}) };
+}
+
+/** What a document says, as the vocabulary reads it (critic.py document_stats): its fields, their characters, its
+ *  labels' longest, its text's lines. */
+export function documentStats(d: Record<string, any>, cols: string[], rows: Record<string, unknown>[]): Stats {
+  const r = rows[0] || {};
+  const named = Array.isArray(d.columns) ? d.columns.map((c: unknown) => (c && typeof c === "object" ? String((c as { name?: unknown }).name ?? "") : String(c))) : [];
+  const f = String(d.format || "markdown");
+  if (f === "fields") {
+    const shown = named.length ? named : cols;
+    const chars = shown.reduce((a: number, c: string) => a + String(r[c] ?? "").length, 0);
+    return { fields: shown.length, chars, label_chars: Math.max(1, ...shown.map((c: string) => c.length)) };
+  }
+  const text = String(r[String(d.column || cols[0] || "")] ?? "");
+  return { chars: text.length, lines: text.split("\n").length };
 }
 
 /** A panel's importance (no page here says its questions: these are the guide's rules of thumb, by what it is). */
