@@ -201,3 +201,26 @@ def test_an_assumed_setpoint_is_drawn_so(tmp_path):
     d = dynamics(graph.control(m, state.snapshot(Project(m)), graph.select(m)), m)
     want = next(n for n in d["nodes"] if n["id"] == "desired:waiting-held")
     assert want["valueText"].endswith(", assumed") and want["assumed"] == "the median level it kept"
+
+
+def test_a_cascades_outer_loop_is_judged_on_the_change_it_hands_on(tmp_path):
+    """loopjudge on an outer loop (no valves): the planner raises the reorder target by 0.5 a backorder each day, so its
+    change over one record follows the backorders it read; one moving its target at random does not."""
+    import random
+    from ergostat.numbers import loopjudge as lj
+    p = Project(load(tmp_path, "name: plan\nstocks:\n  backordered: {unit: orders, sensor: {run: echo 0, every: 1m}}\n"))
+    series = p.model.spec.stocks["backordered"].sensors["main"].series
+    rng = random.Random(3)
+    t0, target = time.time() - 80 * 3600, 100.0
+    for i in range(80):
+        t = t0 + i * 3600
+        level = rng.randint(0, 40)
+        p.measurements.add(series, float(level), at=t - 1)
+        p.events.add("plan.target", source="supply", at=t, data={"target": target})
+        target += 0.5 * level if i < 40 else rng.uniform(-10, 10)
+    loop = {"decides": ["supply", "plan.target"], "sensor": "backordered", "lag_s": 0.0, "fit": [0.0, 0.5],
+            "outer": True, "field": "target", "change": 1, "valve_types": []}
+    good = lj.held_out(p, p.model.spec, loop, t0 - 10, t0 + 40 * 3600 - 10)
+    assert good["n"] >= 30 and good["skill"] > 0.9 and lj.verdict(good, 0.5)[0] == "passed"
+    bad = lj.held_out(p, p.model.spec, loop, t0 + 40 * 3600 + 10, t0 + 80 * 3600)
+    assert bad["skill"] < 0.1
