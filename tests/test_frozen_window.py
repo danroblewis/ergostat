@@ -96,6 +96,15 @@ def opened(p, prio: dict, at: float) -> None:
         p.events.add("ticket.opened", item=f"ticket/{i}", data={"priority": v}, at=at + n)
 
 
+def ended(p, at: float, n: int = etamodel.MIN_OBS) -> None:
+    """A record the estimates will forecast from (at least MIN_OBS ended stays, else they schedule nothing: test_eta's
+    test_a_record_too_thin_for_any_curve_forecasts_nothing): n tickets opened, started and done before the queue's."""
+    for i in range(n):
+        p.events.add("ticket.opened", item=f"ticket/old{i}", data={"priority": 0}, at=at - 3000 + i)
+        p.events.add("ticket.started", item=f"ticket/old{i}", at=at - 2000 + i)
+        p.events.add("ticket.done", item=f"ticket/old{i}", at=at - 1000 + i)
+
+
 def lists(p) -> list[list[str]]:
     return [e["data"]["items"] for e in p.events.query(n=None, type=frozen.LIST)]
 
@@ -106,6 +115,7 @@ def test_off_by_default_existing_models_unchanged(tmp_path, monkeypatch):
     p = project(tmp_path, PLAIN)
     assert p.model.spec.blocks["dev"].takes.frozen is None
     d, taken, _ = dispatcher(p, monkeypatch)
+    ended(p, time.time() - 100)
     opened(p, {"a": 4, "b": 3, "c": 2}, time.time() - 100)
     assert look(d, p) == ["ticket/a", "ticket/b", "ticket/c"]
     p.events.add("ticket.ranked", item="ticket/c", data={"priority": 9})
@@ -167,6 +177,7 @@ def test_a_taken_item_back_before_a_look_waits_behind_the_window(tmp_path, monke
     with no urgent record. The simulation, its run failing the same way, takes in the same order."""
     p = project(tmp_path, FROZEN)
     d, taken, _ = dispatcher(p, monkeypatch)
+    ended(p, time.time() - 300)
     opened(p, {"a": 4, "b": 3, "c": 2}, time.time() - 100)
     inp = etamodel.read(p, p.model.spec, ["ticket"], time.time())      # (the simulation's moment: nothing in force)
     tick(d, p)
@@ -249,6 +260,7 @@ def test_simulated_order_matches_the_dispatchers(tmp_path, monkeypatch):
     and differs from the plain order the window overrides."""
     p = project(tmp_path, FROZEN)
     d, taken, _ = dispatcher(p, monkeypatch)
+    ended(p, time.time() - 300)
     opened(p, {"a": 5, "b": 4, "c": 3, "d": 2, "e": 1}, time.time() - 300)
     look(d, p)                                                         # the window: a, b
     p.events.add("ticket.ranked", item="ticket/b", data={"priority": 0})

@@ -10,8 +10,8 @@ import { href, type Resolved, type RouteTable } from "./systemRoutes";
 
 // the model query's step words (modelquery/parse.py STEPS): a name that is one is quoted (tests/test_page_query.py
 // keeps the two lists the same)
-export const STEP_WORDS = new Set(("about against alarms around as assist associations attention auxiliaries between block "
-  + "blocks buckets budget budgets caused causes changes compare compared connecting controllers costs count counted crossings "
+export const STEP_WORDS = new Set(("about against alarms around as assist associations assumptions attention auxiliaries "
+  + "between block blocks buckets budget budgets caused causes changes compare compared connecting controllers costs count counted crossings "
   + "daemons decisions definition drop during episodes events feedback field fields first flows focus fold follow forecast "
   + "funnel goal goals happened has in inbox item items keep kinds lacks lineage loop loops made max mean min moved moves "
   + "neighbours next numbers open overlap p50 p90 parameters parts path placed progress projection projections proposals "
