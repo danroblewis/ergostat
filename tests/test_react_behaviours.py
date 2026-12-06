@@ -110,6 +110,25 @@ def test_a_row_clicked_sets_the_variable_and_the_panels_reading_it_ask_again(bro
     pg.close()
 
 
+def test_back_undoes_a_choice_a_panel_reads(browser, site):
+    """A choice some panel reads is a step of the page's history: Back undoes it (the design panel, round 3)."""
+    pg = opened(browser, site + "/used")
+    tickets = panel(pg, "Tickets")
+    tickets.locator("tr[data-row='ticket/2']").wait_for(timeout=WAIT)
+    tickets.locator("tr[data-row='ticket/2'] td").first.click()
+    pg.wait_for_url("**var-chosen=ticket%2F2**", timeout=WAIT)
+    tickets.locator("tr[data-row='ticket/3'] td").first.click()
+    pg.wait_for_url("**var-chosen=ticket%2F3**", timeout=WAIT)
+    pg.go_back()                                                                  # Back: the choice before
+    pg.wait_for_url("**var-chosen=ticket%2F2**", timeout=WAIT)
+    panel(pg, "The one chosen").locator("tr[data-row='ticket/2']").wait_for(timeout=WAIT)
+    pg.go_back()                                                                  # and again: none chosen
+    panel(pg, "The one chosen").get_by_text("Nothing chosen.").wait_for(timeout=WAIT)
+    assert "var-chosen" not in pg.url and pg.url.endswith("/used")
+    assert settled(pg) == []
+    pg.close()
+
+
 def test_a_panel_repeated_by_a_query_or_a_variable_is_drawn_once_per_row(browser, site):
     pg = opened(browser, site + "/used")
     pg.locator("article.panel[aria-label='Each: ticket/3']").wait_for(timeout=WAIT)

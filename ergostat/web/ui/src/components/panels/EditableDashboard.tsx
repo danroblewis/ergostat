@@ -10,7 +10,7 @@ import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
 import { useStatus } from "../../state/status";
-import { DashboardScope, listedVariables, useScope, type Variables } from "../../state/variables";
+import { DashboardScope, listedVariables, named, useScope, type Variables } from "../../state/variables";
 import { DataTable } from "../Table";
 import { Previewing } from "../Transcript";
 import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
@@ -772,6 +772,18 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
 }
 
+/** The dashboard's variables some panel's query reads (`$NAME`; SQL's `:NAME`): a choice of one is a step Back undoes. */
+function readNames(panels: PanelDef[], names: string[]): string[] {
+  const out = new Set<string>();
+  for (const d of panels) {
+    for (const e of [d.query, d.queries].flatMap((q) => (Array.isArray(q) ? q : q ? [q] : [])) as Record<string, unknown>[]) {
+      if (!e || typeof e !== "object") continue;
+      for (const src of ["model", "sql", "promql", "events"]) if (typeof e[src] === "string") named(e[src], names, src).forEach((n) => out.add(n));
+    }
+  }
+  return [...out];
+}
+
 /** The dashboard's top row: a choice for each variable whose values a query lists (one set only by a panel's click,
  *  values: none, has none), kept in the address; its first choice lets it go to its default. A variable with no value
  *  chosen filters nothing: its first choice says "All" (or "Latest"), never "None". Drawn under the page's head. */
@@ -832,7 +844,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
   return (
-    <DashboardScope variables={ed.variables}>
+    <DashboardScope variables={ed.variables} read={readNames(ed.panels, Object.keys(ed.variables || {}))}>
       {ed.drafting}
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>

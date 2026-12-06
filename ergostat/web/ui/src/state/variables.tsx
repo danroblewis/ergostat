@@ -111,7 +111,11 @@ export function listedOnly(variables?: Variables | null): Variables {
 export const listedVariables = (variables?: Variables | null): [string, Variable][] =>
   Object.entries(listedOnly(variables)).filter(([, v]) => v.values);
 
-export function DashboardScope({ variables, children }: { variables?: Variables | null; children: ReactNode }) {
+export function DashboardScope({ variables, read, children }: { variables?: Variables | null;
+  /** the variables some panel of the page reads (none given: every one): choosing one is a step Back undoes (a
+   *  history entry); choosing one nothing reads only marks it, and replaces the entry (the design panel, round 3) */
+  read?: string[]; children: ReactNode }) {
+  const readers = useMemo(() => (read ? new Set(read) : null), [JSON.stringify(read ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
   // (`values: none`, as YAML and a design write it: a variable set only by a panel's click, with no values listed)
   const declared = useMemo(() => listedOnly(variables), [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = useSearchParams();
@@ -124,7 +128,7 @@ export function DashboardScope({ variables, children }: { variables?: Variables 
     const n = new URLSearchParams(p);
     if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }, { replace: true }), [setQ]);
+  }, { replace: !!readers && !readers.has(name) }), [setQ, readers]);
   const offer = useCallback((name: string, value: string | null) =>
     setOffered((o) => (o[name] === value ? o : { ...o, [name]: value })), []);
   const bound = useMemo(() => {
