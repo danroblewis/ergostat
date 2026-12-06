@@ -198,3 +198,13 @@ def test_convergence_drafts_compile(tmp_path):
     assert any(d["key"].startswith("shape:convergence") for d in written)
     assert any(n.endswith("-missing") for n in spec.stocks) and any(n.endswith("-surplus") for n in spec.stocks)
     assert "set-desired" in spec.items and "unit-life" in spec.items
+
+
+def test_entries_for_the_last_section_and_a_new_one_together(tmp_path):
+    """Entries added to the file's last section and a new section after it, in one change: each where it belongs."""
+    f = tmp_path / "ergostat.yaml"
+    f.write_text("name: t\nstocks:\n  a: {unit: x}\n")
+    es = [ye.add_entries(f, "stocks", [["  b:", "    unit: y"]]), ye.add_entries(f, "goals", [["  g:", "    stock: b"]])]
+    for order in (es, es[::-1]):
+        doc = yaml.safe_load(ye.apply_together(order)[str(f)])
+        assert set(doc["stocks"]) == {"a", "b"} and set(doc["goals"]) == {"g"}

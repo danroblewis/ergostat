@@ -332,6 +332,12 @@ def overlaps(a: Hunk, b: Hunk) -> bool:
     return a0 < b1 and b0 < a1
 
 
+def _opens_section(h: Hunk) -> bool:
+    """A hunk that only inserts lines starting with a new top-level section (``goals:``)."""
+    first = next((x for x in h.new if x.strip()), "")
+    return not h.old and bool(_HEADER.match(first))
+
+
 def apply_together(edits: list[Edit], text: dict[str, str] | None = None) -> dict[str, str]:
     """Every edit's hunks applied to their files at once, in memory (each file's text, from ``text`` or the
     disk): the files' new texts. Hunks that touch the same lines refuse (``EditError``)."""
@@ -346,7 +352,9 @@ def apply_together(edits: list[Edit], text: dict[str, str] | None = None) -> dic
             for b in hunks[i + 1:]:
                 if a is not b and overlaps(a, b):
                     raise EditError(f"{Path(f).name}:{a.line} is changed by two of them")
-        for h in sorted(hunks, key=lambda h: h.line, reverse=True):
+        # (hunks inserting at one line, as entries added to the file's last section and a new section after it are:
+        #  the new section's go in first, so they end up after the entries that continue the section above them)
+        for h in sorted(hunks, key=lambda h: (h.line, _opens_section(h)), reverse=True):
             i = h.line - 1
             if ls[i:i + len(h.old)] != h.old:
                 raise EditError(f"{Path(f).name}:{h.line} has changed since this was proposed; ask for proposals again")

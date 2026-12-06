@@ -127,6 +127,25 @@ def _loop_parts(ns: str, decides: str, sensor: str, sensor_set: dict, flow: str,
             {"add": "blocks", "name": block, "set": b}]
 
 
+def atom_when(a: tuple) -> str | None:
+    """The condition an atom holds on (``path == value``; a flag in a named series, ``name == n and path == x``)."""
+    _fm, p, v = a
+    if ":" in p and "=" in p.split(":")[0]:
+        name, q = p.split(":", 1)
+        np_, nv = name.split("=", 1)
+        e1, e2 = expr(np_), expr(q)
+        return None if None in (e1, e2) else f"{e1} == {lit(nv)} and {e2} == {lit(v)}"
+    e = expr(p)
+    return None if e is None else f"{e} == {lit(v)}"
+
+
+def _atom_name(a: tuple) -> str:
+    _fm, p, v = a
+    if ":" in p and "=" in p.split(":")[0]:
+        return p.split(":")[0].split("=", 1)[1]
+    return str(v)
+
+
 def grouped(edit: list[dict]) -> list[dict]:
     """The edit with each section's new entries in one ``add`` (its ``more``), so a section the model does not have
     yet is written once."""
@@ -156,10 +175,10 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
                                                "shifted triggers, or on too many of its objects (asked, not written)"})
             continue
         wa, wb = family_when(ix, a[0]), family_when(ix, b[0])
-        pa, pb = expr(a[1]), expr(b[1])
+        ca, cb = atom_when(a), atom_when(b)
         ka = expr(ix.about.get(a[0]) or "")
         kb = expr(ix.about.get(b[0]) or "")
-        if None in (wa, wb, pa, pb, ka, kb):
+        if None in (wa, wb, ca, cb, ka, kb):
             out.append({**base, "unexpressed": "a path the projection language cannot read (a list's later "
                                                "elements, or an event about no one object)"})
             continue
@@ -167,13 +186,13 @@ def reaction_drafts(ix: sh.Index, found: list[dict]) -> tuple[list[dict], list[d
             out.append({**base, "unexpressed": "the reaction lands on an object the trigger's object references (a "
                                                "node's pods): a projection keyed by both is the proposal's section 4"})
             continue
-        ns = name_of(kind_of(a[0]), str(a[2])[:24], "reaction")
+        ns = name_of(kind_of(a[0]), _atom_name(a)[:32], "reaction")
         pname = ns
         q = f"({wa}) or ({wb})"
         pj = _pj(f"the objects {sh._atom_words(a)} happens to, waiting until {sh._atom_words(b)}",
                  q, "oid", {"oid": None, "state": {"values": ["waiting", "answered"]}},
-                 {"trigger": {"when": f"{wa} and {pa} == {lit(a[2])}", "oid": ka, "state": "set('waiting')"},
-                  "reaction": {"when": f"{wb} and {pb} == {lit(b[2])}", "oid": kb, "state": "set('answered')"}})
+                 {"trigger": {"when": f"{wa} and {ca}", "oid": ka, "state": "set('waiting')"},
+                  "reaction": {"when": f"{wb} and {cb}", "oid": kb, "state": "set('answered')"}})
         pjs.append({"name": pname, "yaml": pj})
         sensor, flow = f"{ns}-waiting", f"{ns}-answered"
         rung = "program" if lp.get("regular") else "person"
