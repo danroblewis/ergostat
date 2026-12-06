@@ -351,7 +351,7 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v2.7";
+const LAYOUT_VERSION = "solver-v2.8";
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -497,6 +497,8 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
   }, [answers, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // the first paint of a page seen before: its remembered layout at once, while the answers are asked (never moved
   // on this load: the search's result for these answers is remembered for the next)
+  // (a band crossed: the page is laid out for its new band, from what is remembered there or by the solver)
+  if (painted.current && band && painted.current.band !== band.band) painted.current = null;
   const rememberedHere = memory?.[band?.band ?? "wide"];
   const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
     ? drawable(rememberedHere ?? null, base.panels) : null;

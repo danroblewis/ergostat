@@ -546,6 +546,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
         .sort((a, b) => b.importance - a.importance || a.yaml - b.yaml);
       for (const [k, p] of cands.entries()) {
         if (presence.added.has(p.id)) continue;
+        // (a lesser panel never stands in for a better one of the same question already on the page or folded)
+        if (p.view && cands.some((q) => q !== p && q.view === p.view && presence.added.has(q.id) && q.importance >= p.importance)) continue;
         const was = presence;
         const tries: [string, Presence][] = [["add", { ...was, added: new Set([...was.added, p.id]) }],
           ["add folded", { ...was, added: new Set([...was.added, p.id]), folded: new Set([...was.folded, p.id]) }]];
