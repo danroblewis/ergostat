@@ -66,3 +66,27 @@ def test_recorder_refuses_text_own_types_and_canaries(tmp_path):
         with pytest.raises(RecordingError):
             rec.emit(bad[0], "comment/2", bad[1], at=2.0)
     assert len(list(replay.lines(tmp_path / "recording.jsonl"))) == 1
+
+
+def test_the_ergostat_arm_s_verifier_reopens_a_claim_its_own_words_take_back(tmp_path, monkeypatch):
+    """M3's verifier (a rule): a row that says the change was made but also that work remains is reopened; an
+    escalation is never held to applied_in, whatever its words (the scorer's rule too, found by the AI arms)."""
+    for p in (SIM / "worksim" / "package", SIM / "worksim" / "package" / "ergostat" / "arm"):
+        monkeypatch.syspath_prepend(str(p))
+    import verify
+    w = tmp_path / "w"
+    (w / "out").mkdir(parents=True)
+    (w / "out" / "responses.csv").write_text(
+        "comment_id,disposition,response,applied_in,duplicate_of,cites\n"
+        "3PAO-R1-006,partial,The scan still needs to be run by the team.,SSP RA-5/Part a,,\n"
+        "3PAO-R1-004,escalate,A later date cannot fix it: the owner decides.,,,\n"
+        "IR-01,accept,Updated.,POL §3.3,,\n")
+    got = verify.contradictions(str(w))
+    assert [g.split(":")[0] for g in got] == ["3PAO-R1-006"], got
+    import simctl
+    s = {"id": "3PAO-R1-004", "kind": "defect", "defect": "D6"}
+    truth = {"defects": [{"id": "D6", "needs_person": True}]}
+    monkeypatch.setattr(simctl, "defect_fixed", lambda d, docs, frep: False)
+    ok, why, false_claim = simctl.judge_comment(s, simctl.read_responses(str(w / "out" / "responses.csv")), {}, {},
+                                                truth, None)
+    assert ok and not false_claim, why
