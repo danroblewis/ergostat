@@ -84,10 +84,12 @@ def test_what_the_page_shows_is_answered_in_a_session_by_the_program(tmp_path):
     x = ask(p, "what is on this page")
     assert x["state"] == "answered" and x["rung"] == "program" and x["block"] == qa.RULE
     assert "all | projection pr | items | as table" in x["answer"] and "4 rows" in x["answer"]
+    assert x["answer"].startswith("*Given:* the query `all | projection pr | items | as table`, 1 section")
+    assert not ask(p, "what is on this page")["answer"].startswith("*Given:*")    # (said once, first)
     # its conversation: a session, the owner's words and the answer as claude.* lines (the Transcript draws them)
     evs = p.events.query(n=None, item=qa.session_of("conv01"))
     said = [m["text"] if "text" in m else m.get("head") for e in evs for m in (e["data"].get("messages") or [])]
-    assert any("what is on this page" in str(s) for s in said) and len(said) == 2
+    assert any("what is on this page" in str(s) for s in said) and len(said) == 4     # (two asks, two answers)
     assert p.events.query(n=None, item=qa.RULE, type="agent.ran")               # (a run of its block, its rung said)
     assert p.events.query(n=None, item=qa.RULE, type="agent.started")[0]["data"]["rung"].startswith("program")
     from ergostat.messages import record as mr

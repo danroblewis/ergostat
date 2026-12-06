@@ -336,6 +336,14 @@ def step(p, aid: str, state: str, data: dict, causedby: str | None = None) -> di
     return p.events.add(f"{PROJECTION}.{state}", item=item_of(aid), source="ergostat", causedby=causedby, data=data)
 
 
+def given(a: Ask, page: str) -> str:
+    """What the assistant was given, in one line: the page's query, its sections, and their arrangement when told."""
+    n = page.count("\nSection ")
+    q = " ".join(str(a.ctx.get("query") or "").split())
+    return (f"*Given:* the query `{q or '(none)'}`, {n} section{'s' * (n != 1)} and what each answers"
+            + (", and where each is" if a.ctx.get("trace") else "") + ".")
+
+
 def _signed(block: str) -> str:
     return f"\n\n({block}, {qd.RUNGS[RUNG_OF[block]]})"
 
@@ -375,6 +383,8 @@ def work(a: Ask) -> None:
         else:
             text, state, data = _carry(a, got, page, run)
             data.update(rung="program", block=RULE)
+        if chat.n <= 1:                              # its first answer says what it was given (story 22, row 1)
+            text = given(a, page) + "\n\n" + text
         chat.line("assistant", text + _signed(block))
         step(p, a.aid, state, {**data, **({"cost_usd": round(usd, 6)} if usd else {}), "answer": text[:4000]},
              causedby=run)
