@@ -417,6 +417,17 @@ beside its folded line. New here: the owner's correction can name a thinking (`"
 write from the page; the events intake does not fit (it takes the state directory's token, which the page must not
 hold, and records `source: push`, never the owner), so by the Bible's 4.2 it stops at the proposal.
 
+**A second fresh held-out batch** (cc5: a Python stock store whose reservations race, haiku; cc6: a Rust word counter
+with a `--json` flag to add, sonnet; $0.23), labelled before the linker ran, scored once with the linker above: P
+0.61 R 0.58 (the first batch 0.67 / 0.58); with the AI 0.78 / 0.74, the AI alone 0.93 / 0.68. And one rule after it,
+which leaves every row as it was: a commit's short sha written out (`` `53c768a` ``) is the commit item it begins.
+
+**Two readers on the live coding sets.** A second labeller (another agent, given each session's texts, calls,
+results and items, not my labels: `bench/data/relabel/cc-live.json`, `bench/agree.py`) agrees with mine at P 1.00 R
+0.93 F1 0.96 over the 53 texts (either's doubtful items left out). Unlike the made-up coding set (F1 0.83), real
+Claude Code sessions are read alike by two readers: the ceiling there is high, and the word methods (F1 about 0.62)
+and the AI (about 0.84) are both well below it.
+
 **The same answer every run.** The board moved by 0.01 from run to run (Python's string hashing differs each run, and
 a clause's candidates, and the order an item was last talked of in, were read from sets). Now the candidates are
 weighed in one order and a text's items are taken as talked of in the order it says them; the board is the same every
@@ -530,9 +541,11 @@ ergostat's budget or the transcript's priced turns say:
 | cc3 | Claude Code, Go rate limiter (a follow-up) | haiku | the owner's request | $0.02 |
 | cc4 | Claude Code, markdown TOC (a follow-up) | sonnet | the owner's request | $0.19 |
 | d1, d2 | Claude Code, ledger and rate limiter again (dev) | haiku | the owner's request | $0.02 |
+| cc5 | Claude Code, stock reservations (a follow-up) | haiku | the owner's request | $0.02 |
+| cc6 | Claude Code, Rust word counter (a follow-up) | sonnet | the owner's request | $0.21 |
 
-The narrow-AI linker over the 14 bench sets, assistant texts and owner messages: $0.42, and $0.02 on the six live
-coding sets (`bench/data/ai/spend.log`). In all, about $2.14.
+The narrow-AI linker over the 14 bench sets, assistant texts and owner messages: $0.42, and $0.03 on the eight live
+coding sets (`bench/data/ai/spend.log`). In all, about $2.37.
 
 ## Next
 

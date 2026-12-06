@@ -98,6 +98,7 @@ class Index:
         self.suites: dict[str, str] = {}          # a test command item's command, as its field gives it
         self.owners: set[str] = set()             # the sessions whose objects are items (file/OWNER/..., test/OWNER/...)
         self._tests = None
+        self._commits = None
         for n, d in enumerate(items[:ITEMS_MOST]):
             iid = str(d.get("id") or "")
             if not iid:
@@ -149,6 +150,17 @@ class Index:
             self._tests = {i: command_of(str(it.fields.get("suite") or self.suites.get(i) or ""), signed=True)
                            for i, it in self.items.items() if it.kind == "test" and self.suites.get(i)}
         return self._tests
+
+    def commits(self) -> dict:
+        """Each commit item's sha (its ``sha`` field, or its key when that is one), at least 7 of its digits."""
+        if self._commits is None:
+            self._commits = {}
+            for i, it in self.items.items():
+                if it.kind == "commit":
+                    sha = str(it.fields.get("sha") or it.key)
+                    if re.fullmatch(r"[0-9a-f]{7,40}", sha):
+                        self._commits[i] = sha
+        return self._commits
 
     def prose(self, iid: str) -> bool:
         """An item that is a text (a message, a remark): its words are said again by whoever answers it."""
@@ -422,6 +434,25 @@ def _commands(text: str, ix: Index) -> list[tuple[str, float, int, int]]:
     return out
 
 
+SHA = re.compile(r"(?<![\w/])([0-9a-f]{7,40})(?![\w/])")
+
+
+def _shas(text: str, ix: Index) -> list[tuple[str, float, int, int]]:
+    """A commit's sha written out, as git shortens it (`` `53c768a` ``): the commit item it begins (0.9)."""
+    commits = ix.commits()
+    if not commits:
+        return []
+    out = []
+    for m in SHA.finditer(text):
+        h = m.group(1)
+        if h.isdigit():
+            continue
+        got = [i for i, sha in commits.items() if sha.startswith(h) or h.startswith(sha)]
+        if len(got) == 1:
+            out.append((got[0], 0.9, m.start(1), m.end(1)))
+    return out
+
+
 def _protocol(text: str, ix: Index) -> list[tuple[str, int, int]]:
     out = []
     for line in re.finditer(r"[^\n]+", text):
@@ -660,7 +691,7 @@ def link_texts(evs: list[dict], ix: Index, hide_calls: bool = False, skip: tuple
                 for iid, c, x, y in _aliases(seg, ix, near):
                     _add(found, iid, "alias", c, (a + x, a + y))
                     here.add(iid)
-                for iid, c, x, y in _commands(seg, ix):
+                for iid, c, x, y in _commands(seg, ix) + _shas(seg, ix):
                     _add(found, iid, "alias", c, (a + x, a + y))
                     here.add(iid)
             if "name" not in skip:

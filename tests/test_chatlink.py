@@ -247,3 +247,11 @@ def test_a_thing_said_by_its_kind_alone_is_the_latest_of_that_kind():
     got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
            for t in link_texts(evs, Index(items), hide_calls=True)}
     assert got["e5"] >= {"file/cc-1/src/cart/totals.py", tid}
+
+
+def test_a_commits_short_sha_said_is_that_commit():
+    items = CC_ITEMS + [{"id": "commit/53c768a91f02", "kind": "commit", "fields": {"subject": "Count words"}}]
+    evs = claude_code(("say", "The fix is committed as `53c768a`; nothing pushed."))
+    got = {t.event: {x["item"] for x in t.links if x["confidence"] >= chatlink.SHOWN}
+           for t in link_texts(evs, Index(items))}
+    assert got["e1"] == {"commit/53c768a91f02"}

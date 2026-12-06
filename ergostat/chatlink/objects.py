@@ -8,6 +8,7 @@ stored; standard library only."""
 from __future__ import annotations
 
 import hashlib
+import threading
 
 FILES = ("Read", "Edit", "MultiEdit", "Write", "NotebookEdit")
 
@@ -26,14 +27,33 @@ def workdir_of(evs: list[dict]) -> str:
     return ""
 
 
+_KEPT: dict = {}                 # (the session, its first and last event, how many): what its calls were on
+KEPT_MOST = 8                    # sessions kept (a page asks again for the session it shows)
+_LOCK = threading.Lock()
+
+
 def calls_on(evs: list[dict]) -> dict[str, list[str]]:
     """``{tool call id: [item id, ...]}``: the objects each call of the session is on, as claude_objects names them
     (with the session's own key put in for ``{owner}``). A file read again, or a test command run again, is the same
-    item each time (claude_objects says news only of a first read: the call is still on its file)."""
-    from .. import claude_objects as co
+    item each time (claude_objects says news only of a first read: the call is still on its file). Kept for the
+    session as it stands (a long session's calls are read once, not each time its chat is asked)."""
     owner = owner_of(evs)
-    if not owner:
+    if not owner or not evs:
         return {}
+    key = (owner, evs[0].get("id"), evs[-1].get("id"), len(evs))
+    with _LOCK:
+        if key in _KEPT:
+            return _KEPT[key]
+    out = _calls_on(evs, owner)
+    with _LOCK:
+        while len(_KEPT) >= KEPT_MOST:
+            _KEPT.pop(next(iter(_KEPT)))
+        _KEPT[key] = out
+    return out
+
+
+def _calls_on(evs: list[dict], owner: str) -> dict[str, list[str]]:
+    from .. import claude_objects as co
     cwd = workdir_of(evs)
     st = {**co.fresh(), "by_use": {}, "cwd": cwd}
     out: dict[str, list[str]] = {}

@@ -1,0 +1,26 @@
+{
+"spent": 0.00305,
+"model": "haiku",
+"links": {
+"35cf04381626e1d32b9d800eeb161235/messages/0": [
+"file/cc-cc5/tests/test_reserve.py"
+],
+"c1fed6e6e00c02f9bc6a8700fe7cf7e4/messages/0": [
+"test/cc-cc5/4f6fe769"
+],
+"fdb42d64b1d9d603ed5dbef3a9a47659/messages/0": [
+"file/cc-cc5/tests/test_reserve.py",
+"test/cc-cc5/d2093ba1"
+],
+"caa281a46cb6f1ad9039322495e32d3c/messages/0": [
+"test/cc-cc5/d2093ba1"
+],
+"e1121d23a7294d9c48d84725a5f4c5af/messages/0": [
+"commit/cc-cc5-1"
+],
+"33a53ddaf2023197d8fdd9701b940a11/messages/0": []
+},
+"done": [
+"cc-live:cc5"
+]
+}
