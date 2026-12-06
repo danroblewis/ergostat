@@ -265,3 +265,22 @@ def test_the_dynamics_wording_keeps_codes_ids_and_tiers_as_they_are():
 
 
 
+
+
+def test_a_resident_that_says_it_affects_its_goal_closes_the_goal_s_gap(tmp_path):
+    """A resident AI block woken by its items' events reads nothing of its goal's stock, but says it affects the goal
+    (``affects:``): the goal's loop closes through it (``Spec.loop``), so its gap drives the flows the block moves on that
+    stock and is not marked 'no feedback' (examples/resident-agent: one agent filling triage and fixer)."""
+    from ergostat import graph, state
+    from ergostat.dynamics import dynamics
+    d = tmp_path / "resident-agent"
+    shutil.copytree(ROOT / "examples" / "resident-agent", d, ignore=shutil.ignore_patterns("run", "__pycache__"))
+    os.environ["ERGOSTAT_HOME"] = tempfile.mkdtemp(dir=tmp_path)
+    m = mdl.load(d)
+    g = dynamics(graph.control(m, state.snapshot(Project(m)), graph.select(m)), m)
+    gaps = {n["id"]: n for n in g["nodes"] if n.get("role") == "gap"}
+    assert not gaps["gap:reports-triaged"].get("noFeedback") and not gaps["gap:bugs-fixed"].get("noFeedback")
+    out = {(e["source"], e["target"]): e["polarity"] for e in g["edges"] if e["source"].startswith("gap:")}
+    # an excess (actual - desired): the more reports wait, the more triage lets through or declines; the more bugs, the more fixes
+    assert out == {("gap:reports-triaged", "flow:triaging"): "+", ("gap:reports-triaged", "flow:declines"): "+",
+                   ("gap:bugs-fixed", "flow:fixes"): "+"}

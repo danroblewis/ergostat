@@ -223,6 +223,25 @@ def _connectors(spec, routes: dict) -> tuple[dict[tuple[str, str], dict], set[st
             add(_drawn_id(x.source), _drawn_id(x.target, True, x.kind), x.sign, [], x.kind == "influence")
     for d in decide:
         through(d, 1, f"decision:{d.split('.', 1)[1]}", [d.split(".", 1)[1]], {d})
+    read = {(x.source, x.target) for x in ls if x.target.startswith("block.")}
+    for g in sorted(spec.goals.values(), key=lambda g: g.name):
+        # a block serving the goal that reads nothing of it here but says it affects it (``affects:``, a resident woken
+        # by its items' events): the loop closes through it (``Spec.loop``), so its gap drives what the block moves
+        # there, the flows of the goal's stock (desired - actual: the further short, the more in and the less out)
+        for name in _serving(spec, g.name):
+            b, me = spec.blocks[name], f"block.{name}"
+            if {(f"{g.of.kind}.{g.of.name}", me), (f"goal.{g.name}", me)} & read or \
+                    not any(r.kind == "goal" and r.name == g.name for r in b.affects):
+                continue
+            if me in decide:
+                add(f"gap:{g.name}", f"decision:{name}", None, [])
+                continue
+            moved = sorted({t.name for t in [*b.targets(), *b.affects] if t.kind == "flow" and t.name in spec.flows})
+            signs = {f: 1 if spec.flows[f].target == g.of.name else -1 if spec.flows[f].source == g.of.name else None
+                     for f in moved} if g.of.kind == "stock" else dict.fromkeys(moved)
+            for f, sign in signs.items():
+                if sign is not None or not any(v is not None for v in signs.values()):
+                    add(f"gap:{g.name}", f"flow:{f}", sign, [name])
     for g in spec.goals:
         add(f"desired:{g}", f"gap:{g}", 1, [])
     flip = {f"gap:{g}" for g in spec.goals if excess(spec, g)}   # an excess (actual − desired): every sign at it turned
