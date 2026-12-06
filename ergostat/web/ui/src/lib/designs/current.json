@@ -3698,14 +3698,39 @@
      "row": "Explore it",
      "panels": [
       {
+       "id": "life-strip",
+       "name": "Its life",
+       "size": "full",
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | changes | as spans"
+       },
+       "draw": {
+        "height": 56,
+        "start": "start",
+        "end": "end",
+        "range": "spans",
+        "now": true,
+        "hover": "{field}: {from} → {to}, by {by}"
+       },
+       "on": {
+        "drag": {
+         "set": [
+          "from",
+          "to"
+         ]
+        }
+       },
+       "fit": true
+      },
+      {
        "id": "through",
        "name": "Where it was",
        "size": "full",
        "fit": true,
        "quiet": true,
-       "note": "a lane per part of the model it passed through: its presence in a stock a bar, a move a tick in its flow's lane, a block's act a tick",
        "query": {
-        "model": "scope except range | through | as spans"
+        "model": "all | item $item | between $from and $to | through | as spans"
        },
        "draw": {
         "lane": {
@@ -3718,15 +3743,10 @@
         "still_open": "outline",
         "now": true,
         "range": "spans",
-        "hover": "{way} {state}"
+        "hover": "{way} {state}",
+        "empty": "It touched no part of the model then."
        },
        "on": {
-        "drag": {
-         "set": [
-          "from",
-          "to"
-         ]
-        },
         "click": {
          "set": "part",
          "from": "id"
@@ -3734,37 +3754,48 @@
        }
       },
       {
+       "id": "changed",
+       "name": "What changed",
+       "size": "full",
+       "fit": true,
+       "quiet": true,
+       "query": {
+        "model": "all | item $item | between $from and $to | changes | as spans"
+       },
+       "draw": {
+        "lane": {
+         "column": "field"
+        },
+        "start": "start",
+        "end": "end",
+        "now": true,
+        "range": "spans",
+        "hover": "{from} → {to}, by {by}"
+       },
+       "on": {
+        "click": {
+         "set": "field",
+         "from": "field"
+        }
+       }
+      },
+      {
        "id": "record",
        "name": "The record",
        "size": "full",
-       "quiet": true,
        "query": {
-        "model": "scope | changes | where part = $part or into = $part or flow = $part | show time, type, field, from, to, by, rung, part, into | as table"
+        "model": "all | item $item | between $from and $to | changes | where field = $field and (part = $part or into = $part or flow = $part) | show time, type, field, from, to, by, rung, part, into | as table"
        },
        "draw": {
         "empty": "No change recorded."
        }
       },
       {
-       "id": "touched-lit",
-       "name": "What it passed through, its whole life",
-       "size": "m",
+       "id": "touched",
+       "name": "What it passed through",
+       "size": "full",
        "query": {
-        "model": "scope except range | as control"
-       },
-       "draw": {
-        "highlight": "$part"
-       }
-      },
-      {
-       "id": "touched-narrowed",
-       "name": "What it passed through, narrowed",
-       "size": "m",
-       "query": {
-        "model": "scope | as control"
-       },
-       "draw": {
-        "highlight": "$part"
+        "model": "all | item $item | between $from and $to | as control"
        }
       }
      ]
@@ -4173,90 +4204,6 @@
      ]
     },
     {
-     "row": "Over time",
-     "panels": [
-      {
-       "id": "timeline",
-       "name": "Its timeline",
-       "size": "full",
-       "fit": true,
-       "note": "its states and its related items', a lane each, over its own life; a bad state (lost, an alarm, a goal missed past its on-delay) in full ink",
-       "query": {
-        "model": "$slice | items | with relations | spans | as spans"
-       },
-       "draw": {
-        "lane": {
-         "column": "item",
-         "link": true
-        },
-        "label": "state",
-        "start": "start",
-        "end": "end",
-        "emphasis": "bad",
-        "still_open": "outline",
-        "now": true,
-        "range": "spans",
-        "label_at": "auto",
-        "hover": "{via}: moved here {moved}",
-        "empty": "Nothing recorded about it yet."
-       },
-       "axis": "share"
-      },
-      {
-       "id": "writers-acts",
-       "name": "Its writers, when each acted",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "note": "each writer a lane, from its first event about it to its last",
-       "query": {
-        "model": "$slice | items | writers | where events > 0 | as spans"
-       },
-       "draw": {
-        "lane": {
-         "column": "writer"
-        },
-        "start": "first",
-        "end": "last",
-        "label": "events",
-        "hover": "{writer}: {events} events, {fields}",
-        "now": true
-       },
-       "axis": "share"
-      },
-      {
-       "kind": "time-chart",
-       "id": "events-over-time",
-       "name": "Its events, by kind",
-       "size": "full",
-       "fit": true,
-       "quiet": true,
-       "query": [
-        {
-         "id": "events",
-         "model": "$slice | items | buckets | as series"
-        },
-        {
-         "id": "life",
-         "model": "$slice | items | with relations | spans | as table"
-        }
-       ],
-       "draw": {
-        "stack": "stacked",
-        "range": {
-         "query": "life"
-        }
-       },
-       "says": {
-        "text": [
-         "{sum(sum)} events, a bar each {step|duration}"
-        ]
-       },
-       "axis": "share"
-      }
-     ]
-    },
-    {
      "id": "work-log",
      "name": "Its work log",
      "size": "full",
@@ -4377,11 +4324,12 @@
      "values": "none",
      "default": "none",
      "title": "part"
+    },
+    "field": {
+     "values": "none",
+     "default": "none",
+     "title": "field"
     }
-   },
-   "scope": {
-    "item": "item $item",
-    "range": "between $from and $to"
    }
   },
   "session": {

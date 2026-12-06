@@ -1,8 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { encodeQuery, type Answer } from "../lib/query";
-import { stamp } from "../lib/format";
+import { clock, stamp } from "../lib/format";
+
+/** A moment as a head says it: its clock time today, else its date and time. */
+const clockOf = (t: number) => (new Date(t * 1000).toDateString() === new Date().toDateString() ? clock(t) : stamp(t));
 import { useTime } from "./time";
 
 /* A dashboard's variables and what its panels share while they are used (the component sheets' behaviours, approved
@@ -58,6 +61,18 @@ interface Scope {
   /** a panel's first row, offered as `latest` for a variable it sets (B2) */
   offer: (name: string, value: string | null) => void;
   hover: HoverStore;
+  links: LinkStore;
+}
+
+/** Which names a gesture is about to set (the writer's panel hovered or dragged on) and which name a reader's term is
+ *  hovered (its writer outlined): the feedforward hairline and the trace (story 20's prototype; design round 3). */
+export class LinkStore {
+  writing: string[] = [];
+  source: string | null = null;
+  private listeners = new Set<() => void>();
+  setWriting(ns: string[]) { if (ns.join() === this.writing.join()) return; this.writing = ns; this.listeners.forEach((f) => f()); }
+  setSource(n: string | null) { if (n === this.source) return; this.source = n; this.listeners.forEach((f) => f()); }
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
 }
 
 /** The time hovered on a shared axis (B5): who hovered, and when. */
@@ -76,7 +91,7 @@ export class HoverStore {
 
 const NONE: Scope = {
   declared: {}, steps: {}, bound: {}, chosen: () => null, set: () => undefined, setMany: () => undefined, options: () => undefined, offer: () => undefined,
-  hover: new HoverStore(),
+  hover: new HoverStore(), links: new LinkStore(),
 };
 const ScopeContext = createContext<Scope>(NONE);
 
@@ -138,7 +153,12 @@ export function listedOnly(variables?: Variables | null): Variables {
 export const listedVariables = (variables?: Variables | null): [string, Variable][] =>
   Object.entries(listedOnly(variables)).filter(([, v]) => v.values);
 
-export function DashboardScope({ variables, scope, children }: { variables?: Variables | null; scope?: ScopeSteps | null; children: ReactNode }) {
+export function DashboardScope({ variables, scope, read, children }: { variables?: Variables | null; scope?: ScopeSteps | null;
+  /** the names some panel of the page reads: a choice of one is a step Back undoes; of another, a highlight alone */
+  read?: string[]; children: ReactNode }) {
+  const readers = useMemo(() => new Set(read || []), [JSON.stringify(read || [])]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [links] = useState(() => new LinkStore());
+  useBoundedUndo();
   const steps = useMemo(() => scope || {}, [JSON.stringify(scope || {})]); // eslint-disable-line react-hooks/exhaustive-deps
   // (`values: none`, as YAML and a design write it: a variable set only by a panel's click, with no values listed)
   const declared = useMemo(() => listedOnly(variables), [JSON.stringify(variables || {})]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -152,12 +172,12 @@ export function DashboardScope({ variables, scope, children }: { variables?: Var
     const n = new URLSearchParams(p);
     if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }), [setQ]);                 // (a history entry: Back undoes a choice, as the design panel asked)
+  }, { replace: !readers.has(name) }), [setQ, readers]);   // (a history entry when a panel reads it: Back undoes it)
   const setMany = useCallback((values: Record<string, string | null>) => setQ((p) => {
     const n = new URLSearchParams(p);
     for (const [name, value] of Object.entries(values)) if (value == null) n.delete(key(name)); else n.set(key(name), value);
     return n;
-  }), [setQ]);
+  }, { replace: !Object.keys(values).some((n) => readers.has(n)) }), [setQ, readers]);
   const offer = useCallback((name: string, value: string | null) =>
     setOffered((o) => (o[name] === value ? o : { ...o, [name]: value })), []);
   const bound = useMemo(() => {
@@ -177,12 +197,31 @@ export function DashboardScope({ variables, scope, children }: { variables?: Var
     }
     return out;
   }, [declared, q, opts, offered, looked]);
-  const value = useMemo<Scope>(() => ({ declared, steps, bound, chosen, set, setMany, options: (n) => opts[n], offer, hover }),
-    [declared, steps, bound, chosen, set, setMany, opts, offer, hover]);
+  const value = useMemo<Scope>(() => ({ declared, steps, bound, chosen, set, setMany, options: (n) => opts[n], offer, hover, links }),
+    [declared, steps, bound, chosen, set, setMany, opts, offer, hover, links]);
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 
 export const useScope = () => useContext(ScopeContext);
+
+/** Cmd-Z (Ctrl-Z) steps back through this page's choices, as Back does, and stops at the page's first state (Back goes
+ *  on past it); Shift-Cmd-Z steps forward. A focused text field keeps Cmd-Z for itself. */
+function useBoundedUndo() {
+  const navigate = useNavigate();
+  const [start] = useState<number>(() => Number((window.history.state as { idx?: number } | null)?.idx ?? 0));
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const idx = Number((window.history.state as { idx?: number } | null)?.idx ?? 0);
+      if (e.shiftKey) { e.preventDefault(); navigate(1); return; }
+      if (idx > start) { e.preventDefault(); navigate(-1); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [navigate, start]);
+}
 
 /** The time hovered on the dashboard's shared axis (B5), and who hovered it. */
 export function useHovered(): { t: number | null; from: string; set: (t: number | null, from: string) => void; store: HoverStore } {
@@ -253,10 +292,10 @@ export function chosenSaid(s: Pick<Scope, "declared" | "chosen" | "setMany">, na
   const set = Object.entries(s.declared).filter(([n, v]) => !v.values && s.chosen(n) != null && (!names || names.includes(n)))
     .map(([n]) => n);
   const out: { key: string; words: string; go: () => void }[] = [];
-  const t = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? stamp(Number(v)) : String(v));
+  const t = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? clockOf(Number(v)) : String(v));
   if (set.includes("from") || set.includes("to")) {
     const a = s.chosen("from"), b = s.chosen("to");
-    out.push({ key: "range", words: a && b ? `from ${t(a)} to ${t(b)}` : a ? `from ${t(a)}` : `until ${t(b)}`,
+    out.push({ key: "range", words: a && b ? `${t(a)} to ${t(b)}` : a ? `from ${t(a)}` : `until ${t(b)}`,
       go: () => s.setMany({ from: null, to: null }) });
   }
   for (const n of set.filter((x) => x !== "from" && x !== "to")) {

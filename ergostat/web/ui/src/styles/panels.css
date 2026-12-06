@@ -418,3 +418,12 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .spark-last { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table-narrow { margin: var(--sp-0) 0 0; }
 .panel:has(.panel-table > [data-fit=tiny]) .table-controls { display: none; }   /* a table drawn as its count: no search or pages */
+/* the strip (a spans panel drawn short and wide): one row of ticks, the axis at its ends */
+.spans-strip .item-timeline-band { height: var(--strip, 28px); }
+.spans-strip .item-timeline-axis { display: flex; justify-content: space-between; }
+.spans-lane-pick { all: unset; cursor: pointer; }
+.spans-lane-pick:hover { text-decoration: underline; }
+.spans-lane-pick.is-picked { color: var(--accent); }
+/* feedforward: the panels a gesture here will change, a hairline in the accent; the trace: the panel that chose a value */
+article.panel.panel-will-change { outline: 1px solid var(--accent); outline-offset: 2px; }
+article.panel.panel-source { outline: 1px dashed var(--accent); outline-offset: 2px; }

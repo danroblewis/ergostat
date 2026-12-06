@@ -730,8 +730,10 @@ const LETTER = 6.2;
  *  after it, either as they fit, or on hover only (`labelAt`); a dashed rule at now (`showNow`); over the window
  *  (`range`) or its own; each hovered saying what it is, from when and for how long; the time spent in each under a
  *  single band. */
-export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
-  now, range, shared, pick, onBrush, selected, onClear, hovered, onHover }: {
+export function SpansView({ rows, start, end, label, lane: laneAsked, laneLink, lanes, stillOpen, showNow, labelAt, emphasis, hover,
+  now, range, shared, pick, onBrush, selected, onClear, hovered, onHover, strip }: {
+  /** a strip (a fit chosen by height, design round 3): its lanes one row of ticks, the axis named at its ends alone */
+  strip?: number;
   rows: Row[]; start: string; end: string; label?: string; lane?: string; laneLink?: boolean; lanes?: string[];
   stillOpen?: string; showNow?: boolean; labelAt?: string; emphasis?: string; hover?: string; now: number;
   /** the times drawn (the window), else the spans' own */
@@ -752,6 +754,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const [on, setOn] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ a: number; b: number; box: DOMRect } | null>(null);
   const [box, width] = useWidth<HTMLDivElement>();
+  const lane = strip ? undefined : laneAsked;
   const spans = rows.filter((r) => r[start] != null).map((r) => ({ r, from: Number(r[start]), to: r[end] != null ? Number(r[end]) : now, open: r[end] == null }));
   const named = lane ? [...new Set([...(lanes || []), ...spans.map((s) => textOf(s.r[lane]))])] : [""];
   if (!spans.length && !(lane && lanes?.length)) return null;
@@ -807,16 +810,20 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
   const lit = emphasis ? (s: (typeof spans)[number]) => !!s.r[emphasis] && s.r[emphasis] !== "0" && s.r[emphasis] !== "false" : null;
   const labels = [...new Set(spans.map(words))].filter(Boolean);
   const spent = Object.fromEntries(labels.map((k) => [k, spans.filter((s) => words(s) === k).reduce((a, s) => a + s.to - s.from, 0)]));
-  const stamps = [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
+  const stamps = strip ? [t0, t1] : [t0, t0 + whole / 3, t0 + (2 * whole) / 3, t1];
   const tick = whole < 600 ? clockSec : clock;     // (under ten minutes: its seconds too, or 13:28 said four times)
   const nowIn = showNow && now >= t0 && now <= t1 + 1;
   return (
-    <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}`} style={shared ? { paddingRight: AXIS.right } : undefined}>
+    <div ref={box} className={`item-timeline general-spans${shared ? " axis-shared" : ""}${strip ? " spans-strip" : ""}`}
+      style={{ ...(shared ? { paddingRight: AXIS.right } : {}), ...(strip ? { ["--strip" as string]: `${Math.max(16, strip - 20)}px` } : {}) }}>
       {named.map((l) => (
         <div key={l} className="spans-lane" data-lane={l}>
           {(lane || shared) && (
             <div className="spans-lane-name small" style={{ flexBasis: gutter, width: gutter }} title={l}>
-              {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink> : l}
+              {laneLink && l ? <AppLink to={itemHref(l)}>{l}</AppLink>
+                : pick && lane && l ? (() => { const first = spans.find((s) => textOf(s.r[lane]) === l)?.r;   // (a lane's name: choose it)
+                  return first ? <button type="button" className={`spans-lane-pick ${pickedClass(pick, first)}`} title={pick.label} onClick={() => pick.pick(first)}>{l}</button> : l; })()
+                : l}
             </div>
           )}
           <div className="item-timeline-band" role="img" aria-label={`${l ? `${l}: ` : ""}${spans.filter((s) => !lane || textOf(s.r[lane]) === l).map(words).join(", ") || "nothing"}`}
@@ -859,7 +866,7 @@ export function SpansView({ rows, start, end, label, lane, laneLink, lanes, stil
           : range || (i > 0 && whole < 86400) ? tick(t) : stamp(t)}</span>)}
       </div>
       {on != null && spans[on] && <p className="item-timeline-said small" data-testid="state-said">{says(spans[on])}</p>}
-      {!lane && labels.length > 0 && (
+      {!lane && !strip && labels.length > 0 && (
         <table className="item-timeline-spent" aria-label="Time in each">
           <tbody>
             {labels.map((k) => (

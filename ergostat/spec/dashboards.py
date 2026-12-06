@@ -281,6 +281,8 @@ DRAW: dict[str, dict[str, tuple[str, str]]] = {
         "range": ("choice", "window (the page's: what axis: share takes) or spans (their own)"),
         "hover": ("text", "what a span says besides its time: {column}"),
         "empty": ("text", "the words when there are no rows"),
+        "height": ("number", "how tall it is drawn, in pixels; under 80 it is a strip (a fit chosen by height): its "
+                             "lanes one row of ticks, its axis named at its ends (a prototype: story 20)"),
     },
     "document": {
         "format": ("text", "markdown, yaml, json, code, log-tail (a log's end: its last lines, in mono) or fields "
@@ -1303,7 +1305,63 @@ def _dashboard(c, spec, exists, name: str, m, w, what: str, binds: tuple) -> Das
             d.panels.append(got)
     _off_slice(c, d, _page_of(name, m, binds), what)
     _dialogs(c, m, _page_of(name, m, binds), what)
+    _dependencies(c, m, panels, d.variables, what)
     return d
+
+
+_READ = re.compile(r"\$([A-Za-z_][A-Za-z0-9_-]*)")
+
+
+def _sets_of(x) -> list[str]:
+    """The variables a panel's gestures set: a click's ``{set: NAME}``, a drag's ``{set: [FROM, TO]}``."""
+    on = x.get("on") if isinstance(x, dict) else None
+    out: list[str] = []
+    for does in (on.values() if isinstance(on, dict) else ()):
+        v = does.get("set") if isinstance(does, dict) else None
+        out += [str(n) for n in (v if isinstance(v, list) else [v]) if isinstance(n, str)]
+    return out
+
+
+def _reads_of(x, names) -> list[str]:
+    """The variables of the dashboard (``names``) a panel's queries read (``$NAME`` in a query's text)."""
+    q = x.get("query", x.get("queries")) if isinstance(x, dict) else None
+    texts = []
+    for e in (q if isinstance(q, list) else [q]):
+        if isinstance(e, dict):
+            texts += [str(e[k]) for k in ("model", "sql", "promql", "events", "text") if isinstance(e.get(k), str)]
+        elif isinstance(e, str):
+            texts.append(e)
+    got = {m for t in texts for m in _READ.findall(t)} | {m for t in texts for m in re.findall(r"(?<![:\w]):(\w+)", t)}
+    return [n for n in names if n in got]
+
+
+def _dependencies(c, m, panels: list, variables: dict, what: str) -> None:
+    """A panel that sets a variable and the panels that read it (story 20's prototype; the design panel's round 3):
+    one writer per name (a variable the top row lists is written at the top); a panel reads only names written above
+    it (row, then column), so no cycle can be written; no panel reads a name it writes (a brush never filters its
+    own chart)."""
+    flat = [y for x in panels for y in ((x.get("panels") or []) if _is_row(x) else [x]) if isinstance(y, dict)]
+    names = list(variables)
+    writer: dict[str, int] = {}
+    said = lambda i: repr(name_of(flat[i]) or f"panel {i + 1}")    # noqa: E731
+    for i, x in enumerate(flat):
+        for n in _sets_of(x):
+            if n in writer and writer[n] != i:
+                c.err(f"{what}: {n} is set by two panels, {said(writer[n])} and {said(i)}: one writer per name",
+                      m.at("panels"), "bad-dashboard")
+            elif n in variables and variables[n].get("values") is not None:
+                c.err(f"{what}: {n} is chosen in the top row and set by panel {said(i)}: one writer per name",
+                      m.at("panels"), "bad-dashboard")
+            writer.setdefault(n, i)
+    for i, x in enumerate(flat):
+        own = set(_sets_of(x))
+        for n in _reads_of(x, names):
+            if n in own:
+                c.err(f"{what}: panel {said(i)} reads ${n}, which it sets itself: a panel never filters by its own "
+                      "choice", m.at("panels"), "bad-dashboard")
+            elif n in writer and writer[n] > i:
+                c.err(f"{what}: panel {said(i)} reads ${n}, set by {said(writer[n])} below it: a panel reads only "
+                      "what is chosen above it", m.at("panels"), "bad-dashboard")
 
 
 DESIGNS_DIR = Path(__file__).resolve().parent.parent / "web" / "ui" / "src" / "lib" / "designs"

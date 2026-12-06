@@ -10,7 +10,7 @@ import { itemHref } from "../../lib/hrefs";
 import type { PageName } from "../../lib/pages";
 import { useDashboards } from "../../state/dashboards";
 import { useStatus } from "../../state/status";
-import { chosenSaid, DashboardScope, exceptedOf, expandScope, listedVariables, useScope, type ScopeSteps, type Variables } from "../../state/variables";
+import { chosenSaid, DashboardScope, exceptedOf, expandScope, named, listedVariables, useScope, type ScopeSteps, type Variables } from "../../state/variables";
 import { DataTable } from "../Table";
 import { Previewing } from "../Transcript";
 import { AppLink, Button, ErrorNote, Note, Select } from "../ui";
@@ -775,6 +775,18 @@ export function useEditing({ base, target, saved = false, bind, start = false, o
   };
 }
 
+/** The dashboard's variables some panel's query reads (`$NAME`, SQL's `:NAME`). */
+function readNames(panels: PanelDef[], names: string[]): string[] {
+  const out = new Set<string>();
+  for (const d of panels) {
+    for (const e of [d.query, d.queries].flatMap((q) => (Array.isArray(q) ? q : q ? [q] : [])) as Record<string, unknown>[]) {
+      if (!e || typeof e !== "object") continue;
+      for (const src of ["model", "sql", "promql", "events"]) if (typeof e[src] === "string") named(e[src], names, src).forEach((n) => out.add(n));
+    }
+  }
+  return [...out];
+}
+
 /** A panel whose model query starts with `scope` (or `scope except A`) with it written out as the page's steps, before
  *  its `$WORD`s are filled (so the scope's `$item` is the page's); `except` kept on it, for its head's words. */
 function scoped(d: PanelDef, steps?: ScopeSteps): PanelDef {
@@ -868,7 +880,7 @@ export function EditableDashboard({ ed, every, refreshKey, tools, decorate, only
   const panels = ed.panels.filter((d) => ed.editing || ((!only || only(d)) && shownFor(d.views, q)))
     .map((d) => (decorate ? decorate(d) : d));
   return (
-    <DashboardScope variables={ed.variables} scope={ed.scope}>
+    <DashboardScope variables={ed.variables} scope={ed.scope} read={readNames(ed.panels, Object.keys(ed.variables || {}))}>
       {ed.drafting}
       {ed.editing && !panels.length && (empty ?? <Note>No panels yet: Add panel.</Note>)}
       <div className={ed.editing ? "dash-arrange is-editing" : "dash-arrange"} ref={ed.area}>

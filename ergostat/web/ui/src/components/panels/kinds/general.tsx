@@ -80,7 +80,7 @@ function useComponent(def: PanelDef, every?: number | null, refreshKey?: unknown
   // (an empty panel says why: what the page's choices it reads narrowed it to, "nothing for part X from 11:00 to 14:30")
   const scope = useScope();
   const read = [...new Set((panels[0]?.queries || []).flatMap((q) => named(q.text, Object.keys(scope.declared), q.source)))];
-  const why = steps && Object.keys(steps).length ? chosenSaid(scope, read).map((x) => (x.key === "range" ? x.words : `for ${x.words}`)) : [];
+  const why = chosenSaid(scope, read).map((x) => (x.key === "range" ? `from ${x.words}` : `for ${x.words}`));
   if (why.length) draw.empty = `Nothing ${why.join(" ")}.`;
   return { preset: presetOf(def.query, presets), draw, results, by, error, loading, problem: exp?.error, ready: !!presets };
 }
@@ -464,6 +464,8 @@ function BarsFrame({ def, every, refreshKey, tools }: FrameProps) {
   );
 }
 
+const STRIP = 80;          // a spans panel this tall or less (draw: {height: PX}) is a strip: its lanes one row of ticks
+
 function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   const c = useComponent(def, every, refreshKey);
   const { rows } = rowsOf(rowsResult(c));
@@ -480,6 +482,7 @@ function SpansFrame({ def, every, refreshKey, tools }: FrameProps) {
   return (
     <Framed def={def} preset={c.preset} tools={tools} state={c}>
       {() => (rows.length || (lane && lanes?.length) ? perRow(def, rows, (rs) => <SpansView rows={rs} start={d.start || "start"} end={d.end || "end"} label={d.label ?? (rows[0] && "label" in rows[0] ? "label" : undefined)}
+        strip={Number(d.height) > 0 && Number(d.height) < STRIP ? Number(d.height) : undefined}
         lane={lane?.column} laneLink={!!lane?.link} lanes={lanes} stillOpen={d.still_open} showNow={!!d.now} labelAt={d.label_at}
         emphasis={d.emphasis} hover={d.hover} now={nowS()} pick={pick}
         range={d.range === "window" || (shared && d.range !== "spans") ? window : undefined} shared={shared}
