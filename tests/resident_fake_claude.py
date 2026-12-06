@@ -61,10 +61,11 @@ def out(obj):
     sys.stdout.flush()
 
 
-def keep(kind, content):
+def keep(kind, content, mid=None):
     rec = {"type": kind, "uuid": str(uuid.uuid4()), "sessionId": SID,
            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-           "message": {"role": kind, "content": content, **({"model": MODEL} if kind == "assistant" else {})}}
+           "message": {"role": kind, "content": content, **({"model": MODEL} if kind == "assistant" else {}),
+                       **({"id": mid} if mid else {})}}
     with open(TRANSCRIPT, "a") as f:
         f.write(json.dumps(rec) + "\n")
 
@@ -92,15 +93,17 @@ class Mcp:
             if d.get("id") == self.n:
                 return d
 
-    def call(self, name, args):
+    def call(self, name, args, use=None):
         if self.proc is None:
             return "no actions server"
-        got = self.ask("tools/call", {"name": name, "arguments": args})
+        # as Claude Code calls it: the call's id (its transcript's tool_use id) in _meta
+        got = self.ask("tools/call", {"name": name, "arguments": args,
+                                      **({"_meta": {"claudecode/toolUseId": use}} if use else {})})
         return ((got.get("result") or {}).get("content") or [{}])[0].get("text") or json.dumps(got)
 
 
 MCP = Mcp()
-CALLS = []                      # this turn's tool calls: (action, its arguments, what it said)
+CALLS = []                      # this turn's tool calls: (action, its arguments, what it said, its tool_use id)
 SYSTEM = flag(ARGS, "--append-system-prompt") or ""
 for _words, _rules in (RULES.get("by_prompt") or {}).items():
     if _words in SYSTEM:
@@ -188,9 +191,10 @@ def answer(text):
             continue
         for one in ([rule] if rule.get("act") else []) + list(rule.get("acts") or []):
             args = {k: fill(v, item, fields) for k, v in (one.get("args") or {}).items()}
-            got = MCP.call(one["act"], args)
+            use = f"toolu_{uuid.uuid4().hex[:12]}"
+            got = MCP.call(one["act"], args, use)
             said.append(f"(called {one['act']}: {briefly(got)})")
-            CALLS.append((one["act"], args, got))
+            CALLS.append((one["act"], args, got, use))
         if rule.get("ask"):
             lines.append(json.dumps({"ask": {"item": item, "question": fill(rule["ask"], item)}}))
         if rule.get("status"):
@@ -239,8 +243,7 @@ for raw in sys.stdin:
     if TOOLS_SAID and os.environ.get("FAKE_LOG"):
         with open(os.environ["FAKE_LOG"], "a") as f:
             f.write(json.dumps({"session": SID, "tools": TOOLS_SAID, "at": time.time()}) + "\n")
-    for name, args, said in CALLS:
-        use = f"toolu_{uuid.uuid4().hex[:12]}"
+    for name, args, said, use in CALLS:
         keep("assistant", [{"type": "tool_use", "id": use, "name": f"mcp__actions__{name}", "input": args}])
         keep("user", [{"type": "tool_result", "tool_use_id": use, "content": said}])
     TURNS += 1
@@ -248,9 +251,10 @@ for raw in sys.stdin:
     COST += float(RULES.get("cost_step", 0.01))
     usage = {"input_tokens": 3, "cache_read_input_tokens": TOKENS, "cache_creation_input_tokens": 100,
              "output_tokens": 50}
-    keep("assistant", [{"type": "text", "text": reply}])
-    out({"type": "assistant", "session_id": SID, "message": {"model": MODEL, "content": [{"type": "text", "text": reply}],
-                                                             "usage": usage}})
+    mid = f"msg_{uuid.uuid4().hex[:16]}"          # (the API message's id: in its transcript line and on the stream)
+    keep("assistant", [{"type": "text", "text": reply}], mid)
+    out({"type": "assistant", "session_id": SID, "message": {"id": mid, "model": MODEL,
+                                                             "content": [{"type": "text", "text": reply}], "usage": usage}})
     out({"type": "result", "subtype": "success", "is_error": False, "result": reply, "session_id": SID,
          "num_turns": 1, "duration_ms": int((time.time() - t0) * 1000), "total_cost_usd": round(COST, 6),
          "usage": usage})

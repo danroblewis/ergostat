@@ -1369,6 +1369,66 @@
      }
     },
     {
+     "id": "roster",
+     "name": "The roster",
+     "size": "full",
+     "fit": true,
+     "note": "Each agent and the blocks it fills, like a factory's roster beside its process: what each block is doing now, how busy it kept its agent over the window (the share of the window its runs ran), what waits for it, and what it cost. The busiest agent with work waiting is the bottleneck. A block can move down the ladder on its own; the agent's other blocks stay.",
+     "query": {
+      "model": "$slice | show name, agent, agent says, rung, roles, now, busy, waiting, cost in window, agent busy | sort -agent busy, agent, name | as table"
+     },
+     "draw": {
+      "group": [
+       "agent"
+      ],
+      "group_head": "{agent} · {agent says}",
+      "totals": [
+       "cost in window"
+      ],
+      "columns": [
+       {
+        "name": "name",
+        "title": "block",
+        "format": "link",
+        "to": "agent"
+       },
+       {
+        "name": "rung",
+        "format": "rung"
+       },
+       {
+        "name": "roles",
+        "format": "list",
+        "lines": true,
+        "none": "no roles"
+       },
+       {
+        "name": "now",
+        "none": ""
+       },
+       {
+        "name": "busy",
+        "format": "share",
+        "none": ""
+       },
+       {
+        "name": "waiting",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "cost in window",
+        "title": "cost",
+        "format": "number",
+        "unit": "USD",
+        "none": ""
+       }
+      ],
+      "flex": "now",
+      "empty": "No agents in the model."
+     }
+    },
+    {
      "id": "states",
      "name": "Its states",
      "size": "full",
@@ -1890,11 +1950,75 @@
      "size": "m",
      "fit": true,
      "query": {
-      "model": "all | where kind = block and name = $agent | show rung, machine, system, serves, engaged, mode, defined at, about, shared as | as document"
+      "model": "all | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document"
      },
      "draw": {
-      "format": "fields"
-     }
+      "format": "fields",
+      "columns": [
+       {
+        "name": "rung"
+       },
+       {
+        "name": "agent",
+        "title": "runs on"
+       },
+       {
+        "name": "agent says",
+        "title": "that agent",
+        "none": ""
+       },
+       {
+        "name": "shares its agent with",
+        "title": "with",
+        "format": "list",
+        "none": "no other block"
+       },
+       {
+        "name": "busy",
+        "title": "busy",
+        "format": "share",
+        "none": ""
+       },
+       {
+        "name": "waiting",
+        "format": "number",
+        "none": ""
+       },
+       {
+        "name": "machine",
+        "none": ""
+       },
+       {
+        "name": "system",
+        "none": ""
+       },
+       {
+        "name": "serves",
+        "none": ""
+       },
+       {
+        "name": "engaged",
+        "none": ""
+       },
+       {
+        "name": "mode",
+        "none": ""
+       },
+       {
+        "name": "defined at",
+        "none": ""
+       },
+       {
+        "name": "about",
+        "none": ""
+       },
+       {
+        "name": "shared as",
+        "none": ""
+       }
+      ]
+     },
+     "note": "what it is, and the agent it runs on: that agent's load over the window, the other blocks it fills, and this block's own share"
     },
     {
      "id": "now",

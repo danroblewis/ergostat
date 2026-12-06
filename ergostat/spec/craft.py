@@ -22,6 +22,12 @@ professional in its discipline would have drawn it, beyond being correct. ``chec
   setpoint by more than the tolerance, and off back within the setpoint), so a goal with one is not noted, nor a stock
   held at ``<= 0`` (a queue held empty: it releases once empty, and there is nothing below 0 to release at).
 
+Placing agents (MODELLING-WELL.md, *Placing agents*; ``spec/placement.py``), advisory, never sent to modelling:
+
+- ``agent-unrelated-blocks``: an AI agent one of whose blocks shares no item, stock, flow, goal or block with the others
+  it fills: noise in its context;
+- ``agent-over-capacity``: an agent whose blocks that take work may ask for more runs at once than its ``at-once``.
+
 Aggregate, not per object (a system dynamics model is not a discrete-event simulation; MODELLING-WELL.md §1): each
 suggests a refactor and never proposes removing anything (quiet is not absent: ``numbers/exercised.py``).
 
@@ -48,7 +54,7 @@ from .ir import template_made as _made
 
 CODES = ("no-description", "no-equation", "collector-undescribed", "event-names-mixed",
          "queue-goal-tolerance", "schedule-removed", "process-not-identified", "onoff-no-hysteresis",
-         "one-object-stock", "trickle-flow", "one-object-loop")
+         "one-object-stock", "trickle-flow", "one-object-loop", "agent-unrelated-blocks", "agent-over-capacity")
 PER_OBJECT = ("one-object-stock", "trickle-flow", "one-object-loop")   # judged on the record too (numbers/perobject.py)
 IRREGULAR = {"done", "sent", "made", "taken", "begun", "written", "given", "run", "set", "put", "read", "seen", "found",
              "held", "kept", "left", "lost", "met", "paid", "sold", "told", "won", "built", "bought", "brought", "caught",
@@ -190,6 +196,8 @@ def notes(spec: Spec, say) -> None:
                 f"({', '.join(states)}) and fields as {ns[0]}: one thing's lifecycle, perhaps, seen as two projections. Merged, "
                 f"its chain and its system are one (modelling does not merge them: a redesign may)",
                 spec.items[n].where, f"projections.{n}")
+    from . import placement
+    placement.notes(spec, say, _made)                # where agents go: shared context, capacity (spec/placement.py)
     per_object(spec, say)
 
 

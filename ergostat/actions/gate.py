@@ -81,6 +81,7 @@ def request(p, spec, name: str, args: dict, ctx: dict, asker: str = "session", k
         data = {"action": name, "class": a.cls or name, "gate": g0, "operating": opr, "args": args,
                 "command": render(a, args, ctx),
                 "in": where, **{k: ctx.get(k) for k in ("block", "run", "session", "item", "workdir", "branch")},
+                **({"tool_use": ctx["tool_use"]} if ctx.get("tool_use") else {}),
                 **({"lease": fence_of(ctx.get("lease"))} if fence_of(ctx.get("lease")) is not None else {}),
                 "description": a.description, **({"asker": asker} if asker != "session" else {}),
                 **({"key": key} if key else {}), **({"risk": risk} if risk else {}),
@@ -200,7 +201,10 @@ def run_once(p, spec, aid: str) -> dict | None:
                "ERGOSTAT_BRANCH": a.get("branch") or "",
                # who asked for it: an event its command records (ergostat event --add) is said by that block, with its
                # rung, never by "user" (invariants 4 and 6)
-               ACTION_BY: a.get("block") or ""}
+               ACTION_BY: a.get("block") or "",
+               # what it records is caused by this action (when no run of this process causes it): its events are
+               # known to be this act's, and so the tool call's that asked for it (the chat's acted-on lines)
+               CAUSE: _requested(p, a["id"]) or ""}
         started = time.time()
         try:
             r = _spawn(a["command"], a.get("in") or str(spec.root), env)
@@ -248,6 +252,12 @@ def at_act(p, spec, a: dict) -> tuple[Action | None, dict]:
 
 
 ACTION_BY = "ERGOSTAT_ACTION_BY"     # the block that asked for the action a command runs for
+CAUSE = "ERGOSTAT_CAUSE"             # the event what a command records is caused by, when no run of it is
+
+
+def _requested(p, aid: str) -> str | None:
+    got = p.events.query(n=None, item=rec.item_of(aid), type=f"{rec.ACTION}.requested")
+    return got[0]["id"] if got else None
 
 
 def _spawn(command: str, cwd: str, env: dict) -> subprocess.Popen:

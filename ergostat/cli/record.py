@@ -321,6 +321,8 @@ def add_event(p, args) -> int:
         return 2
     from ..store import ChangesetError
     run = os.environ.get("ERGOSTAT_RUN") or None         # recorded during a run: caused by it
+    # else, by an action's command (actions/gate.py): caused by that action's request, so it is known to be its act's
+    cause = run or os.environ.get("ERGOSTAT_CAUSE") or None
     # an action's command (actions/gate.py) records as the block that asked for the action, unless --as says who
     by = args.by or os.environ.get("ERGOSTAT_ACTION_BY") or "user"
     one = {"event": t, "item": args.item, "data": data, **{k: got[f] for k, f in (("patch", "--patch"), ("set", "--set"))
@@ -330,7 +332,7 @@ def add_event(p, args) -> int:
     from . import fast
     once = fast.key()                                    # the same whoever records it: recorded once (calls/ops.py)
     try:                                                 # the running engine records it, when one listens (calls/)
-        sent = fast.call(args, "event", events=[one], source=by, causedby=run, call=once)
+        sent = fast.call(args, "event", events=[one], source=by, causedby=cause, call=once)
     except Refused as e:
         print(str(e), file=sys.stderr)
         return e.code
@@ -349,7 +351,7 @@ def add_event(p, args) -> int:
         print(f"not recorded: {why}", file=sys.stderr)
         return 2
     try:
-        ev = p.events.add(t, item=args.item, source=by, data=data, causedby=run, patch=got.get("--patch"),
+        ev = p.events.add(t, item=args.item, source=by, data=data, causedby=cause, patch=got.get("--patch"),
                           set=got.get("--set"), id=f"{call_of({'call': once})}.0")
         ev = ev if ev["seq"] is not None else p.events.get(ev["id"]) or ev
     except ChangesetError as e:

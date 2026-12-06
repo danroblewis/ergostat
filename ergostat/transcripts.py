@@ -114,6 +114,7 @@ def line_event(item: str, raw: str, n: int, file: str, seen: set, before: float)
         t = b.get("type")
         if t == "text" and (b.get("text") or "").strip():
             data.setdefault("messages", []).append({"role": role, "line": n, "uuid": uid, **_head(b["text"], where),
+                                                    **({"mid": msg["id"]} if isinstance(msg.get("id"), str) else {}),
                                                     **({"meta": True} if any(line.get(k) for k in META) else {})})
         elif t == "thinking" and (b.get("thinking") or "").strip():
             data.setdefault("thinking", []).append({"line": n, **_head(b["thinking"], where)})

@@ -810,7 +810,23 @@ markdown, and the cost is per turn.
 - **Built** (panel `transcript`, fecfc03d9; components/Transcript.tsx): `fold` (`{tools: line | open | hidden,
   thinking: folded | shown | hidden}`), `cut` (none: 6), `margin` (turn, tokens_in, tokens_out, cost, time; none: all
   but time), `controls` (expand, thinking, raw, follow), `links` (`ids`: ids of known kinds in the text are links;
-  `none`), `who` (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
+  `none`), `notes` (`shown` | `hidden`; none: shown: a margin of sidenotes between the conversation and the turn's
+  numbers, each level with what it is about (Tufte; on a phone, folded back under it; the owner, 2026-12-05: "as a
+  margin to the right or left of the message, they are annotations on the message"): an item, a link to it, how it was
+  linked, and the fields it changed, `field  before → after`, folded from the events, plain small text. How
+  (ergostat/chatnotes.py; every note says it): **by id**, exact: a call that asked for an action (its `tool_use`, the
+  id Claude Code sends in the call's `_meta`) and what its command recorded (`causedby` its request,
+  `$ERGOSTAT_CAUSE`); a Bash, Edit or Write call whose object (claude_objects.py, keyed by the call's id: the file,
+  test, commit, branch or pull request it touched) is an item or is what an item's field names, or whose command or
+  path names an item's id; a resident's status line whose claim was made by that message (the claim's `said_in`, the
+  message's id), with the item's hold in that claim's run (the lease taken on it, or the turn that held it); an
+  answer, the message it answers; **held**, a frame: what the session held while a stretch of its turns ran (a
+  resident's turns, a run's leases), a hairline down the margin the length of the stretch, the item and its holder
+  where it begins, never a change (the owner: "a very good heuristic"); **seen afterwards**, inferred: a change to a
+  call's item no id joins to it, recorded within two minutes after it; **refers to**, inferred: what a message's
+  words refer to, from the text linker (`ergostat/chatlink`, another's work; none, nothing). The inferred in italic
+  (invariant 11)), `who`
+  (`{user, assistant}`: the words for each role), `order` (oldest or newest first), `empty`, `send`
   (`{about: agent | item | session, placeholder, when: running | always}`: a plain box under the conversation whose
   words are the owner's message about the page's thing, `POST /api/message`, delivered to its running session as its
   next turn; built minimal 2026-12-04 for stories 13 and 14, its proposal

@@ -313,7 +313,7 @@ class Shared(Wrapper):
         said_to = {m.get("id"): n for n, x in batches.items() for m in x.messages}
         ids = set(owner)
         lines, statuses, asks = translate(str(res.get("result") or ""), ids, self.kept.item if self.kept else None,
-                                          model)
+                                          model, res.get("_said_in"))
         per: dict[str, list] = {n: [] for n in runs}
 
         def to(n: str | None) -> str:

@@ -12403,6 +12403,86 @@
    "expect": "same",
    "why": "the steps keep their meaning",
    "rewrite_today": "same"
+  },
+  {
+   "query": "$slice | show name, agent, agent says, rung, roles, now, busy, waiting, cost in window, agent busy | sort -agent busy, agent, name | as table",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agents > panels > query"
+   ],
+   "page": "agents",
+   "today": {
+    "shape": "table",
+    "parts": 2,
+    "of": "parts",
+    "rows": 2,
+    "total": 2,
+    "columns": [
+     "id",
+     "name",
+     "agent",
+     "agent says",
+     "rung",
+     "roles",
+     "now",
+     "busy",
+     "waiting",
+     "cost in window",
+     "agent busy"
+    ],
+    "ids": [
+     "block.keep-tasks-running-held",
+     "block.stopper"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "$slice | show name, agent, agent says, rung, roles, now, busy, waiting, cost in window, agent busy | sort -agent busy, agent, name | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
+   "query": "all | where kind = block and name = $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
+   "sources": [
+    "ergostat/web/ui/src/lib/designs/current.json: pages > agent > panels > query"
+   ],
+   "page": "agent",
+   "today": {
+    "shape": "document",
+    "parts": 1,
+    "of": null,
+    "rows": 1,
+    "total": null,
+    "columns": [
+     "rung",
+     "agent",
+     "agent says",
+     "shares its agent with",
+     "busy",
+     "waiting",
+     "machine",
+     "system",
+     "serves",
+     "engaged",
+     "mode",
+     "defined at",
+     "about",
+     "shared as"
+    ],
+    "ids": [
+     "ai"
+    ]
+   },
+   "unstable": [],
+   "rewrite": "all | block $agent | show rung, agent, agent says, shares its agent with, busy, waiting, machine, system, serves, engaged, mode, defined at, about, shared as | as document",
+   "rules": [
+    "where kind = X and name = V -> X V (the singular, its focus)"
+   ],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "where kind = … is an alias for good; the noun is suggested (D13, 7.5)",
+   "rewrite_today": "same"
   }
  ]
 }

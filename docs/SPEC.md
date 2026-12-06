@@ -7977,6 +7977,13 @@ change only through the use's `with:`):
   `tolerance:` is a band too (the gate turns on past the setpoint by more than it, and off back within the setpoint),
   so a goal with one is not noted, nor a stock held at `<= 0` (a queue held empty releases once empty). The band is
   its author's choice, so no modelling request is raised for it (§12e).
+- **agent-unrelated-blocks**: an AI agent (`kind: ai` or `narrow-ai`, or filling `ai` blocks) one of whose blocks
+  shares no context with any other block it fills: no projection it takes, no stock, flow, auxiliary or goal it reads
+  or moves (a flow with its stocks, a stock with its projection), and no block it commands or is commanded by. Its
+  sessions would carry what the other blocks need and none of it helps this one (MODELLING-WELL.md, *Placing agents*);
+- **agent-over-capacity**: a declared agent whose blocks that take items may ask for more runs at once (each its
+  `pool:`) than its `at-once`, one of them asking for several: the parallelism they declare never happens. Where an
+  agent goes is the owner's design, so neither placement note raises a modelling request (§12e);
 - **one-object-stock**: a stock that can only be 0 or 1 because it reads one object's state: a `projection:` sensor
   whose `where:` pins the projection's whole key (or `id`), or a stock read by a command, query or daemon whose record
   read only 0 and 1. Not noted when the record read it past 1 over a meaningful span (20 readings over an hour), nor
@@ -11364,7 +11371,13 @@ blocks:
 An action is a command template. `{name}` is one of its `args:` (what the session gives, each a string, all
 required), or ergostat's own: `{item}`, `{branch}`, `{workdir}`, `{block}`, `{run}`, the session's, not the session's
 to say. Every value is shell-quoted. It runs in the session's folder (or `in:`, from the model's folder), with
-`ERGOSTAT_ACTION`, `ERGOSTAT_ITEM` and `ERGOSTAT_BRANCH` set.
+`ERGOSTAT_ACTION`, `ERGOSTAT_ITEM`, `ERGOSTAT_BRANCH` and `ERGOSTAT_CAUSE` set: an event its command records
+(`ergostat event --add`) outside a run of its own is caused by the action's `requested` event, so what the act changed
+is known to be its own. The request also keeps `tool_use`, the id Claude Code gives the call (its `_meta`'s
+`claudecode/toolUseId`, the same id the session's transcript gives that call), so a session's chat says, under each
+call, the items it changed and how (the Transcript's `notes`). A resident's claim keeps `said_in`, the id of the
+message that made it (the API message's, which its transcript line keeps as `mid`), so the line that made it is known
+by id.
 
 The session asks for an action as a tool: ergostat runs an MCP server for it (`ergostat.actions.server`, its tools
 `mcp__actions__NAME`, one per action the block names, and `action_status`). A call is recorded, `ergostat.action.requested`

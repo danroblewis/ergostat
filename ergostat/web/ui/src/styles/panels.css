@@ -310,6 +310,46 @@ button.panel-stat { text-align: inherit; font: inherit; color: inherit; backgrou
 .transcript-reply { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .transcript-answer p.small { margin: 0; }
 .transcript-status { color: var(--ink-2); overflow-wrap: anywhere; line-height: 18px; }
+/* what a call acted on, a sidenote (Tufte): set in a margin column between the conversation and the turn's numbers,
+   level with its call (floated out of the call's own box, so notes never overlap: a call taller than its note keeps
+   its height, a note taller than its call lengthens it); an item a line, each field it changed under it,
+   `field  a → b`, never coloured. On a phone it folds back under the call. */
+.transcript-noted { --note: 224px; --note-gap: var(--sp-5); }
+.transcript-noted .transcript-turn { grid-template-columns: minmax(0, 1fr) var(--note) 132px; }
+.transcript-noted.transcript-chat { --note: 184px; --note-gap: var(--sp-6); }   /* (the measure kept whole in a dialog) */
+.transcript-noted.transcript-chat .transcript-turn { grid-template-columns: minmax(0, var(--measure)) var(--note) 120px; }
+.transcript-noted .transcript-margin { grid-column: 3; }
+.transcript-call-noted { display: flow-root; }
+.transcript-call-noted > * + * { margin-top: var(--sp-1); }
+.transcript-acted { float: right; clear: right; width: var(--note); margin-right: calc(-1 * (var(--note) + var(--note-gap)));
+  display: flex; flex-direction: column; gap: var(--sp-1); line-height: 18px; }
+.transcript-acted + * { margin-top: 0; }
+.transcript-acted .transcript-status { line-height: 18px; }
+.transcript-acted-change { display: block; padding-left: var(--sp-2); }
+.transcript-note-how { font-size: 12px; }
+/* what the session held over a stretch of turns: a hairline down the margin column, one per item, joined across the
+   turns' padding; where the stretch begins, the item and how it was held; the notes beside it moved past its lines */
+.transcript-turn { --turn-pad: var(--sp-3); }
+.transcript-chat .transcript-turn { --turn-pad: var(--sp-5); }
+.transcript-frames { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
+.transcript-frame { position: absolute; top: 0; bottom: 0; border-left: var(--hair) solid var(--line-strong); }
+.transcript-frame-on { top: calc(-1 * var(--turn-pad)); }
+.transcript-frame-off { bottom: calc(-1 * var(--turn-pad)); }
+.transcript-frame-labels { padding-left: var(--frames-w, 0); display: flex; flex-direction: column; gap: var(--sp-1); }
+.transcript-noted .transcript-acted { padding-left: var(--frames-w, 0); box-sizing: border-box; }
+.transcript-inferred { font-style: italic; }                    /* inferred, not exact (invariant 11) */
+@media (max-width: 640px) {
+  .transcript-noted .transcript-turn, .transcript-noted.transcript-chat .transcript-turn { grid-template-columns: minmax(0, 1fr); }
+  .transcript-noted .transcript-margin { grid-column: auto; }
+  .transcript-call-noted { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .transcript-call-noted > * + * { margin-top: 0; }
+  .transcript-call-noted > .transcript-tool { order: -1; }          /* the note under its call's line */
+  .transcript-acted { float: none; width: auto; margin: 0; padding-left: calc(var(--sp-2) + 1ch); }
+  .transcript-noted .transcript-acted { padding-left: calc(var(--sp-2) + 1ch); }
+  .transcript-frames { grid-column: auto; grid-row: auto; }
+  .transcript-frame { display: none; }
+  .transcript-frame-labels { padding-left: 0; }
+}
 .transcript-verdict a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); }
 
 /* C5 Spans (components/general.tsx SpansView): a lane a row, its name in the shared gutter; spans in greys with their

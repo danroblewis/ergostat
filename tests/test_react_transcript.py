@@ -50,6 +50,11 @@ def site(tmp_path_factory):
     seen: set = set()
     p.events.add_many([{**tr.line_event(ITEM, json.dumps(x), n, "f.jsonl", seen, time.time()), "source": "worker"}
                        for n, x in enumerate(LINES, 1)])
+    # the call toolu_01 asked for an action (its tool_use), whose command recorded one event on a thing (caused by it)
+    asked = p.events.add("ergostat.action.requested", item="ergostat.action/a1", source="worker",
+                         data={"action": "label", "args": {}, "session": ITEM, "tool_use": "toolu_01"})
+    p.events.add("thing.labelled", item="thing/7", source="worker", data={"label": "old"})
+    p.events.add("thing.labelled", item="thing/7", source="worker", causedby=asked["id"], data={"label": "new"})
     server, url = web.serve(p, 0)
     try:
         yield url
@@ -109,6 +114,18 @@ def test_a_sessions_own_page_has_its_transcript(browser, site):
     pg = opened(browser, site + f"/item/{quote(ITEM, safe='')}")
     check_transcript(pg)
     assert settled(pg) == []
+    pg.close()
+
+
+def test_a_call_says_the_item_it_acted_on_and_the_fields_it_changed(browser, site):
+    """The owner (2026-12-05): under a call that asked for an action, quietly, the item its action's events changed, a
+    link to its page, and each field they changed, before and after; a call that acted on nothing says nothing."""
+    pg = opened(browser, site + f"/item/{quote(ITEM, safe='')}")
+    t = drawn(pg)
+    notes = t.locator(".transcript-call[data-call='Bash'] [data-notes]")
+    assert notes.locator("[data-note-item='thing/7'] a").get_attribute("href") == "/item/thing/7"
+    assert " ".join(notes.inner_text().split()) == "thing/7 by id, its action label old → new"   # how it was linked
+    assert t.locator("[data-notes]").count() == 1
     pg.close()
 
 
@@ -192,3 +209,82 @@ def drawn_one(pg):
     t = pg.locator(".panel-kind-transcript .transcript")
     t.locator("[data-reply]").wait_for(timeout=WAIT)
     return t
+
+
+# ---- the margin's notes (ergostat/chatnotes.py): how each was linked, said; the inferred ones in italic
+
+NOTED = "session/desk-tx3"
+
+
+@pytest.fixture(scope="module")
+def notes_site(tmp_path_factory):
+    import sys
+    import types
+    p = project_with_items(tmp_path_factory.mktemp("notes-transcript") / EXAMPLE)
+    now = time.time()
+    p.events.add("session.started", item=NOTED, source="desk", data={"role": "desk", "model": "sonnet", "block": "desk"},
+                 at=now - 100)
+    run = "run-n1"
+    p.events.add("ergostat.resident.turn", item="ergostat.resident/desk", source="ergostat", at=now - 95,
+                 data={"turn": 1, "run": run, "session": NOTED, "blocks": {"desk": {"run": run, "items": ["ticket/2"]}}})
+    seen: set = set()
+    lines = [line("user", "Turn 1 of desk.", "u1"),
+             line("assistant", [{"type": "thinking", "thinking": "The second ticket waits."}], "a0", "u1"),
+             line("assistant", [{"type": "text", "text": "I will look at the second ticket."}], "a1", "a0",
+                  {"input_tokens": 10, "output_tokens": 6}, "m1"),
+             line("assistant", [{"type": "tool_use", "id": "toolu_n1", "name": "Bash",
+                                 "input": {"command": "ergostat item ticket/2"}}], "a2", "a1"),
+             line("user", [{"type": "tool_result", "tool_use_id": "toolu_n1", "content": "ticket/2 opened"}], "r1", "a2")]
+    from datetime import UTC, datetime
+    for n, x in enumerate(lines, 1):                                # (said now, not on the fixed day line() says)
+        x["timestamp"] = datetime.fromtimestamp(now - 90 + n, UTC).isoformat().replace("+00:00", "Z")
+    evs = [{**tr.line_event(NOTED, json.dumps(x), n, "n.jsonl", seen, now - 90 + n), "source": "desk"}
+           for n, x in enumerate(lines, 1)]
+    p.events.add_many(evs)
+    p.events.add("ergostat.resident.turned", item="ergostat.resident/desk", source="ergostat", at=now - 80,
+                 data={"turn": 1, "run": run, "session": NOTED})
+    p.events.add("ticket.working", item="ticket/2", source="board", data={"state": "working"}, at=now - 70)   # a sensor's
+    said = next(e["id"] for e in evs if e["type"] == "claude.message" and e["data"]["messages"][0]["role"] == "assistant")
+    linker = types.ModuleType("ergostat.chatlink")                 # (another's text linker, stood in for: its contract)
+    thought = next(e["id"] for e in evs if e["type"] == "claude.thinking")
+    linker.refers = lambda p, evs: {said: [{"item": "ticket/2", "method": "words", "confidence": 0.6, "message": 0,
+                                            "span": None}],
+                                    thought: [{"item": "ticket/1", "method": "words", "confidence": 0.5, "message": -1,
+                                               "thinking": 0, "span": [4, 10]}]}
+    was = sys.modules.get("ergostat.chatlink")
+    sys.modules["ergostat.chatlink"] = linker
+    server, url = web.serve(p, 0)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+        if was is None:
+            sys.modules.pop("ergostat.chatlink", None)
+        else:
+            sys.modules["ergostat.chatlink"] = was
+
+
+def test_the_margin_says_how_each_note_was_linked_and_marks_the_inferred(browser, notes_site):
+    """The owner (2026-12-05): a call's items by id, a stretch held as a frame, a change seen afterwards and what the
+    words refer to (both inferred, in italic, invariant 11), each saying how it was linked."""
+    pg = opened(browser, notes_site + f"/item/{quote(NOTED, safe='')}")
+    t = pg.locator(".panel-kind-transcript .transcript")
+    t.locator("[data-notes]").first.wait_for(timeout=WAIT)
+    call = t.locator(".transcript-call[data-call='Bash'] [data-notes]")
+    exact = call.locator("[data-how='id']")
+    assert " ".join(exact.inner_text().split()) == "ticket/2 by id, named in it"
+    after = call.locator("[data-how='seen']")
+    assert " ".join(after.inner_text().split()) == "ticket/2 seen afterwards state opened → working"
+    assert after.evaluate("e => getComputedStyle(e).fontStyle") == "italic"
+    assert exact.evaluate("e => getComputedStyle(e).fontStyle") == "normal"
+    frame = t.locator("[data-turn='1'] [data-frames]")
+    assert " ".join(frame.locator("[data-frame-label='ticket/2']").inner_text().split()) == "ticket/2 held, by desk"
+    assert frame.locator("[data-frame='ticket/2']").count() == 1
+    refers = t.locator(".transcript-them [data-notes] [data-how='refers']")
+    assert " ".join(refers.inner_text().split()) == "ticket/2 refers to, words"
+    assert refers.evaluate("e => getComputedStyle(e).fontStyle") == "italic"
+    mused = t.locator(".transcript-call-noted:has(.transcript-fold) [data-how='refers']")   # beside its thinking
+    assert " ".join(mused.inner_text().split()) == "ticket/1 refers to, words"
+    assert settled(pg) == []
+    pg.close()

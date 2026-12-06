@@ -19,6 +19,7 @@ from . import record as rec
 from . import sandbox as sb
 
 PROTOCOL = "2025-06-18"
+TOOL_USE = "claudecode/toolUseId"      # the tool call's id Claude Code sends in a call's _meta (its transcript's id)
 
 
 def _text(x, error: bool = False) -> dict:
@@ -85,7 +86,9 @@ class Server:
                          f"action_status tells you if it ran later, and the block's next run is told its result")
         return _text(r, error=a["state"] in ("failed", "denied"))
 
-    def call(self, name: str, args: dict) -> dict:
+    def call(self, name: str, args: dict, use: str | None = None) -> dict:
+        """``use``: the id Claude Code gave this tool call (``_meta``'s ``claudecode/toolUseId``), recorded with the
+        action, so the session's transcript line of the call is known to be this action's (the chat's acted-on lines)."""
         if self.cfg.get("resident") and self.cfg.get("file"):   # a resident's session outlives its runs: the run
             try:                                                # asking is the one its wrapper wrote for this turn
                 self.cfg = {**sb.load(self.cfg["file"]), "file": self.cfg["file"]}
@@ -113,6 +116,8 @@ class Server:
         if isinstance(route, dict):                     # a resident agent's session filling several blocks: the act is
             ctx.update({k: route.get(k) for k in ("block", "run", "item")})   # the block's whose valve it is
         ctx["session"] = self.session
+        if use:
+            ctx["tool_use"] = use
         try:
             a = gt.request(p, spec, name, args or {}, ctx)
         except gt.GateError as e:
@@ -157,7 +162,10 @@ class Server:
             elif method == "tools/call":
                 params = msg.get("params") or {}
                 try:
-                    result = self.call(params.get("name", ""), params.get("arguments") or {})
+                    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+                    use = meta.get(TOOL_USE)
+                    result = self.call(params.get("name", ""), params.get("arguments") or {},
+                                       use if isinstance(use, str) and use else None)
                 except Exception as e:
                     result = _text(f"{type(e).__name__}: {e}", error=True)
             else:

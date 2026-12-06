@@ -1295,6 +1295,13 @@ What it shows, and why:
 - hpa stays unwritten: it waits for the pods' stock and flows the ReplicaSet loop holds (the HPA's own loop structure
   is round 10C's).
 
+On `aws` (`loops-act`), one replay of `v6` (from r10a-owned, before 11D's cheaper replay; for about 30 of its
+minutes the full unit suite ran beside it in the container): 0/9 as main's `aws-base-loopsact`; 34 projections, the
+first stock at 13.1, every loop found by 7 to 13 and unexpressed ("its valves' objects are in no projection");
+11221 s wall and 5661 CPU s a simulated hour against the base's 8473 s and 4249, not comparable for the load beside
+it. There the pods' watch classes are split by their app (its stocks `k8s-api`, `pod-ip-api`: a state per app, not a
+lifecycle), so the pods' making and end are not the projection's states: the next step on that recording.
+
 Not done here, next: the stock is found only once pods have ended (48): `loops.lifecycle` wants a fifth of the objects
 to have left their first state, though the watch's end is drafted from minute 2 (accepting a predicted end would move
 the proposal to about 48 and the write to about 64); the first listing is still also drafted keyed by IP (`pod-ip`,

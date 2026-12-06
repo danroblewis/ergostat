@@ -625,7 +625,7 @@ class Rounds:
         from .wrapper import translate
         model = self.model_of(b)
         ids = {i["id"] for i in batch.items}
-        lines, statuses, asks = translate(str(res.get("result") or ""), ids, h.id, model)
+        lines, statuses, asks = translate(str(res.get("result") or ""), ids, h.id, model, res.get("_said_in"))
         if info_ids:                                     # (an answer to a message another session answered: kept as said)
             kept = []
             for x in lines:

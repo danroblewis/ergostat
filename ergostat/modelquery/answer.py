@@ -1831,6 +1831,9 @@ def transcript(evs: list[dict], p=None) -> dict:
                 cur["cost"] = round(cur["cost"], 6)
     if p is not None:
         _verdicts(p, evs)
+        from .. import chatnotes
+        evs = chatnotes.annotate(p, evs)               # the notes in its margin (chatnotes.py)
+        chatnotes.frames(p, evs, turns)                # what it held, a frame over its turns
     return {"profile": "transcript", "order": "oldest", "events": evs, "turns": turns,
             "session": {"model": model, "state": state, "running": state == "running",
                         **({"agent": agent} if agent else {}), **({"resident": True} if resident else {}), **observed}}
@@ -1853,26 +1856,34 @@ def _replied(e: dict) -> dict:
 
 def _verdicts(p, evs: list[dict]) -> None:
     """Each status line that named a state (so became a claim, ``resident/wrapper.py`` ``translate``) given the claim
-    and its verdict: verified, contradicted, unchecked, or made (not checked yet). A claim is the one its session made
-    with the same words about the same item, the first not yet taken, in order."""
+    and its verdict: verified, contradicted, unchecked, or made (not checked yet). A claim is known by the message that
+    made it (its ``said_in``, the message's id, which the line's message keeps: ``mid``) and the item it is about; a
+    claim made before claims kept it, by its session's same words about the same item, the first not yet taken."""
     from ..claims.record import stored
     from ..resident import protocol
-    wanted = [(e, ln) for e in evs for m in (e.get("data") or {}).get("messages") or () if isinstance(m, dict)
+    wanted = [(m, ln) for e in evs for m in (e.get("data") or {}).get("messages") or () if isinstance(m, dict)
               for ln in ((m.get("reply") or {}).get("lines") or ()) if ln.get("kind") == "status" and ln.get("state")]
     if not wanted:
         return
     sessions = {str(e.get("item")) for e in evs if str(e.get("item") or "").startswith("session/")}
-    since = min((e.get("time") for e, _ in wanted if e.get("time")), default=None)
+    times = [e.get("time") for e in evs if isinstance(e.get("time"), (int, float))]
+    since = min(times, default=None)
+    byid: dict[tuple, dict] = {}
     byk: dict[tuple, list[dict]] = {}
     for c in sorted(stored(p, since=since - 5 if since else None).values(), key=lambda c: c.get("time") or 0):
         if c.get("session") in sessions:
-            byk.setdefault(((c.get("about") or {}).get("item") or (c.get("about") or {}).get("text"), c.get("says")),
-                           []).append(c)
-    for _, ln in wanted:
-        got = byk.get((ln["item"], protocol.words(ln["item"], ln)))
-        if got:
-            c = got.pop(0)
-            ln.update(claim=c["id"], verdict=c.get("state") or "made")
+            about = (c.get("about") or {}).get("item") or (c.get("about") or {}).get("text")
+            if c.get("said_in"):
+                byid[(c["said_in"], about)] = c
+            else:
+                byk.setdefault((about, c.get("says")), []).append(c)
+    for m, ln in wanted:
+        c = byid.get((m.get("mid"), ln["item"])) if m.get("mid") else None
+        if c is None:
+            got = byk.get((ln["item"], protocol.words(ln["item"], ln)))
+            c = got.pop(0) if got else None
+        if c is not None:
+            ln.update(claim=c["id"], verdict=c.get("state") or "made", **({"run": c["run"]} if c.get("run") else {}))
 
 
 def as_distribution(st: State, at) -> dict:

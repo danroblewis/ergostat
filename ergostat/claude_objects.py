@@ -173,6 +173,8 @@ def _short(text: str, n: int) -> str:
 
 def _emit(st: dict, event: str, item: str, data: dict) -> None:
     st["news"].append([event, item, {k: v for k, v in data.items() if v not in (None, "")}])
+    if "by_use" in st and st.get("use"):         # (asked for: each tool call's own news, by its id; chatnotes.py)
+        st["by_use"].setdefault(st["use"], []).append(st["news"][-1])
 
 
 DOCS = (".md", ".markdown", ".txt", ".rst", ".adoc", ".org")
@@ -279,7 +281,9 @@ def label(d: dict, st: dict) -> None:
             st["last_mid"] = mid
         for c in content if isinstance(content, list) else []:
             if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id"):
+                st["use"] = str(c["id"])
                 _asked(c, st)
+        st["use"] = None
         if msg.get("stop_reason") == "end_turn":
             said = _text(content).rstrip()
             turn_ended(st, asked=said.endswith("?"))
@@ -302,7 +306,9 @@ def label(d: dict, st: dict) -> None:
     for r in results:
         use = st["pending"].pop(str(r.get("tool_use_id") or ""), None)
         if use:
+            st["use"] = str(r.get("tool_use_id") or "")
             _result(use, r, tur if len(results) == 1 else None, st)
+    st["use"] = None
 
 
 def prompted(st: dict) -> None:

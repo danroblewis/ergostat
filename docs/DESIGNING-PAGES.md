@@ -291,8 +291,9 @@ takes `{column}`s, it is a template as `says:` is (section 1).
   none: what it is about). Drawn once per entry with `repeat: row`; its query `all | inbox | where state = waiting |
   sort asked | as table` (or one entry: `all | inbox | where id = $item | as table`); the preset `inbox-decisions`.
 - **`transcript`**: `fold` (`{tools: line | open | hidden, thinking: folded | shown | hidden}`), `cut`, `margin`
-  (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `who`
-  (`{user, assistant}`), `order` (oldest, newest), `empty`, `send` (`{about: agent | item | session, placeholder,
+  (turn, tokens_in, tokens_out, cost, time), `controls` (expand, thinking, raw, follow), `links` (ids, none), `notes`
+  (shown, hidden: the margin's sidenotes, each item a call, a line or a message is about and how it was linked, by id,
+  held, seen afterwards or refers to; the Bible C18), `who` (`{user, assistant}`), `order` (oldest, newest), `empty`, `send` (`{about: agent | item | session, placeholder,
   when: running | always}`: a box under the conversation whose words are sent as the owner's message about the page's
   thing, `POST /api/message`, delivered to its running session as its next turn; story 13, the Bible proposal
   [transcript-send.md](bible/proposals/transcript-send.md)). **With `send:` the transcript is a chat** (its 3a, and
