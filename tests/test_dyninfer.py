@@ -178,6 +178,16 @@ def test_bounded_state_on_a_long_record():
     assert g.ntrain - g.lo <= laws.MOST
 
 
+@pytest.mark.parametrize("case", ["farm", "inventory"])
+def test_a_short_record_cut_after_its_last_event_trains_on_the_grid_it_has(case):
+    """A short record cut at the present, an hour after its last event: the training range ran past the grid's end
+    (IndexError in laws: the profile on inventory, the laws on farm). It trains on every step the grid has."""
+    events, ps, dyn, _ = _record(case, n=40)
+    m = dyninfer.infer(events, ps, events[-1]["time"] + 3600)
+    g = laws.Grid(m["record"], m, 60.0)
+    assert g.ntrain == g.n
+
+
 def test_the_records_clock_is_read_from_lifecycles_not_kinds_of_event_nor_short_stays_alone():
     """aws-sim replayed (2026-12-04): its record was read 77 times faster than it is (scale 0.013), so no valve was ever
     near enough its controller's record: a Deployment's "states" (the kinds of its last event, read again every few

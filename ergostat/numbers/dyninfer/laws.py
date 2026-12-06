@@ -37,7 +37,9 @@ class Grid:
         self.rec, self.step, self.model = rec, step, model
         self.t0 = rec.t0
         self.n = max(1, int(math.ceil((rec.t1 - rec.t0) / step)))
-        self.ntrain = max(0, int((rec.cut - rec.t0) // step))
+        # (a cut past the record's last event trains on every step the grid has, never on steps past its end: a short
+        #  record cut at the present ran the training range off the grid, IndexError)
+        self.ntrain = max(0, min(self.n, int((rec.cut - rec.t0) // step)))
         self.lo = max(0, self.ntrain - MOST)
         self.levels = {s: x["series"].grid(self.t0, step, self.n) for s, x in model["stocks"].items()}
         self.counts = {f: binned(x["times"], x.get("qty"), self.t0, step, self.n) for f, x in model["flows"].items()}
