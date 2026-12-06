@@ -50,12 +50,29 @@ def test_a_writer_and_its_readers_spaced_like_everything_else_are_a_finding():
 
 
 def test_red_and_amber_are_checked_on_the_stylesheet_s_tokens():
+    """The tokens as set on 2026-12-06: red, amber and ink apart by lightness in each theme (greyscale), and the dark
+    theme's muted and red text at APCA Lc 60 or more; so neither colour finding is raised."""
     t = colour.tokens()
+    for theme in ("light", "dark"):
+        for a, b in (("bad", "warn"), ("ink", "bad"), ("ink", "warn")):
+            assert colour.pair(t[theme], a, b)["normal"][1] >= critic.LIGHTNESS_MIN, (theme, a, b)
+    for name in ("muted", "bad"):
+        assert abs(colour.apca(colour.rgb(t["dark"][name]), colour.rgb(t["dark"]["bg"]))) >= colour.LC_CONTENT
     pr = colour.pair(t["light"], "bad", "warn")
-    assert round(pr["deutan"][0], 1) == 3.5 and round(pr["normal"][0], 1) == 24.1      # the gap study's numbers
-    assert round(abs(colour.apca(colour.rgb(t["dark"]["muted"]), colour.rgb(t["dark"]["bg"])))) == 47
+    assert pr["deutan"][0] > 3.5 and pr["normal"][1] > 10                       # better than the gap study's 3.5 ΔE00
     r = report()
-    assert "machado" in rules(r) and "apca" in rules(r)
+    assert "machado" not in rules(r) and "apca" not in rules(r)
+
+
+def test_tokens_too_close_in_lightness_are_a_finding(monkeypatch):
+    # the tokens before 2026-12-06: light red and amber 2.6 L* apart, dark muted and red under Lc 60
+    old = {"bg": "#ffffff", "ink": "#23292f", "muted": "#666d74", "bad": "#c1332c", "warn": "#9f6000"}
+    dark = {"bg": "#171a1d", "ink": "#dfe2e6", "muted": "#969ca3", "bad": "#f17264", "warn": "#ebae51"}
+    monkeypatch.setattr(colour, "tokens", lambda: {"light": old, "dark": dark})
+    r = report()
+    m = next(f for f in r["findings"] if f["rule"] == "machado")
+    assert "light --bad #c1332c and --warn #9f6000, 2.6 L*" in m["says"] and "3.5 ΔE00" in m["says"]
+    assert len([f for f in r["findings"] if f["rule"] == "apca"]) == 2
 
 
 def test_what_does_not_vote_says_so():

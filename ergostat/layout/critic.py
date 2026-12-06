@@ -7,8 +7,8 @@ What votes (a finding at weight 1) is only what the architecture marks ready, an
   print size in CSS px, the 9–10 px floor being the research's choice above acuity);
 - **targets**: every click or drag a panel declares has a target at least 24 px (WCAG 2.2 SC 2.5.8), and the form
   the page draws keeps every gesture the panel declares (function decides form);
-- **colour**: red against amber for the commonest colour-vision deficiency (Machado et al. 2009, CIEDE2000) and the
-  APCA contrast of muted and red text in the dark theme (apca-w3 0.1.9);
+- **colour**: red, amber and ink told apart by lightness in each theme (greyscale; the commonest colour-vision
+  deficiency, Machado et al. 2009, CIEDE2000, is said beside it) and the APCA contrast of muted and red text in the dark theme (apca-w3 0.1.9);
 - **group gaps**: a writer and the panels that read what it sets are told apart from the rest by space alone (no
   boxes: invariant 13), so the gap around them must be at least twice the gap inside them;
 - **reading order**: a writer before its readers in reading order (row by row, left to right);
@@ -46,6 +46,9 @@ SOURCES = {
     "apca": ("Lc 60 content text, 45 large, 30 any other text", "APCA in a Nutshell (git.apcacontrast.com); constants "
              "apca-w3 0.1.9", "verified"),
     "machado": ("severity 1.0 matrices", "Machado, Oliveira & Fernandes 2009, IEEE TVCG 15(6), the authors' page", "verified"),
+    "lightness": ("ΔL* 7 at least between --bad, --warn and --ink, in each theme", "the owner, 2026-12-05: monochrome "
+                  "first, red and amber told apart by lightness so they read in greyscale; 7 L* is this critic's floor "
+                  "(the tokens were set 2026-12-06 at 7.4 and more)", "owner's rule, floor chosen"),
     "cvd-share": ("about 8% of men, 1 in 200 women; deutan about 6% of men", "colourblindawareness.org (8%, 0.5%; 1% "
                   "deuteranopes + 5% deuteranomalous: the 6% is a sum)", "verified, the sum is ours"),
     "gap-ratio": ("between-group gap ≥ 2 × in-group gap", "ARCHITECTURE M3 ρ ≈ 2; Oyama 1961's power law α ≈ 2.89 "
@@ -72,6 +75,7 @@ SOURCES = {
 }
 
 LABEL_FLOOR = 10.0
+LIGHTNESS_MIN = 7.0                                    # ΔL* between red, amber and ink, each theme (SOURCES lightness)
 GAP_RATIO = 2.0
 GLANCE = (15, 30)
 DEG_PER_PX = 0.0213
@@ -444,7 +448,7 @@ def critique(page: dict, name: str, vw: float = 1280, asker: Asker | None = None
     writers = [p for p in placed if written(p)]
     checked = [f"label floor {LABEL_FLOOR:g} px (smallest text drawn: {min(fonts):g} px)" if fonts else "label floor",
                f"targets {v.TARGET_FINE:g} px ({len(targets)} declared, the smallest {min(targets):g} px)" if targets
-               else "targets (none declared)", "red against amber (deutan, protan)", "APCA in dark",
+               else "targets (none declared)", "red, amber and ink apart in lightness (each theme)", "APCA in dark",
                f"group gaps and reading order ({len(writers)} writer{'s' if len(writers) != 1 else ''})",
                "hidden data", f"{sum(1 for p in placed if p['_sk'])} of {len(placed)} panels sized by the vocabulary, "
                "the rest by the frame's default height (an estimate)"]
@@ -687,18 +691,24 @@ def _gaps(group: list, placed: list) -> tuple:
 def _colour(placed: list) -> list:
     out = []
     t = colour.tokens()
-    pr = colour.pair(t["light"], "bad", "warn")
-    deut, prot = pr["deutan"], pr["protan"]
     hued = [title(p) for p in placed if _can_hue(p)]
-    out.append(finding("machado", hued or ["the page"],
-                       f"In the light theme red (--bad {t['light']['bad']}) and amber (--warn {t['light']['warn']}) are "
-                       f"{deut[0]:.1f} ΔE00 apart for a deuteranope and {prot[0]:.1f} for a protanope (normal "
-                       f"{pr['normal'][0]:.1f}); their lightness differs by {pr['normal'][1]:.1f} L*, so for about 6% of men "
-                       "an off state and a warning are one colour and only their words tell them apart"
-                       + (f" (panels here that can draw a state in hue: {', '.join(hued)})" if hued else "") + ".",
-                       "Separate red and amber by lightness as well as hue (the owner's decision, 2026-12-05): amber "
-                       "near L* 60 keeps 4.5:1 for text; a token change in style.css, never a solver choice.",
-                       source="machado"))
+    close = []                     # (theme, a, b, ΔL*) for each state colour too near ink or the other in lightness
+    for theme in ("light", "dark"):
+        for a, b in (("bad", "warn"), ("ink", "bad"), ("ink", "warn")):
+            dl = colour.pair(t[theme], a, b)["normal"][1]
+            if dl < LIGHTNESS_MIN:
+                close.append((theme, a, b, dl))
+    pr = colour.pair(t["light"], "bad", "warn")
+    if close:
+        out.append(finding("machado", hued or ["the page"],
+                           "Read in greyscale (and for about 6% of men, deuteranopes, for whom red against amber is "
+                           f"{pr['deutan'][0]:.1f} ΔE00 in the light theme) state colours are told apart by lightness "
+                           "alone, and these are under ΔL* " + f"{LIGHTNESS_MIN:g}: "
+                           + "; ".join(f"{th} --{a} {t[th][a]} and --{b} {t[th][b]}, {dl:.1f} L*" for th, a, b, dl in close)
+                           + (f" (panels here that can draw a state in hue: {', '.join(hued)})" if hued else "") + ".",
+                           "Separate red and amber from ink and from each other by lightness as well as hue (the owner's "
+                           "decision, 2026-12-05): a token change in style.css, never a solver choice.",
+                           source="lightness"))
     dark = t["dark"]
     muted = colour.apca(colour.rgb(dark["muted"]), colour.rgb(dark["bg"]))
     bad = colour.apca(colour.rgb(dark["bad"]), colour.rgb(dark["bg"]))

@@ -429,7 +429,10 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   own. Not pure grey: the bias keeps the page from looking unfinished. Ink is not black (about 13:1
   on white), so long reading is not harsh; muted text stays above 4.5:1. Hue is reserved:
   red for off or failing, amber for open or a warning, *nothing* for fine (a healthy row is
-  plain); one blue accent for interaction only (links, focus, the selected thing, what is pointed
+  plain). Red and amber are told from ink, from muted text and from each other by lightness as
+  well as hue, so a page read in greyscale, or by a deuteranope, still tells them apart (light:
+  ink L* 16, red 32, muted 39, amber 48; dark: muted and red 73 at APCA Lc 60 or more, amber 81,
+  ink 90; `check --layout` measures it, 2026-12-06); one blue accent for interaction only (links, focus, the selected thing, what is pointed
   at), never for data or decoration. Lines in charts are ink; a setpoint is a muted dash. A
   chart's several series are told apart by tone, dash and weight and named at their ends, never by a coloured key; a
   stack's bands and a chart's bars are greys of stepping lightness (`--area-1` to `--area-5`) with a hairline between

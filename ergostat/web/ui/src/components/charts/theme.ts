@@ -32,7 +32,7 @@ const token = (name: string, fallback: string) =>
 
 /** One axis in the theme's colours: its labels secondary text, its grid and ticks hairlines. */
 export function themedAxis(axis: uPlot.Axis = {}): uPlot.Axis {
-  const text = token("--muted", "#666d74"), line = token("--line", "#dee2e6");
+  const text = token("--muted", "#565d64"), line = token("--line", "#dee2e6");
   return {
     stroke: text,
     grid: { stroke: line, width: 1 },

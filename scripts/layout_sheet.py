@@ -141,8 +141,8 @@ def main(out: Path) -> None:
 
 def write_sheet(out: Path, cells: list[dict]) -> None:
     for theme in ("light", "dark"):
-        bg, ink, muted, line = (("#ffffff", "#23292f", "#666d74", "#dee2e6") if theme == "light"
-                                else ("#171a1d", "#dfe2e6", "#969ca3", "#2c3035"))
+        bg, ink, muted, line = (("#ffffff", "#23292f", "#565d64", "#dee2e6") if theme == "light"
+                                else ("#171a1d", "#dfe2e6", "#afb5bc", "#2c3035"))
         rows = []
         for title in SHOWN:
             kind = FIXTURES[title][0]

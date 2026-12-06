@@ -1,6 +1,9 @@
 /* ergostat's page. The tokens first, and only there: every colour, size, radius and spacing below
    is one of them (docs/DESIGN.md §8.1; tests/test_style_tokens.py). The palette is a neutral ramp
-   with a slight cool bias, OKLCH hue 250; each hex says the OKLCH it was made from. */
+   with a slight cool bias, OKLCH hue 250; each hex says the OKLCH it was made from. Red and amber are told from ink,
+   from --muted and from each other by lightness as well as hue, so a page read in greyscale (or by a deuteranope) still
+   tells them apart: light, ink L* 16, --bad 32, --muted 39, --warn 48; dark, --muted and --bad 73, --warn 81, ink 90
+   (ergostat/layout/colour.py measures them; check --layout). */
 :root {
   /* neutrals, light */
   --bg: #ffffff;              /* oklch(1 0 0): pages and the canvas */
@@ -8,16 +11,16 @@
   --fill: #eff1f4;            /* oklch(0.958 0.005 250): hover, the selected segment's ground */
   --line: #dee2e6;            /* oklch(0.912 0.007 250): hairlines */
   --line-strong: #c6cbd0;     /* oklch(0.84 0.009 250): control borders */
-  --muted: #666d74;           /* oklch(0.53 0.014 250): secondary text, 5.2:1 */
+  --muted: #565d64;           /* oklch(0.475 0.014 250): secondary text, 6.7:1; L* 39, between --bad and --warn */
   --ancillary: #8a9097;       /* oklch(0.65 0.012 250): what a system shows and does not define, 3.2:1 */
   --ink-2: #42484f;           /* oklch(0.40 0.014 250) */
   --ink: #23292f;             /* oklch(0.27 0.013 250): text, 14:1, not black */
   /* hue: state, and interaction; nothing for fine */
   --accent: #2368bd;          /* oklch(0.52 0.15 256): links, focus, what is chosen or pointed at */
   --accent-wash: #e8f0fb;     /* oklch(0.95 0.02 256) */
-  --bad: #c1332c;             /* oklch(0.54 0.18 28): off, failing, an error */
+  --bad: #941714;             /* oklch(0.43 0.16 28): off, failing, an error; 8.8:1, L* 32 */
   --bad-wash: #fbeceb;        /* oklch(0.95 0.02 28) */
-  --warn: #9f6000;            /* oklch(0.55 0.13 68): open, a warning, 5:1 */
+  --warn: #a06306;            /* oklch(0.555 0.12 68): open, a warning; 4.9:1, L* 48 */
   --warn-wash: #fbf1e3;       /* oklch(0.96 0.025 75) */
   /* a chart's series are ink, never hue (invariant 13): its lines told apart by tone, dash and weight
      (components/charts/inks.ts), a stack's bands these greys of stepping lightness, from the paper's side */
@@ -69,15 +72,15 @@
     --fill: #22262a;          /* oklch(0.26 0.009 250) */
     --line: #2c3035;          /* oklch(0.305 0.010 250) */
     --line-strong: #3e4349;   /* oklch(0.38 0.012 250) */
-    --muted: #969ca3;         /* oklch(0.69 0.012 250) */
+    --muted: #afb5bc;         /* oklch(0.77 0.012 250): APCA Lc 61, 8.5:1 */
     --ancillary: #737980;     /* oklch(0.57 0.012 250) */
     --ink-2: #b9bec4;         /* oklch(0.80 0.010 250) */
     --ink: #dfe2e6;           /* oklch(0.91 0.006 250) */
     --accent: #74aaf2;        /* oklch(0.73 0.12 256) */
     --accent-wash: #1c2a3c;   /* oklch(0.27 0.04 256) */
-    --bad: #f17264;           /* oklch(0.70 0.16 28) */
+    --bad: #fd9a90;           /* oklch(0.785 0.12 26): APCA Lc 61, L* 74 */
     --bad-wash: #3a1f1d;      /* oklch(0.27 0.04 28) */
-    --warn: #ebae51;          /* oklch(0.79 0.13 75) */
+    --warn: #f9bf67;          /* oklch(0.84 0.125 76): L* 81, between --bad and --ink */
     --warn-wash: #352a16;     /* oklch(0.29 0.04 75) */
     --area-1: #32363a;        /* oklch(0.33 0.010 250) */
     --area-2: #464b50;        /* oklch(0.41 0.010 250) */
@@ -101,15 +104,15 @@
     --fill: #22262a;          /* oklch(0.26 0.009 250) */
     --line: #2c3035;          /* oklch(0.305 0.010 250) */
     --line-strong: #3e4349;   /* oklch(0.38 0.012 250) */
-    --muted: #969ca3;         /* oklch(0.69 0.012 250) */
+    --muted: #afb5bc;         /* oklch(0.77 0.012 250): APCA Lc 61, 8.5:1 */
     --ancillary: #737980;     /* oklch(0.57 0.012 250) */
     --ink-2: #b9bec4;         /* oklch(0.80 0.010 250) */
     --ink: #dfe2e6;           /* oklch(0.91 0.006 250) */
     --accent: #74aaf2;        /* oklch(0.73 0.12 256) */
     --accent-wash: #1c2a3c;   /* oklch(0.27 0.04 256) */
-    --bad: #f17264;           /* oklch(0.70 0.16 28) */
+    --bad: #fd9a90;           /* oklch(0.785 0.12 26): APCA Lc 61, L* 74 */
     --bad-wash: #3a1f1d;      /* oklch(0.27 0.04 28) */
-    --warn: #ebae51;          /* oklch(0.79 0.13 75) */
+    --warn: #f9bf67;          /* oklch(0.84 0.125 76): L* 81, between --bad and --ink */
     --warn-wash: #352a16;     /* oklch(0.29 0.04 75) */
     --area-1: #32363a;        /* oklch(0.33 0.010 250) */
     --area-2: #464b50;        /* oklch(0.41 0.010 250) */
