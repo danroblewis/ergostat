@@ -212,7 +212,7 @@ class Rows {
   private forms = new Map<string, Form[]>();
   /** work done: each row candidate the breaker scored (the deterministic budget counts these) */
   work = 0;
-  constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[]) {}
+  constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[], private k = K_BEST) {}
 
   pxOf(span: number): number {
     const W = BAND_MIN[this.band], g = GAPS[this.band];
@@ -297,7 +297,7 @@ class Rows {
     beams[0].push({ at: 0, prev: null, row: null, placed: [], y: 0, cost: 0, rows: 0, sig: "" });
     const order = (a: Node, b: Node) => a.cost - b.cost || a.rows - b.rows || (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0);
     for (let i = 0; i < N; i++) {
-      const beam = beams[i].sort(order).slice(0, K_BEST);
+      const beam = beams[i].sort(order).slice(0, this.k);
       beams[i] = beam;
       for (const s of beam) {
         const starts = runStart.has(i);
@@ -328,7 +328,7 @@ class Rows {
         }
       }
     }
-    const done = beams[N].sort(order).slice(0, K_BEST);
+    const done = beams[N].sort(order).slice(0, this.k);
     return done.map((d) => {
       const rowsOut: RowPlacement[] = [], placedOut: Placed[][] = [];
       for (let x: Node | null = d; x && x.row; x = x.prev) { rowsOut.unshift(x.row); placedOut.unshift(x.placed); }
@@ -357,7 +357,9 @@ interface Scored { desc: LayoutDescription; values: TermValues; said: Record<str
 /** A total order on candidates: the integer score, then the order's text, then its rows' (ARCHITECTURE §5.4). */
 const better = (a: Scored, b: Scored | null | undefined) => !b || a.score < b.score || (a.score === b.score && a.tie < b.tie);
 
-export function solve(page: Page, opts: SolveOptions = {}): Layout {
+export function solve(page0: Page, opts: SolveOptions = {}): Layout {
+  // (the panels in one canonical order, the YAML's then the id, so the search never depends on the order it is given)
+  const page: Page = { ...page0, panels: [...page0.panels].sort((a, b) => a.yaml - b.yaml || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
   const now = opts.now ?? (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
   const t0 = now();
   const budget = opts.budget ?? 400000;
@@ -836,4 +838,15 @@ export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Lay
     height: y + (yamlFolded.length ? g.group + 40 : 0), folded: yamlFolded, dropped: [], added: [] };
   const e = evaluate(desc, ctx, terms);
   return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, work: 0, ms: 0, winner: "anytime", exact: "too big", ended: "converged" } };
+}
+
+
+/** For tests: the row breaker alone over a fixed order and no filters, keeping `k` partial pages at each break (k
+ *  unbounded: every row break, an exhaustive search), the complete pages' row-wise costs, the best first. */
+export function breakRows(page: Page, order: string[], k: number): number[] {
+  const band = bandOf(page.width);
+  const byId = new Map(page.panels.map((p) => [p.id, p]));
+  const ctx: TermContext = { page, all: page.panels, byId, writable: new Set(), importance: new Map(page.panels.map((p) => [p.id, p.importance])),
+    totalImportance: page.panels.reduce((a, p) => a + p.importance, 0) || 1 };
+  return new Rows(page, band, byId, TERMS, k).lay(order.map((id) => [id]), [], ctx).map((x) => x.cost);
 }

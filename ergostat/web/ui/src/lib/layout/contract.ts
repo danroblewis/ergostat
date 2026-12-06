@@ -30,6 +30,8 @@ export interface AnswerFacts {
   text: number;
   /** stat tiles */
   tiles: number;
+  /** a diagram's parts (its nodes) */
+  nodes?: number;
   /** the vocabulary's description and shape (the four kinds it knows) */
   cfg?: PanelCfg;
   stats?: Stats;
@@ -87,6 +89,10 @@ const ink = (marks: number, px: number, h: number) => (marks * 10000) / Math.max
 const c = (salience: number, inkV: number, read: number, chunks: number): Contribution => ({ salience, ink: inkV, read, chunks });
 
 const PANEL_BOX = 288, PANEL_TALL = 432;
+
+/** A diagram's drawing width from its count of parts (nodes): an ESTIMATE, the same as critic.py's DIAGRAM_W, until
+ *  the diagrams describe themselves (ARCHITECTURE §2). Its parts laid out about square, about 110 px a column. */
+export const diagramWidth = (nodes: number) => (nodes > 0 ? 120 + 110 * Math.ceil(Math.sqrt(nodes)) : 0);
 
 /** What a vocabulary form leaves out, in demerits (one: about a fit step down): a PLACEHOLDER rule on the skeleton's
  *  hidden counts (columns and series by their share; rows scrolled by half their share; a count for a whole table; the
@@ -218,11 +224,21 @@ export const MODELS: Record<string, ComponentModel> = {
   },
   diagram: {
     kind: "diagram",
-    forms(px) {
+    forms(px, a) {
+      // (an ESTIMATE until the diagrams join the vocabulary: its drawing's width from its parts, diagramWidth; narrower
+      // than that it is clipped at its right edge, what it cuts counted as hidden by its share)
+      const nat = diagramWidth(a.nodes ?? 0);
+      const cut = nat > px ? Math.min(1, (nat - px) / nat) : 0;
       const roomy = px >= ROOMY;
-      return [{ fit: roomy ? "whole" : "narrow", height: roomy ? 430 : 330, minWidth: 300, natWidth: 900, hidden: roomy ? 0 : 1,
-        said: roomy ? "" : "drawn reduced: no names or values on its wires", gestures: [], contribution: c(0.1, 3, roomy ? 200 : 80, 3) }];
+      return [{ fit: cut > 0.05 ? "clipped" : roomy ? "whole" : "narrow", height: roomy ? 430 : 330, minWidth: 300, natWidth: nat, hidden: 2 * cut + (roomy ? 0 : 0.5),
+        said: cut > 0.05 ? `clipped: about ${Math.round(100 * cut)}% of its drawing's width (${nat} px estimated from its ${a.nodes} parts) outside its box` : roomy ? "" : "drawn reduced: no names or values on its wires",
+        gestures: [], contribution: c(0.1, 3, roomy ? 200 : 80, 3) }];
     },
+  },
+  // the page's query (a one-line box that grows with its lines: an ESTIMATE of one line and its margins)
+  "page-query": {
+    kind: "page-query",
+    forms: () => [{ fit: "whole", height: 44, minWidth: 0, hidden: 0, said: "", gestures: [], contribution: c(0, 0.5, 30, 1) }],
   },
   document: {
     kind: "document",

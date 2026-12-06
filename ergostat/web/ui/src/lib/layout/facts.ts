@@ -148,12 +148,13 @@ export function factsOf(def: Def, yaml: number, result: Result | undefined, grou
   const { importance, why } = importanceOf(def, kind, cols, rows.length, entity, group.folded);
   return {
     id: String(def.id), title: String(def.title || def.id), kind, group: group.id, repeated: group.repeated, folded: group.folded, yaml,
+    nodes: Array.isArray((result as { nodes?: unknown[] } | undefined)?.nodes) ? ((result as unknown as { nodes: unknown[] }).nodes.length) : 0,
     rows: rows.length, columns: cols.length, lanes, series, text: textLen, tiles: kind === "stat" ? Math.max(rows.length, series) : 0, silent,
     origin, view: typeof (def as { solverView?: unknown }).solverView === "string" ? String((def as { solverView?: unknown }).solverView) : viewOf(text, kind, entity),
     // (a panel of several queries is probed by its first alone: never judged empty from it)
     empty: !Array.isArray(def.query) && !silent && !!result && !result.error && !rows.length && !series && !(result as { nodes?: unknown[] }).nodes?.length && !(result as { events?: unknown[] }).events?.length && kind !== "document",
     // (the page's head: a document with crumbs, or the page's query bar, pinned first, full width, never folded)
-    head: (kind === "document" && !!draw.crumbs) || ["query-bar", "base-query", "qbar"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
+    head: (kind === "document" && !!draw.crumbs) || ["page-query"].includes(kind), splits, emits, accepts, importance, why, sig: text ? text.replace(/\s+/g, " ").trim() : `${kind}:${def.id}`,
     prefer: typeof def.size === "string" ? SPAN_OF[def.size] : undefined, laned: !!laneCol && lanes >= 2,
     ...(VOCAB_KINDS.has(kind) ? vocabOf(kind as Kind, def, result) : {}),
   };
@@ -216,5 +217,8 @@ function importanceOf(def: Def, kind: string, cols: string[], rows: number, enti
   else if (kind === "bars") x = [1.0, "bars"];
   else x = [0.8, kind];
   if (folded) x = [x[0] * 0.3, `${x[1]}, in a folded row`];
+  // (the items of ergostat's own projections after the world's: a slice's tickets before its modelling requests;
+  // a PLACEHOLDER rule of thumb, as the rest here)
+  if (/\bprojection ergostat\./.test(modelText(def.query) || "") && /\|\s*items\b/.test(modelText(def.query) || "")) x = [x[0] * 0.8, `${x[1]}, ergostat's own items`];
   return { importance: x[0], why: x[1] };
 }

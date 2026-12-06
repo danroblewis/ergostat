@@ -220,7 +220,8 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
                 distinct = {row[idx[lane]] for row in r.get("rows") or []}
         return cfg, {"lanes": max(1, len(distinct)), "lane_chars": max([len(str(x)) for x in distinct] or [8]),
                      "labels": 0}, bool(ok)
-    return cfg, {"rows": rows, "series": series}, bool(ok)
+    nodes = sum(len(r.get("nodes") or []) for r in ok[:1])
+    return cfg, {"rows": rows, "series": series, "nodes": nodes}, bool(ok)
 
 
 # ---- the page laid out
@@ -371,9 +372,23 @@ def _targets(placed: list) -> list:
     return out
 
 
+def diagram_width(nodes: int) -> float:
+    """A diagram's drawing width from its count of parts: an estimate (the page's lib/layout/contract.ts diagramWidth),
+    until the diagrams describe themselves in the vocabulary."""
+    return 120 + 110 * math.ceil(math.sqrt(nodes)) if nodes > 0 else 0
+
+
 def _hidden(placed: list, vw: float) -> list:
     out = []
     for p in placed:
+        if p["_kind"] == "diagram" and not p["_sk"]:
+            nat = diagram_width(p["_stats"].get("nodes") or 0)
+            if nat and p["_w"] < 0.95 * nat:
+                cut = (nat - p["_w"]) / nat
+                out.append(finding("hidden", [title(p)], f"At {vw:g} px {title(p)} is {round(p['_w'])} px wide and its drawing "
+                                   f"about {nat:.0f} px (estimated from its {p['_stats']['nodes']} parts): about {cut:.0%} of it "
+                                   "is clipped at the right edge.", "Give it the page's width, or fold its systems.",
+                                   weight=1, status="estimate"))
         sk, f = p["_sk"], p["_form"]
         if not sk:
             continue

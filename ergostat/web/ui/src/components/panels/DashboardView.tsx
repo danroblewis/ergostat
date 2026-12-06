@@ -377,15 +377,17 @@ function searchInWorker(page: Page, budget: number): Promise<{ layout: Layout; m
 /** This session's searched layouts, by page × band × the answers' buckets. */
 const SEARCHED = new Map<string, Layout>();
 
-export function SolvedDashboard({ panels, variables, every, refreshKey, tools, lead, base: baseEntry }: {
+export function SolvedDashboard({ panels, variables, every, refreshKey, tools, lead, base: base0 }: {
   panels: PanelDef[]; variables?: Variables | null; every?: number | null; refreshKey?: unknown; tools?: (def: PanelDef) => ReactNode;
   /** the dashboard's top row (its variables), drawn in the solved page's scope */
   lead?: ReactNode;
   /** the page's base query, a query entry (`{model, ...its words}`): what the page is (its candidates come from it) */
   base?: Record<string, unknown>;
 }) {
-  const baseQuery = typeof baseEntry?.model === "string" ? baseEntry.model : undefined;
   const { pathname } = useLocation();
+  // (\$slice: the page's address, as the page binds it for its own panels: EditableDashboard's `bound`)
+  const baseEntry = base0 && typeof base0.model === "string" && /\$slice\b/.test(base0.model) && base0.slice == null ? { ...base0, slice: pathname } : base0;
+  const baseQuery = typeof baseEntry?.model === "string" ? baseEntry.model : undefined;
   const bare = bareMode();
   const pageKey = pathname.replace(/\/[^/]+$/, "/*").replace(/^\/\*$/, "/");
   const base = useMemo(() => {
@@ -541,4 +543,4 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
 
 /** Panel kinds pinned first, full width, never folded or moved (the page's query bar, p-qbar: its kind's name is
  *  settled when it reaches main). */
-export const PINNED = new Set<string>(["query-bar", "base-query", "qbar"]);
+export const PINNED = new Set<string>(["page-query"]);
