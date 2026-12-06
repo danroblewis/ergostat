@@ -143,10 +143,16 @@ def test_a_dialog_that_does_not_resolve_opens_nothing_and_says_so_in_grey(browse
 
 
 def test_on_a_phone_the_dialog_takes_the_whole_width_under_the_header(browser, site):  # noqa: F811
-    pg = browser.new_page(viewport={"width": 390, "height": 844})
+    # (a phone's runs table keeps its key columns, 63a4bb805, so the did cell is a wider window's: opened there, the
+    # window then narrowed to a phone's)
+    pg = browser.new_page(viewport={"width": 1400, "height": 844})
     pg.goto(site + "/agents/drain#its-runs")
     did_cells(pg, "its-runs").first.click()
+    sheet_says(pg, "line 59")
+    pg.set_viewport_size({"width": 390, "height": 844})
     sheet = sheet_says(pg, "line 59")
+    pg.wait_for_function("() => document.querySelector('#dialog.dialog-full')?.getBoundingClientRect().width <= 391",
+                         timeout=WAIT)                         # (laid out again at a phone's width: the whole width)
     box = sheet.bounding_box()
     head = pg.locator("header.bar").bounding_box()
     assert box["x"] == 0 and box["width"] == pytest.approx(390, abs=1)
