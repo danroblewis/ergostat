@@ -136,6 +136,10 @@ def aws_loops(path: Path = AWS_LOOPS, speed: float = 1.0) -> dict:
         text = " ".join(str(sa.get(k) or "") for k in ("acts", "senses", "setpoint"))
         shows = sorted(set(re.findall(r"\b([a-z0-9]+\.[a-z0-9]+(?:\.[a-z0-9]+)?)\b", text)) - {"shop.example"})
         lag = x.get("lag")
+        # (a lag a path: {setpoint-change: [0, 15], pod-lost: [0, 60]}; a controller acts at once on one cause and
+        #  at its next pass on another, so one number fits neither: recoverable-3, sre-reply-1)
+        paths = {str(k): ([float(v[0]), float(v[1])] if isinstance(v, list) else [float(v), float(v)])
+                 for k, v in lag.items()} if isinstance(lag, dict) else None
         if isinstance(lag, dict):
             vals = [v for vs in lag.values() for v in (vs if isinstance(vs, list) else [vs])]
             lag = [min(vals), max(vals)]
@@ -145,7 +149,7 @@ def aws_loops(path: Path = AWS_LOOPS, speed: float = 1.0) -> dict:
         loops[n] = {"sensor": None, "setpoint": None, "acts_on": [], "sign": SIGNS.get(n),
                     "lag_s": (sum(lag_range) / 2 if lag_range else None),
                     "every_s": float(per) if isinstance(per, int | float) else None, "period": per,
-                    "lag_range": lag_range, "shows": shows, "what": x.get("what"),
+                    "lag_range": lag_range, "lag_paths": paths, "shows": shows, "what": x.get("what"),
                     # (the kinds of object its acts name, as words: ReplicaSet MODIFIED -> replicaset)
                     "acts_words": sorted({w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", str(sa.get("acts") or ""))})}
     return {"case": "aws", "time_scale": 1.0 / speed, "objects": {"kinds": {}}, "projections": {}, "stocks": {},

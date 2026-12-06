@@ -20,9 +20,11 @@ loops:
     law: proportional and immediate; creates replicas - live pods, or deletes the surplus (not ready first, then
       not running, then the newest)
     period: 60      # once a minute, 38 to 44 s into it, and again right after each HPA pass (10 to 20 s in)
-    lag: [0, 60]    # to the next pass; then the pod is Ready 8 to 37 s later (scheduled 0.2-1.5 s, pulled 2-12 s,
-                    # started 0.5-2.5 s, ready 5-20 s), or waits for a node (FailedScheduling) as long as the cluster
-                    # autoscaler takes
+    lag: {setpoint: [0, 15], disturbance: [0, 60]}
+                    # a lag a path: a setpoint change (the HPA's pass calls reconcile at once) is acted on in 0-2 s
+                    # (p90 15 s); a lost pod waits for the next pass, 0-60 s; then the pod is Ready 8 to 37 s later
+                    # (scheduled 0.2-1.5 s, pulled 2-12 s, started 0.5-2.5 s, ready 5-20 s), or waits for a node
+                    # (FailedScheduling) as long as the cluster autoscaler takes
     shows-as:
       senses: k8s.watch Pod ADDED/MODIFIED/DELETED; Deployment status.replicas, readyReplicas
       setpoint: k8s.watch Deployment spec.replicas

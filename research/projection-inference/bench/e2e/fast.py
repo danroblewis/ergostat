@@ -39,6 +39,7 @@ import importlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -65,25 +66,16 @@ MOST = 50_000               # modelling3's dynamics-events: the newest events th
 
 # ---- recording: each case's stream and truth, once
 
-def record(streams: Path = STREAMS, only=None) -> dict:
-    import subprocess
-    streams.mkdir(parents=True, exist_ok=True)
+def record(streams: Path = STREAMS, only=None, src: Path | None = None, again: bool = True) -> dict:
+    """Each spec's stream and truth (``only``: case specs, ``CASE[@SEED][+DECOY]``; default every case at seed 1),
+    made again unless ``again`` is false."""
     out = {}
-    for name, case in cs.CASES.items():
-        if only and name not in only:
-            continue
-        f = streams / f"{name}.jsonl"
-        t = time.perf_counter()
-        if case.kind == "dyn":
-            import dyngen
-            with open(f, "w") as fh:
-                subprocess.run([sys.executable, str(HERE / "dynstream.py"), case.dyn, "--recording", "--seed", "1",
-                                "--events", str(case.events), "--start", f"{dyngen.T0:.3f}"], stdout=fh, check=True)
-        else:
-            case.recording(f, FARM_MIN if case.kind == "farm" else AWS_MIN, 1, 0.0)
-        truth = case.truth(1.0, 1)
-        (streams / f"{name}.truth.json").write_text(json.dumps(dump_truth(truth), default=str))
-        out[name] = {"events": sum(1 for _ in open(f)), "s": round(time.perf_counter() - t, 2)}
+    for spec in (only or list(cs.CASES)):
+        if again:
+            for x in (streams / f"{spec}.jsonl", streams / f"{spec}.truth.json"):
+                x.unlink(missing_ok=True)
+        out[spec] = ensure(spec, streams, src) or {"events": sum(1 for _ in open(streams / f"{spec}.jsonl")),
+                                                     "s": 0.0}
     return out
 
 
@@ -115,10 +107,69 @@ def load_events(path: Path) -> list[dict]:
     return out
 
 
+# ---- a case spec: CASE[@SEED][+DECOY]
+
+def parse(spec: str) -> tuple[str, int, str | None]:
+    """``dyn-workqueue@2+sched`` -> (``dyn-workqueue``, 2, ``sched``): the case, the seed its stream is made with (1
+    when not said) and the decoy injected into it (``decoys.KINDS``; none when not said)."""
+    base, _, dec = spec.partition("+")
+    base, _, seed = base.partition("@")
+    return base, int(seed or 1), (dec or None)
+
+
+def spec_of(base: str, seed: int = 1, decoy: str | None = None) -> str:
+    return base + (f"@{seed}" if seed != 1 else "") + (f"+{decoy}" if decoy else "")
+
+
+def ensure(spec: str, streams: Path = STREAMS, src: Path | None = None) -> dict | None:
+    """The spec's stream and truth recorded into ``streams`` unless they are there (seed 1 with no decoy is the case's
+    own name, as ``record`` writes it); None when they were."""
+    import heldout as ho
+    f, t = streams / f"{spec}.jsonl", streams / f"{spec}.truth.json"
+    if f.exists() and t.exists():
+        return None
+    base, seed, decoy = parse(spec)
+    streams.mkdir(parents=True, exist_ok=True)
+    tm = time.perf_counter()
+    if ho.is_heldout(base):
+        if decoy:
+            raise SystemExit(f"{spec}: no decoys on a held-out case")
+        out = ho.record(spec, seed, f, src)
+        return {**out, "s": round(time.perf_counter() - tm, 2)}
+    if base not in cs.CASES:
+        raise SystemExit(f"{spec}: no such case ({', '.join(cs.CASES)}, {', '.join(ho.CASES)})")
+    case = cs.CASES[base]
+    if decoy:
+        import decoys as dc
+        if case.kind == "aws":
+            raise SystemExit(f"{spec}: decoys are injected into farm and the dyngen cases only")
+        plain = spec_of(base, seed)
+        ensure(plain, streams)
+        lines = [json.loads(x) for x in open(streams / f"{plain}.jsonl")]
+        with open(f, "w") as fh:
+            for r in dc.make(lines, case, decoy, seed):
+                fh.write(json.dumps(r, separators=(",", ":")) + "\n")
+        truth = dc.add_to_truth(load_truth(streams / f"{plain}.truth.json"), decoy)
+        t.write_text(json.dumps(dump_truth(truth), default=str))
+    else:
+        if case.kind == "dyn":
+            import dyngen
+            with open(f, "w") as fh:
+                subprocess.run([sys.executable, str(HERE / "dynstream.py"), case.dyn, "--recording", "--seed",
+                                str(seed), "--events", str(case.events), "--start", f"{dyngen.T0:.3f}"], stdout=fh,
+                               check=True)
+        else:
+            case.recording(f, FARM_MIN if case.kind == "farm" else AWS_MIN, seed, 0.0)
+        t.write_text(json.dumps(dump_truth(case.truth(1.0, seed)), default=str))
+    return {"events": sum(1 for _ in open(f)), "s": round(time.perf_counter() - tm, 2)}
+
+
 def case_inputs(case: str, streams: Path = STREAMS) -> tuple[list[dict], dict]:
     f, t = streams / f"{case}.jsonl", streams / f"{case}.truth.json"
     if not f.exists() or not t.exists():
-        raise SystemExit(f"{f} not recorded: run `fast.py record --streams {streams}` first")
+        if parse(case)[0].startswith(("held-ocel", "held-github")):
+            raise SystemExit(f"{f} not recorded: `fast.py record {case} --from PATH` first (heldout.py)")
+        ensure(case, streams)
     return load_events(f), load_truth(t)
 
 
@@ -147,8 +198,21 @@ def infer_projections(events: list[dict], chunk: int = 5000, fitness: float = 0.
                 m2.validate_all(p, fitness, most=1000, path=db)
         with st.opened(p, db) as c:
             cands = st.meta(c, "candidates", {})
-    return [{"name": x["name"], "yaml": x["yaml"]} for x in cands.values()
-            if x["state"] in ("validated", "written") and x.get("yaml")]
+    ok = {i: x for i, x in cands.items() if x["state"] in ("validated", "written") and x.get("yaml")}
+    if os.environ.get("FAST_RELATIONS", "1") != "0":
+        # (each one's links to the others validated with it, as relations: what modelling2 drafts once the other is
+        #  written, ``draft.related``; the fast replay writes them all at once)
+        from ergostat.numbers.projinfer import draft as dr
+        names = {x["name"] for x in ok.values()} | set(ok)
+        for x in ok.values():
+            ls = [{**l, "to": ok[l["to"]]["name"] if l["to"] in ok else l["to"]} for l in x.get("links") or []
+                  if l.get("to") in names]
+            if ls:
+                try:
+                    x["yaml"] = dr.related(x["yaml"], ls)
+                except Exception:                           # noqa: BLE001  (a relation that cannot be said: left out)
+                    pass
+    return [{"name": x["name"], "yaml": x["yaml"]} for x in ok.values()]
 
 
 def pname(kind: str) -> str:
@@ -248,8 +312,31 @@ def _says(d: dict) -> dict:
             "lag_s": float(lag.group(1)) if lag else None, "every_s": float(ev.group(1)) if ev else None}
 
 
+def claims_of(m: dict) -> list[dict]:
+    """The structure finder's loops before any is drafted (claim level): ``[{decides, sensor, sign, lag_s,
+    every_s}]``."""
+    return [{"decides": lp.get("decides"), "sensor": lp.get("sensor"), "sign": lp.get("sign"),
+             "lag_s": lp.get("lag_s"), "every_s": lp.get("period_s"), "name": lp.get("name")}
+            for lp in (m.get("loops") or {}).values() if isinstance(lp, dict)]
+
+
+def dump_model(m: dict, path: Path) -> None:
+    """The structure finder's model (before drafting) pickled for an offline re-judge (``rejudge.py``); what cannot
+    be pickled (a function) left out."""
+    import pickle
+    path.parent.mkdir(parents=True, exist_ok=True)
+    keep = {}
+    for k, v in m.items():
+        try:
+            pickle.dumps(v)
+            keep[k] = v
+        except Exception:                                  # noqa: BLE001  (a predictor, a context: not judged)
+            pass
+    path.write_bytes(pickle.dumps(keep))
+
+
 def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=(), passes: int = 3,
-                   seed: int = 0, log=None, most: int = MOST) -> dict:
+                   seed: int = 0, log=None, most: int = MOST, dump: Path | None = None) -> dict:
     import yaml
 
     from ergostat import model as mdl
@@ -268,7 +355,9 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
                        apart=set(), seed=seed)
     sr = m.get("search") or {}
     info = {"search_s": round(time.perf_counter() - t, 2), "saved": sr.get("saved"), "work": sr.get("work"),
-            "written": [], "refused": [], "waiting": [], "unexpressed": [], "says": {}}
+            "written": [], "refused": [], "waiting": [], "unexpressed": [], "says": {}, "claims": claims_of(m)}
+    if dump is not None:
+        dump_model(m, Path(dump))
     done: set = set()
     for _ in range(max(1, passes)):
         spec = mdl.load(mdir).spec
@@ -341,7 +430,7 @@ def _fn(spec: str):
 
 
 def run(case: str, projections: str = "infer", dynamics: str = "infer", work: float = WORK, passes: int = 3,
-        out: Path | None = None, streams: Path = STREAMS, seed: int = 0, log=None) -> dict:
+        out: Path | None = None, streams: Path = STREAMS, seed: int = 0, log=None, dump: Path | None = None) -> dict:
     """One case replayed through the stages, its model written to ``out`` (a temporary folder when None), graded.
     ``{"case", "model", "parts", "detail", "info", "seconds"}``."""
     import yaml
@@ -359,6 +448,10 @@ def run(case: str, projections: str = "infer", dynamics: str = "infer", work: fl
     if projections == "oracle":
         doc["projections"] = oracle_projections(events, truth)
         declared = sorted(doc["projections"])
+    elif projections.startswith("from:"):          # (another run's projections, as they were: one stage reused)
+        src = Path(projections[5:])
+        src = src / "ergostat.yaml" if src.is_dir() else src
+        doc["projections"] = (yaml.safe_load(src.read_text()) or {}).get("projections") or {}
     elif projections != "none":
         fn = infer_projections if projections == "infer" else _fn(projections)
         cands = fn(events)
@@ -386,18 +479,21 @@ def run(case: str, projections: str = "infer", dynamics: str = "infer", work: fl
     info: dict = {}
     t = time.perf_counter()
     if dynamics in ("infer", "oracle"):
-        info = infer_dynamics(events, out, work=work, declared=declared, passes=passes, seed=seed, log=log)
+        info = infer_dynamics(events, out, work=work, declared=declared, passes=passes, seed=seed, log=log,
+                              dump=(Path(dump) / f"{case}.pk") if dump else None)
     elif dynamics != "none":
         info = _fn(dynamics)(events, out, work, declared)
     timing["dynamics_s"] = round(time.perf_counter() - t, 2)
     (out / "says.json").write_text(json.dumps(info.get("says") or {}, indent=1))
     t = time.perf_counter()
     g = grade_model(case, out, events=events, truth=truth, says=info.get("says"))
+    cl = pg.claim_counts(info.get("claims") or [], truth, float(truth.get("time_scale") or 1.0)) \
+        if "claims" in info else None
     timing["grade_s"] = round(time.perf_counter() - t, 2)
     timing["total_s"] = round(time.perf_counter() - t_all, 2)
     res = {"case": case, "model": str(out), "stages": {"projections": projections, "dynamics": dynamics},
            "parts": g["parts"], "detail": g["detail"], "info": {k: v for k, v in info.items() if k != "says"},
-           "seconds": timing, "events": len(events)}
+           "claims": cl, "seconds": timing, "events": len(events)}
     (out / "grade.json").write_text(json.dumps(res, indent=1, default=str))
     return res
 
@@ -410,7 +506,7 @@ def grade_model(case: str, model, events=None, truth=None, says=None, streams: P
         events = ev if events is None else events
         if truth is None:
             tf = streams / f"{case}.truth.json"
-            truth = load_truth(tf) if tf.exists() else cs.CASES[case].truth(1.0, 1)
+            truth = load_truth(tf) if tf.exists() else cs.CASES[parse(case)[0]].truth(1.0, parse(case)[1])
     mf = Path(model)
     mf = mf / "ergostat.yaml" if mf.is_dir() else mf
     doc = yaml.safe_load(mf.read_text()) or {}
@@ -418,6 +514,32 @@ def grade_model(case: str, model, events=None, truth=None, says=None, streams: P
         says = json.loads((mf.parent / "says.json").read_text())
     world = [e for e in events if not str(e.get("type") or "").startswith("ergostat.") and e.get("source") != "ergostat"]
     return pg.grade(doc, world, truth, says=says)
+
+
+# ---- the table's extra columns: claim level, decoys, time
+
+EXTRA = (("dcy", "dcy"), ("cl", "cl"), ("clT", "clT"), ("clD", "clD"), ("clR", "clR"), ("clP", "clP"), ("s", "s"))
+EXTRA_LEGEND = ("dcy: drafted loops deciding a decoy; cl: the finder's loops before drafting (claims), clT/clD: of them "
+                "true / on a decoy, clR/clP: claim-level recall / precision; s: seconds (replay + grade). A case run "
+                "over several seeds: its mean and spread below its runs.")
+
+
+def row_of(r: dict) -> tuple[str, dict]:
+    ps = dict(r.get("parts") or {})
+    lp = ((r.get("detail") or {}).get("loops") or {})
+    ps["dcy"] = len(lp.get("decoy") or []) if lp.get("found") is not None or lp.get("decoy") else None
+    c = r.get("claims") or {}
+    ps.update({"cl": c.get("claims"), "clT": c.get("true"), "clD": c.get("decoy"), "clR": c.get("R"),
+               "clP": c.get("P"), "s": (r.get("seconds") or {}).get("total_s")})
+    return r["case"], ps
+
+
+def results_table(res: list[dict]) -> str:
+    rows = [row_of(r) for r in res if not r.get("error")]
+    keys = tuple(pg.PARTS) + tuple(k for _, k in EXTRA)
+    summ = pg.summarise([(parse(lab)[0] + (f"+{parse(lab)[2]}" if parse(lab)[2] else ""), ps) for lab, ps in rows],
+                        keys=keys)
+    return pg.table(rows + summ, extra=EXTRA)
 
 
 # ---- the CLI
@@ -432,23 +554,49 @@ def _one(args):
                 "parts": {}, "seconds": {}}
 
 
+def expand(names: list[str], seeds: list[int], decoys: list[str | None], heldout: bool) -> list[str]:
+    """The table's case specs: each case (default: the tuning cases, every case but the held-out ones; ``heldout``:
+    the held-out ones only) at each seed, with no decoy and each decoy (aws and held-out cases take none)."""
+    import heldout as ho
+    if not names:
+        names = list(ho.CASES[:3]) if heldout else [c for c in cs.CASES if c != "aws-two-spike"]
+    out = []
+    for n in names:
+        if "@" in n or "+" in n:
+            out.append(n)
+            continue
+        flat = ho.is_heldout(n) or cs.CASES[n].kind == "aws"
+        for sd in seeds:
+            for dc in decoys:
+                if dc and flat:
+                    continue
+                out.append(spec_of(n, sd, dc))
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record")
     r.add_argument("cases", nargs="*")
+    r.add_argument("--from", dest="src", type=Path, default=None, help="a held-out case's public record (heldout.py)")
     for p in (r, sub.add_parser("run"), sub.add_parser("grade"), sub.add_parser("table")):
         p.add_argument("--streams", type=Path, default=STREAMS)
     p_run, p_grade, p_tab = sub.choices["run"], sub.choices["grade"], sub.choices["table"]
     p_run.add_argument("case")
     p_tab.add_argument("cases", nargs="*")
+    for p in (r, p_tab):
+        p.add_argument("--seeds", default="1", help="the seeds each case's stream is made with: 1,2,3")
+        p.add_argument("--decoys", default="", help="decoy streams too: sched,ar,ff (decoys.py)")
+        p.add_argument("--heldout", action="store_true", help="the held-out cases (never tune on them: heldout.py)")
     for p in (p_run, p_tab):
         p.add_argument("--projections", default="infer")
         p.add_argument("--dynamics", default="infer")
         p.add_argument("--work", type=float, default=WORK)
         p.add_argument("--passes", type=int, default=3)
-        p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--seed", type=int, default=0, help="the search's seed (not the stream's: CASE@SEED)")
         p.add_argument("--out", type=Path, default=None)
+        p.add_argument("--dump", type=Path, default=None, help="each finder's model before drafting, for rejudge.py")
         p.add_argument("--json", action="store_true")
     p_tab.add_argument("--jobs", type=int, default=4)
     p_grade.add_argument("case")
@@ -457,8 +605,13 @@ def main(argv=None) -> int:
     p_grade.add_argument("--stream", type=Path, default=None)
     p_grade.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd in ("record", "table"):
+        seeds = [int(x) for x in str(a.seeds).split(",") if x.strip()]
+        decoys = [None] + [x.strip() for x in str(a.decoys).split(",") if x.strip()]
     if a.cmd == "record":
-        print(json.dumps(record(a.streams, a.cases or None), indent=1))
+        specs = expand(a.cases, seeds, decoys, a.heldout) if (a.cases or a.heldout or len(seeds) > 1
+                                                              or len(decoys) > 1) else None
+        print(json.dumps(record(a.streams, specs, a.src), indent=1))
         return 0
     if a.cmd == "grade":
         says = json.loads(a.says.read_text()) if a.says else None
@@ -470,30 +623,38 @@ def main(argv=None) -> int:
             print(pg.LEGEND)
         return 0
     kw = {"projections": a.projections, "dynamics": a.dynamics, "work": a.work, "passes": a.passes,
-          "streams": a.streams, "seed": a.seed}
+          "streams": a.streams, "seed": a.seed, "dump": a.dump}
     if a.cmd == "run":
         res = run(a.case, out=a.out, log=lambda *x: print(*x, file=sys.stderr), **kw)
         if a.json:
             print(json.dumps(res, indent=1, default=str))
         else:
-            print(pg.table([(a.case, {**res["parts"], "s": res["seconds"]["total_s"]})], extra=(("s", "s"),)))
+            print(results_table([res]))
             print(f"model: {res['model']}  (grade.json beside it has the detail)")
         return 0
-    names = a.cases or [c for c in cs.CASES]
+    names = expand(a.cases, seeds, decoys, a.heldout)
+    for c in names:                                         # (recorded once, here, before the runs share them)
+        if not parse(c)[0].startswith(("held-ocel", "held-github")):
+            ensure(c, a.streams)
     jobs = []
     for c in names:
         k = dict(kw)
         if a.out:
             k["out"] = a.out / c
         jobs.append((c, k))
+    t = time.perf_counter()
     with ProcessPoolExecutor(max_workers=max(1, a.jobs)) as ex:
         res = list(ex.map(_one, jobs))
     if a.json:
         print(json.dumps(res, indent=1, default=str))
         return 0
-    print(pg.table([(r["case"], {**r["parts"], "s": (r.get("seconds") or {}).get("total_s")}) for r in res],
-                   extra=(("s", "s"),)))
+    import heldout as ho
+    if any(ho.is_heldout(c) for c in names):
+        print("HELD OUT: read once, after a change is accepted on the tuning cases; never tune on these.")
+    print(results_table(res))
     print(pg.LEGEND)
+    print(EXTRA_LEGEND)
+    print(f"wall {time.perf_counter() - t:.0f} s for {len(names)} runs, {a.jobs} at once")
     for r in res:
         if r.get("error"):
             print(f"{r['case']}: {r['error']}")

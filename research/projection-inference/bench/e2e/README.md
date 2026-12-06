@@ -51,6 +51,45 @@ A replay goes as fast as the engine's own work lets it: the farm at about 9x, th
 simulated hours, 54 events, took ten minutes and drafted nothing: a dyn case needs days of its record, so live at 60x
 is the quicker way for those until replays get faster).
 
+## The instrument: per-part grades, the fast replay, decoys, seeds and held-out cases
+
+The scoreboard (`e2e.py table`) and the fast replay (`fast.py table`) grade a model **part by part** (`parts.py`,
+one number 0..1 each): `pj key sts end typ rel cln` (projections: kinds found, key, states, end states, field types,
+relations, no foreign events), `stP stR flP flR` (stocks and flows), `lp lpP` (loops found, and precision: drafted
+loops that are true ones), `lsen lval lsgn llag lsp` (a true loop's sensor, valves, sign, lag, setpoint; 0 when not
+found). A lag is right inside any of the true loop's paths' ranges (aws's ReplicaSet: `lag: {setpoint: [0, 15],
+disturbance: [0, 60]}` in `examples/aws-sim/loops.yaml`); `e2e.py table --legacy` gives the columns before them. A
+case run over several seeds or repeats gets its mean and spread under its runs: read a change against the spread.
+
+`fast.py` replays modelling offline over a recorded stream in seconds (farm 3 s, a dyngen case 2-20 s, aws about 12
+min), with either stage swappable or replaced by the truth (`--projections oracle`, `--dynamics oracle`). A case is
+named `CASE[@SEED][+DECOY]` and recorded on first use into `--streams` (or `FAST_STREAMS`):
+
+```sh
+export FAST_STREAMS=/some/folder/streams                    # recorded once, shared; never inside the repo
+uv run python fast.py table --seeds 1,2,3                   # every tuning case at three seeds, with means and spreads
+uv run python fast.py table --seeds 1,2,3 --decoys sched,ar,ff dyn-workqueue farm  # + decoy streams (decoys.py)
+uv run python fast.py table --heldout --seeds 1,2,3         # the held-out cases: read once, never tuned on
+uv run python fast.py table --dump DUMPS ...; uv run python rejudge.py DUMPS --judge mymod:judge   # re-judge offline
+uv run python fast.py run dyn-lagged@2 --projections oracle --out /tmp/x   # one case; the model and grade.json in /tmp/x
+uv run python fast.py grade dyn-workqueue path/to/model --json            # grade any model, an engine run's too
+```
+
+Beside the grades: `dcy` (drafted loops deciding a decoy), and **claim level** (`cl clT clD clR clP`): the structure
+finder's loops before any is drafted, true, on a decoy, recall, precision. Drafting hides most false loops (insight
+wave2-4: decoys 52 at claim level, 3 written), so a judge is measured at claim level too (`rejudge.py`).
+
+**Decoy streams** (`decoys.py`): an open-loop controller injected into farm or a dyngen case, deciding
+`ops/plan.decision` and opening batches: `sched` (a daily schedule: closure passes it, a timing null rejects it), `ar`
+(a random walk) and `ff` (feedforward on the case's disturbance: a null passes it, closure rejects it). Any loop
+deciding it is false.
+
+**Held-out cases** (`heldout.py`): `held-gen1..3` (the three systems of `heldout/gen.py`, written by an agent that
+never saw dyngen; opaque names; `@SEED` its seed), `held-ocel-cl`, `held-ocel-om` (the public OCEL 2.0 logs, graded
+on their E2O links: `fast.py record held-ocel-cl --from ContainerLogistics.json`) and `held-github` (a GH Archive
+slice, a pull request or issue (repo, number): `--from` the converted `events.jsonl`). **Never tune on them**: a change
+is designed and accepted on the tuning cases; the held-out table is read once, after.
+
 ## Reading the table
 
 One row a run; times are minutes of the record from the run's first world event (at `--speed 10` a record minute is

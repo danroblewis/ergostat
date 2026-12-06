@@ -255,9 +255,8 @@ def match_loops_by_behaviour(truth: dict, got: dict, ts: float) -> dict:
                     s += 3.0
                 if y.get("every_s") and x.get("every_s"):
                     s += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
-                if y.get("lag_range") and x.get("lag_s"):
-                    a, b = y["lag_range"]
-                    s += 1.0 if a * ts / 2 <= x["lag_s"] <= b * ts * 2 else 0.0
+                if pg.lag_ranges(y) and x.get("lag_s"):
+                    s += 1.0 if pg.lag_in_range(x["lag_s"], y, ts) else 0.0
                 pairs.append((s, n, l))
     m = dynscore._greedy(pairs)
     return {a: b for a, (b, _) in m.items()}
@@ -445,9 +444,7 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
         lmatch = match_loops_by_behaviour(truth, got, ts)
         sign_ok = [got["loops"][n].get("sign") == truth["loops"][l].get("sign") for n, l in lmatch.items()
                    if truth["loops"][l].get("sign") is not None]
-        lag_ok = [bool(got["loops"][n].get("lag_s")) and truth["loops"][l].get("lag_range") is not None and
-                  truth["loops"][l]["lag_range"][0] * ts / 2 <= got["loops"][n]["lag_s"]
-                  <= truth["loops"][l]["lag_range"][1] * ts * 2 for n, l in lmatch.items()]
+        lag_ok = [pg.lag_in_range(got["loops"][n].get("lag_s"), truth["loops"][l], ts) for n, l in lmatch.items()]
         summ = {"stocks_true": 0, "stocks_inferred": len(got["stocks"]), "stocks_found": 0, "stocks_P": None,
                 "stocks_R": None, "flows_true": 0, "flows_inferred": len(got["flows"]), "flows_found": 0,
                 "flows_P": None, "flows_R": None, "conserv": None, "loops_true": len(truth["loops"]),
@@ -470,7 +467,8 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
         sp_err = abs(g["setpoint"] - y["setpoint"]) if _num(g.get("setpoint")) is not None and \
             _num(y.get("setpoint")) is not None else None
         lag_ratio = round(g["lag_s"] / y["lag_s"], 3) if g.get("lag_s") and y.get("lag_s") else None
-        loop_detail[l] = {"block": n, "sign": g.get("sign"), "sign_true": y.get("sign"), "setpoint": g.get("setpoint"),
+        rs = pg.lag_ranges(truth["loops"][l], ts)       # (each path's range, record seconds; a point when one lag)
+        loop_detail[l] = {"lag_ranges": [list(r) for r in rs],"block": n, "sign": g.get("sign"), "sign_true": y.get("sign"), "setpoint": g.get("setpoint"),
                           "setpoint_true": y.get("setpoint"), "setpoint_err": sp_err, "lag_s": g.get("lag_s"),
                           "lag_true_s": y.get("lag_s"), "lag_ratio": lag_ratio, "rung": g.get("rung"),
                           "written_min": mins(acc.get(g.get("change")))}
@@ -579,8 +577,12 @@ def score_run(home: Path, model: Path, meta: dict, label: str | None = None, cas
         if tol is not None and d["setpoint_true"] is not None and (d["setpoint_err"] is None or d["setpoint_err"] > tol):
             blockers.append(f"loop {l}: setpoint {d['setpoint']}, the truth's {d['setpoint_true']} (within {tol:g})")
         lf = targets.get("lag_factor")
-        if lf and d["lag_true_s"] and (d["lag_ratio"] is None or abs(math.log(d["lag_ratio"])) > math.log(lf)):
-            blockers.append(f"loop {l}: lag {d['lag_s']} s, the truth's {d['lag_true_s']:g} s (within x{lf:g})")
+        # (the lag against each path's range widened by the factor, as lag_ok reads it: never against one midpoint,
+        #  which matched no path of aws's ReplicaSet; recoverable-3)
+        rs = d.get("lag_ranges") or ([[d["lag_true_s"], d["lag_true_s"]]] if d["lag_true_s"] else [])
+        if lf and rs and not (d["lag_s"] and any(a / lf <= d["lag_s"] <= b * lf for a, b in rs)):
+            said = ", ".join(f"{a:g}" if a == b else f"{a:g}-{b:g}" for a, b in rs)
+            blockers.append(f"loop {l}: lag {d['lag_s']} s, the truth's {said} s (within x{lf:g})")
     wm = targets.get("within_min")
     if wm is not None:
         for v, what in ((timeline["stocks_all"], "the stocks"), (timeline["loop_written"], "the loops")):
@@ -643,7 +645,8 @@ def _near_stock(truth, s, got, smatch, structures, mc=None, mins=None) -> str:
 
 # ---- the table
 
-PART_COLS = ("run", "case", "min", *(pg.SHORT[p] for p in pg.PARTS), "t loop wr", "made", "cpu s/sim h", "pass")
+PART_COLS = ("run", "case", "seed", "min", *(pg.SHORT[p] for p in pg.PARTS), "t loop wr", "made", "cpu s/sim h",
+             "pass")
 # (the scoreboard: one grade a part, parts.py, then when the loop was written, the changes made, the cost; the
 #  columns before 2026-12-06 are LEGACY_COLS, ``table(rows, legacy=True)``)
 LEGACY_COLS = ("run", "case", "min", "proj", "stocks R", "flows R", "loops R", "sign", "setp err", "lag x",
@@ -658,7 +661,8 @@ def part_cells(r: dict) -> list:
     if r.get("error"):
         return [r.get("label"), r.get("case")] + ["-"] * (len(PART_COLS) - 3) + ["error"]
     ps = r.get("parts") or {}
-    return [r["label"], r["case"], r["span_min"], *(ps.get(p) for p in pg.PARTS), r["timeline"]["loop_written"],
+    return [r["label"], r["case"], r.get("seed"), r["span_min"], *(ps.get(p) for p in pg.PARTS),
+            r["timeline"]["loop_written"],
             r["friction"]["made"], r["cost"].get("cpu_s_per_sim_h"), "PASS" if r["pass"] else "fail"]
 
 
@@ -694,6 +698,10 @@ def table(rows: list[dict], markdown: bool = False, legacy: bool = False) -> str
     them), then each failing run's blockers in words."""
     COLS = LEGACY_COLS if legacy else PART_COLS
     body = [[_fmt(c) for c in (cells(r) if legacy else part_cells(r))] for r in rows]
+    if not legacy:
+        # (a case run more than once, over seeds or repeats: its mean and spread a part, below its runs)
+        for lab, ps in pg.summarise([(r.get("case"), r.get("parts") or {}) for r in rows if not r.get("error")]):
+            body.append([_fmt(c) for c in [lab, "", "", "", *(ps.get(p) for p in pg.PARTS), "", "", "", ""]])
     out = []
     if markdown:
         out.append("| " + " | ".join(COLS) + " |")

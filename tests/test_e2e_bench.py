@@ -403,7 +403,7 @@ def test_the_row_has_a_grade_a_part(finished):
     assert (ps["loops.found"], ps["loops.sensor"], ps["loops.valves"], ps["loops.sign"], ps["loops.lag"],
             ps["loops.setpoint"]) == (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
     t = e2escore.table([r]).splitlines()
-    assert t[0].split()[:4] == ["run", "case", "min", "pj"] and "PASS" in t[1]
+    assert t[0].split()[:5] == ["run", "case", "seed", "min", "pj"] and "PASS" in t[1]
     assert e2escore.table([r], legacy=True).splitlines()[0].split()[:4] == ["run", "case", "min", "proj"]
 
 
@@ -450,3 +450,50 @@ def test_fast_replay_of_the_farm(tmp_path):
     o = fast.run("farm", projections="oracle", dynamics="oracle", out=tmp_path / "o", streams=tmp_path)
     assert o["parts"]["proj.states"] == 1.0 and o["parts"]["proj.ends"] == 1.0 and o["parts"]["proj.types"] == 1.0
     assert o["parts"]["stocks.R"] == 1.0 and o["parts"]["flows.R"] == 1.0
+
+
+# ---- the instrument: lag paths, precision, claims, decoys, seeds, held-out cases
+
+def test_a_lag_is_graded_against_each_path():
+    """aws's ReplicaSet acts at once on a setpoint change and at its next pass on a lost pod: a lag in either path's
+    range is right, and e2escore's blocker reads the same ranges (never one midpoint)."""
+    import parts
+    import truth as tr
+    rs = tr.aws_loops()["loops"]["replicaset"]
+    assert rs["lag_paths"] == {"setpoint": [0.0, 15.0], "disturbance": [0.0, 60.0]}
+    assert parts.lag_grade(1.0, rs) == 1.0 and parts.lag_grade(36.0, rs) == 1.0
+    assert parts.lag_grade(120.0, rs) == 0.0 and 0 < parts.lag_grade(90.0, rs) < 1
+    assert parts.lag_in_range(1.0, rs) and parts.lag_in_range(110.0, rs) and not parts.lag_in_range(130.0, rs)
+    assert parts.lag_grade(1350.0, {"lag_s": 1350.0}) == 1.0 and parts.lag_grade(2700.0, {"lag_s": 1350.0}) == 0.0
+
+
+def test_precision_decoys_and_claims_are_counted():
+    import parts
+    t = {"loops": {"staffing": {"decides": "queue/staffing.decision", "sign": 1}},
+         "decoys": {"injected-sched": {"family": "ops/plan.decision"}}}
+    lp = parts.grade_loops({"a": {"decides": "ops/plan.decision"}}, {**t, "series": False}, None)
+    assert lp["P"] == 0.0 and lp["decoy"] == ["a"]
+    c = parts.claim_counts([{"decides": "queue/staffing.decision"}, {"decides": "ops/plan.decision"},
+                            {"decides": "queue/item.started"}], t)
+    assert (c["true"], c["decoy"], c["other"], c["R"], c["P"]) == (1, 1, 1, 1.0, 0.333)
+    s = parts.summarise([("x", {"loops.found": 1.0}), ("x", {"loops.found": 0.5}), ("y", {"loops.found": 1.0})],
+                        keys=("loops.found",))
+    assert s == [("x mean(2)", {"loops.found": 0.75}), ("x spread", {"loops.found": 0.5})]
+
+
+def test_case_specs_record_seeds_decoys_and_heldout(tmp_path):
+    import fast
+    assert fast.parse("dyn-workqueue@2+sched") == ("dyn-workqueue", 2, "sched") and fast.parse("farm") == ("farm", 1, None)
+    assert fast.expand(["farm", "aws"], [1, 2], [None, "ff"], False) == ["farm", "farm+ff", "farm@2", "farm@2+ff",
+                                                                         "aws", "aws@2"]
+    fast.ensure("farm+sched", tmp_path)
+    ev, t = fast.case_inputs("farm+sched", tmp_path)
+    plain, _ = fast.case_inputs("farm", tmp_path)
+    assert {e["type"] for e in ev} - {e["type"] for e in plain} == {"plan.decision", "batch.opened", "batch.closed"}
+    assert t["decoys"]["injected-sched"]["family"] == "ops/plan.decision"
+    ev, t = fast.case_inputs("held-gen1", tmp_path)
+    assert len(ev) > 1000 and t["loops"] and t["projections"] and not t["series"]
+    assert all(x["decides"] and x["shows"] for x in t["loops"].values())
+    import parts
+    objs = parts.true_objects(t, ev)
+    assert sum(1 for o in objs if o) > 0.3 * len(ev)

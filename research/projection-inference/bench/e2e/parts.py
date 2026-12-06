@@ -25,8 +25,11 @@ right nor wrong, as ``dynscore`` has it).
 
 **Loops**: a drafted loop (an ``external`` block, or one the caller gives) matches a true one by its sensor and a
 valve (by behaviour for aws-sim, ``e2escore.match_loops_by_behaviour``). Per matched loop: ``sensor``, ``valves``
-(Jaccard), ``sign``, ``lag`` (1 - |log2(lag / true lag)|, floored at 0), ``setpoint`` (1 - |error| / |true|, floored).
-``found`` is the recall; each loop column the mean over the true loops (an unfound loop scores 0 on it).
+(Jaccard), ``sign``, ``lag`` (1 inside a path's range, else 1 - |log2(lag / its nearest end)|, floored at 0), ``setpoint`` (1 - |error| / |true|, floored).
+``found`` is the recall, ``P`` the precision (drafted loops matching a true one; ``decoy``: those deciding a decoy
+family); each loop column the mean over the true loops (an unfound loop scores 0 on it). A lag is graded against
+each of the true loop's paths (``lag_paths``: aws's ReplicaSet acts at once on a setpoint change and at its next pass
+on a lost pod), 1 inside any. ``claim_counts`` counts the structure finder's loops before drafting (claim level).
 
     grade(doc, events, truth, loops=None) -> {"parts": {...one number a part...}, "detail": {...}}
 """
@@ -44,7 +47,7 @@ SRC = re.compile(r"source\s*==\s*'([^']*)'")
 TYP = re.compile(r"type\s*==\s*'([^']*)'")
 SETS = re.compile(r"^\s*set\(\s*'([^']*)'\s*\)\s*$")
 PARTS = ("proj.found", "proj.key", "proj.states", "proj.ends", "proj.types", "proj.relations", "proj.clean",
-         "stocks.P", "stocks.R", "flows.P", "flows.R", "loops.found", "loops.sensor", "loops.valves", "loops.sign",
+         "stocks.P", "stocks.R", "flows.P", "flows.R", "loops.found", "loops.P", "loops.sensor", "loops.valves", "loops.sign",
          "loops.lag", "loops.setpoint")
 
 
@@ -194,7 +197,8 @@ def handlers(doc: dict) -> dict:
             if isinstance(sv, str):
                 m = SETS.match(sv)
                 st = m.group(1) if m else (sv if not sv.startswith("data.") else None)
-            paths = {k: v for k, v in h.items() if isinstance(v, str) and v.startswith("data.")}
+            paths = {k: re.sub(r"^str\((.*)\)$", r"\1", v) for k, v in h.items() if isinstance(v, str)
+                     and re.sub(r"^str\((.*)\)$", r"\1", v).startswith("data.")}
             for t in typs:
                 on.append(((srcs[0] if srcs else None), t, paths, st))
         out[name] = {"key": key, "on": on, "fields": p.get("fields") or {}, "finished": _list(p.get("finished")),
@@ -229,65 +233,67 @@ def grade_projections(doc: dict, events: list[dict], truth: dict, objs=None, kin
     for i, e in enumerate(events):
         by_fam[(e.get("source"), e.get("type"))].append(i)
     per, mapping = {}, {}
-    for name, h in hs.items():
-        kf = h["key"][0] if h["key"] else None
-        taken = []                                     # (event index, drafted key, drafted state)
-        for src, typ, paths, st in h["on"]:
-            path = paths.get(kf) if kf else None
-            for f, idx in by_fam.items():
-                if f[1] == typ and (src is None or f[0] == src):
-                    for i in idx:
-                        k = _path(events[i].get("data") or {}, path) if path else None
-                        taken.append((i, None if k is None else str(k), st))
-        votes = Counter()
-        for i, k, _ in taken:
-            for kind, key, _s in objs[i]:
-                if str(key) == k:
-                    votes[kind] += 1
-        if not votes:
-            per[name] = {"kind": None, "events": len(taken)}
-            continue
-        kind = votes.most_common(1)[0][0]
-        tk = kinds[kind]
-        right = sum(1 for i, k, _ in taken if any(kk == kind and str(key) == k for kk, key, _s in objs[i]))
-        in_fams = [(i, k) for i, k, _ in taken if (events[i].get("source"), events[i].get("type")) in tk["families"]]
-        key_ok = sum(1 for i, k in in_fams if any(kk == kind and str(key) == k for kk, key, _s in objs[i]))
-        smap: dict = defaultdict(Counter)
-        for i, k, st in taken:
-            for kk, key, s in objs[i]:
-                if kk == kind and str(key) == k and st is not None:
-                    smap[st][s] += 1
-        smap = {s: c.most_common(1)[0][0] for s, c in smap.items()}
-        mapping[name] = {"kind": kind, "states": smap}
-        dstates = {smap.get(st) for *_, st in h["on"] if st is not None} - {None}
-        dends = {smap.get(s) for s in h["finished"]} - {None}
-        rel_fields = {f: str(v) for f, v in (h["relations"] or {}).items()}
-        hfields = {}                                   # drafted field -> data paths
-        for src, typ, paths, st in h["on"]:
-            for f, p in paths.items():
-                hfields.setdefault(p[5:].split(".")[0], f)
-        types, rels = [], []
-        for f, t in tk["fields"].items():
-            dname = hfields.get(f, f)
-            if t.startswith("ref:"):
-                target = t[4:]
-                got = rel_fields.get(dname)
-                ok = got is not None and any(m.get("kind") == target for p, m in mapping.items() if p == got) \
-                    or (got is not None and got == target)
-                rels.append(1.0 if ok else 0.0)
-                types.append(1.0 if ok or _dtype(h["fields"].get(dname)) == "ref" else 0.0)
-            else:
-                types.append(1.0 if _dtype(h["fields"].get(dname)) == t else 0.0)
-        per[name] = {"kind": kind, "events": len(taken),
-                     "key": round(key_ok / len(in_fams), 3) if in_fams else 0.0,
-                     "states": round(_jac(dstates, tk["states"]), 3),
-                     "ends": round(_jac(dends, tk["ends"]), 3) if tk["ends"] else None,
-                     "types": _mean(types), "relations": _mean(rels),
-                     "clean": round(right / len(taken), 3) if taken else None,
-                     "drafted_states": sorted(dstates), "true_states": tk["states"], "drafted_ends": sorted(dends),
-                     "true_ends": tk["ends"],
-                     "foreign": sorted({f"{events[i]['source']}/{events[i]['type']}" for i, k, _ in taken
-                                        if not any(kk == kind and str(key) == k for kk, key, _s in objs[i])})}
+    for _pass in (0, 1):                               # (twice: a relation's target mapped before it is graded)
+      for name, h in hs.items():
+          kf = h["key"][0] if h["key"] else None
+          taken = []                                     # (event index, drafted key, drafted state)
+          for src, typ, paths, st in h["on"]:
+              path = paths.get(kf) if kf else None
+              for f, idx in by_fam.items():
+                  if f[1] == typ and (src is None or f[0] == src):
+                      for i in idx:
+                          k = _path(events[i].get("data") or {}, path) if path else None
+                          taken.append((i, None if k is None else str(k), st))
+          votes = Counter()
+          for i, k, _ in taken:
+              for kind, key, _s in objs[i]:
+                  if str(key) == k:
+                      votes[kind] += 1
+          if not votes:
+              per[name] = {"kind": None, "events": len(taken)}
+              continue
+          kind = votes.most_common(1)[0][0]
+          tk = kinds[kind]
+          right = sum(1 for i, k, _ in taken if any(kk == kind and str(key) == k for kk, key, _s in objs[i]))
+          in_fams = [(i, k) for i, k, _ in taken if (events[i].get("source"), events[i].get("type")) in tk["families"]]
+          key_ok = sum(1 for i, k in in_fams if any(kk == kind and str(key) == k for kk, key, _s in objs[i]))
+          smap: dict = defaultdict(Counter)
+          for i, k, st in taken:
+              for kk, key, s in objs[i]:
+                  if kk == kind and str(key) == k and st is not None:
+                      smap[st][s] += 1
+          smap = {s: c.most_common(1)[0][0] for s, c in smap.items()}
+          mapping[name] = {"kind": kind, "states": smap}
+          dstates = {smap.get(st) for *_, st in h["on"] if st is not None} - {None}
+          dends = {smap.get(s) for s in h["finished"]} - {None}
+          rel_fields = {f: str(v.get("projection") if isinstance(v, dict) else v)
+                        for f, v in (h["relations"] or {}).items()}
+          hfields = {}                                   # drafted field -> data paths
+          for src, typ, paths, st in h["on"]:
+              for f, p in paths.items():
+                  hfields.setdefault(p[5:].split(".")[0], f)
+          types, rels = [], []
+          for f, t in tk["fields"].items():
+              dname = hfields.get(f, f)
+              if t.startswith("ref:"):
+                  target = t[4:]
+                  got = rel_fields.get(dname)
+                  ok = got is not None and any(m.get("kind") == target for p, m in mapping.items() if p == got) \
+                      or (got is not None and got == target)
+                  rels.append(1.0 if ok else 0.0)
+                  types.append(1.0 if ok or _dtype(h["fields"].get(dname)) == "ref" else 0.0)
+              else:
+                  types.append(1.0 if _dtype(h["fields"].get(dname)) == t else 0.0)
+          per[name] = {"kind": kind, "events": len(taken),
+                       "key": round(key_ok / len(in_fams), 3) if in_fams else 0.0,
+                       "states": round(_jac(dstates, tk["states"]), 3),
+                       "ends": round(_jac(dends, tk["ends"]), 3) if tk["ends"] else None,
+                       "types": _mean(types), "relations": _mean(rels),
+                       "clean": round(right / len(taken), 3) if taken else None,
+                       "drafted_states": sorted(dstates), "true_states": tk["states"], "drafted_ends": sorted(dends),
+                       "true_ends": tk["ends"],
+                       "foreign": sorted({f"{events[i]['source']}/{events[i]['type']}" for i, k, _ in taken
+                                          if not any(kk == kind and str(key) == k for kk, key, _s in objs[i])})}
     best: dict = {}                                    # true kind -> its best projection (most events of its own)
     for name, x in per.items():
         if x.get("kind") and (x["kind"] not in best or x["events"] > per[best[x["kind"]]]["events"]):
@@ -393,6 +399,10 @@ def grade_dynamics(doc: dict, truth: dict, proj: dict) -> dict:
     sP, sR = prf(len({n for n, v in smatch.items() if v}), len(stocks) - len(to_sink), len(live))
     sR = round(len(found) / len(live), 3) if live else None
     fP, fR = prf(len(fmatch), len(flows), nf)
+    if not nf:                                         # (a truth that says no flow grades no flow's precision)
+        fP = None
+    if not live:
+        sP = None
     return {"stocks.P": sP, "stocks.R": sR, "flows.P": fP, "flows.R": fR,
             "stocks": {n: {"as": list(v) if isinstance(v, tuple) else v, "true": smatch[n]} for n, v in stocks.items()},
             "flows": {n: {"as": list(v), "true": fmatch.get(n)} for n, v in flows.items()},
@@ -429,11 +439,92 @@ def loops_of(doc: dict, says: dict | None = None) -> dict:
         extra = (says or {}).get(n) or {}
         dec = re.match(r"^(\S+), observed:", str(x.get("description") or ""))   # (modelling3's words on the block)
         out[n] = {"sensor": sensor, "setpoint": setpoint, "acts_on": acts,
-                  "sign": sign if sign is not None else extra.get("sign"),
+                  # (the controller's own sign, as modelling3 said it, before a flow's driven-by: that is the valve's
+                  #  response to the stock, not the controller's direction; insight wave2-1)
+                  "sign": extra.get("sign") if extra.get("sign") is not None else sign,
                   "lag_s": extra.get("lag_s") if extra.get("lag_s") is not None else
                   (float(lag.group(1)) if lag else None),
                   "every_s": extra.get("every_s"),
                   "decides": extra.get("decides") or (dec.group(1) if dec else None)}
+    return out
+
+
+def lag_ranges(y: dict, ts: float = 1.0) -> list[tuple[float, float]]:
+    """A true loop's lag as ranges, one a path (``lag_paths``: a setpoint change acted on at once, a disturbance at the
+    next pass ...; else ``lag_range``; else ``lag_s`` as a point), in record seconds."""
+    rs = [tuple(v) for v in (y.get("lag_paths") or {}).values() if isinstance(v, list | tuple) and len(v) == 2]
+    if not rs and y.get("lag_range"):
+        rs = [tuple(y["lag_range"])]
+    if not rs and y.get("lag_s"):
+        rs = [(y["lag_s"], y["lag_s"])]
+    return [(float(a) * ts, float(b) * ts) for a, b in rs]
+
+
+def lag_grade(lag, y: dict, ts: float = 1.0) -> float | None:
+    """1 when the drafted lag lies in any of the true loop's paths' ranges (``lag_ranges``), else
+    ``1 - |log2(lag / the nearest end)|`` floored at 0; None when either is not said."""
+    rs = lag_ranges(y, ts)
+    if not lag or lag <= 0 or not rs:
+        return None
+    best = 0.0
+    for a, b in rs:
+        if a <= lag <= b:
+            return 1.0
+        end = a if lag < a else b
+        if end > 0:
+            best = max(best, 1 - abs(math.log2(lag / end)))
+        elif lag < 1.0:                                # (a range starting at 0 and a lag under a second: in it)
+            return 1.0
+    return max(0.0, best)
+
+
+def lag_in_range(lag, y: dict, ts: float = 1.0, factor: float = 2.0) -> bool:
+    """The drafted lag within any path's range, widened by ``factor`` each way (e2escore's ``lag_ok`` and blocker)."""
+    return bool(lag) and any(a / factor <= lag <= b * factor for a, b in lag_ranges(y, ts))
+
+
+def decoy_families(truth: dict) -> set:
+    """The families of the truth's decoys (series that cause nothing, and controllers injected into a decoy stream
+    whose decisions reach no stock any true loop senses): a loop deciding one is false by construction."""
+    return {str(x.get("family")) for x in (truth.get("decoys") or {}).values() if isinstance(x, dict)
+            and x.get("family")}
+
+
+def _fam_in(dec: str, fams) -> bool:
+    return any(dec == f or (f.startswith("*/") and dec.endswith(f[1:])) for f in fams)
+
+
+def claim_counts(claims: list[dict], truth: dict, ts: float = 1.0) -> dict:
+    """Claim-level counts (insight wave2-4): the loops the structure finder holds before any is drafted (``claims``:
+    ``[{decides, sign, lag_s, every_s}]``, one a controller family), each read as true (its decisions are a true
+    loop's: by the truth's ``decides``, or by behaviour where the truth has none, as aws's), a decoy (it decides a
+    decoy family) or other (false). Drafting hides most false claims, so a precision gain is read here too."""
+    tl = truth.get("loops") or {}
+    dfam = decoy_families(truth)
+    out = {"claims": len(claims), "true": 0, "decoy": 0, "other": 0, "true_loops": len(tl), "found": [], "false": []}
+    by_dec = any(y.get("decides") for y in tl.values())
+    matched = set()
+    if not by_dec and tl:
+        lp = grade_loops({f"c{i}": {"decides": c.get("decides"), "sign": c.get("sign"), "lag_s": c.get("lag_s"),
+                                    "every_s": c.get("every_s")} for i, c in enumerate(claims)},
+                         {**truth, "series": False}, None, ts)
+        matched = {int(x["block"][1:]) for x in lp.get("per", {}).values()}
+        out["found"] = sorted(lp.get("per", {}))
+    for i, c in enumerate(claims):
+        dec = str(c.get("decides") or "")
+        if _fam_in(dec, dfam):
+            out["decoy"] += 1
+            out["false"].append(dec)
+        elif (by_dec and any(_fam_in(dec, [str(y.get("decides") or "")]) for y in tl.values())) or i in matched:
+            out["true"] += 1
+            if by_dec:
+                out["found"] += [l for l, y in tl.items() if _fam_in(dec, [str(y.get("decides") or "")])]
+        else:
+            out["other"] += 1
+            out["false"].append(dec)
+    out["found"] = sorted(set(out["found"]))
+    out["R"] = round(len(out["found"]) / len(tl), 3) if tl else None
+    out["P"] = round(out["true"] / len(claims), 3) if claims else None
     return out
 
 
@@ -468,9 +559,10 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
                     sc += 3.0
                 if y.get("every_s") and x.get("every_s"):
                     sc += 1.0 if abs(math.log(x["every_s"] / (y["every_s"] * ts))) <= math.log(2) else 0.0
-                if y.get("lag_range") and x.get("lag_s"):
-                    a, b = y["lag_range"]
-                    sc += 1.0 if a * ts / 2 <= x["lag_s"] <= b * ts * 2 else 0.0
+                if lag_ranges(y) and x.get("lag_s"):
+                    sc += 1.0 if lag_in_range(x["lag_s"], y, ts) else 0.0
+                if y.get("sign") is not None and x.get("sign") is not None:
+                    sc += 1.0 if x["sign"] == y["sign"] else 0.0      # (a direction agreeing: insight wave2-1)
                 pairs.append((sc, n, l, None, None))
     pairs.sort(key=lambda p: -p[0])
     match, used = {}, set()
@@ -483,12 +575,7 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
     for n, (l, sok, vj) in match.items():
         x, y = loops[n], tl[l]
         lag_t = (y.get("lag_s") or 0) * ts
-        if y.get("lag_range"):
-            a, b = (v * ts for v in y["lag_range"])
-            lag_sc = None if not x.get("lag_s") else (1.0 if a <= x["lag_s"] <= b else
-                                                    max(0.0, 1 - abs(math.log2(x["lag_s"] / (a if x["lag_s"] < a else b)))))
-        else:
-            lag_sc = None if not (x.get("lag_s") and lag_t) else max(0.0, 1 - abs(math.log2(x["lag_s"] / lag_t)))
+        lag_sc = lag_grade(x.get("lag_s"), y, ts)
         sp, spt = x.get("setpoint"), y.get("setpoint")
         sp_sc = None
         if isinstance(spt, int | float):
@@ -508,6 +595,10 @@ def grade_loops(loops: dict, truth: dict, dyn: dict | None, ts: float = 1.0) -> 
         out[c] = _mean(vals)
     out["per"] = per
     out["extra"] = sorted(n for n in loops if n not in match)
+    dfam = decoy_families(truth)
+    out["decoy"] = sorted(n for n in loops if n not in match and _fam_in(str(loops[n].get("decides") or ""), dfam))
+    # (precision: the drafted loops that are true ones; none drafted: nothing to grade)
+    out["P"] = round(sum(1 for n in loops if n in match) / len(loops), 3) if loops else None
     return out
 
 
@@ -532,7 +623,7 @@ def grade(doc: dict, events: list[dict], truth: dict, loops: dict | None = None,
     if dyn is not None:
         for c in ("stocks.P", "stocks.R", "flows.P", "flows.R"):
             parts[c] = dyn[c]
-    for c in ("found", "sensor", "valves", "sign", "lag", "setpoint"):
+    for c in ("found", "P", "sensor", "valves", "sign", "lag", "setpoint"):
         parts[f"loops.{c}"] = lp.get(c)
     if pj is not None:
         pj = {k: v for k, v in pj.items() if k != "kinds_full"}
@@ -543,8 +634,28 @@ def grade(doc: dict, events: list[dict], truth: dict, loops: dict | None = None,
 
 SHORT = {"proj.found": "pj", "proj.key": "key", "proj.states": "sts", "proj.ends": "end", "proj.types": "typ",
          "proj.relations": "rel", "proj.clean": "cln", "stocks.P": "stP", "stocks.R": "stR", "flows.P": "flP",
-         "flows.R": "flR", "loops.found": "lp", "loops.sensor": "lsen", "loops.valves": "lval", "loops.sign": "lsgn",
+         "flows.R": "flR", "loops.found": "lp", "loops.P": "lpP", "loops.sensor": "lsen", "loops.valves": "lval", "loops.sign": "lsgn",
          "loops.lag": "llag", "loops.setpoint": "lsp"}
+
+
+def summarise(rows: list[tuple[str, dict]], keys=PARTS) -> list[tuple[str, dict]]:
+    """Several runs of one case (seeds, repeats) as two rows: the mean of each part over the runs that grade it and
+    its spread (max - min), labelled ``CASE mean(n)`` and ``CASE spread``; a case run once gives none. A one-seed
+    difference is read against the spread before it is believed (simulate-2: a no-op passes 9 runs 6% of the time)."""
+    by: dict = defaultdict(list)
+    for lab, ps in rows:
+        by[lab].append(ps)
+    out = []
+    for lab, pss in by.items():
+        if len(pss) < 2:
+            continue
+        mean, spread = {}, {}
+        for k in keys:
+            vs = [p.get(k) for p in pss if isinstance(p.get(k), int | float) and not isinstance(p.get(k), bool)]
+            mean[k] = round(sum(vs) / len(vs), 3) if vs else None
+            spread[k] = round(max(vs) - min(vs), 3) if len(vs) > 1 else None
+        out += [(f"{lab} mean({len(pss)})", mean), (f"{lab} spread", spread)]
+    return out
 
 
 def table(rows: list[tuple[str, dict]], extra: tuple = ()) -> str:
@@ -564,4 +675,6 @@ def table(rows: list[tuple[str, dict]], extra: tuple = ()) -> str:
 
 LEGEND = ("pj: true kinds found; key, sts, end, typ, rel, cln: projections' key, states, end states, field types, "
           "relations, no foreign events; stP/stR, flP/flR: stocks' and flows' precision and recall; lp: loops found; "
-          "lsen, lval, lsgn, llag, lsp: a true loop's sensor, valves, sign, lag, setpoint (0 when not found)")
+          "lpP: drafted loops that are true ones (precision); "
+          "lsen, lval, lsgn, llag, lsp: a true loop's sensor, valves, sign, lag (1 inside any path's range), setpoint "
+          "(0 when not found)")
