@@ -91,6 +91,12 @@ export interface RowPlacement { ids: string[]; spans: number[]; y: number; heigh
 
 export interface Gap { column: number; row: number; group: number }
 
+/** A band's narrowest width: a layout chosen for a band holds at every width in it, so it is judged there. */
+export const BAND_MIN: Record<Band, number> = { wide: 1150, medium: 610, narrow: 320 };
+// (a group's gap at least twice the gaps inside it, so space alone tells a filter and its readers from the rest:
+// critic.py's gap ratio, ARCHITECTURE M3's ρ ≈ 2)
+export const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 48 }, medium: { column: 16, row: 12, group: 32 }, narrow: { column: 0, row: 12, group: 28 } };
+
 export interface LayoutDescription {
   band: Band;
   width: number;

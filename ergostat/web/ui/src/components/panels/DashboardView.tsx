@@ -5,6 +5,7 @@ import type { Panel, Result } from "../../lib/query";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { bandOf, critic, narrowed, remember, solve, splitPipes, type Written, type Band, type Layout, type Remembered } from "../../lib/layout/solve";
 import { fetchLayoutMemory, layoutSeen, type LayoutMemory } from "../../lib/layout/memory";
+import { scoringSetting } from "../../lib/layout/registry";
 import type { Page, PanelFacts } from "../../lib/layout/description";
 import { DashboardScope, RowScope, useScope, varsFor, type Variables } from "../../state/variables";
 import { usePanelResults } from "../charts/QueryPanel";
@@ -442,7 +443,7 @@ function worker(): Worker | null {
   catch { WORKER = null; }
   return WORKER;
 }
-function searchInWorker(page: Page, budget: number): Promise<{ layout: Layout; ms: number } | null> {
+function searchInWorker(page: Page, budget: number, scoring = scoringSetting()): Promise<{ layout: Layout; ms: number } | null> {
   const w = worker();
   if (!w) return Promise.resolve(null);
   const id = ++ASKED;
@@ -453,7 +454,7 @@ function searchInWorker(page: Page, budget: number): Promise<{ layout: Layout; m
       resolve(e.data.error ? null : { layout: e.data.layout, ms: e.data.ms });
     };
     w.addEventListener("message", on);
-    w.postMessage({ id, page, opts: { budget } });
+    w.postMessage({ id, page, opts: { budget, scoring } });
   });
 }
 
@@ -581,7 +582,9 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     const facts = [...P.filter((d) => !isRow(d)).map((d, i) => factsOf(d as never, i, A.get(String(d.id)), groupOf(d))),
       ...C.map((d, i) => factsOf(d as never, 1000 + i, A.get(String(d.id)), { id: null, repeated: false, folded: false }, "candidate"))];
     const fold = Math.min(window.innerHeight, 900) - 120;
-    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}`);
+    // (the scoring mode, registry.ts: "weighted" by default; "currency" for experiments, kept apart in the cache)
+    const scoring = scoringSetting();
+    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring === "currency" ? "|currency" : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
     const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION ? r : null);
@@ -596,11 +599,11 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
       given: P.filter((d) => !isRow(d)).map((d) => ({ def: d, group: groupOf(d), answer: A.get(String(d.id)) })),
       candidates: C.map((d) => ({ def: d, answer: A.get(String(d.id)) })) });
     const t0 = performance.now();
-    const layout = solve(page, { budget: 0 });
+    const layout = solve(page, { budget: 0, scoring });
     const quickMs = performance.now() - t0;
     const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
     const written = writtenOf(panels, window.innerWidth);
-    const hand = critic({ panels: facts, width: band.width, fold }, written);
+    const hand = critic({ panels: facts, width: band.width, fold }, written, undefined, scoring);
     const info: Record<string, unknown> = { band: band.band, width: band.width, layout, quickMs, known, cacheKey, facts, hand, written,
       probe: [...A].map(([k, r]) => [k, r.error || r.shape, (r.rows || []).length]),
       // (for the experiment: what it was given, so the solver can be run again outside the page)
@@ -612,7 +615,7 @@ export function SolvedDashboard({ panels, variables, every, refreshKey, tools, l
     // remembered for the next load, never drawn over the page being looked at
     if (!known) {
       const t1 = performance.now();
-      searchInWorker(page, WORKER_BUDGET).then((got) => {
+      searchInWorker(page, WORKER_BUDGET, scoring).then((got) => {
         if (!got) { seenBy.searched = "no worker"; return; }
         SEARCHED.set(cacheKey, got.layout);
         seenBy.searched = got.layout;

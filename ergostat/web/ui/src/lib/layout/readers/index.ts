@@ -1,0 +1,12 @@
+/* The reader models' terms (ARCHITECTURE §4.3, M1–M8): each module's file exports its Term objects, and this list is
+   what the registry (registry.ts) registers. A module adds its terms here, one import and one entry; it never imports
+   registry.ts for anything but types (`import type`), so no module depends on the order modules load in.
+   Every term listed here is `proposed` until its status file (../status/<id>.json) says otherwise: it is computed and
+   explained, and votes only when the owner has admitted it (invariant 14). */
+
+import type { Term } from "../registry";
+import { readingOrder } from "./m4-reading-order";
+
+export const READERS: Term[] = [
+  readingOrder,
+];

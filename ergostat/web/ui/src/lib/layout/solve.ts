@@ -12,8 +12,9 @@
    Deterministic while the evaluation budget, not the deadline, ends the search (ties: the YAML's order, then the id). */
 
 import { modelOf, type Fit, type Form, type Role } from "./contract";
-import { linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
+import { BAND_MIN, GAPS, linkKey, type Accept, type Band, type Gap, type LayoutDescription, type Link, type Page, type PanelFacts, type Placed, type Remembered, type RowPlacement } from "./description";
 import { evaluate, fixed, satisfies, TERMS, type ReaderTerm, type TermContext, type TermValues } from "./terms";
+import { evaluateCurrency, explain, rowTermsFor, type Evaluated, type ScoringMode } from "./registry";
 
 export type { Band, Fit, Link, Page, PanelFacts, Placed, Remembered, LayoutDescription };
 export { linkKey };
@@ -25,6 +26,9 @@ export interface Layout extends LayoutDescription {
   satisfied: boolean;
   search: { evaluated: number; work: number; ms: number; winner: "anytime" | "exact"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "budget" | "converged" | "quick" };
   log: string[];
+  /** every registered term on this layout (the placeholders, and the reader models' terms, proposed ones computed and
+   *  explained at weight zero), which voted, and the score tuple in this scoring mode: registry.ts `explain` */
+  reader?: Evaluated & { mode: ScoringMode };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -41,13 +45,9 @@ export function bandOf(width: number, had?: Band | null): Band {
   return raw;
 }
 
-/** A band's narrowest width: a layout chosen for a band holds at every width in it, so it is judged there. */
-const BAND_MIN: Record<Band, number> = { wide: 1150, medium: 610, narrow: 320 };
 const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
 const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
-// (a group's gap at least twice the gaps inside it, so space alone tells a filter and its readers from the rest:
-// critic.py's gap ratio, ARCHITECTURE M3's ρ ≈ 2)
-const GAPS: Record<Band, Gap> = { wide: { column: 24, row: 16, group: 48 }, medium: { column: 16, row: 12, group: 32 }, narrow: { column: 0, row: 12, group: 28 } };
+// (BAND_MIN and GAPS live in description.ts: the page geometry (geometry.ts) reads them too)
 
 /** A filter's group as a section of its own: its writer and its readers, one after another at the page's top level,
  *  drawn under a heading of the writer's name, with the group's gap around it. */
@@ -413,6 +413,11 @@ export interface SolveOptions {
   /** a page of at most this many panels is also searched exhaustively, raced against the anytime search */
   exactUpTo?: number;
   terms?: ReaderTerm[];
+  /** how candidates are scored (registry.ts): "weighted", today's Σ weight × value of the placeholders (the default),
+   *  or "currency", the score tuple (H, S, J) of the admitted terms, for experiments and the judging page */
+  scoring?: ScoringMode;
+  /** compute every registered term on the chosen layout (`reader`): on by default; off for the search's own tests */
+  explain?: boolean;
   trace?: boolean;
   now?: () => number;
 }
@@ -428,7 +433,8 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   const now = opts.now ?? (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
   const t0 = now();
   const budget = opts.budget ?? 400000;
-  const terms = opts.terms ?? TERMS;
+  const scoring: ScoringMode = opts.scoring ?? "weighted";
+  const terms = opts.terms ?? (scoring === "currency" ? rowTermsFor("currency") : TERMS);
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
   const heads0 = new Set(page.panels.filter((p) => p.head).map((p) => p.id));
@@ -513,9 +519,16 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
       const folded = [...yamlFolded, ...presence.folded];
       const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order, rows: part.rows, placed, links, gap: GAPS[band],
         height: part.y + (folded.length ? GAPS[band].group + 40 : 0), folded, dropped: [...new Set([...presence.dropped, ...gone])].filter((id) => byId.get(id)?.origin !== "candidate"), added: [...presence.added] };
-      const e = evaluate(desc, ctx, terms);
       const tie = `${order.join(",")}|${part.rows.map((r) => r.spans.join(".") + ":" + r.height).join("/")}`;
-      const sc: Scored = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: satisfies(e.values, terms), tie };
+      let sc: Scored;
+      if (scoring === "currency" && !opts.terms) {
+        // (the score tuple, encoded as one integer in its lexicographic order: registry.ts `encode`)
+        const e = evaluateCurrency(desc, ctx);
+        sc = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: e.tuple.H === 0 && e.tuple.S === 0 && satisfies(e.values, TERMS), tie };
+      } else {
+        const e = evaluate(desc, ctx, terms);
+        sc = { desc, values: e.values, said: e.said, total: e.total, score: e.score, satisfied: satisfies(e.values, terms), tie };
+      }
       if (better(sc, got)) got = sc;
     }
     seen.set(key, got);
@@ -834,6 +847,14 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     search: { evaluated, work: rows.work, ms: now() - t0, winner: b.by, exact: !exactOn ? "too big" : xDone ? "finished" : "cut", ended },
   };
   reasons(page, layout);
+  if (opts.explain !== false && !opts.terms) {
+    // (every registered term on the chosen layout, once: proposed ones computed and explained, never voting)
+    try {
+      const shownNow: Page = { ...page, panels: page.panels.filter((p) => layout.placed[p.id]) };
+      const ctx: TermContext = { page: shownNow, all: page.panels, byId, writable, importance: importanceIn(page, layout.links), totalImportance };
+      layout.reader = explain(layout, ctx, scoring);
+    } catch (err) { log.push(`the reader terms could not be explained: ${String(err)}`); }
+  }
   return layout;
 }
 
@@ -926,7 +947,7 @@ export interface Written { order: string[]; span: Record<string, number>; strip:
 
 const DIM_OF_NAME: Record<string, string> = Object.fromEntries(Object.entries(NAME_OF).map(([d, n]) => [n.split(",")[0], d]));
 
-export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Layout {
+export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS, scoring: ScoringMode = "weighted"): Layout {
   const band = bandOf(page.width);
   const byId = new Map(page.panels.map((p) => [p.id, p]));
   const writable = new Set(optionsOf(page).keys());
@@ -978,7 +999,9 @@ export function critic(page: Page, w: Written, terms: ReaderTerm[] = TERMS): Lay
   const desc: LayoutDescription = { band, width: page.width, fold: page.fold, order: w.order.filter((id) => placed[id]), rows: rowsOut, placed, links: links.filter((l) => placed[l.writer]).map((l) => ({ ...l, readers: l.readers.filter((r) => placed[r]) })).filter((l) => l.readers.length), gap: g,
     height: y + (yamlFolded.length ? g.group + 40 : 0), folded: yamlFolded, dropped: [], added: [] };
   const e = evaluate(desc, ctx, terms);
-  return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, work: 0, ms: 0, winner: "anytime", exact: "too big", ended: "converged" } };
+  let reader: Layout["reader"];
+  try { reader = explain(desc, ctx, scoring); } catch { reader = undefined; }
+  return { ...desc, terms: e.values, said: e.said, total: e.total, satisfied: satisfies(e.values, terms), log: [], search: { evaluated: 1, work: 0, ms: 0, winner: "anytime", exact: "too big", ended: "converged" }, ...(reader ? { reader } : {}) };
 }
 
 

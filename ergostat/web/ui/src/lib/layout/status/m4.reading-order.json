@@ -1,0 +1,28 @@
+{
+  "id": "m4.reading-order",
+  "status": "proposed",
+  "module": "M4",
+  "currency": "hard",
+  "level": "page",
+  "placeholder": false,
+  "says": "The order the boxes are read in (XY-cut) is the layout's own order, and every filter is read before what it narrows.",
+  "proposal": "docs/solver/proposals/m4.reading-order.md",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "Ha, Haralick & Phillips 1995",
+      "reading.md §7.4",
+      "ARCHITECTURE §4.3 M4 R2"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "by": "scaffold",
+      "on": "2026-12-06",
+      "why": "the scaffold's worked example term"
+    }
+  ]
+}

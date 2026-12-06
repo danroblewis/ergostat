@@ -1,0 +1,26 @@
+{
+  "id": "omitted",
+  "status": "admitted",
+  "module": "M8",
+  "currency": "E",
+  "level": "page",
+  "placeholder": true,
+  "says": "a PLACEHOLDER rule of thumb (lib/layout/terms.ts), voting at its weight until a reader-model term that replaces it is admitted",
+  "proposal": "",
+  "provenance": {
+    "kind": "declared",
+    "sources": [
+      "lib/layout/terms.ts"
+    ]
+  },
+  "gate": null,
+  "history": [
+    {
+      "from": null,
+      "to": "admitted",
+      "by": "scaffold",
+      "on": "2026-12-06",
+      "why": "one of the fifteen placeholders the solver ran on before the registry: kept voting so no page moves"
+    }
+  ]
+}
