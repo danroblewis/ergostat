@@ -251,8 +251,11 @@ def notes_site(tmp_path_factory):
                                             "span": None}],
                                     thought: [{"item": "ticket/1", "method": "words", "confidence": 0.5, "message": -1,
                                                "thinking": 0, "span": [4, 10]}]}
+    import ergostat
     was = sys.modules.get("ergostat.chatlink")
-    sys.modules["ergostat.chatlink"] = linker
+    had = ergostat.__dict__.get("chatlink")             # (`from . import chatlink` reads the package's name first:
+    sys.modules["ergostat.chatlink"] = linker           #  the real linker, once imported by an earlier test here)
+    ergostat.chatlink = linker
     server, url = web.serve(p, 0)
     try:
         yield url
@@ -263,6 +266,10 @@ def notes_site(tmp_path_factory):
             sys.modules.pop("ergostat.chatlink", None)
         else:
             sys.modules["ergostat.chatlink"] = was
+        if had is None:
+            ergostat.__dict__.pop("chatlink", None)
+        else:
+            ergostat.chatlink = had
 
 
 def test_the_margin_says_how_each_note_was_linked_and_marks_the_inferred(browser, notes_site):
