@@ -77,6 +77,9 @@ commit.
     changed rule is a written proposal, reviewed by someone else and decided by the owner; until
     then it ships off by default, marked proposed. Facts (inputs) are added freely; rules are not.
     The solver does the work, not us.
+    **It is a real constraint solver**: the page's panel specifications are variables it solves for under
+    constraints, with an off-the-shelf solver, never hand-written search over summed scores; "why not" is
+    answered by what made the alternative unsatisfiable.
 
 ## Words
 

@@ -54,6 +54,16 @@ result and into providing the right kind of data to a constraint solver to get a
   uses algorithms to find suitable answers." The accepted rules are listed in `docs/SOLVER-RULES.md`; a new or changed
   one is a proposal (`docs/solver/proposals/`), reviewed by someone else, decided by the owner, and ships off by
   default until then. Facts are added freely; rules are not.
+- **A real constraint solver, not summed demerits** (2026-12-06, the owner, reading "Why this layout"): the page solver
+  as built (a hand-written search scoring layouts by weighted demerits summed) "is a naive approach that avoids
+  constraint solving and optimization... it evades the combinatorics that constraint solvers are designed for. We want
+  the combinatorics." The risk of building our own: "a lot of code that effectively represents a handful of deductive
+  paths that a solver might follow without the flexibility of an actual solver", which breaks this invariant; that code
+  is to be removed and replaced by a real solver. How: "leave several variables empty and solve for them... The missing
+  variables can contain the specifications for our panels." Explaining: "It should be difficult to explain why
+  something was chosen with a constraint solver, it should be very easy to explain why something WASN'T chosen... it
+  would be because the constraint system was unsatisfiable given the values." A solve may take 100 ms to 1 s; the
+  tens-of-milliseconds target was never his.
 - **Every page is solved** (2026-12-06, the owner): "i think we should just always use the solver, we dont need a
   config anymore, not just dashboards or whatever." Every page that shows panels is laid out by the page solver: no
   hand/solve switch (the `ergostat.layout` variable is gone), no `layout: solve` page key (read as nothing and said
