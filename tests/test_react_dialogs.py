@@ -142,6 +142,26 @@ def test_a_dialog_that_does_not_resolve_opens_nothing_and_says_so_in_grey(browse
         pg.close()
 
 
+def test_a_dialog_s_address_opened_on_a_phone_sits_under_the_header_once_the_header_has_grown(browser, site):  # noqa: F811
+    """A page opened at a dialog's address on a phone draws its dialog before its header has its nav and names: the
+    dialog follows the header as it grows, its top at the header's bottom, never over it (it once kept the first
+    height, about 60 px too high)."""
+    wide = opened(browser, site + "/agents/drain#its-runs")   # (the did cell is a wide window's: its address taken there)
+    did_cells(wide, "its-runs").first.click()
+    sheet_says(wide, "line 59")
+    there = wide.url
+    wide.close()
+    pg = browser.new_page(viewport={"width": 390, "height": 844})
+    pg.goto(there)
+    sheet = sheet_says(pg, "line 59")
+    pg.wait_for_function("""() => { const d = document.querySelector('#dialog.dialog-full'), h = document.querySelector('header.bar');
+        return d && h && Math.abs(d.getBoundingClientRect().top - h.getBoundingClientRect().bottom) <= 2; }""", timeout=WAIT)
+    box, head = sheet.bounding_box(), pg.locator("header.bar").bounding_box()
+    assert box["x"] == 0 and box["width"] == pytest.approx(390, abs=1)
+    assert box["y"] == pytest.approx(head["y"] + head["height"], abs=2)
+    pg.close()
+
+
 def test_on_a_phone_the_dialog_takes_the_whole_width_under_the_header(browser, site):  # noqa: F811
     # (a phone's runs table keeps its key columns, 63a4bb805, so the did cell is a wider window's: opened there, the
     # window then narrowed to a phone's)

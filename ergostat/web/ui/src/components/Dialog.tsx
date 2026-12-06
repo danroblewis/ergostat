@@ -147,10 +147,15 @@ function Sheet({ value, vw, close }: { value: string | null; vw: number; close: 
   const want = WIDTHS[size] ?? Math.round(vw / 2);
   const full = vw < NARROW || vw - want < KEEP;
   const [top, setTop] = useState(0);
-  useLayoutEffect(() => {                        // (the whole width: under the header, whatever its height)
-    if (!full || !value) return;
-    const h = document.querySelector("header.bar");
-    setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0);
+  useLayoutEffect(() => {                        // (the whole width: under the header, whatever its height, followed as
+    if (!full || !value) return;                 // it grows: a page opened at a dialog's address draws it before its
+    const h = document.querySelector("header.bar");   // header has its nav and names)
+    const at = () => setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0);
+    at();
+    if (!h || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(at);
+    seen.observe(h);
+    return () => seen.disconnect();
   }, [full, value, vw]);
   // (a conversation: centred over the page, modal; Tab kept inside it)
   const keep = (e: KeyboardEvent) => {
