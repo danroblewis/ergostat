@@ -1,6 +1,6 @@
 {
   "id": "m3.find-off",
-  "status": "component-validated",
+  "status": "proposed",
   "module": "M3",
   "currency": "F",
   "level": "page",
@@ -56,6 +56,17 @@
       "by": "gate",
       "on": "2026-12-06",
       "why": "held-out gain 24.07 > 2 SE (3.84)"
+    },
+    {
+      "from": "component-validated",
+      "to": "proposed",
+      "by": "owner review",
+      "on": "2026-12-06",
+      "why": "validated only on one-display search data (Wolfe, Palmer & Horowitz 2010): a panel below the first screen is counted by a declared rule (every first-screen panel passed, then the search), not by data; on a page taller than a screen the term is not validated (the owner, 2026-12-06)"
     }
-  ]
+  ],
+  "scope": {
+    "screens": "one",
+    "says": "Validated within one screen only (the gate's stimuli were each seen whole on one screen). On a page taller than its first screen the term is proposed: what lies below the fold is seen only after the reader chooses to scroll, modelled by readers/viewport.ts (GazeMining, proposed, its check not passed)."
+  }
 }

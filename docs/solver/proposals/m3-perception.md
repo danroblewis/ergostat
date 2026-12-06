@@ -1,6 +1,9 @@
 # Proposal: M3 perception (m3.misread, m3.find-off, m3.grouping)
 
-Status: **m3.misread component-validated, m3.find-off component-validated, m3.grouping proposed**. None votes: each
+Status: **m3.misread component-validated, m3.find-off proposed, m3.grouping proposed**. m3.find-off passed its gate on
+single-display search data (Wolfe, Palmer & Horowitz 2010), but a panel below the first screen is counted by a declared
+rule, not by data. It was moved back to proposed on 2026-12-06 for pages taller than a screen (its status file says
+`scope: {screens: "one"}`). None votes: each
 is computed and explained on every solved page (the layout's `reader`), weight zero, until the owner admits it.
 Status files: `ergostat/web/ui/src/lib/layout/status/m3.*.json`. Code: `lib/layout/perception.ts` (the models),
 `lib/layout/readers/m3-perception.ts` (the terms), `ergostat/layout/perception.py` (the stdlib mirror, held equal by

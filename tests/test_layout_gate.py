@@ -55,6 +55,24 @@ def test_a_passing_gate_validates_and_never_admits(status_dir):
     assert "| UEyes |" in g.card(r)
 
 
+def test_a_term_whose_data_cover_one_screen_stays_proposed_however_well_it_passes(status_dir):
+    """The owner, 2026-12-06: a gate on single screenshots says nothing of a page taller than a screen."""
+    g = _gate()
+    r = g.score(model=[0.6 + 0.01 * (i % 3) for i in range(30)], baseline=[0.3] * 30)
+    rec = gate.new_record("m9.example", "M2", "F", "page")
+    rec["scope"] = {"screens": "one", "says": "single screenshots"}
+    gate.save(rec)
+    rec = g.record(r, fitted="test", now="2026-12-06")
+    assert r.passed and rec["gate"]["passed"] and rec["status"] == "proposed"
+
+
+def test_the_eye_terms_validated_on_one_screen_are_proposed():
+    for term in ("m1.glance", "m1.prior", "m2.ttff", "m2.reach", "m3.find-off"):
+        rec = gate.load(term)
+        assert rec["status"] == "proposed" and rec["scope"]["screens"] == "one", term
+        assert rec["history"][-1]["to"] == "proposed"
+
+
 def test_a_failing_gate_stays_proposed_and_a_bad_transfer_fails_it(status_dir):
     g = _gate()
     r = g.score(model=[0.3] * 30, baseline=[0.3] * 30)

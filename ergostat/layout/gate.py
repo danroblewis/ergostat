@@ -20,7 +20,8 @@ density ... M8 coverage) to say how its term was tested and to write the numbers
 
 What ``record`` may do: write the gate's numbers, and move a ``proposed`` term to ``component-validated`` when its
 held-out score beats the baseline by more than two bootstrap standard errors of the paired difference (and every
-transfer it was given does not fall below its baseline). It never admits a term: ``admitted`` is the owner's decision
+transfer it was given does not fall below its baseline), unless its file's ``scope`` says its data cover one screen
+only (``{"screens": "one"}``: such a term stays proposed for pages taller than a screen). It never admits a term: ``admitted`` is the owner's decision
 (``set_status(..., by="owner")``). A term fitted on data that may not ship (research only) is marked
 ``shippable: false`` and its parameters stay out of the repository until the owner decides (ARCHITECTURE §9).
 
@@ -225,7 +226,12 @@ class Gate:
                                          "transfer": {k: {"value": v["model"], "baseline": v["baseline"],
                                                           "ceiling": v["ceiling"]} for k, v in r.transfer.items()}}}
         rec["gate"] = {**asdict(r), "passed": passed, "unit": self.dataset.unit, "at": now or _today()}
-        if passed and rec["status"] == "proposed":
+        # (a term whose gate data cover one screen only, `scope.screens: "one"`, stays proposed however well it passes:
+        # its numbers say nothing of a page taller than a screen; the owner, 2026-12-06. A gate on multi-screen data
+        # lifts it by writing its own scope.)
+        if passed and rec["status"] == "proposed" and (rec.get("scope") or {}).get("screens") == "one":
+            pass
+        elif passed and rec["status"] == "proposed":
             _move(rec, "component-validated", "gate", f"held-out gain {r.gain:.4g} > {self.margin_se:g} SE ({r.gain_se:.3g})", now)
         elif not passed and rec["status"] == "component-validated":
             _move(rec, "proposed", "gate", "the gate no longer passes", now)

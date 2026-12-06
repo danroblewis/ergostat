@@ -1,6 +1,6 @@
 {
   "id": "m2.reach",
-  "status": "component-validated",
+  "status": "proposed",
   "module": "M2",
   "currency": "E",
   "level": "page",
@@ -71,6 +71,17 @@
       "by": "gate",
       "on": "2026-12-06",
       "why": "held-out gain 0.04745 > 2 SE (0.00341)"
+    },
+    {
+      "from": "component-validated",
+      "to": "proposed",
+      "by": "owner review",
+      "on": "2026-12-06",
+      "why": "validated only on one-screen data: UEyes' stimuli are single screenshots each seen whole, so the gate's numbers say nothing of a page taller than a screen (the owner, 2026-12-06: a gaze stop numbered 1 on a panel crossing the fold). Below the first screen the prior is now weighted by a scroll-depth model that did not pass its own check (viewport-params.json)"
     }
-  ]
+  ],
+  "scope": {
+    "screens": "one",
+    "says": "Validated within one screen only (the gate's stimuli were each seen whole on one screen). On a page taller than its first screen the term is proposed: what lies below the fold is seen only after the reader chooses to scroll, modelled by readers/viewport.ts (GazeMining, proposed, its check not passed)."
+  }
 }
