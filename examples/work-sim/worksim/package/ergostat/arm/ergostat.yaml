@@ -160,6 +160,8 @@ blocks:
     prompt: prompts/drafter.md
     workdir: "@WORKSPACE@"
     in: goal.none-untriaged.error
+    goal: none-untriaged         # (runs only while the goal is missed: an open comment, or one the verifier reopened)
+    every: 2m                    # (at most this often while missed: the collector and the verifier read its work first)
     tools: [Read, Write, Edit, Glob, Grep, "Bash(doctool:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(grep:*)", "Bash(wc:*)", "Bash(cd:*)"]
     affects: goal.none-untriaged
     timeout: 20m
