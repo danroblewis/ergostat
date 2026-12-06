@@ -1003,13 +1003,27 @@ $state` filters nothing (section 5).
    Run it under the watchdog: `uv run python scripts/suite_watch.py -- uv run --with playwright==1.63.0 python -m
    pytest -q tests/test_react_page_designs_v3.py`.
 
+### The page's environment variables
+
+Switches kept in the browser's localStorage and read like environment variables (the owner, 2026-12-06), all listed
+in one place, `ergostat/web/ui/src/lib/env.ts`; a new switch is added there and here, never read ad hoc. Set one in
+the browser's console, e.g. `localStorage["ergostat.explain"] = "on"`, and reload.
+
+| variable | values | what it does |
+|---|---|---|
+| `ergostat.layout` | `solve`, `hand` | how a page with panels is laid out: by the page solver, or as its YAML writes it (unset: the page's own `layout:`) |
+| `ergostat.explain` | `on`, `drawer` | the solver's explain view on every page it lays out (unset: off); below |
+| `ergostat.layout-bare` | `1` | the experiment's base query alone: no panel the YAML gives, only what the solver takes from the query |
+| `ergostat.solver.scoring` | `currency`, `validated` | the solver's scoring mode, for experiments and the judging page (unset: weighted) |
+
 ### Why the solver laid a page out so (explain)
 
-A page the solver lays out (`layout: solve`, or the browser's `ergostat.layout` set to `solve`) can say why each panel
-is on it and where it is: a dashboard, and the Query page's slice view (`/query?explain`: its sections are the
-candidates the solver took from the query, and the drawer lists the ones it folded or left out, and why). Turn it on with `?explain` in the page's address (`?explain=0` turns it off), or Alt+Shift+E
-anywhere outside a text field (kept for the tab). It is an inspection tool, like the browser's devtools: drawn over
-the page, never a panel kind, never on a dashboard, never saved (`ergostat/web/ui/src/inspect/`; the trace is
+A page the solver lays out can say why each panel is on it and where it is: every page that lays out panels (the
+dashboards, the item, goal and part pages, and the Query page's slice view, whose sections are the candidates the
+solver took from the query). Turn it on with the page's environment variable `ergostat.explain` (below): `on`, or
+`drawer` to open the page-level explanation at once; Alt+Shift+E outside a text field toggles it. `?explain` in an
+address (`?explain=drawer`, `?explain=0`) only sets the variable once. It is an inspection tool, like the browser's
+devtools: drawn over the page, never a panel kind, never on a dashboard (`ergostat/web/ui/src/inspect/`; the trace is
 `lib/layout/trace.ts`). Explain moves the page down a little to make room for its notes, never its order or sizes.
 
 What it shows:
@@ -1026,7 +1040,8 @@ What it shows:
   group per panel with each counterfactual's terms, the panels not on the page and why, the runner-up layouts. The
   whole trace is `window.__ergostatLayout.trace`.
 
-- **The page-level explanation**: the "Why this layout" button at the window's bottom right (or `?explain=drawer`):
+- **The page-level explanation**: the "Why this layout" button at the window's bottom right (or `ergostat.explain` =
+  `drawer`):
   the score by term with what each counted, every panel's worth and the terms that placed it, the panels not on the
   page and why (nothing to draw, folded, not added: with what having it would cost), the runner-up layouts and how
   they differ, the page as its YAML lays it out (the layout switch's `hand` side, scored by the same terms), and the

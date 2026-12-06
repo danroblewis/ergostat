@@ -124,15 +124,13 @@ def shoot(pg, path: Path) -> int:
     return h
 
 
-def init_js(mode: str, weights: dict | None) -> str:
-    js = f"try {{ localStorage.setItem('ergostat.layout', '{mode}'); }} catch (e) {{}}"
+def init_js(mode: str, weights: dict | None, explain: bool = False) -> str:
+    # (the page's environment variables, ergostat/web/ui/src/lib/env.ts: the layout mode, and explain on or off)
+    ex = "localStorage.setItem('ergostat.explain', 'on');" if explain else "localStorage.removeItem('ergostat.explain');"
+    js = f"try {{ localStorage.setItem('ergostat.layout', '{mode}'); {ex} }} catch (e) {{}}"
     if weights is not None:
         js += f" globalThis.__judgeWeights = {json.dumps(weights)};"
     return js
-
-
-def explained(url: str) -> str:
-    return url + ("&" if "?" in url else "?") + "explain=1"
 
 
 def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int, cap: int = 10, explain: bool = False) -> dict:
@@ -187,7 +185,7 @@ def run_page(browser, spec: dict, out: Path, runner: Path, mixes: int, seed: int
         ctx.close()
         if explain:
             # (the same weights, the explain view on: its margin notes, for after the pick)
-            ctx, pg, _ = open_page(browser, explained(url), init_js("solve", vecs[rep]))
+            ctx, pg, _ = open_page(browser, url, init_js("solve", vecs[rep], explain=True))
             try:
                 settle(pg, True)
                 pg.wait_for_selector(".explain-note", timeout=120000)

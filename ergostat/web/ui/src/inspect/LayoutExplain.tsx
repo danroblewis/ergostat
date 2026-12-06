@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { Diff, SolveTrace } from "../lib/layout/trace";
+import { explainMode } from "./explain";
 import "./explain.css";
 
 type Box = { id: string; top: number; left: number; width: number; height: number };
@@ -16,8 +17,8 @@ const PANEL = (id: string) => `article[data-panel="${CSS.escape(id)}"]`;
 export function LayoutExplain({ trace, root, find = PANEL }: { trace: SolveTrace; root: RefObject<HTMLElement | null>; find?: (id: string) => string }) {
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [tick, setTick] = useState(0);
-  // (`?explain=drawer` opens the page-level explanation at once: for screenshots)
-  const [open, setOpen] = useState(() => { try { return new URLSearchParams(location.search).get("explain") === "drawer"; } catch { return false; } });
+  // (`ergostat.explain` = "drawer" opens the page-level explanation at once: for screenshots)
+  const [open, setOpen] = useState(() => explainMode() === "drawer");
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;

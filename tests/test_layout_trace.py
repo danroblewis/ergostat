@@ -104,3 +104,16 @@ def test_the_score_by_term_sums_to_the_total(got):
         t = c["trace"]
         assert abs(sum(x["contribution"] for x in t["terms"] if x["votes"]) - c["total"]) < 0.01 * max(1, len(t["terms"]))
         assert t["unit"] == "demerits" and t["search"]["traceMs"] >= 0
+
+
+def test_the_layout_and_explain_switches_are_read_only_through_the_pages_environment_variables():
+    # (lib/env.ts: one place for the page's switches kept in localStorage; DESIGNING-PAGES.md lists them)
+    src = UI / "src"
+    for key in ('"ergostat.layout"', '"ergostat.explain"', "'ergostat.layout'", "'ergostat.explain'"):
+        users = [p for p in src.rglob("*.ts*") if key in p.read_text() and p.name != "env.ts"]
+        assert not users, (key, users)
+    env = (src / "lib" / "env.ts").read_text()
+    docs = (UI.parent.parent.parent / "docs" / "DESIGNING-PAGES.md").read_text()
+    import re
+    for name in re.findall(r'"(ergostat\.[a-z.-]+)"', env):
+        assert f"`{name}`" in docs, name

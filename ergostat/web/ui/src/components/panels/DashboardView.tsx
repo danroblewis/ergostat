@@ -18,6 +18,7 @@ import { drawingPart, partsOf } from "../../lib/layout/split";
 import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
 // (the explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { useExplain } from "../../inspect/explain";
+import { env } from "../../lib/env";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
 
 /* A dashboard's panels on the page's grid, each asking for its own answer: what any page made of panels draws.
@@ -206,14 +207,13 @@ function RowBlock({ mark, members, grid, row, title, copy }: {
 //      at: it is remembered on the server for this page and band (lib/layout/memory.ts, ergostat.layout) with the
 //      answers' bucketed shape, and kept for this session, so the next load (or a return to this band) draws it.
 
-const LAYOUT_OVERRIDE = "ergostat.layout";
 /** The work budget of the worker's search (row candidates scored): deterministic, no wall clock. */
 export const WORKER_BUDGET = 1500000;
 
 /** How a page is laid out: its `layout:` (solve, else as written), or this browser's override for the experiment. */
 export function layoutMode(page?: string): "solve" | "hand" {
   try {
-    const o = localStorage.getItem(LAYOUT_OVERRIDE);
+    const o = env("layout");
     if (o === "solve" || o === "hand") return o;
   } catch { /* (no storage: the page's own) */ }
   return page === "solve" ? "solve" : "hand";
@@ -221,7 +221,7 @@ export function layoutMode(page?: string): "solve" | "hand" {
 
 /** The experiment's "base query alone": no panel the YAML gives is drawn, only what the solver takes from the query. */
 function bareMode(): boolean {
-  try { return localStorage.getItem("ergostat.layout-bare") === "1"; } catch { return false; }
+  return env("layoutBare") === "1";
 }
 
 /** The names a panel's gesture sets (`values: none`): the author's narrowings, which the solver chooses afresh. */
