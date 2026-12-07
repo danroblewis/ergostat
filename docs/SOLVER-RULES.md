@@ -158,6 +158,7 @@ the owner makes one the default.
 | `first-screen load` | z3 | the first screen asks at most 60 chunks: its takeaways and the elements they rest on | proposed |
 | `eyes: answer in the top band` | z3 | the top takeaway's answer element starts within 320 px of the page's top | proposed |
 | `eyes: competing numbers` | z3 | at most 4 large numbers on the first screen | proposed |
+| `no wider than needed` | z3 | a preference (soft, weight 1): a panel drawn no wider than the narrowest of its renderings that conveys the same takeaways (off; docs/solver/proposals/review-1.md) | proposed |
 | `eyes: looks` | z3 | the top takeaway's answer is found within 6 looks (its panel alone, M1+M2 over its elements) (off in the model) | proposed |
 
 ## Facts and hard rules every page keeps

@@ -127,7 +127,14 @@ def column_drops(c: dict) -> list[list[str]]:
         return None
     ranked = sorted(((rank(x), i, str(x["name"])) for i, x in enumerate(cols) if rank(x) is not None))
     names = [n for _, _, n in ranked][:min(MAX_DROPS, len(cols) - 1)]     # (at least one column stays)
-    return [names[:k] for k in range(1, len(names) + 1)]
+    out = [names[:k] for k in range(1, len(names) + 1)]
+    # (and the narrowest: the key columns alone, every other left out, so a narrow box can still show a row's name
+    # beside its state: a phone's table that kept its first columns lost "stuck" in the state column)
+    keys = [str(x["name"]) for x in cols if str(x["name"]) in KEEP_COLUMNS and not x.get("blank")]
+    rest = [str(x["name"]) for x in cols if str(x["name"]) not in keys]
+    if keys and rest and len(cols) > 2 and (not out or set(out[-1]) != set(rest)):
+        out.append(list(dict.fromkeys(names + rest)))
+    return out
 
 
 def option_sets(name: str, c: dict) -> list[dict]:

@@ -39,9 +39,13 @@ def components() -> dict:
 
 
 def grid_px(span: int, band: str = "wide") -> int:
-    """A span of the page's 12 columns in px (lib/layout/solve.ts pxOf)."""
-    b = catalogue()["grid"]["bands"][band]
-    return int(math.floor(span / 12 * (b["width"] + b["column_gap"]) - b["column_gap"]))
+    """A span of the page's 12 columns in px (lib/layout/solve.ts pxOf). ``band`` is a band's name, or ``NAME@WIDTH``:
+    that band's gaps on a grid WIDTH px wide, the page's own width (a 1440 px window's grid is 1408 px, not the band's
+    1150: a 4-span drawn 455 px wide is a whole time chart, never the sparklines a 371 px span would be)."""
+    name, _, wpx = str(band).partition("@")
+    b = catalogue()["grid"]["bands"][name]
+    width = float(wpx) if wpx else b["width"]
+    return int(math.floor(span / 12 * (width + b["column_gap"]) - b["column_gap"]))
 
 
 # ---- what a component draws

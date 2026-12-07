@@ -176,3 +176,10 @@ def test_a_time_chart_has_a_pane_each_kind_and_unit():
         {"name": "solved", "kind": "level", "unit": "tickets", "values": [3, 2, 1]}]}
     _, _, st = cat.inputs("time-chart", {}, characteristics(a))
     assert st["panes"] == 2
+
+
+def test_a_span_is_measured_on_the_pages_own_grid():
+    """The page draws on its own width: a 4-span of a 1408 px grid is 453 px (a whole time chart), not the 1150 px
+    band's 367 (sparklines)."""
+    from ergostat.layout import catalogue as cat
+    assert cat.grid_px(4, "wide") == 367 and cat.grid_px(4, "wide@1408") == 453

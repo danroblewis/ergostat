@@ -104,6 +104,9 @@ FAMILIES: dict[str, dict] = {
     "eyes: answer in the top band": {"on": True, "says": "the top takeaway's answer element starts within {top_band} px "
                                                          "of the page's top"},
     "eyes: competing numbers": {"on": True, "says": "at most {numbers_first} large numbers on the first screen"},
+    "no wider than needed": {"on": False, "says": "a preference: a panel at no wider a span than the narrowest of its "
+                                                  "renderings that conveys the same takeaways (proposed, "
+                                                  "docs/solver/proposals/review-1.md)"},
     "eyes: looks": {"on": False, "says": "the top takeaway's answer is found within {looks_max} looks (its panel alone, "
                                          "M1+M2 over its elements)"},
 }
@@ -184,6 +187,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
     t0 = time.perf_counter()
     spans = SPANS.get(band, SPANS["wide"])
+    # (the grid the page draws on: its own width when it says it, else the band's; every size fact reads it)
+    grid = f"{band}@{int(width)}" if isinstance(width, int | float) and width > 0 else band
     context = {"base": base, "graph": _graph_of(sections, answers)}
     cands, asked = [], set()
     for s in sections:
@@ -206,7 +211,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             distance = UNREACHED                     # (ergostat's own projection: not a part of the subject at all)
         # (a rendering the page drew with almost nothing in it, measured there (useMasonry: drawn far shorter than its
         # facts): a fact of this section, `KEY|RID`, so it is not offered again)
-        rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS
+        rs = [r for r in G.renderings(ch, own, grid) if set(r["options"]) <= OPTIONS
               and f"{s['key']}|{r['id']}" not in (drew_nothing or set())]
         # (a stock-and-flow drawing laid out as a snake of N stocks a row: its size measured by the page, `KEY|snake:N`;
         # each a rendering of the diagram with the draw options layout: snake, per-row: N)
@@ -226,7 +231,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                     {"layout": "snake", "per-row": int(vk.rsplit(":", 1)[1]), "loose": "drop"} if "|snake:" in vk \
                     else {"loose": "drop"}
                 tag = ",".join(f"{k}={x}" for k, x in opt.items())
-                for r in G.renderings(chv, own, band):
+                for r in G.renderings(chv, own, grid):
                     if r["component"] == "diagram":
                         rs.append({**r, "id": f"diagram[{tag}]:{r['form']}", "options": {**r["options"], **opt},
                                    "_chars": chv, "_nodes": ids})
@@ -235,7 +240,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                 continue
             n = int(vk.rsplit(":", 1)[1])
             chv = characteristics({**a, "drawn": vz})
-            for r in G.renderings(chv, own, band):
+            for r in G.renderings(chv, own, grid):
                 if r["component"] == "diagram":
                     rs.append({**r, "id": f"diagram[layout=snake,per-row={n}]:{r['form']}",
                                "options": {**r["options"], "layout": "snake", "per-row": n}, "_chars": chv})
@@ -270,7 +275,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                 for w in spans:
                     if w not in r["H"]:
                         continue
-                    c["options"].append(_option(c, r, w, band, fold, chrome))
+                    c["options"].append(_option(c, r, w, grid, fold, chrome))
             if c["options"]:
                 cands.append(c)
     tks: dict = {}
@@ -279,7 +284,7 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
             tks.setdefault(t["id"], {**t, "holders": []})["holders"].append(c["id"])
     for t in tks.values():
         t["conveyable"] = any(t["id"] in o["conveys"] for c in cands if c["id"] in t["holders"] for o in c["options"])
-    inst = {"candidates": cands, "takeaways": tks, "band": band, "fold": int(fold), "width": width,
+    inst = {"candidates": cands, "takeaways": tks, "band": band, "grid": grid, "fold": int(fold), "width": width,
             "spans": spans, "gap": GAP.get(band, 16),
             "seconds": round(time.perf_counter() - t0, 3)}
     inst["hash"] = hashlib.sha1(json.dumps(_signature(inst), sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -562,6 +567,9 @@ class Model:
 
     def _rule_not_redundant(self):
         pass                                            # (one drawing a section: the section's choice, by construction)
+
+    def _rule_no_wider_than_needed(self):
+        pass                                            # (a preference, not a hard rule: solve's preferences read it)
 
     def _rule_said_once(self):
         """The same proposition (takeaway key) in two panels is a repeat the reader reads twice: at most one included
@@ -960,6 +968,14 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         # importance 1 is given up first when they cannot all be there)
         top_imp = max((t["imp"] for t in p["takeaways"] if t["id"] in M.tids), default=1)
         soft.append((max(1, int(round(top_imp))), "first screen", z3.Implies(v["included"], v["top"])))
+        if M.on.get("no wider than needed"):          # (proposed, off: review-1.md)
+            narrowest: dict = {}
+            for o in p["options"]:
+                k = frozenset(o["conveys"])
+                narrowest[k] = min(narrowest.get(k, 99), o["w"])
+            for o, b in zip(p["options"], v["at"]):
+                if o["w"] > narrowest[frozenset(o["conveys"])]:
+                    soft.append((1, "no wider than needed", z3.Not(b)))
     lits = []
     for k, (wgt, why, c) in enumerate(sorted(soft, key=lambda x: -x[0])):
         b = z3.Bool(f"prefer:{why}:{k}")
@@ -1398,14 +1414,14 @@ def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) 
             if M.master and pos is None:
                 break
             L = read(M, m, pos)
-            els, W = [], cat.grid_px(12, M.inst["band"])
+            els, W = [], cat.grid_px(12, M.inst.get("grid", M.inst["band"]))
             for g, q in L["placed"].items():
                 c = next(p for p in M.P if p["id"] == q["candidate"])
                 r = {"component": c["component"], "options": q.get("rid") and next(
                     o["options"] for o in c["options"] if o["rid"] == q["rid"]), "form": q["form"]}
-                pr = E.predict(r["component"], r["options"], r["form"], c["chars"], cat.grid_px(q["w"], M.inst["band"]),
+                pr = E.predict(r["component"], r["options"], r["form"], c["chars"], cat.grid_px(q["w"], M.inst.get("grid", M.inst["band"])),
                                c["title"])
-                x0 = cat.grid_px(q["x"], M.inst["band"]) + (24 if q["x"] else 0)
+                x0 = cat.grid_px(q["x"], M.inst.get("grid", M.inst["band"])) + (24 if q["x"] else 0)
                 for e in pr["els"]:
                     els.append({**e, "box": [e["box"][0] + x0, e["box"][1] + q["y"], e["box"][2], e["box"][3]],
                                 "answer": e["answer"] and M.top_t in [t.get("key") for t in c["takeaways"]]})

@@ -713,6 +713,14 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
     # (what ergostat keeps for itself, the model's upkeep: a node the answer marks upkeep and every node it holds)
     upkeep = {str(x.get("id")) for x in nodes if x.get("upkeep")}
     upkeep |= {str(h) for x in nodes if x.get("upkeep") for h in x.get("holds") or []}
+    # (and its terminals: a reference or an output wired only to the upkeep, r and y of the modelling subsystem)
+    ends: dict = {}
+    for e in edges:
+        s_, t_ = str(e.get("source", e.get("from"))), str(e.get("target", e.get("to")))
+        ends.setdefault(s_, set()).add(t_)
+        ends.setdefault(t_, set()).add(s_)
+    upkeep |= {str(x.get("id")) for x in nodes if str(x.get("kind") or "") in ("input", "output")
+               and ends.get(str(x.get("id"))) and ends[str(x.get("id"))] <= upkeep}
     named = []
     if isinstance(loops, dict):                         # (a drawing's loops: a goal's, by its name)
         for name, lp in loops.items():

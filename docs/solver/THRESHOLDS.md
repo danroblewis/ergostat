@@ -63,6 +63,7 @@ on the page, page length, packed, dense, conveys something. Legibility and no ov
 | first-screen load | yes | `load_first` |
 | eyes: answer in the top band | yes | `top_band` |
 | eyes: competing numbers | yes | `numbers_first` |
+| no wider than needed | **no** | a preference (soft, weight 1): a panel no wider than the narrowest of its renderings conveying the same takeaways. Proposed (docs/solver/proposals/review-1.md), off until the owner decides |
 | eyes: looks | **no** | `looks_max`. Off: the owner (2026-12-06) found the eye models inaccurate; the looks are computed (a constant per rendering and span) and shown, kept switchable so their use can be measured |
 
 A takeaway that no rendering of its holders can convey within the panel rules (legible, dense) is not asked of the
