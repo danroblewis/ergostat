@@ -81,6 +81,9 @@ export interface RunnerUp { rank: number; total: number; diff: Diff; differs: st
 
 export interface SolveTrace {
   version: 1;
+  /** whose account this is: the constraint model's (its takeaways, rules and why-nots; no weighted worth), or the quick
+   *  layout drawn while the model solves (no worth either: it is not the model's) */
+  account?: "model" | "quick";
   mode: ScoringMode;
   unit: "demerits" | "fixation-equivalents";
   total: number;

@@ -336,6 +336,16 @@ class Model:
                     why[f] = why.get(f, 0) + 1
                 if not bad:
                     keep.append(o)
+            # (two renderings of one candidate the model cannot tell apart, every constant it reads the same, are one
+            # choice: the first kept. The same page; fewer symmetric choices for the solver)
+            seen, uniq = set(), []
+            for o in keep:
+                sig = (o["w"], o["h"], o["legible"], o["data_ink"], o["template_ink"], o["area"], o["load"], o["looks"],
+                       o["answer_top"], o["numbers"], tuple(sorted(o["conveys"])))
+                if sig not in seen:
+                    seen.add(sig)
+                    uniq.append(o)
+            keep = uniq
             if keep:
                 self.P.append({**c, "options": keep})
             else:
@@ -657,9 +667,12 @@ class Model:
 
     def coverage(self, first: bool):
         z3 = self.z3
+        # (in hundredths, integers: an importance of 5.5 as a real made the coverage a mixed integer and real sum, the
+        # aspiration checks timing out at 30 s; the same meaning, integer arithmetic)
         ts = [t for t, x in self.TK.items() if x["conveyable"]]
-        tot = sum(self.TK[t]["imp"] for t in ts)
-        got = z3.Sum([z3.If((self.conveyed_first if first else self.conveyed)[t], self.TK[t]["imp"], 0) for t in ts]
+        imp = {t: int(round(100 * self.TK[t]["imp"])) for t in ts}
+        tot = sum(imp.values())
+        got = z3.Sum([z3.If((self.conveyed_first if first else self.conveyed)[t], imp[t], 0) for t in ts]
                      or [z3.IntVal(0)])
         return got, tot
 
@@ -813,9 +826,8 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         last = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))      # (the lightest in the core)
         on = [b for b in on if b is not last]
         given_up.append(next(y for x, y, _ in lits if x is last))
-    if model is None:
-        M.check(base, min(60.0, left()))
-        model = M.s.model()
+    if model is None:                                # (the budget spent: the last satisfying page, never none)
+        model = M.s.model() if M.check(base, min(60.0, max(left(), 10.0))) == z3.sat else last
     prof["preferences"] = round(time.perf_counter() - t, 3)
     # 4. the subproblem: the packer places what the master chose; a first-screen set it cannot place is a no-good,
     # and the master is asked again (with the preferences it kept)
@@ -990,7 +1002,13 @@ def read(M: Model, m, pos: dict | None = None) -> dict:
                               "span": o["w"], "top": y + o["h"] <= M.F, "visible": y < M.F,
                               "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
                               "load": o["load"], "looks": o["looks"],
-                              "conveys": [M.says_of.get(t, t) for t in o["conveys"]]}
+                              "conveys": [M.says_of.get(t, t) for t in o["conveys"]],
+                              "takeaways": sorted(([x["says"], x["imp"]] for x in M.TK.values()
+                                                   if any(tid in o["conveys"] for _, tid in x["holders"])),
+                                                  key=lambda z: -z[1]),
+                              # (what it is worth: the importance of the takeaways it conveys, from takeaways.py alone)
+                              "importance": round(sum(x["imp"] for x in M.TK.values()
+                                                      if any(tid in o["conveys"] for _, tid in x["holders"])), 2)}
     order = sorted(placed, key=lambda g: (placed[g]["y"], placed[g]["x"]))
     groups = list(dict.fromkeys(p["group"] for p in M.P))
     left_out = [g for g in groups if g not in placed]

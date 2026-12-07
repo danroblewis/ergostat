@@ -103,6 +103,19 @@ function Callout({ l, b, t, on, fold, x }: { l: PanelLine; b: Box; t: SolveTrace
   // elements, not the whole panel, once they are measured)
   const share = !x && lookable(on, b.height) ? e?.attention[l.id] : undefined;
   const models = (t.models || []).filter((m) => !m.placeholder && m.panels.includes(l.id) && m.why).slice(0, 3);
+  // (the constraint model's account: what it conveys and why it is placed so, never a weighted worth; the quick
+  // layout drawn while the model solves: said so, no worth either)
+  if (t.account) return (
+    <div className="xo-box" style={{ top: b.top, left: b.left, width: b.width, height: b.height }} data-explain={l.id}>
+      <div className="xo-card" tabIndex={0}>
+        <div className="xo-title"><b>#{l.rank} {l.title}</b> <span className="xo-worth">{t.account === "quick" ? "quick layout, not the constraint model"
+          : `conveys ${l.covers.length} takeaway${l.covers.length === 1 ? "" : "s"}`}</span></div>
+        {t.account === "model" && <div className="xo-more">
+          {l.covers.length > 0 && <div><span className="xo-k">conveys</span> {l.covers.join(" · ")}</div>}
+          <div><span className="xo-k">placed</span> {l.placedBy.join("; ")}</div>
+        </div>}
+      </div>
+    </div>);
   const head = l.value == null ? "required" : l.low ? `low value ${n2(l.value)}` : `worth ${n2(l.value)}`;
   const answer = l.note[1];
   return (

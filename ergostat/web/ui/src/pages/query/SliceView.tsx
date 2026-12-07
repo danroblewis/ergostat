@@ -267,7 +267,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const l = solve(page, { budget: solverBackend() ? 0 : QUERY_BUDGET, scoring: scoringSetting(), proposed: proposedRules(), ...(explaining ? { why: true } : {}) });
     const out = { ...l, ms: performance.now() - t, page };
     if (out.trace) {
-      out.trace = { ...out.trace, base: { query: text } };
+      out.trace = { ...out.trace, base: { query: text }, ...(backend ? { account: "quick" as const } : {}) };
       logTrace(out.trace, "/query");
       explainingNow(`the page solver's layout of this query's ${keys.length} sections: ${Object.keys(out.trace.panels).length} drawn; hover a note, or "Why this layout"`);
     }

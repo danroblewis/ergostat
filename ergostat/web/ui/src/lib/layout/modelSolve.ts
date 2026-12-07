@@ -25,7 +25,8 @@ export interface ModelInput { page: string; chrome?: number; answers?: Record<st
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
-  span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown> }
+  span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown>;
+  importance?: number; takeaways?: [string, number][] }
 export interface ModelResult {
   ok: boolean; why?: string; placed: Record<string, ModelPlaced>; order: string[]; left: string[]; load_first: number;
   conveyed: string[]; conveyed_first: string[]; aspiration: { page: number; first: number }; relaxed: string[];
@@ -94,8 +95,10 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
   const panels: SolveTrace["panels"] = {};
   r.order.forEach((k, i) => {
     const p = r.placed[k];
-    panels[k] = { id: k, title: titles[k] || k, covers: p.conveys, rank: i, row: i, col: p.x, span: p.span, fit: p.form,
-      without: null, value: null, low: false, later: null, earlier: null, resized: null,
+    panels[k] = { id: k, title: titles[k] || k, covers: (p.takeaways || p.conveys.map((w) => [w, 0] as [string, number])).map(([w, imp]) => `${w} (${imp})`),
+      rank: i, row: i, col: p.x, span: p.span, fit: p.form,
+      // (its worth in the explain view: the importance of the takeaways it conveys, never "required")
+      without: null, value: p.importance ?? 0, low: false, later: null, earlier: null, resized: null,
       placedBy: [`${p.component} (${p.rid}), ${p.w}/12 x ${p.h} px${p.top ? ", on the first screen" : ""}`, `data-ink ${Math.round(p.data_ink * 100)}%`],
       note: p.conveys.slice(0, 4) };
   });
@@ -103,7 +106,7 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
   const questions = r.order.flatMap((k) => r.placed[k].conveys.map((w) => ({ id: `${k}:${w}`, weight: 1, answering: [k], folded: [], words: w })));
   const conflicts: Conflict[] = [...r.conflicts, ...(r.review || []).map((f) => ({ ...(f.panel ? { panel: f.panel } : {}),
     what: `page review (${f.check}): ${f.finding}`, constraints: f.because ? [{ id: "because", says: f.because, kind: "fact" as const }] : [] }))];
-  const trace: SolveTrace = { version: 1, mode: "weighted", unit: "demerits", total: 0, terms: [], questions,
+  const trace: SolveTrace = { version: 1, account: "model", mode: "weighted", unit: "demerits", total: 0, terms: [], questions,
     candidates: keys.filter((k) => !placed[k]).map((k) => ({ id: k, title: titles[k] || k, kind: "", origin: "candidate", importance: 0, why: "",
       empty: false, decision: "folded", because: (r.conflicts.find((c) => c.panel === k)?.constraints || []).map((c) => c.id).join(", ") || "left out" })),
     panels, runnersUp: [], conflicts, rescored: true,

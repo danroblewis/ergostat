@@ -122,6 +122,23 @@ const terms = (d: Diff, k = 3) => d.terms.slice(0, k).map((t) => `${t.words} ${n
 function Drawer({ trace: t, close }: { trace: SolveTrace; close: () => void }) {
   const shown = Object.values(t.panels).sort((a, b) => a.rank - b.rank);
   const off = t.candidates.filter((c) => c.decision !== "shown");
+  // (the constraint model's account: each panel's takeaways, why each left out is out; no weighted score. While it
+  // solves, the quick layout is drawn: said so, with nothing of its weights)
+  if (t.account) return (
+    <aside className="explain-drawer" aria-label="Why this layout">
+      <button type="button" className="explain-close" onClick={close} aria-label="Close">×</button>
+      <h2>Why this layout</h2>
+      {t.account === "quick" ? <p>The quick layout, drawn while the constraint model solves: not the constraint model's.</p> : <>
+        <p>Laid out by the constraint model: each panel by the takeaways it conveys and the rules it meets; what is left out, by the rules that
+          together forbid it.</p>
+        <h2>Each panel: what it conveys</h2>
+        <table><thead><tr><th>#</th><th>panel</th><th>conveys (importance)</th><th>placed</th></tr></thead>
+          <tbody>{shown.map((l) => (<tr key={l.id}><td>{l.rank}</td><td>{l.title}</td><td>{l.covers.join(" · ") || "—"}</td><td>{l.placedBy.join("; ")}</td></tr>))}</tbody></table>
+        {(t.conflicts || []).length > 0 && <><h2>Why not</h2>
+          <ul>{(t.conflicts || []).map((c, i) => <li key={i}>{c.panel ? `${t.panels[c.panel]?.title ?? c.panel}: ` : ""}{c.what}{c.constraints.length
+            ? `: ${c.constraints.map((x) => x.says).join("; ")}` : ""}</li>)}</ul></>}
+      </>}
+    </aside>);
   return (
     <aside className="explain-drawer" aria-label="Why this layout">
       <button type="button" className="explain-close" onClick={close} aria-label="Close">×</button>
