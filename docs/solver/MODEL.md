@@ -1,5 +1,15 @@
 # The page as a constraint model
 
+**Built (2026-12-06), behind `localStorage ergostat.solver.backend = "model"`:** `ergostat/layout/z3page.py`, solved
+by Z3 on the server (`POST /api/layout/solve`, `GET /api/layout/solve?job=`; the optional extra `solver`), the Query
+page's slice view wired (`lib/layout/modelSolve.ts`). As built it follows the research's recommendation: every
+variable and predicate declared first (`included`, the choice `at[p,r,w]`, a section's `x, y, w, h`; `top`, `visible`,
+`legible`, `dense`, `conveys`, `conveyed`, `conveyed_first`), the qualities as named thresholds in switchable rule
+families ([THRESHOLDS.md](THRESHOLDS.md)), coverage as aspirations raised a level at a time, the page's configuration
+and stability as soft preferences, why-not as minimised cores of families, placement as masonry on the 12 columns
+(no rows), empty space measured, eye tracking only as constants per rendering and span (`layout/elements.py`). What it
+replaces, file by file: [REMOVAL.md](REMOVAL.md). The analysis below is the problem statement it encodes.
+
 Status: **analysis for the owner's review** (2026-12-06). Nothing here is built as written. It states the problem
 the page solver solves, independent of any solver (clingo, Z3, CP-SAT): what is known, what is unknown, the domain of
 each unknown, the constraints that relate them, and what is preferred. A backend is then only an encoding of this.

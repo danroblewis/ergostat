@@ -1,0 +1,96 @@
+# The page model's thresholds and rule families
+
+Status: **starting values for the owner to tune** (2026-12-06). The page's constraint model
+(`ergostat/layout/z3page.py`; [MODEL.md](MODEL.md)) states each quality as a threshold over a predicate, never a
+weighted sum. Each value below is a setting: a project overrides it in its main file,
+
+```yaml
+page-solver:
+  thresholds: {data_ink: 45, fill_first: 60}
+  families: {"eyes: looks": true, shelves: false}
+  measure-after: false        # the eye loop over whole pages: an experiment, off
+```
+
+checked by `ergostat check` (an unknown name or a value that is not a number is an error). The page reads it at its
+next solve; a solved page is kept per facts and settings, so a changed value solves the page again.
+
+## The thresholds
+
+| name | value | the rule it sets | why this value |
+|---|---|---|---|
+| `data_ink` | 50 % | `dense[p]`: a panel's data ink is at least this share of its ink | Tufte's data-ink ratio. The measured page data-ink was 0.50–0.98 on aws-sim's pages after the template-ink cut ([findings/template-ink.md](findings/template-ink.md)); 50 % keeps a panel whose data at least equals its template (title, headings, axis words). |
+| `density` | 3 | `dense[p]`: data ink per 100 px² of its box at least | Bounds white space: a 12-wide panel 300 px tall must draw about 1,000 px² of data. Set low (a sparse diagram passes): it removes only boxes that are mostly empty. |
+| `imp_first` | 8 | "takeaways first": every takeaway this important is conveyed on the first screen | The takeaways' scale (TAKEAWAYS.md): a stuck goal is 12, an off loop 10–12, a warning 7–9; 8 puts what is off or warning first and nothing routine. |
+| `imp_page` | 5 | "takeaways on the page": every takeaway this important is conveyed somewhere | A loop's structure (5.5) and a step in a stock (5) are on the page; an id list (1.25–2.5) and a raw record (≤ 3) only by coverage. |
+| `load_first` | 60 chunks | the first screen's load: its takeaways plus the distinct elements they rest on | The research's 40 left the first screen empty of anything but one diagram on chirp; 60 is about 4 panels of a dozen elements each (Cowan's ~4 chunks per panel, read in turn). |
+| `page_screens` | 4 | the page is at most this many screens long | A slice page is read by scrolling; beyond 4 screens a panel is better left to "More". |
+| `fill_first` | 70 % | "first screen filled": the first screen's panels cover at least this share of 12 columns × its height | The owner (2026-12-06): a first screen of one diagram and "a lot of white space that could have been used". The row and column gaps alone take about 8 %; 70 % leaves room for one short row's ragged end. |
+| `fill_page` | 75 % | "no holes": the panels cover at least this share of the page down to its last panel | Masonry leaves holes under short panels; 75 % bounds them without forcing equal heights. |
+| `distance` | 1 | "relevant": a panel's part at most this many steps from the subject in the scope graph | The subject's own sections are 0, its scopes and projections 1; a candidate from elsewhere (2+) is out. |
+| `top_band` | 320 px | eyes: the top takeaway's answer element starts within this many px of the page's top | About the first third of a 900 px viewport: where the UEyes prior (M1) puts most of the first second's fixations. |
+| `numbers_first` | 4 | eyes: at most this many large numbers (24 px or more) on the first screen | Large numbers compete for the first fixation (M1's content utility gives a number a high share); more than four tiles make each a fifth of the glance or less. |
+| `looks_max` | 6 | eyes: the top takeaway's answer found within this many looks (its panel alone, M1 + M2 over its elements) | The research's value; off by default (below). |
+| `coverage_step` | 10 % | the aspiration levels: the page's and the first screen's coverage of the takeaways' importance, raised in steps of this | Ten levels, a binary search: four checks per aspiration. |
+| `solve_seconds` | 240 s | the budget of one solve: aspirations, preferences and why-not stop asking at it | The owner: up to 5 minutes per solve is fine, the previous layout shown meanwhile. |
+
+## The rule families
+
+Each family is one selector in the formula: switched off, none of its rules bind. A "why not" is a core of families,
+minimised by deletion. When the whole set is unsatisfiable, the solver gives up the family of the core latest in this
+order, says so (`relaxed`), and tries again: first screen filled, no holes, eyes: looks, eyes: competing numbers,
+eyes: answer in the top band, first-screen load, off shown first, takeaways first, takeaways on the page, page length,
+packed, dense, conveys something. Legibility and no overlap are never given up.
+
+| family | on | says |
+|---|---|---|
+| legible | yes | every panel is legible at its size (no words under 10 px, no plot under its floor) |
+| dense | yes | data-ink and density (above) |
+| conveys something | yes | every panel conveys at least one takeaway at its size |
+| not redundant | yes | one answer drawn once (one component a section); each takeaway (its redundancy key) by one panel |
+| no overlap | yes | no two panels overlap (with the band's row gap) |
+| shelves | **no** | panels side by side start at the same top (rows). Off: the owner (2026-12-06) asked for more flexibility than rows; the page is masonry |
+| packed | yes | every panel rests on the page's top or a panel above it, its left and right edges on the page's edges or a panel beside it |
+| first screen filled | yes | `fill_first` |
+| no holes | yes | `fill_page` |
+| page length | yes | `page_screens` |
+| relevant | yes | `distance` |
+| takeaways on the page | yes | `imp_page` |
+| takeaways first | yes | `imp_first`, and the single most important takeaway (when one is most important) |
+| off shown first | yes | a part that is off, at the subject or one step from it, is on the first screen |
+| first-screen load | yes | `load_first` |
+| eyes: answer in the top band | yes | `top_band` |
+| eyes: competing numbers | yes | `numbers_first` |
+| eyes: looks | **no** | `looks_max`. Off: the owner (2026-12-06) found the eye models inaccurate; the looks are computed (a constant per rendering and span) and shown, kept switchable so their use can be measured |
+
+A takeaway that no rendering of its holders can convey within the panel rules (legible, dense) is not asked of the
+page: it is listed as `unconveyable`, since a rule no page can meet says nothing about this page.
+
+## Eye tracking
+
+Only as constants of each rendering at each span, computed once (`elements.py eyes`: M1's prior and content utility
+as the start of M2's fitted chain over the panel's own predicted elements, the panel alone on the first screen): its
+answer's looks, where its answer element starts, its large numbers. Three switchable families read them; the
+whole-page measure-then-refine loop the research proposed is kept only as `measure-after: true`, an experiment that
+lists four other satisfying pages with their measured looks and changes nothing.
+
+## Where a human choice still enters the model (for audit)
+
+Every value above was set from its stated reason before the page was looked at, except where marked; none is tuned
+to make a panel appear. The other human choices in the model and its instance:
+
+- **The thresholds and the families' defaults** above (`shelves` and `eyes: looks` off by the owner's directions;
+  `takeaways on the page` off because the page-coverage aspiration states the same thing without a fixed cut).
+  `load_first` was raised from the research's 40 to 60 and `page_screens` from 3 to 4 after seeing chirp's page in the
+  research (marked: a value chosen with the page in view).
+- **The relaxation order** (`RELAX_ORDER`): which family is given up first when every rule at once is unsatisfiable.
+- **The preferences' weights**: own component 3, stability 2 (place) and 1 (span), first screen 1.
+- **The instance**: the candidates are today's (`modelquery/candidates.py`'s per-kind lists and the slice's fixed
+  sections): hand-written, to be replaced by the general candidate generator. A plan candidate is offered in its own
+  component only (a slice section in every component that draws it): a size limit, not a principle. Two sections
+  with the same query text are one answer (the first kept). A section's distance when its takeaways carry none: 0 for
+  the subject's own sections and the plan's candidates, 1 for a scope or a projection's items.
+- **The generator's facts chosen here**: a table's key columns never left out (`KEEP_COLUMNS`: id, name, state,
+  value, title, kind, status) and a text column longer than 24 characters may be (`LONG_TEXT`); the spans the grid
+  draws (3, 4, 6, 8, 9, 12 wide; style.css).
+- **The eye constants**: M1 and M2 are fitted (UEyes), but applying them to one panel alone, with answer elements as
+  `elements.py` marks them, is a modelling choice.

@@ -85,6 +85,12 @@ def _condition(name: str, a: dict, chars: dict) -> tuple[bool, str]:
             return False, "needs a number"
         if name == "document" and not chars.get("rows"):
             return False, "needs a row"
+        if name == "stat":                    # (general.tsx tableTiles: a tile's number is its row's LAST column)
+            cols = chars.get("column") or []
+            rows = int(chars.get("rows") or 0)
+            last = cols[-1] if cols else {}
+            if last.get("type") not in NUMERIC or rows and int(last.get("nulls") or 0) >= rows:
+                return False, "needs a number in its last column (each tile's number)"
     if shape == "series":
         roles = set(chars.get("roles") or [])
         if name == "xy" and not {"input", "output"} <= roles:
@@ -164,7 +170,8 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
     drags = any(e["gesture"] == "drag" for e in emits)
     st: dict = {}
     if kind == "table":
-        cols = table_columns(chars)
+        dropped = set(str(opts.get("columns") or "").removeprefix("-").split("+")) - {""}   # (generator: -A+B)
+        cols = [c for c in table_columns(chars) if c["name"] not in dropped]
         cfg["columns"] = cols
         st = {"rows": table_rows(chars), "columns": len(cols)}
     elif kind == "stat":
@@ -195,6 +202,9 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
     elif kind == "diagram":
         st = {"nodes": int(chars.get("nodes") or 0), "layers": int(chars.get("layers") or 0),
               "breadth": int(chars.get("breadth") or 0)}
+        dz = chars.get("drawn") or {}                   # (its drawing laid out and measured before the page: drawnSize.ts)
+        st.update({k: float(dz[x]) for k, x in (("drawn_w", "w"), ("drawn_h", "h"), ("reduced_w", "rw"),
+                                                 ("reduced_h", "rh")) if isinstance(dz.get(x), int | float) and dz[x] > 0})
     elif kind == "log":
         st = {"rows": int(chars.get("events") or 0)}
     elif kind == "bars":

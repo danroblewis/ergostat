@@ -1,0 +1,156 @@
+"""``POST /api/layout/solve`` and ``GET /api/layout/solve?job=ID``: a page laid out by the constraint model
+(ergostat/layout/z3page.py), behind the page's switch ``localStorage ergostat.solver.backend = "model"``.
+
+The page sends its candidates (each section's key, title, the component its configuration names, its model query and
+how it is asked) and what only the browser can measure (each diagram's drawing laid out: drawnSize.ts); the server
+asks each query (the same engine as GET /api/query, so a section the page just asked is kept), builds the instance,
+and solves it in a thread of its own: a solve may take minutes (the owner: up to 5 minutes is fine). The reply is at
+once: the solved layout when one is kept for the same facts (``hash``: the instance's data version), else ``solving``
+with the job's id and the last layout solved for this page and band (``previous``), which the page draws meanwhile.
+
+The solved layouts are a cache in this process (bounded; lost on a restart, then solved again), keyed by the page, the
+width band, the first screen's height (in 40 px steps), the instance's facts and the settings: the same facts, the same
+page."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import threading
+import time
+import logging
+import uuid
+
+log = logging.getLogger("ergostat")
+
+MOST_SECTIONS = 60
+KEEP = 64
+_lock = threading.Lock()
+_solved: dict[str, dict] = {}                # key -> the result
+_previous: dict[tuple, dict] = {}            # (page, band) -> the last result
+_jobs: dict[str, dict] = {}                  # job id -> {key, status, started, result?, error?}
+_running: dict[str, str] = {}                # key -> job id
+
+
+class Refused(ValueError):
+    pass
+
+
+def _settings(p) -> dict:
+    from ..layout import z3page
+    spec = getattr(getattr(p, "model", None), "spec", None)
+    return z3page.settings_of(getattr(spec, "page_solver", None))
+
+
+def _ask(live, p, sections: list[dict], params: dict) -> dict:
+    from ..query.engine import answer
+    qs = [{"id": s["key"], "source": "model", "text": s["query"], **({"bare": s["ask"]} if s.get("ask") else {}),
+           **({"params": s.get("params") or params} if (s.get("params") or params) else {})} for s in sections]
+    raw = base64.urlsafe_b64encode(json.dumps({"queries": qs}).encode()).decode()
+    got = answer(live, p, raw)
+    return {r["id"]: r for r in got.get("results") or []}
+
+
+def post(live, body: bytes) -> tuple[int, dict]:
+    try:
+        d = json.loads(body or b"{}")
+    except ValueError:
+        return 400, {"error": "layout/solve: a JSON body"}
+    try:
+        page, sections, band, fold, width, params, drawn = _checked(d)
+    except Refused as e:
+        return 400, {"error": str(e)}
+    try:
+        from ..layout import z3page
+        import z3  # noqa: F401
+    except ImportError:
+        return 501, {"error": "layout/solve: the constraint model needs the solver extra: uv tool install "
+                              "'ergostat[solver]' (z3-solver)"}
+    p = live.get()
+    settings = _settings(p)
+    t = time.perf_counter()
+    answers = _ask(live, p, sections, params)
+    asked_s = round(time.perf_counter() - t, 3)
+    inst = z3page.instance(sections, answers, band, drawn, fold, width)
+    key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,
+                                  default=str).encode()).hexdigest()[:20]
+    with _lock:
+        if key in _solved:
+            return 200, {"status": "solved", "key": key, "layout": _solved[key], "asked_s": asked_s, "cached": True}
+        prev = _previous.get((page, band))
+        if key in _running:
+            return 200, {"status": "solving", "job": _running[key], "key": key, "previous": prev}
+        job = uuid.uuid4().hex[:12]
+        _jobs[job] = {"key": key, "status": "solving", "started": time.time(), "page": page}
+        _running[key] = job
+
+    def run():
+        try:
+            res = z3page.solve(inst, settings, prev)
+            res["profile"]["asked"] = asked_s
+            res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
+            log.info("ergostat: layout/solve %s: %s, %d placed, %.1f s (%d candidates)", page, "solved" if res.get("ok")
+                     else "failed", len(res.get("placed") or {}), (res.get("profile") or {}).get("total") or 0,
+                     (res.get("profile") or {}).get("size", {}).get("candidates", 0))
+            with _lock:
+                _jobs[job].update(status="solved" if res.get("ok") else "failed", result=res)
+                _solved[key] = res
+                if res.get("ok"):
+                    _previous[(page, band)] = res
+                while len(_solved) > KEEP:
+                    _solved.pop(next(iter(_solved)))
+        except Exception as e:                       # a solve's failure is its own: said to the page, never the server's
+            with _lock:
+                _jobs[job].update(status="failed", error=f"{type(e).__name__}: {e}")
+        finally:
+            with _lock:
+                _running.pop(key, None)
+                for j in [j for j, x in _jobs.items() if x["status"] != "solving" and time.time() - x["started"] > 3600]:
+                    _jobs.pop(j, None)
+
+    threading.Thread(target=run, name=f"layout-solve-{job}", daemon=True).start()
+    return 202, {"status": "solving", "job": job, "key": key, "previous": prev, "asked_s": asked_s}
+
+
+def get(job: str | None) -> dict:
+    with _lock:
+        x = _jobs.get(job or "")
+        if x is None:
+            return {"status": "unknown", "error": "no such job (it ended an hour ago, or the server restarted)"}
+        out = {"status": x["status"], "job": job, "key": x["key"], "seconds": round(time.time() - x["started"], 1)}
+        if x.get("result") is not None:
+            out["layout"] = x["result"]
+        if x.get("error"):
+            out["error"] = x["error"]
+        return out
+
+
+def _checked(d) -> tuple:
+    if not isinstance(d, dict):
+        raise Refused("layout/solve: an object")
+    page, band = d.get("page"), d.get("band", "wide")
+    if not isinstance(page, str) or not page or len(page) > 400:
+        raise Refused("layout/solve: page, the page's address")
+    if band not in ("wide", "medium", "narrow"):
+        raise Refused("layout/solve: band is wide, medium or narrow")
+    fold, width = d.get("fold", 860), d.get("width")
+    if isinstance(fold, bool) or not isinstance(fold, int | float) or not 200 <= fold <= 4000:
+        raise Refused("layout/solve: fold, the first screen's height in px (200 to 4000)")
+    secs = d.get("sections")
+    if not isinstance(secs, list) or not secs or len(secs) > MOST_SECTIONS:
+        raise Refused(f"layout/solve: sections, 1 to {MOST_SECTIONS}")
+    out = []
+    for s in secs:
+        if not isinstance(s, dict) or not isinstance(s.get("key"), str) or not isinstance(s.get("query"), str):
+            raise Refused("layout/solve: each section {key, query, title, kind, section, ask}")
+        out.append({k: s.get(k) for k in ("key", "query", "title", "kind", "section", "label", "projection", "ask", "params")})
+        if out[-1]["params"] is not None and not isinstance(out[-1]["params"], dict):
+            raise Refused("layout/solve: a section's params, its query's words")
+    params = d.get("params") or {}
+    if not isinstance(params, dict):
+        raise Refused("layout/solve: params, the page's words")
+    drawn = d.get("drawn") or {}
+    if not isinstance(drawn, dict):
+        raise Refused("layout/solve: drawn, each diagram's drawn size by key")
+    return page, out, band, int(fold), (int(width) if isinstance(width, int | float) else None), params, drawn

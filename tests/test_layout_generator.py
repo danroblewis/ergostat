@@ -18,9 +18,11 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 250, "aws-goal": 115, "aws-goals": 206, "aws-overview": 309, "aws-projection": 86,
-          "aws-q-goal": 32, "aws-q-projection": 25, "aws-q-system": 100, "aws-tickets": 194, "farm-goals": 210,
-          "farm-overview": 265, "farm-projection": 198, "farm-q-projection": 46, "farm-q-system": 86}
+COUNTS = {"aws-agents": 291, "aws-goal": 126, "aws-goals": 205, "aws-overview": 313, "aws-projection": 86,
+          "aws-q-goal": 34, "aws-q-projection": 23, "aws-q-system": 92, "aws-tickets": 190, "farm-goals": 219,
+          "farm-overview": 267, "farm-projection": 202, "farm-q-projection": 42, "farm-q-system": 86}
+# (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
+#  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer)
 
 
 def page(name: str) -> dict:

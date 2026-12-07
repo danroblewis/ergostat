@@ -24,6 +24,8 @@ import itertools
 from . import catalogue as cat
 from . import perception, vocabulary as v
 
+KEEP_COLUMNS = ("id", "name", "state", "value", "title", "kind", "status")   # a table's key columns: never dropped
+LONG_TEXT = 24                                   # a text column longer than this (characters, its longest) may be dropped
 KINDS = ("value", "trend", "distribution", "state", "structure", "sequence", "comparison")
 
 
@@ -84,6 +86,12 @@ def option_sets(name: str, c: dict) -> list[dict]:
             whole = v.skeleton(kind, v.choose(kind, cfg, st, cat.grid_px(12), built_only=True)["id"], cfg, st,
                                cat.grid_px(12))["box"][3]
             dom = ["fit"] + (["box"] if whole > v.PANEL_H + 1 else []) + (["tall"] if whole > v.PANEL_TALL + 1 else [])
+        elif opt == "columns":                    # (the longest text columns, longest first: one, then two, dropped)
+            cols = [x for x in c.get("column") or [] if str(x.get("type") or "") in cat.TEXTUAL
+                    and str(x.get("name")) not in KEEP_COLUMNS and ((x.get("chars") or {}).get("max") or 0) > LONG_TEXT]
+            cols.sort(key=lambda x: -((x.get("chars") or {}).get("max") or 0))
+            names = [str(x.get("name")) for x in cols[:2]]
+            dom = [None] + ["-" + "+".join(names[:k]) for k in range(1, len(names) + 1)]
         elif opt == "form" and name == "xy":
             ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}
             dom = [f for f in dom if f != "phase" or ordered]

@@ -11,9 +11,9 @@ dependencies = [
 # An optional extra for an opt-in feature, never imported by the core (the owner, 2026-12-01): modelling's structure
 # finder (discover: true) runs sdlab's kalman_lna in a process of its own with these. uv tool install 'ergostat[discover]'
 discover = ["numpy==2.5.4", "scipy==1.18.1", "numba==0.68.0"]
-# The page solver's Z3 backend, on the server (ergostat/layout/z3solve.py; the prototype in
-# docs/solver/proposals/solver-backends.md): asked only when a page sets ergostat.solver.backend = z3 and cannot run Z3
-# itself. uv tool install 'ergostat[solver]'
+# The page solver's Z3 (on the server): the solver-backends prototype (ergostat/layout/z3solve.py, asked only when a
+# page sets ergostat.solver.backend = z3) and the page's constraint model (ergostat/layout/z3page.py, when it is
+# "model"; docs/solver/MODEL.md). Imported only then. uv tool install 'ergostat[solver]'
 solver = ["z3-solver==5.4.1.0"]
 
 [project.scripts]

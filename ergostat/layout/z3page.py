@@ -1,0 +1,936 @@
+"""The page as a constraint model, solved by Z3 (docs/solver/MODEL.md; docs/solver/THRESHOLDS.md; invariant 14).
+
+The owner (2026-12-06): describe the page AS a constraint model — every quantity declared as a boolean or an integer at
+the top, predicates defined by constraints, the rules thresholds over those predicates (satisfy, not a weighted sum),
+the solver choosing which panels exist (``included[p]``), each panel's characteristics functions of its size and its
+data, "why not" an unsatisfiable core.
+
+Layers:
+
+1. **The instance** (``instance``, outside the solver): the page's candidates (today's candidate generation: the
+   Query page's sections) with their answers' characteristics (characteristics.py); each component that can draw an
+   answer emitted as a candidate of its own (``KEY~component``; the section's own component is ``KEY``), so which
+   component draws it is the solver's choice; each candidate's renderings (generator.py: component, options, form,
+   ``H[w]``, ``legible[w]``, ``conv[k]``); its takeaways (takeaways.py: propositions the data makes true, each with its importance, the data it rests on and
+   its redundancy key; ``conveys`` and ``load`` per rendering and size); per rendering and span
+   its predicted elements (elements.py): data and template ink, the elements a reader takes in, and its eye
+   characterisation alone on the first screen (looks to its answer, where its answer starts, its large numbers).
+   Everything here is a constant to the solver.
+2. **The variables**, declared first: ``included[p]``; ``at[p,r,w]`` (candidate p drawn with rendering r at span w: the
+   choice; ``ren[p,r]`` its projection); ``x[p]``, ``y[p]``, ``w[p]``, ``h[p]``.
+3. **The predicates**, each defined by a constraint: ``top[p]`` (wholly on the first screen), ``visible[p]`` (starts on
+   it), ``legible[p]``, ``dense[p]`` (data-ink and density, functions of size and data), ``conveys[p,t]``,
+   ``conveyed[t]``, ``conveyed_first[t]``; and the integer terms ``data_ink[p]``, ``template_ink[p]``, ``area[p]``,
+   ``elements[p]``, ``load_first``.
+4. **The rules**, each a named threshold over the predicates, grouped in FAMILIES, each family tracked by one selector
+   (so a "why not" is a core of families, then minimised) and switchable (``settings["families"]``).
+5. **Aspirations** (Simon): the page's and the first screen's coverage of the takeaways' importance, raised a level at a
+   time while satisfiable (one satisfiability check a level).
+6. **Preferences** (MaxSMT, soft): the section's own component (the page's configuration), the layout last solved here
+   (stability), more of what is included on the first screen.
+
+A formula grounded per page: no quantifiers (measured 2-6x slower, and Z3's optimiser refuses them: the research).
+Z3 is an optional extra (``ergostat[solver]``): imported only here, only when a page is solved by the model."""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import json
+import math
+import time
+
+from . import catalogue as cat
+from . import elements as E
+from . import generator as G
+from .characteristics import characteristics
+
+from . import takeaways as TK
+
+# ---- the thresholds (docs/solver/THRESHOLDS.md: each value and its reason; settable: the model's page-solver:)
+THRESHOLDS: dict[str, float] = {
+    "data_ink": 50,          # % of a panel's ink that is its data's (Tufte; template-ink.md measured 0.5-0.98 a page)
+    "density": 3,            # data ink per 100 px^2 of its box, at least (white space bounded)
+    "imp_first": 8,          # a takeaway this important is conveyed on the first screen
+    "imp_page": 5,           # ... this important, somewhere on the page
+    "load_first": 60,        # chunks the first screen asks: its takeaways and the elements they rest on
+    "page_screens": 4,
+    "fill_first": 70,        # % of the first screen (12 columns x its height) its panels cover, at least
+    "fill_page": 75,         # % of the page down to its last panel its panels cover, at least (holes bounded)       # the page at most this many screens long
+    "distance": 1,           # relevance R1: a candidate's part at most this far from the subject (scope graph)
+    "top_band": 320,         # eyes: the top takeaway's answer starts within this many px of the page's top
+    "numbers_first": 4,      # eyes: at most this many large numbers (competing answers) on the first screen
+    "looks_max": 6,          # eyes: the top takeaway's answer found within this many looks (its panel alone)
+    "coverage_step": 10,     # aspiration levels, per cent
+    "solve_seconds": 240,    # the budget of a whole solve (the owner: up to 5 minutes is fine)
+}
+
+# the rule families, each a switch (True: on). Order = the order the solver gives one up in when the whole set cannot
+# be met (the last first): docs/solver/THRESHOLDS.md
+FAMILIES: dict[str, dict] = {
+    "legible": {"on": True, "says": "every panel is legible at its size: no words under 10 px, no plot under its floor"},
+    "dense": {"on": True, "says": "every panel's data-ink is at least {data_ink}% of its ink and its density at least "
+                                  "{density} data ink per 100 px^2"},
+    "conveys something": {"on": True, "says": "every panel conveys at least one takeaway at its size"},
+    "not redundant": {"on": True, "says": "one answer drawn once: one component a section (by construction: a section "
+                                          "has one place and one choice)"},
+    "more novel than shared": {"on": True, "says": "every panel conveys more importance no other panel conveys than "
+                                                   "importance another panel also conveys (redundancy is soft)"},
+    "no overlap": {"on": True, "says": "no two panels overlap"},
+    "shelves": {"on": False, "says": "panels side by side start at the same top (the grid's rows; off: masonry)"},
+    "packed": {"on": True, "says": "every panel rests on the page's top or on a panel above it, and its left and right "
+                                   "edges touch the page's edges or a panel beside it"},
+    "first screen filled": {"on": True, "says": "the first screen's panels cover at least {fill_first}% of it"},
+    "no holes": {"on": True, "says": "the panels cover at least {fill_page}% of the page down to its last panel"},
+    "page length": {"on": True, "says": "the page is at most {page_screens} screens long"},
+    "relevant": {"on": True, "says": "every panel's part is at most {distance} step from the subject in the scope graph"},
+    "takeaways on the page": {"on": False, "says": "every takeaway of importance {imp_page} or more is conveyed on the "
+                                                  "page"},
+    "takeaways first": {"on": True, "says": "every takeaway of importance {imp_first} or more is conveyed on the first "
+                                            "screen, and the single most important one"},
+    "off shown first": {"on": True, "says": "a part that is off, at the subject or one step from it, is on the first "
+                                            "screen"},
+    "first-screen load": {"on": True, "says": "the first screen asks at most {load_first} chunks: its takeaways and the "
+                                              "elements they rest on"},
+    "eyes: answer in the top band": {"on": True, "says": "the top takeaway's answer element starts within {top_band} px "
+                                                         "of the page's top"},
+    "eyes: competing numbers": {"on": True, "says": "at most {numbers_first} large numbers on the first screen"},
+    "eyes: looks": {"on": False, "says": "the top takeaway's answer is found within {looks_max} looks (its panel alone, "
+                                         "M1+M2 over its elements)"},
+}
+RELAX_ORDER = ["first screen filled", "no holes", "more novel than shared", "eyes: looks", "eyes: competing numbers", "eyes: answer in the top band", "first-screen load",
+               "off shown first", "takeaways first", "takeaways on the page", "page length", "packed", "dense",
+               "conveys something"]
+COLS = 12
+SPANS = {"wide": [3, 4, 6, 8, 9, 12], "medium": [4, 6, 8, 12], "narrow": [12]}      # the grid's classes (style.css)
+GAP = {"wide": 16, "medium": 12, "narrow": 12}                                      # description.ts GAPS row
+OPTIONS = {"height", "legend", "split", "spark", "layout", "form", "columns", "per-row"}              # the options the page applies (draw:)
+
+
+def settings_of(given: dict | None) -> dict:
+    """The thresholds and families, the model's ``page-solver:`` over the defaults (unknown names are refused by
+    ``check_setting``)."""
+    g = given or {}
+    th = {**THRESHOLDS, **{k: float(v) for k, v in (g.get("thresholds") or {}).items() if k in THRESHOLDS}}
+    fam = {k: bool((g.get("families") or {}).get(k, f["on"])) for k, f in FAMILIES.items()}
+    return {"thresholds": th, "families": fam, "measure_after": bool(g.get("measure-after", False))}
+
+
+def check_setting(v) -> list[str]:
+    """What is wrong with a ``page-solver:`` setting, each in words (none: it is right)."""
+    if v is None:
+        return []
+    if not isinstance(v, dict):
+        return ["page-solver: a map of thresholds:, families: and measure-after:"]
+    out = [f"page-solver: {k} is not a key (thresholds, families, measure-after)" for k in v
+           if k not in ("thresholds", "families", "measure-after")]
+    for k, x in (v.get("thresholds") or {}).items():
+        if k not in THRESHOLDS:
+            out.append(f"page-solver.thresholds: {k} is not one ({', '.join(THRESHOLDS)})")
+        elif isinstance(x, bool) or not isinstance(x, int | float) or x < 0:
+            out.append(f"page-solver.thresholds.{k}: a number, 0 or more")
+    for k, x in (v.get("families") or {}).items():
+        if k not in FAMILIES:
+            out.append(f"page-solver.families: {k!r} is not one ({', '.join(FAMILIES)})")
+        elif not isinstance(x, bool):
+            out.append(f"page-solver.families.{k}: true or false")
+    return out
+
+
+# ================================================================= the instance (constants; no solver here)
+
+def _graph_of(sections: list[dict], answers: dict) -> dict:
+    """The model's parts (id -> kind) as the page's own answers name them: its Parts section (``$system | as table``:
+    kind, name), else its diagrams' nodes. The takeaways read the role of what each is about from it."""
+    nodes: dict = {}
+    for s in sections:
+        a = answers.get(s["key"]) or {}
+        cols = [c.get("name") if isinstance(c, dict) else c for c in a.get("columns") or []]
+        if "kind" in cols and "name" in cols and isinstance(a.get("rows"), list):
+            ki, ni = cols.index("kind"), cols.index("name")
+            for r in a["rows"]:
+                if isinstance(r, list) and len(r) > max(ki, ni):
+                    nodes[f"{r[ki]}.{r[ni]}"] = str(r[ki])
+                elif isinstance(r, dict):
+                    nodes[f"{r.get('kind')}.{r.get('name')}"] = str(r.get("kind"))
+        for n in a.get("nodes") or []:
+            if isinstance(n, dict) and n.get("id") is not None and str(n["id"]) not in nodes:
+                nodes[str(n["id"])] = str(n.get("kind") or "")
+    return {"nodes": nodes}
+
+
+def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,
+             fold: int = 860, width: int | None = None, base: str = "") -> dict:
+    """The page's instance from its sections (each ``{key, title, kind, section, label?, projection?}``: ``kind`` the
+    component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
+    ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
+    t0 = time.perf_counter()
+    spans = SPANS.get(band, SPANS["wide"])
+    context = {"base": base, "graph": _graph_of(sections, answers)}
+    cands, asked = [], set()
+    for s in sections:
+        a = answers.get(s["key"])
+        q = " ".join(str(s.get("query") or "").split())
+        if s.get("query") and q in asked:
+            continue                                # (the same query asked twice is one answer: the first kept)
+        asked.add(q)
+        if not isinstance(a, dict) or a.get("error"):
+            continue
+        dz = (drawn or {}).get(s["key"])
+        ch = characteristics({**a, **({"drawn": dz} if dz else {})})
+        own = s.get("kind")
+        # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a projection's items) 1)
+        distance = 0 if s.get("section") == "candidate" else 1 if (s.get("label") or s.get("section") == "items") else 0
+        rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS]
+        # (a stock-and-flow drawing laid out as a snake of N stocks a row: its size measured by the page, `KEY|snake:N`;
+        # each a rendering of the diagram with the draw options layout: snake, per-row: N)
+        for vk, vz in sorted((drawn or {}).items()):
+            if not vk.startswith(s["key"] + "|snake:") or not isinstance(vz, dict):
+                continue
+            n = int(vk.rsplit(":", 1)[1])
+            chv = characteristics({**a, "drawn": vz})
+            for r in G.renderings(chv, own, band):
+                if r["component"] == "diagram":
+                    rs.append({**r, "id": f"diagram[layout=snake,per-row={n}]:{r['form']}",
+                               "options": {**r["options"], "layout": "snake", "per-row": n}, "_chars": chv})
+        tks = [{**t, "imp": round(float(t["importance"]), 2)}
+               for t in TK.takeaways_for({"id": s["key"], "query": s.get("query") or "", "answer": a, "chars": ch},
+                                         context)]
+        by: dict = {}
+        for r in rs:
+            by.setdefault(r["component"], []).append(r)
+        for comp, rr in by.items():
+            if s.get("section") == "candidate" and comp != own and own in by:
+                continue                            # (a candidate panel the base query's kind offers: its own component;
+                #  the slice's sections are offered in every component that draws them)
+            cid = s["key"] if comp == own else f"{s['key']}~{comp}"
+            c = {"id": cid, "group": s["key"], "component": comp, "own": comp == own, "title": s.get("title") or s["key"],
+                 "section": s.get("section"), "distance": distance, "chars": ch, "empty": bool(ch.get("empty"))}
+            c["takeaways"] = tks
+            dz = [t["distance"] for t in tks if isinstance(t.get("distance"), int | float)]
+            c["distance"] = min(dz) if dz else distance   # (its takeaways' parts' distance; records: the section's)
+            c["options"] = []
+            for r in rr:
+                for w in spans:
+                    if w not in r["H"]:
+                        continue
+                    c["options"].append(_option(c, r, w, band, fold))
+            if c["options"]:
+                cands.append(c)
+    tks: dict = {}
+    for c in cands:
+        for t in c["takeaways"]:
+            tks.setdefault(t["id"], {**t, "holders": []})["holders"].append(c["id"])
+    for t in tks.values():
+        t["conveyable"] = any(t["id"] in o["conveys"] for c in cands if c["id"] in t["holders"] for o in c["options"])
+    inst = {"candidates": cands, "takeaways": tks, "band": band, "fold": int(fold), "width": width,
+            "spans": spans, "gap": GAP.get(band, 16),
+            "seconds": round(time.perf_counter() - t0, 3)}
+    inst["hash"] = hashlib.sha1(json.dumps(_signature(inst), sort_keys=True, default=str).encode()).hexdigest()[:16]
+    return inst
+
+
+def _option(c: dict, r: dict, w: int, band: str, fold: int) -> dict:
+    """One (rendering, span) of a candidate, with every constant the model reads at it."""
+    px = cat.grid_px(w, band)
+    h = int(math.ceil(r["H"][w]))
+    ch = r.get("_chars") or c["chars"]
+    pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row")}, r["form"],
+                   ch, px, c["title"])
+    di, ti = E.data_ink(pr["els"], (px, h))
+    comp = r["component"]
+    ld = TK.load(c["takeaways"], r, w, h, ch, band)   # (the takeaways it conveys, the elements they rest on)
+    eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
+    return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
+            "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),
+            "data_ink": int(round(di / 100)), "template_ink": int(round(ti / 100)), "area": int(px * h // 100),
+            "load": int(ld["elements"]), "looks": eye["looks"],
+            "answer_top": int(eye["answer_top"]) if eye["answer_top"] is not None else None,
+            "numbers": int(eye["numbers"]),
+            "conveys": list(ld["takeaways"])}
+
+
+def _signature(inst: dict) -> list:
+    """What the model reads of the instance: the data version a solved page is kept under (the same facts, the same
+    page)."""
+    return [inst["band"], inst["fold"] // 40, [(c["id"], [(o["rid"], o["w"], o["h"], o["legible"], o["data_ink"],
+                                                          o["template_ink"], o["load"], tuple(o["conveys"]))
+                                                         for o in c["options"]]) for c in inst["candidates"]],
+            sorted((t["id"], t["imp"]) for t in inst["takeaways"].values())]
+
+
+# ================================================================= the model
+
+class Model:
+    """The grounded formula for one page: variables, predicates, rule families (each a selector), and incremental
+    checks (push/pop) for aspirations and why-not."""
+
+    def __init__(self, inst: dict, settings: dict, previous: dict | None = None):
+        import z3
+        self.z3 = z3
+        self.inst, self.S = inst, settings
+        self.th = settings["thresholds"]
+        self.on = settings["families"]
+        # the panel rules are unary (legible, dense, conveys something): an option they forbid is left out when the
+        # formula is grounded (the same page, a smaller formula), and a candidate with no option left is answered "why
+        # not" from those facts directly (``self.out``), no solver needed
+        self.P, self.out = [], {}
+        for c in inst["candidates"]:
+            keep, why = [], {}
+            if self.on.get("relevant") and c["distance"] > self.th["distance"]:
+                self.out[c["id"]] = {"group": c["group"], "options": len(c["options"]), "by": {"relevant": len(c["options"])},
+                                     "candidate": c}
+                continue
+            for o in c["options"]:
+                bad = [f for f in ("legible", "dense", "conveys something") if self.on.get(f) and not _passes(f, o, self.th)]
+                for f in bad:
+                    why[f] = why.get(f, 0) + 1
+                if not bad:
+                    keep.append(o)
+            if keep:
+                self.P.append({**c, "options": keep})
+            else:
+                self.out[c["id"]] = {"group": c["group"], "options": len(c["options"]), "by": why, "candidate": c}
+        # the takeaways by PROPOSITION (their key): two candidates asking the same thing convey one takeaway, and the
+        # page's rules and coverage count it once
+        self.TK, self.says_of = {}, {}
+        for p in self.P:
+            for t in p["takeaways"]:
+                k = t.get("key") or t["id"]
+                x = self.TK.setdefault(k, {"id": k, "kind": t["kind"], "says": t["says"], "imp": t["imp"],
+                                           "level": t.get("level"), "distance": t.get("distance"), "holders": [],
+                                           "conveyable": False})
+                x["imp"] = max(x["imp"], t["imp"])
+                x["holders"].append((p["id"], t["id"]))
+                far = self.on.get("relevant") and isinstance(t.get("distance"), int | float) and \
+                    t["distance"] > self.th["distance"]          # (a proposition about a part too far: never asked for)
+                x["conveyable"] = x["conveyable"] or (not far and any(t["id"] in o["conveys"] for o in p["options"]))
+                self.says_of[t["id"]] = t["says"]
+        self.tids = {tid for x in self.TK.values() for _, tid in x["holders"]}
+        seen = set(self.TK)
+        self.unconveyable = [{"takeaway": k, "says": x["says"], "imp": x["imp"]} for k, x in self.TK.items()
+                             if not x["conveyable"]]
+        for c in inst["candidates"]:
+            for t in c["takeaways"]:
+                k = t.get("key") or t["id"]
+                if k not in seen:
+                    seen.add(k)
+                    self.unconveyable.append({"takeaway": k, "says": t["says"], "imp": t["imp"]})
+        self.F = int(inst["fold"])
+        self.gap = int(inst["gap"])
+        self.grounding: dict[str, float] = {}
+        self.s = z3.Solver()
+        self.sel = {f: z3.Bool(f"family:{f}") for f in FAMILIES}
+        self.says = {f: FAMILIES[f]["says"].format(**{k: _n(v) for k, v in self.th.items()}) for f in FAMILIES}
+        t = time.perf_counter()
+        self._declare()
+        self.grounding["variables and predicates"] = round(time.perf_counter() - t, 3)
+        for f in FAMILIES:
+            if not self.on.get(f):
+                continue                                # (a family switched off is not grounded at all)
+            t = time.perf_counter()
+            getattr(self, "_rule_" + f.replace(":", "").replace(" ", "_").replace("-", "_"))()
+            self.grounding[f] = round(time.perf_counter() - t, 3)
+
+    # ---- declarations first: every variable and predicate
+    def _declare(self):
+        """Every variable first. A section (``group``: one answer) has one place, ``x, y, w, h``, and is drawn by at most
+        one of its candidates (its components) in one (rendering, span): the choice ``at[p,r,w]``. So the pairwise rules
+        (no overlap, packing) are over sections, not over every component that could draw one."""
+        z3, s = self.z3, self.s
+        Sum, If, And, Or, Not, Implies = z3.Sum, z3.If, z3.And, z3.Or, z3.Not, z3.Implies
+        ymax = int(self.th["page_screens"] * self.F) + 4000
+        self.V, self.G = {}, {}
+        for p in self.P:
+            g = self.G.setdefault(p["group"], {"id": p["group"], "members": []})
+            g["members"].append(p["id"])
+        for gid, g in self.G.items():
+            g.update({k: z3.Int(f"{k}[{gid}]") for k in ("x", "y", "w", "h")})
+            g.update({"included": z3.Bool(f"included[{gid}]"), "top": z3.Bool(f"top[{gid}]"),
+                      "visible": z3.Bool(f"visible[{gid}]")})
+        for p in self.P:
+            i, g = p["id"], self.G[p["group"]]
+            v = {"included": z3.Bool(f"included[{i}]"), "legible": z3.Bool(f"legible[{i}]"),
+                 "dense": z3.Bool(f"dense[{i}]"), "x": g["x"], "y": g["y"], "w": g["w"], "h": g["h"],
+                 "top": z3.Bool(f"top[{i}]"), "visible": z3.Bool(f"visible[{i}]"),
+                 "at": [z3.Bool(f"at[{i},{o['rid']},{o['w']}]") for o in p["options"]]}
+            v["ren"] = {}
+            for o, b in zip(p["options"], v["at"]):
+                v["ren"].setdefault(o["rid"], []).append(b)
+            self.V[i] = v
+        for gid, g in self.G.items():
+            pairs = [(o, b) for i in g["members"] for o, b in zip(next(p for p in self.P if p["id"] == i)["options"],
+                                                                   self.V[i]["at"])]
+            g["pairs"] = pairs
+            s.add(z3.PbEq([(b, 1) for _, b in pairs] + [(Not(g["included"]), 1)], 1))
+            s.add(g["w"] == Sum([If(b, o["w"], 0) for o, b in pairs]), g["h"] == Sum([If(b, o["h"], 0) for o, b in pairs]))
+            s.add(g["x"] >= 0, g["x"] + g["w"] <= COLS, g["y"] >= 0, g["y"] <= ymax)
+            s.add(Implies(Not(g["included"]), And(g["x"] == 0, g["y"] == 0)))
+            s.add(g["top"] == And(g["included"], g["y"] + g["h"] <= self.F),
+                  g["visible"] == And(g["included"], g["y"] < self.F))
+            for i in g["members"]:
+                v = self.V[i]
+                s.add(v["included"] == Or(v["at"]), v["top"] == And(v["included"], g["top"]),
+                      v["visible"] == And(v["included"], g["visible"]))
+        self.conveys = {(p["id"], t["id"]): z3.Bool(f"conveys[{p['id']},{t['id']}]") for p in self.P
+                        for t in p["takeaways"]}
+        self.conveyed = {t: z3.Bool(f"conveyed[{t}]") for t in self.TK}
+        self.conveyed_first = {t: z3.Bool(f"conveyed_first[{t}]") for t in self.TK}
+        self.D = {}
+        for p in self.P:
+            i, v, opts = p["id"], self.V[p["id"]], p["options"]
+            ats = v["at"]
+            # functions of size and data: each a sum over the choice (integer tables over (r, w))
+            term = lambda k: Sum([If(b, o[k], 0) for o, b in zip(opts, ats) if o[k]] or [z3.IntVal(0)])  # noqa: E731
+            di, ti, area, load = term("data_ink"), term("template_ink"), term("area"), term("load")
+            s.add(v["legible"] == Or([b for o, b in zip(opts, ats) if o["legible"]] or [z3.BoolVal(False)]))
+            s.add(v["dense"] == And(100 * di >= int(self.th["data_ink"]) * (di + ti),
+                                    100 * di >= int(self.th["density"]) * area))
+            for t in p["takeaways"]:
+                s.add(self.conveys[(i, t["id"])] == Or([b for o, b in zip(opts, ats) if t["id"] in o["conveys"]]
+                                                       or [z3.BoolVal(False)]))
+            self.D[i] = {"data_ink": di, "template_ink": ti, "area": area, "load": load,
+                         "conveys_any": Or([self.conveys[(i, t["id"])] for t in p["takeaways"]] or [z3.BoolVal(False)])}
+        for k, spec in self.TK.items():
+            s.add(self.conveyed[k] == Or([self.conveys[h] for h in spec["holders"]]))
+            s.add(self.conveyed_first[k] == Or([And(self.conveys[h], self.V[h[0]]["top"]) for h in spec["holders"]]))
+        self.load_first = Sum([If(self.conveyed_first[t], 1, 0) for t in self.TK] or [z3.IntVal(0)]) + \
+            Sum([If(And(self.V[p["id"]]["top"], self.D[p["id"]]["conveys_any"]), self.D[p["id"]]["load"], 0)
+                 for p in self.P] or [z3.IntVal(0)])
+        imps = sorted((t["imp"] for t in self.TK.values() if t["conveyable"]), reverse=True)
+        self.top_t = None
+        if imps and (len(imps) == 1 or imps[0] > imps[1]):
+            self.top_t = next(t for t, x in self.TK.items() if x["conveyable"] and x["imp"] == imps[0])
+
+    def _add(self, fam: str, c):
+        self.s.add(self.z3.Implies(self.sel[fam], c))
+
+    # ---- the rule families
+    def _rule_legible(self):
+        for p in self.P:
+            self._add("legible", self.z3.Implies(self.V[p["id"]]["included"], self.V[p["id"]]["legible"]))
+
+    def _rule_dense(self):
+        for p in self.P:
+            self._add("dense", self.z3.Implies(self.V[p["id"]]["included"], self.V[p["id"]]["dense"]))
+
+    def _rule_conveys_something(self):
+        for p in self.P:
+            self._add("conveys something", self.z3.Implies(self.V[p["id"]]["included"], self.D[p["id"]]["conveys_any"]))
+
+    def _rule_not_redundant(self):
+        pass                                            # (one drawing a section: the section's choice, by construction)
+
+    def _rule_more_novel_than_shared(self):
+        """Redundancy is soft (the owner, 2026-12-06; TAKEAWAYS.md 5a): for every included panel, the importance of the
+        propositions (takeaway keys) it conveys that no other included panel conveys exceeds that of those another does.
+        Panels of one section (its components) never count each other: only one of them is drawn."""
+        z3 = self.z3
+        data = TK.redundancy({p["id"]: [t for t in p["takeaways"] if t["id"] in self.tids] for p in self.P})
+        group = {p["id"]: p["group"] for p in self.P}
+        ck: dict = {}                                   # conveys_key[p, k]: p conveys some takeaway with key k
+        for p in self.P:
+            for t in p["takeaways"]:
+                if t["id"] in self.tids:
+                    ck.setdefault((p["id"], t["key"]), []).append(self.conveys[(p["id"], t["id"])])
+        ck = {k: z3.Or(v) for k, v in ck.items()}
+        for p in self.P:
+            i = p["id"]
+            mine = data["panels"].get(i, {})
+            shared_keys = {k for k in mine if k in data["keys"]}
+            if not shared_keys:
+                continue                                # (nothing it holds is held elsewhere: novel by construction)
+            novel, shared = [], []
+            for k, imp in mine.items():
+                w = int(round(100 * imp))
+                if (i, k) not in ck:
+                    continue
+                others = [ck[(q, k)] for q in data["keys"].get(k, []) if q != i and group.get(q) != group[i]
+                          and (q, k) in ck]
+                other = z3.Or(others) if others else z3.BoolVal(False)    # (conveys implies included)
+                novel.append(z3.If(z3.And(ck[(i, k)], z3.Not(other)), w, 0))
+                shared.append(z3.If(z3.And(ck[(i, k)], other), w, 0))
+            self._add("more novel than shared", z3.Implies(self.V[i]["included"], z3.Sum(novel) > z3.Sum(shared)))
+
+    def _rule_no_overlap(self):
+        z3 = self.z3
+        for A, B in itertools.combinations(self.G.values(), 2):
+            self._add("no overlap", z3.Implies(z3.And(A["included"], B["included"]), z3.Or(
+                A["x"] + A["w"] <= B["x"], B["x"] + B["w"] <= A["x"],
+                A["y"] + A["h"] + self.gap <= B["y"], B["y"] + B["h"] + self.gap <= A["y"])))
+
+    def _rule_shelves(self):
+        z3 = self.z3
+        for A, B in itertools.combinations(self.G.values(), 2):
+            self._add("shelves", z3.Implies(z3.And(A["included"], B["included"], A["y"] < B["y"] + B["h"],
+                                                   B["y"] < A["y"] + A["h"]), A["y"] == B["y"]))
+
+    def _rule_packed(self):
+        # (masonry, not rows: a section rests on the page's top or on one above it that it overlaps in x; its left and
+        # right edges touch the page's edges or a section beside it that overlaps it in y, so a tall panel can stand
+        # beside two short ones stacked: the owner, 2026-12-06, "maybe we've over-constrained our layout options")
+        z3 = self.z3
+        for v in self.G.values():
+            others = [q for q in self.G.values() if q is not v]
+            yov = lambda q: z3.And(q["included"], q["y"] < v["y"] + v["h"], v["y"] < q["y"] + q["h"])   # noqa: E731
+            xov = lambda q: z3.And(q["x"] < v["x"] + v["w"], v["x"] < q["x"] + q["w"])                     # noqa: E731
+            self._add("packed", z3.Implies(v["included"], z3.Or(v["y"] == 0, *[z3.And(q["included"], xov(q),
+                      q["y"] + q["h"] + self.gap == v["y"]) for q in others])))
+            self._add("packed", z3.Implies(v["included"], z3.Or(v["x"] == 0, *[z3.And(yov(q),
+                      q["x"] + q["w"] == v["x"]) for q in others])))
+            self._add("packed", z3.Implies(v["included"], z3.Or(v["x"] + v["w"] == COLS, *[z3.And(yov(q),
+                      v["x"] + v["w"] == q["x"]) for q in others])))
+
+    def _rule_first_screen_filled(self):
+        """Empty space on the first screen, measured: the area its panels cover (columns x px, each cut at the fold)
+        against the screen's (12 x F); at least ``fill_first`` per cent covered."""
+        z3, F = self.z3, self.F
+        terms = []
+        for g in self.G.values():
+            for o, b in g["pairs"]:
+                bot = z3.If(g["y"] + o["h"] < F, g["y"] + o["h"], F)
+                terms.append(z3.If(z3.And(b, g["y"] < F), o["w"] * (bot - g["y"]), 0))
+        self.covered_first = z3.Sum(terms) if terms else z3.IntVal(0)
+        self._add("first screen filled", 100 * self.covered_first >= int(self.th["fill_first"]) * COLS * F)
+
+    def _rule_no_holes(self):
+        """Empty space between panels, measured: the panels' area against the page's (12 x its bottom)."""
+        z3 = self.z3
+        self.bottom = z3.Int("bottom")
+        area = []
+        for g in self.G.values():
+            self.s.add(z3.Implies(g["included"], self.bottom >= g["y"] + g["h"]), self.bottom >= 0)
+            area += [z3.If(b, o["w"] * o["h"], 0) for o, b in g["pairs"]]
+        self.area_all = z3.Sum(area) if area else z3.IntVal(0)
+        self._add("no holes", 100 * self.area_all >= int(self.th["fill_page"]) * COLS * self.bottom)
+
+    def _rule_page_length(self):
+        for g in self.G.values():
+            self._add("page length", self.z3.Implies(g["included"], g["y"] + g["h"] <= int(self.th["page_screens"] * self.F)))
+
+    def _rule_relevant(self):
+        for p in self.P:
+            if p["distance"] > self.th["distance"]:
+                self._add("relevant", self.z3.Not(self.V[p["id"]]["included"]))
+
+    def _rule_takeaways_on_the_page(self):
+        for t, spec in self.TK.items():
+            if spec["conveyable"] and self.th["imp_page"] <= spec["imp"]:
+                self._add("takeaways on the page", self.conveyed[t])
+
+    def _rule_takeaways_first(self):
+        for t, spec in self.TK.items():
+            if spec["conveyable"] and spec["imp"] >= self.th["imp_first"]:
+                self._add("takeaways first", self.conveyed_first[t])
+        if self.top_t:
+            self._add("takeaways first", self.conveyed_first[self.top_t])
+
+    def _rule_off_shown_first(self):
+        z3 = self.z3
+        for k, x in self.TK.items():
+            if x["conveyable"] and x.get("level") == "off" and (x.get("distance") is None or x["distance"] <= 1):
+                self._add("off shown first", self.conveyed_first[k])
+
+    def _rule_first_screen_load(self):
+        self._add("first-screen load", self.load_first <= int(self.th["load_first"]))
+
+    def _holders_top(self):
+        """The panels that can convey the top takeaway, each with its own takeaway id for it."""
+        if not self.top_t:
+            return []
+        return [(next(p for p in self.P if p["id"] == pid), tid) for pid, tid in self.TK[self.top_t]["holders"]]
+
+    def _rule_eyes_answer_in_the_top_band(self):
+        z3 = self.z3
+        for p, tid in self._holders_top():
+            v = self.V[p["id"]]
+            off = z3.Sum([z3.If(b, o["answer_top"] or 0, 0) for o, b in zip(p["options"], v["at"])])
+            self._add("eyes: answer in the top band", z3.Implies(z3.And(self.conveys[(p["id"], tid)], v["top"]),
+                                                                 v["y"] + off <= int(self.th["top_band"])))
+
+    def _rule_eyes_competing_numbers(self):
+        z3 = self.z3
+        terms = []
+        for p in self.P:
+            v = self.V[p["id"]]
+            n = [z3.If(b, o["numbers"], 0) for o, b in zip(p["options"], v["at"]) if o["numbers"]]
+            if n:
+                terms.append(z3.If(v["visible"], z3.Sum(n), 0))
+        if terms:
+            self._add("eyes: competing numbers", z3.Sum(terms) <= int(self.th["numbers_first"]))
+
+    def _rule_eyes_looks(self):
+        z3 = self.z3
+        for p, tid in self._holders_top():
+            v = self.V[p["id"]]
+            bad = [b for o, b in zip(p["options"], v["at"]) if o["looks"] > self.th["looks_max"]]
+            if bad:
+                self._add("eyes: looks", z3.Implies(self.conveys[(p["id"], tid)], z3.Not(z3.Or(bad))))
+
+    # ---- checks
+    def active(self, relaxed=()) -> list:
+        return [self.sel[f] for f in FAMILIES if self.on.get(f) and f not in relaxed]
+
+    def coverage(self, first: bool):
+        z3 = self.z3
+        ts = [t for t, x in self.TK.items() if x["conveyable"]]
+        tot = sum(self.TK[t]["imp"] for t in ts)
+        got = z3.Sum([z3.If((self.conveyed_first if first else self.conveyed)[t], self.TK[t]["imp"], 0) for t in ts]
+                     or [z3.IntVal(0)])
+        return got, tot
+
+    def check(self, assumptions, timeout_s: float):
+        self.s.set("timeout", max(1000, int(timeout_s * 1000)))
+        return self.s.check(*assumptions)
+
+
+def _fact(f: str, xs: list[dict]) -> str:
+    opts = [o for x in xs for o in x["candidate"]["options"]]
+    if f == "legible":
+        why = next((o["why"] for o in opts if o["why"]), "")
+        return f": {why}" if why else ""
+    if f == "dense":
+        best = max((round(100 * o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])) for o in opts), default=0)
+        return f": its best data-ink {best}%"
+    return ""
+
+
+def _passes(f: str, o: dict, th: dict) -> bool:
+    """Whether one (rendering, span) meets a panel rule: the same thresholds the formula states (dense[p])."""
+    if f == "legible":
+        return o["legible"]
+    if f == "dense":
+        di, ti = o["data_ink"], o["template_ink"]
+        return 100 * di >= th["data_ink"] * (di + ti) and 100 * di >= th["density"] * o["area"]
+    return bool(o["conveys"])
+
+
+def _n(x: float) -> str:
+    return f"{x:g}"
+
+
+# ================================================================= solving
+
+def solve(inst: dict, settings: dict | None = None, previous: dict | None = None, why_not: bool = True,
+          log=lambda *a: None) -> dict:
+    """Solve one page: the families as hard rules (given up in RELAX_ORDER, said, only when the whole set is
+    unsatisfiable), the coverage aspirations raised, the preferences as MaxSMT, the why-not cores for each section left
+    out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went)."""
+    import z3
+    S = settings or settings_of(None)
+    th = S["thresholds"]
+    budget = float(th["solve_seconds"])
+    t0 = time.perf_counter()
+    prof: dict = {"instance": inst.get("seconds")}
+    left = lambda: max(2.0, budget - (time.perf_counter() - t0))           # noqa: E731
+    tb = time.perf_counter()
+    M = Model(inst, S, previous)
+    prof["grounding"] = {**M.grounding, "total": round(time.perf_counter() - tb, 3)}
+    prof["size"] = {"candidates": len(M.P), "options": sum(len(p["options"]) for p in M.P),
+                    "takeaways": len(M.TK), "assertions": len(M.s.assertions())}
+    checks = []
+
+    def timed(label, assumptions, timeout):
+        t = time.perf_counter()
+        r = M.check(assumptions, timeout)
+        checks.append({"what": label, "result": str(r), "seconds": round(time.perf_counter() - t, 3)})
+        log(f"  {label}: {r} ({checks[-1]['seconds']} s)")
+        return r
+
+    # 1. the rules, all on; the families given up one at a time (said) when they cannot all hold
+    relaxed: list[str] = []
+    page_conflict = None
+    r = timed("the rules", M.active(), left())
+    if r == z3.unsat:
+        page_conflict = _family_core(M, M.active(), None, min(60.0, left()))
+        while r == z3.unsat and left() > 10:          # (give up the family of the core latest in RELAX_ORDER's order)
+            core = _family_core(M, M.active(relaxed), None, min(30.0, left())) or []
+            f = next((f for f in RELAX_ORDER if f in core), None)
+            if f is None:
+                break
+            relaxed.append(f)
+            r = timed(f"the rules without {', '.join(relaxed)}", M.active(relaxed), left())
+    if page_conflict is not None:
+        page_conflict = {"what": "every rule at once", "constraints": [
+            {"id": f, "says": M.says.get(f, f), "kind": "hard"} for f in page_conflict]}
+    if r != z3.sat:
+        return {"ok": False, "why": "no page satisfies the rules" if r == z3.unsat else "the budget ran out",
+                "conflicts": [page_conflict] if page_conflict else [], "profile": {**prof, "checks": checks},
+                "relaxed": relaxed}
+    last = M.s.model() if r == z3.sat else None
+    # 2. aspirations: the page's coverage, then (that kept) the first screen's, raised a step at a time
+    base = M.active(relaxed)
+    step = int(th["coverage_step"])
+    asp = {}
+    for first in (False, True):
+        got, tot = M.coverage(first)
+        best, lo, hi = 0, 1, 100 // step                 # (levels step..100, a binary search: unknown is not reached)
+        kept = None
+        if tot and last is not None:                     # (the level the last satisfying page already reaches: a floor)
+            try:
+                have = last.eval(got, model_completion=True).as_long()
+                lvl0 = (100 * have // tot) // step * step
+            except Exception:
+                lvl0 = 0
+            if lvl0 > 0:
+                kept = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl0}")
+                M.s.add(z3.Implies(kept, 100 * got >= lvl0 * tot))
+                best, lo = lvl0, lvl0 // step + 1
+        while tot and lo <= hi and left() > 10:
+            mid = (lo + hi) // 2
+            lvl = mid * step
+            c = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl}")
+            M.s.add(z3.Implies(c, 100 * got >= lvl * tot))
+            rr = timed(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c], min(30.0, left()))
+            if rr == z3.sat:
+                best, lo = lvl, mid + 1
+                kept = c
+                last = M.s.model()
+            else:
+                hi = mid - 1
+        if best:
+            base = base + [kept]
+        asp["first" if first else "page"] = best
+    # 3. preferences (soft; a core-guided MaxSAT: each soft literal assumed, those in a core given up, the heaviest
+    # kept first): the section's own component (the page's configuration), the layout last solved here, the first screen
+    t = time.perf_counter()
+    prev = (previous or {}).get("placed") or {}
+    soft: list[tuple] = []
+    for p in M.P:
+        v = M.V[p["id"]]
+        if not p["own"]:
+            soft.append((3, "own component", z3.Not(v["included"])))
+        q = prev.get(p["group"])
+        if q and q.get("candidate") == p["id"]:
+            soft.append((2, "stability", v["included"]))
+            soft.append((1, "stability", v["w"] == int(q.get("w", 0))))
+        soft.append((1, "first screen", z3.Implies(v["included"], v["top"])))
+    lits = []
+    for k, (wgt, why, c) in enumerate(sorted(soft, key=lambda x: -x[0])):
+        b = z3.Bool(f"prefer:{why}:{k}")
+        M.s.add(z3.Implies(b, c))
+        lits.append((b, why, wgt))
+    on = [b for b, _, _ in lits]
+    given_up: list[str] = []
+    model = None
+    for _ in range(40):
+        if left() < 10:
+            break
+        r = timed("preferences", base + on, min(20.0, left()))
+        if r == z3.sat:
+            model = M.s.model()
+            break
+        if r != z3.unsat:
+            break
+        core = set(str(x) for x in M.s.unsat_core())
+        drop = [b for b in on if str(b) in core]
+        if not drop:
+            break
+        last = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))      # (the lightest in the core)
+        on = [b for b in on if b is not last]
+        given_up.append(next(y for x, y, _ in lits if x is last))
+    if model is None:
+        M.check(base, min(60.0, left()))
+        model = M.s.model()
+    prof["preferences"] = round(time.perf_counter() - t, 3)
+    lay = read(M, model)
+    measured = None
+    if S.get("measure_after"):
+        measured = _measure_after(M, base, lay, min(60.0, left()))
+    # 4. why not: each section left out, and each kept off the first screen, a minimal core of families
+    conflicts = []
+    tw = time.perf_counter()
+    if why_not:
+        groups: dict = {}
+        for p in M.P:
+            groups.setdefault(p["group"], []).append(p)
+        direct: dict = {}
+        for cid, x in M.out.items():
+            direct.setdefault(x["group"], []).append(x)
+        for g, xs in direct.items():
+            if g in groups:
+                continue
+            cs = []
+            for f in ("relevant", "legible", "dense", "conveys something"):
+                n = sum(x["by"].get(f, 0) for x in xs)
+                if n:
+                    cs.append({"id": f, "says": M.says[f] + f" (it breaks it in {n} of its {sum(x['options'] for x in xs)}"
+                               f" renderings and spans){_fact(f, xs)}", "kind": "hard"})
+            conflicts.append({"panel": g, "what": "on the page", "constraints": cs})
+        for g, ps in groups.items():
+            if left() < 5:
+                conflicts.append({"panel": g, "what": "not asked: the budget ran out", "constraints": []})
+                continue
+            placed = lay["placed"].get(g)
+            if not placed:
+                q = z3.Or([M.V[p["id"]]["included"] for p in ps])
+                c = _family_core(M, base, q, min(10.0, left()))
+                if c:
+                    conflicts.append({"panel": g, "what": "on the page", **_explained(M, c, ps)})
+            elif not placed["top"] and any(t["imp"] >= th["imp_page"] for p in ps for t in p["takeaways"]):
+                q = z3.Or([M.V[p["id"]]["top"] for p in ps])
+                c = _family_core(M, base, q, min(10.0, left()))
+                if c:
+                    conflicts.append({"panel": g, "what": "on the first screen", **_explained(M, c, ps)})
+    prof["why_not"] = round(time.perf_counter() - tw, 3)
+    prof["checks"] = checks
+    prof["total"] = round(time.perf_counter() - t0, 3)
+    unconv = M.unconveyable
+    return {"ok": True, **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
+            "conflicts": conflicts, "unconveyable": unconv, "top_takeaway": M.top_t,
+            "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES},
+            "thresholds": th, "profile": prof, "measured": measured, 
+            "hash": inst.get("hash")}
+
+
+def _complete(M: Model, m) -> bool:
+    try:
+        return all(m.eval(M.V[p["id"]]["included"], model_completion=True) is not None for p in M.P)
+    except Exception:
+        return False
+
+
+def read(M: Model, m) -> dict:
+    """The placement a model gives: per section (group) its candidate, component, rendering, form, height option,
+    span and place; their order (rows, then left to right); the sections left out."""
+    import z3
+    placed, out = {}, []
+    ev = lambda e: m.eval(e, model_completion=True)                         # noqa: E731
+    for p in M.P:
+        v = M.V[p["id"]]
+        if not z3.is_true(ev(v["included"])):
+            continue
+        o = next(o for o, b in zip(p["options"], v["at"]) if z3.is_true(ev(b)))
+        x, y = ev(v["x"]).as_long(), ev(v["y"]).as_long()
+        placed[p["group"]] = {"candidate": p["id"], "component": p["component"], "rid": o["rid"], "form": o["form"],
+                              "height": o["options"].get("height", "fit"), "x": x, "y": y, "w": o["w"], "h": o["h"],
+                              "span": o["w"], "top": y + o["h"] <= M.F, "visible": y < M.F,
+                              "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
+                              "load": o["load"], "looks": o["looks"],
+                              "conveys": [M.says_of.get(t, t) for t in o["conveys"]]}
+    order = sorted(placed, key=lambda g: (placed[g]["y"], placed[g]["x"]))
+    groups = list(dict.fromkeys(p["group"] for p in M.P))
+    left_out = [g for g in groups if g not in placed]
+    ld = 0
+    if m is not None:
+        try:
+            ld = ev(M.load_first).as_long()
+        except Exception:
+            ld = 0
+    return {"placed": placed, "order": order, "left": left_out, "load_first": ld, **measures(placed, M.F, M),
+            "conveyed": [t for t in M.TK if z3.is_true(ev(M.conveyed[t]))],
+            "conveyed_first": [t for t in M.TK if z3.is_true(ev(M.conveyed_first[t]))]}
+
+
+def measures(placed: dict, F: int, M: Model | None = None) -> dict:
+    """What a placement leaves empty and how much of its ink is data: the first screen's cover (columns x px, each
+    panel cut at the fold, over 12 x F), the page's (over 12 x its bottom), the page's data-ink (each panel by its ink)."""
+    cov = sum(q["w"] * max(0, min(q["y"] + q["h"], F) - q["y"]) for q in placed.values() if q["y"] < F)
+    bottom = max((q["y"] + q["h"] for q in placed.values()), default=0)
+    area = sum(q["w"] * q["h"] for q in placed.values())
+    di = ti = 0
+    if M is not None:
+        for q in placed.values():
+            o = next((o for p in M.P if p["id"] == q["candidate"] for o in p["options"] if o["rid"] == q["rid"]
+                      and o["w"] == q["w"]), None)
+            if o:
+                di, ti = di + o["data_ink"], ti + o["template_ink"]
+    return {"fill_first": round(cov / (COLS * F), 3) if F else 0, "fill_page": round(area / (COLS * bottom), 3) if bottom else 0,
+            "bottom": bottom, "data_ink_page": round(di / (di + ti), 3) if di + ti else None}
+
+
+def _family_core(M: Model, base: list, ask, timeout: float) -> list[str] | None:
+    """Why ``ask`` cannot be (None: it can): the families (and aspiration levels) in a core, minimised by deletion."""
+    import z3
+    t0 = time.perf_counter()
+    a = z3.Bool(f"assume:{time.perf_counter_ns()}")
+    if ask is not None:
+        M.s.add(z3.Implies(a, ask))
+    asm = list(base) + ([a] if ask is not None else [])
+    per = max(5.0, timeout / 3)
+    r = M.check(asm, per)
+    if r != z3.unsat:
+        return None
+    core = set(str(x) for x in M.s.unsat_core())
+    keep = [b for b in base if str(b) in core]
+    for b in list(keep):
+        if time.perf_counter() - t0 > timeout:
+            break
+        trial = [x for x in keep if x is not b]
+        if M.check(trial + ([a] if ask is not None else []), per) == z3.unsat:
+            keep = trial
+    return [str(b).removeprefix("family:") for b in keep] or ["the facts alone (no rendering can)"]
+
+
+def _explained(M: Model, core: list[str], ps: list[dict]) -> dict:
+    """A core in words: each family with its rule, and the panel's own facts that make it bind."""
+    out = []
+    for f in core:
+        if f.startswith("aspire:"):
+            out.append({"id": f, "says": f"the aspiration kept: {f.removeprefix('aspire:')}%", "kind": "preference"})
+            continue
+        says = M.says.get(f, f)
+        opts = [o for p in ps for o in p["options"]]
+        if f == "legible":
+            n = sum(1 for o in opts if o["legible"])
+            why = next((o["why"] for o in opts if o["why"]), "")
+            says += f" (it is legible in {n} of its {len(opts)} renderings and spans{': ' + why if why and not n else ''})"
+        elif f == "dense":
+            best = max((round(100 * o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])) for o in opts), default=0)
+            says += f" (its best data-ink {best}%)"
+        elif f == "conveys something":
+            n = sum(1 for o in opts if o["conveys"])
+            says += f" (it conveys a takeaway in {n} of its {len(opts)} renderings and spans)"
+        elif f == "first-screen load":
+            says += f" (its lightest rendering asks {min((o['load'] for o in opts), default=0)} chunks)"
+        out.append({"id": f, "says": says, "kind": "hard"})
+    return {"constraints": out}
+
+
+def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) -> dict:
+    """OFF by default (settings measure-after): the research's experiment. List K diverse pages, measure the top
+    takeaway's looks on each whole first screen with the element eye model, and say which passes. Advisory only: it
+    changes nothing in the solve (the owner, 2026-12-06: the eye models are a characterisation, not a loop)."""
+    import z3
+    t0 = time.perf_counter()
+    out = []
+    M.s.push()
+    try:
+        for _ in range(K):
+            if time.perf_counter() - t0 > timeout or M.check(base, timeout) != z3.sat:
+                break
+            m = M.s.model()
+            L = read(M, m)
+            els, W = [], cat.grid_px(12, M.inst["band"])
+            for g, q in L["placed"].items():
+                c = next(p for p in M.P if p["id"] == q["candidate"])
+                r = {"component": c["component"], "options": q.get("rid") and next(
+                    o["options"] for o in c["options"] if o["rid"] == q["rid"]), "form": q["form"]}
+                pr = E.predict(r["component"], r["options"], r["form"], c["chars"], cat.grid_px(q["w"], M.inst["band"]),
+                               c["title"])
+                x0 = cat.grid_px(q["x"], M.inst["band"]) + (24 if q["x"] else 0)
+                for e in pr["els"]:
+                    els.append({**e, "box": [e["box"][0] + x0, e["box"][1] + q["y"], e["box"][2], e["box"][3]],
+                                "answer": e["answer"] and M.top_t in [t.get("key") for t in c["takeaways"]]})
+            eye = E.eyes(els, W, M.F, most=120)
+            out.append({"order": L["order"], "looks": eye["looks"]})
+            M.s.add(z3.Not(z3.And([M.V[q["candidate"]]["included"] for q in L["placed"].values()])))
+    finally:
+        M.s.pop()
+    return {"pages": out, "seconds": round(time.perf_counter() - t0, 3)}
+
+
+def profile_families(inst: dict, settings: dict | None = None, timeout: float = 60) -> dict:
+    """Where the time goes, by family: the first check of the rules on a fresh formula with every family, then with
+    each one switched off (a fresh formula each time: an incremental solver's learnt clauses would hide the cost)."""
+    S = settings or settings_of(None)
+    out: dict = {}
+    for f in [None, *[f for f in FAMILIES if S["families"].get(f)]]:
+        fam = {**S["families"], **({f: False} if f else {})}
+        t = time.perf_counter()
+        M = Model(inst, {**S, "families": fam})
+        g = time.perf_counter() - t
+        r = M.check(M.active(), timeout)
+        out["all" if f is None else f"without {f}"] = {"result": str(r), "grounding": round(g, 3),
+                                                       "check": round(time.perf_counter() - t - g, 3)}
+    return out

@@ -1109,6 +1109,7 @@ def check(c, spec, exists) -> None:
     own check of a reference, as ``show:``'s), those under ``dashboards:`` and each projection's own; and the
     project's ``page-design:``, one of DESIGNS."""
     spec.page_design = _page_design(c)
+    spec.page_solver = _page_solver(c)
     spec.pages = _pages(c, spec, exists)
     for name, (m, w, system) in c.doc.dashboards.items():
         what = f"dashboard {name}"
@@ -1201,6 +1202,19 @@ def _own(c, spec, exists, name: str, own, w0, what: str) -> None:
         d = _dashboard(c, spec, exists, full, x, w, f"{what}.{role}", (*binds, "system"))
         d.system, d.projection, d.role = spec.items[name].system, name, role
         spec.dashboards[full] = d
+
+
+def _page_solver(c) -> dict | None:
+    """``page-solver:``: the page constraint model's thresholds and rule families (docs/solver/THRESHOLDS.md), each a
+    setting the owner tunes; checked here without the solver (layout/z3page.py imports z3 only when solving)."""
+    v = getattr(c.doc, "page_solver", None)
+    if v is None:
+        return None
+    from ..layout.z3page import check_setting
+    bad = check_setting(v)
+    for b in bad:
+        c.err(b, c.doc.page_solver_at, "bad-page-solver")
+    return None if bad else dict(v)
 
 
 def _page_design(c) -> str:

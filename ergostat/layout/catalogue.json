@@ -51,7 +51,9 @@
       ],
       "options": {
         "height": {"domain": ["fit", "box", "tall"], "panel": true, "geometry": true,
-                   "why": "as tall as its rows (fit), the page's box (288 px, its rows scrolling) or the tall box (432 px): the panel's fit and tall keys"}
+                   "why": "as tall as its rows (fit), the page's box (288 px, its rows scrolling) or the tall box (432 px): the panel's fit and tall keys"},
+        "columns": {"domain": [null], "geometry": true, "from": "generator.option_sets: -NAME+NAME, the answer's long text columns left out, the longest first",
+                 "why": "which columns are shown (draw: columns): every one, or without its longest text columns (one, then two), so a table whose words are wider than the page has a legible form; its key columns are never left out"}
       },
       "size": {"from": "vocabulary", "vocabulary": "table", "held": "drawn page within 2 px (tests/test_react_layout_skeleton.py)", "tolerance": 2},
       "forms": {"whole": "from 420 px", "narrow": "260 to 420 px: its key columns", "tiny": "below 260 px: its rows said as their count"},

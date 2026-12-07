@@ -1,0 +1,162 @@
+/* The page laid out by the constraint model on the server (ergostat/layout/z3page.py; POST /api/layout/solve), behind
+   the switch `localStorage ergostat.solver.backend = "model"` (docs/solver/MODEL.md; the owner, 2026-12-06: a real
+   constraint solver, not summed demerits).
+
+   A solve may take minutes (the owner: up to 5 minutes is fine): the page asks once, draws the previous layout solved
+   here (else today's quick one) and says so quietly, and draws the solved one when it arrives (the job asked again
+   every two seconds). The server keeps what it solved for the same facts, so a second visit is at once.
+
+   The model's placement becomes the page's Layout: each section's span and height class, its order (rows, then left to
+   right: the model's shelves are the grid's rows, so the grid's flow draws its places), the component that draws it
+   (the solver's choice among the components that draw its answer) and that component's options; the sections it left
+   out are folded under "More" (one gesture away, nothing lost); the why-not cores are the trace's conflicts. */
+
+import { useEffect, useRef, useState } from "react";
+import { apiGet, apiSend } from "../api";
+import { GAPS, type Band, type Gap } from "./description";
+import type { Conflict, SolveTrace } from "./trace";
+
+export const modelBackend = (): boolean => {
+  try { return localStorage.getItem("ergostat.solver.backend") === "model"; } catch { return false; }
+};
+
+export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
+export interface ModelInput { page: string; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
+  drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
+
+export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
+  span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown> }
+export interface ModelResult {
+  ok: boolean; why?: string; placed: Record<string, ModelPlaced>; order: string[]; left: string[]; load_first: number;
+  conveyed: string[]; conveyed_first: string[]; aspiration: { page: number; first: number }; relaxed: string[];
+  conflicts: Conflict[]; unconveyable: { takeaway: string; says: string; imp: number }[]; top_takeaway: string | null;
+  families: Record<string, { on: boolean; says: string }>; thresholds: Record<string, number>; preferences_given_up?: string[];
+  profile: { total: number; instance: number; why_not: number; preferences?: number; asked?: number; size: Record<string, number>;
+    grounding: Record<string, number>; checks: { what: string; result: string; seconds: number }[] };
+  hash: string;
+}
+
+type Reply = { status: "solved" | "solving" | "failed" | "unknown"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
+
+/** The model's layout of `input` (null: not asked yet): the solved one, the previous one meanwhile, and whether it is
+ *  being laid out. */
+export function useModelSolve(input: ModelInput | null): { result: ModelResult | null; previous: ModelResult | null; solving: boolean; error: string | null; since: number } {
+  const [got, setGot] = useState<{ result: ModelResult | null; previous: ModelResult | null; solving: boolean; error: string | null; since: number }>(
+    { result: null, previous: null, solving: false, error: null, since: 0 });
+  const asked = useRef("");
+  const sig = input ? JSON.stringify(input) : "";
+  useEffect(() => {
+    if (!input || sig === asked.current) return;
+    asked.current = sig;
+    let live = true, timer = 0;
+    const t0 = performance.now();
+    setGot((g) => ({ ...g, result: null, solving: true, error: null, since: t0 }));
+    const settle = (r: Reply) => {
+      if (!live) return;
+      if (r.status === "solved" && r.layout) setGot((g) => ({ ...g, result: r.layout!, solving: false }));
+      else if (r.status === "solving" && r.job) {
+        if (r.previous) setGot((g) => ({ ...g, previous: r.previous! }));
+        const job = r.job;
+        timer = window.setTimeout(() => apiGet<Reply>("layout/solve", { job }).then(settle).catch((e) => fail(e)), 2000);
+      } else setGot((g) => ({ ...g, solving: false, error: r.error || r.layout?.why || `the model's solve ${r.status}` }));
+    };
+    const fail = (e: unknown) => { if (live) setGot((g) => ({ ...g, solving: false, error: String((e as Error)?.message || e) })); };
+    apiSend<Reply>("layout/solve", input).then(settle).catch(fail);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  return got;
+}
+
+/** The model's placement as the page's Layout (what the slice view reads of it), with its why-nots as the trace's
+ *  conflicts. */
+export function layoutOf(r: ModelResult, keys: string[], band: Band, width: number, fold: number, titles: Record<string, string>) {
+  const placed: Record<string, any> = {};
+  r.order.forEach((k, i) => {
+    const p = r.placed[k];
+    placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: "whole", height: p.h, y: p.y,
+      form: { id: p.form, heightClass: p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
+      contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component, options: optionsOf(p.rid) };
+  });
+  const folded = r.left.filter((k) => keys.includes(k));
+  const gap: Gap = GAPS[band];
+  const panels: SolveTrace["panels"] = {};
+  r.order.forEach((k, i) => {
+    const p = r.placed[k];
+    panels[k] = { id: k, title: titles[k] || k, covers: p.conveys, rank: i, row: i, col: p.x, span: p.span, fit: p.form,
+      without: null, value: null, low: false, later: null, earlier: null, resized: null,
+      placedBy: [`${p.component} (${p.rid}), ${p.w}/12 x ${p.h} px${p.top ? ", on the first screen" : ""}`, `data-ink ${Math.round(p.data_ink * 100)}%`],
+      note: p.conveys.slice(0, 4) };
+  });
+  const trace: SolveTrace = { version: 1, mode: "weighted", unit: "demerits", total: 0, terms: [], questions: [],
+    candidates: keys.filter((k) => !placed[k]).map((k) => ({ id: k, title: titles[k] || k, kind: "", origin: "candidate", importance: 0, why: "",
+      empty: false, decision: "folded", because: (r.conflicts.find((c) => c.panel === k)?.constraints || []).map((c) => c.id).join(", ") || "left out" })),
+    panels, runnersUp: [], conflicts: r.conflicts, rescored: true,
+    search: { evaluated: 0, work: 0, ms: r.profile.total * 1000, winner: "model", exact: "finished", ended: "model", budget: 0, traceMs: 0 } } as unknown as SolveTrace;
+  return { band, width, fold, order: r.order, rows: [], placed, links: [], gap, folded, terms: {}, said: {}, total: 0, satisfied: true,
+    search: { evaluated: 0, work: Object.values(r.profile.size || {}).reduce((a, b) => a + (b || 0), 0), ms: r.profile.total * 1000, winner: "exact", exact: "finished", ended: "converged" },
+    log: [], trace, ms: r.profile.total * 1000, model: r } as any;
+}
+
+/** A rendering id's options (generator.py `_rid`: `component[k=v,...]:form`), the height aside: the draw options the
+ *  component is drawn with. */
+export function optionsOf(rid: string): Record<string, unknown> {
+  const m = /^[^[:]+\[([^\]]*)\]/.exec(rid);
+  const out: Record<string, unknown> = {};
+  for (const kv of (m?.[1] || "").split(",").filter(Boolean)) {
+    const [k, v] = kv.split("=");
+    if (k === "height") continue;
+    out[k] = v === "true" ? true : v === "false" ? false : v === "none" ? undefined : /^\d+$/.test(v) ? Number(v) : v;
+  }
+  return out;
+}
+
+/** The model's places drawn (masonry: its x, its span, and what each panel rests on), in px from the drawn heights: a
+ *  panel's top is under the drawn bottoms of the panels above it that it overlaps in x (the model's own stacking), so a
+ *  panel drawn taller or shorter than its fact said never overlaps another (the difference is a residual, kept in
+ *  `window.__ergostatLayout.residuals`). Imperative: the grid's children (`[data-key]`) are placed in its box. */
+export function useMasonry(host: { current: HTMLElement | null }, placed: Record<string, ModelPlaced> | null, gap: Gap) {
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !placed || typeof ResizeObserver === "undefined") return;
+    const keys = Object.keys(placed).sort((a, b) => placed[a].y - placed[b].y || placed[a].x - placed[b].x);
+    const place = () => {
+      const W = el.clientWidth;
+      const col = (W + gap.column) / 12;
+      const top: Record<string, number> = {}, drawnH: Record<string, number> = {};
+      const residuals: Record<string, number> = {};
+      let bottom = 0;
+      for (const k of keys) {
+        const s = el.querySelector<HTMLElement>(`:scope > [data-key="${CSS.escape(k)}"]`);
+        if (!s) continue;
+        const p = placed[k];
+        let y = 0;
+        for (const q of keys) {
+          if (!(q in top)) continue;
+          const o = placed[q];
+          if (o.y + o.h <= p.y && o.x < p.x + p.w && p.x < o.x + o.w) y = Math.max(y, top[q] + drawnH[q] + gap.row);
+        }
+        s.style.position = "absolute";
+        s.style.left = `${Math.round(p.x * col)}px`;
+        s.style.width = `${Math.round(p.w * col - gap.column)}px`;
+        s.style.top = `${Math.round(y)}px`;
+        top[k] = y;
+        drawnH[k] = s.offsetHeight;
+        residuals[k] = Math.round(drawnH[k] - p.h);
+        bottom = Math.max(bottom, y + drawnH[k]);
+      }
+      el.style.position = "relative";
+      el.style.height = `${Math.ceil(bottom)}px`;
+      const g = window as unknown as { __ergostatLayout?: Record<string, unknown> };
+      if (g.__ergostatLayout) g.__ergostatLayout.residuals = residuals;
+    };
+    const ro = new ResizeObserver(() => place());
+    ro.observe(el);
+    el.querySelectorAll(":scope > [data-key]").forEach((c) => ro.observe(c));
+    place();
+    return () => {
+      ro.disconnect();
+      el.style.position = ""; el.style.height = "";
+      el.querySelectorAll<HTMLElement>(":scope > [data-key]").forEach((c) => { c.style.position = ""; c.style.left = ""; c.style.width = ""; c.style.top = ""; });
+    };
+  }, [host, placed, gap]);
+}

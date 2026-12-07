@@ -17,6 +17,8 @@ import { scoringSetting } from "../../lib/layout/registry";
 import { solverBackend } from "../../lib/env";
 import { proposedRules, searchInWorker } from "../../components/panels/DashboardView";
 import { logTrace } from "../../lib/layout/trace";
+import { PARAMS } from "../../lib/presets";
+import { layoutOf, modelBackend, useMasonry, useModelSolve, type ModelInput } from "../../lib/layout/modelSolve";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
@@ -49,11 +51,16 @@ const QUERY_BUDGET = 20000;
 export type Section = { section: string; query: string; heading: string | null; keep: string; narrow: string[];
   ask: string; projection?: string; projections?: number;
   /** a drawing section cut by the scope graph (the plan's `scoped`): the part's name, and its scope, a solver fact */
-  label?: string; scope?: { id: string; view: string; elements: string[]; parts: string[] } };
+  label?: string; scope?: { id: string; view: string; elements: string[]; parts: string[] };
+  /** one of the plan's candidates (today's candidate generation, modelquery/candidates.py), offered to the constraint
+   *  model as a section of its own: its panel, its draw options and its question */
+  cand?: { id: string; panel: string; draw?: Record<string, unknown>; says?: string } };
 export type Plan = { shape: "slice" | "fork"; plan: true; sections: Section[]; absent: { section: string; why: string }[];
   parts?: number; of_parts?: number; took_ms?: number;
   /** the drawings cut by the scope graph, one section a part: offered to the solver, never drawn by the slice as written */
-  scoped?: Section[] };
+  scoped?: Section[];
+  /** the candidate panels the base query's kind offers (modelquery/candidates.py): offered to the constraint model */
+  candidates?: { id: string; panel: string; query: string; draw?: Record<string, unknown>; says?: string; quiet?: boolean }[] };
 
 /** Whether an answer is a bare slice's (or a fork's) plan: drawn by the slice view, not as one panel. */
 export const isPlan = (r?: Result): r is Result & Plan => !!r && (r as { plan?: unknown }).plan === true
@@ -77,6 +84,8 @@ export function withStep(q: string, step: string): string {
 
 /** The panel a section is drawn by: the configuration's, its query the engine's, asked under the section's bounds. */
 function defOf(s: Section, i: number, fork: boolean, bind: Record<string, string>): PanelDef {
+  if (s.cand) return filled({ panel: s.cand.panel, id: `slice-${i}`, title: "", size: "full",
+    query: { model: s.query, system: "$system" }, ...(s.cand.draw ? { draw: s.cand.draw } : {}) } as PanelDef, bind);
   const shape = s.section.split("|").pop()!.trim();
   const d: Drawn = fork ? MEMBERS[shape] || { panel: MEMBERS[shape] ? shape : "table" } : SECTIONS[s.section] || { panel: "table" };
   return filled({ panel: d.panel, id: `slice-${i}`, title: "", size: "full", ...(d.fit ? { fit: true } : {}),
@@ -85,8 +94,8 @@ function defOf(s: Section, i: number, fork: boolean, bind: Record<string, string
 
 
 /** A section's name in the index and over it: its word, an Items section's projection, a fork's member as written. */
-const nameOf = (s: { section: string; projection?: string; label?: string }, fork: boolean) =>
-  fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
+const nameOf = (s: { section: string; projection?: string; label?: string; cand?: { says?: string; id: string } }, fork: boolean) =>
+  s.cand ? s.cand.says || s.cand.id : fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
 const anchor = (i: number) => `slice-section-${i}`;
 
 /** Each section's key, which its place is remembered by: its section (an Items section's projection with it), or a
@@ -94,7 +103,7 @@ const anchor = (i: number) => `slice-section-${i}`;
 function keysOf(plan: Plan): string[] {
   const seen = new Map<string, number>();
   return plan.sections.map((s) => {
-    const k = plan.shape === "fork" ? s.section : s.projection ? `${s.section}:${s.projection}` : s.section;
+    const k = s.cand ? `candidate:${s.cand.id}` : plan.shape === "fork" ? s.section : s.projection ? `${s.section}:${s.projection}` : s.section;
     const n = seen.get(k) || 0;
     seen.set(k, n + 1);
     return n ? `${k}#${n + 1}` : k;
@@ -139,7 +148,14 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const explaining = useExplain();
   const host = useRef<HTMLDivElement>(null);
   // (the solver is also offered each drawing cut by the scope graph, a section a part: the slice as written is not)
-  const plan = useMemo<Plan>(() => (plan0.scoped?.length ? { ...plan0, sections: [...plan0.sections, ...plan0.scoped] } : plan0), [plan0]);
+  // (the constraint model is also offered the plan's candidates, each a section of its own: the goals, the runs ...)
+  const backend = useMemo(modelBackend, []);
+  const plan = useMemo<Plan>(() => {
+    const more: Section[] = backend ? (plan0.candidates || []).filter((c) => !c.quiet && typeof c.query === "string").map((c) => ({
+      section: "candidate", query: c.query, heading: null, keep: c.query, narrow: [], ask: "", label: c.says || c.id,
+      cand: { id: c.id, panel: c.panel, draw: c.draw, says: c.says } })) : [];
+    return { ...plan0, sections: [...plan0.sections, ...(plan0.scoped || []), ...more] };
+  }, [plan0, backend]);
   // (each section's answer, for the plan it was asked for: a new query's sections are named as the last one's were, so
   // its answers are never taken for theirs: the solver waits for the new ones)
   const [got, setGot] = useState<{ for: string; by: Record<string, Result> }>({ for: "", by: {} });
@@ -170,7 +186,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   keyNow.current = key;
   const times = Object.values(came);
   const items = plan.sections.filter((s) => s.section === "items");
-  const shownIndex = plan.sections.flatMap((s, i) => (s.section === "items" && s !== items[0] ? [] : [[s, i] as const]));
+  const shownIndex = plan.sections.flatMap((s, i) => ((s.section === "items" && s !== items[0]) || s.cand ? [] : [[s, i] as const]));
   const parts = plan.parts ?? null;
   const of = plan.of_parts ?? null;
 
@@ -186,11 +202,31 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const done = () => { if (live) setDrawn({ key, sizes: { ...sizes } }); };
     const late = window.setTimeout(done, 2500);
     const defs = keys.map((k, i) => [k, defOf(plan.sections[i], i, fork, bind)] as const).filter(([, d]) => d.panel === "diagram");
-    (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.map(([k, d]) => drawnSizeOf(d as never, answers[k])
-      .then((z) => { if (z) sizes[k] = z; }).catch(() => undefined)))) : Promise.resolve())
+    // (for the constraint model, each stock-and-flow drawing also laid out as a snake of 3, 4 and 6 stocks a row:
+    // renderings it may choose, each size measured here once, `KEY|snake:N`)
+    const variants = (d: PanelDef) => (backend && /\|\s*as\s+dynamics\s*$/.test(String((d.query as { model?: string })?.model || ""))
+      ? [3, 4, 6].map((n) => [`|snake:${n}`, { ...d, draw: { ...(d.draw || {}), layout: "snake", "per-row": n } }] as const) : []);
+    (defs.length ? import("../../components/diagram/drawnSize").then(({ drawnSizeOf }) => Promise.all(defs.flatMap(([k, d]) =>
+      [["", d] as const, ...variants(d)].map(([v, dv]) => drawnSizeOf(dv as never, answers[k])
+      .then((z) => { if (z) sizes[k + v] = z; }).catch(() => undefined))))) : Promise.resolve())
       .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
     return () => { live = false; window.clearTimeout(late); };
   }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the constraint model on the server (localStorage ergostat.solver.backend = "model"): asked once the answers and
+  // the diagrams' drawn sizes are here; today's solver's layout drawn meanwhile, said so (lib/layout/modelSolve.ts)
+  const modelInput = useMemo<ModelInput | null>(() => {
+    if (!backend || !band || !all || !drawn || drawn.key !== key) return null;
+    const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "projection", "item", "agent", "goal", "session"].includes(k)));
+    return { page: `/query?q=${text}`, band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
+      drawn: drawn.sizes as never,
+      sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
+        // (asked exactly as its panel asks it: its query's words, lib/presets.ts `words`)
+        const q = (d.query || {}) as Record<string, unknown>;
+        const words = Object.fromEntries(PARAMS.filter((w) => typeof q[w] === "string").map((w) => [w, String(q[w])]));
+        return { key: k, title: nameOf(s0, fork), kind: d.panel, params: words,
+        query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.projection ? { projection: s0.projection } : {}) }; }) };
+  }, [backend, band?.band, all, key, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const model = useModelSolve(modelInput);
   const quick: (Layout & { ms: number; page?: import("../../lib/layout/description").Page }) | null = useMemo(() => {
     if (!band || !all || !drawn || drawn.key !== key) return null;
     const facts = keys.map((k, i) => {
@@ -234,7 +270,18 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     });
     return () => { on = false; };
   }, [quick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const solved = bySolver && bySolver.of === quick ? bySolver.layout : quick;
+  const searched = bySolver && bySolver.of === quick ? bySolver.layout : quick;
+  const fromModel = model.result || model.previous;
+  const solved: (Layout & { ms: number }) | null = useMemo(() => {
+    if (!backend || !fromModel || !band) return searched;
+    const titles = Object.fromEntries(keys.map((k, i) => [k, nameOf(plan.sections[i], fork)]));
+    const l = layoutOf(fromModel, keys, band.band, band.width, Math.round(firstScreenOf(host.current) || 860), titles);
+    (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: l, band: band.band, width: band.width, query: text, model: fromModel, trace: l.trace };
+    if (explaining) explainingNow(`the constraint model's layout: ${fromModel.order.length} drawn, ${fromModel.left.length} left out; "Why not" from its unsat cores`);
+    return l;
+  }, [backend, fromModel, searched, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gridEl = useRef<HTMLDivElement>(null);
+  useMasonry(gridEl, backend && fromModel ? fromModel.placed : null, solved?.gap ?? { column: 24, row: 16, group: 48 });
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -253,6 +300,18 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       const st = l.steps[k];
       const t = modelText(x.query);
       if (st && t) x.query = { ...(x.query as object), model: narrowed(t, st) };
+    }
+    const mp = p as unknown as { component?: string; options?: Record<string, unknown> } | undefined;
+    if (mp?.component) {                     // (the constraint model's: the component that draws it, and its options)
+      const opts = Object.fromEntries(Object.entries(mp.options || {}).filter(([, v]) => v !== undefined));
+      if (typeof opts.columns === "string") {   // (generator.py: -A+B, its long text columns left out)
+        const out = new Set(String(opts.columns).replace(/^-/, "").split("+"));
+        const a = answers[k] as unknown as { columns?: (string | { name: string })[] } | undefined;
+        const had = (x.draw?.columns as { name: string }[] | undefined) || (a?.columns || []).map((c) => ({ name: typeof c === "string" ? c : c.name }));
+        opts.columns = had.filter((c) => !out.has(c.name)) as never;
+      }
+      x = mp.component === def.panel ? { ...x, ...(Object.keys(opts).length ? { draw: { ...(x.draw || {}), ...opts } } : {}) }
+        : { ...x, panel: mp.component, draw: Object.keys(opts).length ? opts : undefined } as PanelDef;
     }
     const hc = p?.form.heightClass;
     const { fit: _f, tall: _t, ...rest } = x;
@@ -315,13 +374,17 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
           for tests and the explain view, never drawn: they are not the answer) */}
       <span hidden data-testid="slice-times" data-first-ms={times.length ? Math.min(...times) : undefined}
         data-all-ms={times.length === plan.sections.length && times.length ? Math.max(...times) : undefined} />
+      {backend && model.solving && <p className="muted small" data-model-solving>laying out… ({model.previous ? "the layout last solved here" : "today's quick layout"} meanwhile)</p>}
+      {backend && model.error && <p className="muted small" data-model-error>The constraint model could not lay it out: {model.error}</p>}
+      {backend && model.result && <span hidden data-testid="slice-model" data-model-s={model.result.profile.total} data-model-hash={model.result.hash}
+        data-drawn={model.result.order.length} data-left={model.result.left.length} />}
       {solved && <span hidden data-testid="slice-solved" data-drawn={solved.order.length} data-sections={keys.length} data-filters={solved.links.length}
         data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended}
         data-backend={!solverBackend() ? "search" : bySolver?.of === quick ? solverBackend()! : "search"} />}
       <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band} data-laid={solved ? "" : undefined}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>
-      <div className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
+      <div ref={gridEl} className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
         {/* (each section once: those laid out in order, then those not yet laid out, asked here so the solver has their
             answers; a section folded under "More in this slice" is drawn there alone, never twice) */}
         {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !solved?.folded.includes(k))].map((k) => {

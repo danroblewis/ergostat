@@ -1860,6 +1860,7 @@ class Spec:
     storage: object = None                  # storage.Storage: where the record is kept (SPEC §4b)
     intake: object = None                   # intake.config.Intake: who may push events, and the webhooks' mappings
     page_design: str = ""                   # page-design: the default dashboards' set (spec/dashboards.py DESIGNS)
+    page_solver: dict | None = None         # page-solver: the page constraint model's thresholds, families (layout/z3page.py)
     web: object = None                      # webaccess.Web: the page's public names and their login (SPEC §4d)
     local: dict = field(default_factory=dict)   # each setting ergostat.local.yaml set (web, intake): where (SPEC §2)
     stocks: dict[str, Stock] = field(default_factory=dict)
