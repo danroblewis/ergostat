@@ -43,7 +43,7 @@ export interface ModelInput { page: string; chrome?: number; answers?: Record<st
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
   span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown>;
-  importance?: number; takeaways?: [string, number][] }
+  importance?: number; takeaways?: [string, number][]; about?: string[] }
 export interface ModelResult {
   ok: boolean; why?: string; placed: Record<string, ModelPlaced>; order: string[]; left: string[]; load_first: number;
   conveyed: string[]; conveyed_first: string[]; aspiration: { page: number; first: number }; relaxed: string[];

@@ -295,7 +295,8 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
     # (its caption line, under it, only when what it conveys is worth saying: a takeaway of importance imp_page or more;
     # "2 items", "4 parts in 3 stages" are not statements, they are ink the data does not need)
     top = max((t["imp"] for t in c["takeaways"] if t["id"] in conveys), default=0)
-    h = hr + (int(chrome) if top >= THRESHOLDS["imp_page"] else 0)
+    h = hr + (int(chrome) if top >= THRESHOLDS["imp_page"] or r["component"] in ("diagram", "graph") else 0)
+    # (a drawing's caption always: its subject, as a figure is labelled)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
     return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
             "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),

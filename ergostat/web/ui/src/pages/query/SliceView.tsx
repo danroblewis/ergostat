@@ -102,6 +102,19 @@ const nameOf = (s: { section: string; projection?: string; label?: string; cand?
   s.cand ? s.cand.says || s.cand.id : fork ? s.section : s.section === "items" && s.projection ? `Items: ${s.projection}` : `${WORDS[s.section] || s.section}${s.label ? `: ${s.label}` : ""}`;
 const anchor = (i: number) => `slice-section-${i}`;
 
+/** A figure's caption, as a textbook labels one: its subject in data terms (the parts what it conveys is about, else its
+ *  own name), then its most important takeaway when that is worth saying; a drawing always says its subject (it does
+ *  not name itself), other panels only with a takeaway (their columns and series name them). */
+function captionOf(p: { component?: string; about?: string[]; takeaways?: [string, number][] } | undefined, name: string, worth: number): string | null {
+  if (!p) return null;
+  const parts = [...new Set((p.about || []).map((a) => a.replace(/^[a-z]+\./, "")))].slice(0, 3);
+  const subject = parts.length ? parts.join(", ") : name;
+  const top = p.takeaways?.[0];
+  const said = top && top[1] >= worth ? top[0] : null;
+  if (p.component === "diagram" || p.component === "graph") return said ? `${subject}: ${said}` : subject;
+  return said;
+}
+
 /** Each section's key, which its place is remembered by: its section (an Items section's projection with it), or a
  *  fork's member as written; a second of the same numbered. */
 function keysOf(plan: Plan): string[] {
@@ -443,8 +456,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
             <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
               span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
               tools={p ? handleOf(k, s) : null}
-              caption={backend && fromModel && (fromModel.placed[k]?.takeaways?.[0]?.[1] ?? 0) >= (fromModel.thresholds?.imp_page ?? 5)
-                ? fromModel.placed[k]?.takeaways?.[0]?.[0] ?? null : null}
+              caption={backend && fromModel ? captionOf(fromModel.placed[k], nameOf(s, fork), fromModel.thresholds?.imp_page ?? 5) : null}
               onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
