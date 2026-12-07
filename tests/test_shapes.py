@@ -23,12 +23,13 @@ def _uid(rng):
     return str(uuid.UUID(int=rng.getrandbits(128)))
 
 
-def reconciler(seed=1, minutes=240):
-    """Parents (``kind: Set``) whose ``spec.size`` steps every few minutes; each pass, children (``kind: Unit``, naming
-    their parent's uid) are made or deleted until the live ones match, a few seconds later."""
+def reconciler(seed=1, minutes=240, n=4, same=False):
+    """``n`` parents (``kind: Set``) whose ``spec.size`` steps every few minutes (``same``: all of them together, to
+    one size); each pass, children (``kind: Unit``, naming their parent's uid) are made or deleted until the live ones
+    match, a few seconds later."""
     rng = random.Random(seed)
     evs = []
-    parents = [{"uid": _uid(rng), "name": f"set-{k}x{rng.randrange(10**6):06d}", "size": 2} for k in range(4)]
+    parents = [{"uid": _uid(rng), "name": f"set-{k}x{rng.randrange(10**6):06d}", "size": 2} for k in range(n)]
     kids = {p["uid"]: [] for p in parents}
 
     def rec(t, typ, obj):
@@ -39,9 +40,10 @@ def reconciler(seed=1, minutes=240):
     t = T0
     while t < T0 + minutes * 60:
         t += 60
+        step = same and rng.random() < 0.25 and rng.choice([-2, -1, 1, 2, 3])
         for p in parents:
-            if rng.random() < 0.25:
-                p["size"] = max(1, min(9, p["size"] + rng.choice([-2, -1, 1, 2, 3])))
+            if (step if same else rng.random() < 0.25):
+                p["size"] = max(1, min(9, p["size"] + (step if same else rng.choice([-2, -1, 1, 2, 3]))))
                 rec(t + rng.uniform(0, 5), "MODIFIED", {"kind": "Set", "metadata": {"name": p["name"], "uid": p["uid"]},
                                                         "spec": {"size": p["size"]},
                                                         "status": {"ready": len(kids[p["uid"]])}})
@@ -133,6 +135,19 @@ def test_convergence_found_per_parent():
     assert x["child"].endswith("{Unit}") and x["field"] == "data.object.spec.size"
     assert x["share"] >= 0.8 and x["null"] < 0.4 and 5 <= x["lag_s"] <= 25 and x["sign"] == -1
     assert "reach its data.object.spec.size" in x["says"]
+
+
+def test_convergence_needs_another_parent_to_beat():
+    """The null is another parent's children, never the parent's own: three parents stepped together to one size have
+    children that reach each other's size as often as their own, so no convergence is told apart (drawing the parent
+    itself as its own null counted a miss, lowering the null by a third, 1.0 to 0.64, and one was found); one parent
+    alone has no null at all, and nothing is claimed."""
+    for seed in (1, 2):
+        f = sh.find(reconciler(seed=seed, n=3, same=True))
+        assert not [x for x in f["convergence"] if x["parent"].endswith("{Set}")], f["convergence"]
+        f = sh.find(reconciler(seed=seed, n=3))
+        assert [x for x in f["convergence"] if x["parent"].endswith("{Set}")], f["objects"]
+    assert not sh.find(reconciler(n=1))["convergence"]
 
 
 def test_scaler_law_beats_copies():
@@ -266,3 +281,39 @@ def test_a_shape_loop_is_judged_by_finding_it_again_held_out():
     assert v is None, why
     v, why = lj.shape_verdict(lj._held_out_shape(quiet, None, loop, half, T0 + 480 * 60), loop)
     assert v == "failed", why
+
+
+def test_a_shape_held_out_past_the_read_cap_is_judged_on_the_record_read(monkeypatch):
+    """loopjudge reads a shape's families' newest ``SHAPE_EVENTS`` only: past that, the record read is shorter than
+    the wall clock since, and a shape found on hours is never failed on the minutes read (it waits, saying the span)."""
+    from types import SimpleNamespace
+    from ergostat.numbers import loopjudge as lj
+    evs = reaction(minutes=480)
+    half = T0 + 240 * 60
+    quiet = SimpleNamespace(events=_Events([e for e in evs if e["time"] < half or
+                                            e["data"]["object"].get("reason") not in ("Crashed", "Restarted")]))
+    loop = {"shape": "reaction", "key": "shape:reaction:none", "families": ["fleet/watch{Event}"], "span_s": 240 * 60}
+    lj._SHAPES_SEEN.clear()
+    monkeypatch.setattr(lj, "SHAPE_EVENTS", 2000)                  # (about 20 minutes of this record)
+    got = lj._held_out_shape(quiet, None, loop, half, T0 + 480 * 60)
+    assert got["span_s"] < 60 * 60 and got["n"] <= 2000, got
+    v, why = lj.shape_verdict(got, loop)
+    assert v is None, why
+    lj._SHAPES_SEEN.clear()
+
+
+def test_the_reactions_found_do_not_change_with_the_order_values_come_in(monkeypatch):
+    """Each (trigger, reaction) pair's shifted triggers are drawn by their own seed, and loops are grouped and folded
+    in an order of their own: one generator shared over the pairs, taken in the order sets of values happened to
+    iterate, made a run's p-values, and so which loops were drafted, change with PYTHONHASHSEED (a fault record's
+    kubelet restart drafted on five hash seeds of six)."""
+    evs = reaction(minutes=300) + reconciler()
+    ix = sh.Index(evs)
+    a = sh.reactions(ix)
+    atoms = sh._atoms
+    monkeypatch.setattr(sh, "_atoms", lambda ix: dict(reversed(list(atoms(ix).items()))))
+    b = sh.reactions(ix)
+
+    def said(rs):
+        return [(x["trigger"], x["acts"], x["shuffled"], x["p"], x["strong"], x.get("then")) for x in rs]
+    assert said(a) == said(b) and said(a), (said(a), said(b))

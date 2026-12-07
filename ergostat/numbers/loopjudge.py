@@ -362,9 +362,9 @@ def _held_out_shape(p, spec, loop: dict, since: float, until: float) -> dict:
     from . import shapedraft as sd
     from .dyninfer import shapes as sh
     key = str(loop.get("key") or "")
-    span = max(0.0, float(until) - float(since))
+    wall = max(0.0, float(until) - float(since))
     kept = _SHAPES_SEEN.get((key, since))
-    if kept and span - kept[0] < SHAPE_AGAIN * float(loop.get("span_s") or span or 1.0):
+    if kept and wall - kept[0] < SHAPE_AGAIN * float(loop.get("span_s") or wall or 1.0):
         return kept[1]
     pairs = []
     for f in loop.get("families") or []:
@@ -372,8 +372,17 @@ def _held_out_shape(p, spec, loop: dict, since: float, until: float) -> dict:
         if mt and mt.groups() not in pairs:
             pairs.append(mt.groups())
     evs: list[dict] = []
+    start = float(since)
     for src, typ in pairs:
-        evs += p.events.query(n=SHAPE_EVENTS, source=src, type=typ, since=since, until=until) or []
+        got_f = p.events.query(n=SHAPE_EVENTS, source=src, type=typ, since=since, until=until) or []
+        if len(got_f) >= SHAPE_EVENTS:               # (the newest SHAPE_EVENTS only: the record read starts later)
+            start = max(start, min(float(e["time"]) for e in got_f))
+        evs += got_f
+    if start > float(since):                         # (each family read over the same span, so none looks missing)
+        evs = [e for e in evs if float(e["time"]) >= start]
+    # the span it fails on is the record read, not the wall clock since: past the cap, a family's older events are
+    # not read, and a shape found on hours of record is not failed on the last minutes of it
+    span = max(0.0, float(until) - start)
     got = {"n": len(evs), "span_s": round(span, 1), "again": False, "seen": False}
     if evs:
         try:
@@ -384,7 +393,7 @@ def _held_out_shape(p, spec, loop: dict, since: float, until: float) -> dict:
         mine = [d for d in ds if d["key"] == key]
         got["seen"] = bool(mine)
         got["again"] = any(d.get("raw") for d in mine)
-    _SHAPES_SEEN[(key, since)] = (span, got)
+    _SHAPES_SEEN[(key, since)] = (wall, got)
     return got
 
 

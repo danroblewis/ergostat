@@ -343,7 +343,7 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
                 end = ix.times[r[-1]] if ix.times[r[-1]] < ix.T1 - 60 else math.inf
             kids_of[par].append((ix.times[r[0]], end))
         parents = [x for x in ix.recs[P] if x in kids_of]
-        if not parents:
+        if len(parents) < 2:                           # (no other parent's children: no null to beat)
             continue
         rng = random.Random(seed)
         fields = defaultdict(list)                     # path -> [(parent, time, value)]
@@ -367,14 +367,16 @@ def convergence(ix: Index, seed: int = 7) -> list[dict]:
             lags, hits = [], []
             for par, tm, v in chs:
                 kids = kids_of.get(par, ())
-                other = rng.choice(parents)
+                # (the null: another parent's children, never this one's: drawing this parent counted as a miss,
+                # which lowered the null by a share of 1/parents, half of it with two parents)
+                other = rng.choice([x for x in parents if x != par])
                 before += _live(kids, tm - 1.0) == v           # (already there as it changed: a reading)
                 h = _reach(kids, tm, v)
                 if h is not None:
                     reached += 1
                     lags.append(h - tm)
                     hits.append((par, tm, v, h))
-                if other != par and _reach(kids_of.get(other, ()), tm, v) is not None:
+                if _reach(kids_of.get(other, ()), tm, v) is not None:
                     nulls += 1
             share, null = reached / n, nulls / n
             if share - null >= OVER_NULL and share >= SHARE_MIN and before / n <= LEADS:
@@ -670,9 +672,8 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
             continue
         cover[a] = round(cov, 3)
         trig.append((len(evs), a))
-    trig.sort(reverse=True)
+    trig.sort(key=lambda x: (x[0], repr(x[1])), reverse=True)
     trig = [a for _n, a in trig[:ATOMS_MOST]]
-    rng = random.Random(seed)
     found = []
     for a in trig:
         evs = atoms[a]
@@ -694,7 +695,7 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
                     j += 1
             for b in seen:
                 cands[b] += 1
-        for b, n in cands.items():
+        for b, n in sorted(cands.items(), key=lambda x: repr(x[0])):
             if n < SHARE_REACT * len(pts):
                 continue
             d = occ[b]
@@ -723,6 +724,9 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
             share = h / len(pts)
             if share < SHARE_REACT:
                 continue
+            # (each pair's shifts its own, seeded by the pair: one shared generator drew them in the order sets of
+            # values happened to iterate, so a run's p-values, and a loop near P_MAX, changed with the hash seed)
+            rng = random.Random(f"{seed}:{a!r}:{b!r}")
             null = []
             for _k in range(SHUFFLES):
                 off = rng.uniform(w, max(w + 1, span - w))
@@ -741,8 +745,12 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
                 found.append({"direct": direct >= 0.5, "regular": cv < REGULAR_CV,"trigger": a, "reaction": b, "n": len(pts), "share": round(share, 3), "within_s": round(w),
                               "shuffled": round(nm, 3), "p": round(p, 4), "lag_s": round(_median(lags), 1),
                               "_on": {i for _t, _s, i in pts}})
-    # one loop per trigger class: triggers whose occurrences land together on the same objects are one
-    found.sort(key=lambda x: (-x["n"], x["lag_s"]))
+    # one loop per trigger class: triggers whose occurrences land together on the same objects are one, named by its
+    # sharpest (the most above its shifted triggers, then the most seen): a coarse value holding a specific one (an
+    # event about a node, of which a node not ready is one) never takes its loop (the order was the count's alone,
+    # its ties the order sets of values happened to iterate: a run's loops changed with the hash seed)
+    found.sort(key=lambda x: (-round(x["share"] - x["shuffled"], 2), -x["n"], x["lag_s"], repr(x["trigger"]),
+                              repr(x["reaction"])))
     loops: list[dict] = []
     for x in found:
         a = x["trigger"]
@@ -779,20 +787,25 @@ def reactions(ix: Index, seed: int = 11) -> list[dict]:
         out.append(lp)
     # a trigger that is another loop's reaction (the same records, on the same objects) is that loop's valve acting
     # on: its reactions are the valve's effects, said on that loop, never a loop of their own
+    for lp in out:
+        lp["strong"] = (lp["n"] >= STRONG_N and lp["share"] >= STRONG_SHARE and lp["shuffled"] <= STRONG_SHUFFLED
+                        and (lp.get("covers") or 0) <= STRONG_COVERS)
+
+    def sharp(lp):
+        return round(lp["share"] - lp["shuffled"], 2)
+    # (folded only into a loop at least as far above its shifted triggers: a sharp loop whose trigger lands near a
+    # loose candidate's common act, a pod's every MODIFIED, was folded into it and never drafted, which loops depended
+    # on the order they came in; one on too many of its objects to draft is still a loop its valve's effects belong to)
     drop = set()
     for k, lp in enumerate(out):
         for m, other in enumerate(out):
-            if m == k or m in drop or k in drop:
+            if m == k or m in drop or k in drop or sharp(other) < sharp(lp):
                 continue
             if _together(ix, ids, atoms[lp["trigger"]], atoms[other["acts"]], within=CHAIN):
                 other.setdefault("then", []).append(lp["says"])
                 drop.add(k)
                 break
-    out = [lp for k, lp in enumerate(out) if k not in drop]
-    for lp in out:
-        lp["strong"] = (lp["n"] >= STRONG_N and lp["share"] >= STRONG_SHARE and lp["shuffled"] <= STRONG_SHUFFLED
-                        and (lp.get("covers") or 0) <= STRONG_COVERS)
-    return out
+    return [lp for k, lp in enumerate(out) if k not in drop]
 
 
 def _together(ix: Index, ids, ea: list[int], eb: list[int], within: float = 120.0) -> bool:
