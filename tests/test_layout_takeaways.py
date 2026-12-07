@@ -104,3 +104,15 @@ def test_an_empty_answer_has_no_takeaways_and_the_page_subject_adds_surprise():
     p = next(t for t in plain if t["about"] == ["goal.fields-profiled"])
     f = next(t for t in focus if t["about"] == ["goal.fields-profiled"])
     assert f["importance"] == p["importance"] + T.SURPRISE["subject"]
+
+
+def test_a_count_of_failures_is_off_and_a_lists_count_is_about_the_list():
+    cols = [{"name": "name", "type": "text"}, {"name": "runs in window", "type": "number"},
+            {"name": "failed in window", "type": "number"}]
+    got = tk({"shape": "table", "columns": cols, "rows": [["route", 3, 3], ["drift", 9, 0]]},
+             "$system | blocks ran | show name, runs in window, failed in window | as table")
+    off = next(t for t in got if t.get("level") == "off")
+    assert off["about"] == ["block.route"] and off["rests_on"] == ["row:0:failed in window", "row:0:name"]
+    assert got[0] is off
+    count = next(t for t in tk(goals_answer(), GOALS_Q) if t["rests_on"] == ["count"])
+    assert count["role"] == "record" and count["importance"] < 3

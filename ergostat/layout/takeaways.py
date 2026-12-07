@@ -300,7 +300,8 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     content = "" if informative else "identifier"
     noun = row_role or "row"
     o.add("value", f"{total} {noun}s" + (f" ({len(rows)} shown)" if total > len(rows) else ""), ["count"],
-          [], row_role, f"value:{query}:count", content=content, total=total, shown=len(rows))
+          [], "record", f"value:{query}:count", content=content, total=total, shown=len(rows))
+    # (a count is about the list, not any one part in it: it takes the list's role, a raw record's)
 
     # state: off and warning rows (a part named; raw records counted), else all fine
     for sc in [n for n in names if kinds[n] == "state"]:
@@ -317,7 +318,8 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                           level=level)
             if len(idx) >= 2 or (idx and not part_rows):
                 share = len(idx) / len(rows)
-                sur = SURPRISE[level] if part_rows else SURPRISE[level] * (0.5 + 0.5 * min(1.0, 2 * share))
+                # (parts' rows are each named above: the count of them adds half; raw records, by their share)
+                sur = SURPRISE[level] / 2 if part_rows else SURPRISE[level] * (0.5 + 0.5 * min(1.0, 2 * share))
                 o.add("state", f"{len(idx)} of {len(rows)} {noun}s {level}",
                       [f"row:{i}:{sc}" for i in idx], [row_parts[i][0] for i in idx if part_rows], row_role,
                       f"state:{query}:{sc}:{level}", {level: sur}, level=level, count=len(idx))
@@ -325,8 +327,22 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
             words = sorted({str(cell(r, sc)) for r in rows})
             says = (f"all {len(rows)} {noun}s {words[0]}" if len(words) == 1 else
                     f"none of {len(rows)} {noun}s off")
-            o.add("state", says, [f"row:{i}:{sc}" for i in range(len(rows))], [], row_role,
-                  f"state:{query}:{sc}:fine", level="fine")
+            o.add("state", says, [f"row:{i}:{sc}" for i in range(len(rows))],
+                  [p for p, _ in row_parts] if part_rows else [], row_role,
+                  f"state:{query}:{sc}:fine", level="fine", content=content)
+
+    # a count whose column says an off word (failed, failing, stuck: characteristics.LEVEL), above 0: that many off
+    for mc in [n for n in names if kinds[n] == "measure"]:
+        word = next((w for w in re.findall(r"[a-z]+", mc.lower()) if LEVEL.get(w) == "off"), None)
+        if not word:
+            continue
+        for i, r in enumerate(rows):
+            x = _num(cell(r, mc))
+            if x and x > 0 and i < MAX_ROWS_NAMED:
+                # (a value that says a state: the generator's `present` sees no state column here, so it is a value)
+                o.add("value", f"{r[ki]}: {_fmt(x)} {mc}", [f"row:{i}:{mc}", f"row:{i}:{key}"], [row_parts[i][0]],
+                      row_parts[i][1] or row_role, f"value:{row_parts[i][0]}:{mc}", {"off": SURPRISE["off"] / 2},
+                      level="off")
 
     # a goal's value against what it keeps (its setpoint)
     if row_role == "goal" and "value" in names:
@@ -776,6 +792,8 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
         lanes = [p for p in parts if re.fullmatch(r"lane\d+", p)]
         return ("lane0", inside(parts.get("lane0"))) if lanes else None
     if kind == "document":
+        if r[0] == "row" and r[1] != 0:              # (a table drawn as a document: its first row's fields only)
+            return None
         if r[0] in ("field", "row"):
             body = [b for k, b in parts.items() if k not in ("title", "note")]
             return (f"field:{r[-1]}", all(inside(b) for b in body)) if body else None

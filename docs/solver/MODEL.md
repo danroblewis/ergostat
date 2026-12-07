@@ -165,6 +165,8 @@ second on the server for typical pages is plausible; to be measured on the 14 ca
    `ergostat/layout/catalogue.json` and `catalogue.py`, held to the Bible, the code and the drawn page; the renderings
    R_p with their constants, `ergostat/layout/generator.py` (CATALOGUE.md §2, §3); the conveyance a proposal
    (proposals/conveyance.md).
+   *Takeaways, built 2026-12-06:* what each candidate is meant to tell its reader, with the elements each rests on
+   and whether a rendering at a size conveys it (`ergostat/layout/takeaways.py`, docs/solver/TAKEAWAYS.md).
 3. **The question and template grammar**: general rules from the model's kinds of part to questions and to the query
    steps that answer them; replaces `candidates.py`'s per-kind lists.
 4. **The encoding** of §2–§5 in the chosen solver, with named constraints for cores.
