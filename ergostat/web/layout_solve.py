@@ -67,7 +67,7 @@ def mark_internal(spec, sections: list[dict], answers: dict | None = None) -> No
     for s in sections:                           # (a section whose rows are ergostat's own items, by their ids
         # ("ergostat.decision/...": a projection not the model's own), is its bookkeeping too, however it was asked)
         ids = _ids(answers.get(s["key"]) or {})
-        if ids and all("/" in i and upkeep(i.split("/", 1)[0]) for i in ids):
+        if ids and all("/" in i and upkeep(i.split("/", 1)[0]) for i in ids) and not _of_parts(answers.get(s["key"]) or {}):
             s["internal"] = True
     # (a count of those rows, by time or a dimension, is of the same rows: internal when the rows it counts are,
     # read from the section that asks them uncounted)
@@ -101,6 +101,17 @@ def _ask(live, p, sections: list[dict], params: dict) -> dict:
 
     with ThreadPoolExecutor(max_workers=4, thread_name_prefix="layout-ask") as ex:
         return dict(ex.map(one, sections))
+
+
+def _of_parts(a: dict) -> bool:
+    """Whether every row names the part it is about (its ``block``: a block's run, its episode): ergostat keeps them
+    as its own items, but they are that part's doing, the subject's when the part is, never its upkeep."""
+    cols = [c.get("name") if isinstance(c, dict) else c for c in a.get("columns") or []]
+    if "block" not in cols or not isinstance(a.get("rows"), list) or not a["rows"]:
+        return False
+    i = cols.index("block")
+    return all((r[i] if isinstance(r, list) and len(r) > i else (r or {}).get("block") if isinstance(r, dict) else None)
+               for r in a["rows"][:50])
 
 
 def _ids(a: dict) -> list[str]:

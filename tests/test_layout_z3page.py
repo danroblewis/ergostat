@@ -243,6 +243,20 @@ def test_the_engine_faults_are_never_marked_internal_as_upkeep_is():
     assert [s.get("internal") for s in secs] == [True, False, None]
 
 
+def test_a_blocks_runs_and_episodes_are_its_doing_not_upkeep():
+    """ergostat keeps a block's runs and episodes as its own items (ergostat.run/..., ergostat.episode/...), but each
+    row names the block it is about: that part's doing, in reach as the part is; rows of its own items that name no
+    part (its decisions, its questions) stay its upkeep."""
+    from types import SimpleNamespace
+    from ergostat.web.layout_solve import mark_internal
+    secs = [{"key": "e", "query": "$system | episodes | as table"}, {"key": "d", "query": "$system | inbox | as table"},
+            {"key": "c", "query": "$system | episodes | count by time | as series"}]
+    ans = {"e": {"columns": ["id", "block", "kind"], "rows": [["ergostat.episode/lb-feed/1", "lb-feed", "started"]]},
+           "d": {"columns": ["id", "state"], "rows": [["ergostat.inbox/request/1", "open"]]}}
+    mark_internal(SimpleNamespace(items={}), secs, ans)
+    assert [s.get("internal") for s in secs] == [None, True, None]
+
+
 def test_every_component_of_a_section_can_be_chosen_not_only_its_own():
     """A section's answer is offered in each component that draws it (``KEY~component``); the section's variables are
     its own, so choosing another component than the one its configuration names is a choice the model can make (they
