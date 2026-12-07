@@ -60,11 +60,19 @@ def test_every_skeleton_is_the_drawn_page_within_2_px(browser, sheet):
     pg = opened(browser, sheet + "/sheet")
     pg.locator("article.panel[aria-label='Lanes'] .spans-lane").first.wait_for(timeout=WAIT)
     pg.locator("article.panel[aria-label='Events'] .tc-pane").first.wait_for(timeout=WAIT)
+    # (every page is laid out by the page solver (the owner, 2026-12-06), which chooses each panel's span and height,
+    # as tall as it shows, the box or the tall box, the YAML's only a preference: each skeleton is computed for the
+    # panel as drawn)
+    pg.wait_for_function("() => (window.__ergostatLayout?.drawn || []).length > 0", timeout=WAIT)
+    solved = {t: d for t, d in pg.evaluate("""() => window.__ergostatLayout.drawn.map((d) => [d.title,
+        {size: d.size, ...('fit' in d || 'tall' in d ? {fit: !!d.fit, tall: !!d.tall} : {})}])""")}
+    assert set(FIXTURES) <= set(solved)
     failed, checked = [], 0
     for w in WIDTHS:
         pg.evaluate(SIZED, [w])
         pg.wait_for_timeout(400)
         for title, (kind, cfg, stats) in FIXTURES.items():
+            cfg = {**cfg, **solved[title]}
             got = pg.evaluate(MEASURE, title)
             # (the lines a chart says under it are its answer's: a series off its scale, a pane with no reading)
             stats = {**stats, "said": got.pop("_said", 0)}
@@ -75,7 +83,9 @@ def test_every_skeleton_is_the_drawn_page_within_2_px(browser, sheet):
             drawn = {k for k in got if k not in ALIASES} - {x["id"] for x in sk["parts"]}
             # (a part drawn that the skeleton does not name: a table's rows scrolled out of its box are the only kind)
             unnamed = [k for k in drawn if not (k.startswith("row") and kind == "table" and not cfg.get("fit"))]
-            if abs(got["panel"][3] - sk["box"][3]) > TOLERANCE:
+            # (a panel as tall as it shows is as tall as its parts: estimated where one of their heights is)
+            if abs(got["panel"][3] - sk["box"][3]) > TOLERANCE and not (cfg.get("fit") and any(
+                    isinstance(x.get("est"), str) and "h" in x["est"] for x in sk["parts"])):
                 bad.append(("panel height", round(got["panel"][3] - sk["box"][3], 1)))
             if bad or unnamed:
                 failed.append((w, title, form, bad, unnamed))

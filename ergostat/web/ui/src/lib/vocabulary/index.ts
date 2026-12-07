@@ -190,7 +190,8 @@ function tableSkeleton(f: string, cfg: PanelCfg, stats: Stats, w: number, h: num
     return sk(f, w, fixed ? panelH! : top + LINE + BODY_PAD, parts, [], {});
   }
   const shownCols = f === "whole" ? cols : keyCols(cols);
-  const full = cfg.size === "l" || cfg.size === "full";
+  // (the sizes a table is drawn the panel's whole width at, style.css: the YAML's l and full, the solver's 8, 9 and 12)
+  const full = ["l", "full", "c8", "c9", "c12"].includes(String(cfg.size));
   const natw = sum(shownCols.map((c, i) => colW(c, i === shownCols.length - 1)));
   const tw = full ? w : natw <= w ? Math.min(natw, w) : natw;
   const scale = full && natw ? tw / natw : 1;

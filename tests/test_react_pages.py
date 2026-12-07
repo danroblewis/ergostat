@@ -109,6 +109,16 @@ def heading(pg, selector: str = "#main h1") -> str:
     return pg.locator(selector).first.inner_text()
 
 
+def unfolded(pg) -> None:
+    """Every fold of the solved page opened. The page solver remembers each page as its whole search laid it out (on
+    the server, for every viewer: lib/layout/memory.ts), and a later visit draws that at once; it may fold a panel
+    under "More on this page" that the first visit's quick layout drew (a test sharing the module's site sees the
+    page as remembered by whichever test came before it)."""
+    pg.locator(".dash-solved article.panel, .dash-solved .dash-row-fold").first.wait_for(timeout=WAIT)
+    for fold in pg.locator(".dash-solved .dash-row-fold[aria-expanded=false]").all():
+        fold.click()
+
+
 def settled(pg, ms: int = 1500) -> list[str]:
     """The page's errors, after it has had a moment to draw what its first answers said."""
     pg.wait_for_timeout(ms)
@@ -403,6 +413,7 @@ def test_each_view_of_the_diagram_draws(browser, site, view, caption, nodes):
 def test_each_list_page_draws_its_heading_and_its_rows(browser, site, path, title, content):
     pg = opened(browser, site + path)
     assert heading(pg).startswith(title)
+    unfolded(pg)
     pg.wait_for_function(f"() => document.querySelector('#main').innerText.includes({content!r})", timeout=WAIT)
     assert settled(pg) == []
     pg.close()
@@ -553,20 +564,28 @@ def test_a_declared_dashboard_draws_a_panel_of_every_kind(browser, declared):
 
 def test_a_panel_draws_itself_by_its_width(browser, declared):
     """Design Bible 5.7 (owner, 2026-12-05): narrow, a time chart is a sparkline a series with its last value and a
-    table its key columns (tiny: its count); wide again, each is drawn whole."""
+    table its key columns (tiny: its count); wide again, the chart is drawn whole and the table as its width there
+    draws it (the page solver may lay it out under 420 px wide even on a wide page: then its key columns)."""
     _, url = declared
     pg = opened(browser, url + "/ops")
-    pg.set_viewport_size({"width": 400, "height": 900})
     states = pg.locator(".panel-kind-time-chart[aria-label='Ticket states']")
+    tickets = pg.locator(".panel-kind-table[aria-label='Open tickets']")
+    # (wide, each as wide as the page solver lays it out: the table's fit there, whole or its key columns, by its width)
+    states.locator(".time-chart").first.wait_for(timeout=WAIT)
+    tickets.locator("table tbody tr").first.wait_for(timeout=WAIT)
+    wide = tickets.evaluate("(a) => [a.getBoundingClientRect().width, [...a.querySelectorAll('[data-fit]')].map((x) => x.dataset.fit)]")
+    assert (wide[1] == []) == (wide[0] >= 420), wide            # (whole from 420 px, the page's own breakpoint)
+    pg.set_viewport_size({"width": 400, "height": 900})
     states.locator(".spark-rows[data-fit=narrow] .spark-row").first.wait_for(timeout=WAIT)
     assert states.locator(".time-chart").count() == 0
-    tickets = pg.locator(".panel-kind-table[aria-label='Open tickets']")     # (its key columns, or tiny: its count)
-    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)
+    tickets.locator("[data-fit=narrow], [data-fit=tiny]").first.wait_for(timeout=WAIT)   # (its key columns, or tiny: its count)
     assert "when wider" in tickets.locator("[data-fit]").first.inner_text() or \
         tickets.locator("[data-fit=tiny] .panel-stat-num").inner_text() == "3"
     pg.set_viewport_size({"width": 1280, "height": 900})
     states.locator(".time-chart").first.wait_for(timeout=WAIT)
-    assert states.locator(".spark-rows").count() == 0 and tickets.locator("[data-fit=narrow]").count() == 0
+    assert states.locator(".spark-rows").count() == 0 and tickets.locator("[data-fit=tiny]").count() == 0
+    again = tickets.evaluate("(a) => [a.getBoundingClientRect().width, [...a.querySelectorAll('[data-fit]')].map((x) => x.dataset.fit)]")
+    assert (again[1] == []) == (again[0] >= 420), again
     assert settled(pg) == []
     pg.close()
 
@@ -947,7 +966,10 @@ def test_each_perspective_draws_its_dashboard(browser, site, page, panel):
     pg = opened(browser, site + "/" + page)
     pg.locator(".dash-solved").first.wait_for(timeout=WAIT)
     # (laid out by the solver: its main panel drawn, unless its answer has nothing to draw here, which the solver
-    # never puts on a page (a hard rule of the solver): then it is the YAML's, asked, and empty)
+    # never puts on a page (a hard rule of the solver): then it is the YAML's, asked, and empty. A layout remembered
+    # from an earlier visit is drawn before the answers are in: what the solver was given is read once it is)
+    pg.wait_for_function("() => Array.isArray(window.__ergostatLayout?.given)", timeout=WAIT)
+    unfolded(pg)
     empty = pg.evaluate("""(t) => (window.__ergostatLayout?.given || []).some((g) => g.def.title === t && g.answer
         && !g.answer.error && Array.isArray(g.answer.rows) && !g.answer.rows.length)""", panel)
     if not empty:

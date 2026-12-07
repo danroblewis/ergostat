@@ -1,5 +1,8 @@
 /* The app's own additions to styles/style.css: only what the components add (tabs, page actions, the detail's close). */
 .page h1 .page-actions { float: right; display: inline-flex; gap: 6px; font-size: 13px; font-weight: normal; }
+/* (the heading holds its actions' float: at a phone's width they wrap under the title and, hanging out of it, squeezed
+   the page's panel grid (a formatting context of its own) beside them to no width, so the page drew nothing) */
+.page h1 { display: flow-root; }
 .tabs { display: inline-flex; gap: 2px; margin: 0 0 10px; }
 .tabs button[aria-selected="true"] { font-weight: 600; }
 aside.detail > .close { float: right; font-size: 18px; line-height: 1; }

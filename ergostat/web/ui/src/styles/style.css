@@ -1381,7 +1381,8 @@ svg .node.unmeasurable text { fill: var(--muted); }
    ellipsis, its full words on hover; one still wider than its panel scrolls in its own box (.table-wrap). The page's
    text size, rows with room between them. */
 .general-table { width: auto; max-width: none; border-collapse: collapse; font-size: var(--text); }
-.panel-l .general-table, .panel-full .general-table { width: 100%; }
+.panel-l .general-table, .panel-full .general-table, .panel-c8 .general-table, .panel-c9 .general-table,
+  .panel-c12 .general-table { width: 100%; }   /* (the solver's spans as wide: 8, 9 and 12 of 12) */
 .general-table th, .general-table td { text-align: left; padding: calc(var(--sp-1) + var(--sp-0)) var(--sp-4) calc(var(--sp-1) + var(--sp-0)) 0; vertical-align: middle;
   border-bottom: 1px solid var(--line); white-space: nowrap; }
 .general-table th:last-child, .general-table td:last-child { padding-right: 0; }

@@ -394,6 +394,11 @@ def test_line_bar_stat_table_and_graph_are_drawn_by_their_components(forms):
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_gallery_has_no_page_scroll(browser, site, scheme, width):
     p = Page(browser, site + "/forms", width=width, scheme=scheme)
+    # (the page solver may fold panels under "More on this page" at a phone's width, as it remembers the page laid out
+    # there after a first visit: opened, so every family is drawn and held to the page's width)
+    p.pg.locator(".dash-solved article.panel").first.wait_for(timeout=WAIT)
+    for fold in p.pg.locator(".dash-solved .dash-row-fold[aria-expanded=false]").all():
+        fold.click()
     p.drawn("bode")
     p.panel("graph").locator(".graph-view").wait_for(timeout=WAIT)
     assert p.pg.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -532,23 +537,27 @@ def test_a_candlestick_asks_for_ohlc(checks):
 
 def test_the_editor_greys_the_components_an_answer_cannot_be_drawn_by_and_says_what_a_choice_needs(browser, site):
     """The panel editor's kind select lists every kind, each component the answer cannot be drawn by greyed with what
-    it needs (lib/pivot.ts `cannot`, the Bible 5.4); the kind chosen says how to get its shape, and its own draw:
-    options are drawn (the family's, as GET /api/panel-kinds declares them)."""
+    it needs (lib/pivot.ts `cannot`, the Bible 5.4); a kind that cannot draw the answer moves to the next kind in the
+    list that can (the owner, 2026-11-30: e0f4df739), its query kept, and that kind's own draw: options are drawn (the
+    family's, as GET /api/panel-kinds declares them)."""
     p = Page(browser, site + "/checks")
     p.panel("bode-on-series").locator('[data-testid="panel-mismatch"]').wait_for(timeout=WAIT)
     p.pg.get_by_role("button", name="Edit", exact=True).first.click()
     p.pg.get_by_role("button", name="Edit bode-on-series", exact=True).click()
     editor = p.pg.locator("[aria-label='Edit panel']")
-    needs = editor.locator('[data-testid="pe-kind-needs"]')
-    needs.wait_for(timeout=WAIT)
-    assert "needs a frequency response" in needs.inner_text()
     kinds = editor.get_by_label("Kind of panel")
+    kinds.wait_for(timeout=WAIT)
+    # (a frequency response's kind, given a series: moved on to the next kind in the select's order that draws it)
+    p.pg.wait_for_function("(s) => s.value === 'distribution'", arg=kinds.element_handle(), timeout=WAIT)
     labels = dict(kinds.locator("option").evaluate_all("os => os.map(o => [o.value, [o.disabled, o.textContent]])"))
+    assert labels["frequency"][0] is True and "needs a frequency response" in labels["frequency"][1]
     assert labels["time-chart"][0] is False and labels["distribution"][0] is False, "values over time: a time chart, a histogram"
     assert labels["candlestick"][0] is True and "open, high, low and close" in labels["candlestick"][1]
-    assert editor.locator("[data-draw=coherence]").count() == 1
+    assert editor.locator('[data-testid="pe-kind-needs"]').count() == 0          # (the kind drawn draws it)
+    assert editor.locator("[data-draw=normalize]").count() == 1 and editor.locator("[data-draw=coherence]").count() == 0
+    assert "select 'bode-on-series'" in json.dumps(p.asked[-1])                   # (its query kept)
     kinds.select_option("time-chart")
-    needs.wait_for(state="detached", timeout=WAIT)
+    editor.locator("[data-draw=stack]").wait_for(state="attached", timeout=WAIT)
     assert editor.locator("[data-draw=stack]").count() == 1
     editor.locator("[aria-label='The panel as it will draw'] .time-chart").wait_for(timeout=WAIT)
     assert not p.errors, p.errors

@@ -159,6 +159,10 @@ def fit_of(w: float, cfg: dict | None = None) -> str:
     return "tiny" if w < TINY else "narrow" if w < NARROW else "whole"
 
 
+# the sizes a table is drawn the panel's whole width at (style.css): the YAML's l and full, and the page solver's spans
+# as wide or wider (8, 9 and 12 of 12 columns)
+FULL_TABLE = ("l", "full", "c8", "c9", "c12")
+
 def _part(pid, role, box, font=None, fg="ink", est: bool | str = False, hue="none") -> dict:
     """A part: its role, its box, its text's size and token; ``est``: which of x, y, w, h are estimates from the
     width of words (True: x and w), never held to the page."""
@@ -315,7 +319,7 @@ def table_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None)
         parts.append(_part("empty", "text", _box(0, top, w, LINE), TEXT, "muted", est=True))
         return _sk(form, w, panel_h if fixed else top + LINE + BODY_PAD, parts, [], {})
     shown_cols = cols if form == "whole" else _key_cols(cols)
-    full = cfg.get("size") in ("l", "full")
+    full = cfg.get("size") in FULL_TABLE
     natw = sum(_col_w(c, i == len(shown_cols) - 1) for i, c in enumerate(shown_cols))
     tw = w if full else min(natw, w) if natw <= w else natw
     x = 0.0
