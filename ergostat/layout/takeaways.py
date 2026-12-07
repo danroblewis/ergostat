@@ -68,7 +68,13 @@ PART_KINDS = ("goal", "stock", "flow", "auxiliary", "parameter", "sensor", "cont
 NOUNS = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary",
          "projections": "projection", "systems": "system", "budgets": "budget", "feedback": "loop", "loops": "loop",
          "items": "item", "runs": "run", "events": "event", "inbox": "decision", "costs": "record", "parts": "",
-         "daemons": "daemon", "parameters": "parameter"}
+         "daemons": "daemon", "parameters": "parameter",
+         # (the expand steps whose rows are records, not parts: a block's episodes are episodes, never "48 blocks new")
+         "episodes": "episode", "sessions": "session", "moved": "move", "changes": "change", "turns": "turn",
+         "compared": "comparison", "happened": "event", "crossings": "crossing", "alarms": "alarm", "steps": "step",
+         "made": "item", "queue": "item", "decisions": "decision", "proposals": "decision"}
+for _r in ("episode", "session", "move", "change", "turn", "comparison", "crossing", "alarm", "step"):
+    ROLE_BASE.setdefault(_r, ROLE_BASE["record"])        # (raw records, as items, runs and events are)
 ID_NAMES = {"id", "item", "session", "seq", "uid", "uuid", "key", "arn", "hash", "sha", "run", "lease", "causedby"}
 _IDISH = re.compile(r"^[0-9a-f]{8,}$|^[0-9a-f-]{32,}$|^\d+$|^[^\s]*[./:#][^\s]*$", re.I)
 

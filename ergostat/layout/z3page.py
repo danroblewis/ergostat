@@ -1337,8 +1337,13 @@ def read(M: Model, m, pos: dict | None = None, grown: dict | None = None) -> dic
                               "keys": {k: tid for k, x in M.TK.items() for pid, tid in x["holders"]
                                        if pid == p["id"] and tid in o["conveys"]},
                               # (the model's parts what it conveys is about: what the page review reads as drawn)
-                              "about": sorted({a for t in p["takeaways"] if t["id"] in o["conveys"]
-                                               for a in t.get("about") or []}),
+                              # (the most important first, ergostat's own upkeep never: the caption leads with them,
+                              # "model-fits, pages-converge, ...: the loop holding unsolved-held is stuck" led with the
+                              # upkeep's goals because they sort first)
+                              "about": list(dict.fromkeys(a for t in sorted(
+                                  (t for t in p["takeaways"] if t["id"] in o["conveys"]
+                                   and t.get("content") != "upkeep"), key=lambda t: (-t["imp"], t["id"]))
+                                  for a in t.get("about") or [])),
                               "takeaways": sorted(([x["says"], x["imp"]] for x in M.TK.values()
                                                    if any(tid in o["conveys"] for _, tid in x["holders"])),
                                                   key=lambda z: -z[1]),

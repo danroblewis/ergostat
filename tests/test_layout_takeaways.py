@@ -202,3 +202,12 @@ def test_rows_of_parts_of_several_kinds_are_parts():
     got = T.takeaways_for({"id": "p", "query": "$system | counted | as table", "answer": a})
     keys = {t["key"] for t in got}
     assert "state:goal.held:off" in keys and not any(t["says"].startswith("1 of 7") for t in got)
+
+
+def test_a_blocks_episodes_are_episodes():
+    """`blocks program | episodes` lists episodes, raw records: never "48 blocks new"."""
+    rows = [[f"e{i}", "deploy-feed", 100 + i] for i in range(10)]
+    a = {"shape": "table", "rows": rows, "columns": [{"name": "id"}, {"name": "block"}, {"name": "started", "type": "time"}],
+         "since": 0, "until": 110}
+    got = T.takeaways_for({"id": "p", "query": "$system | blocks program | episodes | as table", "answer": a})
+    assert not any("blocks" in t["says"] for t in got) and all(t["role"] in ("episode", "record", "") for t in got)
