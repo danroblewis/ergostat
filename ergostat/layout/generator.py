@@ -178,6 +178,11 @@ def option_sets(name: str, c: dict) -> list[dict]:
         elif opt == "form" and name == "xy":
             ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}
             dom = [f for f in dom if f != "phase" or ordered]
+        elif opt == "form" and name == "distribution":
+            # (a box plot draws a distribution's samples or quartiles only (lib/forms.ts box: shapes distribution, form
+            # samples or quartiles); offered for a series, the page drew "Box plot needs a distribution" in its place)
+            dom = [f for f in dom if f != "box" or (c.get("shape") == "distribution"
+                                                    and c.get("form") in ("samples", "quartiles", None))]
         elif opt == "form" and name == "frequency":
             has = set(c.get("has") or [])
             dom = [f for f in dom if (f == "pole-zero" and "system" in has) or (f != "pole-zero" and "frequency" in has)]

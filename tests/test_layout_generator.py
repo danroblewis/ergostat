@@ -18,9 +18,9 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 550, "aws-goal": 185, "aws-goals": 346, "aws-overview": 449, "aws-projection": 96,
-          "aws-q-goal": 69, "aws-q-projection": 26, "aws-q-system": 186, "aws-tickets": 234, "farm-goals": 391,
-          "farm-overview": 334, "farm-projection": 341, "farm-q-projection": 83, "farm-q-system": 196}
+COUNTS = {"aws-agents": 537, "aws-goal": 180, "aws-goals": 334, "aws-overview": 433, "aws-projection": 92,
+          "aws-q-goal": 68, "aws-q-projection": 25, "aws-q-system": 182, "aws-tickets": 224, "farm-goals": 380,
+          "farm-overview": 321, "farm-projection": 331, "farm-q-projection": 81, "farm-q-system": 193}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
@@ -31,7 +31,8 @@ COUNTS = {"aws-agents": 550, "aws-goal": 185, "aws-goals": 346, "aws-overview": 
 #  every row, long text, up to four left out in turn besides the blank; and one naming column with its state and value
 #  alone; a narrow table keeps its rows' state column; a key column that repeats another qualified, or one word for
 #  every row, may go too; a log with no page draws all its events, its height steps up to all of them): 2026-12-07;
-#  the narrowest set keeps a column the engine marks a measure (count by state kept its state alone): more, 2026-12-07)
+#  the narrowest set keeps a column the engine marks a measure (count by state kept its state alone): more, 2026-12-07;
+#  a box plot only of a distribution's samples or quartiles (lib/forms.ts): fewer, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -212,3 +213,14 @@ def test_the_narrowest_column_set_keeps_a_measure_as_the_rows_value():
     rows = [["closed", "ticket", 2741], ["new", "ticket", 8], ["open", "ticket", 19], ["none", "routed-ticket", 2303]]
     drops = g.column_drops(characteristics({"shape": "table", "columns": cols, "rows": rows, "total": 4}))
     assert drops and not any("count" in d for d in drops), drops
+
+
+def test_a_box_plot_is_offered_only_for_a_distribution_of_samples_or_quartiles():
+    """lib/forms.ts draws a box plot of a distribution's samples or quartiles only: offered for a series, the phone's
+    $system drew "Box plot needs a distribution ..." where the solver placed it."""
+    from ergostat.layout.generator import option_sets
+    forms = lambda c: {o.get("form") for o in option_sets("distribution", c)}                         # noqa: E731
+    assert "box" not in forms({"shape": "series", "series": 3})
+    assert "box" not in forms({"shape": "table"})
+    assert "box" in forms({"shape": "distribution", "form": "samples"})
+    assert "box" not in forms({"shape": "distribution", "form": "bins"})
