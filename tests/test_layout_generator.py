@@ -98,7 +98,9 @@ def test_values_over_time_their_charts_tiles_and_tables():
     assert rs["table[height=fit]:whole"]["conv"]["value"] == 1.0
     # (the whole chart's value read off its 108 px plot, over Heer, Kong & Agrawala's 24 px knee: nothing lost; the
     #  sparklines' from the number said beside each)
-    assert tc["conv"]["value"] == 0.6 and sparks["conv"]["value"] == 0.8
+    # (and since 2026-12-07 its legend's own number: each series' latest value written beside its name, read as the
+    #  sparklines' number is, 0.8; the line's position no longer the only way the value is read)
+    assert tc["conv"]["value"] == 0.8 and sparks["conv"]["value"] == 0.8
 
 
 def test_a_tall_table_has_a_height_range_and_each_step_conveys_what_is_in_view():

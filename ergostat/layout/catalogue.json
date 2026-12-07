@@ -110,7 +110,7 @@
         "sequence": {"q": 0.3, "read": "events per bucket over time", "sources": ["bible"]},
         "distribution": {"q": 0.2, "read": "the band its line spans", "sources": ["albers"]}
       },
-      "forms_convey": {"sparks": {"trend": 0.7, "comparison": 0.4, "value": 0.8, "sequence": 0.1, "distribution": 0.1}},
+      "forms_convey": {"sparks": {"trend": 0.7, "comparison": 0.4, "value": 0.8, "sequence": 0.1, "distribution": 0.1}, "whole": {"value": 0.8}},
       "split_convey": {"comparison": 0.6},
       "legibility": ["plot_knee"],
       "affordances": {"emits": [{"gesture": "drag", "dim": "time", "what": "range"}, {"gesture": "click", "dim": "series", "what": "series", "needs": "option legend end"}], "accepts": ["time", "attribute"]}
