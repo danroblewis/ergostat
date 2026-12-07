@@ -1,0 +1,834 @@
+"""What a reader is meant to take away from a candidate panel: its TAKEAWAYS (docs/solver/TAKEAWAYS.md), generated
+from the candidate's model query and the data its answer actually holds, outside the solver (docs/solver/MODEL.md §2:
+the generator's layer). The owner (2026-12-06): cognitive load is "what we expect the user to understand ... estimate
+what the user should take away from it based on the query and the actual data being rendered".
+
+A takeaway is a proposition about the model, made true by the data:
+
+- ``kind``: one of the generator's answer kinds (generator.KINDS): value, state, trend (a change: rising, falling, a
+  step, a peak), comparison (the largest, an outlier), distribution (spread, most common), structure (a loop, a
+  chain), sequence (the latest, a burst);
+- ``says``: a short statement made from the data, for explain only (never drawn: the page draws the data);
+- ``truth``: whether the data makes it true (only true ones are emitted today; the field is kept so a question
+  answered "no" can be carried);
+- ``rests_on``: the DATA it rests on, as references independent of the rendering (``row:3:state``, ``series:1:line``,
+  ``node:<id>``, ``event:0``, ``count``); ``elements_for`` turns them into a rendering's element ids (the ids of
+  lib/layout/elements: ``row3/c1``, ``tile0/number``, ``pane0/line1``, ``node:<id>``);
+- ``about``: the model parts it is about (``goal.x``, ``stock.y``; a part's kind its ROLE);
+- ``importance`` = ``base`` (by kind, and by the role of what it is about: a goal or a loop above a stock or a flow
+  above a block or a projection above raw records) + ``surprise`` (off, warning, a change large against the window's
+  own variation, a step, a peak, an outlier, something new, the part the page is about); ``why`` lists each term;
+- ``key``: its redundancy key (two panels conveying the same proposition share it);
+- ``content``: what it is drawn from (``identifier`` for a list of ids and nothing more: CONTENT AWARENESS, a column of
+  ids conveys little on its own, so it is never rated for its cell count).
+
+``conveys(takeaway, rendering, w, h, chars)``: whether a rendering (generator.renderings) drawn at grid span ``w`` and
+``h`` px tall shows every element the takeaway rests on, visible in its box and legible, and conveys its kind
+(``conv[kind]`` at least CONV_MIN). The elements are PREDICTED in Python from the vocabulary's skeleton (vocabulary.py:
+the same boxes lib/layout/elements/predict.ts builds on), with predict.ts's ids, so no browser or node is needed.
+
+Pure, standard library only. The numbers in RULES are a proposal for the owner's review (invariant 14: few general
+rules, reviewed like the solver's)."""
+
+from __future__ import annotations
+
+import math
+import re
+import statistics
+from functools import lru_cache
+
+from . import catalogue as cat
+from . import vocabulary as v
+from .characteristics import LEVEL, STATE_COLUMNS, _level_of, characteristics
+
+# ---- the rule set (docs/solver/TAKEAWAYS.md §3): every number here is a proposal
+
+KIND_BASE = {"state": 2.0, "value": 1.5, "trend": 1.5, "structure": 1.5, "comparison": 1.0, "distribution": 1.0,
+             "sequence": 0.5}
+# the role of what a takeaway is about: a goal (its value against its setpoint) and a loop first; the dynamics' parts;
+# the agents and projections; raw records (items, runs, events) and lists of ids last
+ROLE_BASE = {"goal": 4.0, "loop": 4.0, "stock": 2.5, "flow": 2.5, "auxiliary": 2.0, "budget": 2.0, "parameter": 1.0,
+             "sensor": 1.5, "controller": 1.5, "valve": 1.5, "block": 1.5, "projection": 1.5, "system": 1.5,
+             "daemon": 1.0, "decision": 2.0, "item": 0.5, "run": 0.5, "event": 0.5, "record": 0.5, "": 1.0}
+SURPRISE = {"off": 6.0, "warning": 3.0, "change": 3.0, "step": 2.0, "peak": 1.0, "outlier": 2.0, "new": 1.0,
+            "subject": 1.0}
+CONV_MIN = 0.5            # a rendering conveys a kind when the generator's conv[kind] is at least this
+MAX_ROWS_NAMED = 3        # off rows named one by one; the rest only in the count of them
+CHANGE_Z = 3.0            # a change is large when it is this many times the window's own step-to-step variation
+OUTLIER_Z = 3.5           # an outlier: this many robust deviations (MAD) from its peers' median
+NEW_SHARE = 0.1           # new: first seen in the last tenth of the time the answer spans
+
+KINDS = ("value", "state", "trend", "comparison", "distribution", "structure", "sequence")
+PART_KINDS = ("goal", "stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block",
+              "projection", "budget", "daemon", "system", "loop")
+# a query's last noun says what its rows are (the model query's sources, docs/bible/proposals/model-query.md)
+NOUNS = {"goals": "goal", "blocks": "block", "stocks": "stock", "flows": "flow", "auxiliaries": "auxiliary",
+         "projections": "projection", "systems": "system", "budgets": "budget", "feedback": "loop", "loops": "loop",
+         "items": "item", "runs": "run", "events": "event", "inbox": "decision", "costs": "record", "parts": "",
+         "daemons": "daemon", "parameters": "parameter"}
+ID_NAMES = {"id", "item", "session", "seq", "uid", "uuid", "key", "arn", "hash", "sha", "run", "lease", "causedby"}
+_IDISH = re.compile(r"^[0-9a-f]{8,}$|^[0-9a-f-]{32,}$|^\d+$|^[^\s]*[./:#][^\s]*$", re.I)
+
+
+# ---- the model graph and the page's subject
+
+def _parts(context: dict) -> dict:
+    """The model's parts, id -> kind, from ``context["graph"]`` (a modelquery.graph.ModelGraph, or
+    ``{"nodes": {id: kind or {kind}}}``, or a list of ids)."""
+    g = (context or {}).get("graph")
+    if g is None:
+        return {}
+    nodes = getattr(g, "nodes", None)
+    if nodes is None and isinstance(g, dict):
+        nodes = g.get("nodes")
+    if isinstance(nodes, list):
+        return {str(n): str(n).split(".", 1)[0] for n in nodes}
+    out = {}
+    for nid, n in (nodes or {}).items():
+        k = getattr(n, "kind", None) or (n.get("kind") if isinstance(n, dict) else n)
+        out[str(nid)] = str(k or str(nid).split(".", 1)[0])
+    return out
+
+
+def _subject(context: dict) -> set:
+    """The parts the page is about: ``context["subject"]``, else the parts the base query names (``goal.x``, or a
+    bare name a part has)."""
+    s = (context or {}).get("subject")
+    if s:
+        return {str(x) for x in s}
+    base = str((context or {}).get("base") or "")
+    parts = _parts(context)
+    got = set(re.findall(r"\b(?:%s)\.[\w-]+" % "|".join(PART_KINDS), base))
+    head = base.split("|", 1)[0]
+    for word in re.findall(r"[\w-]+", head):
+        got |= {p for p in parts if p.split(".", 1)[-1] == word and parts[p] != "system"}
+    return got
+
+
+def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
+    """A row's or series' part id and role: an id that is already a part's (``goal.x``), the role the query says
+    with the name (``goal`` + ``x``), or a part of that name in the graph."""
+    s = str(name if name is not None else "")
+    head = s.split(".", 1)[0]
+    if "." in s and (head in PART_KINDS or s in parts):
+        return s, parts.get(s, head)
+    if role in PART_KINDS:
+        return f"{role}.{s}", role
+    if parts:
+        for k in PART_KINDS:
+            if f"{k}.{s}" in parts:
+                return f"{k}.{s}", k
+    return (f"{role}:{s}" if role else s), role
+
+
+def _role_of_query(query: str) -> str:
+    """What the rows of a query's answer are, from its last step that names a source."""
+    steps = [x.strip() for x in str(query or "").split("|")]
+    role = ""
+    for st in steps:
+        w = st.split(" ", 1)[0] if st else ""
+        if w in NOUNS:
+            role = NOUNS[w]
+        elif st.startswith("$") and not role:
+            role = ""
+    return role
+
+
+# ---- the takeaway record
+
+def _imp(kind: str, role: str, surprise: dict, content: str = "") -> tuple[float, float, float, list]:
+    base = KIND_BASE[kind] + ROLE_BASE.get(role, 1.0)
+    if content == "identifier":       # (a list of ids says what exists, nothing of its value, state or change)
+        base = KIND_BASE[kind] * 0.5 + ROLE_BASE["record"]
+    s = sum(surprise.values())
+    why = [["kind " + kind, KIND_BASE[kind]], ["role " + (role or "unknown"), round(base - KIND_BASE[kind], 2)]]
+    why += [[k, round(x, 2)] for k, x in surprise.items() if x]
+    return round(base + s, 2), round(base, 2), round(s, 2), why
+
+
+class _Out:
+    def __init__(self, cid: str, subject: set):
+        self.cid, self.subject, self.items = cid, subject, []
+
+    def add(self, kind: str, says: str, rests_on: list, about: list, role: str, key: str,
+            surprise: dict | None = None, content: str = "", truth: bool = True, **more) -> dict:
+        sur = {k: x for k, x in (surprise or {}).items() if x}
+        if self.subject and any(a in self.subject for a in about):
+            sur["subject"] = SURPRISE["subject"]
+        imp, base, s, why = _imp(kind, role, sur, content)
+        t = {"id": f"{self.cid}/{kind}/{len(self.items)}", "candidate": self.cid, "kind": kind, "says": says,
+             "truth": truth, "rests_on": [str(r) for r in rests_on], "about": [str(a) for a in about],
+             "role": role, "importance": imp, "base": base, "surprise": s, "why": why, "key": key,
+             "content": content or "data", **more}
+        self.items.append(t)
+        return t
+
+
+# ---- small statistics
+
+def _num(x):
+    if isinstance(x, bool) or x is None:
+        return None
+    if isinstance(x, (int, float)) and math.isfinite(x):
+        return float(x)
+    return None
+
+
+def _fmt(x) -> str:
+    if x is None:
+        return "-"
+    if isinstance(x, float):
+        return f"{x:.3g}" if abs(x) < 1e4 else f"{x:.0f}"
+    return str(x)
+
+
+def _mad(xs: list) -> float:
+    if len(xs) < 2:
+        return 0.0
+    m = statistics.median(xs)
+    return statistics.median([abs(x - m) for x in xs]) * 1.4826
+
+
+def _change(xs: list) -> dict:
+    """A series' change over its window, against its own step-to-step variation: its direction (rising, falling,
+    steady), the size of the change in units of that variation (z), its largest step and its peak."""
+    n = len(xs)
+    lo, hi = min(xs), max(xs)
+    rng = hi - lo
+    if n < 3 or rng == 0:
+        return {"dir": "steady", "z": 0.0, "delta": 0.0, "step": None, "peak": None}
+    k = max(1, n // 10)
+    delta = sum(xs[-k:]) / k - sum(xs[:k]) / k
+    diffs = [b - a for a, b in zip(xs, xs[1:])]
+    noise = _mad(diffs) or statistics.pstdev(diffs) or rng / n
+    z = abs(delta) / (noise * math.sqrt(k) + 1e-12)
+    d = "rising" if delta > 0 and abs(delta) >= 0.25 * rng else "falling" if delta < 0 and abs(delta) >= 0.25 * rng \
+        else "steady"
+    big = max(range(len(diffs)), key=lambda i: abs(diffs[i]))
+    step = big + 1 if abs(diffs[big]) >= 0.5 * rng and abs(diffs[big]) >= 5 * (noise or 1e-12) else None
+    top = max(range(n), key=lambda i: xs[i])
+    rest = [x for i, x in enumerate(xs) if i != top]
+    peak = top if 0 < top < n - k and xs[top] - statistics.median(rest) >= 3 * (_mad(rest) or noise or 1e-12) \
+        and step is None else None
+    return {"dir": d, "z": round(z, 2), "delta": delta, "step": step, "peak": peak}
+
+
+def _outlier(vals: list) -> int | None:
+    """The index of the one value far from its peers' median (OUTLIER_Z robust deviations), if exactly one is."""
+    xs = [x for x in vals if x is not None]
+    if len(xs) < 4:
+        return None
+    m, d = statistics.median(xs), _mad(xs)
+    if d == 0:
+        far = [i for i, x in enumerate(vals) if x is not None and x != m]
+        return far[0] if len(far) == 1 else None
+    far = [i for i, x in enumerate(vals) if x is not None and abs(x - m) / d >= OUTLIER_Z]
+    return far[0] if len(far) == 1 else None
+
+
+# ---- tables: what each column is
+
+def _column_kinds(cols: list, rows: list) -> dict:
+    """Each column's part in a proposition: ``id`` (says which, nothing more), ``state``, ``measure``, ``time``,
+    ``dim`` (a few distinct words), ``series`` (a sparkline cell), ``text``."""
+    out = {}
+    n = len(rows)
+    for i, c in enumerate(cols):
+        name, typ, role = str(c.get("name")), str(c.get("type") or ""), str(c.get("role") or "")
+        vals = [r[i] for r in rows if i < len(r) and r[i] not in (None, "")]
+        distinct = len({str(x) for x in vals})
+        if typ == "series":
+            out[name] = "series"
+        elif name in STATE_COLUMNS:
+            out[name] = "state"
+        elif typ == "time":
+            out[name] = "time"
+        elif name.lower() in ID_NAMES or role == "link" and name not in ("name",):
+            out[name] = "id"
+        elif typ in cat.NUMERIC and role != "dim":
+            ints = [x for x in (_num(y) for y in vals) if x is not None]
+            seq = (len(ints) == n and n >= 3 and distinct == n and all(x == int(x) for x in ints)
+                   and all(abs(b - a) == 1 for a, b in zip(ints, ints[1:])))
+            out[name] = "id" if seq else "measure"
+        elif vals and distinct == len(vals) and len(vals) >= 3 and all(_IDISH.match(str(x)) for x in vals):
+            out[name] = "id"
+        elif role in ("dim", "lane", "category") or (vals and distinct <= max(2, n // 3)):
+            out[name] = "dim"
+        else:
+            out[name] = "text"
+    return out
+
+
+def _key_column(cols: list, kinds: dict) -> str | None:
+    names = [str(c.get("name")) for c in cols]
+    for want in ("name", "title", "label"):
+        if want in names:
+            return want
+    return next((n for n in names if kinds.get(n) in ("text", "dim")), next((n for n in names if kinds[n] == "id"),
+                                                                              names[0] if names else None))
+
+
+def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
+    cols = [c if isinstance(c, dict) else {"name": str(c)} for c in a.get("columns") or []]
+    rows = [r for r in a.get("rows") or [] if isinstance(r, (list, tuple))]
+    if not rows:
+        return
+    names = [str(c.get("name")) for c in cols]
+    kinds = _column_kinds(cols, rows)
+    role = _role_of_query(query)
+    key = _key_column(cols, kinds)
+    ki = names.index(key) if key in names else 0
+    idcol = next((n for n in names if n == "id" or kinds[n] == "id"), None)
+
+    def part(r):
+        name = r[names.index(idcol)] if idcol and "." in str(r[names.index(idcol)]) else r[ki]
+        return _part_of(name, role, parts)
+
+    def cell(r, c):
+        j = names.index(c)
+        return r[j] if j < len(r) else None
+
+    row_parts = [part(r) for r in rows]
+    roles = {rp[1] for rp in row_parts}
+    row_role = roles.pop() if len(roles) == 1 else role
+    total = a.get("total") if isinstance(a.get("total"), int) else len(rows)
+    def varies(n):                   # (a column of one word for every row says nothing a row tells apart)
+        return len({str(cell(r, n)) for r in rows}) > 1 or any(_level_of(n, cell(r, n)) for r in rows)
+
+    informative = [n for n in names if kinds[n] in ("measure", "series") or
+                   kinds[n] in ("state", "dim") and n != key and varies(n)]
+    content = "" if informative else "identifier"
+    noun = row_role or "row"
+    o.add("value", f"{total} {noun}s" + (f" ({len(rows)} shown)" if total > len(rows) else ""), ["count"],
+          [], row_role, f"value:{query}:count", content=content, total=total, shown=len(rows))
+
+    # state: off and warning rows (a part named; raw records counted), else all fine
+    for sc in [n for n in names if kinds[n] == "state"]:
+        lv = [_level_of(sc, cell(r, sc)) for r in rows]
+        offs = [i for i, x in enumerate(lv) if x == "off"]
+        warns = [i for i, x in enumerate(lv) if x == "warning"]
+        part_rows = ROLE_BASE.get(row_role, 1.0) >= ROLE_BASE["block"]
+        for level, idx in (("off", offs), ("warning", warns)):
+            if part_rows:
+                for i in idx[:MAX_ROWS_NAMED]:
+                    pid = row_parts[i][0]
+                    o.add("state", f"{rows[i][ki]} is {cell(rows[i], sc)}", [f"row:{i}:{sc}", f"row:{i}:{key}"],
+                          [pid], row_parts[i][1] or row_role, f"state:{pid}:{level}", {level: SURPRISE[level]},
+                          level=level)
+            if len(idx) >= 2 or (idx and not part_rows):
+                share = len(idx) / len(rows)
+                sur = SURPRISE[level] if part_rows else SURPRISE[level] * (0.5 + 0.5 * min(1.0, 2 * share))
+                o.add("state", f"{len(idx)} of {len(rows)} {noun}s {level}",
+                      [f"row:{i}:{sc}" for i in idx], [row_parts[i][0] for i in idx if part_rows], row_role,
+                      f"state:{query}:{sc}:{level}", {level: sur}, level=level, count=len(idx))
+        if not offs and not warns:
+            words = sorted({str(cell(r, sc)) for r in rows})
+            says = (f"all {len(rows)} {noun}s {words[0]}" if len(words) == 1 else
+                    f"none of {len(rows)} {noun}s off")
+            o.add("state", says, [f"row:{i}:{sc}" for i in range(len(rows))], [], row_role,
+                  f"state:{query}:{sc}:fine", level="fine")
+
+    # a goal's value against what it keeps (its setpoint)
+    if row_role == "goal" and "value" in names:
+        ref = next((c for c in ("keeps", "setpoint", "how far") if c in names), None)
+        for i, r in enumerate(rows):
+            lvl = next((_level_of(sc, cell(r, sc)) for sc in names if kinds[sc] == "state"), None)
+            sur = {"off": SURPRISE["off"] / 2} if lvl == "off" else {"warning": SURPRISE["warning"] / 2} \
+                if lvl == "warning" else {}
+            says = f"{r[ki]} is {_fmt(cell(r, 'value'))}" + (f", keeps {cell(r, ref)}" if ref else "")
+            o.add("value", says, [f"row:{i}:value"] + ([f"row:{i}:{ref}"] if ref else []), [row_parts[i][0]],
+                  "goal", f"value:{row_parts[i][0]}", sur)
+
+    # measures: the largest (an outlier when it stands apart), the spread
+    for mc in [n for n in names if kinds[n] == "measure" and not (row_role == "goal" and n == "value")]:
+        vals = [_num(cell(r, mc)) for r in rows]
+        have = [x for x in vals if x is not None]
+        if len(have) >= 2 and len(set(have)) > 1:
+            top = max(range(len(vals)), key=lambda i: vals[i] if vals[i] is not None else -math.inf)
+            out = _outlier(vals)
+            o.add("comparison", f"most {mc}: {rows[top][ki]} ({_fmt(vals[top])})",
+                  [f"row:{top}:{mc}", f"row:{top}:{key}"], [row_parts[top][0]], row_parts[top][1] or row_role,
+                  f"comparison:{query}:{mc}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
+            if out is not None and out != top:
+                o.add("comparison", f"{rows[out][ki]} stands apart in {mc} ({_fmt(vals[out])})",
+                      [f"row:{out}:{mc}", f"row:{out}:{key}"], [row_parts[out][0]], row_parts[out][1] or row_role,
+                      f"comparison:{query}:{mc}:outlier", {"outlier": SURPRISE["outlier"]})
+            if len(have) >= 5:
+                o.add("distribution", f"{mc} from {_fmt(min(have))} to {_fmt(max(have))}",
+                      [f"row:{i}:{mc}" for i, x in enumerate(vals) if x is not None], [], row_role,
+                      f"distribution:{query}:{mc}")
+        elif len(have) == 1 or (have and len(set(have)) == 1):
+            i = next(i for i, x in enumerate(vals) if x is not None)
+            o.add("value", f"{mc}: {_fmt(have[0])}" + (" for all" if len(have) > 1 else ""), [f"row:{i}:{mc}"],
+                  [row_parts[i][0]], row_parts[i][1] or row_role, f"value:{row_parts[i][0]}:{mc}")
+
+    # a few distinct words: the most common (a category's distribution)
+    for dc in [n for n in names if kinds[n] == "dim" and n != key]:
+        vals = [str(cell(r, dc)) for r in rows if cell(r, dc) not in (None, "")]
+        if len(vals) < 3:
+            continue
+        counts = {}
+        for x in vals:
+            counts[x] = counts.get(x, 0) + 1
+        top, k = max(counts.items(), key=lambda kv: kv[1])
+        if len(counts) == 1 or k < 2 or k * len(counts) <= len(vals):
+            continue                         # (one word for all, said above when a state; or none more common)
+        o.add("distribution", f"most {noun}s' {dc} is {top} ({k} of {len(vals)})",
+              [f"row:{i}:{dc}" for i, r in enumerate(rows) if str(cell(r, dc)) == top], [], row_role,
+              f"distribution:{query}:{dc}")
+
+    # sparkline cells: each row's change
+    for scn in [n for n in names if kinds[n] == "series"]:
+        for i, r in enumerate(rows):
+            c = cell(r, scn)
+            xs = [x for x in (_num(y) for y in (c or {}).get("values") or []) if x is not None] \
+                if isinstance(c, dict) else []
+            if len(xs) >= 3:
+                ch = _change(xs)
+                if ch["dir"] != "steady" or ch["step"] is not None:
+                    o.add("trend", f"{r[ki]} {ch['dir'] if ch['dir'] != 'steady' else 'stepped'}",
+                          [f"row:{i}:{scn}", f"row:{i}:{key}"], [row_parts[i][0]], row_parts[i][1] or row_role,
+                          f"trend:{row_parts[i][0]}", {"change": min(SURPRISE["change"], ch["z"] / CHANGE_Z),
+                                                       "step": SURPRISE["step"] if ch["step"] is not None else 0})
+
+    # time: the latest, and what is new in the window
+    for tc in [n for n in names if kinds[n] == "time"]:
+        ts = [_num(cell(r, tc)) for r in rows]
+        have = [(x, i) for i, x in enumerate(ts) if x is not None]
+        if not have:
+            continue
+        x, i = max(have)
+        o.add("sequence", f"latest {tc}: {rows[i][ki]}", [f"row:{i}:{tc}", f"row:{i}:{key}"], [row_parts[i][0]],
+              row_parts[i][1] or row_role, f"sequence:{query}:{tc}", content=content)
+        lo, hi = span
+        if tc in ("first", "entered", "started", "created", "since") and hi and lo and hi > lo:
+            new = [j for t, j in have if t >= hi - NEW_SHARE * (hi - lo)]
+            if new and len(new) < len(rows):
+                o.add("sequence", f"{len(new)} {noun}s new in the window's last tenth",
+                      [f"row:{j}:{tc}" for j in new], [row_parts[j][0] for j in new], row_role,
+                      f"sequence:{query}:{tc}:new", {"new": SURPRISE["new"]}, content=content)
+
+
+# ---- series
+
+def _series(o: _Out, a: dict, query: str, parts: dict):
+    ss = [s for s in a.get("series") or [] if isinstance(s, dict)]
+    role = _role_of_query(query)
+    lasts = []
+    for k, s in enumerate(ss):
+        xs = [x for x in (_num(y) for y in s.get("values") or []) if x is not None]
+        name = s.get("name") or s.get("id") or f"series {k}"
+        pid, prole = _part_of(s.get("part") or name, role, parts)
+        lasts.append(xs[-1] if xs else None)
+        if not xs:
+            continue
+        o.add("value", f"{name} is {_fmt(xs[-1])}", [f"series:{k}:latest"], [pid], prole, f"value:{pid}")
+        ch = _change(xs)
+        if ch["dir"] != "steady":
+            o.add("trend", f"{name} {ch['dir']}", [f"series:{k}:line"], [pid], prole, f"trend:{pid}",
+                  {"change": min(SURPRISE["change"], ch["z"] / CHANGE_Z)}, direction=ch["dir"])
+        if ch["step"] is not None:
+            o.add("trend", f"{name} stepped", [f"series:{k}:line"], [pid], prole, f"trend:{pid}:step",
+                  {"step": SURPRISE["step"]})
+        if ch["peak"] is not None:
+            o.add("trend", f"{name} peaked at {_fmt(xs[ch['peak']])}", [f"series:{k}:peak"], [pid], prole,
+                  f"trend:{pid}:peak", {"peak": SURPRISE["peak"]})
+        if ch["dir"] == "steady" and ch["step"] is None and len(xs) >= 3:
+            o.add("trend", f"{name} held steady", [f"series:{k}:line"], [pid], prole, f"trend:{pid}")
+    if len([x for x in lasts if x is not None]) >= 3 and len({x for x in lasts if x is not None}) > 1:
+        top = max(range(len(lasts)), key=lambda i: lasts[i] if lasts[i] is not None else -math.inf)
+        out = _outlier(lasts)
+        name = ss[top].get("name") or f"series {top}"
+        pid, prole = _part_of(name, role, parts)
+        o.add("comparison", f"{name} is the largest now", [f"series:{top}:latest"], [pid], prole,
+              f"comparison:{query}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
+
+
+# ---- events
+
+def _log(o: _Out, a: dict, query: str, parts: dict):
+    ev = [x for x in a.get("events") or [] if isinstance(x, dict)]
+    if not ev:
+        return
+    total = int(a.get("total") or len(ev))
+    o.add("value", f"{total} events", ["count"], [], "event", f"value:{query}:count", total=total, shown=len(ev))
+    times = [(_num(x.get("time")), i) for i, x in enumerate(ev)]
+    have = [t for t in times if t[0] is not None]
+    if have:
+        t, i = max(have)
+        o.add("sequence", f"latest: {ev[i].get('type')}", [f"event:{i}"], [], "event", f"sequence:{query}:latest")
+    refused = [i for i, x in enumerate(ev) if x.get("refused")]
+    if refused:
+        o.add("state", f"{len(refused)} events refused", [f"event:{i}" for i in refused], [], "event",
+              f"state:{query}:refused", {"off": SURPRISE["off"] * (0.5 + 0.5 * min(1.0, 2 * len(refused) / len(ev)))},
+              level="off")
+    types: dict = {}
+    for i, x in enumerate(ev):
+        types.setdefault(str(x.get("type")), []).append(i)
+    if len(types) > 1:
+        top, idx = max(types.items(), key=lambda kv: len(kv[1]))
+        o.add("distribution", f"most events are {top} ({len(idx)} of {len(ev)})", [f"event:{i}" for i in idx], [],
+              "event", f"distribution:{query}:type")
+    # a burst: one tenth of the span holding far more than its share
+    ts = sorted(t for t, _ in have)
+    if len(ts) >= 10 and ts[-1] > ts[0]:
+        w = (ts[-1] - ts[0]) / 10
+        counts = [sum(1 for t in ts if ts[0] + b * w <= t < ts[0] + (b + 1) * w + (1e-9 if b == 9 else 0))
+                  for b in range(10)]
+        b = max(range(10), key=lambda j: counts[j])
+        if counts[b] >= 3 * max(1.0, statistics.median(counts)):
+            lo = ts[0] + b * w
+            idx = [i for t, i in have if lo <= t < lo + w + 1e-9]
+            o.add("sequence", f"a burst of {counts[b]} events", [f"event:{i}" for i in idx], [], "event",
+                  f"sequence:{query}:burst", {"change": SURPRISE["change"] * 0.5})
+
+
+# ---- drawings and graphs
+
+def _nodes_edges(a: dict) -> tuple[list, list]:
+    n = a.get("nodes")
+    if isinstance(n, dict):                         # (a graph's columns)
+        ids = [str(x) for x in n.get("id") or []]
+        labels = n.get("label") or ids
+        health = n.get("health") or [None] * len(ids)
+        nodes = [{"id": i, "label": l, "health": h} for i, l, h in zip(ids, labels, health)]
+        e = a.get("edges") or {}
+        edges = [{"source": str(s), "target": str(t)} for s, t in zip(e.get("source") or [], e.get("target") or [])]
+        return nodes, edges
+    nodes = [x for x in n or [] if isinstance(x, dict)]
+    edges = [x for x in a.get("edges") or [] if isinstance(x, dict)]
+    return nodes, edges
+
+
+def _cycles(ids: list, edges: list, most: int = 5) -> list:
+    """Simple cycles (each once, smallest first), at most ``most``: the drawing's loops when it does not name them."""
+    out_: dict = {i: [] for i in ids}
+    for e in edges:
+        s, t = str(e.get("source")), str(e.get("target"))
+        if s in out_ and t in out_ and s != t:
+            out_[s].append(t)
+    found, seen = [], set()
+    for start in ids:
+        stack = [(start, [start])]
+        while stack and len(found) < 50:
+            n, path = stack.pop()
+            for t in out_[n]:
+                if t == start and len(path) > 1:
+                    key = frozenset(path)
+                    if key not in seen:
+                        seen.add(key)
+                        found.append(path)
+                elif t not in path and len(path) < 8 and t > start:
+                    stack.append((t, path + [t]))
+    return sorted(found, key=len)[:most]
+
+
+def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
+    nodes, edges = _nodes_edges(a)
+    if not nodes:
+        return
+    ids = [str(x.get("id")) for x in nodes]
+    label = {str(x.get("id")): str(x.get("label") or x.get("id")) for x in nodes}
+    pid_of = {i: (_part_of(i, "", parts)) for i in ids}
+    loops = a.get("loops")
+    named = []
+    if isinstance(loops, dict):                         # (a drawing's loops: a goal's, by its name)
+        for name, lp in loops.items():
+            lp = lp if isinstance(lp, dict) else {}
+            members = [str(x) for x in (lp.get("nodes") or []) if str(x) in label]
+            word = str(lp.get("word") or "").lower()
+            level = LEVEL.get(word)
+            refs = [f"node:{m}" for m in members] or ["drawing"]
+            gid = str(name) if "." in str(name) else f"goal.{name}"
+            named.append(name)
+            o.add("structure", f"the loop holding {name}", refs, [gid], "loop", f"structure:loop:{gid}")
+            if level:
+                o.add("state", f"the loop holding {name} is {word}", refs, [gid], "loop", f"state:{gid}:{level}",
+                      {level: SURPRISE[level]}, level=level)
+            if _num(lp.get("value")) is not None:
+                o.add("value", f"{name} is {_fmt(_num(lp.get('value')))}, holds {lp.get('setpoint')}", refs, [gid],
+                      "goal", f"value:{gid}", {level: SURPRISE[level] / 2} if level else {})
+    if not named and shape in ("dynamics", "control"):   # (a cycle of a process map or of associations is rework or
+        for cyc in _cycles(ids, edges)[:3]:              # a relation, not a feedback loop)
+            about = [pid_of[x][0] for x in cyc]
+            o.add("structure", "a loop: " + " > ".join(label[x] for x in cyc), [f"node:{x}" for x in cyc],
+                  about, "loop", "structure:loop:" + ",".join(sorted(about)))
+    for x in nodes:                                       # (a node's health: a graph's)
+        lv = LEVEL.get(str(x.get("health") or "").lower())
+        if lv:
+            i = str(x.get("id"))
+            o.add("state", f"{label[i]} is {x.get('health')}", [f"node:{i}"], [pid_of[i][0]], pid_of[i][1],
+                  f"state:{pid_of[i][0]}:{lv}", {lv: SURPRISE[lv]}, level=lv)
+    # its chain: the longest path through it, left to right (what follows what)
+    from .characteristics import _layers
+    layers, breadth = _layers(ids, [(str(e.get("source")), str(e.get("target"))) for e in edges])
+    kinds = sorted({str(x.get("kind") or "") for x in nodes} - {""})
+    o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
+          ["drawing"], [], "projection" if shape == "process" else "", f"structure:{query}:whole")
+    # where the work is now (a process map's states) and where it goes back (rework)
+    now = [(_num(x.get("now")), str(x.get("id"))) for x in nodes if _num(x.get("now"))]
+    if len(now) >= 2:
+        k, i = max(now)
+        out = _outlier([x for x, _ in now])
+        o.add("comparison", f"most items now in {label[i]} ({_fmt(k)})", [f"node:{i}"], [pid_of[i][0]], "item",
+              f"comparison:{query}:now", {"outlier": SURPRISE["outlier"] if out is not None and now[out][1] == i else 0})
+    back = [e for e in edges if e.get("rework") and not e.get("self")]
+    if back:
+        e = max(back, key=lambda x: _num(x.get("returns")) or 0)
+        s, t = str(e.get("source")), str(e.get("target"))
+        o.add("structure", f"work goes back from {label.get(s, s)} to {label.get(t, t)}",
+              [f"node:{s}", f"node:{t}"], [], "projection", f"structure:{query}:rework:{s}>{t}",
+              {"warning": SURPRISE["warning"] / 3})
+
+
+def _distribution(o: _Out, a: dict, query: str):
+    rows = a.get("rows") or []
+    st = a.get("stats") or {}
+    n = int(a.get("n") or 0)
+    if not n:
+        return
+    lo, hi, med = _num(st.get("min")), _num(st.get("max")), _num(st.get("median") or st.get("p50"))
+    o.add("distribution", f"{a.get('of') or 'values'} from {_fmt(lo)} to {_fmt(hi)}" +
+          (f", median {_fmt(med)}" if med is not None else ""), [f"bin:{i}" for i in range(len(rows))], [], "",
+          f"distribution:{query}:spread")
+    mean = _num(st.get("mean"))
+    if mean is not None and med is not None and hi is not None and lo is not None and hi > lo:
+        skew = (mean - med) / (hi - lo)
+        if abs(skew) >= 0.1:
+            o.add("distribution", f"skewed {'high' if skew > 0 else 'low'}", [f"bin:{i}" for i in range(len(rows))],
+                  [], "", f"distribution:{query}:skew", {"outlier": SURPRISE["outlier"] / 2})
+
+
+def _document(o: _Out, a: dict, query: str, parts: dict):
+    val = a.get("value") if isinstance(a.get("value"), dict) else {}
+    if not val and a.get("rows"):
+        cols = [str(c.get("name")) if isinstance(c, dict) else str(c) for c in a.get("columns") or []]
+        val = dict(zip(cols, a["rows"][0]))
+    role = _role_of_query(query)
+    name = val.get("name") or val.get("id")
+    pid, prole = _part_of(name, role, parts) if name else ("", role)
+    for k, x in val.items():
+        lv = _level_of(str(k), x) if str(k) in STATE_COLUMNS else None
+        if lv:
+            o.add("state", f"{name or 'it'} is {x}", [f"field:{k}"], [pid] if pid else [], prole, f"state:{pid}:{lv}",
+                  {lv: SURPRISE[lv]}, level=lv)
+    if val:
+        o.add("value", f"{len(val)} fields", [f"field:{k}" for k in val], [pid] if pid else [], prole,
+              f"value:{query}:fields", content="identifier" if not any(_num(x) is not None for x in val.values())
+              else "")
+
+
+# ---- the interface
+
+def takeaways_for(candidate: dict, context: dict | None = None) -> list[dict]:
+    """The takeaways of one candidate panel: ``candidate`` has its ``id``, its model ``query`` (text), its ``answer``
+    (the JSON the model query answered) and optionally its ``chars`` (characteristics.py; computed when absent).
+    ``context``: ``base`` (the page's base query), ``graph`` (the model graph: a ModelGraph, or ``{"nodes": {id:
+    kind}}``), ``subject`` (the parts the page is about; else read from ``base``). Sorted by importance, highest
+    first. An empty or failed answer has none."""
+    context = context or {}
+    a = candidate.get("answer") or {}
+    c = candidate.get("chars") or characteristics(a)
+    if c.get("empty") or c.get("shape") in ("error", "unknown", None):
+        return []
+    cid = str(candidate.get("id") or "p")
+    q = candidate.get("query")
+    query = (q.get("model") if isinstance(q, dict) else q) or str((a.get("meta") or {}).get("query") or "")
+    parts = _parts(context)
+    o = _Out(cid, _subject(context))
+    t = c.get("time") or {}
+    span = (_num(a.get("since")) or t.get("from"), _num(a.get("until")) or t.get("to"))
+    shape = c["shape"]
+    if shape in ("table", "pivot", "schema"):
+        _table(o, a, query, parts, span)
+    elif shape == "series":
+        _series(o, a, query, parts)
+    elif shape == "log":
+        _log(o, a, query, parts)
+    elif shape in ("graph", "dynamics", "control", "process"):
+        _drawing(o, a, query, parts, shape)
+    elif shape == "distribution":
+        _distribution(o, a, query)
+    elif shape == "document":
+        _document(o, a, query, parts)
+    elif shape == "points":
+        o.add("distribution", f"{c.get('points')} points", ["plot"], [], "", f"distribution:{query}:points")
+    return sorted(o.items, key=lambda x: -x["importance"])
+
+
+# ---- conveyance: a takeaway's elements in a rendering at a size
+
+@lru_cache(maxsize=4096)
+def _skeleton(kind: str, form: str, cfg_key: str, st_key: str, px: float, h: float | None) -> dict:
+    import json
+    sk = v.skeleton(kind, form, json.loads(cfg_key), json.loads(st_key), px, h)
+    return {p["id"]: p["box"] for p in sk["parts"]}
+
+
+def _boxes(rendering: dict, chars: dict, px: float, h: float | None) -> tuple[str, dict, dict, dict]:
+    import json
+    kind, cfg, st = cat.inputs(rendering["component"], rendering.get("options") or {}, chars)
+    if not kind or rendering.get("form") == "empty":
+        return kind, cfg, st, {}
+    try:
+        parts = _skeleton(kind, rendering["form"], json.dumps(cfg, sort_keys=True, default=str),
+                          json.dumps(st, sort_keys=True, default=str), float(px), None if h is None else float(h))
+    except Exception:                                        # (a form the vocabulary cannot lay out here)
+        parts = {}
+    return kind, cfg, st, parts
+
+
+def _ref(r: str) -> list:
+    if r.startswith("node:"):
+        return ["node", r[5:]]
+    a = r.split(":", 2)
+    return [a[0], *(int(x) if x.lstrip("-").isdigit() else x for x in a[1:])]
+
+
+def _col_index(cols: list, name: str):
+    return next((j for j, c in enumerate(cols) if c["name"] == name), None)
+
+
+def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: dict, parts: dict, px: float,
+             h: float | None):
+    """The element id one data reference is drawn as in this rendering, and whether it is visible in the box
+    (``None`` when this rendering does not draw it at all)."""
+    r = _ref(ref)
+    comp, form = rendering["component"], rendering["form"]
+    lim = (h if h is not None else math.inf) + 0.5
+
+    def inside(box):
+        return box is not None and box[1] + box[3] <= lim and box[0] < px + 0.5
+
+    if r[0] in ("drawing", "plot"):
+        return (r[0], True)
+    if comp in ("diagram", "graph"):
+        return (f"node:{r[1]}", True) if r[0] == "node" else ("drawing", True) if r[0] == "drawing" else None
+    if not kind:                                   # (a chart family, the transcript: drawn whole, fitted to its box)
+        return ("plot", True) if r[0] in ("series", "bin", "row", "event", "count") else None
+    if kind == "table":
+        if form == "tiny":
+            return ("tile0/number", inside(parts.get("value"))) if r[0] == "count" else None
+        rows = int(st.get("rows") or 0)
+        if r[0] == "count":
+            last = parts.get(f"row{rows - 1}")
+            return (f"row{rows - 1}", inside(last)) if last and int(chars.get("total") or rows) <= rows else None
+        if r[0] == "series":                       # (a series drawn as a table: a row each, its last value)
+            j = _col_index(cfg["columns"], "last")
+            return (f"row{r[1]}/c{j}", inside(parts.get(f"row{r[1]}"))) if r[2] == "latest" and j is not None else None
+        if r[0] != "row":
+            return None
+        shown = [c["name"] for c in cfg["columns"]] if form == "whole" else [
+            c["name"] for c in v._key_cols(v._table_cols(cfg, st))]
+        if r[2] not in shown:
+            return None
+        j = shown.index(r[2])
+        row, col = parts.get(f"row{r[1]}"), parts.get(f"col:{r[2]}")
+        ok = inside(row) and col is not None and col[0] + min(col[2], 40) <= px + 0.5
+        return (f"row{r[1]}/c{j}", ok)
+    if kind == "stat":
+        i = r[1] if r[0] in ("row", "series") else 0
+        if r[0] == "count":
+            n = int(st.get("tiles") or 1)
+            return ("tile0/number", inside(parts.get("num0"))) if n == 1 else None
+        if r[0] == "series" and r[2] == "line":
+            return (f"tile{i}/spark", inside(parts.get(f"spark{i}"))) if f"spark{i}" in parts else None
+        if r[0] == "series" and r[2] == "peak":
+            return None
+        if r[0] not in ("row", "series"):
+            return None
+        if r[0] == "row" and r[2] == (_key_of(chars)):
+            return (f"tile{i}/label", inside(parts.get(f"label{i}")))
+        return (f"tile{i}/number", inside(parts.get(f"num{i}")))
+    if kind == "time-chart":
+        if r[0] != "series":
+            return None
+        k = r[1]
+        if form == "sparks":
+            el = {"line": f"spark{k}/line", "latest": f"spark{k}/w1"}.get(r[2])
+            return (el, inside(parts.get(f"spark{k}"))) if el else None
+        if form != "whole":
+            return None
+        p = k if int(st.get("panes") or 1) > 1 else 0
+        pane = parts.get(f"pane{p}")
+        if r[2] == "latest" and cfg.get("legend") != "end":
+            return None                            # (only a dot at the line's end: its value is not said)
+        return (f"pane{p}/{r[2]}{k}", inside(pane))
+    if kind == "bars":
+        i = r[1] if r[0] in ("row", "series", "bin") else None
+        if i is None:
+            return None
+        if r[0] == "row" and r[2] == _key_of(chars):
+            return (f"row{i}/label", inside(parts.get(f"row{i}")))
+        return (f"row{i}/bar", inside(parts.get(f"row{i}")))
+    if kind == "log":
+        if r[0] == "event":
+            return (f"row{r[1]}/c0", inside(parts.get(f"row{r[1]}")))
+        if r[0] == "count":
+            n = int(st.get("rows") or 0)
+            return (f"row{n - 1}", inside(parts.get(f"row{n - 1}"))) if int(chars.get("total") or n) <= n else None
+        return None
+    if kind == "decisions":
+        return (f"entry{r[1]}/head", inside(parts.get(f"entry{r[1]}"))) if r[0] == "row" else None
+    if kind == "spans":
+        if r[0] != "row":
+            return None
+        lanes = [p for p in parts if re.fullmatch(r"lane\d+", p)]
+        return ("lane0", inside(parts.get("lane0"))) if lanes else None
+    if kind == "document":
+        if r[0] in ("field", "row"):
+            body = [b for k, b in parts.items() if k not in ("title", "note")]
+            return (f"field:{r[-1]}", all(inside(b) for b in body)) if body else None
+        return None
+    return None
+
+
+def _key_of(chars: dict) -> str | None:
+    cols = chars.get("column") or []
+    names = [str(c.get("name")) for c in cols]
+    for want in ("name", "title", "label"):
+        if want in names:
+            return want
+    return next((str(c.get("name")) for c in cols if c.get("type") == "text"), names[0] if names else None)
+
+
+def elements_for(takeaway: dict, rendering: dict, w: int, h: float | None, chars: dict,
+                 band: str = "wide") -> list | None:
+    """The element ids (lib/layout/elements' ids) the takeaway rests on in this rendering at span ``w`` and ``h`` px
+    tall, each visible in the box; ``None`` when the rendering does not draw one of them, or draws it out of view."""
+    px = cat.grid_px(w, band)
+    kind, cfg, st, parts = _boxes(rendering, chars, px, h)
+    out = []
+    for ref in takeaway["rests_on"]:
+        got = _element(ref, rendering, chars, kind, cfg, st, parts, px, h)
+        if got is None or not got[1]:
+            return None
+        out.append(got[0])
+    return list(dict.fromkeys(out))
+
+
+def conveys(takeaway: dict, rendering: dict, w: int, h: float | None, chars: dict, band: str = "wide") -> bool:
+    """Whether ``rendering`` drawn at grid span ``w`` (1-12) and ``h`` px tall (None: as tall as it needs) conveys
+    ``takeaway``: legible at that span, conveying its kind (conv at least CONV_MIN), and every element it rests on
+    drawn and in view. A rule-sized drawing (a chart family, the transcript) is drawn whole in its box, so there it is
+    in view when the box is as tall as the drawing."""
+    if rendering.get("form") == "empty" or not int((rendering.get("legible") or {}).get(w, 0)):
+        return False
+    if float((rendering.get("conv") or {}).get(takeaway["kind"], 0)) < CONV_MIN:
+        return False
+    need = (rendering.get("H") or {}).get(w)
+    kind, _, _, _ = _boxes(rendering, chars, cat.grid_px(w, band), None)
+    if not kind and h is not None and need is not None and h + 2 < need:
+        return False
+    return elements_for(takeaway, rendering, w, h, chars, band) is not None
+
+
+def load(takeaways: list[dict], rendering: dict, w: int, h: float | None, chars: dict, band: str = "wide") -> dict:
+    """What a reader must take in from this rendering at this size: the takeaways it conveys and the distinct elements
+    they rest on (the first screen's load counts these, docs/solver/TAKEAWAYS.md §5)."""
+    conv, els = [], set()
+    for t in takeaways:
+        if conveys(t, rendering, w, h, chars, band):
+            conv.append(t["id"])
+            els |= set(elements_for(t, rendering, w, h, chars, band) or [])
+    return {"takeaways": conv, "elements": len(els), "load": len(conv) + len(els)}
