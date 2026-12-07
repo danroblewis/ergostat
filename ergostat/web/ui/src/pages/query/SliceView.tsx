@@ -9,11 +9,12 @@ import { filled } from "../../components/panels/normalize";
 import type { Result } from "../../lib/query";
 import config from "../../lib/designs/slice-view.json";
 import { arranged, type Cell, type Measure } from "./sliceLayout";
-import { proposedRules } from "../../components/panels/DashboardView";
 import { factsOf, modelText } from "../../lib/layout/facts";
 import { registerFacts } from "../../lib/layout/elements/registry";
 import { bandOf, narrowed, solve, type Band, type Layout } from "../../lib/layout/solve";
 import { scoringSetting } from "../../lib/layout/registry";
+import { solverBackend } from "../../lib/env";
+import { proposedRules, searchInWorker } from "../../components/panels/DashboardView";
 import { logTrace } from "../../lib/layout/trace";
 // (the solver's explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
@@ -181,7 +182,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
       .catch(() => undefined).finally(() => { window.clearTimeout(late); done(); });
     return () => { live = false; window.clearTimeout(late); };
   }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const solved: (Layout & { ms: number }) | null = useMemo(() => {
+  const quick: (Layout & { ms: number; page?: import("../../lib/layout/description").Page }) | null = useMemo(() => {
     if (!band || !all || !drawn || drawn.key !== key) return null;
     const facts = keys.map((k, i) => {
       const s0 = plan.sections[i];
@@ -193,8 +194,9 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
     registerFacts(facts);
     const t = performance.now();
     // (with explain on, the same solve records why: lib/layout/trace.ts; the layout is the same either way)
-    const l = solve({ panels: facts, width: band.width, fold: firstScreenOf(host.current) }, { budget: QUERY_BUDGET, scoring: scoringSetting(), proposed: proposedRules(), ...(explaining ? { why: true } : {}) });
-    const out = { ...l, ms: performance.now() - t };
+    const page = { panels: facts, width: band.width, fold: firstScreenOf(host.current) };
+    const l = solve(page, { budget: solverBackend() ? 0 : QUERY_BUDGET, scoring: scoringSetting(), proposed: proposedRules(), ...(explaining ? { why: true } : {}) });
+    const out = { ...l, ms: performance.now() - t, page };
     if (out.trace) {
       out.trace = { ...out.trace, base: { query: text } };
       logTrace(out.trace, "/query");
@@ -203,6 +205,27 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
     (window as unknown as { __ergostatLayout?: unknown }).__ergostatLayout = { layout: out, facts, band: band.band, width: band.width, query: text, ...(out.trace ? { trace: out.trace } : {}) };
     return out;
   }, [band?.band, all, key, explaining, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (a constraint solver, when one is the backend: its layout, in the worker, drawn when it comes; with explain on, its
+  // why-not's conflict sets in the trace)
+  const [bySolver, setBySolver] = useState<{ of: unknown; layout: Layout & { ms: number } } | null>(null);
+  useEffect(() => {
+    if (!quick?.page || !solverBackend()) return;
+    let on = true;
+    const t = performance.now();
+    searchInWorker(quick.page, 0, scoringSetting(), explaining).then((got) => {
+      if (!on || !got) return;
+      const out = { ...got.layout, ms: performance.now() - t };
+      if (out.trace) {
+        out.trace = { ...out.trace, base: { query: text } };
+        logTrace(out.trace, "/query");
+        explainingNow(`the page solver's (${solverBackend()}) layout of this query's ${keys.length} sections: ${Object.keys(out.trace.panels).length} drawn; hover a note, or "Why this layout"`);
+      }
+      (window as unknown as { __ergostatLayout?: Record<string, unknown> }).__ergostatLayout = { layout: out, facts: quick.page!.panels, band: band?.band, width: band?.width, query: text, searched: got.layout, workerMs: got.ms, ...(out.trace ? { trace: out.trace } : {}) };
+      setBySolver({ of: quick, layout: out });
+    });
+    return () => { on = false; };
+  }, [quick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const solved = bySolver && bySolver.of === quick ? bySolver.layout : quick;
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;
@@ -213,6 +236,9 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
     if (!solved) return def;
     const p = solved.placed[k];
     let x: PanelDef = { ...def };
+    // (the component and options a constraint solver chose for it, among those the Bible allows its answer)
+    const comp = (solved as { components?: Record<string, { kind: string; draw?: Record<string, unknown> }> }).components?.[k];
+    if (comp) x = { ...x, panel: comp.kind, draw: { ...(x.draw || {}), ...(comp.draw || {}) } } as PanelDef;
     for (const l of solved.links) {
       if (l.writer === k) x.on = { ...(x.on || {}), ...(l.gesture === "drag" ? { drag: { set: l.names } } : { click: { set: l.names[0], from: l.column } }) } as PanelDef["on"];
       const st = l.steps[k];
@@ -275,7 +301,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged }: {
         data-all-ms={times.length === plan.sections.length && times.length ? Math.max(...times) : undefined} />
       {!solved && <p className="muted small" data-solving>Laying out…</p>}
       {solved && <span hidden data-testid="slice-solved" data-drawn={solved.order.length} data-sections={keys.length} data-filters={solved.links.length}
-        data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended} />}
+        data-ms={solved.ms.toFixed(0)} data-work={solved.search.work} data-ended={solved.search.ended}
+        data-backend={!solverBackend() ? "search" : bySolver?.of === quick ? solverBackend()! : "search"} />}
       <div ref={outer} className={solved ? "dash-solved" : undefined} data-band={solved?.band}
         style={solved ? { ["--solved-row-gap" as string]: `${solved.gap.row}px`, ["--solved-col-gap" as string]: `${solved.gap.column}px` } as CSSProperties : undefined}>
       <DashboardScope variables={solvedVars} read={[...new Set((solved?.links || []).flatMap((l) => l.names))]}>

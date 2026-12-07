@@ -1027,6 +1027,7 @@ the browser's console, e.g. `localStorage["ergostat.explain"] = "on"`, and reloa
 | `ergostat.explain` | `on`, `drawer`, `notes` | the solver's explain view on every page it lays out: the overlay, the overlay with the detailed tables open, or only margin notes (unset: off); below |
 | `ergostat.layout-bare` | `1` | the experiment's base query alone: no panel the YAML gives, only what the solver takes from the query |
 | `ergostat.solver.scoring` | `currency`, `validated` | the solver's scoring mode, for experiments and the judging page (unset: weighted) |
+| `ergostat.solver.backend` | `clingo`, `z3`, `search` | (prototype, branch `solver-backends`) what solves the page: the constraint model by clingo in the page, or by Z3 in the page when it is cross-origin isolated (`ERGOSTAT_ISOLATE=1`) else on the server (the extra `solver`); its layout drawn when it comes (unset or `search`: today's search); docs/solver/proposals/solver-backends.md |
 
 ### Why the solver laid a page out so (explain)
 

@@ -19,7 +19,7 @@ import { drawingPart, partsOf } from "../../lib/layout/split";
 import { diffOf, logTrace, type SolveTrace } from "../../lib/layout/trace";
 // (the explain view: an inspection tool like devtools, drawn over the page, never a panel: src/inspect)
 import { explaining as explainingNow, useExplain } from "../../inspect/explain";
-import { env } from "../../lib/env";
+import { env, solverBackend } from "../../lib/env";
 import { LayoutExplain } from "../../inspect/LayoutExplain";
 import { firstScreenOf } from "../../lib/layout/readers/viewport";
 import type { DrawnSize } from "../diagram/drawnSize";
@@ -459,7 +459,9 @@ function hash(s: string): string {
 }
 
 /** The solver's version: a layout remembered by another version is searched again (its terms may differ). */
-const LAYOUT_VERSION = "solver-v4.5";
+const LAYOUT_VERSION_SEARCH = "solver-v4.5";
+/** The solver's version, and its backend when it is not the search (a layout one remembered is not the other's). */
+const layoutVersion = () => `${LAYOUT_VERSION_SEARCH}${solverBackend() ? `+${solverBackend()}` : ""}`;
 
 /** The worker the whole search runs in: one a session, warm (its start-up is never paid per render). */
 let WORKER: Worker | null | undefined;
@@ -470,7 +472,7 @@ function worker(): Worker | null {
   catch { WORKER = null; }
   return WORKER;
 }
-function searchInWorker(page: Page, budget: number, scoring = scoringSetting(), why = false): Promise<{ layout: Layout; ms: number } | null> {
+export function searchInWorker(page: Page, budget: number, scoring = scoringSetting(), why = false): Promise<{ layout: Layout; ms: number } | null> {
   const w = worker();
   if (!w) return Promise.resolve(null);
   const id = ++ASKED;
@@ -478,10 +480,11 @@ function searchInWorker(page: Page, budget: number, scoring = scoringSetting(), 
     const on = (e: MessageEvent) => {
       if (e.data?.id !== id) return;
       w.removeEventListener("message", on);
+      if (e.data.error) console.warn(`ergostat layout: the worker's solve failed (${solverBackend() ?? "search"}): ${e.data.error}`);
       resolve(e.data.error ? null : { layout: e.data.layout, ms: e.data.ms });
     };
     w.addEventListener("message", on);
-    w.postMessage({ id, page, opts: { budget, scoring, proposed: proposedRules(), ...(why ? { why: true } : {}) } });
+    w.postMessage({ id, page, opts: { budget, scoring, proposed: proposedRules(), ...(why ? { why: true } : {}), ...(solverBackend() ? { backend: solverBackend() } : {}) } });
   });
 }
 
@@ -566,6 +569,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
   const [answers, setAnswers] = useState<Map<string, Result> | null>(null);
   const [memory, setMemory] = useState<LayoutMemory | null | undefined>(undefined);
   const painted = useRef<Drawable | null>(null);
+  // (a constraint solver's layout, when one is the backend: drawn as soon as it comes, not only remembered)
+  const [live, setLive] = useState<{ key: string; layout: Layout } | null>(null);
   // (explain: the page the quick layout was solved from, solved again in the worker with its trace (lib/layout/trace.ts))
   const explaining = useExplain();
   const given = useRef<{ page: Page; scoring: ReturnType<typeof scoringSetting>; hand: Layout } | null>(null);
@@ -656,12 +661,12 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     // a layout found with the proposed rules is another rule set's: remembered apart too)
     const scoring = scoringSetting();
     const proposed = proposedRules();
-    const key = hash(`${LAYOUT_VERSION}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}${proposed ? `|${JSON.stringify(proposed)}` : ""}`);
+    const key = hash(`${layoutVersion()}|${bucketsOf(facts)}${scoring !== "weighted" ? `|${scoring}` : ""}${proposed ? `|${JSON.stringify(proposed)}` : ""}`);
     const cacheKey = `${pageKey}|${band.band}|${key}`;
     // (a layout remembered by another version of the solver is not this one's to keep near)
     // (nor one an experiment's scoring laid out: kept apart by its mode, so a page judged under "validated" is never
     // drawn from it in the default)
-    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === LAYOUT_VERSION && sameScoring(r, scoring) ? r : null);
+    const mine = (r: Remembered | null | undefined) => (r && (r as { v?: string }).v === layoutVersion() && sameScoring(r, scoring) ? r : null);
     const last = (SEARCHED.has(cacheKey) ? remember(SEARCHED.get(cacheKey)!) : null) ?? mine(memory?.[band.band]);
     const fixed = writtenOf([...P, ...C], 1280).links.map((l) => ({ writer: l.writer, names: l.names, readers: l.readers }));
     // (a panel the YAML narrows by a name it sets is narrowed by that alone: the solver adds no filter over it)
@@ -675,7 +680,8 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     const t0 = performance.now();
     const layout = solve(page, { budget: 0, scoring, proposed });
     const quickMs = performance.now() - t0;
-    const known = SEARCHED.has(cacheKey) || (last as (Remembered & { key?: string }) | null)?.key === key;
+    // (a constraint solver as the backend solves every load: what it laid out before is not drawn again unsolved)
+    const known = SEARCHED.has(cacheKey) || (!solverBackend() && (last as (Remembered & { key?: string }) | null)?.key === key);
     const written = writtenOf(panels, window.innerWidth);
     const hand = critic({ panels: facts, width: band.width, fold }, written, undefined, scoring);
     given.current = { page, scoring, hand };
@@ -692,17 +698,20 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
       const t1 = performance.now();
       searchInWorker(page, WORKER_BUDGET, scoring).then((got) => {
         if (!got) { seenBy.searched = "no worker"; return; }
+        if (solverBackend()) setLive({ key: cacheKey, layout: got.layout });
         SEARCHED.set(cacheKey, got.layout);
         seenBy.searched = got.layout;
         seenBy.workerMs = got.ms;
         seenBy.roundTripMs = performance.now() - t1;
-        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: LAYOUT_VERSION, ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+        layoutSeen(pageKey, band.band, { ...remember(got.layout), key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(got.layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
       });
     } else {
       seenBy.searched = "known";
+      if (solverBackend() && SEARCHED.has(cacheKey)) queueMicrotask(() => setLive({ key: cacheKey, layout: SEARCHED.get(cacheKey)! }));
       // (the layout drawn is the remembered one: kept as seen, written only if it changed)
-      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: LAYOUT_VERSION, ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
+      if (!painted.current) layoutSeen(pageKey, band.band, { ...remember(layout), key, v: layoutVersion(), ...scoringMark(scoring), cands: candsIn(layout, [...C, ...P.filter((d) => String(d.id).includes("~"))]) } as Remembered);
     }
+    (layout as Layout & { key?: string }).key = cacheKey;
     return layout;
   }, [parted, measured, band?.band, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // the first paint of a page seen before: its remembered layout at once, while the answers are asked (never moved
@@ -740,11 +749,11 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     return () => { live = false; };
   }, [explaining, solved]); // eslint-disable-line react-hooks/exhaustive-deps
   const rememberedHere = memory?.[band?.band ?? "wide"];
-  const remembered = band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === LAYOUT_VERSION
+  const remembered = !solverBackend() && band && memory && !painted.current && (rememberedHere as { v?: string } | null | undefined)?.v === layoutVersion()
     && sameScoring(rememberedHere, scoringSetting())
     ? drawable(rememberedHere ?? null, parted?.panels ?? base.panels) : null;
   if (remembered && !painted.current) painted.current = remembered;
-  const shown = painted.current ?? solved;
+  const shown = (solverBackend() && live && solved && live.key === (solved as Layout & { key?: string }).key && live.layout) || (painted.current ?? solved);
   if (!shown) {
     return (
       <div ref={box}><div className="dash-arrange" data-solving>
@@ -796,6 +805,10 @@ export function SolvedDashboard({ panels, variables, scope, read: read0, every, 
     if (sets.length && d.on && ![...onPage].some((o) => o !== id && sets.some((n) => readsName(byId.get(o)!, n)))) d = { ...d, on: undefined };
     const p = shown.placed[id];
     let x: PanelDef = { ...d, size: `c${p?.span ?? 12}` as PanelDef["size"], ...(extra.get(id) || {}) };
+    // (the component and options a constraint solver chose for it, among those the Bible allows its answer: drawn so)
+    const comp = (shown as { components?: Record<string, { kind: string; draw?: Record<string, unknown> }> }).components?.[id];
+    if (comp && comp.kind !== (x.panel ?? x.kind)) x = { ...x, panel: comp.kind, draw: { ...(x.draw || {}), ...(comp.draw || {}) } } as PanelDef;
+    else if (comp?.draw) x = { ...x, draw: { ...(x.draw || {}), ...comp.draw } } as PanelDef;
     if (extra.get(id)?.on && d.on) x.on = { ...d.on, ...extra.get(id)!.on };
     for (const l of shown.links) {
       const st = l.steps[id];

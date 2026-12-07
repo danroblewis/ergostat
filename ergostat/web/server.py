@@ -8,6 +8,7 @@ an item names; every other address (``/goals``, ``/ticket/7``, a dashboard's ``/
 from __future__ import annotations
 
 import hashlib
+import os
 import html
 import json
 import mimetypes
@@ -33,6 +34,7 @@ from ..spec.item_sets import BadSet
 STATIC = Path(__file__).parent / "static"
 GONE = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)    # the client went away mid-answer
 EVENTS_MOST = 1000                   # the most events one answer carries (``n``); page through with ``after``
+ISOLATE = os.environ.get("ERGOSTAT_ISOLATE") == "1"   # COOP/COEP on every answer: the page cross-origin isolated (Z3 in the browser; docs/solver/proposals/solver-backends.md)
 FILE_LIMIT = 20 * 1024 * 1024        # a file an item names is shown up to this size
 KEPT_MOST = 256                      # the answers kept (Live.keep): the least recently used goes first
 SNAP_FRESH = 1.5                     # a live snapshot is made again when it is older than this (Live.moment) ...
@@ -1674,6 +1676,9 @@ def handler(project):
                 self.send_response(304 if same else code)
                 if tag:
                     self.send_header("ETag", tag)
+                if ISOLATE:                          # cross-origin isolated (SharedArrayBuffer: Z3 in the page)
+                    self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                    self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
                 if not same:
                     self.send_header("Content-Type", ctype)
                     self.send_header("Content-Length", str(len(body)))
@@ -1730,6 +1735,34 @@ def handler(project):
             from ..intake.token import allowed
             return allowed(self.client_address[0], [])
 
+        def _layout_z3(self):
+            """The page's constraint model solved by Z3 on the server (ergostat/layout/z3solve.py; the optional extra
+            ``solver``): the page sends the model's SMT-LIB text (lib/layout/z3/smt.ts) and gets the panels' states,
+            forms, rows and places, the links on, and each level's cost; or, asked "why not", the rules that forbid each
+            panel. It writes nothing, so a public read-only page may ask it too; only from the page itself (its own
+            origin), its deadline at most 3 s, two at a time."""
+            origin, site = self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")
+            host = (self.headers.get("Host") or "").lower()
+            mine = origin is None or origin.lower() in self.origins or urlsplit(origin.lower()).netloc == host   # (http or https: a tunnel's)
+            if not mine or (site is not None and site not in ("same-origin", "none")):
+                return self._send(403, b'{"error": "only the page may ask"}', "application/json")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 16 << 20:
+                return self._send(413, b'{"error": "a model is at most 16 MB"}', "application/json")
+            from ..layout import z3solve
+            try:
+                q = json.loads(self.rfile.read(n) or b"{}")
+                if q.get("why") is not None:
+                    data = {"why": z3solve.why_not(q["hard"], q["objectives"], [int(i) for i in q["why"]], q.get("costs"), int(q.get("deadlineMs") or 2000))}
+                else:
+                    data = z3solve.solve(q["hard"], q["objectives"], q.get("start") or [], int(q["panels"]), int(q["links"]), int(q.get("deadlineMs") or 1000))
+                code = 200
+            except z3solve.Missing as e:
+                code, data = 501, {"error": str(e)}
+            except (ValueError, KeyError, TypeError) as e:
+                code, data = 400, {"error": f"not a model: {e}"}
+            return self._send(code, json.dumps(data).encode(), "application/json")
+
         def do_POST(self):
             """The page's one kind of write: the owner accepting or dismissing a proposal, asking for
             estimates, or sending the work a message. Only from the page itself: addressed to this server by its own name (the Host
@@ -1750,6 +1783,8 @@ def handler(project):
             who = self._gate()
             if who is None:
                 return None
+            if u.path == "/api/layout/z3":                # a page laid out by Z3: a computation, nothing written
+                return self._layout_z3()
             if who == self.READER:
                 return self._send(403, b'{"error": "this name is public and read only (web: open: read)"}', "application/json")
             origin = self.headers.get("Origin")

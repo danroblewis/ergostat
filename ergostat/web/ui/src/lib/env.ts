@@ -14,7 +14,16 @@ export const ENV = {
   layoutBare: "ergostat.layout-bare",
   /** the solver's scoring mode for experiments (lib/layout/registry.ts scoringSetting): "currency", "validated" */
   scoring: "ergostat.solver.scoring",
+  /** what solves the page (invariant 14): "clingo" (the constraint model, lib/layout/asp/: the panels' specifications
+   *  solved for under its rules, by clingo in the browser), "z3" (the same model as SMT, lib/layout/z3/: Z3 in the
+   *  browser when the page is cross-origin isolated, else on the server's /api/layout/z3); "search" or unset: today's
+   *  search over summed demerits. With a solver set, its layout is drawn when it comes (not only remembered). */
+  solverBackend: "ergostat.solver.backend",
 } as const;
+
+export type SolverBackend = "clingo" | "z3";
+/** The page solver's backend: "clingo", "z3", or null (today's search). */
+export const solverBackend = (): SolverBackend | null => { const v = env("solverBackend"); return v === "clingo" || v === "z3" ? v : null; };
 
 export type EnvName = keyof typeof ENV;
 

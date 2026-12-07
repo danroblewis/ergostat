@@ -25,7 +25,7 @@ export interface Layout extends LayoutDescription {
   said: Record<string, string[]>;
   total: number;
   satisfied: boolean;
-  search: { evaluated: number; work: number; ms: number; winner: "anytime" | "exact"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "budget" | "converged" | "quick" };
+  search: { evaluated: number; work: number; ms: number; winner: "anytime" | "exact" | "solver"; exact: "finished" | "cut" | "too big"; ended: "good enough" | "budget" | "converged" | "quick" | "solved" };
   log: string[];
   /** every registered term on this layout (the placeholders, and the reader models' terms, proposed ones computed and
    *  explained at weight zero), which voted, and the score tuple in this scoring mode: registry.ts `explain` */
@@ -48,8 +48,8 @@ export function bandOf(width: number, had?: Band | null): Band {
   return raw;
 }
 
-const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
-const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
+export const SPANS: Record<Band, number[]> = { wide: [3, 4, 6, 8, 9, 12], medium: [4, 6, 8, 12], narrow: [12] };
+export const MOST_IN_ROW: Record<Band, number> = { wide: 4, medium: 2, narrow: 1 };
 // (BAND_MIN and GAPS live in description.ts: the page geometry (geometry.ts) reads them too)
 
 /** A filter's group as a section of its own: its writer and its readers, one after another at the page's top level,
@@ -97,7 +97,7 @@ interface Option { dim: string; link: Link }
 /** Every link a candidate may use: for each dimension two or more panels split on, each panel that can write it,
  *  reaching its row's panels or the page's, read by every panel that can be narrowed by it (never by itself; never
  *  written by a repeated row's panel, each copy of which would write it). */
-function optionsOf(page: Page, separable = false): Map<string, Option[]> {
+export function optionsOf(page: Page, separable = false): Map<string, Option[]> {
   const by = new Map<string, Option[]>();
   // (PROPOSED, scope-terms.md 5: a link between panels of truly separable parts only on time)
   const apart = (w: PanelFacts, r: PanelFacts, dim: string) => separable && dim !== "time" && !!w.scope?.parts.length && !!r.scope?.parts.length
@@ -152,7 +152,7 @@ function unitsOf(page: Page): Unit[] {
   return [...out.values()];
 }
 
-function importanceIn(page: Page, links: Link[]): Map<string, number> {
+export function importanceIn(page: Page, links: Link[]): Map<string, number> {
   const m = new Map(page.panels.map((p) => [p.id, p.silent ? 0 : p.importance]));
   for (const l of links) m.set(l.writer, Math.max(m.get(l.writer)!, Math.max(...l.readers.map((r) => m.get(r)!)) + 0.1));
   return m;
@@ -242,19 +242,25 @@ export const K_BEST = 12;
 /** The least gain (fixed point: 0.5 demerits) for which the order search moves a panel from where importance put it. */
 const REORDER_MARGIN = 500;
 /** A titled row's heading and the space above it (critic.py ROW_HEAD, measured on the page). */
-const ROW_HEAD = 41;
+export const ROW_HEAD = 41;
+
+/** One row as a solver chose it (solvers/): its panels in order, their spans, and each one's form by fit and height. */
+export interface ForcedRow { ids: string[]; spans: number[]; forms?: { fit: Fit; height: number }[] }
 
 interface Partial { at: number; rows: RowPlacement[]; placed: Placed[]; y: number; cost: number }
 type Node = { at: number; prev: Node | null; row: RowPlacement | null; placed: Placed[]; y: number; cost: number; rows: number; sig: string };
 
 const ZERO_FORM: Form = { fit: "whole", height: 0, minWidth: 0, hidden: 0, said: "", gestures: [], contribution: { salience: 0, ink: 0, read: 0, chunks: 0 } };
 
-class Rows {
+export class Rows {
   private forms = new Map<string, Form[]>();
   /** work done: each row candidate the breaker scored (the deterministic budget counts these) */
   work = 0;
   /** the explain view's counterfactual: one panel kept off one span (trace.ts) */
   exclude: { id: string; span: number } | null = null;
+  /** a solver's rows taken as they are (solvers/: a decision with its rows): keyed by each row's first panel, its
+   *  panels' count, spans and forms (fit and height); the breaker then only measures and scores them */
+  force: Map<string, ForcedRow> | null = null;
   constructor(private page: Page, private band: Band, private byId: Map<string, PanelFacts>, private terms: ReaderTerm[], private k = K_BEST) {}
 
   pxOf(span: number): number {
@@ -323,6 +329,22 @@ class Rows {
     return out;
   }
 
+  /** A solver's row as it chose it: each panel's form found by its fit and height among the legal ones (the nearest
+   *  height of that fit when the solver rounded it), none when a form is not legal there. */
+  private forcedVariant(ids: string[], spans: number[], roles: Map<string, Role>, f: ForcedRow): { forms: Form[]; height: number }[] {
+    const none: Role = { writesRange: false, writesClick: false };
+    const forms: Form[] = [];
+    for (const [i, id] of ids.entries()) {
+      const fs = this.formsAt(this.byId.get(id)!, spans[i], roles.get(id) || none);
+      const want = f.forms?.[i];
+      const same = want ? fs.filter((x) => x.fit === want.fit) : fs;
+      const pick = (same.length ? same : fs).slice().sort((a, b) => Math.abs(a.height - (want?.height ?? a.height)) - Math.abs(b.height - (want?.height ?? b.height)))[0];
+      if (!pick) return [];
+      forms.push(pick);
+    }
+    return [{ forms, height: Math.max(0, ...forms.map((x, i) => (this.byId.get(ids[i])!.silent ? 0 : x.height))) }];
+  }
+
   /** The page's rows over a fixed order: the K best partial pages at each break point, rows never crossing from one
    *  run (the top-level panels, or one titled row) to the next; the K complete pages, the best first by the row-wise
    *  terms (integers). The whole-page terms re-rank them (solve's `score`). */
@@ -376,17 +398,21 @@ class Rows {
         const gapAbove = s.rows === 0 ? 0 : starts ? g.group : g.row;
         const y = s.y + gapAbove + (starts && section ? ROW_HEAD : 0);
         const most = Math.min(MOST_IN_ROW[band], runEnd[i] - i);
+        const forced = this.force ? this.force.get(flat[i]) : undefined;
+        if (this.force && !forced) continue;
         for (let n = 1; n <= most; n++) {
+          if (forced && n !== forced.ids.length) continue;
           const ids = flat.slice(i, i + n);
+          if (forced && ids.some((id, a) => id !== forced.ids[a])) continue;
           if (n > 1 && ids.some((id) => byId.get(id)!.silent || byId.get(id)!.head)) continue;
           // (a row never ends inside one figure in parts, unless the figure is wider than a row can hold)
           const fa = byId.get(flat[i + n - 1])!.family, fb = i + n < runEnd[i] ? byId.get(flat[i + n])!.family : undefined;
           if (fa && fa === fb && n < most) continue;
-          for (const spans of combos(n, band, i + n === runEnd[i] && runs.length > 1)) {
+          for (const spans of forced ? [forced.spans] : combos(n, band, i + n === runEnd[i] && runs.length > 1)) {
             if (this.exclude && ids.some((id, a) => id === this.exclude!.id && spans[a] === this.exclude!.span)) continue;
             // (one figure in parts in a row: small multiples, each part the same width)
             if (n > 1 && ids.some((id, a) => ids.some((jd, b) => b > a && byId.get(id)!.family && byId.get(id)!.family === byId.get(jd)!.family && spans[a] !== spans[b]))) continue;
-            for (const v of this.variants(ids, spans, roles, ctx)) {
+            for (const v of forced ? this.forcedVariant(ids, spans, roles, forced) : this.variants(ids, spans, roles, ctx)) {
               this.work++;
               let col = 0;
               const placed: Placed[] = ids.map((id, k) => {
@@ -438,7 +464,16 @@ export interface SolveOptions {
   proposed?: boolean | string[];
   trace?: boolean;
   now?: () => number;
+  /** a constraint solver's answer (lib/layout/asp/): the panels' specifications it solved for, laid out and drawn as
+   *  they are, with no search here */
+  decision?: Decision;
 }
+
+/** The panel specifications a constraint solver chose: which panels are on the page, folded or left out, the filter
+ *  links in force (their keys), the reading order, and each row (its panels, spans and forms). */
+export interface Decision { shown: string[]; folded: string[]; out: string[]; links: string[]; order: string[]; rows: ForcedRow[]; solver: string; log?: string[];
+  /** the component and options it chose for a panel, where not the panel's own (alts.ts) */
+  components?: Record<string, { kind: string; draw: Record<string, unknown> }> }
 
 interface Scored { desc: LayoutDescription; values: TermValues; said: Record<string, string[]>; total: number; score: number; satisfied: boolean; tie: string }
 
@@ -519,9 +554,9 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     r.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
     if (r.length > 8) r.pop();
   };
-  let best: { s: Scored; by: "anytime" | "exact" } | null = null;
+  let best: { s: Scored; by: "anytime" | "exact" | "solver" } | null = null;
 
-  const score = (links0: Link[], units0: string[][], by: "anytime" | "exact"): Scored | null => {
+  const score = (links0: Link[], units0: string[][], by: "anytime" | "exact" | "solver"): Scored | null => {
     const links = fitLinks(links0);
     const units = knit(units0, byId);
     const order = units.flat();
@@ -531,14 +566,15 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     // wait for a choice no one can make)
     if (!relaxed) for (const f of fixedAll) {
       const w = shown.panels.some((p) => p.id === f.writer);
-      if (!w && !byId.get(f.writer)?.folded && f.readers.some((r) => shown.panels.some((p) => p.id === r))) return null;
+      // (folded by the YAML, or by a constraint solver's answer (the rule `filters` allows a folded writer): its readers read the name unset)
+      if (!w && !byId.get(f.writer)?.folded && !(by === "solver" && presence.folded.has(f.writer)) && f.readers.some((r) => shown.panels.some((p) => p.id === r))) return null;
     }
     if (order.length !== shown.panels.length || !shown.panels.every((p) => order.includes(p.id))) return null;
     if (!hierarchyOk(links) || !legal(order, withFixed(links), heads, leadsShown())) return null;
     evaluated++;
     const ctx: TermContext = { page: shown, all: page.panels, byId, writable, importance: importanceIn(page, links), totalImportance };
     // (the K best row breaks of this order, re-ranked by every term on the whole page: ARCHITECTURE §5.2 stage 3)
-    const key = `${units.map((u) => u.join(",")).join("/")}|${links.map(linkKey).sort().join(";")}|${[...presence.folded].sort()}|${[...presence.dropped].sort()}|${[...presence.added].sort()}${rows.exclude ? `|x${rows.exclude.id}:${rows.exclude.span}` : ""}`;
+    const key = `${units.map((u) => u.join(",")).join("/")}|${links.map(linkKey).sort().join(";")}|${[...presence.folded].sort()}|${[...presence.dropped].sort()}|${[...presence.added].sort()}${rows.exclude ? `|x${rows.exclude.id}:${rows.exclude.span}` : ""}${rows.force ? `|f${[...rows.force.values()].map((r) => `${r.ids}:${r.spans}:${(r.forms || []).map((f) => f.fit + f.height)}`).join("/")}` : ""}`;
     const memo = seen.get(key);
     if (memo !== undefined) return memo;
     let got: Scored | null = null;
@@ -851,10 +887,26 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
   // raced: a step of each in turn, until one is good enough, both have ended, the budget or the deadline
   const a = anytime();
   const x = exactOn && budget > 0 ? exact() : null;
-  let good: { s: Scored; by: "anytime" | "exact" } | null = null;
+  let good: { s: Scored; by: "anytime" | "exact" | "solver" } | null = null;
   let aDone = false, xDone = !x, ended: Layout["search"]["ended"] = "converged";
-  // (budget 0, the quick layout: the greedy candidate and the last layout seen here laid out again, the better)
-  if (budget <= 0) {
+  // (a constraint solver's answer: laid out as it is, its rows forced; nothing searched)
+  if (opts.decision) {
+    const d = opts.decision;
+    const cand = (id: string) => byId.get(id)?.origin === "candidate";
+    setPresence({ folded: new Set(d.folded.filter((id) => !yamlFolded.includes(id))), dropped: new Set(d.out.filter((id) => !cand(id) && !gone.has(id))),
+      added: new Set([...d.shown, ...d.folded].filter(cand)) });
+    const ls = [...options.values()].flat().map((o) => o.link).filter((l) => d.links.includes(linkKey(l)));
+    const unitOf = (id: string) => byId.get(id)?.group ?? `panel:${id}`;
+    const us: string[][] = [];
+    for (const id of d.order) { if (us.length && unitOf(us[us.length - 1][0]) === unitOf(id)) us[us.length - 1].push(id); else us.push([id]); }
+    rows.force = new Map(d.rows.map((r) => [r.ids[0], r]));
+    let got = score(ls, us, "solver");
+    rows.force = null;
+    if (!got) { log.push(`${d.solver}: its rows do not fit the page's sections here: rows laid out again for its order`); got = score(ls, us, "solver"); }
+    if (got) { good = { s: got, by: "solver" }; ended = "solved"; log.push(...(d.log || [])); }
+    else log.push(`${d.solver}: its answer could not be laid out (order ${d.order.join(", ")})`);
+    aDone = xDone = true;
+  } else if (budget <= 0) {
     const bare = page.panels.every((p) => p.origin === "candidate" || p.head || p.silent);
     const steps = (page.last ? 2 : 1) + (bare ? Math.max(1, page.panels.filter((p) => p.origin === "candidate" && !p.empty).length) : 0);
     for (let i = 0; i < steps; i++) if (a.next().done) break;
@@ -873,7 +925,7 @@ export function solve(page0: Page, opts: SolveOptions = {}): Layout {
     setPresence({ folded: new Set(), dropped: new Set(), added: new Set() });
     score([], firstOrder(shown, withFixed([])), "anytime");
   }
-  const b = (good ?? best) as unknown as { s: Scored; by: "anytime" | "exact" };
+  const b = (good ?? best) as unknown as { s: Scored; by: "anytime" | "exact" | "solver" };
   const layout: Layout = {
     ...b.s.desc, terms: b.s.values, said: b.s.said, total: b.s.total, satisfied: b.s.satisfied, log,
     search: { evaluated, work: rows.work, ms: now() - t0, winner: b.by, exact: !exactOn ? "too big" : xDone ? "finished" : "cut", ended },

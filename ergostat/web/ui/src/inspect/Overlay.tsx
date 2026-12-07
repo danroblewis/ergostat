@@ -249,7 +249,7 @@ const conflictWords = (c: Conflict) => c.constraints.map((k) => `${k.says}${k.ki
 function WhyNot({ t }: { t: SolveTrace }) {
   const off = t.candidates.filter((c) => c.decision !== "shown");
   if (t.conflicts?.length) return (
-    <section><h3>Why not <span className="xo-k">each a minimal set of constraints that cannot all hold</span></h3>
+    <section><h3>Why not <span className="xo-k">from the constraint solver: the minimal set of named rules that forbid it (unsatisfiable), else the first preference it would cost</span></h3>
       <ul>{t.conflicts.map((c, i) => <li key={i}>{c.panel ? `${t.panels[c.panel]?.title ?? off.find((x) => x.id === c.panel)?.title ?? c.panel} ` : ""}{c.what}: {conflictWords(c)}</li>)}</ul></section>);
   if (!off.length) return null;
   return (

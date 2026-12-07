@@ -4,11 +4,16 @@
 
 import { solve } from "./solve";
 
-self.onmessage = (e: MessageEvent) => {
+self.onmessage = async (e: MessageEvent) => {
   const { id, page, opts } = e.data || {};
   const t0 = performance.now();
   try {
-    const layout = solve(page, opts);
+    // (the constraint model, when it is the backend: clingo, loaded only then)
+    const layout = opts?.backend === "clingo"
+      ? await (await import("./asp/solve")).solveAsp(page, { why: !!opts.why, scoring: opts.scoring })
+      : opts?.backend === "z3"
+        ? await (await import("./z3/solve")).solveZ3(page, { why: !!opts.why, scoring: opts.scoring })
+        : solve(page, opts);
     (self as unknown as Worker).postMessage({ id, layout, ms: performance.now() - t0 });
   } catch (err) {
     (self as unknown as Worker).postMessage({ id, error: String(err) });
