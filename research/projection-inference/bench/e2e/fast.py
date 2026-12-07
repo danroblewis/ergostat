@@ -376,6 +376,7 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
     from ergostat.numbers.dyninfer import search
     say = log or (lambda *a: None)
     spec = mdl.load(mdir).spec
+    every = events
     events = events[-int(most):] if most else events     # (the newest, as modelling3's dynamics-events keeps them)
     projs = dd.projections(spec, events, every=True)
     t0, t1 = float(events[0]["time"]), float(events[-1]["time"])
@@ -444,7 +445,8 @@ def infer_dynamics(events: list[dict], mdir: Path, work: float = WORK, declared=
         info["waiting"], info["unexpressed"] = [], []
     if shapes:
         import shapes_stage
-        info = shapes_stage.write(events, mdir, info)
+        from ergostat.library.run.modelling3 import SHAPES_MOST
+        info = shapes_stage.write(every[-SHAPES_MOST:], mdir, info)     # (as modelling3's pass reads them)
     say(f"dynamics: search {info['search_s']} s, {len(info['written'])} written, {len(info['refused'])} refused")
     return info
 

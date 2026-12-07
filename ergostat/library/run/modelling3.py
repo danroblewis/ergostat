@@ -224,7 +224,7 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
     _folds(p, kept)
     t0, t1 = float(evs[0]["time"]), float(evs[-1]["time"])
     cut = t0 + (1 - dd.HOLD_OUT) * (t1 - t0)
-    shapes = _shapes(evs)
+    shapes = _shapes(evs if len(evs) < most or most >= SHAPES_MOST else dd.newest(p, SHAPES_MOST, before))
     if budget and budget > 0:
         try:
             from ...numbers.dyninfer import search
@@ -248,6 +248,8 @@ def infer(p, spec, most: int, budget: float = SEARCH_WORK, evs: list[dict] | Non
 
 
 SHAPES = "_shapes"     # (the pass's model carries the shapes found, index and all, from infer to find; never kept)
+SHAPES_MOST = 250_000  # the newest events the shapes read, at most: linear and cheap (13 s for aws-sim's 2 hours,
+#                        210k events), and a convergence or a scaler law needs the hours a 50k window does not hold
 
 
 def _shapes(evs: list[dict]) -> dict | None:

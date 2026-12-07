@@ -10,6 +10,48 @@ its parts: [SPEC §12e3a](SPEC.md); the inference: `ergostat/numbers/dyninfer` (
 [docs/proposals/joint-structure-search.md](proposals/joint-structure-search.md) §14); what the model still cannot say:
 [docs/proposals/inferred-dynamics-forms.md](proposals/inferred-dynamics-forms.md).
 
+## What it does now, in short (2026-12-06)
+
+One pass of modelling3, in order. Every step is a program unless you turn the labelling on; everything it finds is
+marked inferred and goes through the judge and the change pipeline like any other change.
+
+1. **Projections from the objects** (modelling2, [MODELLING2.md](MODELLING2.md)). It reads only the identifier
+   values in your events, never their names: where each id is born, which events mention it, which ids belong to
+   others, aliases (a name beside a uid), composite keys (container plus number) and integer ids. From that come the
+   kinds of object, their keys, their states, typed fields and the relations between kinds. Each source's clock is
+   checked first. The ends a kind's objects reach are found but are not declared yet (they would fail check's
+   `wait-unexplained`: your decision).
+2. **The structure search** reads the stocks the objects wait in, the flows that move them, and the controllers:
+   families of records followed by their valves' events.
+3. **A controller is scored as "when does it act" plus "how much"** (`dyninfer/hazard.py`): the odds it acts at each
+   level, and the size of what it does, fitted only on decisions nothing capped (a clamp, an empty source). A law must
+   beat doing what it did last time, its own momentum and every field copied. The setpoint comes from the law. How
+   often it slips from its law is said as the rung's signal: about 0, a program could do this; above 0.6, a relation,
+   perhaps not a controller.
+4. **Controllers that own objects** (a ReplicaSet and its pods) are read pass by pass, object by object: the period
+   and lag from its passes, the error from its own record's level less its live objects. **A cascade's outer loop on a
+   reading** (the HPA's CPU against its target, setting the ReplicaSets' replicas) is drafted and written under your
+   policy.
+5. **Per-object loop shapes** (`dyninfer/shapes.py`, drafted by `shapedraft.py`), found beside the search on the same
+   events:
+   - a **convergence**: each parent's live children reach the parent's field after it changes (pods per ReplicaSet);
+   - a **scaler law**: a decision exact on its up-moves under `ceil(count × reading / target)`, beating every field
+     copied (the HPA's desired replicas);
+   - a **reaction**: "B follows A on the same object within w", against A's times shifted at random (a container
+     restarted after it is OOM-killed).
+   The projections a shape needs are drafted first; the loop waits for them, then is drafted. The judge passes it
+   when the shapes finder finds the same shape again, as strong, on the record since it was made; it fails when as
+   much record as it was found on does not show it.
+6. **A loop is a claim that can be wrong** (`dyninfer/claims.py`): closure (what it moves reaches what it senses), a
+   timing null over the whole search (a schedule is no loop), echoes and feedforward. A loop that fails is said, not
+   written.
+7. **AI labelling, off unless you turn it on** (`ai-label`): three labellers label the programs' candidates,
+   including the reactions too weak to draft alone. Only what all three agree on and a program re-checks is drafted.
+   Splits become Inbox questions.
+
+What this measured, before and after, on every bench, aws-sim (9 seeds) and the held-out records:
+`research/projection-inference/bench/e2e/README.md`, *Integration*.
+
 ## Try it
 
 `examples/modelling3-farm/` is a render farm simulated live and a model with nothing in it but `use: modelling3`:
@@ -281,7 +323,7 @@ ten times over on one model.
 
 `with: {ai-label: opus}` (or `sonnet`, `haiku`; `off` by default: no AI, no money) adds one step between the structure
 finder and the writer (`numbers/ailabel.py`, insight report §5 step 7). The programs draft the candidates: each
-controller family dyninfer found (its records followed by its valves' events, with or without a loop), and on the bench
+controller family dyninfer found (its records followed by its valves' events, with or without a loop), and
 each reaction the shapes finder found too weak to draft alone. Three independent labellers (`ai-label-n` on the run
 line) are each given the same program digest (the stocks and flows by id, each candidate's numbers and the program's
 fits of its actions at each stock; no names the record does not carry) and label each candidate: a controller, the
@@ -328,13 +370,11 @@ plausible rules the data does not show (insight wave2-5-4).
 - An outer loop of a cascade is written under your policy as any loop is (`accept: all` writes it; the owner,
   2026-12-05). One on a reading its records carry is judged on its decisions held out; one handed on by value alone
   passes once its records go on (its own decisions are setpoints, judged through its inner loop).
-- **Per-object loops and reactions** are found but not yet drafted by the running template: `numbers/dyninfer/shapes.py`
-  finds a convergence (live children per parent reaching the parent's field: a ReplicaSet's pods), a scaler law exact
-  on a decision's moves (an autoscaler's desired count), and a reaction ("B follows A on the same object within w",
-  against its triggers shifted at random: a kubelet restarting an OOMKilled container), and `numbers/shapedraft.py`
-  drafts them as the model can say them today. They run on the bench (`fast.py --dynamics shapes_stage:dyn`); what
-  the model cannot say (a setpoint per object, a law over an object's fields, a reaction across a reference) is in
-  [per-object-loops.md](proposals/per-object-loops.md), for your decision.
+- **Per-object loops** are drafted only as the model can say them today: each parent's own setpoint is summed into
+  one stock, a scaler's law (each object's own count, reading and target) is said on its block, and a reaction across
+  a reference (a node's pods) is left unexpressed. What the model would need is in
+  [per-object-loops.md](proposals/per-object-loops.md), for your decision. Reactions on aws-sim whose triggers hit a
+  quarter of their objects stay candidates (asked, not written).
 
 ## Going back
 

@@ -207,6 +207,14 @@ a disturbance is added to the model.
   say no setpoint is written at the median level it kept, `assumed:` on its goal, and asked in the Inbox (keep it, or
   say the level; SPEC §8, *An assumed setpoint*). Measured on the bench's 31 true loops (7 dyngen cases x 3 seeds and
   the farm, oracle projections, 6 passes): written 13 to 22, false loops 3 to 3.
+- **One modelling3, from the insight hunt's build order** (2026-12-06, steps 1 to 7 of the hunt's report §5, with round
+  13A, on main as one pipeline): projections extracted from identifier values (not searched); controllers scored as
+  "when does it act" plus "how much" on uncensored decisions; per-object loop shapes (a convergence, a scaler law, a
+  reaction) drafted in the same pass and judged by being found again on the record held out; every loop a claim with
+  a closure test and a timing null; AI labelling of the programs' candidates, off unless the use turns it on. Measured
+  by the instrument's per-part grades (precision beside recall, three seeds and more, decoy streams, held-out records
+  never tuned on). Not decided: how an inferred projection may declare its end states (a declared `finished:` fails
+  check's `wait-unexplained`), and the per-object forms in docs/proposals/per-object-loops.md.
 
 ## Goals
 
