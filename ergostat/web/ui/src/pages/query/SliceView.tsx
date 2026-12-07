@@ -61,7 +61,9 @@ export type Plan = { shape: "slice" | "fork"; plan: true; sections: Section[]; a
   /** the drawings cut by the scope graph, one section a part: offered to the solver, never drawn by the slice as written */
   scoped?: Section[];
   /** the candidate panels the base query's kind offers (modelquery/candidates.py): offered to the constraint model */
-  candidates?: { id: string; panel: string; query: string; draw?: Record<string, unknown>; says?: string; quiet?: boolean }[] };
+  candidates?: { id: string; panel: string; query: string; draw?: Record<string, unknown>; says?: string; quiet?: boolean }[];
+  /** the candidates' kind: "general" when generated (bare: "plan-general", layout/candidates_gen.py) */
+  kind?: string };
 
 /** Whether an answer is a bare slice's (or a fork's) plan: drawn by the slice view, not as one panel. */
 export const isPlan = (r?: Result): r is Result & Plan => !!r && (r as { plan?: unknown }).plan === true
@@ -153,7 +155,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const backend = useMemo(modelBackend, []);
   const plan = useMemo<Plan>(() => {
     const more: Section[] = backend ? (plan0.candidates || []).filter((c) => !c.quiet && typeof c.query === "string").map((c) => ({
-      section: "candidate", query: c.query, heading: null, keep: c.query, narrow: [], ask: "", label: c.says || c.id,
+      // (generated from the model and the grammar, plan-general: drawn in whichever component the model chooses)
+      section: plan0.kind === "general" ? "generated" : "candidate", query: c.query, heading: null, keep: c.query, narrow: [], ask: "", label: c.says || c.id,
       cand: { id: c.id, panel: c.panel, draw: c.draw, says: c.says } })) : [];
     return { ...plan0, sections: [...plan0.sections, ...(plan0.scoped || []), ...more] };
   }, [plan0, backend]);

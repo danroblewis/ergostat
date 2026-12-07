@@ -181,7 +181,8 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         ch = characteristics({**a, **({"drawn": dz} if dz else {})})
         own = s.get("kind")
         # (relevance: the subject's own whole-slice sections 0; a part of it (a scope, a projection's items) 1)
-        distance = 0 if s.get("section") == "candidate" else 1 if (s.get("label") or s.get("section") == "items") else 0
+        distance = 0 if s.get("section") in ("candidate", "generated") else 1 if (s.get("label") or
+                                                                                  s.get("section") == "items") else 0
         if s.get("internal"):
             distance = UNREACHED                     # (ergostat's own projection: not a part of the subject at all)
         rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS]

@@ -81,4 +81,11 @@ def test_the_plan_offers_them_when_asked_for_the_general_candidates(story1):
                  time.monotonic() + 120, bare="plan-general")
     assert got["plan"] and got["kind"] == "general" and got["candidates"] and got["sections"]
     assert got["generated"]["kept"] == len(got["candidates"])
+    assert len(got["sections"]) + len(got.get("scoped") or []) + len(got["candidates"]) <= 60
     assert all("chars" not in c for c in got["candidates"])
+
+
+def test_the_plan_s_bound_is_the_page_model_s():
+    from ergostat.modelquery.answer import GENERAL_MOST
+    from ergostat.web.layout_solve import MOST_SECTIONS
+    assert GENERAL_MOST == MOST_SECTIONS
