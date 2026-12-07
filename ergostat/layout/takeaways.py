@@ -409,13 +409,23 @@ def _column_kinds(cols: list, rows: list) -> dict:
     return out
 
 
-def _key_column(cols: list, kinds: dict) -> str | None:
+def _key_column(cols: list, kinds: dict, rows: list | None = None) -> str | None:
+    """The column that names a row: name, title or label; else the first word column, when its words tell the rows
+    apart; else the id (a word every row shares names none of them: the program blocks' table said "most recorded:
+    program" of lb-feed, its rung's word, 2026-12-07); else a word column that varies, the first word column."""
     names = [str(c.get("name")) for c in cols]
     for want in ("name", "title", "label"):
         if want in names:
             return want
-    return next((n for n in names if kinds.get(n) in ("text", "dim")), next((n for n in names if kinds[n] == "id"),
-                                                                              names[0] if names else None))
+    words = [n for n in names if kinds.get(n) in ("text", "dim")]
+    idc = next((n for n in names if kinds[n] == "id"), None)
+    if rows and len(rows) > 1 and words:
+        def apart(n):
+            j = names.index(n)
+            return len({str(r[j]) if isinstance(r, list) and j < len(r) else None for r in rows}) > 1
+        if not apart(words[0]):
+            return idc or next((n for n in words if apart(n)), words[0])
+    return next(iter(words), idc or (names[0] if names else None))
 
 
 @lru_cache(maxsize=512)
@@ -456,7 +466,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     names = [str(c.get("name")) for c in cols]
     kinds = _column_kinds(cols, rows)
     role = _role_of_query(query)
-    key = _key_column(cols, kinds)
+    key = _key_column(cols, kinds, rows)
     ki = names.index(key) if key in names else 0
     idcol = next((n for n in names if n == "id" or kinds[n] == "id"), None)
 
