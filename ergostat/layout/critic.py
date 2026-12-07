@@ -222,8 +222,7 @@ def stats_of(kind: str, p: dict, results: list) -> tuple[dict, dict, bool]:
         return cfg, {"tiles": max(1, tiles)}, bool(ok)
     if kind == "time-chart":
         ss = [s for r in ok for s in (r.get("series") or [])]
-        key = (lambda s: id(s)) if d.get("split") == "series" else (lambda s: (s.get("kind"), s.get("unit"))) \
-            if d.get("split") == "unit" else (lambda s: s.get("kind"))
+        key = (lambda s: id(s)) if d.get("split") == "series" else (lambda s: (s.get("kind"), s.get("unit") or ""))
         panes = len({key(s) for s in ss})
         return cfg, {"series": max(1, series), "panes": max(1, panes)}, bool(ok)
     if kind == "spans":

@@ -184,9 +184,10 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
         s = max(1, int(chars.get("series") or (len(chars.get("measures") or []) or 1)))
         if opts.get("legend") == "end":
             cfg["legend"] = "end"
-        # (a pane each kind of series: levels and rates are never one chart, lib/timechart.ts panes; split: series, a
-        # pane each series)
-        kinds = len([k for k, n in (chars.get("kinds") or {}).items() if n]) or 1
+        # (a pane each kind and unit of series: levels and rates are never one chart, nor two units one axis,
+        # lib/timechart.ts panes; split: series, a pane each series)
+        kinds = len({(m.get("kind"), str(m.get("unit") or "")) for m in chars.get("measures") or []}) \
+            or len([k for k, n in (chars.get("kinds") or {}).items() if n]) or 1
         st = {"series": s, "panes": s if opts.get("split") == "series" else kinds}
     elif kind == "spans":
         lanes = int(chars.get("lanes") or 1)

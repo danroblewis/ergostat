@@ -389,7 +389,7 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   }
   if (kind === "time-chart") {
     const ss = ok.flatMap((r) => (Array.isArray(r.series) ? r.series : [])) as { kind?: string; unit?: string }[];
-    const key = (s: { kind?: string; unit?: string }, i: number) => (d.split === "series" ? String(i) : d.split === "unit" ? `${s.kind}|${s.unit}` : String(s.kind));
+    const key = (s: { kind?: string; unit?: string }, i: number) => (d.split === "series" ? String(i) : `${s.kind}|${s.unit ?? ""}`);   // (one unit a pane: lib/timechart panes)
     return { cfg, stats: { series: Math.max(1, series), panes: Math.max(1, new Set(ss.map(key)).size) } };
   }
   if (kind === "document") return { cfg: { ...cfg, ...documentCfg(d) }, stats: documentStats(d, cols, rows) };

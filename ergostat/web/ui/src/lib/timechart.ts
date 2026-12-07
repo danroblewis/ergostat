@@ -61,12 +61,13 @@ export function seriesOf(results: Result[], drawn: Drawn[], skip: Set<string>, w
 
 export interface Pane { key: string; kind: Kind; unit: string; series: TSeries[] }
 
-/** The panes: each kind its own (levels and rates are never one chart), with `split: unit` each unit too, and with
+/** The panes: each kind and unit its own (levels and rates are never one chart, two units never one axis), and with
  *  `split: series` each series its own (an item's numeric fields, a chart each), in the order the series come. */
 export function panes(series: TSeries[], split?: string): Pane[] {
   const out = new Map<string, Pane>();
   for (const s of series) {
-    const key = split === "series" ? `${s.query}|${s.at}` : split === "unit" ? `${s.kind}|${s.unit}` : s.kind;
+    // (one unit an axis, always: a pane of tickets and USD read off one scale says the wrong number of one of them)
+    const key = split === "series" ? `${s.query}|${s.at}` : `${s.kind}|${s.unit ?? ""}`;
     if (!out.has(key)) out.set(key, { key, kind: s.kind, unit: s.unit, series: [] });
     out.get(key)!.series.push(s);
   }

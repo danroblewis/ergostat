@@ -147,9 +147,27 @@ def distances(context: dict) -> dict:
     return near
 
 
+MEASURED = ("stock", "flow", "auxiliary", "budget", "goal", "projection")   # what a sensor's reading may be the quantity of
+
+
 def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
     """A row's or series' part id and role: an id that is already a part's (``goal.x``), the role the query says
-    with the name (``goal`` + ``x``), or a part of that name in the graph."""
+    with the name (``goal`` + ``x``), or a part of that name in the graph. A sensor's reading named PART.READING
+    (``sensor.routed-tickets.main``) where PART is a part the sensor can measure is that part's quantity: the same
+    proposition as the part's value wherever else it is drawn ("routed-tickets is 1,733" from the stock's line and
+    from its sensor's), so it is keyed as the part."""
+    pid, prole = _part_of_named(name, role, parts)
+    if prole == "sensor" and parts:
+        name_ = pid.split(".", 1)[1] if pid.startswith("sensor.") else pid
+        if "." in name_:
+            head = name_.split(".", 1)[0]
+            for k in MEASURED:
+                if f"{k}.{head}" in parts:
+                    return f"{k}.{head}", k
+    return pid, prole
+
+
+def _part_of_named(name, role: str, parts: dict) -> tuple[str, str]:
     s = str(name if name is not None else "")
     if s.startswith("blk:"):                    # (a block as the control view draws it: blockdiagram's own id for it)
         s = f"block.{s[4:]}"

@@ -164,3 +164,15 @@ def test_a_family_is_the_pages_box_at_any_width_legible_from_80_px_a_side():
     assert not cat.forms_at("xy", {"form": "scatter"}, c, 120)[0]["legible"]
     assert cat.forms_at("xy", {"form": "scatter"}, c, 300)[0]["legible"]
     assert cat.forms_at("xy", {"form": "scatter", "height": "tall"}, c, 300)[0]["height"] == v.PANEL_TALL
+
+
+def test_a_time_chart_has_a_pane_each_kind_and_unit():
+    """Two units are never one axis (lib/timechart.ts panes): tickets and USD, both levels, are two panes."""
+    from ergostat.layout import catalogue as cat
+    from ergostat.layout.characteristics import characteristics
+    a = {"shape": "series", "times": [0, 60, 120], "series": [
+        {"name": "routed-tickets", "kind": "level", "unit": "tickets", "values": [1, 2, 3]},
+        {"name": "router-spend", "kind": "level", "unit": "USD", "values": [0, 0, 0]},
+        {"name": "solved", "kind": "level", "unit": "tickets", "values": [3, 2, 1]}]}
+    _, _, st = cat.inputs("time-chart", {}, characteristics(a))
+    assert st["panes"] == 2

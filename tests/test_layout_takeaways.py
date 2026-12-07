@@ -165,3 +165,13 @@ def test_a_count_of_failures_is_off_and_a_lists_count_is_about_the_list():
     assert got[0] is off
     count = next(t for t in tk(goals_answer(), GOALS_Q) if t["rests_on"] == ["count"])
     assert count["role"] == "record" and count["importance"] < 3
+
+
+def test_a_sensor_reading_of_a_part_is_that_parts_quantity():
+    """routed-tickets.main, the sensor's reading of the stock routed-tickets, says the stock's value: one key, so a
+    page never says the same number twice from the stock's line and its sensor's."""
+    a = {"shape": "series", "series": [{"name": "routed-tickets.main", "values": [1, 2, 3, 4, 50, 60, 70, 80, 90, 100]}]}
+    ctx = {"graph": {"nodes": {"stock.routed-tickets": "stock", "sensor.routed-tickets.main": "sensor"}}}
+    got = T.takeaways_for({"id": "p", "query": "$system | sensors | as series", "answer": a}, ctx)
+    assert {t["key"] for t in got if t["kind"] in ("value", "trend")} >= {"value:stock.routed-tickets",
+                                                                        "trend:stock.routed-tickets"}
