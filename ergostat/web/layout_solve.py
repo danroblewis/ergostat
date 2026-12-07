@@ -127,8 +127,12 @@ def post(live, body: bytes) -> tuple[int, dict]:
 
     def run():
         try:
+            def page_first(early: dict) -> None:     # (the page as soon as it is placed; its why-nots after)
+                with _lock:
+                    _jobs[job].update(status="solved", result={**early, "why_not": "pending"})
+
             with _z3:                                # (one solve at a time: Z3's context is shared, and two threads in it
-                res = z3page.solve(inst, settings, prev, header=header)   # crash the process, SIGSEGV)
+                res = z3page.solve(inst, settings, prev, header=header, on_page=page_first)   # crash it, SIGSEGV)
             res["profile"]["asked"] = asked_s
             res["asked_errors"] = {k: str(a.get("error"))[:200] for k, a in answers.items() if a.get("error")}
             res["drawn"] = drawn                     # (the diagrams' sizes as the page measured them: facts, kept to check)

@@ -422,10 +422,20 @@ class Model:
                                                                    self.V[i]["at"])]
             g["pairs"] = pairs
             s.add(z3.PbEq([(b, 1) for _, b in pairs] + [(Not(g["included"]), 1)], 1))
-            s.add(g["w"] == Sum([If(b, o["w"], 0) for o, b in pairs]), g["h"] == Sum([If(b, o["h"], 0) for o, b in pairs]))
             if self.master:                          # (on the first screen: chosen here, its place the packer's)
-                s.add(Implies(g["top"], And(g["included"], g["h"] <= self.F)), g["visible"] == g["top"])
+                # (pure Booleans and pseudo-Boolean sums, no integer arithmetic: a panel on the first screen takes no
+                # rendering taller than the screen; tb, "this rendering, on the first screen", is what the sums count)
+                s.add(Implies(g["top"], g["included"]), g["visible"] == g["top"])
+                s.add(*[Implies(g["top"], Not(b)) for o, b in pairs if o["h"] > self.F])
+                g["tb"] = []
+                for k, (o, b) in enumerate(pairs):
+                    tb = z3.Bool(f"tb[{gid},{k}]")
+                    s.add(tb == And(b, g["top"]))
+                    g["tb"].append((o, tb))
+                # (w and h as terms to read back, never asserted)
+                g["w"], g["h"] = Sum([If(b, o["w"], 0) for o, b in pairs]), Sum([If(b, o["h"], 0) for o, b in pairs])
             else:
+                s.add(g["w"] == Sum([If(b, o["w"], 0) for o, b in pairs]), g["h"] == Sum([If(b, o["h"], 0) for o, b in pairs]))
                 s.add(g["x"] >= 0, g["x"] + g["w"] <= COLS, g["y"] >= 0, g["y"] <= ymax)
                 s.add(Implies(Not(g["included"]), And(g["x"] == 0, g["y"] == 0)))
                 s.add(g["top"] == And(g["included"], g["y"] + g["h"] <= self.F),
@@ -446,8 +456,9 @@ class Model:
             term = lambda k: Sum([If(b, o[k], 0) for o, b in zip(opts, ats) if o[k]] or [z3.IntVal(0)])  # noqa: E731
             di, ti, area, load = term("data_ink"), term("template_ink"), term("area"), term("load")
             s.add(v["legible"] == Or([b for o, b in zip(opts, ats) if o["legible"]] or [z3.BoolVal(False)]))
-            s.add(v["dense"] == And(100 * di >= int(self.th["data_ink"]) * (di + ti),
-                                    100 * di >= int(self.th["density"]) * area))
+            # (dense as a table over the choice: every quantity in it is a constant of the rendering and span, so the
+            # same predicate, decided per option, with no arithmetic in the formula)
+            s.add(v["dense"] == Or([b for o, b in zip(opts, ats) if _passes("dense", o, self.th)] or [z3.BoolVal(False)]))
             for t in p["takeaways"]:
                 s.add(self.conveys[(i, t["id"])] == Or([b for o, b in zip(opts, ats) if t["id"] in o["conveys"]]
                                                        or [z3.BoolVal(False)]))
@@ -502,7 +513,8 @@ class Model:
             shared_keys = {k for k in mine if k in data["keys"]}
             if not shared_keys:
                 continue                                # (nothing it holds is held elsewhere: novel by construction)
-            novel, shared = [], []
+            # (pseudo-Boolean: novel > shared, as  sum novel_k w_k + sum (not shared_k) w_k >= 1 + sum w_k over shared)
+            terms, bound = [], 1
             for k, imp in mine.items():
                 w = int(round(100 * imp))
                 if (i, k) not in ck:
@@ -510,9 +522,11 @@ class Model:
                 others = [ck[(q, k)] for q in data["keys"].get(k, []) if q != i and group.get(q) != group[i]
                           and (q, k) in ck]
                 other = z3.Or(others) if others else z3.BoolVal(False)    # (conveys implies included)
-                novel.append(z3.If(z3.And(ck[(i, k)], z3.Not(other)), w, 0))
-                shared.append(z3.If(z3.And(ck[(i, k)], other), w, 0))
-            self._add("more novel than shared", z3.Implies(self.V[i]["included"], z3.Sum(novel) > z3.Sum(shared)))
+                terms.append((z3.And(ck[(i, k)], z3.Not(other)), w))
+                terms.append((z3.Not(z3.And(ck[(i, k)], other)), w))
+                bound += w
+            if terms:
+                self._add("more novel than shared", z3.Implies(self.V[i]["included"], z3.PbGe(terms, bound)))
 
     def _rule_no_overlap(self):
         if self.master:
@@ -555,10 +569,9 @@ class Model:
         chosen for the first screen (wholly on it), which the packer must then place there."""
         z3, F = self.z3, self.F
         if self.master:
-            cov = z3.Sum([z3.If(z3.And(g["top"], b), o["w"] * o["h"], 0) for g in self.G.values() for o, b in g["pairs"]]
-                         or [z3.IntVal(0)])
-            self.covered_first = cov
-            self._add("first screen filled", 100 * cov >= int(self.th["fill_first"]) * COLS * F)
+            need = -(-int(self.th["fill_first"]) * COLS * F // 100)
+            self._add("first screen filled", z3.PbGe([(tb, o["w"] * o["h"]) for g in self.G.values() for o, tb in g["tb"]]
+                                                     or [(z3.BoolVal(False), 1)], need))
             return
         terms = []
         for g in self.G.values():
@@ -584,9 +597,9 @@ class Model:
     def _rule_page_length(self):
         if self.master:                             # (the page's area at most its length's: a capacity the packer meets)
             z3 = self.z3
-            area = z3.Sum([z3.If(b, o["w"] * (o["h"] + self.gap), 0) for g in self.G.values() for o, b in g["pairs"]]
-                          or [z3.IntVal(0)])
-            self._add("page length", area <= COLS * (int(self.th["page_screens"] * self.F) + self.gap))
+            self._add("page length", z3.PbLe([(b, o["w"] * (o["h"] + self.gap)) for g in self.G.values()
+                                              for o, b in g["pairs"]] or [(z3.BoolVal(False), 1)],
+                                             COLS * (int(self.th["page_screens"] * self.F) + self.gap)))
             return
         for g in self.G.values():
             self._add("page length", self.z3.Implies(g["included"], g["y"] + g["h"] <= int(self.th["page_screens"] * self.F)))
@@ -620,11 +633,16 @@ class Model:
         if not self.master:
             return
         z3 = self.z3
-        area = z3.Sum([z3.If(z3.And(g["top"], b), o["w"] * (o["h"] + self.gap), 0) for g in self.G.values()
-                       for o, b in g["pairs"]] or [z3.IntVal(0)])
-        self._add("fits", area <= COLS * (self.F + self.gap))
+        self._add("fits", z3.PbLe([(tb, o["w"] * (o["h"] + self.gap)) for g in self.G.values() for o, tb in g["tb"]]
+                                  or [(z3.BoolVal(False), 1)], COLS * (self.F + self.gap)))
 
     def _rule_first_screen_load(self):
+        if self.master:                             # (pseudo-Boolean: the first screen's takeaways and their elements)
+            z3 = self.z3
+            terms = [(self.conveyed_first[t], 1) for t in self.TK] + \
+                [(tb, o["load"]) for g in self.G.values() for o, tb in g["tb"] if o["load"]]
+            self._add("first-screen load", z3.PbLe(terms or [(z3.BoolVal(False), 1)], int(self.th["load_first"])))
+            return
         self._add("first-screen load", self.load_first <= int(self.th["load_first"]))
 
     def _holders_top(self):
@@ -637,13 +655,24 @@ class Model:
         z3 = self.z3
         for p, tid in self._holders_top():
             v = self.V[p["id"]]
+            if self.master:                             # (the packer puts the top takeaway's panel first, at the top:
+                far = [b for o, b in zip(p["options"], v["at"]) if (o["answer_top"] or 0) > int(self.th["top_band"])]
+                if far:                                 #  so no rendering whose answer starts below the band)
+                    self._add("eyes: answer in the top band", z3.Implies(z3.And(self.conveys[(p["id"], tid)], v["top"]),
+                                                                         z3.Not(z3.Or(far))))
+                continue
             off = z3.Sum([z3.If(b, o["answer_top"] or 0, 0) for o, b in zip(p["options"], v["at"])])
-            at = 0 if self.master else v["y"]           # (the packer puts the top takeaway's panel first: at the top)
+            at = v["y"]
             self._add("eyes: answer in the top band", z3.Implies(z3.And(self.conveys[(p["id"], tid)], v["top"]),
                                                                  at + off <= int(self.th["top_band"])))
 
     def _rule_eyes_competing_numbers(self):
         z3 = self.z3
+        if self.master:
+            terms = [(tb, o["numbers"]) for g in self.G.values() for o, tb in g["tb"] if o["numbers"]]
+            if terms:
+                self._add("eyes: competing numbers", z3.PbLe(terms, int(self.th["numbers_first"])))
+            return
         terms = []
         for p in self.P:
             v = self.V[p["id"]]
@@ -664,6 +693,16 @@ class Model:
     # ---- checks
     def active(self, relaxed=()) -> list:
         return [self.sel[f] for f in FAMILIES if self.on.get(f) and f not in relaxed]
+
+    def coverage_at(self, first: bool, lvl: int):
+        """Coverage at least ``lvl`` per cent, pseudo-Boolean: the conveyed takeaways' importance (hundredths)."""
+        z3 = self.z3
+        ts = [t for t, x in self.TK.items() if x["conveyable"]]
+        imp = {t: int(round(100 * self.TK[t]["imp"])) for t in ts}
+        tot = sum(imp.values())
+        if not tot:
+            return z3.BoolVal(True)
+        return z3.PbGe([((self.conveyed_first if first else self.conveyed)[t], imp[t]) for t in ts], -(-lvl * tot // 100))
 
     def coverage(self, first: bool):
         z3 = self.z3
@@ -709,7 +748,7 @@ def _n(x: float) -> str:
 # ================================================================= solving
 
 def solve(inst: dict, settings: dict | None = None, previous: dict | None = None, why_not: bool = True,
-          log=lambda *a: None, header: dict | None = None) -> dict:
+          log=lambda *a: None, header: dict | None = None, on_page=None) -> dict:
     """Solve one page: the families as hard rules (given up in RELAX_ORDER, said, only when the whole set is
     unsatisfiable), the coverage aspirations raised, the preferences as MaxSMT, the why-not cores for each section left
     out or kept off the first screen. Returns the placement, the conflicts and the profile (where the time went)."""
@@ -771,14 +810,14 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                 lvl0 = 0
             if lvl0 > 0:
                 kept = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl0}")
-                M.s.add(z3.Implies(kept, 100 * got >= lvl0 * tot))
+                M.s.add(z3.Implies(kept, M.coverage_at(first, lvl0)))
                 best, lo = lvl0, lvl0 // step + 1
         while tot and lo <= hi and left() > 10:
             mid = (lo + hi) // 2
             lvl = mid * step
             c = z3.Bool(f"aspire:{'first' if first else 'page'}>={lvl}")
-            M.s.add(z3.Implies(c, 100 * got >= lvl * tot))
-            rr = timed(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c], min(30.0, left()))
+            M.s.add(z3.Implies(c, M.coverage_at(first, lvl)))
+            rr = timed(f"{'first-screen' if first else 'page'} coverage >= {lvl}%", base + [c], min(10.0, left()))
             if rr == z3.sat:
                 best, lo = lvl, mid + 1
                 kept = c
@@ -868,6 +907,14 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     measured = None
     if S.get("measure_after"):
         measured = _measure_after(M, base, lay, min(60.0, left()))
+    if on_page is not None:                          # (the page, at once: its why-nots follow)
+        from .review import review
+        early = {"ok": True, **lay, "conflicts": [], "aspiration": asp, "relaxed": relaxed, "top_takeaway": M.top_t,
+                 "unconveyable": M.unconveyable, "thresholds": th, "hash": inst.get("hash"),
+                 "profile": {**prof, "checks": list(checks), "total": round(time.perf_counter() - t0, 3)},
+                 "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES}}
+        early["review"] = review(inst, early, S, header)
+        on_page(early)
     # 4. why not: each section left out, and each kept off the first screen, a minimal core of families
     conflicts = []
     tw = time.perf_counter()
