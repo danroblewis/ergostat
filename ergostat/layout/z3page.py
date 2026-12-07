@@ -73,6 +73,7 @@ FAMILIES: dict[str, dict] = {
     "dense": {"on": True, "says": "every panel's data-ink is at least {data_ink}% of its ink and its density at least "
                                   "{density} data ink per 100 px^2"},
     "conveys something": {"on": True, "says": "every panel conveys at least one takeaway at its size"},
+    "said once first": {"on": True, "says": "no proposition is said by two panels on the first screen (never given up)"},
     "not redundant": {"on": True, "says": "one answer drawn once: one component a section (by construction: a section "
                                           "has one place and one choice)"},
     "more novel than shared": {"on": True, "says": "every panel conveys more importance no other panel conveys than "
@@ -534,6 +535,20 @@ class Model:
 
     def _rule_not_redundant(self):
         pass                                            # (one drawing a section: the section's choice, by construction)
+
+    def _rule_said_once_first(self):
+        """The same proposition (takeaway key) in two first-screen panels is a repeat the reader reads twice: at most
+        one first-screen panel conveys each key. Not in RELAX_ORDER: when the rules cannot all hold, others give way."""
+        z3 = self.z3
+        by_key: dict = {}
+        for p in self.P:
+            for t in p["takeaways"]:
+                if t["id"] in self.tids:
+                    by_key.setdefault(t["key"], {}).setdefault(p["group"], []).append(
+                        z3.And(self.conveys[(p["id"], t["id"])], self.V[p["id"]]["top"]))
+        for k, per in by_key.items():
+            if len(per) > 1:
+                self._add("said once first", z3.PbLe([(z3.Or(v), 1) for v in per.values()], 1))
 
     def _rule_more_novel_than_shared(self):
         """Redundancy is soft (the owner, 2026-12-06; TAKEAWAYS.md 5a): for every included panel, the importance of the
