@@ -47,6 +47,35 @@ def _settings(p) -> dict:
     return z3page.settings_of(getattr(spec, "page_solver", None))
 
 
+def mark_internal(spec, sections: list[dict], answers: dict | None = None) -> None:
+    """Each section that is ergostat's own bookkeeping, not the system's work, marked ``internal`` (the instance puts it
+    out of reach): an items section of a projection not the model's own; with the answers, a section whose rows are all
+    ergostat's own items, and a count of those rows. The server's solve and an offline replay of a captured body (the
+    review's tools) mark them alike."""
+    if spec is None:
+        return
+    from ..modelquery.answer import own_projection
+    for s in sections:                           # (an items section of ergostat's own projection: its bookkeeping)
+        if s.get("projection"):
+            s["internal"] = not own_projection(spec, str(s["projection"]))
+    if answers is None:
+        return
+    for s in sections:                           # (a section whose rows are ergostat's own items, by their ids
+        # ("ergostat.decision/...": a projection not the model's own), is its bookkeeping too, however it was asked)
+        ids = _ids(answers.get(s["key"]) or {})
+        if ids and all("/" in i and not own_projection(spec, i.split("/", 1)[0]) for i in ids):
+            s["internal"] = True
+    # (a count of those rows, by time or a dimension, is of the same rows: internal when the rows it counts are,
+    # read from the section that asks them uncounted)
+    rows_of = {" ".join(s["query"].split()).rsplit("| as ", 1)[0].strip(): s for s in sections}
+    for s in sections:
+        q = " ".join(s["query"].split())
+        if " | count by " in q:
+            sib = rows_of.get(q.split(" | count by ", 1)[0].strip())
+            if sib is not None and sib.get("internal"):
+                s["internal"] = True
+
+
 def _ask(live, p, sections: list[dict], params: dict) -> dict:
     """Each section's answer, asked as GET /api/query asks it. One request has a budget of its own (engine
     REQUEST_SECONDS): eighty sections in one ran past it and came back "busy" (the demo, 2026-12-06: 79 of 80), so
@@ -100,11 +129,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
     settings = _settings(p)
     t = time.perf_counter()
     spec = getattr(getattr(p, "model", None), "spec", None)
-    if spec is not None:                         # (an items section of ergostat's own projection: its bookkeeping, not
-        from ..modelquery.answer import own_projection    # the system's work: the instance puts it out of reach)
-        for s in sections:
-            if s.get("projection"):
-                s["internal"] = not own_projection(spec, str(s["projection"]))
+    mark_internal(spec, sections)
     header = {}
     try:                                         # (what the header counts: the review checks the page conveys it)
         from .. import state as st
@@ -120,21 +145,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
     if missing:
         answers.update(_ask(live, p, missing, params))
     asked_s = round(time.perf_counter() - t, 3)
-    if spec is not None:                         # (a section whose rows are ergostat's own items, by their ids
-        from ..modelquery.answer import own_projection    # ("ergostat.decision/...": a projection not the model's
-        for s in sections:                                #  own), is its bookkeeping too, however it was asked)
-            ids = _ids(answers.get(s["key"]) or {})
-            if ids and all("/" in i and not own_projection(spec, i.split("/", 1)[0]) for i in ids):
-                s["internal"] = True
-        # (a count of those rows, by time or a dimension, is of the same rows: internal when the rows it counts are,
-        # read from the section that asks them uncounted)
-        rows_of = {" ".join(s["query"].split()).rsplit("| as ", 1)[0].strip(): s for s in sections}
-        for s in sections:
-            q = " ".join(s["query"].split())
-            if " | count by " in q:
-                sib = rows_of.get(q.split(" | count by ", 1)[0].strip())
-                if sib is not None and sib.get("internal"):
-                    s["internal"] = True
+    mark_internal(spec, sections, answers)
     nothing = {str(x) for x in d.get("drew_nothing") or [] if isinstance(x, str)}
     inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,

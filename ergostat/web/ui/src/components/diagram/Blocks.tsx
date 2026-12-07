@@ -473,17 +473,9 @@ function Box({ x, y, fn, mark: m, fword, sign, w = RB.W, heavy, dashed, part, ca
   );
 }
 
-/** One goal's loop, drawn as the row it is. */
-export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: RowDraw; compact?: boolean }) {
-  const values = !compact && draw.values === "live";
-  // `mark: {stops: off}` (the owner, 2026-11-30): the step where a stuck loop stops, its word for what stopped in red
-  // ("failed"), a quiet step's in amber ("waiting for you"); only that one part, everything else ink (invariant 13)
-  const stops = !!draw.mark && typeof draw.mark === "object" && "stops" in draw.mark;
-  const mark: { part: string; says: string; tone?: string | null } | null = stops
-    ? (row.step?.stuck ? { part: row.step.part, says: `stops here: ${row.step.word || "stops"}`, tone: row.step.tone || "off" } : row.step)
-    : draw.mark === true ? row.step : draw.mark && typeof draw.mark === "object" ? { says: "", ...(draw.mark as { part: string; says?: string }) } : null;
-  const marked = (part: string) => !!mark && mark.part === part;
-  const tone = mark?.tone ?? null;
+/** A loop row's geometry: its blocks' places and its width and height (W x H), as LoopRow draws it; drawnSize.ts reads
+ *  its size before the page is laid out (the page model's fact, never an estimate from the count of its parts). */
+function rowGeometry(row: any, compact: boolean) {
   const ctl = row.controller;
   const blocks: any[] = [ctl ? { ...ctl, kind: "block" } : { kind: "none" }, ...(row.chain || []).map((c: any) => ({ ...c, kind: "block" }))];
   if (row.valve?.drawn) blocks.push({ ...row.valve, kind: "valve" });
@@ -506,6 +498,21 @@ export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: 
   const cx2 = xl + 56 + room + RB.SUM / 2, xp = cx2 + RB.SUM / 2 + 48, xb = xp + pw + 40, xe = xp + pw + 100;
   const W = xe + 8, top = RB.Y - RB.H / 2, H = compact ? 168 : 272, low = compact ? 150 : RB.LOW;
   const xs = Math.round((cx1 + xb) / 2 - RB.W / 2);
+  return { ctl, blocks, negGain, cx1, x0, n, ws, xsAt, xl, pw, others, lb, lastSub, capRight, othersW, room, cx2, xp, xb, xe, W, top, H, low, xs };
+}
+
+/** One goal's loop, drawn as the row it is. */
+export function LoopRow({ row, draw = {}, compact = false }: { row: any; draw?: RowDraw; compact?: boolean }) {
+  const values = !compact && draw.values === "live";
+  // `mark: {stops: off}` (the owner, 2026-11-30): the step where a stuck loop stops, its word for what stopped in red
+  // ("failed"), a quiet step's in amber ("waiting for you"); only that one part, everything else ink (invariant 13)
+  const stops = !!draw.mark && typeof draw.mark === "object" && "stops" in draw.mark;
+  const mark: { part: string; says: string; tone?: string | null } | null = stops
+    ? (row.step?.stuck ? { part: row.step.part, says: `stops here: ${row.step.word || "stops"}`, tone: row.step.tone || "off" } : row.step)
+    : draw.mark === true ? row.step : draw.mark && typeof draw.mark === "object" ? { says: "", ...(draw.mark as { part: string; says?: string }) } : null;
+  const marked = (part: string) => !!mark && mark.part === part;
+  const tone = mark?.tone ?? null;
+  const { blocks, negGain, cx1, x0, n, ws, xsAt, pw, others, cx2, xp, xb, xe, W, top, H, low, xs } = rowGeometry(row, compact);
   const y = row.y || {}, sen = row.sensor;
   const per = (p: string) => PER[p] || `/${p}`;
   // a time kept in hours said as the duration it is (38m beside r's ≤ 45m), y, yₘ and e alike; else its unit after it
@@ -624,6 +631,20 @@ export function LoopNotes({ rows }: { rows: any[] }) {
           {r.word === "stuck" ? <span className="s-stuck">Stuck</span> : r.word === "correcting" ? "Correcting" : "Not measurable yet"}: {r.step?.line || r.why}</p>))}
     </div>
   );
+}
+
+/** What LoopRows (with DiagramPanel's Values bar over it) draws, in px, before it is drawn: the widest row, and the rows'
+ *  heights with each one's head line, its note (with `notes`) and the gaps between them (style.css .lr-rows, .lr-values,
+ *  .lr-headline, .lr-note: a line of text 14 px x 1.35, the Values button 29 px measured on the page, 2026-12-07). */
+export function loopRowsSize(rows: any[], compact = false, notes = false): { w: number; h: number } | null {
+  if (!rows.length) return null;
+  const LINE = Math.ceil(14 * 1.35), NOTE = 4 + Math.ceil(12 * 1.35), GAP = 16, VALUES = 29 + 4;
+  const one = rows.map((r) => {
+    const { W, H } = rowGeometry(r, compact);
+    const said = !compact && notes && r.word !== "met" && (r.step?.line || r.why);
+    return { w: W, h: (compact ? 0 : LINE) + H + (said ? NOTE : 0) };
+  });
+  return { w: Math.max(...one.map((x) => x.w)), h: (compact ? 0 : VALUES) + one.reduce((a, x) => a + x.h, 0) + GAP * (one.length - 1) };
 }
 
 /** Every loop of the answer, one row each, with its head line (its name, its word unless met, what it keeps) and,

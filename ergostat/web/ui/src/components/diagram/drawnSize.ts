@@ -1,4 +1,5 @@
 import { keptGet } from "../../lib/kept";
+import { loopRowsSize } from "./Blocks";
 import { valuesKey } from "./DiagramCanvas";
 import { drawnDynamics, drawOf, withSparks } from "./dynamicsDraw";
 import { viewOfQuery } from "./model";
@@ -18,13 +19,18 @@ export interface DrawnSize { w: number; h: number; rw: number; rh: number }
 type Def = { id?: string; panel?: string; controls?: unknown; compact?: unknown; query?: unknown; draw?: unknown; system?: unknown };
 
 /** The drawn sizes of a diagram panel's answer, whole (a roomy panel) and reduced (a narrow one, or `compact`); null
- *  for a panel that is not drawn as a laid-out diagram (its own controls, a loop row, a process grid) or not drawable. */
+ *  for a panel that is not drawn as a laid-out diagram (its own controls, a process grid) or not drawable. */
 export async function drawnSizeOf(def: Def, answer: any): Promise<DrawnSize | null> {
   if (def.panel !== "diagram" || def.controls || !answer || answer.error) return null;
   const q = def.query && typeof def.query === "object" ? (def.query as { model?: unknown }).model : undefined;
   const view = viewOfQuery(String(q || "$system | as dynamics"));
   const draw0 = (def.draw && typeof def.draw === "object" ? def.draw : {}) as Record<string, any>;
-  if (view === "blocks" && (draw0.layout ?? answer.layout) === "row") return null;
+  if (view === "blocks" && (draw0.layout ?? answer.layout) === "row") {
+    // (its loops drawn as rows (LoopRows): their own size, at any width (a row too wide scrolls, never shrinks); the
+    // same reduced (a narrow panel draws it whole), compact only when the panel says so)
+    const got = loopRowsSize(Array.isArray(answer.rows) ? answer.rows : [], !!def.compact, !!draw0.notes);
+    return got && got.w > 0 && got.h > 0 ? { w: got.w, h: got.h, rw: got.w, rh: got.h } : null;
+  }
   if (view === "process" && onGrid(draw0 as ProcessDraw)) return null;
   const got = graphOf(view, answer);
   if (!got?.nodes?.length) return null;

@@ -287,7 +287,10 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
         span_cols = {k: roles[k] for k in ("start", "end", "lane") if k in roles and roles[k] != k}
         if span_cols:
             rs = [{**r, "options": {**r["options"], **span_cols}} if r["component"] == "spans" else r for r in rs]
-        tks = [{**t, "imp": round(float(t["importance"]), 2)}
+        # (a takeaway about ergostat's own upkeep of the model (a modelling goal, its loop: content upkeep) is about no
+        # part of the subject, as ergostat's own projection is not (internal): out of reach, never asked for)
+        tks = [{**t, "imp": round(float(t["importance"]), 2),
+                **({"distance": UNREACHED} if t.get("content") == "upkeep" else {})}
                for t in TK.takeaways_for({"id": s["key"], "query": s.get("query") or "", "answer": a, "chars": ch},
                                          context)]
         by: dict = {}
