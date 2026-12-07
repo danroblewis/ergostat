@@ -185,3 +185,39 @@ def test_a_reaction_all_agree_on_is_drafted_as_the_strong_ones_are():
     lab = al.label(m, None, shapes, call=_stand_in(lambda t, k: ans), n=3)
     assert al.promote(shapes, lab["accepted"]) == 1 and shapes["reactions"][0]["strong"]
     assert shapes["reactions"][0]["labelled"]["by"] == "ai"
+
+
+@pytest.mark.slow
+def test_the_structure_finder_labels_once_per_candidate_set_within_its_money(tmp_path, monkeypatch):
+    """In the engine (modelling3's structure finder, ``--ai-label``): the labellers are asked on the first pass, their
+    answers kept by the candidates' signature, so the next pass over the same candidates asks nothing; off, nothing is
+    asked; a day's money spent, nothing is asked."""
+    from ergostat.library.run import modelling3 as m3
+    from tests import test_modelling3 as tm
+    calls = tmp_path / "calls.log"
+    ai = tmp_path / "ai"
+    ai.write_text(f"#!{sys.executable}\nimport json, sys\nsys.stdin.read()\nopen({str(calls)!r}, 'a').write('x\\n')\n"
+                  "print(json.dumps({'result': json.dumps({'labels': [{'id': 'C1', 'role': 'not', 'why': 'x', "
+                  "'loops': []}]}), 'total_cost_usd': 0.01, 'usage': {}}))\n")
+    ai.chmod(0o755)
+    monkeypatch.setenv("ERGOSTAT_AI", str(ai))
+    monkeypatch.delenv("ERGOSTAT_RUN", raising=False)
+    (tmp_path / "m").mkdir()
+    p = tm.project(tmp_path / "m", tm.JOBS)
+    tm._recorded(p, tm.farm(days=1.0))
+    n = lambda: len(calls.read_text().splitlines()) if calls.exists() else 0   # noqa: E731
+    with m3.own_state():
+        m3.find(p, 50_000, 1.25, budget=0, ai={"model": "off", "n": 3, "daily": 2.0})
+        assert n() == 0
+        m3.find(p, 50_000, 1.25, budget=0, ai={"model": "opus", "n": 3, "daily": 2.0})
+        assert n() == 3
+        m3.find(p, 50_000, 1.25, budget=0, ai={"model": "opus", "n": 3, "daily": 2.0})
+        assert n() == 3                                   # (the same candidates: their answers kept)
+        st = m3._store()
+        with st.opened(p) as c:
+            kept = st.meta(c, m3.LABELS, {})
+        assert len(kept["answers"]) == 1 and sum(kept["spent"].values()) == pytest.approx(0.03)
+        with st.opened(p) as c:
+            st.set_meta(c, m3.LABELS, {"answers": {}, "spent": {k: 2.0 for k in kept["spent"]}})
+        m3.find(p, 50_000, 1.25, budget=0, ai={"model": "opus", "n": 3, "daily": 2.0})
+        assert n() == 3                                   # (the day's money spent: not asked)

@@ -172,8 +172,10 @@ def _label(p, m, ai: dict | None) -> None:
     spent = float((kept.get("spent") or {}).get(day) or 0.0)
     daily = float(ai.get("daily") or 0.0)
     rws = al.rows(m)
-    sig = al.signature(rws) if rws else None
-    if rws and sig not in answers:
+    if not rws:
+        return                                   # (no candidates: nothing to ask)
+    sig = al.signature(rws)
+    if sig not in answers:
         est = ai["n"] * md.unsaid(al.prompt(m, rws), ai["model"])["usd"] / 4    # (its reserve: four times what it says)
         if daily and spent + est > daily:
             note(f"dynamics: labelling skipped: the day's ${spent:.2f} of ${daily:.2f} is spent (about ${est:.2f} "
