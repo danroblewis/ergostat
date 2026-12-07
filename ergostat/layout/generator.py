@@ -87,10 +87,14 @@ def option_sets(name: str, c: dict) -> list[dict]:
                                cat.grid_px(12))["box"][3]
             dom = ["fit"] + (["box"] if whole > v.PANEL_H + 1 else []) + (["tall"] if whole > v.PANEL_TALL + 1 else [])
         elif opt == "columns":                    # (the longest text columns, longest first: one, then two, dropped)
+            # (a column of page addresses is template ink whatever its length: left out first; then the long text)
+            addr = [str(x.get("name")) for x in c.get("column") or [] if x.get("address")
+                    and str(x.get("name")) not in KEEP_COLUMNS]
             cols = [x for x in c.get("column") or [] if str(x.get("type") or "") in cat.TEXTUAL
-                    and str(x.get("name")) not in KEEP_COLUMNS and ((x.get("chars") or {}).get("max") or 0) > LONG_TEXT]
+                    and str(x.get("name")) not in KEEP_COLUMNS and not x.get("address")
+                    and ((x.get("chars") or {}).get("max") or 0) > LONG_TEXT]
             cols.sort(key=lambda x: -((x.get("chars") or {}).get("max") or 0))
-            names = [str(x.get("name")) for x in cols[:2]]
+            names = (addr + [str(x.get("name")) for x in cols])[:3]
             dom = [None] + ["-" + "+".join(names[:k]) for k in range(1, len(names) + 1)]
         elif opt == "form" and name == "xy":
             ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}

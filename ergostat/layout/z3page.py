@@ -292,7 +292,10 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
     comp = r["component"]
     ld = TK.load(c["takeaways"], r, w, hr, ch, band)   # (the takeaways it conveys, the elements they rest on)
     conveys = [t for t in ld["takeaways"] if _drawn_in(c, t, r.get("_nodes"))]
-    h = hr + (int(chrome) if conveys else 0)           # (its caption line, under it)
+    # (its caption line, under it, only when what it conveys is worth saying: a takeaway of importance imp_page or more;
+    # "2 items", "4 parts in 3 stages" are not statements, they are ink the data does not need)
+    top = max((t["imp"] for t in c["takeaways"] if t["id"] in conveys), default=0)
+    h = hr + (int(chrome) if top >= THRESHOLDS["imp_page"] else 0)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
     return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
             "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),

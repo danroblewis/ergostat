@@ -1,1 +1,0 @@
-import{j as a,ac as o,r as n}from"./index-6fL2FWYd.js";const c=n.createContext({}),i=(r,e)=>`${r}?${JSON.stringify(Object.entries(o(e)).sort(([s],[t])=>s<t?-1:1))}`;function f({answers:r,children:e}){const s={};for(const t of r)s[i(t.path,t.params||{})]=t.state,s[`${t.path}?*`]??=t.state;return a.jsx(c.Provider,{value:s,children:e})}export{f as S};

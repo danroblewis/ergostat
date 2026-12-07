@@ -445,7 +445,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
             <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
               span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
               tools={p ? handleOf(k, s) : null}
-              caption={backend && fromModel ? fromModel.placed[k]?.takeaways?.[0]?.[0] ?? null : null}
+              caption={backend && fromModel && (fromModel.placed[k]?.takeaways?.[0]?.[1] ?? 0) >= (fromModel.thresholds?.imp_page ?? 5)
+                ? fromModel.placed[k]?.takeaways?.[0]?.[0] ?? null : null}
               onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
