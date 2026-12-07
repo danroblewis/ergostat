@@ -428,11 +428,13 @@ class Model:
                 # or its headings are template ink; the rules cannot tell them apart, the reader can)
                 same = (a["h"], a["load"], a["numbers"], a["looks"]) == (b["h"], b["load"], b["numbers"], b["looks"])
                 return (a is not b and a["w"] == b["w"] and set(a["conveys"]) == set(b["conveys"])
-                        # (a reaches what b can grow to, when b can grow at all: a drawing with no height range
-                        # "grows" only to its own height, and that made the shorter of two drawings saying the same
-                        # never dominate the taller: the control drawing with ten lone collectors over it, 561 px,
-                        # kept beside the same drawing without them, 479 px, and chosen to fill the first screen)
-                        and (a["grow"] >= b["grow"] or b["grow"] <= b["h"])
+                        # (a reaches what b can grow to. Tried 2026-12-07 and reverted: letting the shorter of two
+                        # renderings without a height range dominate the taller (the control drawing without its ten
+                        # lone collectors over the one with them) left "no holes" too little height to cover the
+                        # first screen, the packer's rounds ran out and $system's page was spilled: 89.9 -> 60.8 of
+                        # importance on the first screen. The taller is kept; what fills holes with ink that says
+                        # nothing is a rule question, docs/solver/proposals/review-1.md, review-3.md)
+                        and a["grow"] >= b["grow"]
                         and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
                         and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
                         and (not same or ratio(a) > ratio(b)))
@@ -1193,6 +1195,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     # 4. the subproblem: the packer places what the master chose; a first-screen set it cannot place is a no-good,
     # and the master is asked again (with the preferences it kept)
     pos, rounds, tp = None, 0, time.perf_counter()
+    chosen = model                                   # (the master's choice under every preference, before any no-good)
     info: dict = {}
     best = None                                      # (the first screen with the least holes packed: kept to fall back on)
     tried: dict = {}                                 # (first screens packed over each holes' level)
@@ -1271,7 +1274,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             _, pos, model, info = best               # (the rounds or the budget spent: the least holes packed)
         if pos is not None and info.get("share", 0) > M.holes_at and "no holes" not in relaxed and M.on.get("no holes"):
             relaxed.append("no holes")               # (said: the page drawn has more holes than the level asked)
-        if pos is None and model is not None:       # (the master's last choice, its first screen as far as it fits)
+        if pos is None and chosen is not None:      # (the master's first choice, under every preference: its first
+            # screen as far as it fits, the least important below the fold. Not its last: forty no-goods later it had
+            # forbidden every good first screen, and $system's spilled page led with one part of its drawing)
+            model = chosen
             pos, _, info = pack(M, model, spill=True)
             if pos is not None and "fits" not in relaxed:
                 relaxed.append("fits")

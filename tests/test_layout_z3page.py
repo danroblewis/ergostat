@@ -130,16 +130,3 @@ def test_a_solved_page_says_its_holes_and_each_panel_its_height(solved):
         assert q["height"] == "fit" or q["height"] in ("box", "tall") or q["height"] == q["h"]
         assert q["grows_to"] >= q["h"] - q["grew"]
 
-
-def test_the_shorter_of_two_renderings_saying_the_same_dominates():
-    """Two renderings at one span conveying the same, neither with a height range (a drawing with and without its lone
-    collectors): the shorter is kept, the taller left out (it was kept, its "growth" its own height)."""
-    inst = page()
-    c = next(c for c in inst["candidates"] if c["group"] == "goals")
-    o = dict(c["options"][0])
-    tall = {**o, "rid": "x:tall", "h": o["h"] + 80, "grow": o["h"] + 80, "area": o["area"] + 10}
-    short = {**o, "rid": "x:short", "h": o["h"], "grow": o["h"]}
-    c["options"] = [tall, short]
-    M = Z.Model(inst, Z.settings_of(None))
-    kept = [x["rid"] for p in M.P if p["group"] == "goals" for x in p["options"]]
-    assert "x:short" in kept and "x:tall" not in kept
