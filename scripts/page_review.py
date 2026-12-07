@@ -9,7 +9,8 @@ say, ranked by importance, with where the model put it and where the browser DRE
 drew marks for the element the takeaway rests on (not "Loading…", not drawn-nothing, its row inside the panel's
 edge at the drawn height, its column not left out, its subject's name in the drawn text, not cut to "…"), on the first
 screen or below it. ``--json OUT.json`` keeps the comparison; ``--auth USER:PASS`` for a page behind a login;
-``--size 1440x900`` the window.
+``--size 1440x900`` the window; ``--layout bands`` the page model's band layout for this look
+(localStorage ergostat.solver.layout).
 """
 
 from __future__ import annotations
@@ -39,7 +40,8 @@ DRAWN = r"""([rows, titles]) => {
   const fold = innerHeight;
   const out = {}, panels = {};
   const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
-  for (const s of document.querySelectorAll("[data-testid=slice-grid] > section[data-key]")) {
+  // (direct children on masonry; in bands each in its band's side: lib/layout/modelSolve.ts, SliceView)
+  for (const s of document.querySelectorAll("[data-testid=slice-grid] section.slice-section[data-key]")) {
     const b = s.getBoundingClientRect();
     // (its area on the first screen only: a panel starting just above the fold spends little of it)
     const on = Math.max(0, Math.min(b.bottom, fold) - Math.max(b.top, 0));
@@ -96,7 +98,7 @@ def main(argv: list[str]) -> int:
     from playwright.sync_api import sync_playwright
     args = [a for a in argv[1:]]
     opt = {}
-    for flag in ("--ledger", "--json", "--auth", "--size"):
+    for flag in ("--ledger", "--json", "--auth", "--size", "--layout"):
         if flag in args:
             i = args.index(flag)
             opt[flag] = args[i + 1]
@@ -110,6 +112,9 @@ def main(argv: list[str]) -> int:
         ctx = br.new_context(viewport={"width": w, "height": h},
                              **({"http_credentials": dict(zip(("username", "password"), auth.split(":", 1)))} if auth else {}))
         ctx.add_init_script("try { localStorage.setItem('ergostat.solver.backend', 'model'); } catch (e) {}")
+        if opt.get("--layout"):                      # (masonry or bands: lib/layout/modelSolve.ts layoutSetting)
+            ctx.add_init_script("try { localStorage.setItem('ergostat.solver.layout', %s); } catch (e) {}"
+                                % json.dumps(opt["--layout"]))
         pg = ctx.new_page()
         pg.goto(base + path)
         pg.wait_for_function("() => window.__ergostatLayout && window.__ergostatLayout.model", timeout=600_000)

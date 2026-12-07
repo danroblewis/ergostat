@@ -38,6 +38,9 @@ from pathlib import Path
 COLS = 12
 import os
 SYMMETRY = os.environ.get("ERGOSTAT_BANDS_SYMMETRY", "1") == "1"   # (equal sides tallest first: a method switch)
+IMPLIED = os.environ.get("ERGOSTAT_BANDS_IMPLIED_LP", "0") == "1"   # (the fit's linear relaxation beside it: a method
+#   switch, off. Measured 2026-12-07: $system 166 -> 65 s and the goal page 112 -> 70 s, but the first screen's coverage
+#   aspirations ran out of work where they had not (unknown: not reached), 85.7 -> 59.0 and 71.3 -> 56.4 of importance)
 MOST = 20_000                     # arrangements of a first screen searched for the least holes (then the first found)
 
 
@@ -58,6 +61,8 @@ def _sides(w: int, types: list[dict]) -> list[tuple[str, int]]:
 
 def encode_fits(M) -> None:
     """The master's ``fits`` in bands: the first screen's panels fit on it in bands, exactly (the module's account)."""
+    if os.environ.get("ERGOSTAT_BANDS_EXACT", "1") != "1":      # (a measurement only: the masonry relaxations alone)
+        return
     M.band_sides = _encode(M, [(gid, k, o, tb) for gid, g in M.G.items() for k, (o, tb) in enumerate(g["tb"])],
                            M.F, "fits", "side")
 
@@ -105,7 +110,43 @@ def _encode(M, choices: list, cap: int, fam: str, tag: str) -> dict:
             if fam == "fits":
                 M.packing_bounds.append(c)
             M._add(fam, c)
+    if IMPLIED:
+        _implied(M, choices, cap, fam, types)
     return side
+
+
+def _implied(M, choices: list, cap: int, fam: str, types: list[dict]) -> None:
+    """The same fit's linear relaxation, with no side chosen (implied by the sums above, so no page is lost: they let
+    a check refute a set of panels at once, where the sums above must refute every choice of side). A band's height is
+    at least each of its sides' stacks: the full band its 12s, the 9|3 band its 9s or its 3s, the halves half their
+    6s; the 4s stand beside the 8s or in thirds, and the least the 8|4 band and the thirds take together, over every
+    split of the 4s, is the larger of the 8s and (2 x 8s + 4s) / 3. Each choice of those lower bounds, times 6 for
+    integers, at most ``cap`` and a gap."""
+    z3 = M.z3
+    ids = {t["id"] for t in types}
+    by: dict = {}
+    for _gid, _k, o, lit in choices:
+        by.setdefault(int(o["w"]), []).append((lit, o["h"] + M.gap))
+    # (each a list of alternative lower bounds, each a {span: weight x 6})
+    parts = [[{12: 6}]]
+    if "main-margin" in ids:
+        parts.append([{9: 6}, {3: 6}])
+    if "halves" in ids:
+        parts.append([{6: 3}])
+    if "main-side" in ids and "thirds" in ids:
+        parts.append([{8: 6}, {8: 4, 4: 2}])
+    elif "main-side" in ids:
+        parts.append([{8: 6}, {4: 6}])
+    elif "thirds" in ids:
+        parts.append([{4: 2}])
+    for pick in itertools.product(*parts):
+        wt: dict = {}
+        for d in pick:
+            for w, x in d.items():
+                wt[w] = wt.get(w, 0) + x
+        terms = [(lit, wt[w] * c) for w, xs in by.items() if w in wt for lit, c in xs]
+        if terms:
+            M._add(fam, z3.PbLe(terms, 6 * (cap + M.gap)))
 
 
 # ================================================================= the packer
