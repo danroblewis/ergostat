@@ -2,6 +2,8 @@
 answer, rated by kind, role and surprise, with content awareness (a list of ids rates low however many cells it has),
 and conveyed by a rendering only when the elements they rest on are drawn, in view and legible."""
 
+import pytest
+
 from ergostat.layout import generator as G
 from ergostat.layout import takeaways as T
 from ergostat.layout.characteristics import characteristics
@@ -97,13 +99,57 @@ def test_a_drawings_stuck_loop_is_off_and_shares_the_goals_key():
     assert off["rests_on"] == ["node:stock.x", "node:controller.g"]
 
 
-def test_an_empty_answer_has_no_takeaways_and_the_page_subject_adds_surprise():
+def test_an_empty_answer_has_no_takeaways_and_relevance_is_graph_distance_from_the_subject():
     assert tk({"shape": "table", "columns": [{"name": "a"}], "rows": []}, "x | as table") == []
+    graph = {"nodes": {"goal.fields-profiled": "goal", "stock.fields-waiting": "stock", "goal.keys-due": "goal",
+                       "flow.f": "flow"},
+             "edges": [["goal.fields-profiled", "stock.fields-waiting"], ["stock.fields-waiting", "flow.f"],
+                       ["flow.f", "goal.keys-due"]]}
     plain = tk(goals_answer(), GOALS_Q)
-    focus = tk(goals_answer(), GOALS_Q, subject=["goal.fields-profiled"])
-    p = next(t for t in plain if t["about"] == ["goal.fields-profiled"])
-    f = next(t for t in focus if t["about"] == ["goal.fields-profiled"])
-    assert f["importance"] == p["importance"] + T.SURPRISE["subject"]
+    focus = tk(goals_answer(), GOALS_Q, subject=["goal.fields-profiled"], graph=graph)
+
+    def imp(ts, part):
+        return next(t for t in ts if t["about"] == [part] and t["kind"] == "value")
+
+    assert imp(focus, "goal.fields-profiled")["distance"] == 0
+    assert imp(focus, "goal.fields-profiled")["importance"] == imp(plain, "goal.fields-profiled")["importance"] + 1
+    assert imp(focus, "goal.keys-due")["distance"] == 3
+    assert imp(focus, "goal.keys-due")["importance"] - imp(plain, "goal.keys-due")["importance"] == pytest.approx(0.125, abs=0.01)
+    assert imp(plain, "goal.keys-due")["distance"] is None
+
+
+def test_an_absence_is_low_value():
+    ok = tk({**goals_answer(), "rows": [r for r in goals_answer()["rows"] if r[1] == "met"]}, GOALS_Q)
+    fine = next(t for t in ok if t.get("level") == "fine")
+    assert fine["content"] == "absence" and fine["importance"] < 2
+    s = series_answer()
+    steady = next(t for t in tk(s, "$system | stocks | as series") if t["about"] == ["stock.idle"])
+    assert steady["content"] == "absence" and steady["importance"] < 2
+
+
+def test_a_flat_series_far_from_its_setpoint_says_the_gap():
+    times = [1000.0 + 30 * i for i in range(30)]
+    a = {"shape": "series", "times": times, "series": [
+        {"name": "backlog", "part": "stock.backlog", "values": [40.0] * 30},
+        {"name": "setpoint", "part": "goal.backlog-low", "role": "setpoint", "values": [10.0] * 30}]}
+    got = tk(a, "goal backlog-low | as series")
+    gap = got[0]
+    assert gap["level"] == "off" and gap["about"] == ["stock.backlog"] and "over" in gap["says"]
+    assert gap["importance"] > 5
+
+
+def test_redundancy_is_soft_each_panel_more_novel_than_shared():
+    goals = tk(goals_answer(), GOALS_Q, "goals")
+    loop = tk({"shape": "control", "nodes": [{"id": "stock.x"}],
+               "edges": [], "loops": {"changes-through": {"word": "stuck", "nodes": ["stock.x"]}}},
+              "$system | as control", "control")
+    data = T.redundancy({"goals": goals, "control": loop})
+    assert data["keys"]["state:goal.changes-through:off"] == ["goals", "control"]
+    g = T.novelty("goals", {"goals", "control"}, data)
+    c = T.novelty("control", {"goals", "control"}, data)
+    assert g["ok"] and g["shared"] == 12 and g["novel"] > 12     # (the goals table says more besides)
+    assert not c["ok"] and c["shared"] >= 12                   # (the drawing says little else of this goal)
+    assert T.novelty("control", {"control"}, data)["ok"]
 
 
 def test_a_count_of_failures_is_off_and_a_lists_count_is_about_the_list():

@@ -1,6 +1,6 @@
 # Takeaways: what a panel is meant to tell its reader
 
-Status: **a rule set for the owner's review** (2026-12-06), built as `ergostat/layout/takeaways.py`, tested by
+Status: **a rule set, reviewed by the owner** (2026-12-06: his answers are §8), built as `ergostat/layout/takeaways.py`, tested by
 `tests/test_layout_takeaways.py`. Like the solver's rules (invariant 14), it is meant to stay small and general: a
 change to a rule below is a proposal, and facts can be added freely.
 
@@ -10,6 +10,11 @@ before the page is drawn, for every candidate panel. The page model (docs/solver
 ways: which panels are worth showing (importance), what is on the first screen (coverage), and how much the first
 screen asks of the reader (load).
 
+**Importance is a takeaway's value to the reader, its relevance weight, not the page's density.** The owner asked for
+data density (data-ink: the ink that comes from the data against template ink, REPORT §7). Density stays a measure of
+its own, of a rendering at a size. Importance weighs what a panel says; density weighs how much of what it draws is
+data. Neither stands in for the other.
+
 ## 1. What a takeaway is
 
 A takeaway is a **proposition about the model that the answer's data makes true**, for example "the goal
@@ -18,7 +23,7 @@ generator's layer, outside the solver (MODEL.md §2). Each takeaway carries thes
 
 | Field | What it is |
 |---|---|
-| `kind` | One of the generator's answer kinds (`generator.KINDS`), so it lines up with `conv[k]`: `value`, `state`, `trend` (a change: rising, falling, a step, a peak), `comparison` (the largest, an outlier), `distribution` (the spread, the most common), `structure` (a loop, a chain, rework), `sequence` (the latest, what is new, a burst). |
+| `kind` | One of the generator's answer kinds (`generator.KINDS`), so it lines up with `conv[k]`: `value`, `state`, `trend` (a change: rising, falling, a step, a peak), `comparison` (the largest, an outlier), `distribution` (the spread, the most common), `structure` (a loop, a chain), `sequence` (the latest, what is new, a burst). |
 | `says` | A short statement built from the data, used only by "why this" explanations. The page never draws it: drawing it would be template ink. |
 | `truth` | Whether the data makes the proposition true. Only true propositions are emitted today. The field is kept so that a question answered "no" can be carried later. |
 | `rests_on` | The data the proposition rests on, as references that do not depend on how the panel is drawn: `row:3:state`, `series:1:line`, `series:1:latest`, `series:1:peak`, `node:<id>`, `event:0`, `bin:2`, `field:<name>`, `count`, `drawing`. |
@@ -74,6 +79,11 @@ For each series:
 - a **step** and a **peak**;
 - or "held steady".
 
+A series with nothing notable (steady, no step, no peak) says only that. Its value and "held steady" are absences,
+of low value (§3). The exception is a series far from what it is held to: when its latest value is outside its band
+or setpoint, **the gap is the takeaway** (an off value). The band or setpoint comes from the series' own `band` or
+`setpoint`, or a sibling series whose role is `lo`, `hi` or `setpoint`.
+
 With three or more series, the one that is largest now. "Large" is always measured against the series' own variation
 from step to step, its robust deviation (§3).
 
@@ -89,11 +99,12 @@ from step to step, its robust deviation (§3).
 
 - **The drawing's loops** (a goal's control loop: its `loops`, by goal name): a `structure` takeaway, a `state` takeaway when its word is stuck or correcting, and its value against its setpoint.
 - **Cycles in a stocks-and-flows or block drawing that names no loops:** taken as loops.
-- **Cycles in a process map or a graph of associations:** not loops. A process map's work going back is its own `structure` takeaway (rework).
+- **Cycles in a process map or a graph of associations:** not loops, and not a takeaway of their own (rework is
+  dropped: the owner, 2026-12-06).
 - **Always:**
   - its whole shape ("n parts in k stages");
   - a node's health when the node has one;
-  - where most of the work is now.
+  - with counts on its nodes, where the items are across its states, and the state holding the most.
 
 ### Distributions and documents
 
@@ -115,17 +126,23 @@ from step to step, its robust deviation (§3).
 | Surprise | Added | When |
 |---|---|---|
 | off | 6 | Something is off: a goal stuck, a run failed, an event refused. Raw records score between 3 and 6, by the share of them that are off. |
-| warning | 3 | Something is correcting, missed or stale (half that on a goal's value, a third on rework). |
+| warning | 3 | Something is correcting, missed or stale (half that on a goal's value). |
 | change | up to 3 | The change over the window divided by 3 × its noise. The noise is the robust deviation of its step-to-step differences. |
 | step | 2 | One step of at least half its range and at least 5 times its noise. |
 | peak | 1 | An interior maximum at least 3 deviations above the rest. |
 | outlier | 2 | One value 3.5 robust deviations (MAD) from its peers' median. |
 | new | 1 | Rows first seen in the window's last tenth. |
-| subject | 1 | It is about a part the page is about: the base query names it, or `context["subject"]` does. |
+| relevance | 1, ½, ¼, ⅛ | Its graph distance from the page's subject (0, 1, 2, 3 steps over the model graph's edges, either way; nothing past 3). The subject is what the base query names, or `context["subject"]`. Each takeaway carries its `distance` (None when unreached), so the page model can also use it as a threshold (MODEL.md R1). |
+
+**Absence.** A takeaway that says something is not the case ("none of 20 off", "all 10 goals met", "held steady")
+is an absence. Like an id list (§4), it takes half its kind's base and a raw record's role, so "all goals met" scores
+1.5, not 6.
 
 This gives the ordering the owner asked for:
 - a stuck goal scores 12 (state 2, goal 4, off 6);
 - a stock that is rising fast scores up to 7;
+- a goal's series far from its setpoint scores at least 5 (the gap);
+- a steady series, or "all goals met", scores 1.25 to 1.5;
 - a block's longest run scores about 2.5;
 - the count of a list of goals scores 2;
 - the count of a list of item ids scores 1.25.
@@ -171,6 +188,30 @@ visibility is needed here. No browser or node is called.
 `load(takeaways, rendering, w, h, chars)` gives the takeaways a rendering conveys and the distinct elements they rest
 on. The first-screen load (MODEL.md, REPORT §7) sums these over the first screen's panels.
 
+## 5a. Redundancy is soft
+
+The owner (2026-12-06): "a little redundancy is okay because it's how people know how to relate two panels... what we
+need to know is that each panel has more normal information than redundant information, that's the real rule."
+
+**The rule.** A takeaway of an included panel is *redundant* when another included panel conveys the same proposition
+(its `key`), and *novel* otherwise. For every included panel, the importance of its novel takeaways must exceed the
+importance of its redundant ones.
+
+**What the page model gets.** `redundancy({panel: takeaways})` returns the data for this rule:
+- `keys`: each key two or more candidates can convey, with those candidates;
+- `panels`: each panel's importance by key.
+
+For an included p, the constraint is
+`Σ_k imp[p][k]·¬(∨ on[q], q ≠ p in keys[k]) > Σ_k imp[p][k]·(∨ on[q], q ≠ p in keys[k])`, with "conveys" in place of
+"on" when the rendering and size are chosen. `novelty(panel, included, data, conveyed)` checks a solved page the same
+way.
+
+On a real page, the all-goals table keeps its stuck goal shared with the dynamics drawing and still has more novel
+than shared. A drawing whose only weight is that goal fails the rule beside the table, and passes alone.
+
+**Later refinement (not built):** grouping by parent query, so that panels asked from the same base (a list and its
+parts) count their shared keys as the relation the reader needs, not as repetition.
+
 ## 6. The interface (stable, for the page model)
 
 ```python
@@ -178,6 +219,8 @@ from ergostat.layout.takeaways import takeaways_for, conveys, elements_for, load
 ts = takeaways_for({"id": "goals", "query": text, "answer": answer, "chars": chars},   # chars optional
                    {"base": "$system", "graph": model_graph, "subject": ["goal.x"]})    # graph, subject optional
 conveys(ts[0], rendering, w=6, h=300, chars=chars)       # rendering: one of generator.renderings(chars)
+data = redundancy({"goals": ts, "control": ts2})          # keys shared, importance by key
+novelty("goals", {"goals", "control"}, data)            # {novel, shared, ok}
 ```
 
 ## 7. Measured on real answers (2026-12-06)
@@ -198,14 +241,14 @@ On a laptop, all the candidates of a page take about 0.1 s.
 |---|---|---|---|
 | all goals, as a table | 12 (two stuck) | 12 (fields-profiled stuck) | 12 (events-covered stuck) |
 | the dynamics drawing (its loops) | 12 (the same goals' loops) | 12 | 12 |
-| the runs table | 2.5 (all ran) | 7.75 (3 of 8 runs failed) | 2.5 |
+| the runs table | 2 | 7.75 (3 of 8 runs failed) | 2 |
 | blocks that ran | (none ran) | 6 (route-ticket: 3 failed) | (none ran) |
-| all readings, as series | 5 (a step) | 4 | 4 |
-| the event log | 2.5 | 2.5 | 2.0 |
-| items of a projection (ids, states, times) | 1.5–2.5 | 1.5–2.5 | 1.5–2.5 |
+| all readings, as series | 5 (a step) | 1.25 (all steady) | 1.25 (all steady) |
+| the event log | 2.5 | 2.5 | 2 |
+| items of a projection (ids, states, times) | 1.5–2 | 1.5–2 | 1.5–2 |
 
-The items tables always come last, at 1.5 to 2.5. They hold ids, one or a few state words, and first and last times.
-They rise to 2.5 only when their state column varies, as in "none of 20 items off".
+The items tables always come last, at 1.5 to 2. They hold ids, one or a few state words, and first and last times.
+(Measured again after the owner's answers, §8: "none of 20 items off" is now an absence.)
 
 **Where a stuck goal is conveyed.** chirp's top-level `$system | goals` is empty, because its goals are inside the
 modelling subsystem. Only two candidates carry its stuck goals:
@@ -217,20 +260,32 @@ modelling subsystem. Only two candidates carry its stuck goals:
 This is the residual the research report (REPORT §7) found: "nothing on this page carries chirp's stuck goal". It is
 now visible as a fact (only these two candidates do) rather than hidden by a rating.
 
-## 8. Open questions for the owner
+## 8. The owner's answers (2026-12-06)
 
-1. **The numbers.** The kind and role bases and the surprise terms in §3 are proposals. Is "a stuck goal above
-   everything, then change, then structure, then lists" the order you want? Should off on a raw record (a failed run)
-   weigh as much as off on a part?
-2. **Truth.** Only true propositions are emitted. Should a page's questions ("is anything off?") also carry the
-   answer "no" as a takeaway the page must convey, so that "nothing is off" is shown on purpose?
-3. **The subject.** "The part the page is about" is read from the base query's names. Should relevance (graph
-   distance from the subject, MODEL.md R1) scale importance instead of adding a constant?
-4. **Process maps.** Their cycles are taken as rework, not as loops. Is rework a warning (it adds 1 today) or plain
-   structure?
-5. **Redundancy.** Two panels with the same key convey the same thing. Should the page model require each key once
-   (a `PbLe` per key) or only prefer it?
-6. **Steady series.** A flow held at 0 for the whole window scores 4: a trend's base plus a flow's role, with no
-   surprise. Should a steady series' trend count for less than its value?
-7. **Comparison in diagrams.** The catalogue says a diagram conveys comparison at 0.2, so "most items are now in X"
-   on a process map is never conveyed. Is that right for counts written on the nodes?
+1. **The numbers** stay as heuristics; goals and loops above runs above items is right. He asked for data density,
+   not importance, so importance is presented here as a takeaway's value, its relevance weight, and density stays its
+   own measure (the note at the top of this document).
+2. **A "no" answer** ("nothing is off") is a low-value takeaway, or not a takeaway at all. It is now an absence, of low
+   value (§3).
+3. **Relevance to the page's subject is graph distance:** yes. Built as the relevance term and each takeaway's
+   `distance` (§3).
+4. **Rework** (cycles in a process map, as a warning): drop it, "not a thing for this". Dropped (§2).
+5. **Redundancy is soft:** "a little redundancy is okay because it's how people know how to relate two panels... what
+   we need to know is that each panel has more normal information than redundant information, that's the real rule."
+   Built as data for the page model (§5a).
+6. **Steady series:** "a flat goal line scored 4 from its role alone" meant nothing to him. A steady series with
+   nothing notable is now of low value, unless it is far from its setpoint, when the gap is the takeaway (§2).
+7. **Diagrams and "most items are in state X":** he sees no reason a diagram cannot convey it. The cause was the
+   catalogue's judged quality (a diagram's comparison at 0.2). It is now a fact of what a rendering draws:
+   - a drawing that writes counts on its nodes conveys comparison (0.8) and distribution (0.6) of its states;
+   - one without counts conveys comparison at 0.2 (flows' widths), as before.
+
+   The process map writes "now N · N×" on each node (web/ui diagram/layout.ts `pmNodeSub`). This rests on the
+   characteristics fact `counted` (characteristics.py) and the catalogue's `"needs": "counts on its nodes"`
+   (proposals/conveyance.md rule 7).
+
+## 9. Open
+
+- Grouping redundancy by parent query (§5a).
+- Relevance for records (items, runs) through the projection or block they belong to: today an item's row has no
+  distance.

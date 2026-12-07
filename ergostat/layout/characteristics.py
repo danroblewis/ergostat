@@ -392,7 +392,10 @@ def _drawing(a: dict, shape: str) -> dict:
         k = str(x.get("kind") or "")
         kinds[k] = kinds.get(k, 0) + 1
     loops = a.get("loops")
+    # (the nodes whose count the drawing writes on them: a process map's "now N · N×", web/ui diagram/layout.ts)
+    counted = sum(1 for x in nodes if _num(x.get("now")) is not None or _num(x.get("count")) is not None)
     out = {"nodes": len(nodes), "edges": len(edges), "layers": layers, "breadth": breadth, "node_kinds": kinds,
+           "counted": counted,
            "loops": len(loops) if isinstance(loops, (dict, list)) else 0,
            "text": {"labels": _text_stats([len(str(x.get("label") or "")) for x in nodes])},
            "empty": not nodes, "count": len(nodes), "states": _states_of_loops(a)}

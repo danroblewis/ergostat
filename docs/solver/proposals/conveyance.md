@@ -27,7 +27,7 @@ numbers keep.
 | C6 Graph | 0.3 | – | – | 0.6 | 1.0 * | – | 0.3 |
 | C7 Log | 0.5 | – | – | 0.4 | – | 1.0 | – |
 | C8 Document | 0.8 | – | – | 0.5 | 0.1 | – | – |
-| C9–C11 Diagrams | 0.4 | – | – | 0.7 | 1.0 | – | 0.2 |
+| C9–C11 Diagrams | 0.4 | – | 0.6 † | 0.7 | 1.0 | – | 0.8 † (else 0.2) |
 | C12 Decisions | 0.5 | – | – | 0.8 | – | 0.3 | – |
 | C13 XY | 0.4 * | 0.6 * | 0.7 | – | – | – | 0.6 |
 | C14 Frequency | 0.4 * | – | – | – | 0.8 | – | – |
@@ -36,6 +36,7 @@ numbers keep.
 | C17 Candlestick | 0.4 * | 0.8 | 0.6 | – | – | – | – |
 | C18 Transcript | 0.4 | – | – | – | – | 1.0 | – |
 
+`†`: a fact of what the rendering draws (rule 7): only with counts written on its nodes.
 `*`: conditional. Table trend only with a sparkline cell; stat trend only with `spark`; XY trend only as `phase` or
 `line`; distribution's comparison only as `box`; heatmap's structure only of a graph (its adjacency matrix); a
 value read off a plot by position (time chart, XY, frequency, distribution, candlestick) loses what M3's misread rule
@@ -62,6 +63,14 @@ a histogram comparison 0.2; a time chart split a pane a series comparison 0.6 (e
 5. **A table as a document** shows its first row: value divided by its rows.
 6. **Illegible is nothing.** Below a floor at a width (`legible = 0`), the solver's constraint 1 forbids the width; the
    quality is the rendering's where it is legible.
+
+7. **What it draws (a fact, not a judgement).** The owner (2026-12-06), on a process map and "most items are in state
+   X": he sees no reason a diagram cannot convey it; the 0.2 was the catalogue's judgement, not what the drawing shows.
+   So where a quality depends on something a rendering does or does not draw, it is read from the answer
+   (characteristics.py), not judged per component. A drawing whose nodes carry a count (`counted`: a process map
+   writes "now N · N×" on each node, web/ui diagram/layout.ts `pmNodeSub`) conveys comparison 0.8 and distribution 0.6
+   of its states; without counts, comparison 0.2 (flows' widths) and no distribution. In catalogue.json:
+   `"needs": "counts on its nodes"`, with `"otherwise"` the quality when they are absent (generator.py `conveys`).
 
 ## Sources (catalogue.json `sources`)
 

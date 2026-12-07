@@ -53,7 +53,8 @@ def present(c: dict) -> dict:
     return {
         "value": 1,
         "trend": int(timed and shape in ("series", "points", "table", "log")),
-        "distribution": int(values >= 2 and shape in ("distribution", "series", "points", "table", "pivot")),
+        "distribution": int(values >= 2 and shape in ("distribution", "series", "points", "table", "pivot")
+                            or int(c.get("counted") or 0) >= 2),
         "state": int(_state_held(c)),
         "structure": int(shape in ("graph", "dynamics", "control", "process", "response")),
         "sequence": int(timed and shape in ("log", "table", "series") or "spans" in (c.get("profiles") or [])),
@@ -120,6 +121,8 @@ def conveys(name: str, opts: dict, form: dict, c: dict) -> dict:
             q = 0.0
         elif needs == "a graph" and c.get("shape") != "graph":
             q = 0.0
+        elif needs == "counts on its nodes" and int(c.get("counted") or 0) < 2:
+            q = float(spec.get("otherwise", 0.0))     # (a fact of what it draws: no counts on its nodes, none read)
         if k == "comparison" and opts.get("split") == "series" and "split_convey" in comp:
             q = min(q, comp["split_convey"]["comparison"])
         if spec.get("position") and form.get("plot") and k not in over:   # (M3: a value read off a plot at its height;

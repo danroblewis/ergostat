@@ -50,8 +50,10 @@ KIND_BASE = {"state": 2.0, "value": 1.5, "trend": 1.5, "structure": 1.5, "compar
 ROLE_BASE = {"goal": 4.0, "loop": 4.0, "stock": 2.5, "flow": 2.5, "auxiliary": 2.0, "budget": 2.0, "parameter": 1.0,
              "sensor": 1.5, "controller": 1.5, "valve": 1.5, "block": 1.5, "projection": 1.5, "system": 1.5,
              "daemon": 1.0, "decision": 2.0, "item": 0.5, "run": 0.5, "event": 0.5, "record": 0.5, "": 1.0}
-SURPRISE = {"off": 6.0, "warning": 3.0, "change": 3.0, "step": 2.0, "peak": 1.0, "outlier": 2.0, "new": 1.0,
-            "subject": 1.0}
+SURPRISE = {"off": 6.0, "warning": 3.0, "change": 3.0, "step": 2.0, "peak": 1.0, "outlier": 2.0, "new": 1.0}
+# relevance to the page's subject is graph distance (the owner, 2026-12-06): a takeaway about the subject itself adds
+# RELEVANCE, one a step away half that, two steps a quarter, ... none past RELEVANCE_STEPS
+RELEVANCE, RELEVANCE_STEPS = 1.0, 3
 CONV_MIN = 0.5            # a rendering conveys a kind when the generator's conv[kind] is at least this
 MAX_ROWS_NAMED = 3        # off rows named one by one; the rest only in the count of them
 CHANGE_Z = 3.0            # a change is large when it is this many times the window's own step-to-step variation
@@ -105,6 +107,45 @@ def _subject(context: dict) -> set:
     return got
 
 
+def _edges(context: dict) -> list:
+    """The model graph's edges as (source, target): a ModelGraph's, or ``{"edges": [[a, b, ...] or {source,
+    target}]}``."""
+    g = (context or {}).get("graph")
+    es = getattr(g, "edges", None)
+    if es is None and isinstance(g, dict):
+        es = g.get("edges")
+    out = []
+    for e in es or []:
+        if isinstance(e, (list, tuple)) and len(e) >= 2:
+            out.append((str(e[0]), str(e[1])))
+        elif isinstance(e, dict):
+            out.append((str(e.get("source")), str(e.get("target"))))
+        elif hasattr(e, "source"):
+            out.append((str(e.source), str(e.target)))
+    return out
+
+
+def distances(context: dict) -> dict:
+    """Each model part's distance from the page's subject (``_subject``), over the model graph's edges either way:
+    0 for the subject's own parts, None (absent) for parts it does not reach within RELEVANCE_STEPS."""
+    subject = _subject(context)
+    near = {p: 0 for p in subject}
+    adj: dict = {}
+    for a, b in _edges(context):
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    frontier = list(subject)
+    for d in range(1, RELEVANCE_STEPS + 1):
+        nxt = []
+        for p in frontier:
+            for q in adj.get(p, ()):
+                if q not in near:
+                    near[q] = d
+                    nxt.append(q)
+        frontier = nxt
+    return near
+
+
 def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
     """A row's or series' part id and role: an id that is already a part's (``goal.x``), the role the query says
     with the name (``goal`` + ``x``), or a part of that name in the graph."""
@@ -138,7 +179,9 @@ def _role_of_query(query: str) -> str:
 
 def _imp(kind: str, role: str, surprise: dict, content: str = "") -> tuple[float, float, float, list]:
     base = KIND_BASE[kind] + ROLE_BASE.get(role, 1.0)
-    if content == "identifier":       # (a list of ids says what exists, nothing of its value, state or change)
+    if content in ("identifier", "absence"):
+        # (a list of ids says what exists, nothing of its value, state or change; an absence, "nothing is off", "it
+        # held steady", is worth little (the owner, 2026-12-06): both half their kind's base, a raw record's role)
         base = KIND_BASE[kind] * 0.5 + ROLE_BASE["record"]
     s = sum(surprise.values())
     why = [["kind " + kind, KIND_BASE[kind]], ["role " + (role or "unknown"), round(base - KIND_BASE[kind], 2)]]
@@ -147,19 +190,22 @@ def _imp(kind: str, role: str, surprise: dict, content: str = "") -> tuple[float
 
 
 class _Out:
-    def __init__(self, cid: str, subject: set):
+    def __init__(self, cid: str, subject: set, near: dict | None = None):
         self.cid, self.subject, self.items = cid, subject, []
+        self.near = near if near is not None else {p: 0 for p in subject}
 
     def add(self, kind: str, says: str, rests_on: list, about: list, role: str, key: str,
             surprise: dict | None = None, content: str = "", truth: bool = True, **more) -> dict:
         sur = {k: x for k, x in (surprise or {}).items() if x}
-        if self.subject and any(a in self.subject for a in about):
-            sur["subject"] = SURPRISE["subject"]
+        ds = [self.near[a] for a in about if a in self.near]
+        dist = min(ds) if ds else None
+        if dist is not None and dist <= RELEVANCE_STEPS:
+            sur["relevance"] = RELEVANCE / 2 ** dist
         imp, base, s, why = _imp(kind, role, sur, content)
         t = {"id": f"{self.cid}/{kind}/{len(self.items)}", "candidate": self.cid, "kind": kind, "says": says,
              "truth": truth, "rests_on": [str(r) for r in rests_on], "about": [str(a) for a in about],
              "role": role, "importance": imp, "base": base, "surprise": s, "why": why, "key": key,
-             "content": content or "data", **more}
+             "content": content or "data", "distance": dist, **more}
         self.items.append(t)
         return t
 
@@ -329,7 +375,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                     f"none of {len(rows)} {noun}s off")
             o.add("state", says, [f"row:{i}:{sc}" for i in range(len(rows))],
                   [p for p, _ in row_parts] if part_rows else [], row_role,
-                  f"state:{query}:{sc}:fine", level="fine", content=content)
+                  f"state:{query}:{sc}:fine", level="fine", content="absence")
 
     # a count whose column says an off word (failed, failing, stuck: characteristics.LEVEL), above 0: that many off
     for mc in [n for n in names if kinds[n] == "measure"]:
@@ -427,6 +473,29 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
 
 # ---- series
 
+def _bounds(s: dict, ss: list) -> tuple:
+    """What a series is held to, when the answer says: its own ``band`` ({lo, hi}) or ``setpoint``, else its
+    siblings drawn as bounds (role ``lo`` / ``hi``, or a series whose reading is the setpoint)."""
+    b = s.get("band") if isinstance(s.get("band"), dict) else {}
+    lo, hi = _num(b.get("lo")), _num(b.get("hi"))
+    sp = _num(s.get("setpoint"))
+    if sp is not None and lo is None and hi is None:
+        lo = hi = sp
+    if lo is None and hi is None:
+        for x in ss:
+            if x is s:
+                continue
+            last = next((v for v in reversed([_num(y) for y in x.get("values") or []]) if v is not None), None)
+            r = str(x.get("role") or x.get("reading") or "")
+            if r == "lo":
+                lo = last
+            elif r == "hi":
+                hi = last
+            elif r == "setpoint":
+                lo = hi = last
+    return lo, hi
+
+
 def _series(o: _Out, a: dict, query: str, parts: dict):
     ss = [s for s in a.get("series") or [] if isinstance(s, dict)]
     role = _role_of_query(query)
@@ -435,11 +504,24 @@ def _series(o: _Out, a: dict, query: str, parts: dict):
         xs = [x for x in (_num(y) for y in s.get("values") or []) if x is not None]
         name = s.get("name") or s.get("id") or f"series {k}"
         pid, prole = _part_of(s.get("part") or name, role, parts)
-        lasts.append(xs[-1] if xs else None)
-        if not xs:
+        bound = str(s.get("role") or s.get("reading") or "") in ("lo", "hi", "setpoint")
+        lasts.append(xs[-1] if xs and not bound else None)
+        if not xs or bound:
             continue
-        o.add("value", f"{name} is {_fmt(xs[-1])}", [f"series:{k}:latest"], [pid], prole, f"value:{pid}")
         ch = _change(xs)
+        notable = ch["dir"] != "steady" or ch["step"] is not None or ch["peak"] is not None
+        lo, hi = _bounds(s, ss)
+        gap = (xs[-1] - hi) if hi is not None and xs[-1] > hi else (xs[-1] - lo) if lo is not None and xs[-1] < lo \
+            else 0.0
+        if gap:
+            # (far from what it is held to: the gap is the takeaway, against the window's own spread)
+            spread = (max(xs) - min(xs)) or abs(hi if hi is not None else lo) or 1.0
+            o.add("value", f"{name} is {_fmt(xs[-1])}, {_fmt(abs(gap))} {'over' if gap > 0 else 'under'} what it "
+                  f"is held to", [f"series:{k}:latest", f"series:{k}:line"], [pid], prole, f"value:{pid}:gap",
+                  {"off": min(SURPRISE["off"] / 2, SURPRISE["off"] / 2 * abs(gap) / spread + 1)}, level="off")
+        # (a series with nothing notable, flat in its window and where it is held, says only that: an absence)
+        o.add("value", f"{name} is {_fmt(xs[-1])}", [f"series:{k}:latest"], [pid], prole, f"value:{pid}",
+              content="" if notable else "absence")
         if ch["dir"] != "steady":
             o.add("trend", f"{name} {ch['dir']}", [f"series:{k}:line"], [pid], prole, f"trend:{pid}",
                   {"change": min(SURPRISE["change"], ch["z"] / CHANGE_Z)}, direction=ch["dir"])
@@ -449,13 +531,14 @@ def _series(o: _Out, a: dict, query: str, parts: dict):
         if ch["peak"] is not None:
             o.add("trend", f"{name} peaked at {_fmt(xs[ch['peak']])}", [f"series:{k}:peak"], [pid], prole,
                   f"trend:{pid}:peak", {"peak": SURPRISE["peak"]})
-        if ch["dir"] == "steady" and ch["step"] is None and len(xs) >= 3:
-            o.add("trend", f"{name} held steady", [f"series:{k}:line"], [pid], prole, f"trend:{pid}")
+        if not notable and len(xs) >= 3:
+            o.add("trend", f"{name} held steady", [f"series:{k}:line"], [pid], prole, f"trend:{pid}",
+                  content="absence")
     if len([x for x in lasts if x is not None]) >= 3 and len({x for x in lasts if x is not None}) > 1:
         top = max(range(len(lasts)), key=lambda i: lasts[i] if lasts[i] is not None else -math.inf)
         out = _outlier(lasts)
         name = ss[top].get("name") or f"series {top}"
-        pid, prole = _part_of(name, role, parts)
+        pid, prole = _part_of(ss[top].get("part") or name, role, parts)
         o.add("comparison", f"{name} is the largest now", [f"series:{top}:latest"], [pid], prole,
               f"comparison:{query}:max", {"outlier": SURPRISE["outlier"] if out == top else 0})
 
@@ -584,17 +667,14 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
     # where the work is now (a process map's states) and where it goes back (rework)
     now = [(_num(x.get("now")), str(x.get("id"))) for x in nodes if _num(x.get("now"))]
     if len(now) >= 2:
+        tot = sum(x for x, _ in now)
+        o.add("distribution", f"{_fmt(tot)} items across {len(now)} states",
+              [f"node:{i}" for _, i in now], [pid_of[i][0] for _, i in now], "item", f"distribution:{query}:now")
         k, i = max(now)
         out = _outlier([x for x, _ in now])
         o.add("comparison", f"most items now in {label[i]} ({_fmt(k)})", [f"node:{i}"], [pid_of[i][0]], "item",
               f"comparison:{query}:now", {"outlier": SURPRISE["outlier"] if out is not None and now[out][1] == i else 0})
-    back = [e for e in edges if e.get("rework") and not e.get("self")]
-    if back:
-        e = max(back, key=lambda x: _num(x.get("returns")) or 0)
-        s, t = str(e.get("source")), str(e.get("target"))
-        o.add("structure", f"work goes back from {label.get(s, s)} to {label.get(t, t)}",
-              [f"node:{s}", f"node:{t}"], [], "projection", f"structure:{query}:rework:{s}>{t}",
-              {"warning": SURPRISE["warning"] / 3})
+    # (a process map's work going back, rework, is no takeaway of its own: the owner, 2026-12-06)
 
 
 def _distribution(o: _Out, a: dict, query: str):
@@ -651,7 +731,7 @@ def takeaways_for(candidate: dict, context: dict | None = None) -> list[dict]:
     q = candidate.get("query")
     query = (q.get("model") if isinstance(q, dict) else q) or str((a.get("meta") or {}).get("query") or "")
     parts = _parts(context)
-    o = _Out(cid, _subject(context))
+    o = _Out(cid, _subject(context), distances(context))
     t = c.get("time") or {}
     span = (_num(a.get("since")) or t.get("from"), _num(a.get("until")) or t.get("to"))
     shape = c["shape"]
@@ -850,3 +930,46 @@ def load(takeaways: list[dict], rendering: dict, w: int, h: float | None, chars:
             conv.append(t["id"])
             els |= set(elements_for(t, rendering, w, h, chars, band) or [])
     return {"takeaways": conv, "elements": len(els), "load": len(conv) + len(els)}
+
+
+# ---- redundancy: soft (the owner, 2026-12-06)
+# "a little redundancy is okay because it's how people know how to relate two panels... what we need to know is that
+# each panel has more normal information than redundant information, that's the real rule." A takeaway of a panel is
+# REDUNDANT on a page when another included panel conveys the same proposition (its ``key``), NOVEL otherwise; the
+# rule: for every included panel, the importance of its novel takeaways exceeds that of its redundant ones.
+
+def redundancy(by_panel: dict) -> dict:
+    """The data the page model needs for the rule, from each candidate's takeaways (``{panel: [takeaway]}``):
+    ``keys``: each proposition's key and the panels that can convey it (only keys two or more share);
+    ``panels``: each panel's importance by key (the most of its takeaways with that key). A solver writes, for each
+    included p: sum over k of imp[p][k] * [no other included panel in keys[k]] > sum of imp[p][k] * [some other is]."""
+    panels: dict = {}
+    holders: dict = {}
+    for p, ts in by_panel.items():
+        mine = panels.setdefault(p, {})
+        for t in ts:
+            mine[t["key"]] = max(mine.get(t["key"], 0.0), float(t["importance"]))
+            holders.setdefault(t["key"], [])
+            if p not in holders[t["key"]]:
+                holders[t["key"]].append(p)
+    return {"keys": {k: ps for k, ps in holders.items() if len(ps) > 1}, "panels": panels}
+
+
+def novelty(panel: str, included, data: dict, conveyed: dict | None = None) -> dict:
+    """The rule checked for one included ``panel`` given the ``included`` panels and ``redundancy``'s ``data``:
+    its novel and shared importance, and ``ok`` (novel > shared; a panel conveying nothing is not ok).
+    ``conveyed`` ({panel: set of keys}, optional): what each panel conveys as drawn (``conveys`` at its rendering and
+    size); without it, every key a panel has counts as conveyed."""
+    inc = set(included) - {panel}
+    mine = data["panels"].get(panel, {})
+    if conveyed is not None:
+        mine = {k: x for k, x in mine.items() if k in conveyed.get(panel, set())}
+    novel = shared = 0.0
+    for k, x in mine.items():
+        others = {q for q in data["keys"].get(k, []) if q in inc and
+                  (conveyed is None or k in conveyed.get(q, set()))}
+        if others:
+            shared += x
+        else:
+            novel += x
+    return {"novel": round(novel, 2), "shared": round(shared, 2), "ok": novel > shared}
