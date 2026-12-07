@@ -1098,12 +1098,13 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     if S.get("measure_after"):
         measured = _measure_after(M, base, lay, min(60.0, left()))
     if on_page is not None:                          # (the page, at once: its why-nots follow)
-        from .review import review
+        from .review import ledger, review
         early = {"ok": True, **lay, "conflicts": [], "aspiration": asp, "relaxed": relaxed, "top_takeaway": M.top_t,
                  "unconveyable": M.unconveyable, "thresholds": th, "hash": inst.get("hash"),
                  "profile": {**prof, "checks": list(checks), "total": round(time.perf_counter() - t0, 3)},
                  "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES}}
         early["review"] = review(inst, early, S, header)
+        early["ledger"] = ledger(inst, early)
         on_page(early)
     # 4. why not: each section left out, and each kept off the first screen, a minimal core of families
     conflicts = []
@@ -1148,10 +1149,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     prof["checks"] = checks
     prof["total"] = round(time.perf_counter() - t0, 3)
     unconv = M.unconveyable
-    from .review import review
+    from .review import ledger, review
     res = {"ok": True, **lay, "conflicts": conflicts}
     found = review(inst, res, S, header)
-    return {"ok": True, "review": found, **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
+    return {"ok": True, "review": found, "ledger": ledger(inst, res), **lay, "aspiration": asp, "preferences_given_up": given_up, "relaxed": relaxed, "page_conflict": page_conflict,
             "conflicts": conflicts, "unconveyable": unconv, "top_takeaway": M.top_t,
             "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES},
             "thresholds": th, "profile": prof, "measured": measured, 
@@ -1305,6 +1306,10 @@ def read(M: Model, m, pos: dict | None = None, grown: dict | None = None) -> dic
                               "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
                               "load": o["load"], "looks": o["looks"],
                               "conveys": [M.says_of.get(t, t) for t in o["conveys"]],
+                              # (the propositions it conveys, by key, each with the takeaway id it holds it by: the
+                              # ledger's, checked against what the page drew)
+                              "keys": {k: tid for k, x in M.TK.items() for pid, tid in x["holders"]
+                                       if pid == p["id"] and tid in o["conveys"]},
                               # (the model's parts what it conveys is about: what the page review reads as drawn)
                               "about": sorted({a for t in p["takeaways"] if t["id"] in o["conveys"]
                                                for a in t.get("about") or []}),

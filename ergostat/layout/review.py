@@ -18,6 +18,13 @@ The checks:
   at every span (a size fact that is wrong, or a rendering missing: a wrapped or a part-by-part form);
 - g (explain and eye-path anomalies) is the page's own (lib/layout/trace.ts); not checked here.
 
+The TAKEAWAY LEDGER (``ledger``; the owner, 2026-12-07: "Is there a way we can check if the intended content gets
+shown, or somehow determine the highest value content?"): every proposition the page's candidates hold, ranked by
+importance (its kind, base and surprise, distance from the subject), each with where the model put it (the first
+screen, below it, or not on the page) and the panel that holds it. ``drawn`` (from the browser: what each panel
+actually drew) is set beside it by ``compare``, which also gives the agreement of predicted and drawn and the first
+fail list; ``markdown`` writes it for the owner to correct (scripts/page_review.py --ledger).
+
 Pure, standard library."""
 
 from __future__ import annotations
@@ -108,3 +115,98 @@ def review(inst: dict, result: dict, settings: dict, header: dict | None = None)
             seen.add(key)
             uniq.append(f)
     return uniq
+
+
+# ---- the takeaway ledger
+
+def ledger(inst: dict, result: dict) -> list[dict]:
+    """Every proposition (takeaway key) of the page's candidates, the most important first, with the panel the model
+    shows it in and where (``first``, ``below`` or ``none``) and what it rests on there (the takeaway it holds it by)."""
+    placed = result.get("placed") or {}
+    by_key: dict = {}
+    for c in inst["candidates"]:
+        for t in c["takeaways"]:
+            k = t.get("key") or t["id"]
+            x = by_key.get(k)
+            if x is None or t["imp"] > x["imp"]:
+                by_key[k] = {"key": k, "kind": t["kind"], "says": t["says"], "truth": t.get("truth", True),
+                             "imp": t["imp"], "base": t.get("base"), "surprise": t.get("surprise"),
+                             "why": t.get("why"), "distance": t.get("distance"),
+                             "content": t.get("content") or "data", "about": t.get("about") or [],
+                             "rests_on": t.get("rests_on") or [], "where": "none", "panel": None}
+    for g, q in placed.items():
+        held = q.get("keys") or {}
+        for k, tid in held.items():
+            x = by_key.get(k)
+            if x is None:
+                continue
+            where = "first" if q.get("top") else "below"
+            if x["where"] == "none" or (where == "first" and x["where"] == "below"):
+                c = next((c for c in inst["candidates"] if c["id"] == q.get("candidate")), None)
+                t = next((t for t in (c or {}).get("takeaways") or [] if t["id"] == tid), None)
+                x.update(where=where, panel=g, rests_on=(t or {}).get("rests_on") or x["rests_on"])
+    return sorted(by_key.values(), key=lambda x: (-x["imp"], x["key"]))
+
+
+LOW_VALUE = 3.0          # a first-screen panel whose most important drawn takeaway is under this spends space on little
+
+
+def compare(rows: list[dict], drawn: dict, panels: dict | None = None, top_n: int = 10) -> dict:
+    """The ledger against what the page drew: ``drawn`` maps a ledger key to ``{"where": "first" | "below" | "none",
+    "why": str}`` (measured in the browser: the panel drew marks for the element the takeaway rests on). ``panels``:
+    each first-screen panel's drawn box (``{group: {"area": px2, "first": bool}}``). Returns the rows with ``drawn``
+    set, the agreement of predicted and drawn (over the rows the model placed or the page drew), the first fail list
+    (the ``top_n`` most important not drawn on the first screen) and the first screen's space spent on little value."""
+    out, agree, n = [], 0, 0
+    for r in rows:
+        d = drawn.get(r["key"]) or {"where": "none", "why": "not on the page"}
+        out.append({**r, "drawn": d["where"], "drawn_why": d.get("why", ""), "drawn_panel": d.get("panel")})
+        if r["where"] != "none" or d["where"] != "none":
+            n += 1
+            agree += r["where"] == d["where"]
+    fails = [r for r in out if r["drawn"] != "first" and r["content"] not in ("existence",)][:top_n]
+    low = []
+    for g, b in (panels or {}).items():
+        if not b.get("first"):
+            continue
+        shown = [r["imp"] for r in out if r["drawn"] == "first" and r.get("drawn_panel") == g]
+        if not shown or max(shown) < LOW_VALUE:
+            low.append({"panel": g, "area": b.get("area", 0), "best": max(shown, default=0.0)})
+    total = sum(b.get("area", 0) for b in (panels or {}).values() if b.get("first")) or 1
+    return {"rows": out, "agreement": round(agree / n, 3) if n else None, "compared": n, "fails": fails,
+            "low_value": sorted(low, key=lambda x: -x["area"]),
+            "low_value_share": round(sum(x["area"] for x in low) / total, 3),
+            "first_importance": round(sum(r["imp"] for r in out if r["drawn"] == "first"), 2)}
+
+
+def markdown(page: str, cmp: dict, top: int = 60) -> str:
+    """The ledger for the owner to correct: strike a line, reorder, or add "missing: I expected X"."""
+    rows = cmp["rows"]
+    lines = [f"# Takeaway ledger: {page}", "",
+             "Every proposition the page could say, the most important first. *model* is where the solver put it, "
+             "*drawn* where the browser actually drew it (first screen, below it, or not shown, and why). Correct it: "
+             "strike (`~~...~~`) what should not count, move lines to reorder, add `missing: I expected ...` lines. "
+             "Your corrections become tests that the page conveys them, and evidence for fixing importance facts.", "",
+             f"- agreement of predicted and drawn: {cmp['agreement']} over {cmp['compared']} propositions",
+             f"- importance drawn on the first screen: {cmp['first_importance']}",
+             f"- first-screen space on panels of little value (best takeaway under {LOW_VALUE:g}): "
+             f"{round(100 * cmp['low_value_share'])} %", "",
+             "## First fails: the most important not drawn on the first screen", ""]
+    for r in cmp["fails"]:
+        lines.append(f"- **{r['imp']:g}** {r['says']} ({r['kind']}; model: {r['where']}; drawn: {r['drawn']}"
+                     + (f", {r['drawn_why']}" if r.get("drawn_why") else "") + ")")
+    if cmp["low_value"]:
+        lines += ["", "## First-screen space spent on little", ""]
+        for x in cmp["low_value"]:
+            lines.append(f"- {x['panel']}: {x['area'] // 1000}k px², its best drawn takeaway {x['best']:g}")
+    lines += ["", f"## The ledger (top {min(top, len(rows))} of {len(rows)})", "",
+              "| # | importance (base + surprise) | kind | says | distance | model | drawn | panel |",
+              "|---|---|---|---|---|---|---|---|"]
+    for i, r in enumerate(rows[:top], 1):
+        says = str(r["says"]).replace("|", "\\|").replace("\n", " ")
+        imp = f"{r['imp']:g} ({r.get('base') or 0:g} + {r.get('surprise') or 0:g})"
+        drawn = r["drawn"] + (f": {r['drawn_why']}" if r.get("drawn_why") and r["drawn"] != "first" else "")
+        lines.append(f"| {i} | {imp} | {r['kind']} | {says} | {r['distance'] if r['distance'] is not None else '–'} | "
+                     f"{r['where']} | {drawn} | {r.get('drawn_panel') or r.get('panel') or '–'} |")
+    lines += ["", "## Missing (add yours)", "", "- missing: ", ""]
+    return "\n".join(lines)
