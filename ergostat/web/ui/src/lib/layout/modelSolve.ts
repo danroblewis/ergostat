@@ -84,7 +84,8 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
     const p = r.placed[k];
     placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: "whole", height: p.h, y: p.y,
       form: { id: p.form, heightClass: p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
-      contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component, options: optionsOf(p.rid) };
+      contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component,
+      options: p.options ? Object.fromEntries(Object.entries(p.options).map(([o, v]) => [o, v ?? undefined])) : optionsOf(p.rid) };
   });
   // (what the model left out is left out: its why-not in the explain view, a count on the page; none folded)
   const folded: string[] = [];

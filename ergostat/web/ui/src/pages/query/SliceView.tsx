@@ -334,7 +334,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
         const had = (x.draw?.columns as { name: string }[] | undefined) || (a?.columns || []).map((c) => ({ name: typeof c === "string" ? c : c.name }));
         opts.columns = had.filter((c) => !out.has(c.name)) as never;
       }
-      x = mp.component === def.panel ? { ...x, ...(Object.keys(opts).length ? { draw: { ...(x.draw || {}), ...opts } } : {}) }
+      // (an option the rendering sets to none is none: the panel's own draw of it would draw another rendering than the
+      // one the model sized, a time chart split by unit where the model sized it whole)
+      const cleared = Object.entries(mp.options || {}).filter(([, v]) => v === undefined).map(([o]) => o);
+      const own = Object.fromEntries(Object.entries((x.draw || {}) as Record<string, unknown>).filter(([o]) => !cleared.includes(o)));
+      x = mp.component === def.panel ? { ...x, draw: { ...own, ...opts } } as PanelDef
         : { ...x, panel: mp.component, draw: Object.keys(opts).length ? opts : undefined } as PanelDef;
     }
     const hc = p?.form.heightClass;

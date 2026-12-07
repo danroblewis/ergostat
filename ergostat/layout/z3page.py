@@ -849,7 +849,10 @@ def read(M: Model, m) -> dict:
             continue
         o = next(o for o, b in zip(p["options"], v["at"]) if z3.is_true(ev(b)))
         x, y = ev(v["x"]).as_long(), ev(v["y"]).as_long()
+        comp_opts = (cat.components().get(p["component"]) or {}).get("options") or {}
+        full = {**{k: None for k in comp_opts if k != "height"}, **{k: x for k, x in o["options"].items() if k != "height"}}
         placed[p["group"]] = {"candidate": p["id"], "component": p["component"], "rid": o["rid"], "form": o["form"],
+                              "options": full,      # (every option of its component: none where it is at its default)
                               "height": o["options"].get("height", "fit"), "x": x, "y": y, "w": o["w"], "h": o["h"],
                               "span": o["w"], "top": y + o["h"] <= M.F, "visible": y < M.F,
                               "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
