@@ -134,7 +134,9 @@ def ledger(inst: dict, result: dict) -> list[dict]:
                              "why": t.get("why"), "distance": t.get("distance"),
                              "content": t.get("content") or "data", "about": t.get("about") or [],
                              "rests_on": t.get("rests_on") or [], "where": "none", "panel": None,
-                             "from": c.get("title") or c["id"]}
+                             "from": c.get("title") or c["id"],
+                             # (ergostat's own bookkeeping on the system's page: listed, never a fail of the page)
+                             "internal": bool(c.get("internal")) or t.get("content") == "upkeep"}
     for g, q in placed.items():
         held = q.get("keys") or {}
         for k, tid in held.items():
@@ -166,7 +168,8 @@ def compare(rows: list[dict], drawn: dict, panels: dict | None = None, top_n: in
         if r["where"] != "none" or d["where"] != "none":
             n += 1
             agree += r["where"] == d["where"]
-    fails = [r for r in out if r["drawn"] != "first" and r["content"] not in ("existence",)][:top_n]
+    fails = [r for r in out if r["drawn"] != "first" and r["content"] not in ("existence",)
+             and not r.get("internal")][:top_n]
     low = []
     for g, b in (panels or {}).items():
         if not b.get("first"):

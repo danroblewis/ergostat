@@ -409,8 +409,12 @@ def _drawing(a: dict, shape: str) -> dict:
     loops = a.get("loops")
     # (the nodes whose count the drawing writes on them: a process map's "now N · N×", web/ui diagram/layout.ts)
     counted = sum(1 for x in nodes if _num(x.get("now")) is not None or _num(x.get("count")) is not None)
+    # (the nodes whose value the drawing writes on them: a reference's setpoint (its fn's value, "unsolved-held <= 40"),
+    # an output's and a stock's reading, which the page draws beside the symbol: a goal's value against its setpoint)
+    valued = sum(1 for x in nodes if (x.get("fn") or {}).get("value") not in (None, "")
+                 or str(x.get("kind") or "") in ("output", "stock") or _num(x.get("value")) is not None)
     out = {"nodes": len(nodes), "edges": len(edges), "layers": layers, "breadth": breadth, "node_kinds": kinds,
-           "counted": counted,
+           "counted": counted, "valued": valued,
            "loops": len(loops) if isinstance(loops, (dict, list)) else 0,
            "text": {"labels": _text_stats([len(str(x.get("label") or "")) for x in nodes])},
            "empty": not nodes, "count": len(nodes), "states": _states_of_loops(a)}

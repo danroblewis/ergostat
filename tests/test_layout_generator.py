@@ -160,3 +160,16 @@ def test_which_columns_a_table_shows_is_a_choice():
                                  ["state", "last", "system", "kind", "first", "n"]]   # (its naming column alone, last)
     doms = {r["options"].get("columns") for r in g.renderings(c) if r["component"] == "table"}
     assert {None, "-state", "-state+last", "-state+last+system"} <= doms
+
+
+def test_a_drawing_that_writes_values_conveys_them():
+    """A control drawing writes a reference's setpoint and an output's reading beside its symbols: it conveys a
+    goal's value against its setpoint; one that writes none reads values poorly."""
+    from ergostat.layout.characteristics import characteristics
+    nodes = [{"id": "ref:g", "kind": "input", "fn": {"sym": "r", "value": "g <= 40"}}, {"id": "out:g", "kind": "output"},
+             {"id": "sys:t", "kind": "block"}]
+    a = {"shape": "control", "nodes": nodes, "edges": [{"source": "ref:g", "target": "sys:t"},
+                                                       {"source": "sys:t", "target": "out:g"}]}
+    bare = {**a, "nodes": [{"id": n["id"], "kind": "block"} for n in nodes]}
+    q = lambda ans: max(r["conv"]["value"] for r in g.renderings(characteristics(ans)) if r["component"] == "diagram")  # noqa
+    assert q(a) >= 0.5 > q(bare)

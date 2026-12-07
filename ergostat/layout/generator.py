@@ -203,6 +203,8 @@ def conveys(name: str, opts: dict, form: dict, c: dict) -> dict:
             q = 0.0
         elif needs == "a graph" and c.get("shape") != "graph":
             q = 0.0
+        elif needs == "values on its nodes" and int(c.get("valued") or 0) < 1:
+            q = float(spec.get("otherwise", 0.0))     # (a fact of what it draws: no value written on any node)
         elif needs == "counts on its nodes" and int(c.get("counted") or 0) < 2:
             q = float(spec.get("otherwise", 0.0))     # (a fact of what it draws: no counts on its nodes, none read)
         if k == "comparison" and opts.get("split") == "series" and "split_convey" in comp:

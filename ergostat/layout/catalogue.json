@@ -207,7 +207,7 @@
       "conveys": {
         "structure": {"q": 1.0, "read": "its sub-model drawn as a textbook would", "sources": ["bible", "ghoniem"]},
         "state": {"q": 0.7, "read": "a loop's word, off in red", "sources": ["treisman"]},
-        "value": {"q": 0.4, "read": "readings on its parts", "sources": ["bible"]},
+        "value": {"q": 0.8, "needs": "values on its nodes", "otherwise": 0.4, "read": "the values it writes on its parts: a reference's setpoint, an output's and a stock's reading (else readings on its parts)", "sources": ["bible"]},
         "comparison": {"q": 0.8, "needs": "counts on its nodes", "otherwise": 0.2, "read": "the counts it writes on its nodes (a process map's 'now N \u00b7 N\u00d7', lib diagram/layout.ts pmNodeSub), else flows' widths", "sources": ["bible", "cleveland-mcgill"]},
         "distribution": {"q": 0.6, "needs": "counts on its nodes", "read": "where its items are across its states, by the counts on its nodes", "sources": ["bible", "few-tables"]}
       },
