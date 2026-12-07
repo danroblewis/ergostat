@@ -137,7 +137,10 @@ def finish(st, s: Step, got: list[tuple[tuple, list]], src: R.Rows | None, gr=No
         out.sort(key=lambda r: r["time"])
     return R.Rows("aggregate", cols, out, doc={"groups": [g["column"] for g in groups],
                                                 "measures": [m["name"] for m in measures],
-                                                "time": bool(timed), **({"step": gr.step} if timed and gr else {})})
+                                                "time": bool(timed), **({"step": gr.step} if timed and gr else {}),
+                                                # (what it counted: the rows it took, by their kind, for a line's name)
+                                                **({"of": src.kind} if src is not None and getattr(src, "kind", None)
+                                                   else {})})
 
 
 def over_rows(st, s: Step) -> R.Rows:
@@ -569,7 +572,9 @@ def rows_series(st, at) -> dict | None:
         for r in rows.rows:
             label = ", ".join(str(r[g]) for g in groups)
             for m in measures:
-                name = (f"{label} {m}" if len(measures) > 1 else label) if label else m
+                # (a count with no group to name it is named by what it counts: "runs", "events", not "count")
+                bare = doc.get("of") if m == "count" and len(measures) == 1 and doc.get("of") not in (None, "aggregate") else m
+                name = (f"{label} {m}" if len(measures) > 1 else label) if label else bare
                 line = lines.setdefault(name, {"name": name, "values": {}, "unit": units.get(m, ""), "measure": m})
                 line["values"][r["time"]] = r[m]
         kind = "count" if all(m in ("count", "rate") or m.startswith("sum ") for m in measures) else "level"

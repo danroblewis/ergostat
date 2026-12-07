@@ -371,11 +371,16 @@ class Model:
             # with no more large numbers, its answer no lower and no more looks to find than another's can do nothing
             # another cannot do better under every rule (capacities, load, eyes; packing is monotone in height): left
             # out, the same page)
+            ratio = lambda o: o["data_ink"] / max(1, o["data_ink"] + o["template_ink"])     # noqa: E731
+
             def worse(b, a):
+                # (equal under every rule, the one with less of its ink from its data is the worse: its address column
+                # or its headings are template ink; the rules cannot tell them apart, the reader can)
+                same = (a["h"], a["load"], a["numbers"], a["looks"]) == (b["h"], b["load"], b["numbers"], b["looks"])
                 return (a is not b and a["w"] == b["w"] and set(a["conveys"]) == set(b["conveys"])
                         and a["h"] <= b["h"] and a["load"] <= b["load"] and a["numbers"] <= b["numbers"]
                         and (a["answer_top"] or 0) <= (b["answer_top"] or 0) and a["looks"] <= b["looks"]
-                        and (a["h"], a["load"], a["numbers"], a["looks"]) != (b["h"], b["load"], b["numbers"], b["looks"]))
+                        and (not same or ratio(a) > ratio(b)))
             keep = [b for b in keep if not any(worse(b, a) for a in keep)]
             if keep:
                 self.P.append({**c, "options": keep})
@@ -867,7 +872,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         if q and q.get("candidate") == p["id"]:
             soft.append((2, "stability", v["included"]))
             soft.append((1, "stability", v["w"] == int(q.get("w", 0))))
-        soft.append((1, "first screen", z3.Implies(v["included"], v["top"])))
+        # (on the first screen, weighed by what it conveys: the most important takeaway it holds; a panel of
+        # importance 1 is given up first when they cannot all be there)
+        top_imp = max((t["imp"] for t in p["takeaways"] if t["id"] in M.tids), default=1)
+        soft.append((max(1, int(round(top_imp))), "first screen", z3.Implies(v["included"], v["top"])))
     lits = []
     for k, (wgt, why, c) in enumerate(sorted(soft, key=lambda x: -x[0])):
         b = z3.Bool(f"prefer:{why}:{k}")
