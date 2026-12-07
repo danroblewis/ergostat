@@ -321,6 +321,8 @@ Before any expand step, `where` tests parts. After one, it tests rows (see below
 | `daemon` | a block that has a daemon | `where kind = block and daemon` |
 | `inferred` | a stock, flow, auxiliary or parameter inferred from data, not declared | `where kind = flow and inferred` |
 | `state = S` | a goal's state: `met`, `correcting`, `stuck`, `unmeasured` | `where state = stuck` |
+| `unwired` | it is wired to nothing in the model: no edge of any kind (flow, information, signal, fills, counts) joins it to another part, and, for a block, nothing it reads or commands (a block that reads or commands itself is wired); never a system, a daemon, a budget, or a collector or sampler block, which are never drawn wired | `where unwired` |
+| `wired` | it is wired to another part (as `unwired` says; neither holds of a part never drawn wired) | `where kind = block and wired` |
 | a reading | any reading the part carries (below) | `where failing` |
 
 The operators:
@@ -844,6 +846,17 @@ all | where kind = goal and state != met | show state, how far, stuck at, root, 
 ```
 
 Table.
+
+**Which parts are wired to nothing in the model?**
+
+```query
+all | drop internal | where unwired | show name, kind, rung, state, last run | as table
+```
+
+Table, one row a part, its id a link to its page (a block's has its log and its chat). A part wired to nothing is
+evidence about the model, what it does not explain (a program whose effects no stock, flow or loop captures): a
+drawing of one alone says only that it is there unwired, so this list says it of them all at once (NOTES.md, *A lonely
+block is not structure*). `blocks unwired` keeps the blocks alone; `blocks wired`, the others.
 
 **What does one goal read, and how far off is it?**
 
@@ -1502,7 +1515,8 @@ is the language, unchanged. `ergostat check` says when they have arrived: it sta
   `controllers`, `auxiliaries`, `parameters`, `projections`, `systems`, `budgets`, `daemons`; several joined by a
   comma (`stocks, flows`). Words after the noun test it, all of which must hold: a goal's state (`goals stuck`;
   `goals stuck, correcting` for either), a block's rung (`blocks ai failing`), `internal`, `inferred`, any yes-or-no
-  reading (`failing`, `daemon`, `alarm`, `quiet`, `ran`, `drawn`), `not` before a word, and `in S` for "inside system S".
+  reading (`failing`, `daemon`, `alarm`, `quiet`, `ran`, `drawn`), `unwired` and `wired` (`blocks unwired`: wired to
+  nothing in the model), `not` before a word, and `in S` for "inside system S".
 - **A singular and a name select a submodel and make it the focus.** `goal X` is X's control loop; `projection P` is
   P and what counts or takes its items; `block B` (new) is B and the roles it fills; `system S` (new) is everything in
   S at any depth (today's `where in S`). Readings and one-row answers after a singular are its focus's:

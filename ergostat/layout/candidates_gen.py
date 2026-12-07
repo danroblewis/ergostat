@@ -17,6 +17,8 @@ own definitions:
 - the **readings** shown of a selection of one kind of part: every reading the language has for that kind
   (rows.READINGS, in its order; its numbers also ``as series``), asked once; those no part has a value of are left
   out. Likewise every column the language reads of items (rows.ITEM_COLUMNS, ITEM_MORE: the named-only ones too).
+- the **lists** of the parts a yes-or-no word selects (complete.LISTED: ``unwired``, the parts wired to nothing),
+  one row each, its columns those the parts' kinds hold.
 - the **counts** of rows: ``count by time`` where the rows have a time column, and ``count by C`` and ``count by
   time, C`` for each column the answer measured as a dimension (2 or more values, fewer than its rows).
 
@@ -51,6 +53,7 @@ HUMAN_CHOICES = (
     "a dimension: a column the engine marks role=dim, with 2 or more values and fewer than the rows (measured)",
     "readings: shown only for a selection of one kind of part, all of its kind's readings asked, the empty left out",
     "the subject: the parts the base names; none named, every part the graph joins to another (0), a part on no edge 1",
+    "a list of the parts a word selects (complete.LISTED): about the whole slice (0) when no subject is named",
     "none_is_answer: no rule yet; the caller passes a predicate (default: every empty answer is dropped)",
 )
 
@@ -284,6 +287,31 @@ def _texts(model, sel: dict, values: dict, g) -> list[dict]:
     return out
 
 
+def _listed(model, sels: list[dict], values: dict, dist: dict, far: int) -> list[dict]:
+    """The parts a yes-or-no word of the language selects, listed one row each (complete.LISTED: the word and its
+    columns, those the parts' kinds hold): ``BASE | where WORD | show ... | as table``, a selection of its own. With
+    no subject named, a list is about the whole slice (distance 0), though each part in it may be on no edge."""
+    C, _ = _lang()
+    from ..modelquery import rows as R
+    if not sels:
+        return []
+    g = _graph(model)
+    root = sels[0]["text"]
+    out = []
+    for word, cols in C.LISTED.items():
+        text = _then(root, f"where {word}")
+        parts = C.slice_parts(model, text, values)
+        if not parts:
+            continue
+        kinds = {g.nodes[p].kind for p in parts if p in g.nodes}
+        held = [c for c in cols if c in ("id", "kind", "name", "system") or any(c in R.READINGS.get(k, {}) for k in kinds)]
+        sel = {"text": text, "says": word, "parts": set(parts), "steps": 1, "focus": None}
+        out.append({"query": _then(text, f"show {', '.join(held)} | as table"), "rows": None, "steps": 1, "pre": text,
+                    "says": word, "distance": min((dist.get(p, far) for p in parts), default=0), "parts": len(parts),
+                    "sel": sel})
+    return out
+
+
 # ---- the generator
 
 def generate(model, base: str, values: dict | None = None, probe=None, most: int = MOST,
@@ -312,6 +340,7 @@ def generate(model, base: str, values: dict | None = None, probe=None, most: int
         for t in _texts(model, s, values, g):
             pending.append({**t, "says": _title(s, t["query"], root=s is sels[0]), "distance": d,
                             "parts": len(s["parts"]), "sel": s})
+    pending += _listed(model, sels, values, dist if subject else {}, 0)
     import heapq
     rank = lambda c: (c["distance"], c["steps"], -c["parts"], c["query"])  # noqa: E731
     heap = [(rank(c), i, c) for i, c in enumerate(pending)]

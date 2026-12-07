@@ -1146,6 +1146,33 @@
    "rewrite_today": "same"
   },
   {
+   "query": "all | drop internal | where unwired | show name, kind, rung, state, last run | as table",
+   "kind": "runs",
+   "today": {
+    "shape": "table",
+    "parts": 0,
+    "of": "parts",
+    "rows": 0,
+    "total": 0,
+    "columns": [
+     "id",
+     "name",
+     "kind",
+     "rung",
+     "state",
+     "last run"
+    ],
+    "ids": []
+   },
+   "unstable": [],
+   "rewrite": "all | drop internal | where unwired | show name, kind, rung, state, last run | as table",
+   "rules": [],
+   "verdict": "keeps",
+   "expect": "same",
+   "why": "the steps keep their meaning",
+   "rewrite_today": "same"
+  },
+  {
    "query": "$system | goal tasks-running-held | show keeps, measured from, measured by, value, how far | as document",
    "kind": "runs",
    "today": {
@@ -5587,7 +5614,7 @@
    "query": "chirp | where color = red | as table",
    "kind": "fails",
    "today": {
-    "error": "color is not a property of a part (kind, name, in, scope, internal, rung, daemon, inferred, state, system, id)"
+    "error": "color is not a property of a part (kind, name, in, scope, internal, rung, daemon, inferred, state, system, id, wired, unwired)"
    },
    "unstable": [],
    "rewrite": "chirp | where color = red | as table",

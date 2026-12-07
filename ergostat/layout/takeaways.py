@@ -150,6 +150,8 @@ def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
     """A row's or series' part id and role: an id that is already a part's (``goal.x``), the role the query says
     with the name (``goal`` + ``x``), or a part of that name in the graph."""
     s = str(name if name is not None else "")
+    if s.startswith("blk:"):                    # (a block as the control view draws it: blockdiagram's own id for it)
+        s = f"block.{s[4:]}"
     head = s.split(".", 1)[0]
     if "." in s and (head in PART_KINDS or s in parts):
         return s, parts.get(s, head)
@@ -320,6 +322,36 @@ def _key_column(cols: list, kinds: dict) -> str | None:
                                                                               names[0] if names else None))
 
 
+@lru_cache(maxsize=512)
+def _selects_unwired(query: str) -> bool:
+    """Whether a query keeps only parts wired to nothing (``where unwired``, ``blocks unwired``), its rows still parts:
+    no converting step after the word."""
+    try:
+        from ..modelquery.parse import EXPAND, parse
+        steps = parse(query).steps
+    except Exception:                                # (a query the language cannot read: says nothing of the sort)
+        return False
+    held = False
+    for st in steps:
+        if st.name in EXPAND or st.name == "aggregate":
+            held = False
+        quals = [*(st.args.get("quals") or ()), *((st.args.get("nouns") or {}).get("quals") or ())]
+        if any(q.values == ("unwired",) and not q.neg for q in quals):
+            held = True
+        if st.name == "where" and _holds_unwired(st.args.get("where")):
+            held = True
+    return held
+
+
+def _holds_unwired(c) -> bool:
+    """A where condition every row it keeps is unwired by: the test itself, or one side of an ``and`` that is."""
+    if c is None:
+        return False
+    if c.op == "and":
+        return any(_holds_unwired(x) for x in c.args)
+    return c.op == "test" and c.prop == "unwired"
+
+
 def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     cols = [c if isinstance(c, dict) else {"name": str(c)} for c in a.get("columns") or []]
     rows = [r for r in a.get("rows") or [] if isinstance(r, (list, tuple))]
@@ -354,6 +386,14 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     o.add("value", f"{total} {noun}s" + (f" ({len(rows)} shown)" if total > len(rows) else ""), ["count"],
           [], "record", f"value:{query}:count", content=content, total=total, shown=len(rows))
     # (a count is about the list, not any one part in it: it takes the list's role, a raw record's)
+
+    # (rows the query selected as wired to nothing (the language's word unwired, select.wired): each row's part says
+    # what a drawing of it alone says, the same proposition, so a list of them holds what those drawings hold)
+    if _selects_unwired(query):
+        for i, (pid, prole) in enumerate(row_parts):
+            if (prole or "") in PART_KINDS:
+                o.add("state", f"{rows[i][ki]} is wired to nothing in the model", [f"row:{i}:{key}"], [pid], prole,
+                      f"state:{pid}:unwired", {"warning": SURPRISE["warning"] / 2}, level="warning", unexplained=True)
 
     # state: off and warning rows (a part named; raw records counted), else all fine
     for sc in [n for n in names if kinds[n] == "state"]:

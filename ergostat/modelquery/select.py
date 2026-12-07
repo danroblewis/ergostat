@@ -26,7 +26,8 @@ from dataclasses import dataclass, field
 from .graph import EDGE_KINDS, ModelGraph
 from .parse import ORDERED, Cond, QueryError, Val
 
-PROPS = ("kind", "name", "in", "scope", "internal", "rung", "daemon", "inferred", "state", "system", "id")
+PROPS = ("kind", "name", "in", "scope", "internal", "rung", "daemon", "inferred", "state", "system", "id", "wired",
+         "unwired")
 INFERRED_ON = ("stock", "flow", "auxiliary", "parameter")
 GOAL_STATES = ("met", "correcting", "stuck", "unmeasured")
 ENDS = ("block", "goal", "projection", "budget")     # around: kept with the part beside them, never walked through
@@ -363,6 +364,9 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
             raise QueryError(f"inferred is not held for a {n.kind} yet (only stocks, flows, auxiliaries, parameters "
                              "and information edges say whether they were declared or inferred)", at)
         return bool(n.props.get("inferred"))
+    if prop in ("wired", "unwired"):
+        got = wired(g, spec, nid)
+        return None if got is None else got if prop == "wired" else not got
     if prop == "state":
         if n.kind == "system" and snap_loops is not None:     # (the worst of the goals inside it: its own news)
             from ..fold import WORST
@@ -377,6 +381,59 @@ def prop_of(g: ModelGraph, spec, snap_loops: dict | None, nid: str, prop: str, a
     if prop in n.props:
         return n.props[prop]
     raise QueryError(f"{prop} is not a property of a part ({', '.join(PROPS)})", at)
+
+
+# ---- wired: whether a part is joined to another part of the model (the owner, 2026-12-07: "a lonely block... the
+# diagram means nothing to me"; NOTES.md, *A lonely block is not structure*)
+# A part that is never drawn joined to anything says nothing by being alone: a system, a daemon and a budget (the graph
+# gives them no edges), and a block in the role of a collector or a sampler (it records what it saw; the drawings draw
+# it blank: layout/takeaways.py's rule for "X is wired to nothing in the model")
+NEVER_WIRED = ("system", "daemon", "budget")
+BLANK_ROLES = ("collector", "sampler")
+
+
+def wired(g: ModelGraph, spec, nid: str) -> bool | None:
+    """Whether a part is wired to another part of the whole model, by an edge of any kind (flow, information, signal,
+    fills, counts), or, for a block, by what it reads or commands and what commands it (its inputs, outputs and goals:
+    the control view's wires); a block that reads or commands itself, a self-loop, is wired. None for a part never
+    drawn wired (NEVER_WIRED, BLANK_ROLES): neither ``wired`` nor ``unwired`` holds of it."""
+    n = g.nodes[nid]
+    if n.kind in NEVER_WIRED:
+        return None
+    blocks = getattr(spec, "blocks", None) or {}
+    if n.kind == "block" and n.name in blocks:
+        try:
+            if spec.role(blocks[n.name]) in BLANK_ROLES:
+                return None
+        except Exception:                           # (a role the spec cannot say: taken as no blank one)
+            pass
+    if g.out.get(nid) or g.into.get(nid):
+        return True
+    return nid in _block_wires(g, spec)
+
+
+def _block_wires(g: ModelGraph, spec) -> set[str]:
+    """The parts a block's own wires join (each block that reads or commands a part of the graph, itself too, and
+    that part), worked out once a graph."""
+    got = getattr(g, "_block_wires", None)
+    if got is not None:
+        return got
+    got = set()
+    for name, b in (getattr(spec, "blocks", None) or {}).items():
+        me = f"block.{name}"
+        try:
+            refs = [*b.reads(), *b.targets()]
+        except Exception:                           # (a block whose wires cannot be read: none)
+            refs = []
+        for r in refs:
+            other = f"{getattr(r, 'kind', '')}.{getattr(r, 'name', '')}"
+            if other in g.nodes:
+                got |= {me, other}
+    try:
+        g._block_wires = got
+    except Exception:
+        pass
+    return got
 
 
 def test(cond: Cond, value_of, b: Binding, chains_of=None) -> bool:

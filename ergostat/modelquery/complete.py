@@ -262,14 +262,22 @@ def follows(model, text: str, values: dict | None = None) -> dict | None:
 # What is offered is what may come next there. Names after a singular are those of the slice the steps before have
 # left, worked out on the model's graph alone (its structure: no event, reading or store is read).
 TYPED = __import__("re").compile(r"[$A-Za-z0-9_.\-/:@*?\[\]]*\Z")
+UNWIRED = (("unwired", "wired to nothing in the model"), ("wired", "wired to another part"))   # (select.wired)
 NOUN_WORDS: dict[str, tuple[tuple[str, str], ...]] = {
     "goal": (*((s, "a goal's state") for s in GOAL_STATES), ("internal", "ergostat's own"), ("inferred", "inferred from data"),
-             ("alarm", "with an alarm raised")),
+             ("alarm", "with an alarm raised"), *UNWIRED),
     "block": (*((r, "a rung") for r in RUNGS), ("failing", "its last run failed"), ("ran", "ran in the window"),
-              ("daemon", "served by a daemon"), ("internal", "ergostat's own")),
+              ("daemon", "served by a daemon"), ("internal", "ergostat's own"), *UNWIRED),
     "system": (("quiet", "nothing measured in it"), ("internal", "ergostat's own")),
 }
-PART_WORDS = (("internal", "ergostat's own"), ("inferred", "inferred from data"), ("drawn", "drawn in its diagram"))
+PART_WORDS = (("internal", "ergostat's own"), ("inferred", "inferred from data"), ("drawn", "drawn in its diagram"),
+              *UNWIRED)
+# The yes-or-no words whose parts are worth a list of their own, one row each, and the columns it shows (those the
+# parts' kinds hold; ``id`` first, a link to the part's page, where its log and chat are): ``BASE | where WORD | show
+# ... | as table``. Read by the candidate generator (layout/candidates_gen.py), so a word added here is offered on every
+# page whose slice holds such parts. ``unwired``: the parts a drawing of one alone would say nothing about but that they
+# are there unwired (NOTES.md, *A lonely block is not structure*): all of them in one list instead.
+LISTED: dict[str, tuple[str, ...]] = {"unwired": ("name", "kind", "rung", "state", "last run")}
 DURATIONS = (("5m", "five minutes"), ("1h", "an hour"), ("6h", "six hours"), ("1d", "a day"), ("1w", "a week"))
 
 
