@@ -82,3 +82,18 @@ def test_the_page_review_runs_on_every_solve_and_flags_an_internal_projection():
 
 def test_a_solved_page_carries_its_review(solved):
     assert isinstance(solved["review"], list)
+
+
+def test_the_split_solve_and_the_one_formula_agree_on_a_small_page():
+    """Logic-based Benders (content in Z3, places by the packer, failures back as no-goods) against the one formula:
+    both place every section without overlap and put the stuck goal on the first screen."""
+    for how in ("benders", "monolithic"):
+        r = Z.solve(page(), Z.settings_of({"solve": how, "thresholds": {"solve_seconds": 60}}))
+        assert r["ok"], (how, r.get("why"))
+        assert r["top_takeaway"] in r["conveyed_first"], how
+        ps = list(r["placed"].values())
+        for a in ps:
+            for b in ps:
+                if a is not b:
+                    assert (a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"] or a["y"] + a["h"] <= b["y"]
+                            or b["y"] + b["h"] <= a["y"]), (how, a, b)

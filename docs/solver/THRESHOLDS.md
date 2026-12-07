@@ -65,6 +65,17 @@ packed, dense, conveys something. Legibility and no overlap are never given up.
 A takeaway that no rendering of its holders can convey within the panel rules (legible, dense) is not asked of the
 page: it is listed as `unconveyable`, since a rule no page can meet says nothing about this page.
 
+## How it is solved (`solve:`)
+
+`benders` (the default): logic-based Benders decomposition. Z3 decides the content only: what is included, drawn
+how and how wide, and what is on the first screen, with every content rule and two capacities (`fits`: the first
+screen's panels' area at most its area; `page length`: the page's at most its length's). The packer places the chosen
+set masonry on the 12 columns (the lowest skyline under each, three orders tried); a first screen it cannot place
+comes back as a no-good over the minimal failing set (at the chosen spans for five rounds, then over the sections
+themselves), and the master is asked again. `no overlap`, `packed` and `no holes` are the packer's, not the master's
+(no holes is measured, `fill_page`, not enforced). `monolithic`: the first version, places as variables in one
+formula, kept to compare.
+
 ## Eye tracking
 
 Only as constants of each rendering at each span, computed once (`elements.py eyes`: M1's prior and content utility

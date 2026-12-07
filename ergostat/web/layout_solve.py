@@ -47,12 +47,26 @@ def _settings(p) -> dict:
 
 
 def _ask(live, p, sections: list[dict], params: dict) -> dict:
+    """Each section's answer, asked as GET /api/query asks it. One request has a budget of its own (engine
+    REQUEST_SECONDS): eighty sections in one ran past it and came back "busy" (the demo, 2026-12-06: 79 of 80), so
+    each is asked in a request of its own, four at a time, a busy one asked again (three times at most)."""
+    from concurrent.futures import ThreadPoolExecutor
+
     from ..query.engine import answer
-    qs = [{"id": s["key"], "source": "model", "text": s["query"], **({"bare": s["ask"]} if s.get("ask") else {}),
-           **({"params": s.get("params") or params} if (s.get("params") or params) else {})} for s in sections]
-    raw = base64.urlsafe_b64encode(json.dumps({"queries": qs}).encode()).decode()
-    got = answer(live, p, raw)
-    return {r["id"]: r for r in got.get("results") or []}
+
+    def one(s: dict) -> tuple[str, dict]:
+        q = {"id": s["key"], "source": "model", "text": s["query"], **({"bare": s["ask"]} if s.get("ask") else {}),
+             **({"params": s.get("params") or params} if (s.get("params") or params) else {})}
+        raw = base64.urlsafe_b64encode(json.dumps({"queries": [q]}).encode()).decode()
+        got: dict = {}
+        for _ in range(3):
+            got = (answer(live, p, raw).get("results") or [{}])[0]
+            if got.get("error_kind") != "busy" and "busy" not in str(got.get("error") or ""):
+                break
+        return s["key"], got
+
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="layout-ask") as ex:
+        return dict(ex.map(one, sections))
 
 
 def post(live, body: bytes) -> tuple[int, dict]:

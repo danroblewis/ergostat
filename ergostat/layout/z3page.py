@@ -90,6 +90,8 @@ FAMILIES: dict[str, dict] = {
                                             "screen, and the single most important one"},
     "off shown first": {"on": True, "says": "a part that is off, at the subject or one step from it, is on the first "
                                             "screen"},
+    "fits": {"on": True, "says": "the first screen's panels fit on it (their area at most its area; then placed by the "
+                                 "packer)"},
     "first-screen load": {"on": True, "says": "the first screen asks at most {load_first} chunks: its takeaways and the "
                                               "elements they rest on"},
     "eyes: answer in the top band": {"on": True, "says": "the top takeaway's answer element starts within {top_band} px "
@@ -114,7 +116,8 @@ def settings_of(given: dict | None) -> dict:
     g = given or {}
     th = {**THRESHOLDS, **{k: float(v) for k, v in (g.get("thresholds") or {}).items() if k in THRESHOLDS}}
     fam = {k: bool((g.get("families") or {}).get(k, f["on"])) for k, f in FAMILIES.items()}
-    return {"thresholds": th, "families": fam, "measure_after": bool(g.get("measure-after", False))}
+    return {"thresholds": th, "families": fam, "measure_after": bool(g.get("measure-after", False)),
+            "solve": "monolithic" if g.get("solve") == "monolithic" else "benders"}
 
 
 def check_setting(v) -> list[str]:
@@ -123,8 +126,10 @@ def check_setting(v) -> list[str]:
         return []
     if not isinstance(v, dict):
         return ["page-solver: a map of thresholds:, families: and measure-after:"]
-    out = [f"page-solver: {k} is not a key (thresholds, families, measure-after)" for k in v
-           if k not in ("thresholds", "families", "measure-after")]
+    out = [f"page-solver: {k} is not a key (thresholds, families, measure-after, solve)" for k in v
+           if k not in ("thresholds", "families", "measure-after", "solve")]
+    if v.get("solve") not in (None, "benders", "monolithic"):
+        out.append("page-solver.solve: benders (content in Z3, places by the packer) or monolithic (one formula)")
     for k, x in (v.get("thresholds") or {}).items():
         if k not in THRESHOLDS:
             out.append(f"page-solver.thresholds: {k} is not one ({', '.join(THRESHOLDS)})")
@@ -301,8 +306,12 @@ class Model:
     """The grounded formula for one page: variables, predicates, rule families (each a selector), and incremental
     checks (push/pop) for aspirations and why-not."""
 
-    def __init__(self, inst: dict, settings: dict, previous: dict | None = None):
+    def __init__(self, inst: dict, settings: dict, previous: dict | None = None, master: bool = True):
+        """``master``: the content model only (logic-based Benders: what is on the page, drawn how and how wide, and
+        what is on the first screen); the places are the packer's (``pack``), whose failures come back as no-goods.
+        ``master=False``: the whole page in one formula, places as variables (the first version, kept to compare)."""
         import z3
+        self.master = master
         self.z3 = z3
         self.inst, self.S = inst, settings
         self.th = settings["thresholds"]
@@ -385,13 +394,13 @@ class Model:
             g = self.G.setdefault(p["group"], {"id": p["group"], "members": []})
             g["members"].append(p["id"])
         for gid, g in self.G.items():
-            g.update({k: z3.Int(f"{k}[{gid}]") for k in ("x", "y", "w", "h")})
+            g.update({k: z3.Int(f"{k}[{gid}]") for k in (("w", "h") if self.master else ("x", "y", "w", "h"))})
             g.update({"included": z3.Bool(f"included[{gid}]"), "top": z3.Bool(f"top[{gid}]"),
                       "visible": z3.Bool(f"visible[{gid}]")})
         for p in self.P:
             i, g = p["id"], self.G[p["group"]]
             v = {"included": z3.Bool(f"included[{i}]"), "legible": z3.Bool(f"legible[{i}]"),
-                 "dense": z3.Bool(f"dense[{i}]"), "x": g["x"], "y": g["y"], "w": g["w"], "h": g["h"],
+                 "dense": z3.Bool(f"dense[{i}]"), "x": g.get("x"), "y": g.get("y"), "w": g["w"], "h": g["h"],
                  "top": z3.Bool(f"top[{i}]"), "visible": z3.Bool(f"visible[{i}]"),
                  "at": [z3.Bool(f"at[{i},{o['rid']},{o['w']}]") for o in p["options"]]}
             v["ren"] = {}
@@ -404,10 +413,13 @@ class Model:
             g["pairs"] = pairs
             s.add(z3.PbEq([(b, 1) for _, b in pairs] + [(Not(g["included"]), 1)], 1))
             s.add(g["w"] == Sum([If(b, o["w"], 0) for o, b in pairs]), g["h"] == Sum([If(b, o["h"], 0) for o, b in pairs]))
-            s.add(g["x"] >= 0, g["x"] + g["w"] <= COLS, g["y"] >= 0, g["y"] <= ymax)
-            s.add(Implies(Not(g["included"]), And(g["x"] == 0, g["y"] == 0)))
-            s.add(g["top"] == And(g["included"], g["y"] + g["h"] <= self.F),
-                  g["visible"] == And(g["included"], g["y"] < self.F))
+            if self.master:                          # (on the first screen: chosen here, its place the packer's)
+                s.add(Implies(g["top"], And(g["included"], g["h"] <= self.F)), g["visible"] == g["top"])
+            else:
+                s.add(g["x"] >= 0, g["x"] + g["w"] <= COLS, g["y"] >= 0, g["y"] <= ymax)
+                s.add(Implies(Not(g["included"]), And(g["x"] == 0, g["y"] == 0)))
+                s.add(g["top"] == And(g["included"], g["y"] + g["h"] <= self.F),
+                      g["visible"] == And(g["included"], g["y"] < self.F))
             for i in g["members"]:
                 v = self.V[i]
                 s.add(v["included"] == Or(v["at"]), v["top"] == And(v["included"], g["top"]),
@@ -493,6 +505,8 @@ class Model:
             self._add("more novel than shared", z3.Implies(self.V[i]["included"], z3.Sum(novel) > z3.Sum(shared)))
 
     def _rule_no_overlap(self):
+        if self.master:
+            return                                  # (the packer's: pack)
         z3 = self.z3
         for A, B in itertools.combinations(self.G.values(), 2):
             self._add("no overlap", z3.Implies(z3.And(A["included"], B["included"]), z3.Or(
@@ -500,12 +514,16 @@ class Model:
                 A["y"] + A["h"] + self.gap <= B["y"], B["y"] + B["h"] + self.gap <= A["y"])))
 
     def _rule_shelves(self):
+        if self.master:
+            return                                  # (the packer's: pack)
         z3 = self.z3
         for A, B in itertools.combinations(self.G.values(), 2):
             self._add("shelves", z3.Implies(z3.And(A["included"], B["included"], A["y"] < B["y"] + B["h"],
                                                    B["y"] < A["y"] + A["h"]), A["y"] == B["y"]))
 
     def _rule_packed(self):
+        if self.master:
+            return                                  # (the packer's: pack)
         # (masonry, not rows: a section rests on the page's top or on one above it that it overlaps in x; its left and
         # right edges touch the page's edges or a section beside it that overlaps it in y, so a tall panel can stand
         # beside two short ones stacked: the owner, 2026-12-06, "maybe we've over-constrained our layout options")
@@ -523,8 +541,15 @@ class Model:
 
     def _rule_first_screen_filled(self):
         """Empty space on the first screen, measured: the area its panels cover (columns x px, each cut at the fold)
-        against the screen's (12 x F); at least ``fill_first`` per cent covered."""
+        against the screen's (12 x F); at least ``fill_first`` per cent covered. In the master: the area of the panels
+        chosen for the first screen (wholly on it), which the packer must then place there."""
         z3, F = self.z3, self.F
+        if self.master:
+            cov = z3.Sum([z3.If(z3.And(g["top"], b), o["w"] * o["h"], 0) for g in self.G.values() for o, b in g["pairs"]]
+                         or [z3.IntVal(0)])
+            self.covered_first = cov
+            self._add("first screen filled", 100 * cov >= int(self.th["fill_first"]) * COLS * F)
+            return
         terms = []
         for g in self.G.values():
             for o, b in g["pairs"]:
@@ -534,6 +559,8 @@ class Model:
         self._add("first screen filled", 100 * self.covered_first >= int(self.th["fill_first"]) * COLS * F)
 
     def _rule_no_holes(self):
+        if self.master:
+            return                                  # (the packer's: pack)
         """Empty space between panels, measured: the panels' area against the page's (12 x its bottom)."""
         z3 = self.z3
         self.bottom = z3.Int("bottom")
@@ -545,6 +572,12 @@ class Model:
         self._add("no holes", 100 * self.area_all >= int(self.th["fill_page"]) * COLS * self.bottom)
 
     def _rule_page_length(self):
+        if self.master:                             # (the page's area at most its length's: a capacity the packer meets)
+            z3 = self.z3
+            area = z3.Sum([z3.If(b, o["w"] * (o["h"] + self.gap), 0) for g in self.G.values() for o, b in g["pairs"]]
+                          or [z3.IntVal(0)])
+            self._add("page length", area <= COLS * (int(self.th["page_screens"] * self.F) + self.gap))
+            return
         for g in self.G.values():
             self._add("page length", self.z3.Implies(g["included"], g["y"] + g["h"] <= int(self.th["page_screens"] * self.F)))
 
@@ -571,6 +604,16 @@ class Model:
             if x["conveyable"] and x.get("level") == "off" and (x.get("distance") is None or x["distance"] <= 1):
                 self._add("off shown first", self.conveyed_first[k])
 
+    def _rule_fits(self):
+        """The first screen's panels fit on it: their areas (with the row gap) at most the screen's. A relaxation of
+        the packing, which the packer then checks exactly (masonry), its failure a no-good back to the master."""
+        if not self.master:
+            return
+        z3 = self.z3
+        area = z3.Sum([z3.If(z3.And(g["top"], b), o["w"] * (o["h"] + self.gap), 0) for g in self.G.values()
+                       for o, b in g["pairs"]] or [z3.IntVal(0)])
+        self._add("fits", area <= COLS * (self.F + self.gap))
+
     def _rule_first_screen_load(self):
         self._add("first-screen load", self.load_first <= int(self.th["load_first"]))
 
@@ -585,8 +628,9 @@ class Model:
         for p, tid in self._holders_top():
             v = self.V[p["id"]]
             off = z3.Sum([z3.If(b, o["answer_top"] or 0, 0) for o, b in zip(p["options"], v["at"])])
+            at = 0 if self.master else v["y"]           # (the packer puts the top takeaway's panel first: at the top)
             self._add("eyes: answer in the top band", z3.Implies(z3.And(self.conveys[(p["id"], tid)], v["top"]),
-                                                                 v["y"] + off <= int(self.th["top_band"])))
+                                                                 at + off <= int(self.th["top_band"])))
 
     def _rule_eyes_competing_numbers(self):
         z3 = self.z3
@@ -664,7 +708,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
     prof: dict = {"instance": inst.get("seconds")}
     left = lambda: max(2.0, budget - (time.perf_counter() - t0))           # noqa: E731
     tb = time.perf_counter()
-    M = Model(inst, S, previous)
+    M = Model(inst, S, previous, master=S.get("solve", "benders") != "monolithic")
     prof["grounding"] = {**M.grounding, "total": round(time.perf_counter() - tb, 3)}
     prof["size"] = {"candidates": len(M.P), "options": sum(len(p["options"]) for p in M.P),
                     "takeaways": len(M.TK), "assertions": len(M.s.assertions())}
@@ -773,7 +817,42 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         M.check(base, min(60.0, left()))
         model = M.s.model()
     prof["preferences"] = round(time.perf_counter() - t, 3)
-    lay = read(M, model)
+    # 4. the subproblem: the packer places what the master chose; a first-screen set it cannot place is a no-good,
+    # and the master is asked again (with the preferences it kept)
+    pos, rounds, tp = None, 0, time.perf_counter()
+    if M.master:
+        while rounds < 40:
+            rounds += 1
+            pos, cut = pack(M, model)
+            if pos is not None or not cut:
+                break
+            # (a no-good over the minimal set at the spans chosen; past the first few, over the sections themselves:
+            # those sections are not on one first screen together, at any span)
+            M.s.add(z3.Not(z3.And([z3.And(i["lit"], i["gtop"]) if rounds <= 5 else i["gtop"] for i in cut])))
+            r = timed(f"after a no-good ({rounds})", base + on, min(30.0, left()))
+            if r != z3.sat:
+                r = timed(f"after a no-good ({rounds}), without the preferences", base, min(30.0, left()))
+                on = [] if r == z3.sat else on
+            while r == z3.unsat and left() > 10:      # (the rules and what packing proved cannot hold together: the
+                core = _family_core(M, base, None, min(30.0, left())) or []   # family the core gives up first, said)
+                f = next((f for f in RELAX_ORDER if f in core and f not in relaxed), None)
+                if f is None:
+                    asp_lits = [b for b in base if str(b).startswith("aspire:") and str(b) in core]
+                    if not asp_lits:
+                        break
+                    base = [b for b in base if b is not asp_lits[-1]]          # (an aspiration lowered instead)
+                else:
+                    relaxed.append(f)
+                    base = [b for b in base if str(b) != f"family:{f}"]
+                r = timed(f"after a no-good ({rounds}), without {f or 'an aspiration'}", base, min(30.0, left()))
+            if r != z3.sat:
+                break
+            model = M.s.model()
+        if pos is None:
+            return {"ok": False, "why": "the packer placed no first screen the master chose", "conflicts": [],
+                    "profile": {**prof, "checks": checks}, "relaxed": relaxed}
+    prof["packing"] = {"rounds": rounds, "seconds": round(time.perf_counter() - tp, 3)}
+    lay = read(M, model, pos)
     measured = None
     if S.get("measure_after"):
         measured = _measure_after(M, base, lay, min(60.0, left()))
@@ -837,7 +916,61 @@ def _complete(M: Model, m) -> bool:
         return False
 
 
-def read(M: Model, m) -> dict:
+def pack(M: Model, m) -> tuple[dict | None, list]:
+    """The subproblem (logic-based Benders): place the sections the master chose, at the spans and heights it chose,
+    masonry on the 12 columns (each on the lowest skyline under it, the leftmost of equals), the first screen's set
+    wholly on the first screen. Tried in three orders (the top takeaway's panel and the most important first; the
+    tallest first; the widest first). Returns the places, or none and the no-good: the first-screen set as chosen,
+    which no order could place (sound for this packer: it is its feasibility check)."""
+    import z3
+    ev = lambda e: m.eval(e, model_completion=True)                         # noqa: E731
+    items = []
+    for gid, g in M.G.items():
+        if not z3.is_true(ev(g["included"])):
+            continue
+        o, b = next((o, b) for o, b in g["pairs"] if z3.is_true(ev(b)))
+        top = z3.is_true(ev(g["top"]))
+        imp = max((M.TK[k]["imp"] for k, x in M.TK.items() for pid, tid in x["holders"] if tid in o["conveys"]),
+                  default=0)
+        first = bool(M.top_t) and any(tid in o["conveys"] for _, tid in M.TK[M.top_t]["holders"])
+        items.append({"g": gid, "w": o["w"], "h": o["h"], "top": top, "imp": imp + (100 if first else 0), "lit": b,
+                      "gtop": g["top"]})
+    pos = _skyline(items, M.F, M.gap)
+    if pos is not None:
+        return pos, []
+    # (the no-good, minimised: the first-screen panels without any one of which it still cannot be packed)
+    tops = [i for i in items if i["top"]]
+    for i in list(tops):
+        trial = [x for x in tops if x is not i]
+        if trial and _skyline(trial, M.F, M.gap) is None:
+            tops = trial
+    return None, tops
+
+
+def _skyline(items: list[dict], F: int, gap: int) -> dict | None:
+    orders = [lambda i: (not i["top"], -i["imp"], -i["h"]), lambda i: (not i["top"], -i["h"], -i["w"]),
+              lambda i: (not i["top"], -i["w"], -i["h"])]
+    for key in orders:
+        sky, pos, ok = [0] * COLS, {}, True
+        for it in sorted(items, key=key):
+            best = None
+            for x in range(0, COLS - it["w"] + 1):
+                y = max(sky[x:x + it["w"]])
+                if best is None or y < best[1]:
+                    best = (x, y)
+            x, y = best
+            if it["top"] and y + it["h"] > F:
+                ok = False
+                break
+            pos[it["g"]] = (x, y)
+            for c in range(x, x + it["w"]):
+                sky[c] = y + it["h"] + gap
+        if ok:
+            return pos
+    return None
+
+
+def read(M: Model, m, pos: dict | None = None) -> dict:
     """The placement a model gives: per section (group) its candidate, component, rendering, form, height option,
     span and place; their order (rows, then left to right); the sections left out."""
     import z3
@@ -848,7 +981,7 @@ def read(M: Model, m) -> dict:
         if not z3.is_true(ev(v["included"])):
             continue
         o = next(o for o, b in zip(p["options"], v["at"]) if z3.is_true(ev(b)))
-        x, y = ev(v["x"]).as_long(), ev(v["y"]).as_long()
+        x, y = pos[p["group"]] if pos is not None else (ev(v["x"]).as_long(), ev(v["y"]).as_long())
         comp_opts = (cat.components().get(p["component"]) or {}).get("options") or {}
         full = {**{k: None for k in comp_opts if k != "height"}, **{k: x for k, x in o["options"].items() if k != "height"}}
         placed[p["group"]] = {"candidate": p["id"], "component": p["component"], "rid": o["rid"], "form": o["form"],
@@ -937,7 +1070,7 @@ def _explained(M: Model, core: list[str], ps: list[dict]) -> dict:
     return {"constraints": out}
 
 
-def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) -> dict:
+def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) -> dict:  # noqa: C901
     """OFF by default (settings measure-after): the research's experiment. List K diverse pages, measure the top
     takeaway's looks on each whole first screen with the element eye model, and say which passes. Advisory only: it
     changes nothing in the solve (the owner, 2026-12-06: the eye models are a characterisation, not a loop)."""
@@ -950,7 +1083,10 @@ def _measure_after(M: Model, base: list, lay: dict, timeout: float, K: int = 4) 
             if time.perf_counter() - t0 > timeout or M.check(base, timeout) != z3.sat:
                 break
             m = M.s.model()
-            L = read(M, m)
+            pos = pack(M, m)[0] if M.master else None
+            if M.master and pos is None:
+                break
+            L = read(M, m, pos)
             els, W = [], cat.grid_px(12, M.inst["band"])
             for g, q in L["placed"].items():
                 c = next(p for p in M.P if p["id"] == q["candidate"])
