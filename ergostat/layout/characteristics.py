@@ -402,6 +402,20 @@ def _graph(a: dict) -> dict:
             "empty": nn == 0, "count": nn, "states": _states_of_loops(a)}
 
 
+def _idle_nodes(nodes: list, pairs: list) -> int:
+    up = {str(x.get("id")) for x in nodes if x.get("upkeep")}
+    up |= {str(h) for x in nodes if x.get("upkeep") for h in x.get("holds") or []}
+    wired = {p for pr in pairs for p in pr}
+    ends = {}
+    for s_, t_ in pairs:
+        ends.setdefault(s_, set()).add(t_)
+        ends.setdefault(t_, set()).add(s_)
+    up |= {i for i, e in ends.items() if e and e <= up}            # (its terminals, r and y)
+    loose = {str(x.get("id")) for x in nodes if str(x.get("id")) not in wired
+             and str(x.get("role") or "") in ("collector", "sampler")}
+    return len({str(x.get("id")) for x in nodes} & (up | loose))
+
+
 def _drawing(a: dict, shape: str) -> dict:
     nodes = [x for x in a.get("nodes") or [] if isinstance(x, dict)]
     edges = [x for x in a.get("edges") or [] if isinstance(x, dict)]
@@ -422,6 +436,9 @@ def _drawing(a: dict, shape: str) -> dict:
     out = {"nodes": len(nodes), "edges": len(edges), "layers": layers, "breadth": breadth, "node_kinds": kinds,
            "counted": counted, "valued": valued,
            "node_kind": {str(x.get("id")): str(x.get("kind") or "") for x in nodes},
+           # (nodes that carry none of the page's data: ergostat's own upkeep (a node marked upkeep and what it holds)
+           # and a collector or sampler wired to nothing; elements.py draws their ink as template ink)
+           "idle_nodes": _idle_nodes(nodes, pairs),
            "loops": len(loops) if isinstance(loops, (dict, list)) else 0,
            "text": {"labels": _text_stats([len(str(x.get("label") or "")) for x in nodes])},
            "empty": not nodes, "count": len(nodes), "states": _states_of_loops(a)}
