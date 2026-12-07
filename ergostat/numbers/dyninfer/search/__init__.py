@@ -185,6 +185,12 @@ def keep_loops(events: list[dict], projections_: list[dict], cut, got: dict, m: 
     return m, out
 
 
+def _structure(m: dict) -> tuple:
+    """What the claims' tests may change in a model: its loops and each flow's drivers."""
+    return (tuple(sorted(m.get("loops") or {})),
+            tuple(sorted((f, tuple(x.get("drivers") or ())) for f, x in m["flows"].items())))
+
+
 def improve(events: list[dict], projections_: list[dict], cut: float | None = None,
             budget_s: float | None = schedule.CAP_S, mode: str = "anneal", seed: int = 0, declared=(), log=None,
             challengers: bool = True, sayable: bool = False, work: float | None = schedule.WORK, apart=()) -> dict:
@@ -202,7 +208,14 @@ def improve(events: list[dict], projections_: list[dict], cut: float | None = No
     m = realise(events, projections_, cut, got["changes"] + [got["pinned"]], declared=declared, ctx=fin)
     ctx = got.pop("context")
     m, got["kept_loops"] = keep_loops(events, projections_, cut, got, m, declared, ctx=fin)
+    said = _structure(m)
     claims.judge(m)                      # (each loop the search keeps a claim put to its tests before it is said)
+    if _structure(m) != said:            # (a loop refused, or a driver linked for one: the law and the bits made
+        rec = m["record"]                #  again on the model as it is said, never on the loops it refused)
+        pl = m["bits"].get("projection_layer")
+        m["predict"] = laws.predictor(rec, m)
+        m["bits"] = bt.score(rec, {**m, "projection_bits": 0.0}, b_loop=bt.B_LOOP)
+        m["bits"]["projection_layer"] = pl
     m["search"] = {**{k: v for k, v in got.items() if k != "changes"},
                    "changes": [c.to_dict() for c in got["changes"]], "accepted": got["changes"],
                    "saved": round(got["start"] - got["score"], 3), "cost": ctx.stats, "step_s": ctx.step}

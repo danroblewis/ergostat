@@ -786,3 +786,15 @@ def test_a_read_loop_is_judged_on_its_reading_held_out(tmp_path):
     assert got["n"] >= 100 and v == "passed", (got, why)
     x = {"loop": loop}
     assert lj.verify(p, p.model.spec, x, cut, t1 + 1)[0] == "verified"
+
+
+def test_a_kept_loop_its_timing_null_never_tested_says_so():
+    """A loop kept without a timing test (found object by object, or its controller's search not at hand) is drafted
+    as untested, never in words that read as if it had passed; one kept on its finder's own null says that null."""
+    from ergostat.numbers.dyninfer import claims
+    c = {"closure": "closed", "kept": True, "null": "untested: its controller's search not at hand"}
+    assert claims.says(c) == "closure: closed; timing untested: its controller's search not at hand"
+    c = {"closure": "closed", "kept": True, "p": 0.001, "null": "its finder's own null"}
+    assert claims.says(c) == "closure: closed; stronger than its finder's null"
+    c = {"closure": "closed", "kept": True, "p": 0.001, "shifts": 99}
+    assert claims.says(c) == "closure: closed; stronger than its decisions shifted in time"

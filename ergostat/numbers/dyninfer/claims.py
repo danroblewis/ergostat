@@ -495,10 +495,14 @@ def judge(m: dict, n: int = SHIFTS, q: float = Q, seed=0) -> dict:
 def says(c: dict) -> str:
     """A claim's verdict in a line, as a draft says it (a kept loop's words stable from pass to pass: no p in them)."""
     words = [f"closure: {c['closure']}"]
+    own = c.get("null") == "its finder's own null"
     if c.get("p") is not None:
-        words.append("stronger than its decisions shifted in time" if c.get("kept") else
-                    f"timing p {c['p']:.3g}" + (f" over {c['shifts']} shifts" if c.get("shifts") else
-                                                f" ({c.get('null') or 'its finder'})"))
+        words.append(("stronger than its finder's null" if own else "stronger than its decisions shifted in time")
+                     if c.get("kept") else
+                     f"timing p {c['p']:.3g}" + (f" over {c['shifts']} shifts" if c.get("shifts") else
+                                                 f" ({c.get('null') or 'its finder'})"))
+    elif c.get("null") and c.get("kept"):      # (kept untested: said so, never as if it had passed)
+        words.append(f"timing {c['null']}")
     if c.get("band"):
         words.append(c["band"] if c.get("kept") else f"slips {c['slips']}: {c['band']}")
     return "; ".join(words) + (f". Not a loop: {c['why']}" if not c.get("kept") else "")

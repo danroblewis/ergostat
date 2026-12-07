@@ -380,3 +380,22 @@ def test_the_search_keeps_the_loops_read_off_a_controllers_own_records():
                    "loop:hpa": {"decides": "hpa", "sensor": "read:hpa:cpu", "reading": {"key": "name"}}},
          "controllers": {"rs": {"valves": ["f"]}, "hpa": {"valves": ["f"]}}}
     assert proposers.loops(m, SimpleNamespace()) == []
+
+
+def test_the_model_improve_returns_is_scored_on_the_loops_its_claims_kept(data, monkeypatch):
+    """``improve`` judges the loops after the model is realised (``claims.judge``): a loop refused there leaves the
+    model's law and bits, which are made again on the loops kept, never left as they were with the refused ones."""
+    from ergostat.numbers.dyninfer import claims
+    _, events, cut_i = _case(data, "farm", 101)
+    projs = methods.modelling2(events[:cut_i + 1], events)
+    seen = {}
+
+    def refuse_all(m, *a, **k):
+        seen["before"] = bt.score(m["record"], {**m, "projection_bits": 0.0})["total"]
+        m["loops"] = {}
+        m["claims"] = {}
+        return {}
+    monkeypatch.setattr(claims, "judge", refuse_all)
+    m = sr.improve(events, projs, float(events[cut_i]["time"]), budget_s=None, work=300)
+    assert m["loops"] == {} and seen["before"] != m["bits"]["total"]     # (the refused loop changed the score)
+    assert m["bits"]["total"] == bt.score(m["record"], {**m, "projection_bits": 0.0})["total"]
