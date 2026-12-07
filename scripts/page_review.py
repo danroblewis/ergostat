@@ -18,8 +18,24 @@ import json
 import sys
 from urllib.parse import quote
 
+def _titles() -> dict:
+    """Each column name the slice view's sections draw under another title (lib/designs/slice-view.json: the items' id
+    headed "item"): the words its header may say."""
+    from pathlib import Path
+    out: dict = {}
+    try:
+        cfg = json.loads((Path(__file__).resolve().parents[1] / "ergostat/web/ui/src/lib/designs/slice-view.json").read_text())
+    except (OSError, ValueError):
+        return out
+    for sec in (cfg.get("sections") or {}).values():
+        for c in ((sec or {}).get("draw") or {}).get("columns") or []:
+            if isinstance(c, dict) and c.get("title") and c.get("name"):
+                out.setdefault(str(c["name"]).lower(), []).append(str(c["title"]).lower())
+    return out
+
+
 # (in the page: for each ledger row the model placed, whether its panel drew the element it rests on, and where)
-DRAWN = r"""(rows) => {
+DRAWN = r"""([rows, titles]) => {
   const fold = innerHeight;
   const out = {}, panels = {};
   const name = (id) => String(id).split(":").pop().replace(/^(stock|flow|goal|block|auxiliary|projection|sensor|controller|valve|budget|parameter|system|loop)\./, "");
@@ -46,7 +62,9 @@ DRAWN = r"""(rows) => {
         if (!tr) { why.push(`${m[1]} ${+m[2] + 1} not drawn`); continue; }
         const heads = [...body.querySelectorAll("thead th")].map((t) => t.textContent.trim().toLowerCase());
         const col = (m[3] || "").toLowerCase();
-        if (col && m[1] === "row" && heads.length && !heads.some((h) => h === col || h.startsWith(col + " ") || h.startsWith(col)))
+        // (a column drawn under the title its section's configuration gives it: the items' id is headed "item")
+        const words = [col, ...((titles || {})[col] || [])];
+        if (col && m[1] === "row" && heads.length && !heads.some((h) => words.some((w) => h === w || h.startsWith(w))))
           { why.push(`column ${m[3]} left out`); continue; }
         const tb = tr.getBoundingClientRect();
         if (tb.bottom > sb.bottom + 1) { why.push(`row ${+m[2] + 1} below the panel's edge`); continue; }
@@ -104,7 +122,8 @@ def main(argv: list[str]) -> int:
         measured = None
         if opt.get("--ledger") or opt.get("--json"):
             rows = got.get("ledger") or []
-            measured = pg.evaluate(DRAWN, [{k: r.get(k) for k in ("key", "panel", "rests_on", "about", "says")} for r in rows])
+            measured = pg.evaluate(DRAWN, [[{k: r.get(k) for k in ("key", "panel", "rests_on", "about", "says")}
+                                            for r in rows], _titles()])
         br.close()
     print(f"{path}: {len(got.get('order') or [])} drawn, first screen {got.get('fill_first')} covered, "
           f"data-ink {got.get('data_ink_page')}, solved in {got.get('profile', {}).get('total')} s")

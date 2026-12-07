@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiGet, apiSend } from "../api";
 import { GAPS, type Band, type Gap } from "./description";
+import { familyOf } from "../pivot";
 import type { Conflict, SolveTrace } from "./trace";
 
 /** The constraint model lays the page out by default (the owner, 2026-12-07: "It still only shows me 2 panels", seeing
@@ -121,7 +122,9 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
     const p = r.placed[k];
     placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: "whole", height: p.h, y: p.y,
       form: { id: p.form, heightClass: typeof p.height === "number" ? "px" : p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
-      modelH: typeof p.height === "number" ? p.height : undefined,
+      // (a chart family's canvas follows its box (charts/forms: xy, distribution, heatmap ...): on the slice's grid,
+      // where a box is as tall as what is in it, it is the model's height, else it is drawn 16 px tall)
+      modelH: typeof p.height === "number" ? p.height : familyOf(p.component) ? p.h : undefined,
       contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component,
       options: p.options ? Object.fromEntries(Object.entries(p.options).map(([o, v]) => [o, v ?? undefined])) : optionsOf(p.rid) };
   });
