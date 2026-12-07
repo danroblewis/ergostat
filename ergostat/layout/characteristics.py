@@ -252,10 +252,14 @@ def _profiles(cols: list[dict]) -> list[str]:
     return out
 
 
+BLANK = ("", "-", "–", "—")         # a cell that holds no value, as an answer writes it
+
+
 def _table(a: dict) -> dict:
     cols = [c if isinstance(c, dict) else {"name": str(c)} for c in a.get("columns") or []]
     rows = [r for r in a.get("rows") or [] if isinstance(r, (list, tuple))]
     out_cols, dims, measures = [], {}, []
+    seen: list[list] = []
     times: list[float] = []
     for i, c in enumerate(cols):
         name, typ = str(c.get("name")), str(c.get("type") or "")
@@ -281,6 +285,13 @@ def _table(a: dict) -> dict:
             dims[name] = distinct
         if typ in ("number", "duration", "share") and c.get("role") not in ("dim",):
             measures.append({"name": name, "unit": c.get("unit"), "kind": typ, **_range(nums)})
+        if rows and all(v is None or (isinstance(v, str) and v.strip() in BLANK) for v in vals):
+            info["blank"] = True              # (no value in any row: a column of dashes)
+        elif rows:
+            same = next((o["name"] for o, ov in zip(out_cols, seen) if ov == vals), None)
+            if same is not None:
+                info["same_as"] = same        # (every row's value the same as an earlier column's: first == last)
+        seen.append(vals)
         out_cols.append(info)
     prof = _profiles(cols)
     out = {"rows": len(rows), "total": a.get("total") if isinstance(a.get("total"), int) else len(rows),

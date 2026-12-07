@@ -92,6 +92,44 @@ def height_steps(name: str, c: dict) -> list[int]:
     return []
 
 
+MAX_DROPS = 4                                    # a table's column sets: up to this many columns left out, in turn
+
+
+def column_drops(c: dict) -> list[list[str]]:
+    """The column sets a table may be drawn with, as the columns each leaves out: the columns ranked by how little
+    they hold, and each set leaving out the first 1, 2, ... MAX_DROPS of them (nested: a set never leaves out a
+    column while keeping one that holds less). Least first: a column with no value in any row (a column of dashes:
+    droppable even when a key column, since it may still be the answer, "nothing is stuck", it is a choice, never
+    forced); a column of page addresses (template ink); a column that repeats an earlier one in every row (first ==
+    last); a column of one value for every row of three or more; then text longer than LONG_TEXT, longest first.
+    The key columns (KEEP_COLUMNS) are never left out unless blank. What each set costs is what the model weighs: the
+    takeaways that rest on a left-out column are not conveyed, and its ink goes."""
+    rows = int(c.get("rows") or 0)
+    cols = [x for x in c.get("column") or [] if x.get("name") is not None]
+    if len(cols) < 2:
+        return []
+
+    def rank(x: dict):
+        n = str(x.get("name"))
+        if x.get("blank"):
+            return (0, 0)
+        if n in KEEP_COLUMNS:
+            return None
+        if x.get("address"):
+            return (1, 0)
+        if x.get("same_as"):
+            return (2, 0)
+        if rows >= 3 and int(x.get("distinct") or 0) <= 1 and str(x.get("type") or "") != "series":
+            return (3, 0)
+        longest = (x.get("chars") or {}).get("max") or 0
+        if str(x.get("type") or "") in cat.TEXTUAL and longest > LONG_TEXT:
+            return (4, -longest)
+        return None
+    ranked = sorted(((rank(x), i, str(x["name"])) for i, x in enumerate(cols) if rank(x) is not None))
+    names = [n for _, _, n in ranked][:min(MAX_DROPS, len(cols) - 1)]     # (at least one column stays)
+    return [names[:k] for k in range(1, len(names) + 1)]
+
+
 def option_sets(name: str, c: dict) -> list[dict]:
     """Every combination of the component's generator options this answer allows."""
     comp = cat.components()[name]
@@ -110,16 +148,8 @@ def option_sets(name: str, c: dict) -> list[dict]:
             whole = v.skeleton(kind, v.choose(kind, cfg, st, cat.grid_px(12), built_only=True)["id"], cfg, st,
                                cat.grid_px(12))["box"][3]
             dom = ["fit"] + (["box"] if whole > v.PANEL_H + 1 else []) + (["tall"] if whole > v.PANEL_TALL + 1 else [])
-        elif opt == "columns":                    # (the longest text columns, longest first: one, then two, dropped)
-            # (a column of page addresses is template ink whatever its length: left out first; then the long text)
-            addr = [str(x.get("name")) for x in c.get("column") or [] if x.get("address")
-                    and str(x.get("name")) not in KEEP_COLUMNS]
-            cols = [x for x in c.get("column") or [] if str(x.get("type") or "") in cat.TEXTUAL
-                    and str(x.get("name")) not in KEEP_COLUMNS and not x.get("address")
-                    and ((x.get("chars") or {}).get("max") or 0) > LONG_TEXT]
-            cols.sort(key=lambda x: -((x.get("chars") or {}).get("max") or 0))
-            names = (addr + [str(x.get("name")) for x in cols])[:3]
-            dom = [None] + ["-" + "+".join(names[:k]) for k in range(1, len(names) + 1)]
+        elif opt == "columns":                    # (which columns it shows: a choice, by what each column holds)
+            dom = [None] + ["-" + "+".join(d) for d in column_drops(c)]
         elif opt == "form" and name == "xy":
             ordered = c.get("order") == "time" or set(c.get("roles") or []) >= {"input", "output"}
             dom = [f for f in dom if f != "phase" or ordered]

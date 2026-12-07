@@ -18,15 +18,17 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 363, "aws-goal": 138, "aws-goals": 250, "aws-overview": 350, "aws-projection": 86,
-          "aws-q-goal": 42, "aws-q-projection": 23, "aws-q-system": 123, "aws-tickets": 206, "farm-goals": 261,
-          "farm-overview": 295, "farm-projection": 255, "farm-q-projection": 53, "farm-q-system": 124}
+COUNTS = {"aws-agents": 447, "aws-goal": 159, "aws-goals": 292, "aws-overview": 386, "aws-projection": 86,
+          "aws-q-goal": 57, "aws-q-projection": 23, "aws-q-system": 135, "aws-tickets": 212, "farm-goals": 330,
+          "farm-overview": 307, "farm-projection": 282, "farm-q-projection": 62, "farm-q-system": 157}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
 #  a column of page addresses always leaves out first (columns option, up to three): more, 2026-12-07;
 #  a table's and a log's height range, a step each 3, 5, 8, 13, 21, 34 rows short of all in place of the box and the
-#  tall box: more, 2026-12-07)
+#  tall box: more, 2026-12-07;
+#  which columns a table shows a choice (generator.column_drops: a blank column, a repeat of another, one value for
+#  every row, long text, up to four left out in turn): more, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -141,3 +143,18 @@ def test_what_each_shape_is_offered_as():
     assert seen["log"] >= {"log"} and "time-chart" not in seen["log"]
     counts = Counter(r["component"] for p in PAGES for c in g.instance(p["candidates"]) for r in c["renderings"])
     assert counts["table"] > counts["diagram"] > 0
+
+
+def test_which_columns_a_table_shows_is_a_choice():
+    from ergostat.layout.characteristics import characteristics
+    """A column of dashes may be left out (a key column too: it may be the answer, so it is a choice, never forced), a
+    column repeating another and one of a single value next; the key columns otherwise stay; the sets are nested."""
+    rows = [[f"t{i}", "ticket", "–", 100 + i, 100 + i, "tickets", i % 3] for i in range(6)]
+    c = characteristics({"shape": "table", "rows": rows, "columns": [
+        {"name": "id"}, {"name": "kind"}, {"name": "state"}, {"name": "first", "type": "time"},
+        {"name": "last", "type": "time"}, {"name": "system"}, {"name": "n", "type": "number"}]})
+    by = {x["name"]: x for x in c["column"]}
+    assert by["state"].get("blank") and by["last"].get("same_as") == "first" and not by["n"].get("blank")
+    assert g.column_drops(c) == [["state"], ["state", "last"], ["state", "last", "system"]]
+    doms = {r["options"].get("columns") for r in g.renderings(c) if r["component"] == "table"}
+    assert {None, "-state", "-state+last", "-state+last+system"} <= doms
