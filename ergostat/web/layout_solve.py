@@ -137,9 +137,9 @@ def post(live, body: bytes) -> tuple[int, dict]:
     try:
         from ..layout import z3page
         import z3  # noqa: F401
-    except ImportError:
-        return 501, {"error": "layout/solve: the constraint model needs the solver extra: uv tool install "
-                              "'ergostat[solver]' (z3-solver)"}
+    except ImportError:                          # (an install without the optional extra is not a fault: the page
+        return 200, {"status": "unavailable",    #  says so once and draws its quick layout, never asking again)
+                     "error": "it needs the solver extra: uv tool install 'ergostat[solver]' (z3-solver)"}
     p = live.get()
     settings = _settings(p)
     # (how the page is placed, asked by the page (its switch, localStorage ergostat.solver.layout): masonry or bands,

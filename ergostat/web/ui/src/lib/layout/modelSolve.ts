@@ -82,7 +82,7 @@ export interface ModelResult {
 
 export interface ModelBand { type: string; top: boolean; y: number; h: number; sides: { x: number; w: number; keys: string[] }[] }
 
-type Reply = { status: "solved" | "solving" | "failed" | "unknown" | "superseded"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
+type Reply = { status: "solved" | "solving" | "failed" | "unknown" | "superseded" | "unavailable"; job?: string; layout?: ModelResult; previous?: ModelResult | null; error?: string; seconds?: number };
 
 /** The model's layout of `input` (null: not asked yet): the solved one, the previous one meanwhile, and whether it is
  *  being laid out. */
