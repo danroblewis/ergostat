@@ -174,7 +174,7 @@ def _label(p, m, ai: dict | None) -> None:
     rws = al.rows(m)
     if not rws:
         return                                   # (no candidates: nothing to ask)
-    sig = al.signature(rws)
+    sig = al.asked_key(rws, ai["model"], int(ai["n"]))
     if sig not in answers:
         est = ai["n"] * md.unsaid(al.prompt(m, rws), ai["model"])["usd"] / 4    # (its reserve: four times what it says)
         if daily and spent + est > daily:

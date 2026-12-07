@@ -588,6 +588,11 @@ def signature(rws: list[dict]) -> str:
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def asked_key(rws: list[dict], model: str, n: int) -> str:
+    """The key a candidate set's answers are kept under: the labellers' model and number, and the candidates."""
+    return f"{model}/{n}/{signature(rws)}"
+
+
 def ask(m: dict, rws: list[dict], n: int = N, model: str = MODEL, call=None, timeout: float = TIMEOUT) -> tuple[list[dict], dict]:
     """``n`` independent labellers on the candidates (each its own call, its own order): their answers and the
     cost ``{usd, calls, failed, seconds}``."""
@@ -619,7 +624,7 @@ def label(m: dict, drafts: list[dict] | None = None, shapes: dict | None = None,
         lab["counts"] = {"rows": 0}
         lab["cost"] = {"usd": 0.0, "calls": 0}
         return lab
-    sig = signature(rws)
+    sig = asked_key(rws, model, n)
     lab["signature"] = sig
     if kept is not None and sig in kept:
         answers, cost = kept[sig], {"usd": 0.0, "calls": 0, "kept": True, "model": model}
