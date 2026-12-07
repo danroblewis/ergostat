@@ -1738,6 +1738,24 @@ def handler(project):
             from ..intake.token import allowed
             return allowed(self.client_address[0], [])
 
+        def _layout_solve_public(self):
+            """A page's constraint-model layout asked under a public, read-only name (no page token there): it computes
+            the layout and writes nothing, so it is answered like the Z3 endpoint, only from the page itself (its own
+            origin, http or https: a tunnel's)."""
+            origin, site = self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")
+            host = (self.headers.get("Host") or "").lower()
+            mine = origin is None or origin.lower() in self.origins or urlsplit(origin.lower()).netloc == host
+            if not mine or (site is not None and site not in ("same-origin", "none")):
+                return self._send(403, b'{"error": "only the page may ask"}', "application/json")
+            from .layout_solve import BODY_MOST as LAYOUT_MOST
+            from .layout_solve import post as layout_solve
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > LAYOUT_MOST:
+                return self._send(413, b'{"error": "layout/solve: a body of at most 32 MB"}', "application/json")
+            body = self.rfile.read(n) if n else b""
+            code, data = layout_solve(self.live, body)
+            return self._send(code, json.dumps(data, default=str).encode(), "application/json")
+
         def _layout_z3(self):
             """The page's constraint model solved by Z3 on the server (ergostat/layout/z3solve.py; the optional extra
             ``solver``): the page sends the model's SMT-LIB text (lib/layout/z3/smt.ts) and gets the panels' states,
@@ -1788,7 +1806,9 @@ def handler(project):
                 return None
             if u.path == "/api/layout/z3":                # a page laid out by Z3: a computation, nothing written
                 return self._layout_z3()
-            if who == self.READER and u.path != "/api/layout/solve":   # a page's layout solve computes, writes nothing
+            if who == self.READER and u.path == "/api/layout/solve":   # a page's layout solve computes, writes nothing
+                return self._layout_solve_public()
+            if who == self.READER:
                 return self._send(403, b'{"error": "this name is public and read only (web: open: read)"}', "application/json")
             origin = self.headers.get("Origin")
             fetch_site = self.headers.get("Sec-Fetch-Site")

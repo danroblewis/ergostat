@@ -421,7 +421,7 @@ def test_a_name_declared_open_may_ask_a_layout_solve(open_page):
     body = json.dumps({}).encode()
     code, got = ask(url, "/api/layout/solve", NAME, None, body,
                     **{"Origin": f"https://{NAME}", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"})
-    assert b"read only" not in got, (code, got)
+    assert b"read only" not in got and b"only the page may ask" not in got, (code, got)   # no page token is needed
 
 
 def test_open_still_refuses_other_names_and_a_rewritten_host(open_page):
