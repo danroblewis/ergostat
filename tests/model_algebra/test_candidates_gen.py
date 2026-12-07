@@ -95,16 +95,18 @@ def test_the_plan_s_bound_is_the_page_model_s():
     assert GENERAL_MOST == MOST_SECTIONS
 
 
-def test_at_the_top_level_the_base_is_the_whole_model(tmp_path):
-    # ($system empty at the top level means the whole model, docs/QUERYING.md: a goal inside a nested system is a part a
-    # candidate can show, not only a system's box; a named system stays its own view)
+
+def test_a_page_s_candidates_stay_in_its_slice(tmp_path):
+    # (more filters never mean more content: $system at the top level is the top level's view, a nested system one box
+    # (docs/proposals/model-algebra.md 4.4: "a child's inside parts cannot be chosen through the box"); no candidate
+    # reaches inside it, and a named system offers its own parts alone)
     from ergostat import model as M
     (tmp_path / "ergostat.yaml").write_text(
         "name: nest\nstocks:\n  queue: {unit: tickets, system: inner}\n  spend: {unit: USD}\n"
         "goals:\n  queue-held: {stock: queue, hold: '<= 40', system: inner}\n  spend-held: {stock: spend, hold: '<= 1'}\n"
         "systems:\n  inner: {description: a system inside the top level}\n")
     m = M.load(tmp_path)
-    top = {s["text"].split("|")[-1].strip(): s["parts"] for s in CG.selections(m, "$system", {"system": ""})}
-    assert top["goals"] == {"goal.queue-held", "goal.spend-held"}
-    inner = {s["text"].split("|")[-1].strip(): s["parts"] for s in CG.selections(m, "$system", {"system": "inner"})}
-    assert inner["goals"] == {"goal.queue-held"}
+    top = set().union(*(s["parts"] for s in CG.selections(m, "$system", {"system": ""})))
+    assert "goal.spend-held" in top and "system.inner" in top and not {"goal.queue-held", "stock.queue"} & top
+    inner = set().union(*(s["parts"] for s in CG.selections(m, "$system", {"system": "inner"})))
+    assert "goal.queue-held" in inner and not {"goal.spend-held", "stock.spend"} & inner

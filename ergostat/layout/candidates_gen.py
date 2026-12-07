@@ -144,13 +144,6 @@ def selections(model, base: str, values: dict, probe=None) -> list[dict]:
     """The selections of a base: each ``{text, says, parts, steps}``; one per distinct set of parts."""
     C, P = _lang()
     g = _graph(model)
-    # (at the top level `$system` is the whole model (docs/QUERYING.md: "empty at the top level, and then means the
-    #  whole model"), as the plan's own drawings take it (answer.py, within "all"); the top level's view alone holds a
-    #  nested system as a box, so a goal inside one (drawn, stuck, in the page's header) was no part any candidate
-    #  could show: its value against its setpoint had no rendering but the drawing, illegible on a phone)
-    head, bar, rest = base.partition("|")
-    if head.strip() == "$system" and not values.get("system"):
-        base = "all" + (bar + rest if bar else "")
     parts = C.slice_parts(model, base, values)
     out, seen = [], {}
     # (ergostat's own parts (the language's quality `internal`: its upkeep, its built-in projections) are no part of
