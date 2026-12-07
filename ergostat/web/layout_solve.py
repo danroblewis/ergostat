@@ -109,7 +109,8 @@ def post(live, body: bytes) -> tuple[int, dict]:
     if missing:
         answers.update(_ask(live, p, missing, params))
     asked_s = round(time.perf_counter() - t, 3)
-    inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome)
+    nothing = {str(x) for x in d.get("drew_nothing") or [] if isinstance(x, str)}
+    inst = z3page.instance(sections, answers, band, drawn, fold, width, chrome=chrome, drew_nothing=nothing)
     key = hashlib.sha1(json.dumps([page, band, fold // 40, inst["hash"], settings], sort_keys=True,
                                   default=str).encode()).hexdigest()[:20]
     with _lock:

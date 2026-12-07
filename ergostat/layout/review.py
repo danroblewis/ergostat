@@ -68,9 +68,13 @@ def review(inst: dict, result: dict, settings: dict, header: dict | None = None)
         if c.get("empty") or q.get("form") == "empty":
             out.append({"check": "c", "severity": "medium", "panel": g, "finding": f"{g} is drawn with nothing in it"})
     # d. the header says what no panel conveys
+    drawn_first = [q for q in placed.values() if q.get("top")]
     for what, names in (header or {}).items():
         for name in (names if isinstance(names, list) else [what] * int(names or 0))[:20]:
-            if not any(f".{name}" in k or k.endswith(name) for k in first):
+            # (read from what the first screen's panels draw: the parts their conveyed takeaways are about, or the
+            # name in what they say; never from a takeaway's key alone)
+            if not any(any(a.split(".", 1)[-1] == name for a in q.get("about") or [])
+                       or any(name in w for w in q.get("conveys") or []) for q in drawn_first):
                 out.append({"check": "d", "severity": "high", "takeaway": f"{what}:{name}",
                             "finding": f"the header counts {name} {what}; no panel on the first screen conveys it"})
     # e. a hard panel rule excludes a candidate holding an important takeaway

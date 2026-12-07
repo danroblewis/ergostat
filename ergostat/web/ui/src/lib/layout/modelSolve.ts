@@ -21,7 +21,7 @@ export const modelBackend = (): boolean => {
 };
 
 export interface ModelSection { key: string; title: string; kind: string; query: string; ask?: string; params?: Record<string, string>; section?: string; label?: string; projection?: string }
-export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
+export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
 export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
@@ -133,7 +133,8 @@ export function optionsOf(rid: string): Record<string, unknown> {
  *  panel's top is under the drawn bottoms of the panels above it that it overlaps in x (the model's own stacking), so a
  *  panel drawn taller or shorter than its fact said never overlaps another (the difference is a residual, kept in
  *  `window.__ergostatLayout.residuals`). Imperative: the grid's children (`[data-key]`) are placed in its box. */
-export function useMasonry(host: { current: HTMLElement | null }, placed: Record<string, ModelPlaced> | null, gap: Gap) {
+export function useMasonry(host: { current: HTMLElement | null }, placed: Record<string, ModelPlaced> | null, gap: Gap,
+  drewNothing?: (keys: string[]) => void) {
   useEffect(() => {
     const el = host.current;
     if (!el || !placed || typeof ResizeObserver === "undefined") return;
@@ -179,16 +180,24 @@ export function useMasonry(host: { current: HTMLElement | null }, placed: Record
             finding: `${k} is drawn ${Math.round(d)} px tall: almost nothing of its data is drawn` });
           return out;
         });
+        // (a rendering drawn with almost nothing in it is a fact the model must have: told back, `KEY|RID`, and the
+        // page solved again without it: the review's check c blocks it, it does not only say it)
+        const none = keys.filter((k) => k in residuals && drawnH[k] < 0.5 * placed[k].h && drawnH[k] < 120);
+        // (only once the page has settled: a drawing still being laid out is short for a moment)
+        if (none.length && drewNothing && performance.now() - t0 > 5000) drewNothing(none.map((k) => `${k}|${placed[k].rid}`));
       }
     };
+    const t0 = performance.now();
+    const late = window.setTimeout(() => place(), 6000);
     const ro = new ResizeObserver(() => place());
     ro.observe(el);
     el.querySelectorAll(":scope > [data-key]").forEach((c) => ro.observe(c));
     place();
     return () => {
       ro.disconnect();
+      window.clearTimeout(late);
       el.style.position = ""; el.style.height = "";
       el.querySelectorAll<HTMLElement>(":scope > [data-key]").forEach((c) => { c.style.position = ""; c.style.left = ""; c.style.width = ""; c.style.top = ""; });
     };
-  }, [host, placed, gap]);
+  }, [host, placed, gap]); // eslint-disable-line react-hooks/exhaustive-deps
 }

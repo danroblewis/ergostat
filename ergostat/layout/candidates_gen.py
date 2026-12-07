@@ -413,6 +413,8 @@ def _title(sel: dict, query: str, root: bool) -> str:
             words.append("by " + ", ".join(by))
         elif s.name == "as" and s.args.get("shape") not in ("table", None):   # (how it is drawn, the language's
             words.append(str(s.args.get("shape")))                              #  word, but for the plain table)
+    import re as _re
+    words += [f"{v}" for v in _re.findall(r"\bwhere\s+[\w-]+\s*=\s*'([^']*)'", query)]   # (a filter: its value)
     head = [] if root else [sel["says"]]
     return " ".join([*head, *words]) or sel["says"]
 
@@ -421,12 +423,31 @@ def _cand(c: dict, panel: str | None, a: dict | None, ch: dict | None) -> dict:
     q = c["query"]
     shape = q.rsplit("| as ", 1)[-1].strip()
     cid = hashlib.sha1(" ".join(q.split()).encode()).hexdigest()[:10]
-    out = {"id": f"g-{cid}", "says": c["says"], "query": q, "panel": panel or "table", "draw": {}, "shape": shape,
+    out = {"id": f"g-{cid}", "says": _named(c["says"], a), "query": q, "panel": panel or "table", "draw": {}, "shape": shape,
            "rows": c.get("rows"), "distance": c["distance"], "steps": c["steps"], "parts": c["parts"]}
     if ch is not None:
         out["chars"] = ch
         out["empty"] = bool(ch.get("empty"))
     return out
+
+
+def _named(says: str, a: dict | None) -> str:
+    """A title in data terms: what the candidate selects and does, then what its answer is about, by name (its series,
+    or the distinct values of its first named column: up to three, and how many more)."""
+    if not isinstance(a, dict):
+        return says
+    names: list[str] = []
+    if isinstance(a.get("series"), list):
+        names = [str(x.get("name")) for x in a["series"] if isinstance(x, dict) and x.get("name")]
+    elif isinstance(a.get("rows"), list) and a["rows"]:
+        cols = _columns(a)
+        pick = next((i for i, x in enumerate(cols) if x["name"] in ("name", "projection", "block", "goal", "kind")), None)
+        if pick is not None:
+            names = list(dict.fromkeys(str(v) for r in a["rows"] if (v := _cell(r, pick, cols[pick]["name"])) not in (None, "")))
+    if not names:
+        return says
+    more = f" +{len(names) - 3}" if len(names) > 3 else ""
+    return f"{says}: {', '.join(names[:3])}{more}"
 
 
 def _cell(r, i: int, name: str):
@@ -449,6 +470,19 @@ def _from_answer(c: dict, a: dict, ch: dict) -> list[dict]:
     cols = _columns(a)
     rows = a.get("rows") or []
     n = len(rows)
+    # (the rows that say something is off or warning, alone: `where COL = 'VALUE'` for each such value the answer
+    # holds in a column (characteristics LEVEL), when they are some of its rows, not all: the language's own filter,
+    # its values from the data)
+    if " where " not in f" {pre} ":
+        from .characteristics import _level_of
+        for i, x in enumerate(cols):
+            vals = [_cell(r, i, x["name"]) for r in rows]
+            hot = sorted({str(v) for v in vals if isinstance(v, str) and _level_of(x["name"], v) in ("off", "warning")})
+            if hot and sum(1 for v in vals if str(v) in hot) < n:
+                for v in hot[:3]:
+                    if "'" not in v:
+                        out.append({**c, "query": _then(pre, f"where {x['name']} = '{v}' | as table"),
+                                    "steps": c["steps"] + 1})
     if c.get("rows") is not None and n:                 # (rows, not parts: counted)
         times = [x["name"] for x in cols if x.get("type") == "time"]
         dims = []                                       # (the columns the engine says are dimensions, with 2 or more

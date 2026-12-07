@@ -234,6 +234,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   }, [all, key]); // eslint-disable-line react-hooks/exhaustive-deps
   // the constraint model on the server (localStorage ergostat.solver.backend = "model"): asked once the answers and
   // the diagrams' drawn sizes are here; today's solver's layout drawn meanwhile, said so (lib/layout/modelSolve.ts)
+  // (renderings the page drew with nothing in them: told to the model, which leaves them out next time)
+  const [drewNothing, setDrewNothing] = useState<string[]>([]);
   const modelInput = useMemo<ModelInput | null>(() => {
     if (!backend || !band || !all || !drawn || drawn.key !== key) return null;
     const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "projection", "item", "agent", "goal", "session"].includes(k)));
@@ -241,7 +243,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     const sec = host.current?.querySelector<HTMLElement>("section.slice-section:not([hidden])");
     const panel = sec?.querySelector<HTMLElement>(".panel");
     const chrome = sec && panel ? Math.max(0, Math.round(panel.getBoundingClientRect().top - sec.getBoundingClientRect().top)) : 0;
-    return { page: `/query?q=${text}`, chrome, answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
+    return { page: `/query?q=${text}`, chrome, ...(drewNothing.length ? { drew_nothing: drewNothing } : {}), answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
       drawn: drawn.sizes as never,
       sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
         // (asked exactly as its panel asks it: its query's words, lib/presets.ts `words`)
@@ -249,7 +251,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
         const words = Object.fromEntries(PARAMS.filter((w) => typeof q[w] === "string").map((w) => [w, String(q[w])]));
         return { key: k, title: nameOf(s0, fork), kind: d.panel, params: words,
         query: typeof q.model === "string" ? q.model : s0.query, ...(s0.ask ? { ask: s0.ask } : {}), section: s0.section, ...(s0.label ? { label: s0.label } : {}), ...(s0.projection ? { projection: s0.projection } : {}) }; }) };
-  }, [backend, band?.band, all, key, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [backend, band?.band, all, key, drawn, drewNothing]); // eslint-disable-line react-hooks/exhaustive-deps
   const model = useModelSolve(modelInput);
   const quick: (Layout & { ms: number; page?: import("../../lib/layout/description").Page }) | null = useMemo(() => {
     if (!band || !all || !drawn || drawn.key !== key) return null;
@@ -305,7 +307,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
     return l;
   }, [backend, fromModel, searched, explaining]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridEl = useRef<HTMLDivElement>(null);
-  useMasonry(gridEl, backend && fromModel ? fromModel.placed : null, solved?.gap ?? { column: 24, row: 16, group: 48 });
+  useMasonry(gridEl, backend && fromModel ? fromModel.placed : null, solved?.gap ?? { column: 24, row: 16, group: 48 },
+    (ks) => setDrewNothing((had) => { const all2 = [...new Set([...had, ...ks])]; return all2.length === had.length ? had : all2; }));
   const solvedVars = useMemo<Variables>(() => {
     const v: Variables = {};
     for (const l of solved?.links || []) for (const n of l.names) v[n] = { values: "none", default: "none", title: l.dim === "time" ? n : (l.column || n) } as never;

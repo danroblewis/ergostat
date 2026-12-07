@@ -166,7 +166,8 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
 
 
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,
-             fold: int = 860, width: int | None = None, base: str = "", chrome: int = 0) -> dict:
+             fold: int = 860, width: int | None = None, base: str = "", chrome: int = 0,
+             drew_nothing: set | None = None) -> dict:
     """The page's instance from its sections (each ``{key, title, kind, section, label?, projection?}``: ``kind`` the
     component its configuration names) and their answers (by key), with the diagrams' drawn sizes (by key, drawnSize.ts
     ``{w, h, rw, rh}``). Returns ``{candidates, takeaways, band, fold, width, hash}``."""
@@ -190,7 +191,10 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
                                                                                   s.get("section") == "items") else 0
         if s.get("internal"):
             distance = UNREACHED                     # (ergostat's own projection: not a part of the subject at all)
-        rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS]
+        # (a rendering the page drew with almost nothing in it, measured there (useMasonry: drawn far shorter than its
+        # facts): a fact of this section, `KEY|RID`, so it is not offered again)
+        rs = [r for r in G.renderings(ch, own, band) if set(r["options"]) <= OPTIONS
+              and f"{s['key']}|{r['id']}" not in (drew_nothing or set())]
         # (a stock-and-flow drawing laid out as a snake of N stocks a row: its size measured by the page, `KEY|snake:N`;
         # each a rendering of the diagram with the draw options layout: snake, per-row: N)
         for vk, vz in sorted((drawn or {}).items()):
@@ -1050,6 +1054,9 @@ def read(M: Model, m, pos: dict | None = None) -> dict:
                               "data_ink": round(o["data_ink"] / max(1, o["data_ink"] + o["template_ink"]), 3),
                               "load": o["load"], "looks": o["looks"],
                               "conveys": [M.says_of.get(t, t) for t in o["conveys"]],
+                              # (the model's parts what it conveys is about: what the page review reads as drawn)
+                              "about": sorted({a for t in p["takeaways"] if t["id"] in o["conveys"]
+                                               for a in t.get("about") or []}),
                               "takeaways": sorted(([x["says"], x["imp"]] for x in M.TK.values()
                                                    if any(tid in o["conveys"] for _, tid in x["holders"])),
                                                   key=lambda z: -z[1]),

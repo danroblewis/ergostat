@@ -159,6 +159,12 @@ def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
         for k in PART_KINDS:
             if f"{k}.{s}" in parts:
                 return f"{k}.{s}", k
+        # (a reading of a part, PART.READING (routed-tickets.main): the part's own quantity, so the same key as the
+        # part's value wherever else it is drawn: one proposition, not three)
+        if "." in s:
+            for k in PART_KINDS:
+                if f"{k}.{head}" in parts:
+                    return f"{k}.{head}", k
     return (f"{role}:{s}" if role else s), role
 
 
@@ -356,8 +362,11 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
         warns = [i for i, x in enumerate(lv) if x == "warning"]
         part_rows = ROLE_BASE.get(row_role, 1.0) >= ROLE_BASE["block"]
         for level, idx in (("off", offs), ("warning", warns)):
-            if part_rows:
-                for i in idx[:MAX_ROWS_NAMED]:
+            # (a row that is a part of the model, by its own id, is named as that part whatever the table's rows are:
+            # "goal.unsolved-held is stuck" is the same proposition the loop's drawing says)
+            named = idx if part_rows else [i for i in idx if (row_parts[i][1] or "") in PART_KINDS]
+            if named:
+                for i in named[:MAX_ROWS_NAMED]:
                     pid = row_parts[i][0]
                     o.add("state", f"{rows[i][ki]} is {cell(rows[i], sc)}", [f"row:{i}:{sc}", f"row:{i}:{key}"],
                           [pid], row_parts[i][1] or row_role, f"state:{pid}:{level}", {level: SURPRISE[level]},
