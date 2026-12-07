@@ -144,10 +144,17 @@ This gives the ordering the owner asked for:
 - a goal's series far from its setpoint scores at least 5 (the gap);
 - a steady series, or "all goals met", scores 1.25 to 1.5;
 - a block's longest run scores about 2.5;
-- the count of a list of goals scores 2;
-- the count of a list of item ids scores 1.25.
+- the count of a list (of goals, of item ids, of events, of points) scores 0.1 (existence, below).
 
 A part's off rows are each named, so the count of them ("2 of 10 goals off") adds only half the off term.
+
+**Existence** (the owner's decision, 2026-12-07, option (c): "yes"; a takeaway that only says a list has N rows or
+that these parts exist counts near-zero importance, so a mostly-"–" table cannot beat the filtered table of its notable
+rows). A table's row count ("7 parts"), a log's event count ("40 events") and a plot's point count ("120 points")
+carry `content: existence` and importance `EXISTENCE` = 0.1, whatever they are about and however near the subject:
+no value, state or change of any one of them is in it. They still count as conveyed (a panel that says only that
+conveys something), they are never a caption, and what a table's rows say (off, the largest, the latest, new) is
+weighed as before.
 
 ## 4. Content awareness
 

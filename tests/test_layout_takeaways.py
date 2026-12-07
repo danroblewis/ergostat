@@ -48,7 +48,10 @@ def test_a_stuck_goal_is_the_top_takeaway_and_an_id_list_rates_low():
     ids = tk(ids_answer(), "all | projection instance | items | first 20 | as table", "items")
     assert ids and max(t["importance"] for t in ids) < 3 < top["importance"]
     count = next(t for t in ids if t["rests_on"] == ["count"])
-    assert count["content"] == "identifier"
+    # (a list's bare size is existence, near zero whatever it lists: the owner's decision, 2026-12-07, option (c))
+    assert count["content"] == "existence" and count["importance"] <= 0.1
+    goal_count = next(t for t in goals if t["rests_on"] == ["count"])
+    assert goal_count["importance"] <= 0.1 and not T.captionable(goal_count)
 
 
 def test_more_cells_of_ids_do_not_rate_higher():

@@ -147,7 +147,7 @@ the owner makes one the default.
 | `shelves` | z3 | panels side by side start at the same top (the grid's rows; off: masonry) (off in the model) | proposed |
 | `packed` | z3 | every panel rests on the page's top or on a panel above it, and its left and right edges touch the page's edges or a panel beside it | proposed |
 | `first screen filled` | z3 | the first screen conveys at least 70% of the importance of the 4 most important takeaways (the owner's decision, 2026-12-07: importance, not area) | decided |
-| `said once first` | z3 | no proposition (takeaway key) said by two panels on the first screen; never given up when the rules cannot all hold | proposed (2026-12-07; for the owner) |
+| `said once` | z3 | no proposition (takeaway key) said by two panels anywhere on the page; which one says it is the rest of the model's; never given up when the rules cannot all hold | decided (the owner, 2026-12-07: "yes, never show the same takeaway twice, choose the best option considering other things in the model"; first proposed for the first screen only) |
 | `no holes` | z3 | the first screen's holes, measured by the packer after growing each panel within its height range, at most 5% of it, loosened 5% at a time to 75% covered (the owner's request, 2026-12-07: "we try to fill it if at all possible") | proposed |
 | `page length` | z3 | the page is at most 4 screens long | proposed |
 | `relevant` | z3 | every panel's part is at most 1 step from the subject in the scope graph | proposed |

@@ -152,7 +152,7 @@ def test_the_document_lists_each_rule_once():
     assert rows["term"] and rows["hard"], "docs/SOLVER-RULES.md has no rule table the guard can read"
 
 
-BACKEND_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(asp|z3)\s*\|.*\|\s*(accepted|flagged|proposed)\s*\|\s*$")
+BACKEND_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(asp|z3)\s*\|.*\|\s*(accepted|flagged|proposed|decided)\b[^|]*\|\s*$")
 
 
 def test_the_constraint_backends_rules_match_the_list():

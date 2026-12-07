@@ -73,6 +73,10 @@ result and into providing the right kind of data to a constraint solver to get a
   filled" rule, which had pulled flat low-value panels in to cover space): "i would have settled for data density, but
   importance is better." The rule counts the importance of the takeaways the first screen conveys (z3page.py,
   docs/solver/THRESHOLDS.md `fill_first`, `fill_count`); white space is "no holes"'s and the packer's.
+- **A takeaway is said once on a page** (2026-12-07, the owner, deciding the proposed "said once first"): "yes, never
+  show the same takeaway twice, choose the best option considering other things in the model." The rule `said once`
+  (z3page.py; SOLVER-RULES.md): at most one included panel conveys each proposition (takeaway key), anywhere on the
+  page, which one chosen by the rest of the model; never given up.
 - **A real constraint solver, not summed demerits** (2026-12-06, the owner, reading "Why this layout"): the page solver
   as built (a hand-written search scoring layouts by weighted demerits summed) "is a naive approach that avoids
   constraint solving and optimization... it evades the combinatorics that constraint solvers are designed for. We want

@@ -48,7 +48,7 @@ on the page, page length, packed, dense, conveys something. Legibility and no ov
 | legible | yes | every panel is legible at its size (no words under 10 px, no plot under its floor) |
 | dense | yes | data-ink and density (above) |
 | conveys something | yes | every panel conveys at least one takeaway at its size |
-| said once first | yes | no proposition (takeaway key) said by two first-screen panels; never given up (a rule change for the owner, 2026-12-07: novelty was given up on $system and two near-identical tables both said "the loop holding unsolved-held is stuck") |
+| said once | yes | no proposition (takeaway key) said by two panels anywhere on the page; the solver picks which by the rest of the model; never given up, not in the relaxation order. Decided by the owner, 2026-12-07: "yes, never show the same takeaway twice, choose the best option considering other things in the model" (proposed first for the first screen only, after novelty was given up on $system and two near-identical tables both said "the loop holding unsolved-held is stuck") |
 | not redundant | yes | one answer drawn once (one component a section); each takeaway (its redundancy key) by one panel |
 | no overlap | yes | no two panels overlap (with the band's row gap) |
 | shelves | **no** | panels side by side start at the same top (rows). Off: the owner (2026-12-06) asked for more flexibility than rows; the page is masonry |

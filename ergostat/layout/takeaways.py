@@ -59,6 +59,7 @@ MAX_ROWS_NAMED = 3        # off rows named one by one; the rest only in the coun
 CHANGE_Z = 3.0            # a change is large when it is this many times the window's own step-to-step variation
 OUTLIER_Z = 3.5           # an outlier: this many robust deviations (MAD) from its peers' median
 NEW_SHARE = 0.1           # new: first seen in the last tenth of the time the answer spans
+EXISTENCE = 0.1           # a list's bare size ("7 parts", "40 events"): near zero (the owner's decision, 2026-12-07)
 
 KINDS = ("value", "state", "trend", "comparison", "distribution", "structure", "sequence")
 PART_KINDS = ("goal", "stock", "flow", "auxiliary", "parameter", "sensor", "controller", "valve", "block",
@@ -186,6 +187,11 @@ def _role_of_query(query: str) -> str:
 # ---- the takeaway record
 
 def _imp(kind: str, role: str, surprise: dict, content: str = "") -> tuple[float, float, float, list]:
+    if content == "existence":
+        # (that a list has N rows, that these parts exist: no value, state or change of any of them, so worth next to
+        # nothing whatever it is about or how near the subject (the owner, 2026-12-07, deciding option (c): a table of
+        # dashes beat the filtered table of the notable rows by the importance of its bare count))
+        return EXISTENCE, EXISTENCE, 0.0, [["existence", EXISTENCE]]
     base = KIND_BASE[kind] + ROLE_BASE.get(role, 1.0)
     if content in ("identifier", "absence"):
         # (a list of ids says what exists, nothing of its value, state or change; an absence, "nothing is off", "it
@@ -384,7 +390,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
     content = "" if informative else "identifier"
     noun = row_role or "row"
     o.add("value", f"{total} {noun}s" + (f" ({len(rows)} shown)" if total > len(rows) else ""), ["count"],
-          [], "record", f"value:{query}:count", content=content, total=total, shown=len(rows))
+          [], "record", f"value:{query}:count", content="existence", total=total, shown=len(rows))
     # (a count is about the list, not any one part in it: it takes the list's role, a raw record's)
 
     # (rows the query selected as wired to nothing (the language's word unwired, select.wired): each row's part says
@@ -599,7 +605,8 @@ def _log(o: _Out, a: dict, query: str, parts: dict):
     if not ev:
         return
     total = int(a.get("total") or len(ev))
-    o.add("value", f"{total} events", ["count"], [], "event", f"value:{query}:count", total=total, shown=len(ev))
+    o.add("value", f"{total} events", ["count"], [], "event", f"value:{query}:count", content="existence", total=total,
+          shown=len(ev))
     times = [(_num(x.get("time")), i) for i, x in enumerate(ev)]
     have = [t for t in times if t[0] is not None]
     if have:
@@ -797,7 +804,7 @@ def captionable(t: dict) -> bool:
     names (its subject a bare column word). Only for the caption: the model still counts each
     takeaway a panel conveys."""
     says = str(t.get("says") or "").strip()
-    if not says or (t.get("content") or "data") in ("absence", "identifier"):
+    if not says or (t.get("content") or "data") in ("absence", "identifier", "existence"):
         return False
     key = str(t.get("key") or "")
     if t.get("kind") == "structure" and key.endswith(":whole"):
@@ -840,7 +847,8 @@ def takeaways_for(candidate: dict, context: dict | None = None) -> list[dict]:
     elif shape == "document":
         _document(o, a, query, parts)
     elif shape == "points":
-        o.add("distribution", f"{c.get('points')} points", ["plot"], [], "", f"distribution:{query}:points")
+        o.add("distribution", f"{c.get('points')} points", ["plot"], [], "", f"distribution:{query}:points",
+              content="existence")
     return sorted(o.items, key=lambda x: -x["importance"])
 
 
