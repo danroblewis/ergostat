@@ -1872,6 +1872,27 @@ def readers(spec, name: str) -> list[str]:
     return sorted(set(dependents(spec, name)) | {d["ref"] for d in ps.dependents(spec, name)})
 
 
+def pending_readers(p, name: str) -> list[str]:
+    """The changes not yet written (still at the judge or the pipeline) whose edit reads projection ``name``: a loop
+    modelling3 drafted on a projection written for it (the pods' lives, for the pods per ReplicaSet), which a cleanup
+    removing the projection would leave with nothing to stand on (its change superseded, the projection drafted
+    again, removed again)."""
+    from ...numbers import proposals as pr
+    pat = re.compile(rf'"projection":\s*"{re.escape(name)}"|\bitems\.{re.escape(name)}\b|'
+                     rf'\bFROM {re.escape(name.replace("-", "_"))}\b')
+    out = []
+    try:
+        got = pr.stored(p)
+    except Exception:                                       # noqa: BLE001  (no change store: none pending)
+        return out
+    for y in got.values():
+        if y.get("status") != "pending":
+            continue
+        if pat.search(json.dumps(y.get("edit"), default=str)):
+            out.append(pr.item_of(y["id"]))
+    return sorted(out)
+
+
 def superseded(p, path, old: str, new: str, change: str) -> None:
     """A new version written beside ``old`` (the healer's breaking repair, or a re-inference): kept for the cleanup,
     which proposes removing ``old`` once ``new`` is verified."""
@@ -2320,6 +2341,10 @@ def cleanup_all(p, path=None) -> dict:
                 continue
             deps = readers(spec, x)
             own, why_kept = moved_parts(spec, x, y, deps)
+            waiting = pending_readers(p, x)
+            if waiting:                              # (a change not yet written stands on it: kept while it is judged)
+                found("duplicate", [x, y], f"{why}; but {', '.join(waiting[:4])}, not yet written, read it")
+                break
             if deps and not own:
                 found("duplicate", [x, y], f"{why}; but {', '.join(deps[:4])} read it" +
                       (f": {why_kept}" if why_kept else ""))

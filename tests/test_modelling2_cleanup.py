@@ -666,3 +666,19 @@ def test_a_projections_events_about_other_kinds_of_object_are_narrowed_away():
         got = cl.folded(m2._compiled_kind(p, "pod", new), evs)["items"]
         assert Counter(it.state for it in got.values()) == Counter({"live": 15, "gone": 15})
         assert cl.own_narrowed(new, cl.folded(m2._compiled_kind(p, "pod", new), evs)) is None
+
+
+def test_a_projection_a_pending_change_reads_is_one_it_stands_on(monkeypatch):
+    """A change not yet written that reads a projection (a shape's loop on the pods' lives, at the judge) keeps it
+    from the duplicate cleanup: removing it would supersede the change, and the projection would be drafted again."""
+    from ergostat.library.run import modelling2 as m2
+    from ergostat.numbers import proposals as pr
+    edit = [{"add": "stocks", "name": "pod-live", "set": {"sensor": {"projection": "pod-life", "state": "live"}}},
+            {"add": "auxiliaries", "name": "pod-missing", "set": {"sensor": {"query": {
+                "source": "sql", "sql": "SELECT COUNT(*) FROM replicaset_desired p"}}}}]
+    monkeypatch.setattr(pr, "stored", lambda p: {
+        "a1": {"id": "a1", "status": "pending", "edit": edit},
+        "b2": {"id": "b2", "status": "written", "edit": [{"set": {"sensor": {"projection": "pod-ip"}}}]}})
+    assert m2.pending_readers(None, "pod-life") == [pr.item_of("a1")]
+    assert m2.pending_readers(None, "replicaset-desired") == [pr.item_of("a1")]
+    assert m2.pending_readers(None, "pod-ip") == [] and m2.pending_readers(None, "pod") == []
