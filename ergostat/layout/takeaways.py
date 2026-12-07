@@ -175,6 +175,35 @@ def _part_of(name, role: str, parts: dict) -> tuple[str, str]:
     return pid, prole
 
 
+def _wire_keys(nodes: list, edges: list, parts: dict) -> set:
+    """The wires a drawing draws, each the same in every drawing of it: a wire into or out of a block by that block and
+    its signal (a fragment's terminal stands for the far end it cuts), any other by its two ends."""
+    have = {str(x.get("id")) for x in nodes}
+    out = set()
+    for e in edges:
+        a_, b_ = str(e.get("source", e.get("from"))), str(e.get("target", e.get("to")))
+        if a_ not in have or b_ not in have:
+            continue
+        sig = e.get("signal") if isinstance(e.get("signal"), dict) else {}
+        sym = "_".join(str(sig.get(k)) for k in ("sym", "sub") if sig.get(k) not in (None, ""))
+        ends = [f"in:{_wire_end(b_, parts)}:{sym}" for i in (b_,) if sym and i.startswith("blk:")] + \
+            [f"out:{_wire_end(a_, parts)}:{sym}" for i in (a_,) if sym and i.startswith("blk:")]
+        out |= set(ends) or {f"{_wire_end(a_, parts)}>{_wire_end(b_, parts)}:{sym}"}
+    return out
+
+
+def _wire_end(i: str, parts: dict) -> str:
+    """A wire's end as the same thing in every drawing: a fragment's terminal (term:in:X, term:out:X) is X, a block
+    (blk:X) the block, a drawn part (stock:X) the part."""
+    for p in ("term:in:", "term:out:"):
+        if i.startswith(p):
+            i = i[len(p):]
+    if i.startswith("blk:"):
+        return f"block.{i[4:]}"
+    pid, _ = _node_part(i, parts)
+    return pid
+
+
 def _node_part(i: str, parts: dict, kind: str = "") -> tuple[str, str]:
     """A drawn node's part: a drawing names its nodes KIND:NAME (``stock:routed-tickets``; an auxiliary drawn as a
     stock, ``stock:router-spend`` of kind auxiliary), the part ``stock.routed-tickets`` (``auxiliary.router-spend``),
@@ -465,6 +494,8 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
 
     # state: off and warning rows (a part named; raw records counted), else all fine
     for sc in [n for n in names if kinds[n] == "state"]:
+        if all(cell(r, sc) in (None, "") for r in rows):
+            continue                                 # (a column of no state says none: "all 20 items None" was a takeaway)
         lv = [_level_of(sc, cell(r, sc)) for r in rows]
         offs = [i for i, x in enumerate(lv) if x == "off"]
         warns = [i for i, x in enumerate(lv) if x == "warning"]
@@ -826,6 +857,15 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
         # stock and flow are one figure, said once, not two drawings of routed-tickets on one page)
         drawn = hashlib.sha1(json.dumps([sorted(ids), sorted(p for p in pairs if p[0] in label and p[1] in label)])
                              .encode()).hexdigest()[:12]
+        # (a drawing every wire of which another drawing of the page draws too says no structure of its own: a diagram
+        # of one block redraws wires of the whole control diagram. Its structure is that drawing's, one proposition, so
+        # "said once" keeps one of them; the wires compared as the same thing in every drawing, _wire_keys)
+        mine = _wire_keys(nodes, edges, parts)
+        others = [w for w in ((getattr(o, "context", None) or {}).get("graph") or {}).get("wires", []) or []
+                  if isinstance(w, (set, frozenset, list)) and mine < set(w)] if mine else []
+        if mine:                                       # (keyed by its wires, or by the largest drawing that covers them)
+            cover = max(others, key=lambda w: (len(w), sorted(w))) if others else mine
+            drawn = "w" + hashlib.sha1(json.dumps(sorted(cover)).encode()).hexdigest()[:11]
         o.add("structure", f"{len(ids)} parts in {layers} stages" + (f" ({', '.join(kinds)})" if kinds else ""),
               ["drawing"], [], "projection" if shape == "process" else "", f"structure:drawing:{drawn}")
     # (a part wired to nothing in the model: what the model does not explain, invariant 7: a program whose effects no

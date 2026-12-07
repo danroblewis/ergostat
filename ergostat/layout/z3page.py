@@ -203,7 +203,17 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
                 edges.add((str(e["source"]), str(e["target"])))
     # (and the wires every drawing on the page draws: a part is wired to nothing only when none of them wires it, never
     # because one drawing of a selection, its stocks alone, leaves its flows out)
-    return {"nodes": nodes, "edges": sorted(edges)}
+    # (and each drawing's wires, compared as the same thing in every drawing: a drawing whose wires another one draws
+    # all of says no structure of its own, takeaways._drawing)
+    wires = []
+    for s in sections:
+        a = answers.get(s["key"]) or {}
+        if isinstance(a.get("nodes"), list) and isinstance(a.get("edges"), list) and a["edges"]:
+            w = TK._wire_keys([n for n in a["nodes"] if isinstance(n, dict)],
+                              [e for e in a["edges"] if isinstance(e, dict)], nodes)
+            if w:
+                wires.append(frozenset(w))
+    return {"nodes": nodes, "edges": sorted(edges), "wires": wires}
 
 
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,

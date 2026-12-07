@@ -309,3 +309,30 @@ def test_a_drawing_writing_a_parts_value_says_that_parts_value():
     assert got["value:stock.routed-tickets"]["says"] == "routed-tickets is 1.95e+03 tickets"
     assert "value:auxiliary.router-spend" in got
     assert not [k for k in got if k.startswith("value:") and ("gap" in k or k.startswith("value:stock:"))]
+
+
+def test_a_drawing_whose_wires_another_draws_says_that_drawings_structure():
+    """A diagram of route-ticket alone (its command a terminal) redraws wires the whole control diagram draws: its
+    structure is the whole diagram's, one proposition, so "said once" keeps one of them."""
+    sig = {"sym": "u", "sub": "router-gate"}
+    whole = {"shape": "control", "nodes": [{"id": "blk:router-gate"}, {"id": "blk:route-ticket"}, {"id": "sum:b"}],
+             "edges": [{"source": "blk:router-gate", "target": "blk:route-ticket", "signal": sig},
+                       {"source": "sum:b", "target": "blk:router-gate", "signal": {"sym": "e", "sub": "b"}}]}
+    part = {"shape": "control", "nodes": [{"id": "term:in:cmd.router-gate.route-ticket"}, {"id": "blk:route-ticket"}],
+            "edges": [{"source": "term:in:cmd.router-gate.route-ticket", "target": "blk:route-ticket", "signal": sig}]}
+    from ergostat.layout import z3page as Z
+    secs = [{"key": "whole", "query": "w"}, {"key": "part", "query": "p"}]
+    ctx = {"graph": Z._graph_of(secs, {"whole": whole, "part": part})}
+    key = lambda a, cid: next(t["key"] for t in T.takeaways_for({"id": cid, "query": cid, "answer": a}, ctx)  # noqa
+                              if t["key"].startswith("structure:drawing:"))
+    assert T._wire_keys(part["nodes"], part["edges"], {}) < T._wire_keys(whole["nodes"], whole["edges"], {})
+    assert key(part, "part") == key(whole, "whole")
+    alone = {"graph": {"nodes": {}, "wires": []}}
+    assert T.takeaways_for({"id": "p", "query": "p", "answer": part}, alone)[0]["key"] != key(whole, "whole")
+
+
+def test_a_column_of_no_state_says_nothing():
+    a = {"shape": "table", "rows": [[f"ticket/{i}", None, 1000.0 + i] for i in range(20)],
+         "columns": [{"name": "id"}, {"name": "state"}, {"name": "first", "type": "time"}]}
+    got = T.takeaways_for({"id": "p", "query": "all | projection routed-ticket | items | as table", "answer": a}, {})
+    assert not [t for t in got if t["kind"] == "state"]
