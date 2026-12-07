@@ -185,6 +185,7 @@ def post(live, body: bytes) -> tuple[int, dict]:
                 while len(_solved) > KEEP:
                     _solved.pop(next(iter(_solved)))
         except Exception as e:                       # a solve's failure is its own: said to the page, never the server's
+            log.warning("ergostat: layout/solve %s failed", page, exc_info=True)    # (its traceback: where, to fix it)
             with _lock:
                 _jobs[job].update(status="failed", error=f"{type(e).__name__}: {e}")
         finally:

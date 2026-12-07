@@ -175,3 +175,17 @@ def test_a_sensor_reading_of_a_part_is_that_parts_quantity():
     got = T.takeaways_for({"id": "p", "query": "$system | sensors | as series", "answer": a}, ctx)
     assert {t["key"] for t in got if t["kind"] in ("value", "trend")} >= {"value:stock.routed-tickets",
                                                                         "trend:stock.routed-tickets"}
+
+
+def test_the_models_upkeep_is_not_the_systems_lead():
+    """A loop drawn inside ergostat's own upkeep (a node the answer marks upkeep, and what it holds) is not the system's
+    work: its stuck goal is worth far less on the system's page than the system's own stuck goal."""
+    a = {"shape": "control", "nodes": [
+        {"id": "sys:modelling", "kind": "block", "upkeep": True, "holds": ["ref:x"]},
+        {"id": "ref:x", "kind": "input"}, {"id": "blk:a", "kind": "block"}, {"id": "ref:y", "kind": "input"}],
+        "edges": [{"source": "ref:x", "target": "sys:modelling"}, {"source": "ref:y", "target": "blk:a"}],
+        "loops": {"structure-searched": {"word": "stuck", "nodes": ["sys:modelling", "ref:x"]},
+                  "unsolved-held": {"word": "stuck", "nodes": ["blk:a", "ref:y"]}}}
+    got = {t["key"]: t for t in T.takeaways_for({"id": "p", "query": "$system | as control", "answer": a})}
+    own, system = got["state:goal.structure-searched:off"], got["state:goal.unsolved-held:off"]
+    assert own["content"] == "upkeep" and own["importance"] < 8 <= system["importance"]

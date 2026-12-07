@@ -211,7 +211,13 @@ def _imp(kind: str, role: str, surprise: dict, content: str = "") -> tuple[float
         # dashes beat the filtered table of the notable rows by the importance of its bare count))
         return EXISTENCE, EXISTENCE, 0.0, [["existence", EXISTENCE]]
     base = KIND_BASE[kind] + ROLE_BASE.get(role, 1.0)
-    if content in ("identifier", "absence"):
+    if content == "upkeep":
+        # (ergostat's own upkeep of the model (a node the answer marks upkeep: modelling, its goals and loops) drawn on
+        # the system's page: not the system's work, so a raw record's worth, its surprise (a stuck upkeep goal) halved:
+        # the page's lead is the system's; the upkeep has its own page)
+        base = KIND_BASE[kind] * 0.5 + ROLE_BASE["record"]
+        surprise = {k: x / 2 for k, x in surprise.items() if k != "relevance"}
+    elif content in ("identifier", "absence"):
         # (a list of ids says what exists, nothing of its value, state or change; an absence, "nothing is off", "it
         # held steady", is worth little (the owner, 2026-12-06): both half their kind's base, a raw record's role)
         base = KIND_BASE[kind] * 0.5 + ROLE_BASE["record"]
@@ -704,6 +710,9 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
     label = {str(x.get("id")): str(x.get("label") or x.get("id")) for x in nodes}
     pid_of = {i: (_part_of(i, "", parts)) for i in ids}
     loops = a.get("loops")
+    # (what ergostat keeps for itself, the model's upkeep: a node the answer marks upkeep and every node it holds)
+    upkeep = {str(x.get("id")) for x in nodes if x.get("upkeep")}
+    upkeep |= {str(h) for x in nodes if x.get("upkeep") for h in x.get("holds") or []}
     named = []
     if isinstance(loops, dict):                         # (a drawing's loops: a goal's, by its name)
         for name, lp in loops.items():
@@ -714,13 +723,14 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
             refs = [f"node:{m}" for m in members] or ["drawing"]
             gid = str(name) if "." in str(name) else f"goal.{name}"
             named.append(name)
-            o.add("structure", f"the loop holding {name}", refs, [gid], "loop", f"structure:loop:{gid}")
+            own = "upkeep" if members and set(members) <= upkeep else ""
+            o.add("structure", f"the loop holding {name}", refs, [gid], "loop", f"structure:loop:{gid}", content=own)
             if level:
                 o.add("state", f"the loop holding {name} is {word}", refs, [gid], "loop", f"state:{gid}:{level}",
-                      {level: SURPRISE[level]}, level=level)
+                      {level: SURPRISE[level]}, level=level, content=own)
             if _num(lp.get("value")) is not None:
                 o.add("value", f"{name} is {_fmt(_num(lp.get('value')))}, holds {lp.get('setpoint')}", refs, [gid],
-                      "goal", f"value:{gid}", {level: SURPRISE[level] / 2} if level else {})
+                      "goal", f"value:{gid}", {level: SURPRISE[level] / 2} if level else {}, content=own)
     if not named and shape in ("dynamics", "control"):   # (a cycle of a process map or of associations is rework or
         for cyc in _cycles(ids, edges)[:3]:              # a relation, not a feedback loop)
             about = [pid_of[x][0] for x in cyc]

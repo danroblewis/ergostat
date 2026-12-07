@@ -981,9 +981,11 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
         drop = [b for b in on if str(b) in core]
         if not drop:
             break
-        last = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))      # (the lightest in the core)
-        on = [b for b in on if b is not last]
-        given_up.append(next(y for x, y, _ in lits if x is last))
+        # (the lightest in the core; never named `last`, the last satisfying page this falls back on: given that name it
+        # made the fallback a Boolean, "'BoolRef' object has no attribute 'eval'" on the owner's $system)
+        lightest = min(drop, key=lambda b: next(w for x, _, w in lits if x is b))
+        on = [b for b in on if b is not lightest]
+        given_up.append(next(y for x, y, _ in lits if x is lightest))
     if model is None:                                # (the budget spent: the last satisfying page, never none)
         model = M.s.model() if M.check(base, min(60.0, max(left(), 10.0))) == z3.sat else last
     prof["preferences"] = round(time.perf_counter() - t, 3)
@@ -1066,6 +1068,10 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             _, pos, model, info = best               # (the rounds or the budget spent: the least holes packed)
         if pos is not None and info.get("share", 0) > M.holes_at and "no holes" not in relaxed and M.on.get("no holes"):
             relaxed.append("no holes")               # (said: the page drawn has more holes than the level asked)
+        if pos is None and model is not None:       # (the master's last choice, its first screen as far as it fits)
+            pos, _, info = pack(M, model, spill=True)
+            if pos is not None and "fits" not in relaxed:
+                relaxed.append("fits")
         if pos is None:
             return {"ok": False, "why": "the packer placed no first screen the master chose", "conflicts": [],
                     "profile": {**prof, "checks": checks}, "relaxed": relaxed}
@@ -1143,7 +1149,7 @@ def _complete(M: Model, m) -> bool:
         return False
 
 
-def pack(M: Model, m) -> tuple[dict | None, list, dict]:
+def pack(M: Model, m, spill: bool = False) -> tuple[dict | None, list, dict]:
     """The subproblem (logic-based Benders): place the sections the master chose, at the spans and heights it chose,
     masonry on the 12 columns (each on the lowest skyline under it, the leftmost of equals), the first screen's set
     wholly on the first screen; each first-screen panel then grown within its height range into the empty space under
@@ -1168,6 +1174,12 @@ def pack(M: Model, m) -> tuple[dict | None, list, dict]:
     got = _skyline(items, M.F, M.gap)
     if got is not None:
         return got["pos"], [i for i in items if i["top"]], got
+    if spill:                                       # (no time left to ask the master again: the least important of its
+        for i in sorted([i for i in items if i["top"]], key=lambda i: i["imp"]):   # first screen go below the fold,
+            i["top"] = False                        # one at a time, until the rest is placed; never no page at all)
+            got = _skyline(items, M.F, M.gap)
+            if got is not None:
+                return got["pos"], [i for i in items if i["top"]], got
     # (the no-good, minimised: the first-screen panels without any one of which it still cannot be packed)
     tops = [i for i in items if i["top"]]
     for i in list(tops):
