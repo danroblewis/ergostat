@@ -120,9 +120,9 @@ def test_the_reduced_diagrams_are_the_real_drawings_with_less_on_them(browser, o
     pm = "[data-panel^='process'] .diagram-reduced"
     pg.locator(f"{pm} .pm-node").first.wait_for(timeout=WAIT)
     assert pg.locator(f"{pm} .elabel").count() == 0                            # no numbers on the moves
-    for p in ("dynamics", "blocks", "process"):                                # panned and zoomed like the whole one
+    for p in ("dynamics", "blocks", "process"):        # still figures: no zoom box; a click opens it large (2026-12-06)
         for part in pg.locator(f"[data-panel^='{p}'] .diagram-reduced").all():
-            assert part.locator(".zoom button").count() == 3, p
+            assert part.locator(".zoom button").count() == 0 and part.locator("svg.canvas[data-still]").count() == 1, p
     assert settled(pg) == []
     pg.close()
 

@@ -1,8 +1,10 @@
 /* The app's own additions to styles/style.css: only what the components add (tabs, page actions, the detail's close). */
-.page h1 .page-actions { float: right; display: inline-flex; gap: 6px; font-size: 13px; font-weight: normal; }
-/* (the heading holds its actions' float: at a phone's width they wrap under the title and, hanging out of it, squeezed
-   the page's panel grid (a formatting context of its own) beside them to no width, so the page drew nothing) */
-.page h1 { display: flow-root; }
+/* a page's few actions (ui.tsx Page): no heading row over the page; a quiet line at its foot, as a textbook's page ends
+   (a float at its top right narrowed the grid beside it, and anything over its corner hides a figure's) */
+.page:has(> .page-actions) { display: flex; flex-direction: column; }
+.page:has(> .page-actions) > * { flex: none; }
+.page > .page-actions { order: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2);
+  margin: var(--rhythm) 0 0; font-size: var(--text-sm); }
 .tabs { display: inline-flex; gap: 2px; margin: 0 0 10px; }
 .tabs button[aria-selected="true"] { font-weight: 600; }
 aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
@@ -22,17 +24,21 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .query-source input { margin: 0; }
 /* the editor, and beside it its source's words and what the answer is (its counts, its sections' index): a column at
    desktop widths, under it only where there is no room, so the answer starts right under the editor */
-.query-page .query-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); gap: var(--sp-4);
-  align-items: start; margin: 0 0 var(--sp-3); }
+.query-page .query-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(14rem, 22rem); gap: var(--sp-2) var(--sp-4);
+  align-items: start; margin: 0 0 var(--rhythm); }
+/* Run and ⋯ beside the box, at the editor's line (its source's radios over it): no heading row over the page */
+.query-page .query-acts { display: inline-flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; padding-top: calc(var(--text-sm) * var(--leading)); }
+.query-page .query-acts .query-said, .query-page .query-acts .query-drafts { flex-basis: 100%; }
 .query-page .query-head .query-box { margin: 0; }
 .query-page .query-beside { color: var(--muted); padding-top: var(--sp-2); min-width: 0; }
 .query-page .query-beside p { margin: 0 0 var(--sp-1); }
 .query-page .query-beside .slice-line { color: var(--ink); }
 .query-page .query-help { margin: 0 0 var(--sp-1); }
-.query-page.has-canvas .query-head { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }   /* (beside the canvas: no room) */
+.query-page.has-canvas .query-head { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1); }
+.query-page.has-canvas .query-beside { grid-column: 1 / -1; }   /* (beside the canvas: no room) */
 @media (max-width: 800px) {
-  .query-page .query-head { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-  .query-page .query-beside { padding-top: 0; }
+  .query-page .query-head { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1); }
+  .query-page .query-beside { grid-column: 1 / -1; padding-top: 0; }
 }
 .query-page .query-answer { min-width: 0; margin: 0 0 var(--sp-2); }
 .query-page .query-options { margin: 0 0 var(--sp-3); }
@@ -67,7 +73,7 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
    above, no box, no fill: invariant 13); its step and its narrowing steps are query text, monospace, in the accent */
 .query-page .slice-line, .query-page .slice-index { margin: 0 0 var(--sp-1); }
 .query-page .slice-times { margin: 0 0 var(--sp-3); }
-.query-page .slice-section { border-top: var(--hair) solid var(--line-strong); margin: 0 0 var(--sp-4); }
+.query-page .slice-section { margin: 0 0 var(--rhythm); }
 /* the sections on the dashboard's grid (.panel-grid: a section spans as a panel does, panel-s to panel-full); on the
    Query page each is moved by its handle and resized by its right and bottom edges, which show on hover alone (the
    accent only there: invariant 13) */
@@ -75,17 +81,16 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
 .query-page .slice-grid > .slice-section { position: relative; min-width: 0; margin: 0; }
 .query-page .slice-grid .dash-edge { opacity: 0; }
 .query-page .slice-grid > .slice-section:hover .dash-edge, .query-page .slice-grid .dash-edge:active { opacity: 1; }
-.query-page .slice-head { padding: var(--sp-3) 0 var(--sp-1); display: flex; align-items: baseline; gap: var(--sp-2); }
-.query-page .slice-title { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); }
+/* a section's own tools (SliceView: keep it alone, what was cut, its narrowing steps), over its panel's corner on hover
+   (panels.css .panel-head): no heading row over it, no count line */
+.query-page .slice-tools { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: var(--sp-0) var(--sp-2); }
+.query-page .slice-title { font-size: var(--text-sm); font-weight: 600; }
 .query-page .slice-keep { padding: 0; min-height: 0; font: inherit; color: var(--ink); text-align: left; display: inline-flex;
-                          align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+                          align-items: baseline; gap: var(--sp-1); flex-wrap: wrap; }
 .query-page .slice-step, .query-page .slice-step-add code { font-family: var(--mono); font-size: var(--text-sm); font-weight: 400; color: var(--accent); }
-.query-page .slice-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline;
-                          justify-content: space-between; margin: 0 0 var(--sp-2); }
-.query-page .slice-narrow { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; }
+.query-page .slice-narrow { display: inline-flex; flex-wrap: wrap; gap: var(--sp-0) var(--sp-1); align-items: baseline; }
 .query-page .slice-step-add { padding: 0 var(--sp-1); min-height: 0; }
+.slice-caption-probe { position: absolute; visibility: hidden; pointer-events: none; }
+.slice-asking, .slice-error { margin: 0; }
 .goal-form { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-end; }
-@media (max-width: 720px) {
-  .query-page .slice-meta { flex-direction: column; }
-  .query-page .slice-narrow { flex-direction: column; align-items: flex-start; }
-}
+

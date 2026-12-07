@@ -46,6 +46,10 @@ export interface DiagramProps {
   grow?: number;
   /** no "Open on the Diagram page" over it: whatever holds it has the link (a panel's head) */
   unlinked?: boolean;
+  /** drawn still and fitted, a click off its parts opening it large (DiagramCanvas `onEnlarge`) */
+  onEnlarge?: () => void;
+  /** taken up at once: panned and zoomed without a click first (the large drawing in its dialog) */
+  takenUp?: boolean;
 }
 
 export function Diagram(props: DiagramProps) {
@@ -65,7 +69,7 @@ export function Diagram(props: DiagramProps) {
   return <ElkDiagram {...props} />;
 }
 
-function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0, grow, unlinked = false }: DiagramProps) {
+function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = system, onOpen, onDrill, height = 360, title, className, reduced = false, draw: drawn0, grow, unlinked = false, onEnlarge, takenUp }: DiagramProps) {
   const draw = drawn0 as DynamicsDraw | undefined;
   const detail = useDetail();
   const got = graphOf(view, data);
@@ -92,7 +96,7 @@ function ElkDiagram({ data, error, view = "dynamics", system = "", system0 = sys
       <DiagramCanvas grow={grow} g={g} view={view} show={reduced ? reducedShow(view, "") : ""} scope={`${view}|${system}`} plain={reduced}
         labelledBy={title ? captionId : undefined}
         acts={{ pick, toggleSystem, drill, sel: detail.key }} draw={view === "dynamics" || view === "blocks" ? draw : undefined} fitTop={title ? 36 : 12} onBackground={detail.close}
-        waiting={error ? error : "Loading…"}>
+        waiting={error ? error : "Loading…"} onEnlarge={onEnlarge} takenUp={takenUp}>
         {((!reduced && !unlinked) || title || system !== system0) && (
           <div className="toolbar">
             {title && <figcaption id={captionId} className="caption">{title}</figcaption>}

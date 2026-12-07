@@ -1,5 +1,7 @@
 import { drawingPart, looseLine, partsOf } from "../../lib/layout/split";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ESCAPE, useEscape } from "../../lib/escape";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { diagramHref, itemHref } from "../../lib/hrefs";
 import { PARAMS } from "../../lib/presets";
@@ -58,6 +60,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const system0 = words.system == null ? undefined : String(words.system);   // (none: the page has no system word)
   const [system, setSystem] = useState(system0);
   const [open, setOpen] = useState<string | null>(null);
+  const [large, setLarge] = useState(false);       // (the drawing large, in its dialog, to pan and zoom)
   useEffect(() => { setSystem(system0); setOpen(null); }, [system0]);     // asked for another system: drawn afresh
   const view = viewOfQuery(text);
   const asked = open != null ? withStep(text, openStep(open)) : text;
@@ -84,7 +87,7 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
   const acts = useGridActs(def, got.data);
   const says = useSays(def);     // (its own query: a drawing is not rows)
   const lit = useHighlight(draw.highlight, got.data);
-  const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open">Open</AppLink>;
+  const link = <AppLink to={diagramHref({ view, system })} className="small diagram-open" title="On the Diagrams page">Open</AppLink>;
   const [q] = useSearchParams();
   const read = def.controls ? viewOf(q) : view;       // (with controls: the view the address names)
   return (
@@ -100,7 +103,12 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
           : <p className={got.error ? "note lvl-error" : "muted small"}>{got.error || "Loading…"}</p>)
         : <div ref={lit} className="diagram-lit-box"><Roomy adapt={draw.adapt}>{(roomy) => <Diagram data={data} error={got.error} view={view} system={system} system0={system0} grow={GROW} unlinked className="in-panel"
             reduced={!!def.compact || !roomy} draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts}
-            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />}</Roomy></div>}
+            onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} onEnlarge={() => setLarge(true)} />}</Roomy></div>}
+      {large && <DiagramDialog name={def.title || `${view} diagram`} onClose={() => setLarge(false)} open={link}>
+        <Diagram data={data} error={got.error} view={view} system={system} system0={system0} unlinked height="100%" className="in-dialog"
+          draw={view === "process" ? def.draw : drawOf(draw)} gridActs={acts} takenUp
+          onOpen={setOpen} onDrill={(s) => { setSystem(s); setOpen(null); }} />
+      </DiagramDialog>}
       {looseSaid && !def.controls && !wrong && !row && <p className="muted small diagram-loose">{looseSaid}</p>}
       {!def.controls && !wrong && !row && view === "blocks" && draw.notes && got.data && (
         // (several loops drawn whole: each one not met says, in a line, where it is stuck or what it is doing, as a row's
@@ -114,6 +122,38 @@ export function DiagramPanel({ def, tools }: { def: PanelDef; tools?: ReactNode 
       )}
     </PanelFrame>
   );
+}
+
+/** A diagram large, to pan and zoom (the owner, 2026-12-06: "might make more sense to make it a pop-up dialog that has
+ *  pan/zoom"): the conversation's dialog frame (Dialog.tsx's centred modal: its head, ×, a flat cover over the page),
+ *  closed by ×, Escape or a click outside it; focus back where it was. */
+function DiagramDialog({ name, open, onClose, children }: { name: string; open: ReactNode; onClose: () => void; children: ReactNode }) {
+  const title = useId();
+  const was = useRef<Element | null>(null);
+  useEscape(ESCAPE.modal, onClose);
+  useEffect(() => {
+    was.current = document.activeElement;
+    document.querySelector<HTMLElement>(".diagram-dialog [data-dialog-title]")?.focus({ preventScroll: true });
+    return () => { (was.current as HTMLElement | null)?.focus?.({ preventScroll: true }); };
+  }, []);
+  return createPortal(<>
+    <div className="dialog-scrim" data-dialog-scrim aria-hidden onMouseDown={onClose} />
+    <div className="dialog-modal diagram-dialog" role="dialog" aria-modal="true" aria-labelledby={title} data-testid="diagram-dialog">
+      <div className="dialog-head">
+        <div className="dialog-names">
+          <div className="kind">Diagram · the wheel zooms, a drag pans</div>
+          <h2 id={title} tabIndex={-1} data-dialog-title>{name}</h2>
+        </div>
+        <span className="dialog-tools">
+          {open}
+          <button type="button" className="ghost close" aria-label="Close" title="Close (Escape)" onClick={onClose}>×</button>
+        </span>
+      </div>
+      {/* (a part clicked here opens its side panel, as on the page: the dialog gives way to it) */}
+      <div className="dialog-body diagram-dialog-body"
+        onClick={(e) => { if ((e.target as Element).closest?.(".node")) window.setTimeout(onClose, 0); }}>{children}</div>
+    </div>
+  </>, document.body);
 }
 
 /** `draw: {highlight: $VARIABLE}` (a prototype, for the owner's review: the design panel's "figures highlight"): the

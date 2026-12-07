@@ -60,7 +60,8 @@ const TEXT = 14, TEXT_SM = 12, TEXT_XL = 22, CANVAS_SM = 11, LEADING = 1.35;
 const SP = { 0: 2, 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48 } as const;
 const HAIR = 1;
 const LINE = TEXT * LEADING, LINE_SM = TEXT_SM * LEADING;
-const RULE = HAIR, HEAD = SP[1] + LINE + SP[1];
+// (the panel as a figure, 2026-12-06: no rule, no title row (its head out of the flow), its caption at its foot)
+const RULE = 0, HEAD = 0, CAPTION_PAD = SP[1];
 const PANEL_H = SP[7] * 6, PANEL_TALL = SP[7] * 9, BODY_PAD = SP[1];
 const CHAR = 0.5;
 export const TINY = 260, NARROW = 420;
@@ -78,7 +79,7 @@ const LANE_H = 22, LANE_GAP = SP[1], LETTER = 6.2, SPAN_AXIS = LINE_SM + SP[2];
 const ROOMY = 560;
 // C8 Document, C9–C11 drawings, C7 Log, C4 Bars, C12 Decisions (the Python's comments say where each number is from)
 const DOC_CHAR = TEXT * CHAR, FIELD_GAP_Y = SP[1], FIELD_GAP_X = SP[4], ROW_GAP_X = SP[5], HEAD_NAME = TEXT_XL * LEADING, CRUMBS = LINE + SP[1];
-const DRAW_SIDES = 40, DRAW_FOOT = 60, DRAW_TOP = 12, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
+const DRAW_SIDES = 40, DRAW_FOOT = 12, DRAW_TOP = 12, DRAW_GROW = 900, DRAW_LABEL = CANVAS_SM, LABEL_FLOOR = 10;
 const DRAW_MAX_W = 3000, DRAW_MAX_H = 1200;
 const LOG_ROW = SP[1] + LINE + SP[1] + HAIR, LOG_ROW_FULL = ROW_H, LOG_CHANGES_ROW = LINE + LINE_SM + SP[2], LOG_NAT_CHARS = 84, LOG_PAGE = 50;
 const BAR_ROW = LINE_SM, BAR_LABEL_MAX = 16 * TEXT_SM, BAR_NUM_W = 4 * TEXT_SM;
@@ -89,7 +90,7 @@ const r2 = (x: number) => Math.floor(x * 100 + 0.5) / 100;
 const n0 = (x: number) => String(Math.floor(x + 0.5));
 const box = (x: number, y: number, w: number, h: number): Box => [r2(x), r2(y), r2(Math.max(0, w)), r2(Math.max(0, h))];
 const int = (v: unknown, d: number) => Math.trunc(Number(v) || d);
-const headH = (cfg: PanelCfg) => HEAD + LINE_SM * int(cfg.note_lines, 0);
+const headH = (cfg: PanelCfg) => { const n = int(cfg.note_lines, 0); return HEAD + (n ? CAPTION_PAD + LINE_SM * n : 0); };
 const bodyTop = (cfg: PanelCfg) => RULE + headH(cfg);
 export const fitOf = (w: number, cfg?: PanelCfg) => (cfg?.adapt === false ? "whole" : w < TINY ? "tiny" : w < NARROW ? "narrow" : "whole");
 
@@ -101,11 +102,21 @@ function part(id: string, role: string, b: Box, font?: number, fg = "ink", est: 
 }
 const target = (gesture: "click" | "drag", what: string, b: Box, count = 1, pitch?: number): Target =>
   ({ gesture, what, box: b, count: Math.trunc(count), pitch: r2(pitch ?? b[3]) });
-function frame(cfg: PanelCfg, w: number): Part[] {
-  const parts = [part("title", "title", box(0, RULE + SP[1], w, LINE), TEXT, "ink", true)];
-  if (cfg.note_lines) parts.push(part("note", "text", box(0, RULE + SP[1] + LINE, w, LINE_SM * cfg.note_lines), TEXT_SM,
-    cfg.says ? "ink-2" : "muted", true));
-  return parts;
+/** The frame's own parts: none above the rendering (no title); its caption is placed at its foot (captioned). */
+function frame(_cfg: PanelCfg, _w: number): Part[] {
+  return [];
+}
+/** A skeleton with its caption at its foot: the rendering's parts up by the caption's height (counted in its top), the
+ *  caption's lines under them (vocabulary.py _captioned). */
+function captioned(s: Skeleton, cfg: PanelCfg, w: number): Skeleton {
+  const n = int(cfg.note_lines, 0);
+  if (!n || !s.box[3]) return s;
+  const cap = headH(cfg) - HEAD;
+  const up = (b: Box): Box => box(b[0], b[1] - cap, b[2], b[3]);
+  for (const p of s.parts) p.box = up(p.box);
+  for (const t of s.targets) t.box = up(t.box);
+  s.parts.push(part("note", "text", box(0, s.box[3] - cap + CAPTION_PAD, w, LINE_SM * n), TEXT_SM, "muted", true));
+  return s;
 }
 const writesClick = (cfg: PanelCfg) => !!cfg.writes?.click;
 const writesRange = (cfg: PanelCfg) => !!cfg.writes?.drag;
@@ -655,6 +666,10 @@ export function size(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: numb
 }
 
 export function skeleton(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: number, h: number | null = null): Skeleton {
+  return captioned(skeleton0(kind, f, cfg, stats, w, h), cfg, w);
+}
+
+function skeleton0(kind: Kind, f: string, cfg: PanelCfg, stats: Stats, w: number, h: number | null = null): Skeleton {
   return kind === "table" ? tableSkeleton(f, cfg, stats, w, h) : kind === "stat" ? statSkeleton(f, cfg, stats, w)
     : kind === "time-chart" ? tcSkeleton(f, cfg, stats, w) : kind === "document" ? docSkeleton(f, cfg, stats, w)
     : kind === "diagram" ? diagramSkeleton(f, cfg, stats, w) : kind === "log" ? logSkeleton(f, cfg, stats, w)

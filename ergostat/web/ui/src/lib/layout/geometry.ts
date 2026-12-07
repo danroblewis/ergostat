@@ -139,9 +139,8 @@ export function geometryOf(d: LayoutDescription, byId: Map<string, PanelFacts>):
     if (sk) {
       for (const q of sk.parts) add(q.id, q.role, q.box as Box, { ...(q.font !== undefined ? { font: q.font, fg: q.fg } : {}), ...(q.hue ? { hue: q.hue } : {}), ...(q.est ? { est: q.est } : {}) });
     } else {
-      // (a kind the vocabulary does not describe: its frame, estimated: the title line and the body under it)
-      add("title", "title", [0, 5, p.px, 19], { font: 14, fg: "ink", est: "frame" });
-      add("body", "marks", [0, 28, p.px, Math.max(0, p.height - 28)], { est: "frame" });
+      // (a kind the vocabulary does not describe: its frame, estimated: its body alone, no title row over it)
+      add("body", "marks", [0, 0, p.px, Math.max(0, p.height)], { est: "frame" });
     }
     const targets = (sk?.targets || []).map((t) => ({ gesture: t.gesture, what: t.what, box: [x + t.box[0], p.y + t.box[1], t.box[2], t.box[3]] as Box, count: t.count, pitch: t.pitch }));
     const gp: GeoPanel = {

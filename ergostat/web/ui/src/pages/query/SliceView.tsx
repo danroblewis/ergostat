@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
   type ReactNode } from "react";
 import { Button } from "../../components/ui";
 import { PanelBox } from "../../components/panels/PanelBox";
+import { PanelCaption } from "../../components/charts/PanelView";
 import type { PanelDef } from "../../components/panels/types";
 import { useComponentAnswers } from "../../components/panels/kinds/general";
 import { filled } from "../../components/panels/normalize";
@@ -150,6 +151,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   // spans, forms, heights and the filters between them, as on every page
   const explaining = useExplain();
   const host = useRef<HTMLDivElement>(null);
+  const captionProbe = useRef<HTMLParagraphElement>(null);
   // (the solver is also offered each drawing cut by the scope graph, a section a part: the slice as written is not)
   // (the constraint model is also offered the plan's candidates, each a section of its own: the goals, the runs ...)
   const backend = useMemo(modelBackend, []);
@@ -242,10 +244,10 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   const modelInput = useMemo<ModelInput | null>(() => {
     if (!backend || !band || !all || !drawn || drawn.key !== key) return null;
     const params = Object.fromEntries(Object.entries(bind).filter(([k, v]) => v && ["system", "projection", "item", "agent", "goal", "session"].includes(k)));
-    // (what the slice view draws over each panel: a section's heading and count line, measured on a section drawn)
-    const sec = host.current?.querySelector<HTMLElement>("section.slice-section:not([hidden])");
-    const panel = sec?.querySelector<HTMLElement>(".panel");
-    const chrome = sec && panel ? Math.max(0, Math.round(panel.getBoundingClientRect().top - sec.getBoundingClientRect().top)) : 0;
+    // (what the slice view draws with each panel beside its rendering: no heading over it now, its caption line under
+    // it, one small line, measured on the probe drawn as a caption is: the model adds it to a panel that conveys a
+    // takeaway, the one it says)
+    const chrome = Math.max(0, Math.round(captionProbe.current?.getBoundingClientRect().height || 0));
     return { page: `/query?q=${text}`, chrome, ...(drewNothing.length ? { drew_nothing: drewNothing } : {}), answers: Object.fromEntries(keys.filter((k) => answers[k] && !answers[k].error).map((k) => [k, answers[k]])), band: band.band, width: band.width, fold: Math.round(firstScreenOf(host.current) || 860), params,
       drawn: drawn.sizes as never,
       sections: keys.map((k, i) => { const s0 = plan.sections[i]; const d = defOf(s0, i, fork, bind);
@@ -404,6 +406,8 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
         </div>);
         return beside ? createPortal(head, beside) : <div className="small">{head}</div>;
       })()}
+      {/* (a caption line as a panel draws one, out of sight: its height the model's fact for a panel's caption) */}
+      <p ref={captionProbe} className="panel-caption slice-caption-probe" aria-hidden="true"><span className="panel-says">x</span></p>
       {/* (when each section's answer came and how the solver laid them out: the page's own measures, kept as data on it
           for tests and the explain view, never drawn: they are not the answer) */}
       <span hidden data-testid="slice-times" data-first-ms={times.length ? Math.min(...times) : undefined}
@@ -429,6 +433,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
             <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
               span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
               tools={p ? handleOf(k, s) : null}
+              caption={backend && fromModel ? fromModel.placed[k]?.takeaways?.[0]?.[0] ?? null : null}
               onAnswer={(why, m, r) => { arrived(i); setMeasures((x) => ({ ...x, [k]: m })); setGot((x) => ({ for: keyNow.current, by: { ...(x.for === keyNow.current ? x.by : {}), [k]: r } })); if (why) setEmpty((e) => ({ ...e, [i]: why })); }} />
           );
         })}
@@ -455,13 +460,16 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
  *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
  *  answer (asked as its panel asks it: the server answers the two once). */
-function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape }: { k: string; s: Section; i: number; fork: boolean;
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape, caption }: { k: string; s: Section; i: number; fork: boolean;
   text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure, r: Result) => void;
   tools: ReactNode;
   /** the solver's span in twelfths (0: left out, not drawn) */
   span: number;
   /** the solver's changes to its panel (span aside: its height, gesture, narrowing) */
-  shape?: (def: PanelDef) => PanelDef }) {
+  shape?: (def: PanelDef) => PanelDef;
+  /** its caption: the constraint model's most important takeaway it conveys (takeaways.py `says`, from its data);
+   *  none on the quick solver's path */
+  caption?: string | null }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
   const { results } = useComponentAnswers(def);
   const r = results?.[0] as (Result & { cut_line?: string; shape?: string }) | undefined;
@@ -474,35 +482,33 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
   const drawn = useMemo(() => (shape ? shape(def) : def),
     [def, span, shape && JSON.stringify(shape(def))]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = fork ? null : s.heading;
+  // (no heading over it, no count line: the owner, 2026-12-06, "no headers, treat the content of the panels like they
+  //  should be self-evident". What the heading and the count line did, keeping the section alone, its narrowing steps
+  //  and what was cut, are its tools, over its corner on hover; under it, its caption: the model's takeaway for it)
+  const own = (
+    <span className="slice-tools">
+      {tools}
+      <Button variant="ghost" className="slice-keep" data-testid="slice-heading"
+        title={`Keep this one alone, at its own bounds: ${s.keep}`} onClick={() => onRun(s.keep)}>
+        <span className="slice-title">{nameOf(s, fork)}</span>{step && <code className="slice-step">{step}</code>}
+      </Button>
+      {r?.cut_line && !why && <span className="slice-count muted" data-testid="slice-count">{r.cut_line}.</span>}
+      {s.narrow.length > 0 && (
+        <span className="slice-narrow" data-testid="slice-narrow">
+          {s.narrow.map((n) => (
+            <Button key={n} variant="ghost" className="slice-step-add" title="Add to the query (and run it)"
+              onClick={() => onRun(withStep(text, n))}><code>{n}</code></Button>))}
+        </span>)}
+    </span>);
+  const cap = useMemo(() => (caption ? { panel: String(drawn.id || ""), text: caption } : null), [caption, drawn.id]);
   return (
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
     <section className={`slice-section panel-c${span || 12}`} id={anchor(i)} data-section={s.section} data-key={k}
       data-size={`c${span}`}
       aria-label={nameOf(s, fork)} hidden={!!why || span === 0}>
-      <div className="slice-head">
-        {tools}
-        <h2 className="slice-title">
-          <Button variant="ghost" className="slice-keep" data-testid="slice-heading"
-            title={`Keep this one alone, at its own bounds: ${s.keep}`} onClick={() => onRun(s.keep)}>
-            {nameOf(s, fork)}{step && <code className="slice-step">{step}</code>}
-          </Button>
-        </h2>
-      </div>
-      <div className="slice-meta small">
-        <span className="slice-count" data-testid="slice-count">
-          {!r ? <span className="muted">Asking…</span>
-            : r.error ? <span className="lvl-error">{String(r.error).replace(/^model: /, "")}</span>
-            : why ? <span className="muted">None: {why}.</span>
-            : r.cut_line ? `${r.cut_line}.` : null}
-        </span>
-        {s.narrow.length > 0 && (
-          <span className="slice-narrow" data-testid="slice-narrow">
-            {s.narrow.map((n) => (
-              <Button key={n} variant="ghost" className="slice-step-add" title="Add to the query (and run it)"
-                onClick={() => onRun(withStep(text, n))}><code>{n}</code></Button>))}
-          </span>)}
-      </div>
-      {r && !r.error && !why && <PanelBox def={drawn} />}
+      {!r ? <p className="muted small slice-asking">Asking…</p>
+        : r.error ? <p className="small lvl-error slice-error">{nameOf(s, fork)}: {String(r.error).replace(/^model: /, "")}</p> : null}
+      {r && !r.error && !why && <PanelCaption.Provider value={cap}><PanelBox def={drawn} tools={own} /></PanelCaption.Provider>}
     </section>
   );
 }

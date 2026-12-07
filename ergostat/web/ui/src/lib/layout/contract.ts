@@ -85,7 +85,8 @@ export interface ComponentModel {
   forms(px: number, a: AnswerFacts, role: Role): Form[];
 }
 
-const HEAD = 34, TINY = 260, NARROW = 420, ROOMY = 560, STRIP_H = 56;
+// (a panel's head: none drawn in the flow since 2026-12-06, the textbook page: its title gone, its tools over its corner)
+const HEAD = 0, TINY = 260, NARROW = 420, ROOMY = 560, STRIP_H = 56;
 const fitAt = (px: number): Fit => (px < TINY ? "tiny" : px < NARROW ? "narrow" : "whole");
 const stepOf = (f: Fit) => (f === "whole" ? 0 : f === "narrow" ? 1 : 2);
 const ink = (marks: number, px: number, h: number) => (marks * 10000) / Math.max(1, px * Math.max(20, h - HEAD));

@@ -301,25 +301,7 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
 
   return (
     <CanvasDragContext.Provider value={drag}>
-    <Page className={`query-page${choice ? " has-canvas" : ""}`} title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}
-      actions={<>
-        {assistantOn && <a href="#ask" className="small" data-testid="query-ask-link" title="Ask about what this page shows, or for a change to the model (below)"
-          onClick={(e) => { e.preventDefault(); document.getElementById("ask")?.scrollIntoView({ block: "start" }); }}>Ask about this page</a>}
-        {said && <span className="muted small" role="status" data-testid="query-said">{said}</span>}
-        {makes(typed) && <span className="muted small query-drafts" data-testid="query-drafts">Run drafts a query with AI</span>}
-        <Button className="primary" onClick={() => run()} disabled={drafter.busy}
-          title={makes(typed) ? "Draft the query with AI (⌘↵): the line ending !!make says what" : "Run the query (⌘↵)"}>
-          {drafter.busy ? "Drafting…" : "Run"} <span className="muted">⌘↵</span></Button>
-        {/* (the one quiet place for what is left of the actions: the link, the nav bar, a goal) */}
-        <Menu label="⋯" right buttonClassName="dots query-more" title="Copy the link, keep this query in the nav bar, make a goal of it">
-          <Menu.Item onSelect={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Menu.Item>
-          <Menu.Item disabled={empty || log}
-            onSelect={() => querySend("save", { source, text, kind, ...(Object.keys(draw).length ? { draw } : {}) })
-              .then((r) => setSaid(r && typeof r === "object" && "name" in r ? `Kept in the nav bar as ${String((r as { name: unknown }).name)}` : ""))
-              .catch((e) => setSaid(String((e as Error).message || e)))}>Keep in the nav bar</Menu.Item>
-          {goalAction && <Menu.Item disabled={empty} onSelect={() => setGoaling(true)}>Make a goal…</Menu.Item>}
-        </Menu>
-      </>}>
+    <Page className={`query-page${choice ? " has-canvas" : ""}`} title={<>Query{system && <Muted>{` · ${system}`}</Muted>}</>}>
       <div className="query-halves">
       <div className="query-top">
       {changing && (
@@ -353,6 +335,25 @@ function QueryPageIn({ system = "", goalAction }: { system?: string;
             ? [{ at: result.error_span, message: String(result.error).replace(/^model: /, "") }] : undefined}
           onChange={setTyped} onSubmit={source === "events" ? (t) => run(t) : undefined} draft={drafter} />
       </fieldset>
+      {/* (Run and ⋯ beside the box, in the flow: no heading row over the page; the owner, 2026-12-06) */}
+      <span className="query-acts" data-testid="query-acts">
+        {assistantOn && <a href="#ask" className="small" data-testid="query-ask-link" title="Ask about what this page shows, or for a change to the model (below)"
+          onClick={(e) => { e.preventDefault(); document.getElementById("ask")?.scrollIntoView({ block: "start" }); }}>Ask about this page</a>}
+        {said && <span className="muted small" role="status" data-testid="query-said">{said}</span>}
+        {makes(typed) && <span className="muted small query-drafts" data-testid="query-drafts">Run drafts a query with AI</span>}
+        <Button className="primary" onClick={() => run()} disabled={drafter.busy}
+          title={makes(typed) ? "Draft the query with AI (⌘↵): the line ending !!make says what" : "Run the query (⌘↵)"}>
+          {drafter.busy ? "Drafting…" : "Run"} <span className="muted">⌘↵</span></Button>
+        {/* (the one quiet place for what is left of the actions: the link, the nav bar, a goal) */}
+        <Menu label="⋯" right buttonClassName="dots query-more" title="Copy the link, keep this query in the nav bar, make a goal of it">
+          <Menu.Item onSelect={() => { copy(window.location.href); setSaid("The link copied"); }}>Copy link</Menu.Item>
+          <Menu.Item disabled={empty || log}
+            onSelect={() => querySend("save", { source, text, kind, ...(Object.keys(draw).length ? { draw } : {}) })
+              .then((r) => setSaid(r && typeof r === "object" && "name" in r ? `Kept in the nav bar as ${String((r as { name: unknown }).name)}` : ""))
+              .catch((e) => setSaid(String((e as Error).message || e)))}>Keep in the nav bar</Menu.Item>
+          {goalAction && <Menu.Item disabled={empty} onSelect={() => setGoaling(true)}>Make a goal…</Menu.Item>}
+        </Menu>
+      </span>
       <aside className="query-beside small" aria-label="The answer's index">
         <p className="muted query-help">
           {source === "sql" ? ":system, :since, :until · " : source === "promql" ? "$window · " : ""}

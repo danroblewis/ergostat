@@ -267,15 +267,19 @@ def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dic
 
 def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> dict:
     """One (rendering, span) of a candidate, with every constant the model reads at it. ``chrome``: what the page draws
-    over each panel (the slice view's heading and count line, measured by the page): part of its height."""
+    with each panel beside its rendering, measured by the page: since the textbook page (the owner, 2026-12-06: no
+    headers) no heading over it, only its caption line under it, the takeaway it conveys said from its data; part of
+    its height when it conveys one (the page draws a caption only then)."""
     px = cat.grid_px(w, band)
-    h = int(math.ceil(r["H"][w])) + int(chrome)
+    hr = int(math.ceil(r["H"][w]))                     # (the rendering alone)
     ch = r.get("_chars") or c["chars"]
     pr = E.predict(r["component"], {k: x for k, x in r["options"].items() if k not in ("layout", "per-row", "part", "loose")}, r["form"],
                    ch, px, c["title"])
-    di, ti = E.data_ink(pr["els"], (px, h - int(chrome)))
+    di, ti = E.data_ink(pr["els"], (px, hr))
     comp = r["component"]
-    ld = TK.load(c["takeaways"], r, w, h, ch, band)   # (the takeaways it conveys, the elements they rest on)
+    ld = TK.load(c["takeaways"], r, w, hr, ch, band)   # (the takeaways it conveys, the elements they rest on)
+    conveys = [t for t in ld["takeaways"] if _drawn_in(c, t, r.get("_nodes"))]
+    h = hr + (int(chrome) if conveys else 0)           # (its caption line, under it)
     eye = E.eyes(pr["els"], px, fold) if pr["els"] else {"looks": 15.0, "answer_top": None, "numbers": 0}
     return {"rid": r["id"], "w": w, "h": h, "form": r["form"], "options": r["options"],
             "legible": bool(r["legible"].get(w)), "why": r["why"].get(w, ""),
@@ -283,7 +287,7 @@ def _option(c: dict, r: dict, w: int, band: str, fold: int, chrome: int = 0) -> 
             "load": int(ld["elements"]), "looks": eye["looks"],
             "answer_top": int(eye["answer_top"]) if eye["answer_top"] is not None else None,
             "numbers": int(eye["numbers"]),
-            "conveys": [t for t in ld["takeaways"] if _drawn_in(c, t, r.get("_nodes"))]}
+            "conveys": conveys}
 
 
 def _drawn_in(c: dict, tid: str, nodes: set | None) -> bool:

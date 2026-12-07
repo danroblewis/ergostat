@@ -6,13 +6,15 @@ import { RUNG_HINT, RUNG_LETTER, rungName } from "../lib/rung";
 
 /** A page: its title, what it offers beside the title (``actions``), and its body; no title (null) when a panel of
  *  its dashboard is its head. */
+/** A page: no heading row (the owner, 2026-12-06: "something that I liked about the LaTeX example was that it didn't
+ *  have a top bar with a heading"). Its title names it for assistive technology and the tab (an h1 kept out of sight);
+ *  the nav bar says where the reader is, and the content says what it is. Its actions, few and small, are a quiet line
+ *  at its foot (`.page-actions`). */
 export function Page({ title, actions, children, className }: { title: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={`page ${className ?? ""}`.trim()}>
-      {(title != null || actions) && <h1>
-        {title}
-        {actions && <span className="page-actions">{actions}</span>}
-      </h1>}
+      {title != null && <h1 className="sr-only">{title}</h1>}
+      {actions && <div className="page-actions">{actions}</div>}
       {children}
     </div>
   );

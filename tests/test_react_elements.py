@@ -53,7 +53,8 @@ def test_each_component_reports_its_elements(browser, sheet):
     t = by["Tickets"]
     assert t["kind"] == "table"
     r = roles(t)
-    assert r["title"] == 1 and r["header"] == 1 and r["header-cell"] == 4
+    # (no title over a panel since 2026-12-06, the textbook page: its table's headings say what it is)
+    assert "title" not in r and r["header"] == 1 and r["header-cell"] == 4
     assert r["row"] == TICKETS and r["cell"] >= TICKETS * 3
     ids = {e["id"]: e for e in t["elements"]}
     assert ids["row0/c0"]["parent"] == "row0" and ids["row0/c0"]["font"] > 0 and ids["row0/c0"]["contrast"] > 3

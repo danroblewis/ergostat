@@ -87,9 +87,11 @@ export function measurePanel(a: HTMLElement): PanelElements {
   };
 
   // ---- the frame
+  // (no title is drawn since 2026-12-06, the textbook page: one shown while its dashboard is edited is measured; its
+  //  caption's words under the figure are its note)
   const title = a.querySelector(".panel-title");
-  add("title", "title", textBox(title), title, { chars: title ? words(title) : 0 });
-  const note = a.querySelector(".panel-note");
+  if (title && title.getClientRects().length) add("title", "title", textBox(title), title, { chars: words(title) });
+  const note = a.querySelector(".panel-caption [data-says]");
   if (note) add("note", "note", textBox(note), note, { chars: words(note) });
 
   let kind = a.dataset.kind || "";
@@ -435,7 +437,7 @@ export function measureChrome(root: Document = document): PanelElements | null {
     if (!text || !host || host.closest(skip)) continue;
     // (inside a panel, only its head's tools ("Open in Query", "Open"): its title, note and body are the panel's own)
     const inPanel = host.closest("article.panel");
-    if (inPanel && (!host.closest(".panel-head") || host.closest(".panel-title, .panel-note"))) continue;
+    if (inPanel && (!host.closest(".panel-head") || host.closest(".panel-title, .panel-note, .panel-caption"))) continue;
     const rg = root.createRange();
     rg.selectNodeContents(t);
     const r = rg.getBoundingClientRect();

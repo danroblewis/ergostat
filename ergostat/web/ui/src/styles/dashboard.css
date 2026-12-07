@@ -46,14 +46,15 @@
 /* a row of panels (DashboardView.tsx): its title a heading in the textbook look (17/600, a hairline above, a small fold
    marker; no box, no fill: invariant 13) over its panels' grid; folded, its title alone and how many panels it holds */
 .dash-sections { display: flex; flex-direction: column; gap: var(--sp-5); }
-.dash-row { border-top: var(--hair) solid var(--line-strong); }
+/* (the textbook page, 2026-12-06: a row's title a quiet run-in, no rule above it, no heading's size) */
+.dash-row { border-top: 0; }
 .dash-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0;
-                 padding: var(--sp-3) 0 var(--sp-2); }
+                 padding: 0 0 var(--sp-1); }
 .dash-row-fold { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; min-height: 0; padding: 0;
                  border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .dash-row-fold:focus-visible { outline: var(--sp-0) solid var(--accent); outline-offset: var(--hair); }
 .dash-row-mark { flex: none; width: 1em; color: var(--muted); font-size: var(--text-sm); }
-.page .dash-row-title { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: var(--leading); overflow-wrap: anywhere; }
+.page .dash-row-title { margin: 0; font-size: var(--text); font-weight: 600; line-height: var(--leading); overflow-wrap: anywhere; }
 .dash-row-input { min-width: 0; flex: 0 1 24em; font-size: var(--text-lg); font-weight: 600; }
 .dash-row-empty { margin: 0 0 var(--sp-2); }
 /* the edges lie in the gutter between panels, so nothing is ever over a plot */
@@ -109,6 +110,10 @@
 .dash-arrange { position: relative; }
 .dash-arrange.is-editing .panel { position: relative; }
 .dash-arrange.is-editing .panel-head > .dash-grab { order: -1; }
+/* editing: each panel's head back in the flow, its title drawn, to tell the panels apart and to move them by */
+.dash-arrange.is-editing .panel > .panel-head { position: static; display: flex; padding: var(--sp-1) 0; opacity: 1; pointer-events: auto; background: none; }
+.dash-arrange.is-editing .panel-title { display: block; flex: 1 1 auto; min-width: 0; }
+.dash-arrange.is-editing .panel { outline: var(--hair) dashed var(--line-strong); }
 .dash-grab { flex: none; min-height: 0; padding: 0 var(--sp-1); border: 0; background: transparent; color: var(--accent);
   font-size: var(--text-lg); line-height: 1; cursor: grab; touch-action: none; user-select: none; }
 .dash-grab:active { cursor: grabbing; }
@@ -128,9 +133,14 @@
 .dash-draft-tried code { white-space: pre-wrap; }
 .dash-tried-query { padding: 0; border: 0; background: transparent; color: var(--accent); text-align: left; cursor: pointer; }
 .page-edit { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
-/* Edit in the head's row, at the page's right (not a row of its own above it); while editing, the bar a row of its own */
-.page:has(> .page-edit) { position: relative; }
-.page:has(:is(.panel-full, .panel-c12) .page-head:not([data-heading])) > .page-edit:not(:has(.dash-edit-bar)) { position: absolute; z-index: 2; top: var(--sp-5); right: var(--sp-6); margin: 0; }
+/* Edit and Draft a page: not a row of their own over the page (the owner, 2026-12-06: no top bar), but a quiet line at
+   its foot, as a textbook's page ends; while editing, the bar a row of its own at the top */
+.page:has(> .page-edit) { position: relative; display: flex; flex-direction: column; }
+.page:has(> .page-edit) > * { flex: none; }
+.page > .page-edit:not(:has(.dash-edit-bar)) { order: 1; justify-content: flex-start; margin: var(--rhythm) 0 0; }
+.page > .page-edit:not(:has(.dash-edit-bar)) button { min-height: 0; padding: 0 var(--sp-1); border: 0; background: none;
+  color: var(--muted); font-size: var(--text-sm); }
+.page > .page-edit:not(:has(.dash-edit-bar)) button:hover { color: var(--accent); }
 .page-edit:empty { display: none; }
 /* the nav bar's + for a new dashboard: seen on hover or focus, at the end of its dashboards */
 #nav .nav-new { opacity: 0; min-height: 0; padding: 0 var(--sp-1); color: var(--ink-2); transition: opacity 120ms; position: relative; }

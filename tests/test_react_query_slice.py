@@ -89,6 +89,8 @@ def test_a_narrowing_step_is_query_text_that_edits_the_box_and_runs(browser, sit
     step.wait_for(timeout=WAIT)
     assert "add to the query" in (step.get_attribute("title") or "").lower()
     assert step.locator("code").inner_text() == "| goals"
+    # (a section's steps are its tools, over its panel's corner on hover: no heading row, 2026-12-06)
+    pg.locator(".slice-section[data-section='parts'] article.panel").first.hover()
     step.click()
     pg.wait_for_function("() => new URLSearchParams(location.search).get('q') === 'all | goals'", timeout=WAIT)
     pg.locator(".query-box .cm-content", has_text="all | goals").wait_for(timeout=WAIT)
@@ -152,6 +154,14 @@ def test_a_goals_loop_row_on_the_query_page_shows_its_values_live(browser, site)
     pg.close()
 
 
+def _press(b) -> None:
+    """A diagram's Values pressed: on a still figure it is over the drawing's corner on hover (2026-12-06)."""
+    wrap = b.locator("xpath=ancestor::div[contains(@class, 'canvas-wrap')][1]")
+    if wrap.count():
+        wrap.hover()
+    b.click()
+
+
 def _values_shown(pg, scope: str) -> bool:
     """Whether every drawing (each part, where its parts are not connected) shows its values."""
     return all(pg.locator(f"{scope} .canvas-wrap").evaluate_all("ws => ws.map(w => !w.classList.contains('values-off'))"))
@@ -164,7 +174,7 @@ def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browse
     pg.locator(".query-drawn .canvas-wrap .sd-value.live").first.wait_for(timeout=WAIT)
     assert _values_shown(pg, ".query-drawn")
     for b in pg.locator(".query-drawn .diagram-values").all():
-        b.click()
+        _press(b)
     pg.wait_for_function("() => [...document.querySelectorAll('.query-drawn .canvas-wrap')].every(w => w.classList.contains('values-off'))",
                          timeout=WAIT)
     assert not pg.locator(".query-drawn .sd-value.live").first.is_visible()
@@ -174,7 +184,7 @@ def test_values_off_means_the_symbols_alone_on_dynamics_and_control_alike(browse
     vals = pg.locator(".query-drawn .diagram-values")
     assert {v.get_attribute("aria-pressed") for v in vals.all()} == {"true"}
     for v in vals.all():
-        v.click()
+        _press(v)
     pg.wait_for_function("() => [...document.querySelectorAll('.query-drawn .diagram-values')].every(v => v.getAttribute('aria-pressed') "
                          "=== 'false')", timeout=WAIT)
     assert not _values_shown(pg, ".query-drawn")

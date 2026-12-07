@@ -54,7 +54,7 @@ dashboards:
         draw: {{split: series, legend: end}}
       - panel: table
         title: Listed
-        note: every ticket, as tall as its rows
+        says: "{{#rows}} tickets"
         size: l
         fit: true
         query: {{sql: "select id, state from item_list where projection = 'ticket' order by id"}}
@@ -101,8 +101,11 @@ MEASURE = r"""
   const o = a.getBoundingClientRect();
   const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.x - o.x, r.y - o.y, r.width, r.height]; };
   const all = (sel) => [...a.querySelectorAll(sel)];
-  const out = { panel: [0, 0, o.width, o.height], title: box(a.querySelector(".panel-title")) };
-  const note = a.querySelector(".panel-note"); if (note) out.note = box(note);
+  const out = { panel: [0, 0, o.width, o.height] };
+  // (no title is drawn (2026-12-06, the textbook page): one shown would be a part the skeleton does not name; the
+  // caption's words under the figure are its `note`)
+  const t = a.querySelector(".panel-title"); if (t && t.getClientRects().length) out.title = box(t);
+  const note = a.querySelector(".panel-caption [data-says]"); if (note) out.note = box(note);
   const fitTiny = a.querySelector("[data-fit=tiny]");
   if (a.querySelector("table.general-table")) {
     out.header = box(a.querySelector("table.general-table thead tr"));

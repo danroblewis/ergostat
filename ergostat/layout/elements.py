@@ -52,10 +52,9 @@ def predict(component: str, opts: dict, form: str, chars: dict, w_px: float, tit
                     "font": font, "answer": answer})
 
     tw, th = _words(len(title or "x"), v.TEXT)
-    if not kind:                                        # (rule-sized: a box of marks under its title)
+    if not kind:                                        # (rule-sized: a box of marks, no title row over it)
         h = 220.0
-        add("title", "title", [0, 4, min(w_px, tw), th], False, min(w_px, tw) * th, v.TEXT)
-        add("marks", "marks", [0, 30, w_px, h - 30], True, 0.08 * w_px * (h - 30), answer=True)
+        add("marks", "marks", [0, 0, w_px, h], True, 0.08 * w_px * h, answer=True)
         return {"h": h, "els": els, "est": True}
     cfg = {**cfg, "title": title or "x"}
     try:

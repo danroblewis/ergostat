@@ -360,7 +360,7 @@ export function vocabOf(kind: Kind, def: Def, result: Result | undefined): { cfg
   const ok = result && !result.error ? [result] : [];
   const series = ok.reduce((a, r) => a + (Array.isArray(r.series) ? r.series.length : 0), 0);
   const cfg: PanelCfg = { title: String(def.title || def.id || ""), size: typeof def.size === "string" ? def.size : "m",
-    fit: !!def.fit || kind === "stat" || kind === "time-chart", tall: !!def.tall, note_lines: def.note || def.says ? 1 : 0,
+    fit: !!def.fit || kind === "stat" || kind === "time-chart", tall: !!def.tall, note_lines: def.says ? 1 : 0,   // (its caption: `says:` drawn under it; a note is not drawn)
     says: !!def.says, legend: d.legend, mode: d.mode, limits: d.limits, shared: def.axis === "share",
     lane: d.lane != null, spark: !!d.spark, of: !!d.of,
     label: d.label != null || (kind === "stat" && series > 0) };

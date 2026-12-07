@@ -1272,13 +1272,20 @@ option on the existing components, not a new one; `draw: {adapt: false}` keeps a
 
 Unmeasured (before the first layout, a test with no layout) is *whole*: a panel never flashes its small form.
 
+**The panel as a figure** (the owner, 2026-12-06; his words and the whole rule in DESIGN.md §8.1, *Page
+composition*): the panel frame draws no title, no rule and little padding; its content is self-evident (a table's
+headings, a chart's axes and units, a stat's label). Under the component, one small grey caption line written from its
+data (the constraint model's takeaway for it, else its `says:`), none when there is nothing to say. Its tools float over
+its corner on hover. A diagram (C9-C11) on a page is drawn still and fitted; a click off its parts opens it large in a
+dialog that pans and zooms. The word *panel* stays.
+
 **A page's `density: compact`** (owner, 2026-12-05, approved as an option: "they can have less margin/padding to be
 packed together more ... similar to model query result rendering"): a page's panels packed close, the head's and the
 body's padding halved, a table's cells 2 px; each panel drawn whole at its width. A part's detail (the side panel's
 `part-KIND` pages, DESIGNING-PAGES.md section 5) is drawn so.
 
 **Density** (the same date): the page's and dashboard's padding, the panel head's padding, a table's cell padding
-(4 px over 8 px) and the leading (1.35) are tightened to a textbook's; a panel's title is the body size, bold. No
+(4 px over 8 px) and the leading (1.35) are tightened to a textbook's; a panel's title was the body size, bold (none is drawn since 2026-12-06, above). No
 boxes, chips or cards were added: what was white space is now data.
 
 ---

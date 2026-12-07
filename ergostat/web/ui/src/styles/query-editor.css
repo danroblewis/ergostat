@@ -103,5 +103,4 @@
 .page-query .qe-msg { margin: var(--sp-0) 0 0; }
 .page-query-tools { display: flex; align-items: center; }
 /* Edit, laid in the page's head row (dashboard.css), is laid under the page's query, which is above the head */
-.page:has(:is(.panel-full, .panel-c12) .page-head:not([data-heading])):has(.page-query) > .page-edit:not(:has(.dash-edit-bar)) {
-  top: calc(var(--sp-5) + var(--page-query-h, 0px) + var(--sp-3)); }
+

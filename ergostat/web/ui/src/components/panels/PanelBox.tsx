@@ -6,7 +6,7 @@ import { expand, PARAMS, usePresets } from "../../lib/presets";
 import type { Panel } from "../../lib/query";
 import { chosenSaid, exceptedOf, named, RowScope, useScope, varsFor, wordsOf } from "../../state/variables";
 import { AppLink, Button } from "../ui";
-import { PanelFrame } from "../charts/PanelView";
+import { PanelChosen, PanelFrame } from "../charts/PanelView";
 import { usePanelResults } from "../charts/QueryPanel";
 import { rowsOf } from "../general";
 import { asQueryPanel, KINDS } from "./kinds/index";
@@ -133,7 +133,7 @@ const said = (v: string | null) => (v != null && /^\d{9,11}$/.test(v) ? stamp(Nu
 
 /** A variable set only by a panel's click (values: none), said in the head of each panel whose query reads it while a
  *  value is chosen ("state stopped ×"), with a way to let it go: what filters this panel, beside it. */
-function ChosenSaid({ def }: { def: PanelDef }) {
+function useChosenSaid(def: PanelDef): ReactNode {
   const s = useScope();
   const names = Object.keys(s.declared).filter((n) => !s.declared[n].values);
   const read = [...new Set(texts(def).flatMap(([src, t]) => named(t, names, src)))];
@@ -237,14 +237,16 @@ function One({ def: declared, every, refreshKey, tools: given }: Props) {
   const words = wordsOf(bound);
   const def = useMemo(() => (Object.keys(words).length ? withWords(declared, words) : declared),
     [declared, JSON.stringify(words)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chosen = <><ChosenSaid def={declared} /><OpenInQuery def={declared} words={words} /></>;
-  const tools = given ? <>{chosen}{given}</> : chosen;
+  // (what filters it, said in its caption line; Open in Query and the page's own tools over its corner)
+  const chosen = useChosenSaid(declared);
+  const open = <OpenInQuery def={declared} words={words} />;
+  const tools = given ? <>{open}{given}</> : open;
   const kind = KINDS[def.panel];
-  if (kind?.Frame) return <kind.Frame def={def} every={every} refreshKey={refreshKey} tools={tools} />;
-  return (
-    <PanelFrame panel={asQueryPanel(def)} tools={tools} className={`panel-kind-${def.panel}`}>
+  const body = kind?.Frame ? <kind.Frame def={def} every={every} refreshKey={refreshKey} tools={tools} />
+    : <PanelFrame panel={asQueryPanel(def)} tools={tools} className={`panel-kind-${def.panel}`}>
       {kind?.Body ? <kind.Body def={def} every={every} refreshKey={refreshKey} />
         : <p className="note lvl-error">Not a kind of panel: {String(def.panel)} (known: {Object.keys(KINDS).join(", ")}).</p>}
-    </PanelFrame>
-  );
+    </PanelFrame>;
+  // (a panel drawn inside another's frame, a document's own panels, takes no caption of the outer one's)
+  return <PanelChosen.Provider value={chosen}>{body}</PanelChosen.Provider>;
 }

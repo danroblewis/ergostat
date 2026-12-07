@@ -36,8 +36,12 @@ SP = {0: 2.0, 1: 4.0, 2: 8.0, 3: 12.0, 4: 16.0, 5: 24.0, 6: 32.0, 7: 48.0}
 HAIR = 1.0
 LINE = TEXT * LEADING                                   # 18.9: a line of body text
 LINE_SM = TEXT_SM * LEADING                             # 16.2: a line of small text
-RULE = HAIR                                             # .panel: border-top, its only edge
-HEAD = SP[1] + LINE + SP[1]                             # .panel-head: padding 4, the title's line, padding 4
+# the panel as a figure on a textbook page (the owner, 2026-12-06: "less borders, less margins, less padding, no
+# headers"; DESIGN.md §8.1 Page composition): no rule above it, no title row (its head is out of the flow, over its
+# corner on hover), its caption under it (.panel-caption: padding-top --rhythm-half, its small lines)
+RULE = 0.0                                              # .panel: no edge
+HEAD = 0.0                                              # .panel-head: out of the flow
+CAPTION_PAD = SP[1]                                     # .panel-caption: padding-top 4 (--rhythm-half)
 PANEL_H = SP[7] * 6                                     # .panel --panel-h (288); a fit panel is as tall as it shows
 PANEL_TALL = SP[7] * 9
 BODY_PAD = SP[1]                                        # .panel-body: padding-bottom
@@ -101,7 +105,7 @@ CRUMBS = LINE + SP[1]                                   # .page-crumbs: a line, 
 # the drawing at the scale its width allows, at most GROW tall, then fitted to that height too). The drawing's own size
 # is laid out in the browser and measured before the page is (drawnSize.ts: drawn_w, drawn_h, reduced_w, reduced_h);
 # without that, an ESTIMATE from its layers and breadth or its parts.
-DRAW_SIDES, DRAW_FOOT, DRAW_TOP = 40.0, 60.0, 12.0      # DiagramCanvas SIDES, FOOT; fitTop 12 (no title in a panel)
+DRAW_SIDES, DRAW_FOOT, DRAW_TOP = 40.0, 12.0, 12.0      # DiagramCanvas SIDES, STILL_FOOT (a figure: no zoom box); fitTop 12
 DRAW_GROW = 900.0                                       # DiagramPanel GROW
 DRAW_LABEL = CANVAS_SM                                  # a drawing's smallest words (11 px at full size)
 LABEL_FLOOR = 10.0                                      # the critic's label floor (critic.py LABEL_FLOOR)
@@ -145,8 +149,10 @@ def _box(x, y, w, h) -> list:
 
 
 def head_h(cfg: dict) -> float:
-    """The panel's head: its title's line, and its note's (or its `says:` sentence's lines) under it."""
-    return HEAD + LINE_SM * int(cfg.get("note_lines", 0) or 0)
+    """What the panel draws beside its rendering: no head now, and its caption's lines (its `says:` sentence) under it,
+    counted here (the room it takes from the body) and placed at its foot by ``skeleton``."""
+    n = int(cfg.get("note_lines", 0) or 0)
+    return HEAD + (CAPTION_PAD + LINE_SM * n if n else 0.0)
 
 
 def body_top(cfg: dict) -> float:
@@ -184,11 +190,25 @@ def _target(gesture, what, box, count=1, pitch=None) -> dict:
 
 
 def _frame(cfg: dict, w: float) -> list:
-    parts = [_part("title", "title", _box(0, RULE + SP[1], w, LINE), TEXT, "ink", est=True)]
-    if cfg.get("note_lines"):
-        parts.append(_part("note", "text", _box(0, RULE + SP[1] + LINE, w, LINE_SM * cfg["note_lines"]), TEXT_SM,
-                           "ink-2" if cfg.get("says") else "muted", est=True))
-    return parts
+    """The frame's own parts: none above the rendering (no title); its caption is placed at its foot (``skeleton``)."""
+    return []
+
+
+def _captioned(sk: dict, cfg: dict, w: float) -> dict:
+    """A skeleton with its caption at its foot: the rendering's parts up by the caption's height (counted in its top,
+    head_h), the caption's lines under them."""
+    n = int(cfg.get("note_lines", 0) or 0)
+    if not n or not sk["box"][3]:
+        return sk
+    cap = head_h(cfg) - HEAD
+    up = lambda b: _box(b[0], b[1] - cap, b[2], b[3])            # noqa: E731
+    for p in sk["parts"]:
+        p["box"] = up(p["box"])
+    for t in sk["targets"]:
+        t["box"] = up(t["box"])
+    h = sk["box"][3]
+    sk["parts"].append(_part("note", "text", _box(0, h - cap + CAPTION_PAD, w, LINE_SM * n), TEXT_SM, "muted", est=True))
+    return sk
 
 
 def _writes_click(cfg) -> bool:
@@ -1000,4 +1020,4 @@ def size(kind: str, form: str, cfg: dict, stats: dict, w: float | None = None) -
 
 def skeleton(kind: str, form: str, cfg: dict, stats: dict, w: float, h: float | None = None) -> dict:
     """The boxes of a form's parts in a box ``w`` wide (``h``: the panel's height when the page sets it)."""
-    return _SKELETON[kind](form, cfg, stats, float(w), None if h is None else float(h))
+    return _captioned(_SKELETON[kind](form, cfg, stats, float(w), None if h is None else float(h)), cfg, float(w))

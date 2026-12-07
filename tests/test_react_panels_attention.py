@@ -83,7 +83,8 @@ def test_the_diagram_side_list_reads_the_diagram_only(browser, site, view, own):
     pg = opened(browser, f"{site}/diagram?view={view}")
     heading(pg, "#diagram-caption")
     pg.locator(f".diagram-legend[data-legend={view}]").first.wait_for(timeout=WAIT)   # the diagram's legend
-    pg.get_by_text(own).first.wait_for(timeout=WAIT)
+    # (its own list, a panel: named by its label, no title drawn over it since 2026-12-06)
+    pg.locator(f"article.panel[aria-label='{own}'], :text('{own}')").first.wait_for(state="attached", timeout=WAIT)
     side = pg.locator(".diagram")
     for gone in ("Goals stuck", "Model housekeeping", "Suggestions", "Waiting for you", "Nothing waits for you"):
         assert side.get_by_text(gone).count() == 0, gone                    # nothing of the attention list stays here

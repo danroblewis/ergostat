@@ -22,6 +22,13 @@ and never reached CLAUDE.md, so later work brought colour back; the owner made i
   pillboxes if they are grayscale"). Checked: every diagram says a rung in grey words (`--muted`, `--ink` in both
   themes); the unused `.badge` rules, a letter in the paper's colour on a filled badge, are gone.
 
+- **Page composition: figures on a textbook page** (2026-12-06, the owner after the LaTeX book prototype: "less
+  borders, less margins, less padding, no headers, treat the content of the 'panels' like they should be self-evident
+  ... I don't want to abandon the terminology"; his words in full in `docs/DESIGN.md` §8.1). No heading row over a
+  page; no title, rule or box around a panel, only a rhythm of space (`--rhythm`); under a figure one grey caption line
+  written from its data (its takeaway, `ergostat/layout/takeaways.py` `says`), none when there is nothing to say; a
+  diagram drawn still and fitted, opened large in a dialog to pan and zoom. The word stays *panel*.
+
 ## Invariant 14: solved, not composed (owner, 2026-12-06)
 
 Where ergostat uses a solver (today the page solver: which panels a page shows, their forms, sizes, places and the

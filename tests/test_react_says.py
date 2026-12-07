@@ -59,7 +59,9 @@ def test_a_panel_says_its_rows_a_stat_its_line_a_cell_its_words(browser, site):
     expect(of).to_have_text(re.compile(r"^the first since \d\d:\d\d"), timeout=WAIT)
     expect(panel(pg, "Its map").locator("[data-says]")).to_have_text(re.compile(r"^3 tasks now$"), timeout=WAIT)
     unsaid = panel(pg, "Unsaid")
-    expect(unsaid.locator(".panel-note")).to_have_text("the note, when nothing can be said", timeout=WAIT)
-    assert unsaid.locator("[data-says]").count() == 0
+    # (nothing can be said: no caption at all, its note never drawn: a caption is written from data or not written,
+    # the owner's textbook page, 2026-12-06)
+    unsaid.locator(".panel-body").first.wait_for(timeout=WAIT)
+    assert unsaid.locator("[data-says]").count() == 0 and unsaid.locator(".panel-caption").count() == 0
     assert settled(pg) == []
     pg.close()

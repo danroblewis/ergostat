@@ -417,8 +417,8 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   Segoe UI, Cantarell or Roboto), chosen because it is built for dense interfaces, has tabular
   figures, needs nothing loaded and works in an offline snapshot. Numbers are always
   `tabular-nums`. Monospace only for ids, code, patterns and raw event data. Four sizes for the
-  interface: 12 (meta, table headers, captions), 14 (body), 17 (panel and section titles), 22
-  (page titles); and three for drawings: 11, 12, 13. Two weights, 400 and 600. Headings in sentence
+  interface: 12 (meta, table headers, captions), 14 (body), 17 (section titles), 22
+  (a document's own heading; since 2026-12-06 no page or panel title is drawn: *Page composition* below); and three for drawings: 11, 12, 13. Two weights, 400 and 600. Headings in sentence
   case, never upper case, never letter-spaced.
 - **Space.** 4, 8, 12, 16, 24, 32 and 48 px (and 2 px for hairline offsets). More space around a
   group than within it.
@@ -495,6 +495,43 @@ radius or a spacing, or use `!important` (`tests/test_style_tokens.py` fails it)
   links. Empty states say what is missing in one line; a panel whose model tool is not available yet
   (no equation, so no what-if; no process, so no margins) says why and what would make it available,
   in one line, never nothing.
+
+**Page composition: figures on a textbook page** (the owner, 2026-12-06, after the LaTeX book prototype):
+
+> "we may need to be a lot more mindful of our white space and space usage. We shouldn't excessively fill the space, but
+> we need to put more things on the screen. Something that I liked about the LaTeX example was that it didn't have a top
+> bar with a heading ... In the LaTeX pages, the diagrams were treated like diagrams, diagrams and tables and graphs, like
+> they might have a little explanation text under them about the chart, and they were surrounded by paragraph text of
+> course. We wouldn't have paragraph text, we might be able to find something similar to it without being text, but
+> something that is low-effort to understand that keeps a flow of consciousness while reading and getting through charts.
+> In any case, I think we should try less borders, less margins, less padding, no headers, treat the content of the
+> 'panels' like they should be self-evident. They are a little less like dashboard panels now, more like regular
+> components on a page, but I don't want to abandon the terminology ... They don't need titles, the content should make it
+> self-evident. Otherwise, the content becomes part of the component. I also don't really know how valuable it is to be
+> able to pan/zoom within a diagram ... might make more sense to make it a pop-up dialog that has pan/zoom."
+
+What it means on every page (the word stays *panel*: a panel is composed like a figure, not boxed like a dashboard's
+cell):
+
+- **No heading row over a page.** The nav bar says where the reader is and the content says what it is; the page's
+  title names it for assistive technology and the tab only. Its few actions are a quiet line at its foot (a
+  dashboard's Edit and Draft a page, Refresh); the Query page's Run and ⋯ sit beside its box.
+- **No title over a panel, no rule, little padding.** The content is self-evident: what a title carried that the
+  reader needs comes from the content itself (axis labels and units, a stat's label, a table's headings). A panel's
+  title names it for assistive technology and while its dashboard is edited. What a page puts beside a panel (Open in
+  Query, a diagram's Open, a Query section's steps) floats over its top right corner on hover or focus.
+- **A rhythm, not boxes.** Figures are set apart by space alone, one step down the page and a wider one across
+  (`--rhythm` 16 px, `--rhythm-across` 24 px, `--rhythm-half` 4 px from a figure to its caption; the page solver's wide
+  gaps are these).
+- **A caption under a figure, from data.** One small grey line: the panel's most important takeaway, written from its
+  data (`ergostat/layout/takeaways.py` `says`, for the panels the constraint model places), else its `says:`; never
+  template words, and none when there is nothing to say. It is the connective that keeps the reader's flow from one
+  figure to the next, the place a textbook's running text had. What filters the panel ("state stopped ×") is said in
+  the same line.
+- **A diagram is a still figure.** Drawn whole and fitted, with no pan, zoom or zoom box in the page; a click on a part
+  opens the part (its side panel), a click anywhere else, or Enter, opens it large in a dialog (the conversation's
+  centred frame), where the wheel zooms and a drag pans. The Diagrams page's own diagram, the explorer, keeps its
+  canvas.
 
 **A textbook you can reveal** (owner, 2026-12-05; the study, with its sources and mockups:
 [docs/bible/proposals/dynamic-textbook.md](bible/proposals/dynamic-textbook.md)). Print cannot hide anything, so its

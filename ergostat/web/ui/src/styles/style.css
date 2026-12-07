@@ -58,6 +58,10 @@
   --leading: 1.35;          /* textbook density (owner, 2026-12-05: "reduce white space") */
   /* space, radius, hairline */
   --sp-0: 2px; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  /* the page's rhythm (the owner, 2026-12-06: figures set as on a textbook page, "less margins, less padding"): one step
+     between figures down the page, a wider one across (no rule tells two columns apart), a half step from a figure to
+     its caption; the page solver's gaps (lib/layout/description.ts GAPS, wide) are these */
+  --rhythm: var(--sp-4); --rhythm-across: var(--sp-5); --rhythm-half: var(--sp-1);
   --radius: 4px; --radius-menu: 6px;
   --page-top: var(--sp-3);  /* a page's top padding, which a line held at its scroller's top offsets (app.css) */
   --hair: 1px;
@@ -388,6 +392,18 @@ svg.canvas:focus { outline: none; }
 .canvas-wrap.pz-on svg.canvas { cursor: grab; touch-action: none; }
 .canvas-wrap:not(.pz-on) svg.canvas:focus-visible { outline: var(--hair) dashed var(--muted); outline-offset: calc(-1 * var(--hair)); }
 .canvas-wrap:not(.pz-on):not(:hover):not(:focus-within) .zoom .panhint { display: none; }
+/* a diagram on a page is a figure, drawn still and fitted (DiagramCanvas onEnlarge): a click off its parts opens it large
+   in a dialog, where it pans and zooms (the owner, 2026-12-06) */
+.canvas-wrap.canvas-still svg.canvas { cursor: zoom-in; }
+.canvas-wrap.canvas-still > .zoom-still { opacity: 0; pointer-events: none; transition: opacity 120ms; }
+.canvas-wrap.canvas-still:is(:hover, :focus-within) > .zoom-still { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .canvas-wrap.canvas-still > .zoom-still { opacity: 1; pointer-events: auto; } }
+.canvas-wrap.canvas-still svg.canvas :is(.node, .edge, .sys-btn) { cursor: pointer; }
+.canvas-wrap.canvas-still svg.canvas:focus-visible { outline: var(--hair) dashed var(--muted); outline-offset: calc(-1 * var(--hair)); }
+.dialog-modal.diagram-dialog { width: calc(100vw - var(--sp-7)); top: var(--sp-5); bottom: var(--sp-5); }
+.dialog-modal.diagram-dialog .dialog-head { max-width: none; }
+.diagram-dialog-body { overflow: hidden; }
+.diagram-dialog-body > .diagram-embed { flex: 1 1 auto; min-height: 0; margin: 0; border: 0; border-radius: 0; }
 svg.canvas.dragging { cursor: grabbing; }
 .side { border-left: var(--hair) solid var(--line); background: var(--chrome); overflow: auto; padding: var(--sp-4); font-size: var(--text); }
 .side h3 { font-size: var(--text); font-weight: 600; margin: var(--sp-5) 0 var(--sp-2); }

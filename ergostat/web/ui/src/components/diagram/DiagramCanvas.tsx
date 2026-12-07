@@ -37,10 +37,20 @@ export interface DiagramCanvasProps {
   /** sized to the drawing: the canvas as tall as the drawing at the scale its width allows (full size, or as small as
    *  the width needs), at most this many pixels (then fitted to that height too: never a part of it outside its box) */
   grow?: number;
+  /** drawn still, fitted (the owner, 2026-12-06: a diagram on a page is a figure; "I don't really know how valuable it is
+   *  to be able to pan/zoom within a diagram ... might make more sense to make it a pop-up dialog that has pan/zoom"):
+   *  no pan, no zoom, no zoom box; a click on a part still opens it, a click anywhere else (or Enter) calls this, the
+   *  dialog with the drawing large */
+  onEnlarge?: () => void;
+  /** taken up at once (the large drawing in its dialog): the wheel zooms and a drag pans without a click first */
+  takenUp?: boolean;
 }
 
-/** The room the fit leaves under a drawing (the zoom box) and at its sides. */
-const FOOT = 60, SIDES = 40;
+/** The room the fit leaves under a drawing (the zoom box) and at its sides; under a still drawing, a little. */
+const FOOT = 60, SIDES = 40, STILL_FOOT = 12;
+
+/** What a click on a still drawing that is a part's own does (opens it), not the dialog. */
+const PART = ".node, .edge, .sys-btn, .hull text, a, button";
 
 export function exportSvg(svg: SVGSVGElement | null, file: string) {
   if (!svg) return;
@@ -67,7 +77,8 @@ export const zoomClass = (k: number): string | undefined => (k < 0.35 ? "tiny" :
 /** Where a viewer's Values (on or off) is kept for a diagram: by what it draws. */
 export const valuesKey = (scope: string) => `ergostat:blocks-values:${scope}`;
 
-export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow, plain = false }: DiagramCanvasProps) {
+export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, file, fitTop = 80, waiting, onBackground, className, children, draw, grow, plain = false, onEnlarge, takenUp = false }: DiagramCanvasProps) {
+  const still = !!onEnlarge;
   const perRow = draw?.layout === "snake" ? Number(draw["per-row"]) || 4 : 0;
   const snake = useMemo(() => (perRow ? { perRow } : undefined), [perRow]);
   // the Blocks view's values (owner, 2026-12-02: on, like the stocks diagram, and a toggle): the panel's `values` its
@@ -88,12 +99,14 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const pz = usePanZoom(svgRef, wrapRef, scope);
+  useEffect(() => { if (takenUp) pz.setActive(true); }, [takenUp]); // eslint-disable-line react-hooks/exhaustive-deps
   const fittedFor = useRef("");
   const [tall, setTall] = useState<number | null>(null);
   /** The room the fit leaves under the drawing: the zoom box's when it is drawn over the canvas, little when it is laid
    *  under it (a narrow screen); and the height of what is laid in the box beside the canvas (that zoom box). */
   const chrome = (): { foot: number; beside: number } => {
     const wrap = wrapRef.current, svg = svgRef.current, zoom = wrap?.querySelector<HTMLElement>(":scope > .zoom");
+    if (still) return { foot: STILL_FOOT, beside: 0 };
     const over = !zoom || getComputedStyle(zoom).position === "absolute";
     return { foot: over ? FOOT : 12, beside: wrap && svg && wrap.clientHeight ? Math.max(0, wrap.clientHeight - svg.clientHeight) : 0 };
   };
@@ -168,12 +181,17 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
   const empty = emptyText(g, view);
 
   return (
-    <div ref={wrapRef} className={`canvas-wrap${pz.active ? " pz-on" : ""}${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
+    <div ref={wrapRef} className={`canvas-wrap${pz.active && !still ? " pz-on" : ""}${still ? " canvas-still" : ""}${grow ? " canvas-sized" : ""}${!values && !plain ? " values-off" : ""}${className ? ` ${className}` : ""}`}
       style={grow ? { height: tall ?? Math.min(grow, 240) } : undefined}>
-      <svg ref={svgRef} tabIndex={0} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy} {...pz.handlers}
-        aria-description={pz.active ? "Panning and zooming: the wheel zooms, a drag or the arrows pan, Esc lets go" : "Click, or press Enter, to pan and zoom the diagram"}
-        data-zoom={view === "blocks" ? zoomClass(pz.view.k) : undefined}
-        onClick={(ev) => { if (ev.target === ev.currentTarget) onBackground?.(); }}>
+      <svg ref={svgRef} tabIndex={0} className={`canvas${view === "dynamics" ? " sd" : view === "blocks" ? " bd" : ""}`} aria-labelledby={labelledBy}
+        {...(still ? { onKeyDown: (ev: React.KeyboardEvent<SVGSVGElement>) => { if (ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); onEnlarge!(); } } } : pz.handlers)}
+        aria-description={still ? "Click, or press Enter, to open the diagram large, to pan and zoom it; click a part to open it"
+          : pz.active ? "Panning and zooming: the wheel zooms, a drag or the arrows pan, Esc lets go" : "Click, or press Enter, to pan and zoom the diagram"}
+        data-zoom={view === "blocks" ? zoomClass(pz.view.k) : undefined} data-still={still ? "" : undefined}
+        onClick={(ev) => {
+          if (still) { if (!(ev.target as Element).closest?.(PART)) onEnlarge!(); return; }
+          if (ev.target === ev.currentTarget) onBackground?.();
+        }}>
         <g className="viewport" transform={`translate(${pz.view.x},${pz.view.y}) scale(${pz.view.k})`}>
           {lay && g && !empty && (view === "blocks" ? <BlocksDrawing g={g} lay={lay} acts={acts} values={values} mark={(draw as any)?.mark}
             zoom={Math.round(pz.view.k * 20) / 20} />
@@ -182,7 +200,12 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
         </g>
       </svg>
       {children}
-      <div className="zoom">
+      {/* (a still figure: its Values alone, over its corner on hover or focus, the drawing's one layer to reveal) */}
+      {still && !plain && <div className="zoom zoom-still">
+        <button type="button" className="diagram-values" aria-pressed={values} onClick={toggleValues}
+          title={values ? "Hide each signal's value now: the symbols alone" : "Show each signal's value now under its symbol"}>Values</button>
+      </div>}
+      {!still && <div className="zoom">
         <span className="panhint" aria-hidden="true">{pz.active ? "scroll zooms, drag pans · Esc" : "click to pan and zoom"}</span>
         <button type="button" className="z" title="Zoom out" aria-label="Zoom out" onClick={() => { pz.setActive(true); pz.zoomBy(1 / 1.2); }}>−</button>
         <button type="button" title="Show it whole" onClick={() => showWhole(boundsOf(lay))}>Fit</button>
@@ -200,7 +223,7 @@ export function DiagramCanvas({ g, view, acts, show = "", scope, labelledBy, fil
             <button type="button" title="Save the diagram as an SVG file" onClick={() => exportSvg(svgRef.current, file)}>Export SVG</button>
           </>
         )}
-      </div>
+      </div>}
       {!g && waiting && <div className="empty">{waiting}</div>}
       {empty && <div className="empty">{empty}</div>}
       {error && <div className="empty">The layout failed: {error}</div>}
