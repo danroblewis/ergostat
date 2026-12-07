@@ -7,6 +7,8 @@ and their links lead where the page reads them.
 
 from __future__ import annotations
 
+import re
+
 from urllib.parse import quote
 
 import pytest
@@ -102,6 +104,11 @@ def test_the_old_items_addresses_lead_to_each_projections_own(browser, board):
         pg.close()
     pg = opened(browser, board + "/tickets")                         # its states, on another dashboard: drawn, and a state leads to its list
     g = pg.locator(".panel-kind-graph .state-graph")               # (the graph of projection P | moves | as graph)
+    more = pg.locator("section.dash-row[data-row=solver-more].is-folded .dash-row-fold")   # (the page seen before: its
+    pg.locator(".panel-kind-graph .state-graph .sg-edge, section.dash-row[data-row=solver-more].is-folded").first.wait_for(
+        timeout=WAIT)                                               #  solved layout, remembered, may fold the graph)
+    if g.count() == 0 and more.count():
+        more.click()
     g.locator(".sg-edge").first.wait_for(timeout=WAIT)
     assert {(e.get_attribute("data-from"), e.get_attribute("data-to")) for e in g.locator(".sg-edge").all()} == {
         ("opened", "working"), ("working", "done")}
@@ -134,7 +141,7 @@ def test_the_projection_page_draws_its_panels_and_keeps_its_filters_in_the_addre
     assert now.locator("[data-key-tone]").count() == 3                             # the legend's keys: each band's grey
     said = now.locator("[data-says]")
     said.wait_for(timeout=WAIT)
-    assert said.inner_text().startswith("1 reached ") and " in the window, the median took " in said.inner_text()
+    assert re.fullmatch(r"1 reached done, median \S+ · process map", said.inner_text()), said.inner_text()
     assert said.locator("a").get_attribute("href") == "/diagrams?view=process&projections=ticket"
     items = pg.locator(".panel-kind-table[data-panel=items]")                     # its items: a table of them
     over = pg.locator(".panel-kind-time-chart[data-panel=states-over-time]")     # its states over time: a model query
@@ -196,11 +203,14 @@ def test_the_item_page_draws_its_parts_and_its_one_history(browser, board):
         pg.locator(f"[data-panel={panel}]").first.wait_for(timeout=WAIT)
     pg.wait_for_function("() => document.querySelector('#main')?.innerText.includes('working')", timeout=WAIT)
     pg.locator("[data-panel=compare] tr[data-state=working] [data-mark]").wait_for(timeout=WAIT)   # how it compares: so far
-    # its events over its whole life, a bar a bucket stacked by kind (the model query's buckets), the bucket said
-    pg.locator("[data-panel=events-over-time] rect.tc-bar").first.wait_for(timeout=WAIT)
-    says = pg.locator("[data-panel=events-over-time] [data-says]")
-    says.wait_for(timeout=WAIT)
-    assert "events, a bar each" in says.inner_text()
+    # its whole life, a span a change (story 20's Explore it row, in place of its events over time), and what changed,
+    # a lane a field: its state's lane a span a move, to working last
+    life = pg.locator("[data-panel=life-strip] .item-timeline-span")
+    life.first.wait_for(timeout=WAIT)
+    lanes = pg.locator("[data-panel=changed] .item-timeline-band")
+    assert life.count() == lanes.locator(".item-timeline-span").count()
+    states = pg.locator("[data-panel=changed] .item-timeline-band[aria-label^='state:'] .item-timeline-span")
+    assert "→ working, by" in (states.last.get_attribute("title") or ""), states.last.get_attribute("title")
     pg.locator(".panel[data-panel=relations]").wait_for(state="detached", timeout=WAIT)   # no relations: not drawn (quiet)
     went = pg.locator("[data-panel=summary] [data-field='on the diagrams'] a")    # its path on the two diagrams, no more
     went.first.wait_for(timeout=WAIT)

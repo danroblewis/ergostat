@@ -1,8 +1,7 @@
-"""An item's show page, not in edit mode, has charts of its own history (SPEC §4f: its states as a band; its numbers
-and its events over its life, Time charts of the model query's `numbers` and `buckets`, which replaced the deleted
-item-field-chart and item-events-histogram kinds), here of an instance of the EC2 simulator's record
-(tests/fixtures/ec2_stream.py): its states as a band with the time in each, a chart of its reboots (a numeric field
-it changed at least twice), and its events per time bucket by kind of event."""
+"""An item's show page, not in edit mode, draws its own history (SPEC §4f), here of an instance of the EC2 simulator's
+record (tests/fixtures/ec2_stream.py): what changed, a lane a field and a span a change (its states' lane a span a move),
+its life, every change on one strip (story 20's Explore it row, in place of the state band and the events over time),
+and a chart of its reboots (a numeric field it changed at least twice: the model query's `numbers`, under More about it)."""
 
 from __future__ import annotations
 
@@ -74,40 +73,29 @@ def test_an_items_show_page_charts_its_states_numbers_and_events(browser, served
     assert len(states) >= 2
 
     pg = opened(browser, url + "/instance/" + "/".join(urllib.parse.quote(s, safe="") for s in it.split("/")))
-    band = pg.locator(".item-timeline-band")
-    band.wait_for(timeout=WAIT)
-    assert band.locator(".item-timeline-span").count() == len(d["moves"])
-    spent = pg.locator(".item-timeline-spent tr")
-    assert sorted(spent.evaluate_all("rs => rs.map(r => r.dataset.state)")) == sorted(states)
-    assert all(t.strip() for t in pg.locator(".item-timeline-spent td.num").first.all_inner_texts())
+    # what changed: a lane a field, a span a change; its states' lane a span a move, each saying the state it moved to
+    changed = pg.locator("[data-panel=changed]")
+    lane = changed.locator(".item-timeline-band[aria-label^='state:']")
+    lane.wait_for(timeout=WAIT)
+    spans = lane.locator(".item-timeline-span")
+    assert spans.count() == len(d["moves"])
+    said = spans.evaluate_all("ss => ss.map(s => s.getAttribute('title') || '')")
+    assert [re.search(r"→ (.*?), by", t).group(1) for t in said] == [m["to"] for m in d["moves"]], said
+    reboots = changed.locator(".item-timeline-band[aria-label^='reboots:'] .item-timeline-span")
+    assert reboots.count() == rebooted[0]["fields"]["reboots"]                      # a reboot a change of its count
+    every = changed.locator(".item-timeline-span").count()
+    life = pg.locator("[data-panel=life-strip] .item-timeline-span")               # its life: every change on one strip
+    life.first.wait_for(timeout=WAIT)
+    assert life.count() == every
 
+    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (folded under the rest)
     numbers = pg.locator("[data-panel=numbers]")
     numbers.locator(".tc-line[data-series=reboots]").wait_for(timeout=WAIT)        # a chart of its own, headed
     heads = numbers.locator(".tc-head").all_inner_texts()
     assert any(h.startswith("reboots · count · now ") for h in heads), heads
     assert not any(h.startswith("account") for h in heads)                         # text, set once: no chart
 
-    hist = pg.locator("[data-panel=events-over-time]")
-    hist.locator("rect.tc-bar").first.wait_for(timeout=WAIT)
-    kinds = hist.locator(".tc-legend li").all_inner_texts()
-    assert {"state-change", "reboot"} <= {k.rsplit(" ", 1)[0].strip() for k in kinds}, kinds
-    assert hist.locator("rect.tc-bar[data-stacked=reboot]").count() >= 1          # stacked by kind
-    assert re.fullmatch(r"[\d,]+ events, a bar each \S+", hist.locator("[data-says]").inner_text())   # its bucket said
-    hist.scroll_into_view_if_needed()
-    bar = hist.locator("rect.tc-bar[data-stacked=reboot]").first.bounding_box()
-    pg.mouse.move(bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)        # a bucket hovered: its counts
-    tip = hist.locator("[data-detail]")
-    tip.wait_for(timeout=WAIT)
-    assert "reboot" in tip.inner_text(), tip.inner_text()
-    pg.mouse.move(0, 0)
-
-    # a state's span says the event that moved it there (a keyed item's move says its type: aws.eventbridge, not its kind)
-    span = pg.locator(".item-timeline-span").nth(1)
-    assert "moved here by " in (span.get_attribute("title") or ""), span.get_attribute("title")
-    span.click()
-    assert "moved here by " in pg.locator("[data-testid=state-said]").inner_text()
-
-    kinds = ["summary", "state-timeline", "numbers", "events-over-time", "fields"]   # summary first, the charts, the rest
+    kinds = ["life-strip", "changed", "numbers"]                                    # its life first, the charts after
     order = pg.evaluate("(ks) => [...document.querySelectorAll('[data-panel]')].map(e => e.dataset.panel)"
                         ".filter(k => ks.includes(k))", kinds)
     assert order == kinds, order
@@ -123,6 +111,7 @@ def test_hovering_a_chart_names_its_lines_and_values(browser, served):
     it = next(r["id"] for r in rows if isinstance((r.get("fields") or r).get("reboots"), int)
               and (r.get("fields") or r)["reboots"] >= 2)
     pg = opened(browser, url + "/instance/" + "/".join(urllib.parse.quote(s, safe="") for s in it.split("/")))
+    pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()   # (folded under the rest)
     pane = pg.locator("[data-panel=numbers] .tc-pane svg").first
     pane.wait_for(timeout=WAIT)
     pane.scroll_into_view_if_needed()

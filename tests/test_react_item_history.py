@@ -92,14 +92,15 @@ def test_a_busy_items_history_is_paged_and_live(browser, tmp_path):
         assert pg.locator(".panel-kind-log [data-log-pager] .pager-says").first.inner_text().startswith(f"51-100 of {N}")
         assert not [u for u in asked if "history=all" in u], asked
         # its numbers over its life: a chart a field that changed twice, headed with its name and unit (the model
-        # query's numbers, its latest 200 changes); its events in buckets, the bucket said
+        # query's numbers, its latest 200 changes)
         pg.locator("section.dash-row[aria-label='More about it'] .dash-row-fold").click()
         head = pg.locator("[data-panel=numbers] .tc-pane .tc-head")
         head.first.wait_for(timeout=WAIT)
         assert head.first.inner_text().startswith("count · count · now ") and head.count() == 1
         pg.locator("[data-panel=numbers] .tc-line[data-series=count]").wait_for(timeout=WAIT)
-        pg.locator("[data-panel=events-over-time] rect.tc-bar").first.wait_for(timeout=WAIT)
-        assert f"{N:,} events, a bar each 5m" in pg.locator("[data-panel=events-over-time] [data-says]").inner_text()
+        life = pg.locator("[data-panel=life-strip] .item-timeline-span")          # its life: a span a change (story 20's
+        life.first.wait_for(timeout=WAIT)                                          #  Explore it row, for its events over time)
+        assert life.count() == pg.locator("[data-panel=changed] .item-timeline-span").count()
         assert settled(pg, 500) == []
         pg.close()
     finally:

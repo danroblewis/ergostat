@@ -83,7 +83,7 @@ def test_the_agents_page_draws_the_ladder_and_the_table(browser, crew):  # noqa:
     assert "program" in ladder.inner_text() and "rule" in ladder.inner_text()
     table = pg.locator("[data-panel=agents].panel-kind-table")             # by rung, a heading each, with the totals
     table.locator("a", has_text="worker").first.wait_for(timeout=WAIT)
-    assert "What the runs cost" in table.inner_text()
+    assert {"cost", "tokens", "CPU"} <= {h.strip() for h in table.locator("th").all_inner_texts()}   # what the runs cost
     assert "deterministic code" in table.inner_text()                     # (its rung's heading: rung 4, its hint)
     assert settled(pg) == []
     pg.close()
