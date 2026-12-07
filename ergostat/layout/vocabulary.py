@@ -759,7 +759,8 @@ def drawing_size_of(stats: dict, w: float | None = None) -> tuple[float, float]:
     """The drawing's own width and height at full size, as a panel ``w`` wide draws it (reduced below ROOMY): measured
     when the page laid it out before solving (drawn_w ... reduced_h), else an ESTIMATE from its layers (its longest
     path) and breadth, or its count of parts, fitted to the drawings measured on the Story 1 pages (2026-12-06: about
-    130 px a layer)."""
+    130 px a layer; 2026-12-07: 80 px a row of breadth over 40, not 100: the fixture's two-row drawing measured 184 px
+    tall where 260 was estimated, 76 px over, past the component's tolerance)."""
     n = max(0, int(stats.get("nodes", 0) or 0))
     small = w is not None and w < ROOMY
     mw = (stats.get("reduced_w") or stats.get("drawn_w")) if small else stats.get("drawn_w")
@@ -770,7 +771,7 @@ def drawing_size_of(stats: dict, w: float | None = None) -> tuple[float, float]:
         return 0.0, 0.0
     layers, breadth = int(stats.get("layers", 0) or 0), int(stats.get("breadth", 0) or 0)
     if layers > 0 and breadth > 0:
-        return min(DRAW_MAX_W, 100.0 + 130.0 * layers), min(DRAW_MAX_H, 100.0 + 80.0 * breadth)
+        return min(DRAW_MAX_W, 100.0 + 130.0 * layers), min(DRAW_MAX_H, 40.0 + 80.0 * breadth)
     cols = math.ceil(math.sqrt(n))
     return min(DRAW_MAX_W, 260.0 + 180.0 * cols), min(DRAW_MAX_H, 30.0 + 150.0 * math.ceil(n / cols))
 

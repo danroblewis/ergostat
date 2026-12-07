@@ -395,7 +395,7 @@ svg.canvas:focus { outline: none; }
 /* a diagram on a page is a figure, drawn still and fitted (DiagramCanvas onEnlarge): a click off its parts opens it large
    in a dialog, where it pans and zooms (the owner, 2026-12-06) */
 .canvas-wrap.canvas-still svg.canvas { cursor: zoom-in; }
-.canvas-wrap.canvas-still > .zoom-still { opacity: 0; pointer-events: none; transition: opacity 120ms; }
+.canvas-wrap.canvas-still > .zoom-still { position: absolute; margin: 0; opacity: 0; pointer-events: none; transition: opacity 120ms; }   /* (over the drawing's corner at every width: never laid under it, taking the canvas's room) */
 .canvas-wrap.canvas-still:is(:hover, :focus-within) > .zoom-still { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .canvas-wrap.canvas-still > .zoom-still { opacity: 1; pointer-events: auto; } }
 .canvas-wrap.canvas-still svg.canvas :is(.node, .edge, .sys-btn) { cursor: pointer; }

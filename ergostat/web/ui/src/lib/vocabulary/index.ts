@@ -510,7 +510,7 @@ export function drawingSizeOf(stats: Stats, w?: number | null): [number, number]
   if (mw && mh && mw > 0 && mh > 0) return [r2(mw), r2(mh)];
   if (!n) return [0, 0];
   const layers = int(stats.layers, 0), breadth = int(stats.breadth, 0);
-  if (layers > 0 && breadth > 0) return [Math.min(DRAW_MAX_W, 100 + 130 * layers), Math.min(DRAW_MAX_H, 100 + 80 * breadth)];
+  if (layers > 0 && breadth > 0) return [Math.min(DRAW_MAX_W, 100 + 130 * layers), Math.min(DRAW_MAX_H, 40 + 80 * breadth)];
   const cols = Math.ceil(Math.sqrt(n));
   return [Math.min(DRAW_MAX_W, 260 + 180 * cols), Math.min(DRAW_MAX_H, 30 + 150 * Math.ceil(n / cols))];
 }
