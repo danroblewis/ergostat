@@ -1274,8 +1274,7 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
                         trial = [x for x in cut if x is not i]
                         if trial and placeable(trial, M.F, M.gap) is False:
                             cut = trial
-                    gone = z3.And([z3.Or([tb for o, tb in M.G[i["g"]]["tb"] if o["w"] >= i["w"] and o["h"] >= i["h"]]
-                                         or [z3.BoolVal(False)]) for i in cut])
+                    gone = _lifted(M, cut)
                     M.s.add(z3.Not(gone))
                     M.nogoods.append(gone)                   # (what it rules out: checked, tests/test_layout_z3page)
                     tried["proved"] = tried.get("proved", 0) + 1
@@ -1420,6 +1419,41 @@ def solve(inst: dict, settings: dict | None = None, previous: dict | None = None
             "families": {f: {"on": bool(M.on.get(f)) and f not in relaxed, "says": M.says[f]} for f in FAMILIES},
             "thresholds": th, "profile": prof, "measured": measured, 
             "hash": inst.get("hash")}
+
+
+def _lifted(M: Model, cut: list[dict]):
+    """What a proved no-good rules out, by SIZES (a lifted cut): every first screen with, for each panel of the
+    unplaceable set, a panel of its own at that span or wider and that height or taller (a placement of those would
+    place the set, each cut down to its size). Such panels exist exactly when Hall's condition holds: for every set A
+    of the set's sizes no larger than one another (an antichain), the first-screen panels at least as large as one of
+    A are as many as the set's panels at least as large as one of A. So it is the conjunction of those counts, each a
+    pseudo-Boolean sum (a section is one panel: its choices are exclusive)."""
+    import z3
+    hall = _hall([(i["w"], i["h"]) for i in cut])
+    if hall is None:                                # (too many to state: the sections as chosen, each at its size or more)
+        return z3.And([z3.Or([tb for o, tb in M.G[i["g"]]["tb"] if o["w"] >= i["w"] and o["h"] >= i["h"]]
+                             or [z3.BoolVal(False)]) for i in cut])
+    out = []
+    for A, need in hall:
+        lits = [tb for g in M.G.values() for o, tb in g["tb"] if any(o["w"] >= a[0] and o["h"] >= a[1] for a in A)]
+        out.append(z3.PbGe([(t, 1) for t in lits], need) if len(lits) >= need else z3.BoolVal(False))
+    return z3.And(out)
+
+
+def _hall(sizes: list[tuple], most: int = 256) -> list | None:
+    """Hall's condition for panels at least as large as each of ``sizes`` (span, height): each antichain A of the
+    distinct sizes with how many of ``sizes`` are at least as large as one of A; panels P contain such a set exactly
+    when, for each, at least that many of P are at least as large as one of A. None: more than ``most`` antichains."""
+    ge = lambda a, b: a[0] >= b[0] and a[1] >= b[1]                         # noqa: E731
+    ds = sorted(set(sizes))
+    anti = []
+    for k in range(1, len(ds) + 1):
+        for A in itertools.combinations(ds, k):
+            if not any(a != b and ge(a, b) for a in A for b in A):
+                anti.append(A)
+                if len(anti) > most:
+                    return None
+    return [(A, sum(1 for t in sizes if any(ge(t, a) for a in A))) for A in anti]
 
 
 def _complete(M: Model, m) -> bool:

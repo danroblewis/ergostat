@@ -214,3 +214,17 @@ def test_the_packer_places_a_first_screen_its_orders_miss_when_a_placement_exist
         for i in items:
             i["grow"] = i["h"]
         assert (Z._skyline(items, 700, 16) is not None) is _every_placement(items, 700, 16), items
+
+
+def test_a_lifted_no_good_rules_out_exactly_the_first_screens_holding_a_larger_copy_of_the_unplaceable_set():
+    """A proved no-good is by sizes: Hall's counts over the set's antichains hold exactly when the first screen has,
+    for each of its panels, a panel of its own at least as wide and as tall."""
+    import random
+    rnd = random.Random(1)
+    ge = lambda a, b: a[0] >= b[0] and a[1] >= b[1]                         # noqa: E731
+    for _ in range(1500):
+        T = [(rnd.choice([3, 4, 6]), rnd.choice([1, 2, 3])) for _ in range(rnd.randint(1, 4))]
+        P = [(rnd.choice([3, 4, 6]), rnd.choice([1, 2, 3])) for _ in range(rnd.randint(1, 5))]
+        matched = any(all(ge(P[k], t) for k, t in zip(perm, T)) for perm in itertools.permutations(range(len(P)), len(T)))
+        counts = all(sum(1 for p in P if any(ge(p, a) for a in A)) >= need for A, need in Z._hall(T))
+        assert matched is counts, (T, P)

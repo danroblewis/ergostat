@@ -75,16 +75,35 @@ page: it is listed as `unconveyable`, since a rule no page can meet says nothing
 
 `benders` (the default): logic-based Benders decomposition. Z3 decides the content only: what is included, drawn
 how, how wide and how tall (a step of its height range), and what is on the first screen, with every content rule and
-three capacities (`fits`: the first screen's panels' area at most its area; `page length`: the page's at most its
-length's; `no holes`: when the page goes on past the first screen, its panels at their tallest growth have the area to
-cover it to the level, in columns × 16 px). The packer places the chosen set masonry on the 12 columns (the lowest
-skyline under each), grows each first-screen panel within its range into the space under it, measures the holes, and
-keeps the one of three orders with the least; a first screen it cannot place comes back as a no-good over the minimal
-failing set (at the chosen spans for five rounds, then over the sections themselves), one whose holes are over the
+three capacities (`fits`: the first screen's panels fit on it, as any placement of them does (below); `page length`:
+the page's area at most its length's; `no holes`: when the page goes on past the first screen, its panels at their
+tallest growth, each capped at the screen's height, have the area to cover it to the level, in columns × 16 px). The
+packer places the chosen set masonry on the 12 columns (the lowest skyline under each), grows each first-screen panel
+within its range into the space under it, measures the holes, and keeps the one of three orders with the least; when
+none of the three places the first screen, an exact search does (`placeable`: every order and every column, each panel
+on the skyline under it, no higher than the one before; complete, and its "none" a proof). A first screen nothing can
+place comes back as a no-good that generalises, by sizes: the least of its panels still unplaceable is cut from every
+first screen that holds, for each of them, a panel of its own (any section) at its span or wider and its height or
+taller, beside any others (a placement of the larger would place the smaller; "holds" is Hall's condition, one count
+per antichain of the set's sizes, `_hall`); a search not decided in its 200,000 steps, the first screen exactly as
+chosen. One whose holes are over the
 level as a no-good under that level (and every stricter one), and the master is asked again. While the level can
 still be loosened a master check has 5 s of work (`HOLE_SECONDS`; *Budgets* below): an aspiration not reached in it is loosened, as the
 coverage levels are. `no overlap` and `packed` are the packer's. `monolithic`: the first version, places as variables
 in one formula (its `no holes` the page's cover, `fill_page`), kept to compare.
+
+**`fits`, packing-aware (2026-12-07).** The area alone let the master propose first screens no placement can hold
+(two panels over half the columns, together taller than the screen), each refused one at a time until the forty
+rounds ran out. `fits` now states what every placement of a first screen satisfies, so it cuts off no placeable page
+and changes no rule: at each height the panels crossing it stand side by side, a row of spans summing to at most 12.
+So for each weighting `u` of the spans that no row exceeds 1 in (`row_weights`: the vertices of that polytope, the
+configuration LP's dual; Fekete and Schepers' dual feasible functions), Σ u(w) · (h + gap) ≤ F + gap: the widest row
+(u = 1 over half the columns: those stack), the widths a row can hold (u = 1/3 for a third: three to a row), and the
+area (u = w / 12) among them, dominated. And the stacks (`stacks`): the panels over half the columns never stand side
+by side, nor beside the one panel too wide to stand next to the narrowest of them, so their heights and that one's
+add up within the screen. Checked: every first screen a master without them proposed and they refuse, on the
+captured `$system`, its blocks and `$system | goal router-budget`, the packer could not place (sampled; tests hold
+each against an exhaustive placement on random first screens).
 
 ## Budgets: work, not the clock
 
