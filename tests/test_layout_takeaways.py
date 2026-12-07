@@ -349,3 +349,16 @@ def test_an_item_the_engine_status_calls_off_is_named_off_whatever_its_state_wor
     off = [t for t in tk(a, q, status={"ergostat.fault/accept-all/x": "off"}) if t.get("level") == "off"]
     assert [t["says"] for t in off] == ["ergostat.fault/accept-all/x is open"]
     assert off[0]["importance"] >= 6
+
+
+def test_a_table_drawn_by_a_chart_family_draws_only_its_pivot_columns():
+    """lib/pivot.ts draws a table as points, X its first column that is not text and Y the next: a row's other columns
+    (its name, a third number) are not drawn, so a takeaway resting on them is not conveyed by the scatter."""
+    cols = [{"name": "id", "type": "text"}, {"name": "runs", "type": "number"}, {"name": "spend", "type": "number"},
+            {"name": "recorded", "type": "number"}]
+    chars = characteristics({"shape": "table", "columns": cols, "rows": [["b.a", 1, 2, 3], ["b.b", 4, 5, 9]], "total": 2})
+    xy = {"component": "xy", "form": "whole"}
+    assert T._element("row:0:runs", xy, chars, "", {}, {}, {}, 600, 288) == ("plot", True)
+    assert T._element("row:0:spend", xy, chars, "", {}, {}, {}, 600, 288) == ("plot", True)
+    assert T._element("row:1:recorded", xy, chars, "", {}, {}, {}, 600, 288) is None
+    assert T._element("row:1:id", xy, chars, "", {}, {}, {}, 600, 288) is None

@@ -1085,6 +1085,13 @@ def _element(ref: str, rendering: dict, chars: dict, kind: str, cfg: dict, st: d
             return None                            # (drawn reduced below ROOMY: its stocks and flows alone, reduce.ts)
         return (f"node:{r[1]}", True) if r[0] == "node" else ("drawing", True) if r[0] == "drawing" else None
     if not kind:                                   # (a chart family, the transcript: drawn whole, fitted to its box)
+        if r[0] == "row" and len(r) > 2 and r[2] and chars.get("shape") in ("table", "pivot"):
+            # (a table drawn by a chart family is drawn by the pivot rule, lib/pivot.ts: a point a row, X its first
+            # column that is not text and Y the next (a distribution: the first's values alone); its other columns,
+            # its name among them, are not drawn: a scatter of runs today against spend today never says which block
+            # recorded most)
+            nums = [str(c.get("name")) for c in chars.get("column") or [] if str(c.get("type") or "text") != "text"]
+            return ("plot", True) if str(r[2]) in nums[:1 if comp == "distribution" else 2] else None
         return ("plot", True) if r[0] in ("series", "bin", "row", "event", "count") else None
     if kind == "table":
         if form == "tiny":
