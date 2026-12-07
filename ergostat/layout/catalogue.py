@@ -165,6 +165,8 @@ def inputs(name: str, opts: dict, chars: dict) -> tuple[str, dict, dict]:
     kind = comp["size"].get("vocabulary", "") if comp["size"]["from"] == "vocabulary" else ""
     h = opts.get("height", "fit")
     cfg: dict = {"title": "x", "fit": h == "fit", "tall": h == "tall"}
+    if isinstance(h, int) and not isinstance(h, bool):          # (a height step in px: generator.py option_sets)
+        cfg["px"] = h
     emits = comp["affordances"]["emits"]
     clicks = any(e["gesture"] == "click" for e in emits)
     drags = any(e["gesture"] == "drag" for e in emits)

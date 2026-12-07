@@ -460,7 +460,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
           const p = solved?.placed[k];
           return (
             <SectionFrame key={`${key}|${k}:${s.query}`} k={k} s={s} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
-              span={p ? p.span : 0} shape={(def) => solvedDef(k, def)}
+              span={p ? p.span : 0} shape={(def) => solvedDef(k, def)} modelH={(p as { modelH?: number } | undefined)?.modelH}
               tools={p ? handleOf(k, s) : null}
               caption={backend && fromModel ? captionOf(fromModel.placed[k], nameOf(s, fork), fromModel.thresholds?.imp_page ?? 5) : null}
               onNothing={(kk) => { const rid = fromModel?.placed[kk]?.rid; if (rid) setDrewNothing((had) => had.includes(`${kk}|${rid}`) ? had : [...had, `${kk}|${rid}`]); }}
@@ -490,7 +490,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
 /** One section: its heading (its name and the step that keeps it alone), its count line, its narrowing steps written
  *  as the text they add, then its panel, at its place on the grid. The count line is read from the section's own
  *  answer (asked as its panel asks it: the server answers the two once). */
-function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape, caption, onNothing }: { k: string; s: Section; i: number; fork: boolean;
+function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span, shape, caption, onNothing, modelH }: { k: string; s: Section; i: number; fork: boolean;
   text: string; bind: Record<string, string>; onRun: (q: string) => void; onAnswer: (empty: string | null, m: Measure, r: Result) => void;
   tools: ReactNode;
   /** the solver's span in twelfths (0: left out, not drawn) */
@@ -501,7 +501,9 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
    *  data); none on the quick solver's path */
   caption?: string | null;
   /** its rendering drew nothing (a cut drawing that keeps no node): told back to the model */
-  onNothing?: (k: string) => void }) {
+  onNothing?: (k: string) => void;
+  /** its height in px, when the constraint model chose one within its rendering's range (none: as its form draws) */
+  modelH?: number }) {
   const def = useMemo(() => defOf(s, i, fork, bind), [s, i, fork, bind]);
   const { results } = useComponentAnswers(def);
   const r = results?.[0] as (Result & { cut_line?: string; shape?: string }) | undefined;
@@ -571,7 +573,8 @@ function SectionFrame({ k, s, i, fork, text, bind, onRun, onAnswer, tools, span,
   return (
     // (a section with nothing to draw is not drawn: the index names it, in grey, with why: 12.2)
     <section className={`slice-section panel-c${span || 12}`} id={anchor(i)} data-section={s.section} data-key={k}
-      data-size={`c${span}`}
+      data-size={`c${span}`} data-model-h={modelH || undefined}
+      style={modelH ? { ["--model-h" as string]: `${modelH}px` } as CSSProperties : undefined}
       aria-label={nameOf(s, fork)} hidden={!!why || nothing || span === 0} ref={box}>
       {!r ? <p className="muted small slice-asking">Asking…</p>
         : r.error ? <p className="small lvl-error slice-error">{nameOf(s, fork)}: {String(r.error).replace(/^model: /, "")}</p> : null}

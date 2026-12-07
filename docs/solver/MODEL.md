@@ -7,7 +7,10 @@ variable and predicate declared first (`included`, the choice `at[p,r,w]`, a sec
 `legible`, `dense`, `conveys`, `conveyed`, `conveyed_first`), the qualities as named thresholds in switchable rule
 families ([THRESHOLDS.md](THRESHOLDS.md)), coverage as aspirations raised a level at a time, the page's configuration
 and stability as soft preferences, why-not as minimised cores of families, placement as masonry on the 12 columns
-(no rows), empty space measured, eye tracking only as constants per rendering and span (`layout/elements.py`). What it
+(no rows), empty space measured, eye tracking only as constants per rendering and span (`layout/elements.py`). Each rendering has a height range (2026-12-07: a table's
+or a log's rows, from a few to all; THRESHOLDS.md *Height ranges*): the master chooses a step, the packer grows a
+first-screen panel within it into the space under it, and the first screen's holes, measured exactly, are what "no
+holes" binds on. What it
 replaces, file by file: [REMOVAL.md](REMOVAL.md). The analysis below is the problem statement it encodes.
 
 Status: **analysis for the owner's review** (2026-12-06). Nothing here is built as written. It states the problem

@@ -26,7 +26,8 @@ next solve; a solved page is kept per facts and settings, so a changed value sol
 | `page_screens` | 4 | the page is at most this many screens long | A slice page is read by scrolling; beyond 4 screens a panel is better left to "More". |
 | `fill_first` | 70 % | "first screen filled": the first screen conveys at least this share of the importance of the `fill_count` most important takeaways | The owner (2026-12-07) decided the first screen is filled with importance, not area ("i would have settled for data density, but importance is better"). 70 %: most of what the most important few weigh, leaving room when one of them cannot be drawn legibly. Set before looking at the page. Area-based (the first version) pulled in panels of importance 1.25–2 to cover space (measured on the demo, 2026-12-06). |
 | `fill_count` | 4 | ... those takeaways | About four chunks are taken in at a glance (Cowan 2001); the first screen is read at a glance. |
-| `fill_page` | 75 % | "no holes": the panels cover at least this share of the page down to its last panel | Masonry leaves holes under short panels; 75 % bounds them without forcing equal heights. |
+| `fill_page` | 75 % | "no holes", its floor: the first screen's panels cover at least this share of it (holes at most 25 %); below it the family is given up | Masonry leaves holes under short panels; 75 % bounds them without forcing equal heights. |
+| `holes_step` | 5 % | "no holes", its aspiration: the first screen's holes at most this share of it, loosened by this step (5, 10, ... 25 %) before any family is given up | The owner (2026-12-07): short panels beside a good one "leave a ton of white space ... we try to fill it if at all possible". 5 %: about one 37 px strip across a 739 px screen, a row gap's worth per panel. Set before looking at the page. |
 | `distance` | 1 | "relevant": a panel's part at most this many steps from the subject in the scope graph | The subject's own sections are 0, its scopes and projections 1; a candidate from elsewhere (2+) is out. |
 | `top_band` | 320 px | eyes: the top takeaway's answer element starts within this many px of the page's top | About the first third of a 900 px viewport: where the UEyes prior (M1) puts most of the first second's fixations. |
 | `numbers_first` | 4 | eyes: at most this many large numbers (24 px or more) on the first screen | Large numbers compete for the first fixation (M1's content utility gives a number a high share); more than four tiles make each a fifth of the glance or less. |
@@ -53,7 +54,7 @@ on the page, page length, packed, dense, conveys something. Legibility and no ov
 | shelves | **no** | panels side by side start at the same top (rows). Off: the owner (2026-12-06) asked for more flexibility than rows; the page is masonry |
 | packed | yes | every panel rests on the page's top or a panel above it, its left and right edges on the page's edges or a panel beside it |
 | first screen filled | yes | `fill_first` |
-| no holes | yes | `fill_page` |
+| no holes | yes | the first screen's holes (each column's first screen, down to the fold when the page goes on past it, that no first-screen panel covers, after each is grown within its height range), measured exactly by the packer: at most `holes_step` %, loosened a step at a time to 100 − `fill_page` % |
 | page length | yes | `page_screens` |
 | relevant | yes | `distance` |
 | takeaways on the page | yes | `imp_page` |
@@ -70,13 +71,30 @@ page: it is listed as `unconveyable`, since a rule no page can meet says nothing
 ## How it is solved (`solve:`)
 
 `benders` (the default): logic-based Benders decomposition. Z3 decides the content only: what is included, drawn
-how and how wide, and what is on the first screen, with every content rule and two capacities (`fits`: the first
-screen's panels' area at most its area; `page length`: the page's at most its length's). The packer places the chosen
-set masonry on the 12 columns (the lowest skyline under each, three orders tried); a first screen it cannot place
-comes back as a no-good over the minimal failing set (at the chosen spans for five rounds, then over the sections
-themselves), and the master is asked again. `no overlap`, `packed` and `no holes` are the packer's, not the master's
-(no holes is measured, `fill_page`, not enforced). `monolithic`: the first version, places as variables in one
-formula, kept to compare.
+how, how wide and how tall (a step of its height range), and what is on the first screen, with every content rule and
+three capacities (`fits`: the first screen's panels' area at most its area; `page length`: the page's at most its
+length's; `no holes`: when the page goes on past the first screen, its panels at their tallest growth have the area to
+cover it to the level, in columns × 16 px). The packer places the chosen set masonry on the 12 columns (the lowest
+skyline under each), grows each first-screen panel within its range into the space under it, measures the holes, and
+keeps the one of three orders with the least; a first screen it cannot place comes back as a no-good over the minimal
+failing set (at the chosen spans for five rounds, then over the sections themselves), one whose holes are over the
+level as a no-good under that level (and every stricter one), and the master is asked again. While the level can
+still be loosened a master check has 5 s (`HOLE_SECONDS`): an aspiration not reached in time is loosened, as the
+coverage levels are. `no overlap` and `packed` are the packer's. `monolithic`: the first version, places as variables
+in one formula (its `no holes` the page's cover, `fill_page`), kept to compare.
+
+## Height ranges
+
+Each rendering has a HEIGHT RANGE (the owner, 2026-12-07: "insisting that component panels have a certain min/max
+height and width, and that we try to fill it if at all possible"), computed by the generator (`generator.py
+height_steps`): its least is its smallest legible height, its most the height up to which it still shows more of its
+answer. A table and a log: from 3 rows (a heading and a few rows read as a table) up to all of them (`fit`), in steps
+of 3, 5, 8, 13, 21 and 34 rows (`ROW_STEPS`, about ×1.6 each), each a height in px the panel is drawn at, the rows
+below its edge a scroll away; what it conveys, its data-ink and its density are those of the rows in view (the
+vocabulary's skeleton at that height). A chart and a drawing have none (one height): a taller plot reads no better past
+Heer's 24 px knee (perception.py), and a drawing is fitted to its width. The master chooses a step (each a choice of
+its own, pseudo-Boolean like the rest); the packer may draw a panel taller than its step, up to the tallest step of
+its range that says the same to every rule (the same takeaways, load and large numbers: `grow`).
 
 ## Eye tracking
 
@@ -107,6 +125,8 @@ to make a panel appear. The other human choices in the model and its instance:
   tolerance of 2 px): an estimate-sized one (an xy plot of the runs table) drew nothing where the model placed it. Two sections
   with the same query text are one answer (the first kept). A section's distance when its takeaways carry none: 0 for
   the subject's own sections and the plan's candidates, 1 for a scope or a projection's items.
+- **The height ranges' steps** (`ROW_STEPS`: 3, 5, 8, 13, 21, 34 rows; the least, 3, the smallest legible table)
+  and the master's hole unit (16 px, a row gap) and check time while the holes' level is an aspiration (5 s).
 - **The generator's facts chosen here**: a table's key columns never left out (`KEEP_COLUMNS`: id, name, state,
   value, title, kind, status) and a text column longer than 24 characters may be (`LONG_TEXT`); the spans the grid
   draws (3, 4, 6, 8, 9, 12 wide; style.css).

@@ -20,12 +20,14 @@ Its constants, each a fact read from the catalogue (catalogue.json, catalogue.py
 from __future__ import annotations
 
 import itertools
+import math
 
 from . import catalogue as cat
 from . import perception, vocabulary as v
 
 KEEP_COLUMNS = ("id", "name", "state", "value", "title", "kind", "status")   # a table's key columns: never dropped
 LONG_TEXT = 24                                   # a text column longer than this (characters, its longest) may be dropped
+ROW_STEPS = (3, 5, 8, 13, 21, 34)             # a table's or a log's height steps, in rows shown (about x1.6 each)
 KINDS = ("value", "trend", "distribution", "state", "structure", "sequence", "comparison")
 
 
@@ -70,6 +72,26 @@ def _series_cell(c: dict) -> bool:
     return any(x.get("type") == "series" for x in c.get("column") or [])
 
 
+def height_steps(name: str, c: dict) -> list[int]:
+    """A rendering's HEIGHT RANGE, as the steps the page model chooses among (the owner, 2026-12-07: "insisting that
+    component panels have a certain min/max height ... and that we try to fill it"): for a component whose height
+    shows more of its answer (a table's rows, a log's events), a height in px for each count of ROW_STEPS rows it can
+    show short of all of them; all of them is ``fit``, the top of its range (taller shows nothing more). Its smallest
+    step is its smallest legible height (ROW_STEPS[0] rows: a heading and a few rows read as a table, fewer as a
+    fragment). What each step conveys, its data-ink and density follow from the rows it shows (the vocabulary's
+    skeleton at that height: the rows below its edge are hidden, a scroll away). A component whose drawing is as tall
+    as its data (a chart's plot: past Heer's 24 px knee a taller plot reads no better, perception.py; a drawing: fitted
+    to its width) has no range: one height."""
+    kind, cfg, st = cat.inputs(name, {"height": "fit"}, c)
+    if kind == "table":
+        n = int(st.get("rows") or 0)
+        return [int(math.ceil(v.table_height(cfg, st, k))) for k in ROW_STEPS if k < n]
+    if kind == "log":
+        n = v._log_shown(cfg, st)
+        return [int(math.ceil(v.log_height(cfg, k))) for k in ROW_STEPS if k < n]
+    return []
+
+
 def option_sets(name: str, c: dict) -> list[dict]:
     """Every combination of the component's generator options this answer allows."""
     comp = cat.components()[name]
@@ -81,6 +103,8 @@ def option_sets(name: str, c: dict) -> list[dict]:
             dom = [False, True] if (c.get("shape") == "series" or _series_cell(c)) else [False]
         elif opt in ("legend", "split") and not many:
             dom = dom[:1]
+        elif opt == "height" and spec.get("steps") == "rows":
+            dom = ["fit"] + height_steps(name, c)       # (its height range: a few rows up to all of them, fit)
         elif opt == "height":
             kind, cfg, st = cat.inputs(name, {"height": "fit"}, c)
             whole = v.skeleton(kind, v.choose(kind, cfg, st, cat.grid_px(12), built_only=True)["id"], cfg, st,
@@ -147,7 +171,7 @@ def conveys(name: str, opts: dict, form: dict, c: dict) -> dict:
         h = form.get("hidden") or {}
         if k == "value" and name == "document" and c.get("shape") == "table":    # (a table as fields: its first row)
             q /= max(1, int(c.get("rows") or 1))
-        if k in ("value", "comparison", "state", "sequence") and h.get("rows") and opts.get("height") in ("box", "tall"):
+        if k in ("value", "comparison", "state", "sequence") and h.get("rows") and opts.get("height") not in (None, "fit"):
             # (rows in its box below its edge: what needs a scroll is not shown, the owner, 2026-12-06)
             rows = h["rows"] + max(1, int(c.get("rows") or c.get("events") or 1) - h["rows"])
             q *= max(0.0, 1 - h["rows"] / max(1, rows))

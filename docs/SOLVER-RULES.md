@@ -148,7 +148,7 @@ the owner makes one the default.
 | `packed` | z3 | every panel rests on the page's top or on a panel above it, and its left and right edges touch the page's edges or a panel beside it | proposed |
 | `first screen filled` | z3 | the first screen conveys at least 70% of the importance of the 4 most important takeaways (the owner's decision, 2026-12-07: importance, not area) | decided |
 | `said once first` | z3 | no proposition (takeaway key) said by two panels on the first screen; never given up when the rules cannot all hold | proposed (2026-12-07; for the owner) |
-| `no holes` | z3 | the panels cover at least 75% of the page down to its last panel | proposed |
+| `no holes` | z3 | the first screen's holes, measured by the packer after growing each panel within its height range, at most 5% of it, loosened 5% at a time to 75% covered (the owner's request, 2026-12-07: "we try to fill it if at all possible") | proposed |
 | `page length` | z3 | the page is at most 4 screens long | proposed |
 | `relevant` | z3 | every panel's part is at most 1 step from the subject in the scope graph | proposed |
 | `takeaways on the page` | z3 | every takeaway of importance 5 or more is conveyed on the page (off in the model) | proposed |

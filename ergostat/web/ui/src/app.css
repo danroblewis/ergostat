@@ -79,6 +79,9 @@ aside.detail > .close { float: right; font-size: 18px; line-height: 1; }
    accent only there: invariant 13) */
 .query-page .slice-grid { position: relative; margin: 0 0 var(--sp-4); }
 .query-page .slice-grid > .slice-section { position: relative; min-width: 0; margin: 0; }
+/* a height the page model chose within the rendering's range (z3page.py: a step of a table's or a log's rows, or grown
+   into the space under it): the panel that tall, caption included; its rows past its edge a scroll away */
+.query-page .slice-grid > .slice-section[data-model-h] article.panel { height: var(--model-h); }
 .query-page .slice-grid .dash-edge { opacity: 0; }
 .query-page .slice-grid > .slice-section:hover .dash-edge, .query-page .slice-grid .dash-edge:active { opacity: 1; }
 /* a section's own tools (SliceView: keep it alone, what was cut, its narrowing steps), over its panel's corner on hover

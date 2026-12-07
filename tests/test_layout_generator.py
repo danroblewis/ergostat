@@ -18,13 +18,15 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 297, "aws-goal": 126, "aws-goals": 205, "aws-overview": 301, "aws-projection": 86,
-          "aws-q-goal": 34, "aws-q-projection": 23, "aws-q-system": 92, "aws-tickets": 190, "farm-goals": 210,
-          "farm-overview": 264, "farm-projection": 196, "farm-q-projection": 39, "farm-q-system": 83}
+COUNTS = {"aws-agents": 363, "aws-goal": 138, "aws-goals": 250, "aws-overview": 350, "aws-projection": 86,
+          "aws-q-goal": 42, "aws-q-projection": 23, "aws-q-system": 123, "aws-tickets": 206, "farm-goals": 261,
+          "farm-overview": 295, "farm-projection": 255, "farm-q-projection": 53, "farm-q-system": 124}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
 #  3f4d7e713, pages as a textbook's figures (no panel headings: heights changed), fewer forms fit: re-recorded 2026-12-07;
-#  a column of page addresses always leaves out first (columns option, up to three): more, 2026-12-07)
+#  a column of page addresses always leaves out first (columns option, up to three): more, 2026-12-07;
+#  a table's and a log's height range, a step each 3, 5, 8, 13, 21, 34 rows short of all in place of the box and the
+#  tall box: more, 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -95,18 +97,36 @@ def test_values_over_time_their_charts_tiles_and_tables():
     assert tc["conv"]["value"] == 0.6 and sparks["conv"]["value"] == 0.8
 
 
-def test_a_tall_table_may_be_drawn_in_its_box_and_then_conveys_what_is_in_view():
+def test_a_tall_table_has_a_height_range_and_each_step_conveys_what_is_in_view():
+    """Its HEIGHT RANGE (the owner, 2026-12-07): from ROW_STEPS[0] rows (its smallest legible height) up to all of
+    them (fit, the most it shows); each step a height in px showing so many rows, the rest a scroll away, conveying
+    what is in view."""
     for p in PAGES:
         for c in g.instance(p["candidates"]):
             rs = by_id(c["renderings"])
-            box = rs.get("table[height=box]:whole")
-            if not box:
+            steps = sorted((r for r in rs.values() if r["component"] == "table" and r["form"] == "whole"
+                            and isinstance(r["options"].get("height"), int)), key=lambda r: r["options"]["height"])
+            if len(steps) < 2:
                 continue
-            fit = rs["table[height=fit]:whole"]
-            assert box["H"][12] == v.PANEL_H < fit["H"][12]
-            assert box["conv"]["value"] < fit["conv"]["value"]
+            same = {k: x for k, x in steps[0]["options"].items() if k != "height"}
+            fit = next(r for r in rs.values() if r["form"] == "whole" and r["options"] == {**same, "height": "fit"})
+            hs = [r["H"][12] for r in steps]
+            assert hs == sorted(hs) and hs[-1] < fit["H"][12]
+            assert all(r["H"][12] == r["options"]["height"] for r in steps)       # (the step is the panel's height)
+            assert steps[0]["conv"]["value"] <= steps[-1]["conv"]["value"] < fit["conv"]["value"]
             return
-    raise AssertionError("no captured table is taller than the page's box")
+    raise AssertionError("no captured table is taller than its first height step")
+
+
+def test_a_height_range_is_rows_for_tables_and_logs_and_none_for_a_drawing():
+    from ergostat.layout.characteristics import characteristics
+    rows = [[f"a{i}", "k", f"n{i}"] for i in range(30)]
+    c = characteristics({"shape": "table", "columns": [{"name": "id"}, {"name": "kind"}, {"name": "name"}], "rows": rows})
+    hs = g.height_steps("table", c)
+    assert len(hs) == len([k for k in g.ROW_STEPS if k < 30]) and hs == sorted(hs)
+    two = characteristics({"shape": "table", "columns": [{"name": "id"}], "rows": [["a"], ["b"]]})
+    assert g.height_steps("table", two) == []                   # (all its rows within its smallest step: one height)
+    assert g.height_steps("time-chart", c) == [] and g.height_steps("diagram", c) == []
 
 
 def test_what_each_shape_is_offered_as():

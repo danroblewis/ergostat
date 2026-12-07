@@ -316,7 +316,7 @@ def table_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None)
     targets, hidden = [], {}
     writer = _writes_click(cfg)
     fixed = not cfg.get("fit")
-    panel_h = (PANEL_TALL if cfg.get("tall") else PANEL_H) if fixed else None
+    panel_h = _panel_h(cfg) if fixed else None
     if h is not None and not fixed:
         panel_h = h
     if form == "tiny":
@@ -864,7 +864,7 @@ def log_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | None) -
     top, parts = body_top(cfg), _frame(cfg, w)
     rows, shown, rh = max(0, int(stats.get("rows", 0) or 0)), _log_shown(cfg, stats), _log_row(cfg)
     fixed = not cfg.get("fit")
-    panel_h = (PANEL_TALL if cfg.get("tall") else PANEL_H) if fixed else None
+    panel_h = _panel_h(cfg) if fixed else None
     y = top
     if not cfg.get("changes"):
         parts.append(_part("header", "axis", _box(0, y, w, HEAD_ROW_H), TEXT_SM, "muted"))
@@ -971,6 +971,28 @@ def decisions_skeleton(form: str, cfg: dict, stats: dict, w: float, h: float | N
 
 
 # ---- the contract
+
+def _panel_h(cfg: dict) -> float:
+    """The height of a panel the page sets: the box, the tall box, or a height in px the page model chose within the
+    rendering's range (``px``: generator.py height steps, drawn as the panel's height)."""
+    if isinstance(cfg.get("px"), int | float) and cfg["px"] > 0:
+        return float(cfg["px"])
+    return PANEL_TALL if cfg.get("tall") else PANEL_H
+
+
+def table_height(cfg: dict, stats: dict, rows: int, form: str = "whole") -> float:
+    """The height of a table drawn showing ``rows`` of its rows (its heading row, those rows, its padding): a height
+    step of its range (generator.py), the rest of its rows a scroll away."""
+    cols = _table_cols(cfg, stats)
+    shown = cols if form == "whole" else _key_cols(cols)
+    note = NARROW_NOTE if form == "narrow" and len(cols) > len(shown) else 0
+    return _r(body_top(cfg) + HEAD_ROW_H + rows * _row_h(shown) + note + BODY_PAD)
+
+
+def log_height(cfg: dict, rows: int) -> float:
+    """The height of a log drawn showing ``rows`` of its events (a height step of its range, generator.py)."""
+    return _r(body_top(cfg) + (0.0 if cfg.get("changes") else HEAD_ROW_H) + rows * _log_row(cfg) + BODY_PAD)
+
 
 def _sk(form, w, h, parts, targets, hidden) -> dict:
     hidden = {k: v for k, v in hidden.items() if v}

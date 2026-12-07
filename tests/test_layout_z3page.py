@@ -97,3 +97,35 @@ def test_the_split_solve_and_the_one_formula_agree_on_a_small_page():
                 if a is not b:
                     assert (a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"] or a["y"] + a["h"] <= b["y"]
                             or b["y"] + b["h"] <= a["y"]), (how, a, b)
+
+
+def test_the_packer_grows_a_panel_within_its_range_into_the_hole_beside_a_taller_one_and_measures_holes():
+    """The owner (2026-12-07): a short panel beside a good one leaves white space. A first-screen panel is grown
+    within its height range (``grow``) into the space under it; the holes are what no first-screen panel covers."""
+    tall = {"g": "a", "w": 8, "h": 400, "grow": 400, "top": True, "imp": 2}
+    short = {"g": "b", "w": 4, "h": 100, "grow": 380, "top": True, "imp": 1}
+    rest = {"g": "c", "w": 12, "h": 300, "grow": 300, "top": False, "imp": 0}
+    got = Z._skyline([tall, short, rest], 700, 16)
+    assert got["grown"]["b"] == 380 and got["H1"] == 700
+    # (the hole under b: 4 columns x (400 + 16 - 380 - 16) px; under both, down to the fold: 12 x (700 - 416))
+    assert got["holes"] == 4 * 20 + 12 * (700 - 416)
+    fixed = Z._skyline([tall, {**short, "grow": 100}, rest], 700, 16)
+    assert fixed["holes"] > got["holes"] and fixed["share"] > got["share"]
+    assert got["pos"]["c"][1] == 416                        # (the rest under the grown first screen)
+
+
+def test_no_holes_is_an_aspiration_loosened_a_step_at_a_time():
+    M = Z.Model(page(), Z.settings_of(None))
+    assert M.hole_levels == [5, 10, 15, 20, 25] and M.holes_at == 5
+    base = M.active()
+    assert "holes<=5" in {str(b) for b in base}
+    nb = M.loosen_holes(["holes<=5"], base)
+    assert M.holes_at == 10 and "holes<=10" in {str(b) for b in nb} and "holes<=5" not in {str(b) for b in nb}
+    assert M.loosen_holes(["dense"], nb) is None
+
+
+def test_a_solved_page_says_its_holes_and_each_panel_its_height(solved):
+    assert "share" in solved["holes"] and solved["holes"]["level"] in (5, 10, 15, 20, 25)
+    for q in solved["placed"].values():
+        assert q["height"] == "fit" or q["height"] in ("box", "tall") or q["height"] == q["h"]
+        assert q["grows_to"] >= q["h"] - q["grew"]

@@ -41,7 +41,11 @@ export interface ModelSection { key: string; title: string; kind: string; query:
 export interface ModelInput { page: string; chrome?: number; answers?: Record<string, unknown>; drew_nothing?: string[]; sections: ModelSection[]; params: Record<string, string>; band: Band; width: number; fold: number;
   drawn: Record<string, { w: number; h: number; rw: number; rh: number }> }
 
-export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string; x: number; y: number; w: number; h: number;
+/** `height`: "fit" (as tall as it draws), the box or tall box, or a height in px within its rendering's range (a step
+ *  the model chose, or grown by its packer into the space under it: z3page.py pack), the panel's height with its
+ *  caption line */
+export interface ModelPlaced { candidate: string; component: string; rid: string; form: string; height: string | number; x: number; y: number; w: number; h: number;
+  grew?: number; grows_to?: number;
   span: number; top: boolean; data_ink: number; load: number; looks: number; conveys: string[]; options?: Record<string, unknown>;
   importance?: number; takeaways?: [string, number][]; about?: string[];
   /** its takeaway worth a caption: the most important it conveys of importance imp_page or more that a caption may
@@ -55,6 +59,8 @@ export interface ModelResult {
   profile: { total: number; instance: number; why_not: number; preferences?: number; asked?: number; size: Record<string, number>;
     grounding: Record<string, number>; checks: { what: string; result: string; seconds: number }[] };
   hash: string;
+  /** the first screen's holes as the packer measured them (columns x px; share: % of 12 x H1) and the level held */
+  holes?: { holes?: number; share?: number; H1?: number; level?: number };
   /** the page review's findings (ergostat/layout/review.py) */
   review?: { check: string; severity: string; panel?: string; takeaway?: string; finding: string; because?: string }[];
 }
@@ -114,7 +120,8 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
   r.order.forEach((k, i) => {
     const p = r.placed[k];
     placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: "whole", height: p.h, y: p.y,
-      form: { id: p.form, heightClass: p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
+      form: { id: p.form, heightClass: typeof p.height === "number" ? "px" : p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
+      modelH: typeof p.height === "number" ? p.height : undefined,
       contribution: { value: 0 }, reason: p.conveys.join("; "), component: p.component,
       options: p.options ? Object.fromEntries(Object.entries(p.options).map(([o, v]) => [o, v ?? undefined])) : optionsOf(p.rid) };
   });
