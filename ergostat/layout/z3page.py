@@ -168,8 +168,10 @@ def check_setting(v) -> list[str]:
 
 def _graph_of(sections: list[dict], answers: dict) -> dict:
     """The model's parts (id -> kind) as the page's own answers name them: its Parts section (``$system | as table``:
-    kind, name), else its diagrams' nodes. The takeaways read the role of what each is about from it."""
+    kind, name), else its diagrams' nodes; and the wires its drawings draw. The takeaways read the role of what each is
+    about from it."""
     nodes: dict = {}
+    edges: set = set()
     for s in sections:
         a = answers.get(s["key"]) or {}
         cols = [c.get("name") if isinstance(c, dict) else c for c in a.get("columns") or []]
@@ -183,7 +185,12 @@ def _graph_of(sections: list[dict], answers: dict) -> dict:
         for n in a.get("nodes") or []:
             if isinstance(n, dict) and n.get("id") is not None and str(n["id"]) not in nodes:
                 nodes[str(n["id"])] = str(n.get("kind") or "")
-    return {"nodes": nodes}
+        for e in a.get("edges") or [] if isinstance(a.get("edges"), list) else []:
+            if isinstance(e, dict) and e.get("source") is not None and e.get("target") is not None:
+                edges.add((str(e["source"]), str(e["target"])))
+    # (and the wires every drawing on the page draws: a part is wired to nothing only when none of them wires it, never
+    # because one drawing of a selection, its stocks alone, leaves its flows out)
+    return {"nodes": nodes, "edges": sorted(edges)}
 
 
 def instance(sections: list[dict], answers: dict, band: str = "wide", drawn: dict | None = None,

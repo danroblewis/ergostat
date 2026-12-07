@@ -796,14 +796,16 @@ def _drawing(o: _Out, a: dict, query: str, parts: dict, shape: str):
               ["drawing"], [], "projection" if shape == "process" else "", f"structure:drawing:{drawn}")
     # (a part wired to nothing in the model: what the model does not explain, invariant 7: a program whose effects no
     # stock, flow or loop captures; said as that part's own state, the same proposition wherever it is drawn)
+    elsewhere = {x for e in _edges(o.context) for x in e} if getattr(o, "context", None) else set()
     for x in nodes:
         i = str(x.get("id"))
-        if i in wired or str(x.get("kind") or "") in ("cloud", "input", "output", "term", "sum", "port") \
+        if i in wired or i in elsewhere or str(x.get("kind") or "") in ("cloud", "input", "output", "term", "sum", "port") \
                 or str(x.get("role") or "") in ("collector", "sampler"):
             continue                                  # (blank wired to nothing: a collector says nothing, split.ts blank)
         pid, prole = pid_of[i]
         o.add("state", f"{label[i]} is wired to nothing in the model", [f"node:{i}"], [pid], prole or "block",
-              f"state:{pid}:unwired", {"warning": SURPRISE["warning"] / 2}, level="warning", unexplained=True)
+              f"state:{pid}:unwired", {"warning": SURPRISE["warning"] / 2}, level="warning", unexplained=True,
+              content="upkeep" if i in upkeep else "")
     # where the work is now (a process map's states) and where it goes back (rework)
     now = [(_num(x.get("now")), str(x.get("id"))) for x in nodes if _num(x.get("now"))]
     if len(now) >= 2:
@@ -899,6 +901,7 @@ def takeaways_for(candidate: dict, context: dict | None = None) -> list[dict]:
     query = (q.get("model") if isinstance(q, dict) else q) or str((a.get("meta") or {}).get("query") or "")
     parts = _parts(context)
     o = _Out(cid, _subject(context), distances(context))
+    o.context = context                              # (the page's model graph: its parts and the wires drawn of them)
     t = c.get("time") or {}
     span = (_num(a.get("since")) or t.get("from"), _num(a.get("until")) or t.get("to"))
     shape = c["shape"]

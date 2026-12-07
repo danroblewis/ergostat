@@ -267,3 +267,15 @@ def test_a_reduced_dynamics_drawing_does_not_show_its_auxiliaries():
     r = next(r for r in G.renderings(c) if r["component"] == "diagram")
     w_small = next(w for w in sorted(r["H"]) if G.cat.grid_px(w) < v.ROOMY)
     assert T.elements_for(t, r, w_small, r["H"][w_small], c) is None
+
+
+def test_a_part_wired_in_another_drawing_is_not_wired_to_nothing():
+    """A drawing of a selection (the stocks alone) leaves their flows out: a stock is wired to nothing only when no
+    drawing on the page wires it."""
+    alone = {"shape": "dynamics", "nodes": [{"id": "stock.s", "kind": "stock"}], "edges": []}
+    ctx = {"graph": {"nodes": {"stock.s": "stock", "flow.f": "flow"}, "edges": [["flow.f", "stock.s"]]}}
+    got = T.takeaways_for({"id": "p", "query": "$system | stocks | as dynamics", "answer": alone}, ctx)
+    assert not any("wired to nothing" in t["says"] for t in got)
+    got = T.takeaways_for({"id": "p", "query": "$system | stocks | as dynamics", "answer": alone},
+                          {"graph": {"nodes": {"stock.s": "stock"}, "edges": []}})
+    assert any("wired to nothing" in t["says"] for t in got)
