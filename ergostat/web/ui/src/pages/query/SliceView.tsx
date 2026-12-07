@@ -384,7 +384,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   // width in the YAML's words (until it has laid them out: the first guess, by what each draws)
   const first = arranged(keys.filter((_, i) => !empty[i]), measures);
   // (the sections the solver folded under "More in this slice" after those on the grid: the whole slice, one gesture away)
-  const order = solved ? [...solved.order, ...solved.folded.filter((k) => !solved.order.includes(k))] : first.order;
+  // (a layout solved for this page before, drawn while the page's own solve comes, may name sections this plan has not:
+  //  only this plan's are drawn)
+  const mine = (k: string) => byKey.has(k);
+  const folded = solved ? solved.folded.filter(mine) : [];
+  const order = solved ? [...solved.order.filter(mine), ...folded.filter((k) => !solved.order.includes(k))] : first.order;
   const cellOf = (k: string): Cell => {
     const p = solved?.placed[k];
     if (solved && !p) return { size: "full" };                // (folded: drawn whole, under "More in this slice")
@@ -397,7 +401,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
   useEffect(() => {
     onArranged?.(order.map((k) => ({ s: plan.sections[byKey.get(k)!], cell: cellOf(k) })));
   }, [told, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const drawnOrder = solved ? solved.order : [];
+  const drawnOrder = solved ? solved.order.filter(mine) : [];
   /** A section's handle (story 12's canvas): let go over the dashboard below, it puts the section there; Enter, at its end. */
   const handleOf = (k: string, s: Section) => out ? (
     <button type="button" className="dash-grab" data-testid="section-handle" aria-label={`Put ${nameOf(s, fork)} on a dashboard`}
@@ -450,7 +454,7 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       <div ref={gridEl} className="panel-grid slice-grid" data-testid="slice-grid" hidden={!solved}>
         {/* (each section once: those laid out in order, then those not yet laid out, asked here so the solver has their
             answers; a section folded under "More in this slice" is drawn there alone, never twice) */}
-        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !solved?.folded.includes(k))].map((k) => {
+        {[...drawnOrder, ...keys.filter((k) => !drawnOrder.includes(k) && !folded.includes(k))].map((k) => {
           const i = byKey.get(k)!;
           const s = plan.sections[i];
           const p = solved?.placed[k];
@@ -466,11 +470,11 @@ export function SliceView({ plan: plan0, text, bind, onRun, out, onArranged, bes
       </div>
       </DashboardScope>
       </div>
-      {solved && solved.folded.length > 0 && (
+      {solved && folded.length > 0 && (
         <details className="slice-more" data-testid="slice-more">
-          <summary>More in this slice: {solved.folded.map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}</summary>
+          <summary>More in this slice: {folded.map((k) => nameOf(plan.sections[byKey.get(k)!], fork)).join(", ")}</summary>
           <div className="panel-grid slice-grid">
-            {solved.folded.map((k) => { const i = byKey.get(k)!; const s0 = plan.sections[i];
+            {folded.map((k) => { const i = byKey.get(k)!; const s0 = plan.sections[i];
               return <SectionFrame key={`more:${k}:${s0.query}`} k={k} s={s0} i={i} fork={fork} text={text} bind={bind} onRun={onRun}
                 span={12} tools={handleOf(k, s0)} onAnswer={() => undefined} />; })}
           </div>
