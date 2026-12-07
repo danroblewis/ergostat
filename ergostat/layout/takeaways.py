@@ -186,8 +186,10 @@ def _wire_keys(nodes: list, edges: list, parts: dict) -> set:
             continue
         sig = e.get("signal") if isinstance(e.get("signal"), dict) else {}
         sym = "_".join(str(sig.get(k)) for k in ("sym", "sub") if sig.get(k) not in (None, ""))
-        ends = [f"in:{_wire_end(b_, parts)}:{sym}" for i in (b_,) if sym and i.startswith("blk:")] + \
-            [f"out:{_wire_end(a_, parts)}:{sym}" for i in (a_,) if sym and i.startswith("blk:")]
+        # (a signal by each end it enters or leaves that the drawing draws whole; a terminal is a cut, standing for
+        # the far end, so a wire is keyed by its drawn ends only: a fragment's wires are the whole diagram's)
+        ends = [f"in:{_wire_end(b_, parts)}:{sym}" for i in (b_,) if sym and not i.startswith("term:")] + \
+            [f"out:{_wire_end(a_, parts)}:{sym}" for i in (a_,) if sym and not i.startswith("term:")]
         out |= set(ends) or {f"{_wire_end(a_, parts)}>{_wire_end(b_, parts)}:{sym}"}
     return out
 
