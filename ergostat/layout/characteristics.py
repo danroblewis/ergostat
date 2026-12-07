@@ -326,8 +326,10 @@ def _table(a: dict) -> dict:
             if same is not None:
                 info["same_as"] = same        # (every row's value the same as an earlier column's: first == last)
             else:                             # (an earlier column that is this one qualified, "block.deploy-feed" beside
-                for o, ov in zip(out_cols, seen):     # "deploy-feed": the earlier says nothing more than this one)
-                    if not o.get("same_as") and all(isinstance(a_, str) and isinstance(b_, str) and b_ and a_ != b_
+                for o, ov in zip(out_cols, seen):     # "deploy-feed": the earlier says nothing more than this one,
+                    # unless its qualifier tells rows apart this one does not: "process:routed-ticket" and
+                    # "lifecycle:routed-ticket" are two scopes of one name, the scopes table drew "routed-ticket" twice)
+                    if not o.get("same_as") and len({str(x) for x in ov}) <= len({str(x) for x in vals}) and all(isinstance(a_, str) and isinstance(b_, str) and b_ and a_ != b_
                                                     and a_.endswith(("." + b_, ":" + b_, "/" + b_))
                                                     for a_, b_ in zip(ov, vals)):
                         o["same_as"] = name

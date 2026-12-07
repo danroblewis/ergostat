@@ -142,8 +142,11 @@ def table_columns(chars: dict) -> list[dict]:
     cols = chars.get("column") or []
     textual = [c for c in cols if str(c.get("type") or "") in TEXTUAL]
     flex = max(textual, key=lambda c: (c.get("chars") or {}).get("max") or 0, default=None)
+    rows = int(chars.get("rows") or 0)
+    # (unique: its words tell every row apart, as a column naming the rows must: general.tsx keyColumns)
     return [{"name": str(c.get("name")), "chars": _col_chars(c, c is flex), "num": c.get("type") in NUMERIC,
-             "format": _col_format(c)} for c in cols]
+             "format": _col_format(c), **({"unique": False} if rows > 1 and c.get("distinct") is not None
+                                          and int(c.get("distinct") or 0) < rows else {})} for c in cols]
 
 
 def table_rows(chars: dict) -> int:

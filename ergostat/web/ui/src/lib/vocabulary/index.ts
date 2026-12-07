@@ -149,7 +149,8 @@ function keyCols(cols: Col[]): Col[] {
   const links = shown.filter((c) => c !== first && c.format === "link").slice(0, 1);
   const measure = shown.find((c) => c !== first && !links.includes(c) && (c.num || ["number", "bar", "sparkline", "duration", "ago"].includes(c.format)));
   const state = shown.find((c) => c !== first && ["state", "status", "health", "outcome"].includes(c.name));
-  const keep = [first, ...links, ...(state ? [state] : []), ...(measure ? [measure] : [])];
+  const ref = measure ? shown.find((c) => c !== first && ["setpoint", "keeps"].includes(c.name)) : undefined;   // (REFERENCE_KEYS)
+  const keep = [first, ...links, ...(state ? [state] : []), ...(measure ? [measure] : []), ...(ref ? [ref] : [])];
   return cols.filter((c) => keep.includes(c));
 }
 const rowH = (cols: Col[]) => (cols.some((c) => c.format === "sparkline") ? ROW_SPARK : ROW_H);

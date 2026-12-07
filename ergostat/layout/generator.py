@@ -143,8 +143,12 @@ def column_drops(c: dict) -> list[list[str]]:
     # (one column that names the row, its shortest of name, title and id, and the columns that say its state or value:
     # a phone's table of id, kind, name and state showed id and kind, never "stuck")
     have = {str(x["name"]): x for x in cols if not x.get("blank")}
-    ident = sorted((n for n in ("name", "title", "id") if n in have),
-                   key=lambda n: ((have[n].get("chars") or {}).get("max") or 0))[:1]
+    # (a column names the rows only when it tells them apart: the scopes table's name repeats "routed-ticket" for a
+    # process and a lifecycle, so its narrowest kept the scope, view:name)
+    apart = (lambda n: rows < 2 or have[n].get("distinct") is None or int(have[n].get("distinct") or 0) >= rows)  # noqa: E731
+    ident = sorted((n for n in ("name", "title", "id") if n in have and apart(n)),
+                   key=lambda n: ((have[n].get("chars") or {}).get("max") or 0))[:1] or \
+        [n for n, x in have.items() if str(x.get("type") or "") in cat.TEXTUAL and apart(n)][:1]
     # (a column the engine marks a measure is the row's value however it is named: "count by state"'s narrowest kept
     # its state alone, the counts it was asked for left out)
     keys = ident + [n for n in ("state", "status", "value") if n in have] + \
@@ -239,9 +243,9 @@ def conveys(name: str, opts: dict, form: dict, c: dict) -> dict:
             # (rows in its box below its edge: what needs a scroll is not shown, the owner, 2026-12-06)
             rows = h["rows"] + max(1, int(c.get("rows") or c.get("events") or 1) - h["rows"])
             q *= max(0.0, 1 - h["rows"] / max(1, rows))
-        if k == "value" and h.get("cols") and name == "table" and form["id"] == "narrow":
-            n = len(cat.table_columns(c)) or 1
-            q *= max(0.0, 1 - h["cols"] / n)
+        # (the columns a narrow table leaves out are not discounted here: each takeaway rests on its own cells, and
+        # takeaways.elements_for finds whether they are drawn; a share of columns hidden, 13 of 17, put every value
+        # under CONV_MIN, though the progress table's narrow form drew the goal, its reading and its setpoint)
         out[k] = round(q, 3)
     return out
 

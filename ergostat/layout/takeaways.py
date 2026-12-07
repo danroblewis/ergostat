@@ -414,11 +414,21 @@ def _key_column(cols: list, kinds: dict, rows: list | None = None) -> str | None
     apart; else the id (a word every row shares names none of them: the program blocks' table said "most recorded:
     program" of lb-feed, its rung's word, 2026-12-07); else a word column that varies, the first word column."""
     names = [str(c.get("name")) for c in cols]
+
+    def unique(n):                                   # (a name two rows share names neither: general.tsx keyColumns)
+        j = names.index(n)
+        vals = [str(r[j]) for r in rows or [] if isinstance(r, list) and j < len(r)]
+        return len(set(vals)) == len(vals)
     for want in ("name", "title", "label"):
-        if want in names:
+        if want in names and unique(want):
             return want
     words = [n for n in names if kinds.get(n) in ("text", "dim")]
     idc = next((n for n in names if kinds[n] == "id"), None)
+    # (a first column of the parts' ids names each row, and it is the column a narrow table keeps first (general.tsx
+    #  keyColumns: name or title, else the first): the progress table said "<= 40 is stuck" of its setpoint column)
+    if rows and idc and names and idc == names[0] and words and all(
+            isinstance(r, list) and r and "." in str(r[0]) for r in rows):
+        return idc
     if rows and len(rows) > 1 and words:
         def apart(n):
             j = names.index(n)
@@ -558,15 +568,20 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                       row_parts[i][1] or row_role, f"value:{row_parts[i][0]}:{mc}", {"off": SURPRISE["off"] / 2},
                       level="off")
 
-    # a goal's value against what it keeps (its setpoint)
-    if row_role == "goal" and "value" in names:
+    # a goal's value against what it keeps (its setpoint): its reading's column, `value` (a goal's reading) or `now`
+    # (the progress perspective's word for the same value)
+    vcol = next((c for c in ("value", "now") if c in names and kinds[c] == "measure"), None) or \
+        ("value" if "value" in names else None)
+    if row_role == "goal" and vcol:
         ref = next((c for c in ("keeps", "setpoint", "how far") if c in names), None)
         for i, r in enumerate(rows):
+            if _num(cell(r, vcol)) is None and vcol != "value":
+                continue
             lvl = next((_level_of(sc, cell(r, sc)) for sc in names if kinds[sc] == "state"), None)
             sur = {"off": SURPRISE["off"] / 2} if lvl == "off" else {"warning": SURPRISE["warning"] / 2} \
                 if lvl == "warning" else {}
-            says = f"{r[ki]} is {_fmt(cell(r, 'value'))}" + (f", keeps {cell(r, ref)}" if ref else "")
-            o.add("value", says, [f"row:{i}:value"] + ([f"row:{i}:{ref}"] if ref else []), [row_parts[i][0]],
+            says = f"{r[ki]} is {_fmt(cell(r, vcol))}" + (f", keeps {cell(r, ref)}" if ref else "")
+            o.add("value", says, [f"row:{i}:{vcol}"] + ([f"row:{i}:{ref}"] if ref else []), [row_parts[i][0]],
                   "goal", f"value:{row_parts[i][0]}", sur)
 
     # a part's quantity in its row (a stock's level, a part's value or latest reading): that part's value, the same
@@ -584,7 +599,7 @@ def _table(o: _Out, a: dict, query: str, parts: dict, span: tuple):
                       f"value:{pid}", content="" if x else "absence")
 
     # measures: the largest (an outlier when it stands apart), the spread
-    for mc in [n for n in names if kinds[n] == "measure" and not (row_role == "goal" and n == "value")]:
+    for mc in [n for n in names if kinds[n] == "measure" and not (row_role == "goal" and n == vcol)]:
         vals = [_num(cell(r, mc)) for r in rows]
         have = [x for x in vals if x is not None]
         if len(have) >= 2 and len(set(have)) > 1:

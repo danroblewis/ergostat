@@ -136,7 +136,9 @@ export function layoutOf(r: ModelResult, keys: string[], band: Band, width: numb
   const placed: Record<string, any> = {};
   r.order.forEach((k, i) => {
     const p = r.placed[k];
-    placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: "whole", height: p.h, y: p.y,
+    // (a strip is the form the page draws when told so (fit "strip": a spans panel given a short height); the model's
+    // strip of runs by block was drawn whole, 314 px where 55 were laid out)
+    placed[k] = { id: k, row: i, col: p.x, span: p.span, px: 0, fit: p.form === "strip" ? "strip" : "whole", height: p.h, y: p.y,
       form: { id: p.form, heightClass: typeof p.height === "number" ? "px" : p.height === "fit" ? "fit" : p.height === "tall" ? "tall" : "box" },
       // (a chart family's canvas follows its box (charts/forms: xy, distribution, heatmap ...): on the slice's grid,
       // where a box is as tall as what is in it, it is the model's height, else it is drawn 16 px tall)

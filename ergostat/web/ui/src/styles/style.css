@@ -261,7 +261,11 @@ tbody.group th .muted { font-weight: 400; }
 td.cell { max-width: 18em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .runs-table td.cell { max-width: none; white-space: normal; overflow-wrap: anywhere; }   /* an agent's recent runs: wrapped, to fit the panel */
 details.runs-resources summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
-td.data { overflow-wrap: anywhere; min-width: 16em; }
+/* a log's data on its event's one line, cut at the cell's edge (the whole event opens from its type): an event a row, as
+   the layout sizes it (layout/vocabulary.py LOG_ROW_FULL); its data wrapped to two and three lines drew 2,760 px where
+   1,429 were laid out */
+td.data { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; min-width: 16em; }
+td.data:has(details[open]) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 td.data details summary { cursor: pointer; list-style: none; }
 td.data pre, table.fields pre { margin: var(--sp-2) 0 0; white-space: pre-wrap; font-size: var(--text-sm); background: var(--chrome); padding: var(--sp-2); border-radius: var(--radius); }
 table.fields th { width: 14em; font-size: var(--text); color: var(--muted); white-space: normal; border-bottom-color: var(--line); }

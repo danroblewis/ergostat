@@ -64,6 +64,23 @@ def slice_page(browser, url: str, q: str = "all", extra: str = ""):
     return pg
 
 
+def steady(pg, ms: int = 600) -> list[str]:
+    """The slice's drawn order once it holds still: the solver lays the slice out again as the drawings' measured sizes
+    arrive (SliceView's solved, over its measures), later on a loaded machine; a gesture or an order read before then
+    races it (the drag test failed only under -n 4, its order read before the slice held still)."""
+    read = lambda: pg.locator(".slice-grid > .slice-section:not([hidden])").evaluate_all(  # noqa: E731
+        "ss => ss.map(s => [s.dataset.key, Math.round(s.getBoundingClientRect().y)])")
+    last, waited = read(), 0
+    while waited < WAIT:
+        pg.wait_for_timeout(ms)
+        waited += ms
+        now = read()
+        if now == last:
+            return [k for k, _ in now]
+        last = now
+    return [k for k, _ in last]
+
+
 def word(size: str) -> str:
     """A drawn section's span (c1 to c12) in the YAML's width words, as Keep as a dashboard writes it."""
     n = int(size[1:])
@@ -92,7 +109,7 @@ def test_a_sections_handle_puts_it_on_the_dashboard_below_when_let_go_there(brow
     alpha = canvas.locator(".panel[aria-label='Alpha']")
     alpha.wait_for(timeout=WAIT)
     pg.get_by_role("toolbar", name="Editing this dashboard").wait_for(timeout=WAIT)
-    before = pg.locator(".slice-grid > .slice-section:not([hidden])").evaluate_all("ss => ss.map(s => s.dataset.key)")
+    before = steady(pg)
     handle = pg.locator(".slice-section:not([hidden])[data-key='parts'] [data-testid='section-handle']")
     handle.scroll_into_view_if_needed()
     h = handle.bounding_box()

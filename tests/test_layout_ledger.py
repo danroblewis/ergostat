@@ -34,3 +34,12 @@ def test_compared_with_what_was_drawn():
     assert cmp["low_value"] == [{"panel": "a", "area": 1000, "best": 2}] and cmp["low_value_share"] == 1.0
     md = R.markdown("/query?q=$system", cmp)
     assert "x is stuck" in md and "missing:" in md and "| 1 | 12 (11 + 1) | state |" in md
+
+
+def test_a_definition_s_text_is_template_ink_by_design_not_a_wrong_fact():
+    from ergostat.layout import z3page as Z
+    opt = {"data_ink": 0, "why": ""}
+    inst = {"candidates": [{"id": "def", "group": "def", "takeaways": [], "options": [opt], "chars": {"format": "yaml"}},
+                           {"id": "tab", "group": "tab", "takeaways": [], "options": [opt], "chars": {"shape": "table"}}]}
+    got = R.review(inst, {"placed": {}}, Z.settings_of(None))
+    assert [x["panel"] for x in got if x["check"] == "f"] == ["tab"]

@@ -362,3 +362,27 @@ def test_a_table_drawn_by_a_chart_family_draws_only_its_pivot_columns():
     assert T._element("row:0:spend", xy, chars, "", {}, {}, {}, 600, 288) == ("plot", True)
     assert T._element("row:1:recorded", xy, chars, "", {}, {}, {}, 600, 288) is None
     assert T._element("row:1:id", xy, chars, "", {}, {}, {}, 600, 288) is None
+
+
+def progress_answer():
+    cols = [{"name": "id", "type": "text", "role": "link"}, {"name": "state", "type": "text", "role": "dim"},
+            {"name": "setpoint", "type": "text"}, {"name": "now", "type": "number", "role": "measure"},
+            {"name": "gap", "type": "number", "role": "measure"}, {"name": "goal", "type": "text"}]
+    rows = [["goal.router-budget", "met", "<= 1", 0, 0, "router-budget"],
+            ["goal.unsolved-held", "stuck", "<= 40", 86, 46, "unsolved-held"]]
+    return {"shape": "table", "columns": cols, "rows": rows, "total": 2}
+
+
+def test_the_progress_table_says_a_goal_s_value_against_its_setpoint_of_the_goal():
+    """The progress perspective's `now` is the goal's value, read against its setpoint: the same proposition as the
+    drawing's loop value; its rows named by their first column, the parts' ids, as a narrow table keeps it."""
+    got = {t["key"]: t for t in tk(progress_answer(), "all | progress | as table")}
+    v = got["value:goal.unsolved-held"]
+    assert v["rests_on"] == ["row:1:now", "row:1:setpoint"] and "keeps <= 40" in v["says"]
+    assert got["state:goal.unsolved-held:off"]["says"].startswith("goal.unsolved-held")
+    from ergostat.layout import catalogue as cat, vocabulary as v_
+    kind, cfg, st = cat.inputs("table", {"height": "fit"}, characteristics(progress_answer()))
+    assert [c["name"] for c in v_._key_cols(v_._table_cols(cfg, st))] == ["id", "state", "setpoint", "now"]
+    r = next(r for r in G.renderings(characteristics(progress_answer()), "table", "narrow@358")
+             if r["id"] == "table[height=fit]:narrow")
+    assert T.conveys(v, r, 12, None, characteristics(progress_answer()), "narrow@358")

@@ -18,8 +18,8 @@ PAGES = json.loads((Path(__file__).parent / "fixtures" / "generator" / "pages.js
 # moves these is a change to what the solver is given, so it is seen and said in its commit
 # (2026-12-06: a diagram is never clipped, always drawn whole and fitted, and its estimate is about 130 px a layer:
 # no diagram:clipped renderings, and the fit and small ones at the widths its words now say)
-COUNTS = {"aws-agents": 537, "aws-goal": 180, "aws-goals": 334, "aws-overview": 433, "aws-projection": 92,
-          "aws-q-goal": 68, "aws-q-projection": 25, "aws-q-system": 182, "aws-tickets": 224, "farm-goals": 380,
+COUNTS = {"aws-agents": 537, "aws-goal": 178, "aws-goals": 337, "aws-overview": 433, "aws-projection": 92,
+          "aws-q-goal": 68, "aws-q-projection": 25, "aws-q-system": 182, "aws-tickets": 224, "farm-goals": 383,
           "farm-overview": 321, "farm-projection": 331, "farm-q-projection": 81, "farm-q-system": 193}
 # (2026-12-06: a table's columns option, its long text columns left out, adds the renderings a wide table needs;
 #  a stat of a table needs a number in its last column, general.tsx tableTiles: fewer;
@@ -32,7 +32,8 @@ COUNTS = {"aws-agents": 537, "aws-goal": 180, "aws-goals": 334, "aws-overview": 
 #  alone; a narrow table keeps its rows' state column; a key column that repeats another qualified, or one word for
 #  every row, may go too; a log with no page draws all its events, its height steps up to all of them): 2026-12-07;
 #  the narrowest set keeps a column the engine marks a measure (count by state kept its state alone): more, 2026-12-07;
-#  a box plot only of a distribution's samples or quartiles (lib/forms.ts): fewer, 2026-12-07)
+#  a box plot only of a distribution's samples or quartiles (lib/forms.ts): fewer, 2026-12-07;
+#  a qualified column that tells rows apart is no repeat, and a naming column must tell its rows apart: 2026-12-07)
 
 
 def page(name: str) -> dict:
@@ -239,3 +240,17 @@ def test_the_narrowest_column_set_keeps_the_row_named():
          {"name": "agent", "type": "text"}, {"name": "state", "type": "text"}], "rows": rows}
     sets = column_drops(characteristics(a))
     assert "id" not in sets[-1] and "recorded" not in sets[-1], sets
+
+
+def test_a_name_two_rows_share_does_not_name_them():
+    """The scopes table: two scopes named routed-ticket (a process and a lifecycle). Its scope column, view:name, tells
+    them apart and is no repeat of the name; the narrowest set keeps it."""
+    from ergostat.layout.characteristics import characteristics
+    cols = [{"name": "scope", "type": "text"}, {"name": "view", "type": "text"}, {"name": "name", "type": "text"},
+            {"name": "elements", "type": "number"}, {"name": "rest", "type": "text"}]
+    rows = [["model:router-budget", "model", "router-budget", 13, "no"],
+            ["process:routed-ticket", "process", "routed-ticket", 2, "no"],
+            ["lifecycle:routed-ticket", "lifecycle", "routed-ticket", 2, "no"]]
+    c = characteristics({"shape": "table", "columns": cols, "rows": rows, "total": 3})
+    assert not next(x for x in c["column"] if x["name"] == "scope").get("same_as")
+    assert not any("scope" in d for d in g.column_drops(c))

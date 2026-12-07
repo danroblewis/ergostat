@@ -227,7 +227,8 @@ def _form(fid, built, fits, reason, keeps, rank) -> dict:
 def _table_cols(cfg: dict, stats: dict) -> list:
     cols = cfg.get("columns") or [{"name": f"c{i}", "chars": 8} for i in range(int(stats.get("columns", 1) or 1))]
     return [{"name": str(c.get("name")), "chars": max(1, int(c.get("chars", 8) or 8)), "key": bool(c.get("key")),
-             "num": bool(c.get("num")), "format": str(c.get("format") or ""), "aside": c.get("title") == ""}
+             "num": bool(c.get("num")), "format": str(c.get("format") or ""), "aside": c.get("title") == "",
+             "unique": c.get("unique", True) is not False}
             for c in cols]
 
 
@@ -235,11 +236,14 @@ STATE_KEYS = ("state", "status", "health", "outcome")    # a column of a row's s
 
 
 NAMING = ("name", "title")             # the columns that name a table's row (general.tsx keyColumns)
+# a column of what a row's measure is held to (a goal's setpoint): kept beside the measure, which alone says no gap
+# (general.tsx REFERENCE_KEYS; a phone's progress table drew "unsolved-held stuck 86" and never "<= 40")
+REFERENCE_KEYS = ("setpoint", "keeps")
 
 
 def _key_cols(cols: list) -> list:
     """panels/kinds/general.tsx keyColumns: the named keys, else the first, a link, its state and a measure, at most
-    four."""
+    four, and what the measure is held to (REFERENCE_KEYS) beside it."""
     named = [c for c in cols if c["key"]]
     if named:
         return named
@@ -248,12 +252,14 @@ def _key_cols(cols: list) -> list:
         return []
     # (the column that names the row, when it has one, else its first: the program page's parts table, narrow, drew
     # "kind" alone, "block" ten times, its names "when wider")
-    first = next((c for c in shown if c["name"] in NAMING), shown[0])
+    # (a name that two rows share names neither: the scopes table's two "routed-ticket", a process and a lifecycle)
+    first = next((c for c in shown if c["name"] in NAMING and c.get("unique", True)), shown[0])
     links = [c for c in shown if c is not first and c["format"] == "link"][:1]
     measure = next((c for c in shown if c is not first and c not in links and (c["num"] or c["format"] in
                     ("number", "bar", "sparkline", "duration", "ago"))), None)
     state = next((c for c in shown if c is not first and c["name"] in STATE_KEYS), None)     # (its rows' state word)
-    keep = [first, *links, *([state] if state else []), *([measure] if measure else [])]
+    ref = next((c for c in shown if c is not first and c["name"] in REFERENCE_KEYS), None) if measure else None
+    keep = [first, *links, *([state] if state else []), *([measure] if measure else []), *([ref] if ref else [])]
     return [c for c in cols if any(c is k for k in keep)]
 
 

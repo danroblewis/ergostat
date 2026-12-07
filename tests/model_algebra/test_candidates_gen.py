@@ -93,3 +93,18 @@ def test_the_plan_s_bound_is_the_page_model_s():
     from ergostat.modelquery.answer import GENERAL_MOST
     from ergostat.web.layout_solve import MOST_SECTIONS
     assert GENERAL_MOST == MOST_SECTIONS
+
+
+def test_at_the_top_level_the_base_is_the_whole_model(tmp_path):
+    # ($system empty at the top level means the whole model, docs/QUERYING.md: a goal inside a nested system is a part a
+    # candidate can show, not only a system's box; a named system stays its own view)
+    from ergostat import model as M
+    (tmp_path / "ergostat.yaml").write_text(
+        "name: nest\nstocks:\n  queue: {unit: tickets, system: inner}\n  spend: {unit: USD}\n"
+        "goals:\n  queue-held: {stock: queue, hold: '<= 40', system: inner}\n  spend-held: {stock: spend, hold: '<= 1'}\n"
+        "systems:\n  inner: {description: a system inside the top level}\n")
+    m = M.load(tmp_path)
+    top = {s["text"].split("|")[-1].strip(): s["parts"] for s in CG.selections(m, "$system", {"system": ""})}
+    assert top["goals"] == {"goal.queue-held", "goal.spend-held"}
+    inner = {s["text"].split("|")[-1].strip(): s["parts"] for s in CG.selections(m, "$system", {"system": "inner"})}
+    assert inner["goals"] == {"goal.queue-held"}

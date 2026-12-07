@@ -275,22 +275,29 @@ export function sortedBy(rows: Row[], sort: string): Row[] {
 }
 
 const STATE_KEYS = ["state", "status", "health", "outcome"];   // (layout/vocabulary.py STATE_KEYS)
+// (what a row's measure is held to, a goal's setpoint: kept beside the measure, which alone says no gap; REFERENCE_KEYS)
+const REFERENCE_KEYS = ["setpoint", "keeps"];
 
 /** A narrow table's key columns (Design Bible §5.7): its `draw.keys` when given, else its first column, the links,
- *  its rows' state (STATE_KEYS) and its first measure (a number, a bar or a sparkline), at most four, in their order. */
-export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefined>, keys?: unknown): ColumnDef[] {
+ *  its rows' state (STATE_KEYS) and its first measure (a number, a bar or a sparkline), at most four, in their order;
+ *  and what that measure is held to (REFERENCE_KEYS), beside it. */
+export function keyColumns(cols: ColumnDef[], typed: Map<string, string | undefined>, keys?: unknown, rows?: Row[]): ColumnDef[] {
   const named = Array.isArray(keys) ? keys.map(String) : typeof keys === "string" ? keys.split(",").map((x) => x.trim()) : null;
   if (named) return cols.filter((x) => named.includes(x.name));
   const shown = cols.filter((x) => x.title !== "" || x.format === "link");    // (a column with no title is an aside)
   // (the column that names the row, when it has one, else its first: a narrow parts table drew "kind" alone, "block"
   // ten times, its names "when wider"; lib/vocabulary keyCols)
-  const first = shown.find((x) => x.name === "name" || x.name === "title") ?? shown[0];
+  // (a name two rows share names neither: the scopes table's two "routed-ticket", a process and a lifecycle; the
+  // catalogue's unique, layout/catalogue.py table_columns)
+  const unique = (n: string) => !rows || new Set(rows.map((r) => String(r[n]))).size === rows.length;
+  const first = shown.find((x) => (x.name === "name" || x.name === "title") && unique(x.name)) ?? shown[0];
   const links = shown.filter((x) => x !== first && x.format === "link");
   const measure = shown.find((x) => x !== first && !links.includes(x) && (typed.get(x.name) === "number"
     || ["number", "bar", "sparkline", "duration", "ago"].includes(String(x.format || ""))));
   // (and its rows' state, the word a row is off or fine by: a phone's goals table showed the goal and never "stuck")
   const state = shown.find((x) => x !== first && STATE_KEYS.includes(x.name));
-  const keep = new Set([first, ...links.slice(0, 1), state, measure].filter(Boolean));
+  const ref = measure ? shown.find((x) => x !== first && REFERENCE_KEYS.includes(x.name)) : undefined;
+  const keep = new Set([first, ...links.slice(0, 1), state, measure, ref].filter(Boolean));
   return cols.filter((x) => keep.has(x));
 }
 
@@ -334,7 +341,7 @@ function TableFrame({ def, every, refreshKey, tools }: FrameProps) {
           ? restOf(c.draw.columns.map((x: any) => (typeof x === "string" ? { name: x } : x)), columns) : columns.map((n) => ({ name: n })))
           .map((x: ColumnDef) => (x.format ? x : typed.get(x.name) === "series" ? { ...x, format: "sparkline" }   // (a series cell)
             : typed.get(x.name) === "time" ? { ...x, format: "time" } : x));                       // (a moment: a time, not 1,796,039,255)
-        const cols = fit === "whole" ? all : keyColumns(all, typed, c.draw.keys);
+        const cols = fit === "whole" ? all : keyColumns(all, typed, c.draw.keys, rows);
         const dropped = all.length - cols.length;
         const h: Row = rowsOf(head).rows[0] || {};
         const key = c.draw.key ? h[c.draw.key] : undefined;

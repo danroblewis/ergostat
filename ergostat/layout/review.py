@@ -99,7 +99,10 @@ def review(inst: dict, result: dict, settings: dict, header: dict | None = None)
     for c in inst["candidates"]:
         if c.get("empty") or not c["options"]:
             continue
-        if all(o["data_ink"] == 0 for o in c["options"]):
+        # (a definition, the model's own text (yaml, code, json), is template ink by design (elements.py): its 0 % is
+        # the fact, not a wrong one)
+        own_text = (c.get("chars") or {}).get("format") in ("yaml", "code", "json")
+        if all(o["data_ink"] == 0 for o in c["options"]) and not own_text:
             out.append({"check": "f", "severity": "medium", "panel": c["id"],
                         "finding": f"{c['id']}: 0 % data-ink in every rendering, for an answer with data (a size or "
                                    "ink fact is wrong)"})
